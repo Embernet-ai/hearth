@@ -44,6 +44,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/maint"
 	"github.com/Embernet-ai/hearth/internal/timelog"
 	"github.com/Embernet-ai/hearth/internal/timeoff"
 )
@@ -149,6 +150,9 @@ type Service struct {
 	comments Commenter
 	// calendar is the calendar tools' store (WithCalendar). Nil leaves them off.
 	calendar calendar.Store
+	// calls and maint are archive and restore for logged calls and schedules (WithCalls, WithMaint).
+	calls CallLog
+	maint maint.Store
 }
 
 func New(db *pgxpool.Pool, s Subjects, d Spine) *Service {

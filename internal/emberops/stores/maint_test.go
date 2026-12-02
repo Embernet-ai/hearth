@@ -87,11 +87,33 @@ func TestMaintPlansComeFromEmberOPSWithTheWorkOrderCMMSRaised(t *testing.T) {
 	if g, _ := s.Get(ctx, org, actor(ann), sch.ID); g.Enabled {
 		t.Fatal("still enabled")
 	}
-	if err := s.Delete(ctx, org, actor(ann), sch.ID); err != nil || len(e.f.All("Maintenance Plan")) != 0 {
+	// Removing archives: the plan stays in EmberOPS, marked deleted and retired, and Restore brings it back paused.
+	if err := s.Delete(ctx, org, actor(ann), sch.ID); err != nil {
 		t.Fatalf("delete: %v", err)
+	}
+	if rows := e.f.All("Maintenance Plan"); len(rows) != 1 || rows[0]["hearth_deleted_at"] == nil || rows[0]["hearth_deleted_at"] == "" || rows[0]["status"] != "Retired" {
+		t.Fatalf("the plan was removed or not marked: %v", rows)
 	}
 	if _, err := s.Get(ctx, org, actor(ann), sch.ID); !errors.Is(err, maint.ErrNotFound) {
 		t.Fatalf("get after delete: %v", err)
+	}
+	if list, _ := s.List(ctx, org, actor(ann)); len(list) != 0 {
+		t.Fatalf("an archived plan is listed: %v", list)
+	}
+	if arch, err := s.Archived(ctx, org, actor(ann)); err != nil || len(arch) != 1 || arch[0].ID != sch.ID {
+		t.Fatalf("archived: %v %v", arch, err)
+	}
+	if err := s.Delete(ctx, org, actor(ann), sch.ID); !errors.Is(err, maint.ErrNotFound) {
+		t.Fatalf("a second archive: %v", err)
+	}
+	if err := s.Restore(ctx, org, actor(ann), sch.ID); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if g, err := s.Get(ctx, org, actor(ann), sch.ID); err != nil || g.Enabled {
+		t.Fatalf("a restored plan should read back paused: %v %v", g, err)
+	}
+	if err := s.Restore(ctx, org, actor(ann), sch.ID); !errors.Is(err, maint.ErrNotFound) {
+		t.Fatalf("restoring one that is not archived: %v", err)
 	}
 }
 

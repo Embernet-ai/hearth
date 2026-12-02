@@ -13,12 +13,16 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/agents"
 	"github.com/Embernet-ai/hearth/internal/calendar"
+	"github.com/Embernet-ai/hearth/internal/calls"
 	"github.com/Embernet-ai/hearth/internal/channels"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/maint"
 )
 
 type toolFx struct {
 	*crmFx
+	maint *maint.Service
+	calls *calls.Service
 	t     *testing.T
 	tools agents.ToolSet
 }
@@ -66,12 +70,15 @@ func toolSetup(t *testing.T) *toolFx {
 	f := crmSetup(t)
 	f.svc.WithComments(channels.New(f.pools.Web, f.az))
 	f.svc.WithCalendar(calendar.New(f.pools.Web))
+	msvc := maint.New(f.pools.Web, f.az, f.docs)
+	f.svc.WithMaint(msvc)
+	f.svc.WithCalls(calls.New(f.pools.Web, f.az, nil))
 	t.Cleanup(func() {
-		for _, q := range []string{`DELETE FROM messages WHERE org_id=$1`, `DELETE FROM company_sites WHERE org_id=$1`, `DELETE FROM calendar_events WHERE org_id=$1`} {
+		for _, q := range []string{`DELETE FROM messages WHERE org_id=$1`, `DELETE FROM company_sites WHERE org_id=$1`, `DELETE FROM calendar_events WHERE org_id=$1`, `DELETE FROM calls WHERE org_id=$1`, `DELETE FROM pm_schedules WHERE org_id=$1`} {
 			_, _ = f.pools.Web.Exec(context.Background(), q, f.org)
 		}
 	})
-	return &toolFx{crmFx: f, t: t, tools: f.svc.AppTools()}
+	return &toolFx{crmFx: f, t: t, tools: f.svc.AppTools(), maint: msvc, calls: calls.New(f.pools.Web, f.az, nil)}
 }
 
 func TestWriteToolsAreOfferedOnlyToACallerWhoseWritesLand(t *testing.T) {
@@ -368,5 +375,69 @@ func TestCalendarTools(t *testing.T) {
 	_ = f.pools.Web.QueryRow(context.Background(), `SELECT count(*) FROM calendar_events WHERE id=$1`, id).Scan(&n)
 	if n != 1 {
 		t.Errorf("the event row count is %d", n)
+	}
+}
+
+func TestArchiveAndRestoreAScheduleAndACall(t *testing.T) {
+	f := toolSetup(t)
+	ctx := context.Background()
+	alice, bob := f.caller(f.alice), f.caller(f.bob)
+	asset, err := f.docs.Create(ctx, f.org, f.subj(t, f.alice), docs.CreateParams{Kind: docs.KindAsset, Title: "Pump " + f.org[:6]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	days := 30
+	sch, err := f.maint.Save(ctx, f.org, f.subj(t, f.alice), maint.Schedule{AssetID: asset.ID, Name: "Greasing", EveryDays: &days})
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := func() int {
+		rows, err := f.maint.List(ctx, f.org, f.subj(t, f.alice))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(rows)
+	}
+	args := map[string]any{"type": "schedule", "id": sch.ID}
+	f.refused(bob, "archive", args)
+	if live() != 1 {
+		t.Fatal("a refused archive removed the schedule")
+	}
+	f.ok(alice, "archive", args)
+	if live() != 0 {
+		t.Error("an archived schedule is still listed")
+	}
+	if got := f.ok(alice, "list_archived", map[string]any{"type": "schedule"}); !strings.Contains(got, sch.ID) {
+		t.Errorf("not in the archive: %s", got)
+	}
+	if got := f.ok(bob, "list_archived", map[string]any{"type": "schedule"}); strings.Contains(got, sch.ID) {
+		t.Errorf("somebody without rights saw it: %s", got)
+	}
+	f.refused(alice, "archive", args)
+	f.refused(bob, "restore", args)
+	f.ok(alice, "restore", args)
+	if live() != 1 {
+		t.Error("restore did not bring the schedule back")
+	}
+	f.refused(alice, "restore", args)
+
+	call, err := f.calls.Log(ctx, f.org, f.subj(t, f.alice), calls.Call{Direction: calls.In, Number: "555-0100", EntityID: &asset.ID, Note: "belt " + f.org[:6]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cargs := map[string]any{"type": "call", "id": call.ID}
+	f.refused(bob, "archive", cargs)
+	f.ok(alice, "archive", cargs)
+	if _, err := f.calls.Get(ctx, f.org, f.subj(t, f.alice), call.ID); err == nil {
+		t.Error("an archived call still reads")
+	}
+	if got := f.ok(alice, "list_archived", map[string]any{"type": "call"}); !strings.Contains(got, call.ID) {
+		t.Errorf("the call is not in the archive: %s", got)
+	}
+	f.refused(alice, "archive", cargs)
+	f.refused(bob, "restore", cargs)
+	f.ok(alice, "restore", cargs)
+	if _, err := f.calls.Get(ctx, f.org, f.subj(t, f.alice), call.ID); err != nil {
+		t.Errorf("a restored call does not read: %v", err)
 	}
 }

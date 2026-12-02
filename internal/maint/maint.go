@@ -285,7 +285,7 @@ const scheduleSelect = `
 	       s.lead_days, s.next_due_at, s.last_generated_at, s.last_generated_units,
 	       s.enabled, s.created_by::text
 	FROM pm_schedules s
-	JOIN documents a ON a.id = s.asset_id AND a.deleted_at IS NULL`
+	JOIN documents a ON a.id = s.asset_id AND a.deleted_at IS NULL AND s.deleted_at IS NULL`
 
 func scanSchedules(rows pgx.Rows) ([]*Schedule, error) {
 	var out []*Schedule
@@ -438,7 +438,7 @@ func (s *Service) enrich(ctx context.Context, list []*Schedule) error {
 func (s *Service) mayChange(ctx context.Context, orgID string, actor core.Subjects, id string) error {
 	var assetID string
 	err := s.db.QueryRow(ctx,
-		`SELECT asset_id::text FROM pm_schedules WHERE id=$1 AND org_id=$2`, id, orgID).
+		`SELECT asset_id::text FROM pm_schedules WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, id, orgID).
 		Scan(&assetID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -470,18 +470,73 @@ func (s *Service) SetEnabled(ctx context.Context, orgID string, actor core.Subje
 	return nil
 }
 
-// Delete removes a schedule. Its occurrences go with it; the work orders they
-// produced stay, because they are a record of work that happened.
+// Delete archives a schedule: it stops generating work and leaves the lists, and its
+// occurrences and the work orders they produced stay, because they are a record of
+// work that happened. Restore brings it back.
 func (s *Service) Delete(ctx context.Context, orgID string, actor core.Subjects, id string) error {
 	if err := s.mayChange(ctx, orgID, actor, id); err != nil {
 		return err
 	}
-	ct, err := s.db.Exec(ctx, `DELETE FROM pm_schedules WHERE id=$1 AND org_id=$2`, id, orgID)
+	ct, err := s.db.Exec(ctx, `UPDATE pm_schedules SET deleted_at=now(), updated_at=now()
+		WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, id, orgID)
 	if err != nil {
-		return fmt.Errorf("maint: delete schedule: %w", err)
+		return fmt.Errorf("maint: archive schedule: %w", err)
 	}
 	if ct.RowsAffected() == 0 {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// Restore brings an archived schedule back, for whoever may edit its asset.
+func (s *Service) Restore(ctx context.Context, orgID string, actor core.Subjects, id string) error {
+	var assetID string
+	err := s.db.QueryRow(ctx, `SELECT asset_id::text FROM pm_schedules WHERE id=$1 AND org_id=$2 AND deleted_at IS NOT NULL`, id, orgID).Scan(&assetID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ErrNotFound
+	case err != nil:
+		return fmt.Errorf("maint: read archived schedule: %w", err)
+	}
+	if err := s.canView(ctx, actor, assetID); err != nil {
+		return err
+	}
+	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: assetID}, core.AccessEdit); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE pm_schedules SET deleted_at=NULL, updated_at=now() WHERE id=$1 AND org_id=$2`, id, orgID); err != nil {
+		return fmt.Errorf("maint: restore schedule: %w", err)
+	}
+	return nil
+}
+
+// Archived lists the archived schedules the caller could restore, newest first.
+func (s *Service) Archived(ctx context.Context, orgID string, actor core.Subjects) ([]*Schedule, error) {
+	rows, err := s.db.Query(ctx, `SELECT s.id::text, s.name, s.asset_id::text, s.deleted_at FROM pm_schedules s
+		WHERE s.org_id=$1 AND s.deleted_at IS NOT NULL ORDER BY s.deleted_at DESC LIMIT 200`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("maint: archived schedules: %w", err)
+	}
+	var cands []*Schedule
+	for rows.Next() {
+		sch := &Schedule{}
+		var at time.Time
+		if err := rows.Scan(&sch.ID, &sch.Name, &sch.AssetID, &at); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		cands = append(cands, sch)
+	}
+	rows.Close()
+	var out []*Schedule
+	for _, c := range cands {
+		if s.canView(ctx, actor, c.AssetID) != nil {
+			continue
+		}
+		if s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: c.AssetID}, core.AccessEdit) != nil {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }

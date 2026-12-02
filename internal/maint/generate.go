@@ -114,7 +114,7 @@ func (g *Generator) handleSweep(ctx context.Context, j *jobs.Job) error {
 		-- so without this a schedule outlives the thing it maintains and the
 		-- sweep keeps raising jobs for a press that left the building.
 		JOIN documents a ON a.id = s.asset_id AND a.deleted_at IS NULL
-		WHERE s.org_id = $1 AND s.enabled
+		WHERE s.org_id = $1 AND s.enabled AND s.deleted_at IS NULL
 		  AND NOT EXISTS (
 		      SELECT 1 FROM pm_occurrences o
 		       WHERE o.schedule_id = s.id AND o.completed_at IS NULL)

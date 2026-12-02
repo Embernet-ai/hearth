@@ -41,7 +41,7 @@ const planDoctype = "Maintenance Plan"
 
 var planFields = []string{"name", "hearth_id", "asset", "hearth_title", "status", "frequency", "frequency_unit",
 	"advance_notice_days", "hearth_meter_key", "meter_threshold", "hearth_next_due_at", "next_due_date",
-	"hearth_last_generated_at", "hearth_last_generated_units", "hearth_template", "owner"}
+	"hearth_last_generated_at", "hearth_last_generated_units", "hearth_template", "owner", "hearth_deleted_at"}
 
 type planCtx struct {
 	assets map[string]docRef // Asset name -> hearth id and title
@@ -282,7 +282,19 @@ func (s *Maint) occurrence(w emberops.Row, planIDs map[string]string, pc *planCt
 	return o
 }
 
+// planRow is one live plan; planRowAny includes an archived one, for restoring it.
 func (s *Maint) planRow(ctx context.Context, id string) (emberops.Row, error) {
+	r, err := s.planRowAny(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if r.S("hearth_deleted_at") != "" {
+		return nil, maint.ErrNotFound
+	}
+	return r, nil
+}
+
+func (s *Maint) planRowAny(ctx context.Context, id string) (emberops.Row, error) {
 	rows, err := s.C.List(ctx, emberops.ListQuery{Doctype: planDoctype, Fields: planFields, Limit: 1,
 		Filters: []emberops.Filter{emberops.F("hearth_id", id)}})
 	if err != nil {
@@ -318,7 +330,8 @@ func (s *Maint) Get(ctx context.Context, orgID string, actor core.Subjects, id s
 }
 
 func (s *Maint) List(ctx context.Context, orgID string, actor core.Subjects) ([]*maint.Schedule, error) {
-	rows, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: planDoctype, Fields: planFields}, 5000)
+	rows, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: planDoctype, Fields: planFields,
+		Filters: []emberops.Filter{{Field: "hearth_deleted_at", Op: "is", Value: "not set"}}}, 5000)
 	if err != nil {
 		return nil, err
 	}
@@ -374,7 +387,7 @@ func (s *Maint) ForAsset(ctx context.Context, orgID string, actor core.Subjects,
 		return nil, err
 	}
 	rows, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: planDoctype, Fields: planFields,
-		Filters: []emberops.Filter{emberops.F("asset", name)}}, 5000)
+		Filters: []emberops.Filter{emberops.F("asset", name), {Field: "hearth_deleted_at", Op: "is", Value: "not set"}}}, 5000)
 	if err != nil {
 		return nil, err
 	}
@@ -490,11 +503,59 @@ func (s *Maint) SetEnabled(ctx context.Context, orgID string, actor core.Subject
 	return err
 }
 
+// Delete archives the plan: it is marked deleted and retired, so EmberOPS stops generating work from it, and
+// everything it produced stays. Restore brings it back, paused.
 func (s *Maint) Delete(ctx context.Context, orgID string, actor core.Subjects, id string) error {
 	if _, err := s.mayChange(ctx, actor, id); err != nil {
 		return err
 	}
-	return notFound(s.C.DeleteByHearthID(ctx, planDoctype, id), maint.ErrNotFound)
+	now := time.Now().UTC()
+	_, err := s.C.Upsert(ctx, planDoctype, id, map[string]any{"hearth_deleted_at": s.ts(&now), "status": "Retired"})
+	return err
+}
+
+// Restore brings an archived plan back. It comes back paused, so nothing starts generating work on its own;
+// enabling it is the person's next step.
+func (s *Maint) Restore(ctx context.Context, orgID string, actor core.Subjects, id string) error {
+	r, err := s.planRowAny(ctx, id)
+	if err != nil {
+		return err
+	}
+	if r.S("hearth_deleted_at") == "" {
+		return maint.ErrNotFound
+	}
+	ps, err := s.plans(ctx, []emberops.Row{r})
+	if err != nil || len(ps) == 0 {
+		return maint.ErrNotFound
+	}
+	if err := s.canView(ctx, actor, ps[0].AssetID); err != nil {
+		return err
+	}
+	if err := s.Authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: ps[0].AssetID}, core.AccessEdit); err != nil {
+		return err
+	}
+	_, err = s.C.Upsert(ctx, planDoctype, id, map[string]any{"hearth_deleted_at": nil, "status": "Paused"})
+	return err
+}
+
+// Archived lists the archived plans the person could restore.
+func (s *Maint) Archived(ctx context.Context, orgID string, actor core.Subjects) ([]*maint.Schedule, error) {
+	rows, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: planDoctype, Fields: planFields,
+		Filters: []emberops.Filter{{Field: "hearth_deleted_at", Op: "is", Value: "set"}}}, 500)
+	if err != nil {
+		return nil, err
+	}
+	ps, err := s.plans(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
+	var out []*maint.Schedule
+	for _, p := range ps {
+		if s.canView(ctx, actor, p.AssetID) == nil && s.Authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: p.AssetID}, core.AccessEdit) == nil {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 // ---- occurrences ----

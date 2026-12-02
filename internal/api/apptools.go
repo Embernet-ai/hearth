@@ -20,10 +20,12 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/agents"
 	"github.com/Embernet-ai/hearth/internal/calendar"
+	"github.com/Embernet-ai/hearth/internal/calls"
 	"github.com/Embernet-ai/hearth/internal/channels"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/maint"
 )
 
 // Commenter is the comment thread of a document: the channels service, or
@@ -34,6 +36,25 @@ type Commenter interface {
 	Edit(ctx context.Context, orgID string, actor core.Subjects, id, body string) error
 	Delete(ctx context.Context, orgID string, actor core.Subjects, id string) error
 	Restore(ctx context.Context, orgID string, actor core.Subjects, id string) error
+}
+
+// CallLog is the logged calls: the calls service.
+type CallLog interface {
+	Remove(ctx context.Context, orgID string, actor core.Subjects, id string) error
+	Restore(ctx context.Context, orgID string, actor core.Subjects, id string) error
+	Archived(ctx context.Context, orgID string, actor core.Subjects) ([]*calls.Call, error)
+}
+
+// WithCalls switches archive and restore of logged calls on.
+func (s *Service) WithCalls(c CallLog) *Service {
+	s.calls = c
+	return s
+}
+
+// WithMaint switches archive and restore of maintenance schedules on.
+func (s *Service) WithMaint(m maint.Store) *Service {
+	s.maint = m
+	return s
 }
 
 // WithCalendar switches the calendar tools on.
@@ -192,7 +213,7 @@ func argStrs(a map[string]any, k string) []string {
 // Archive and restore
 // -----------------------------------------------------------------------------
 
-const archiveTypes = "document (any work order, task, doc, wiki page, note, asset or purchase order), event (a calendar event), company, contact, deal, activity (a note or call on a timeline), site (needs company_id), followup, part, time_entry, comment (a message on a document), attachment (needs document_id)"
+const archiveTypes = "document (any work order, task, doc, wiki page, note, asset or purchase order), event (a calendar event), schedule (a maintenance schedule: restored paused on EmberOps), call (a logged call), company, contact, deal, activity (a note or call on a timeline), site (needs company_id), followup, part, time_entry, comment (a message on a document), attachment (needs document_id)"
 
 var archiveTools = []appTool{
 	{name: "archive", write: true,
@@ -268,6 +289,34 @@ func (s *Service) archive(ctx context.Context, c *agents.Caller, a map[string]an
 		return fmt.Sprintf("Restored %s %s.", kind, id), nil
 	case "company", "contact", "deal", "activity", "site", "followup", "part":
 		return s.archiveCRM(ctx, c, a, typ, id, doArchive)
+	case "schedule":
+		if s.maint == nil {
+			return "", userError("maintenance is not available on this deployment")
+		}
+		var err error
+		if doArchive {
+			err = s.maint.Delete(ctx, c.OrgID, c.Subjects, id)
+		} else {
+			err = s.maint.Restore(ctx, c.OrgID, c.Subjects, id)
+		}
+		if err != nil {
+			return "", mapNotFound(err)
+		}
+		return done + " schedule " + id + ".", nil
+	case "call":
+		if s.calls == nil {
+			return "", userError("calls are not available on this deployment")
+		}
+		var err error
+		if doArchive {
+			err = s.calls.Remove(ctx, c.OrgID, c.Subjects, id)
+		} else {
+			err = s.calls.Restore(ctx, c.OrgID, c.Subjects, id)
+		}
+		if err != nil {
+			return "", mapNotFound(err)
+		}
+		return done + " call " + id + ".", nil
 	case "event":
 		if s.calendar == nil {
 			return "", userError("the calendar is not available on this deployment")
@@ -450,6 +499,33 @@ func (s *Service) listArchived(ctx context.Context, c *agents.Caller, a map[stri
 			}
 			line(r.ID, r.Name, extra, r.ArchivedAt)
 		}
+	case "schedule":
+		if s.maint == nil {
+			return "", userError("maintenance is not available on this deployment")
+		}
+		rows, err := s.maint.Archived(ctx, c.OrgID, c.Subjects)
+		if err != nil {
+			return "", err
+		}
+		for _, r := range rows {
+			if n < limit {
+				n++
+				fmt.Fprintf(&b, "- %s id=%s asset=%s\n", r.Name, r.ID, r.AssetID)
+			}
+		}
+	case "call":
+		if s.calls == nil {
+			return "", userError("calls are not available on this deployment")
+		}
+		rows, err := s.calls.Archived(ctx, c.OrgID, c.Subjects)
+		if err != nil {
+			return "", err
+		}
+		for _, r := range rows {
+			if n < limit {
+				line(r.ID, r.Direction+" call "+r.Number, " with "+r.ContactName, r.StartedAt)
+			}
+		}
 	case "event":
 		if s.calendar == nil {
 			return "", userError("the calendar is not available on this deployment")
@@ -489,12 +565,20 @@ func (s *Service) listArchived(ctx context.Context, c *agents.Caller, a map[stri
 			fmt.Fprintf(&b, "- %s id=%s\n", r.Filename, r.FileID)
 		}
 	default:
-		return "", userError("list_archived: type is one of document, event, company, contact, deal, activity, site, followup, part, time_entry, attachment")
+		return "", userError("list_archived: type is one of document, event, schedule, call, company, contact, deal, activity, site, followup, part, time_entry, attachment")
 	}
 	if n == 0 {
 		return "Nothing is archived that you could restore.", nil
 	}
 	return b.String(), nil
+}
+
+// mapNotFound reads each store's own not-found as the one every tool answers.
+func mapNotFound(err error) error {
+	if errors.Is(err, maint.ErrNotFound) || errors.Is(err, calls.ErrNotFound) {
+		return crm.ErrNotFound
+	}
+	return err
 }
 
 func minutesText(m *int) string {
