@@ -139,7 +139,11 @@ func (s *Syncer) timeline(ctx context.Context, rep *Report, write bool) {
 			have[h] = r
 		}
 	}
-	for _, a := range acts {
+	s.say("timeline: %d notes and calls against %d Comments EmberOps has", len(acts), len(have))
+	for i, a := range acts {
+		if i > 0 && i%500 == 0 {
+			s.say("timeline: %d of %d", i, len(acts))
+		}
 		dt, name := s.recordFor(ctx, a.TargetType, a.TargetID)
 		if dt == "" {
 			continue

@@ -82,6 +82,8 @@ type Syncer struct {
 	// zone is the time zone EmberOps' Datetime fields are written in (a Frappe Datetime has none of its own).
 	zone      *time.Location
 	prospects bool
+	progress  func(string)
+	began     time.Time
 	// byID is the same records as idx, by Hearth id.
 	byID map[string]map[string]emberops.Row
 	// leadOf is the Lead made or found for each company this run.
@@ -414,6 +416,9 @@ func New(db *pgxpool.Pool, ops Ops, orgID string) *Syncer {
 
 // Options steers a run.
 type Options struct {
+	// Progress, when set, is told each phase as it starts and every few hundred records as a long pass goes, with
+	// the time spent, so a run that takes an hour can be read while it runs and not only when it ends.
+	Progress func(string)
 	// Write turns writes on. Without it nothing is written anywhere.
 	Write bool
 	// Only limits the run to these Hearth company ids (and their contacts).
@@ -586,6 +591,7 @@ func (s *Syncer) Run(ctx context.Context, o Options) (*Report, error) {
 	rep := &Report{Write: o.Write}
 	s.idx, s.byID, s.adopted, s.mine, s.leadOf = nil, nil, nil, nil, map[string]string{}
 	s.prospects = o.Prospects
+	s.progress, s.began = o.Progress, time.Now()
 	s.zone = nil
 	if tz := strings.TrimSpace(o.TimeZone); tz != "" {
 		z, err := time.LoadLocation(tz)
@@ -604,7 +610,11 @@ func (s *Syncer) Run(ctx context.Context, o Options) (*Report, error) {
 	if err != nil {
 		return rep, err
 	}
-	for _, c := range cos {
+	s.say("%d companies to go through", len(cos))
+	for i, c := range cos {
+		if i > 0 && i%500 == 0 {
+			s.say("companies: %d of %d", i, len(cos))
+		}
 		if o.Show {
 			s.show(ctx, rep, c)
 			continue
@@ -616,28 +626,41 @@ func (s *Syncer) Run(ctx context.Context, o Options) (*Report, error) {
 		s.company(ctx, rep, c, o.Write)
 	}
 	if o.Deals && !o.Show && !o.Remove {
+		s.say("deals")
 		s.limited = len(o.Only) > 0
 		s.syncDeals(ctx, rep, cos, o.Write)
 	}
 	if !o.Show && !o.Remove {
+		s.say("people of leads")
 		s.leadContacts(ctx, rep, cos, o.Write)
 	}
 	if !o.Show && !o.Remove && len(o.Only) == 0 {
 		s.phoneContacts(ctx, rep, o.Write)
 	}
 	if !o.Remove && len(o.Only) == 0 {
+		s.say("EmberOps records Hearth does not have yet")
 		s.union(ctx, rep, o.Write)
 		s.fromOps(ctx, rep, o.Companies, o.Write)
 		s.contactsFromOps(ctx, rep, o.Contacts, o.Write)
 	}
 	if o.Timeline && !o.Show && !o.Remove && len(o.Only) == 0 {
+		s.say("timeline")
 		s.timeline(ctx, rep, o.Write)
+		s.say("call logs")
 		s.callLogs(ctx, rep, o.Write)
 	}
 	if o.Write && !o.Show && !o.Remove {
 		s.links(ctx, rep)
 	}
 	return rep, nil
+}
+
+// say reports progress, with the time since the run began, when somebody asked to hear it.
+func (s *Syncer) say(format string, args ...any) {
+	if s.progress == nil {
+		return
+	}
+	s.progress(fmt.Sprintf("%s  %s", time.Since(s.began).Round(time.Second), fmt.Sprintf(format, args...)))
 }
 
 func (s *Syncer) add(rep *Report, a Action) { rep.Actions = append(rep.Actions, a) }

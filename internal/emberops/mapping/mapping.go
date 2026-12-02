@@ -11,6 +11,7 @@ package mapping
 
 import (
 	"encoding/json"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -930,14 +931,37 @@ func (z TZ) ContactDoc(c Rec) Doc {
 	if c.Has("email") {
 		mail = append(mail, Doc{"email_id": c.S("email"), "is_primary": 1})
 	}
-	if c.Has("phone") {
-		phone = append(phone, Doc{"phone": c.S("phone"), "is_primary_phone": 1})
+	if p := OpsPhone(c.S("phone")); p != "" {
+		phone = append(phone, Doc{"phone": p, "is_primary_phone": 1})
 	}
 	return Clean(Doc{
 		"doctype": "Contact", "hearth_id": c.S("id"), "first_name": parts[0], "last_name": last,
 		"designation": orNil(c.S("title")), "hearth_notes": orNil(c.S("notes")),
 		"email_ids": mail, "phone_nos": phone, "links": links, "hearth_deleted_at": z.DT(c["deleted_at"]),
 	})
+}
+
+var (
+	reOpsPhoneSplit = regexp.MustCompile(`(?i)[;\n\r/]|,\s|\s(?:x|ext\.?|extension)\s*\d|\s{2,}`)
+	reOpsPhoneLabel = regexp.MustCompile(`(?i)^\s*(?:m|w|h|c|o|f|t|tel|mobile|cell|work|home|office|phone|fax|direct|main)\s*[:.-]\s*`)
+	reOpsPhoneOK    = regexp.MustCompile(`^[0-9 +_\-,.*#()]{1,20}$`)
+)
+
+// OpsPhone is the one number EmberOps will take from a phone text. A person types
+// "M: 224 678 3463", "804-965-1020 x1628" or "859-986-2359;2198", and EmberOps (ERPNext)
+// refuses the whole contact, 417 InvalidPhoneNumberError, for anything but digits and
+// + _ - , . * # ( ) and space up to 20 characters. Hearth keeps what was typed; EmberOps
+// gets the first number in it, without a label or an extension, or nothing when no
+// number can be read.
+func OpsPhone(text string) string {
+	t := strings.TrimSpace(strings.ReplaceAll(text, "\\", ""))
+	t = reOpsPhoneLabel.ReplaceAllString(t, "")
+	t = strings.TrimSpace(reOpsPhoneSplit.Split(t, 2)[0])
+	t = strings.TrimSpace(strings.Trim(t, "'\"`"))
+	if reOpsPhoneOK.MatchString(t) && strings.ContainsAny(t, "0123456789") {
+		return t
+	}
+	return ""
 }
 
 // PartDoc maps parts to an Item. currencyPerCent is the currency value of one
