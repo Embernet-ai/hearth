@@ -14,6 +14,8 @@ type Store interface {
 		from, to time.Time) ([]Entry, error)
 	Create(ctx context.Context, orgID, actorID string, p Params) (*Entry, error)
 	Delete(ctx context.Context, orgID, actorID, id string) error
+	Restore(ctx context.Context, orgID, actorID, id string) error
+	Archived(ctx context.Context, orgID, actorID string, limit int) ([]Entry, error)
 	Feed(ctx context.Context, token string, now time.Time) (string, []Entry, error)
 	HasFeed(ctx context.Context, principalID string) (bool, time.Time, error)
 	IssueFeed(ctx context.Context, orgID, principalID string) (string, error)

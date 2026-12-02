@@ -12,11 +12,12 @@ clean not-found.
 
 | Tool | What it does |
 |---|---|
-| `archive`, `restore`, `list_archived` | Work orders, tasks, docs, wiki pages, notes, assets, purchase orders, companies, contacts, deals, activities, sites, follow-ups, parts, time entries, comments, attachments. |
+| `archive`, `restore`, `list_archived` | Work orders, tasks, docs, wiki pages, notes, assets, purchase orders, calendar events, companies, contacts, deals, activities, sites, follow-ups, parts, time entries, comments, attachments. |
 | `create`, `update` | Make any kind of document, with department, assignee, due date, priority and parent; change status, title, body, assignee, due date and priority. |
 | `assign` | Set who a work order or task is assigned to, or unassign everyone. |
 | `add_comment`, `list_comments`, `edit_comment` | The comment thread on a document. |
 | `log_time`, `list_time` | Your own time, through the same approval as the Time page. |
+| `calendar_list`, `calendar_create` | Your calendar, and new events (events are archived and restored with `archive` and `restore`, type `event`). |
 | `list_attachments` | The files on a document. |
 | `crm_list_sites`, `crm_create_site`, `crm_update_site` | A company's sites. |
 

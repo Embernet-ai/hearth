@@ -530,6 +530,7 @@ func run() error {
 	mcpSrv.Add(apiSvc.TimeOffTools())
 	// Archive and restore, comments, time, assigning and sites: the rest of what the app does.
 	apiSvc.WithComments(channelsSvc)
+	apiSvc.WithCalendar(set.Calendar)
 	mcpSrv.Add(apiSvc.AppTools())
 	// The public API and the agent tools write documents through the same store
 	// as the pages, so on the EmberOps back end their writes reach EmberOps.

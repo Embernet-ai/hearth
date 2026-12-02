@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Embernet-ai/hearth/internal/agents"
+	"github.com/Embernet-ai/hearth/internal/calendar"
 	"github.com/Embernet-ai/hearth/internal/channels"
 	"github.com/Embernet-ai/hearth/internal/docs"
 )
@@ -64,8 +65,9 @@ func (f *toolFx) refused(c *agents.Caller, name string, args map[string]any) str
 func toolSetup(t *testing.T) *toolFx {
 	f := crmSetup(t)
 	f.svc.WithComments(channels.New(f.pools.Web, f.az))
+	f.svc.WithCalendar(calendar.New(f.pools.Web))
 	t.Cleanup(func() {
-		for _, q := range []string{`DELETE FROM messages WHERE org_id=$1`, `DELETE FROM company_sites WHERE org_id=$1`} {
+		for _, q := range []string{`DELETE FROM messages WHERE org_id=$1`, `DELETE FROM company_sites WHERE org_id=$1`, `DELETE FROM calendar_events WHERE org_id=$1`} {
 			_, _ = f.pools.Web.Exec(context.Background(), q, f.org)
 		}
 	})
@@ -326,5 +328,45 @@ func TestTimeAndSiteTools(t *testing.T) {
 	_ = f.pools.Web.QueryRow(context.Background(), `SELECT equipment_notes FROM company_sites WHERE id=$1`, site).Scan(&notes)
 	if notes != "two drives" {
 		t.Errorf("update kept %q", notes)
+	}
+}
+
+func TestCalendarTools(t *testing.T) {
+	f := toolSetup(t)
+	alice, bob := f.caller(f.alice), f.caller(f.bob)
+	title := "Shutdown " + f.org[:6]
+	out := f.ok(alice, "calendar_create", map[string]any{"title": title, "starts": "2031-03-04T09:00", "ends": "2031-03-04T11:00"})
+	id := strings.TrimSuffix(strings.TrimPrefix(out, "Added event "+title+", id "), ".")
+	list := func(c *agents.Caller) string {
+		return f.ok(c, "calendar_list", map[string]any{"from": "2031-03-01", "to": "2031-03-31"})
+	}
+	if got := list(alice); !strings.Contains(got, id) {
+		t.Fatalf("calendar_list does not show the new event: %s", got)
+	}
+	f.refused(alice, "calendar_create", map[string]any{"title": "", "starts": "2031-03-04"})
+	f.refused(alice, "calendar_create", map[string]any{"title": "x", "starts": "next tuesday"})
+	// Somebody else's personal event is theirs alone.
+	f.refused(bob, "archive", map[string]any{"type": "event", "id": id})
+	f.ok(alice, "archive", map[string]any{"type": "event", "id": id})
+	if got := list(alice); strings.Contains(got, id) {
+		t.Errorf("an archived event is still on the calendar: %s", got)
+	}
+	if got := f.ok(alice, "list_archived", map[string]any{"type": "event"}); !strings.Contains(got, id) {
+		t.Errorf("the archive does not list the event: %s", got)
+	}
+	if got := f.ok(bob, "list_archived", map[string]any{"type": "event"}); strings.Contains(got, id) {
+		t.Errorf("somebody else saw the archived event: %s", got)
+	}
+	f.refused(alice, "archive", map[string]any{"type": "event", "id": id})
+	f.refused(bob, "restore", map[string]any{"type": "event", "id": id})
+	f.ok(alice, "restore", map[string]any{"type": "event", "id": id})
+	if got := list(alice); !strings.Contains(got, id) {
+		t.Errorf("a restored event is not back: %s", got)
+	}
+	f.refused(alice, "restore", map[string]any{"type": "event", "id": id})
+	var n int
+	_ = f.pools.Web.QueryRow(context.Background(), `SELECT count(*) FROM calendar_events WHERE id=$1`, id).Scan(&n)
+	if n != 1 {
+		t.Errorf("the event row count is %d", n)
 	}
 }

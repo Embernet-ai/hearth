@@ -43,7 +43,7 @@ func (p pgEvents) Load(ctx context.Context, orgID, id string) (*LocalEvent, erro
 	var space, person *string
 	err := p.db.QueryRow(ctx, `
 		SELECT title, notes, location, starts_at, ends_at, all_day, principal_id::text, space_id::text
-		  FROM calendar_events WHERE org_id = $1 AND id = $2`, orgID, id).
+		  FROM calendar_events WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL`, orgID, id).
 		Scan(&e.Title, &e.Notes, &e.Place, &e.Start, &e.End, &e.AllDay, &person, &space)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -66,12 +66,12 @@ func (p pgEvents) Candidates(ctx context.Context, orgID, principalID, space stri
 	var args []any
 	if space == "" {
 		q = `SELECT e.id::text FROM calendar_events e
-		      WHERE e.org_id=$1 AND e.principal_id=$2 AND e.created_by=$2
+		      WHERE e.org_id=$1 AND e.principal_id=$2 AND e.created_by=$2 AND e.deleted_at IS NULL
 		        AND e.starts_at >= $3 AND e.starts_at < $4`
 		args = []any{orgID, principalID, from, to}
 	} else {
 		q = `SELECT e.id::text FROM calendar_events e
-		      WHERE e.org_id=$1 AND e.space_id=$2::uuid
+		      WHERE e.org_id=$1 AND e.space_id=$2::uuid AND e.deleted_at IS NULL
 		        AND e.starts_at >= $3 AND e.starts_at < $4`
 		args = []any{orgID, space, from, to}
 	}
@@ -119,6 +119,6 @@ func (p pgEvents) Update(ctx context.Context, orgID, id string, e LocalEvent) er
 }
 
 func (p pgEvents) Delete(ctx context.Context, orgID, id string) error {
-	_, err := p.db.Exec(ctx, `DELETE FROM calendar_events WHERE org_id=$1 AND id=$2`, orgID, id)
+	_, err := p.db.Exec(ctx, `UPDATE calendar_events SET deleted_at=now(), updated_at=now() WHERE org_id=$1 AND id=$2 AND deleted_at IS NULL`, orgID, id)
 	return err
 }

@@ -279,7 +279,7 @@ func (s *Service) CancelFor(ctx context.Context, orgID, actorID, id, note string
 		return fmt.Errorf("timeoff: cancel: %w", err)
 	}
 	if before.CalendarEventID != nil {
-		if _, err := tx.Exec(ctx, `DELETE FROM calendar_events WHERE id = $1 AND org_id = $2`, *before.CalendarEventID, orgID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE calendar_events SET deleted_at = now(), updated_at = now() WHERE id = $1 AND org_id = $2`, *before.CalendarEventID, orgID); err != nil {
 			return fmt.Errorf("timeoff: calendar: %w", err)
 		}
 	}

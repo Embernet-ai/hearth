@@ -40,6 +40,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Embernet-ai/hearth/internal/calendar"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
@@ -146,6 +147,8 @@ type Service struct {
 	spaces SpaceStore
 	// comments is the document comment thread (WithComments). Nil leaves those tools off.
 	comments Commenter
+	// calendar is the calendar tools' store (WithCalendar). Nil leaves them off.
+	calendar calendar.Store
 }
 
 func New(db *pgxpool.Pool, s Subjects, d Spine) *Service {

@@ -420,7 +420,7 @@ func (f *fx) turnOn(kinds ...Kind) {
 func (f *fx) localEvents(who string) map[string]localEvent {
 	f.t.Helper()
 	rows, err := f.db.Query(context.Background(),
-		`SELECT id::text FROM calendar_events WHERE org_id=$1 AND (principal_id=$2::uuid OR space_id = $2::uuid)`, f.org, who)
+		`SELECT id::text FROM calendar_events WHERE org_id=$1 AND deleted_at IS NULL AND (principal_id=$2::uuid OR space_id = $2::uuid)`, f.org, who)
 	if err != nil {
 		f.t.Fatal(err)
 	}

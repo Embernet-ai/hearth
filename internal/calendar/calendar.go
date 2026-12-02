@@ -139,11 +139,56 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, p Params) (
 	return e, nil
 }
 
-// Delete removes an event the actor owns, or one on a department they manage.
+// Delete archives an event the actor owns, or one on a department they manage. The
+// row stays, off the calendar, and Restore brings it back.
 func (s *Service) Delete(ctx context.Context, orgID, actorID, id string) error {
+	return s.setArchived(ctx, orgID, actorID, id, true)
+}
+
+// Restore brings an archived event back, for whoever may archive it.
+func (s *Service) Restore(ctx context.Context, orgID, actorID, id string) error {
+	return s.setArchived(ctx, orgID, actorID, id, false)
+}
+
+// Archived lists the events the actor could restore, newest first.
+func (s *Service) Archived(ctx context.Context, orgID, actorID string, limit int) ([]Entry, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT e.id::text, e.title, e.notes, e.location, e.starts_at, e.ends_at, e.all_day
+		  FROM calendar_events e
+		 WHERE e.org_id = $1 AND e.deleted_at IS NOT NULL
+		   AND (
+		     e.principal_id = $2
+		     OR EXISTS (SELECT 1 FROM space_managers m WHERE m.space_id = e.space_id AND m.principal_id = $2)
+		     OR EXISTS (SELECT 1 FROM capability_grants g
+		                 WHERE g.org_id = $1 AND g.principal_id = $2 AND g.capability = 'super_admin')
+		   )
+		 ORDER BY e.deleted_at DESC LIMIT $3`, orgID, actorID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("calendar: archived: %w", err)
+	}
+	defer rows.Close()
+	var out []Entry
+	for rows.Next() {
+		e := Entry{Kind: KindEvent}
+		if err := rows.Scan(&e.ID, &e.Title, &e.Notes, &e.Place, &e.StartsAt, &e.EndsAt, &e.AllDay); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) setArchived(ctx context.Context, orgID, actorID, id string, archive bool) error {
+	state, set := "e.deleted_at IS NOT NULL", "NULL"
+	if archive {
+		state, set = "e.deleted_at IS NULL", "now()"
+	}
 	tag, err := s.db.Exec(ctx, `
-		DELETE FROM calendar_events e
-		 WHERE e.id = $3 AND e.org_id = $1
+		UPDATE calendar_events e SET deleted_at = `+set+`, updated_at = now()
+		 WHERE e.id = $3 AND e.org_id = $1 AND `+state+`
 		   AND (
 		     e.principal_id = $2
 		     OR EXISTS (SELECT 1 FROM space_managers m
@@ -153,7 +198,7 @@ func (s *Service) Delete(ctx context.Context, orgID, actorID, id string) error {
 		                   AND g.capability = 'super_admin')
 		   )`, orgID, actorID, id)
 	if err != nil {
-		return fmt.Errorf("calendar: delete: %w", err)
+		return fmt.Errorf("calendar: archive: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
@@ -182,7 +227,7 @@ func (s *Service) Between(ctx context.Context, orgID, principalID string,
 		       COALESCE(NULLIF(sp.name,''), '')
 		  FROM calendar_events e
 		  LEFT JOIN spaces sp ON sp.id = e.space_id
-		 WHERE e.org_id = $1
+		 WHERE e.org_id = $1 AND e.deleted_at IS NULL
 		   AND e.starts_at < $3 AND e.ends_at >= $2
 		   AND (
 		     e.principal_id = $4

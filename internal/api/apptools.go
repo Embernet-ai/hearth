@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/agents"
+	"github.com/Embernet-ai/hearth/internal/calendar"
 	"github.com/Embernet-ai/hearth/internal/channels"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
@@ -33,6 +34,12 @@ type Commenter interface {
 	Edit(ctx context.Context, orgID string, actor core.Subjects, id, body string) error
 	Delete(ctx context.Context, orgID string, actor core.Subjects, id string) error
 	Restore(ctx context.Context, orgID string, actor core.Subjects, id string) error
+}
+
+// WithCalendar switches the calendar tools on.
+func (s *Service) WithCalendar(c calendar.Store) *Service {
+	s.calendar = c
+	return s
 }
 
 // WithComments switches the comment tools on.
@@ -65,6 +72,9 @@ func (s *Service) AppTools() agents.ToolSet {
 	}
 	if s.time != nil {
 		t.tools = append(t.tools, timeTools...)
+	}
+	if s.calendar != nil {
+		t.tools = append(t.tools, calendarTools...)
 	}
 	if s.sales != nil {
 		t.tools = append(t.tools, siteTools...)
@@ -182,7 +192,7 @@ func argStrs(a map[string]any, k string) []string {
 // Archive and restore
 // -----------------------------------------------------------------------------
 
-const archiveTypes = "document (any work order, task, doc, wiki page, note, asset or purchase order), company, contact, deal, activity (a note or call on a timeline), site (needs company_id), followup, part, time_entry, comment (a message on a document), attachment (needs document_id)"
+const archiveTypes = "document (any work order, task, doc, wiki page, note, asset or purchase order), event (a calendar event), company, contact, deal, activity (a note or call on a timeline), site (needs company_id), followup, part, time_entry, comment (a message on a document), attachment (needs document_id)"
 
 var archiveTools = []appTool{
 	{name: "archive", write: true,
@@ -258,6 +268,23 @@ func (s *Service) archive(ctx context.Context, c *agents.Caller, a map[string]an
 		return fmt.Sprintf("Restored %s %s.", kind, id), nil
 	case "company", "contact", "deal", "activity", "site", "followup", "part":
 		return s.archiveCRM(ctx, c, a, typ, id, doArchive)
+	case "event":
+		if s.calendar == nil {
+			return "", userError("the calendar is not available on this deployment")
+		}
+		var err error
+		if doArchive {
+			err = s.calendar.Delete(ctx, c.OrgID, c.AgentID, id)
+		} else {
+			err = s.calendar.Restore(ctx, c.OrgID, c.AgentID, id)
+		}
+		if err != nil {
+			if errors.Is(err, calendar.ErrNotFound) {
+				return "", crm.ErrNotFound
+			}
+			return "", err
+		}
+		return done + " event " + id + ".", nil
 	case "time_entry":
 		if s.time == nil {
 			return "", userError("time is not available on this deployment")
@@ -420,6 +447,17 @@ func (s *Service) listArchived(ctx context.Context, c *agents.Caller, a map[stri
 			}
 			line(r.ID, r.Name, extra, r.ArchivedAt)
 		}
+	case "event":
+		if s.calendar == nil {
+			return "", userError("the calendar is not available on this deployment")
+		}
+		rows, err := s.calendar.Archived(ctx, c.OrgID, c.AgentID, limit)
+		if err != nil {
+			return "", err
+		}
+		for _, r := range rows {
+			line(r.ID, r.Title, " starts "+r.StartsAt.Format("2006-01-02 15:04"), r.StartsAt)
+		}
 	case "time_entry":
 		if s.time == nil {
 			return "", userError("time is not available on this deployment")
@@ -448,7 +486,7 @@ func (s *Service) listArchived(ctx context.Context, c *agents.Caller, a map[stri
 			fmt.Fprintf(&b, "- %s id=%s\n", r.Filename, r.FileID)
 		}
 	default:
-		return "", userError("list_archived: type is one of document, company, contact, deal, activity, site, followup, part, time_entry, attachment")
+		return "", userError("list_archived: type is one of document, event, company, contact, deal, activity, site, followup, part, time_entry, attachment")
 	}
 	if n == 0 {
 		return "Nothing is archived that you could restore.", nil
@@ -625,7 +663,6 @@ var timeTools = []appTool{
 		}},
 }
 
-
 // -----------------------------------------------------------------------------
 // Sites
 // -----------------------------------------------------------------------------
@@ -705,5 +742,80 @@ var siteTools = []appTool{
 				}
 			}
 			return "", crm.ErrNotFound
+		}},
+}
+
+// -----------------------------------------------------------------------------
+// Calendar
+// -----------------------------------------------------------------------------
+
+func whenOf(v string, allDay bool) (time.Time, error) {
+	v = strings.TrimSpace(v)
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04", "2006-01-02 15:04", "2006-01-02"} {
+		if t, err := time.ParseInLocation(layout, v, time.Local); err == nil {
+			return t, nil
+		}
+	}
+	return time.Time{}, userError("a time is RFC 3339, YYYY-MM-DDTHH:MM, or YYYY-MM-DD for an all-day event")
+}
+
+var calendarTools = []appTool{
+	{name: "calendar_list",
+		desc:  "What is on your calendar between two dates (default the next 14 days): your own events, your departments' events, and work due, with event ids.",
+		props: map[string]any{"from": p("string", "Optional. YYYY-MM-DD."), "to": p("string", "Optional. YYYY-MM-DD.")},
+		run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
+			from, to := time.Now(), time.Now().AddDate(0, 0, 14)
+			if v := argStr(a, "from"); v != "" {
+				t, err := whenOf(v, true)
+				if err != nil {
+					return "", err
+				}
+				from = t
+			}
+			if v := argStr(a, "to"); v != "" {
+				t, err := whenOf(v, true)
+				if err != nil {
+					return "", err
+				}
+				to = t.AddDate(0, 0, 1)
+			}
+			rows, err := s.calendar.Between(ctx, c.OrgID, c.AgentID, from, to)
+			if err != nil {
+				return "", err
+			}
+			if len(rows) == 0 {
+				return "Nothing on the calendar in that range.", nil
+			}
+			var b strings.Builder
+			for _, e := range rows {
+				fmt.Fprintf(&b, "- %s [%s] %s to %s id=%s\n", e.Title, e.Kind, e.StartsAt.Format("2006-01-02 15:04"), e.EndsAt.Format("2006-01-02 15:04"), e.ID)
+			}
+			return b.String(), nil
+		}},
+	{name: "calendar_create", write: true,
+		desc: "Add a calendar event: yours, or a department's when department_id is given. Archive it with type event if it was a mistake; nothing is deleted.",
+		props: map[string]any{"title": p("string", "The event's title."), "starts": p("string", "RFC 3339, YYYY-MM-DDTHH:MM, or YYYY-MM-DD for an all-day event."),
+			"ends": p("string", "Optional. Default one hour after it starts."), "all_day": p("boolean", "Optional."), "notes": p("string", "Optional."),
+			"location": p("string", "Optional."), "department_id": p("string", "Optional. A department (space) id, to make it the department's event.")},
+		required: []string{"title", "starts"},
+		run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
+			start, err := whenOf(argStr(a, "starts"), false)
+			if err != nil {
+				return "", err
+			}
+			p := calendar.Params{Title: argStr(a, "title"), Notes: argStr(a, "notes"), Place: argStr(a, "location"), StartsAt: start,
+				AllDay: a["all_day"] == true, SpaceID: argStr(a, "department_id")}
+			if v := argStr(a, "ends"); v != "" {
+				if p.EndsAt, err = whenOf(v, false); err != nil {
+					return "", err
+				}
+			} else if p.AllDay {
+				p.EndsAt = start
+			}
+			e, err := s.calendar.Create(ctx, c.OrgID, c.AgentID, p)
+			if err != nil {
+				return "", userError(strings.TrimPrefix(err.Error(), "calendar: "))
+			}
+			return "Added event " + e.Title + ", id " + e.ID + ".", nil
 		}},
 }
