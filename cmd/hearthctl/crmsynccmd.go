@@ -85,7 +85,7 @@ func runCRMSync(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("the acting principal for companies made from EmberOps: %w", err)
 	}
-	opt := crmsync.Options{Write: *write, Remove: *remove, Show: *show, Deals: *deals, Prospects: *prospects, Timeline: *timeline,
+	opt := crmsync.Options{Progress: func(m string) { fmt.Println(m) }, Write: *write, Remove: *remove, Show: *show, Deals: *deals, Prospects: *prospects, Timeline: *timeline,
 		HearthURL: os.Getenv("HEARTH_PUBLIC_BASE_URL"), OpsURL: site, TimeZone: os.Getenv("CRM_SYNC_EMBEROPS_TIMEZONE"),
 		Companies: companyMaker{svc: crm.New(pools.Web, az), org: orgID, actor: actor},
 		Contacts:  companyMaker{svc: crm.New(pools.Web, az), org: orgID, actor: actor}}
