@@ -270,7 +270,7 @@ func loadCRMState(ctx context.Context, db *pgxpool.Pool, org string) (*clickup.C
 		    SELECT id, lower(btrim(name)) AS path FROM spaces WHERE org_id = $1 AND parent_id IS NULL
 		  UNION ALL
 		    SELECT c.id, t.path || '/' || lower(btrim(c.name)) FROM spaces c JOIN t ON c.parent_id = t.id)
-		SELECT path, id::text FROM t`, org)
+		SELECT path, id::text FROM t ORDER BY length(path) - length(replace(path, '/', ''))`, org)
 	if err != nil {
 		return nil, fmt.Errorf("spaces: %w", err)
 	}
@@ -280,8 +280,12 @@ func loadCRMState(ctx context.Context, db *pgxpool.Pool, org string) (*clickup.C
 			rows.Close()
 			return nil, err
 		}
-		if _, taken := st.SpaceByPath[p]; !taken {
-			st.SpaceByPath[p] = id
+		// The tree can hang ClickUp's top space under a department ("engineering/white team service/cast nylon"),
+		// so every path that ends the same way answers to the ClickUp path too, shallowest first.
+		for _, sfx := range pathSuffixes(p) {
+			if _, taken := st.SpaceByPath[sfx]; !taken {
+				st.SpaceByPath[sfx] = id
+			}
 		}
 	}
 	rows.Close()
@@ -297,6 +301,16 @@ func loadCRMState(ctx context.Context, db *pgxpool.Pool, org string) (*clickup.C
 		rows.Close()
 	}
 	return st, nil
+}
+
+// pathSuffixes lists a space path and each path left when its leading levels are dropped, longest first.
+func pathSuffixes(p string) []string {
+	parts := strings.Split(p, "/")
+	out := make([]string, 0, len(parts))
+	for i := range parts {
+		out = append(out, strings.Join(parts[i:], "/"))
+	}
+	return out
 }
 
 func fallbackPrincipal(ctx context.Context, db *pgxpool.Pool, org, email string) (string, error) {
