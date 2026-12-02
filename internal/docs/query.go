@@ -146,6 +146,12 @@ type Query struct {
 
 	Limit  int `json:"limit,omitempty"`
 	Offset int `json:"offset,omitempty"`
+
+	// Light leaves each row's body out of the read. A list shows titles, status and dates and never the text, and 500
+	// rows of wiki pages are megabytes that are read, copied into the page and written out again for nothing: at
+	// Fireball's size that is what got the server killed for memory when a super admin opened Documents. A caller
+	// that shows a body does not set it.
+	Light bool `json:"-"`
 }
 
 // columnKind decides how a value from the URL is turned into a bind parameter.
@@ -769,6 +775,14 @@ const selectList = `d.id::text, d.org_id::text, d.kind, d.title, d.body, d.body_
 	       d.created_at, d.updated_at, d.parent_id::text,
 	       t.status, t.priority, t.assignee_id::text, t.due_at, t.started_at, t.completed_at`
 
+// selectFor is selectList, with the body left empty when the caller does not show it.
+func selectFor(light bool) string {
+	if !light {
+		return selectList
+	}
+	return strings.Replace(selectList, "d.body,", "''::text AS body,", 1)
+}
+
 // docScan holds the loosely typed destinations the LEFT JOIN forces, and turns
 // them into a Document once the row has been read.
 type docScan struct {
@@ -861,7 +875,7 @@ func (s *Service) Search(ctx context.Context, orgID string, actor core.Subjects,
 		WHERE %s
 		ORDER BY %s
 		LIMIT %s OFFSET %s`,
-		selectList, groupExpr, where, order, b.arg(limit), b.arg(q.Offset))
+		selectFor(q.Light), groupExpr, where, order, b.arg(limit), b.arg(q.Offset))
 
 	rows, err := s.db.Query(ctx, sql, b.args...)
 	if err != nil {
