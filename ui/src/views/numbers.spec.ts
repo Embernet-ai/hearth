@@ -6,7 +6,7 @@ describe('the numbers on the dashboard', () => {
   test('every tile says its period and links to the records behind it', () => {
     const d = draw('dashboard', fixture('dashboard-numbers'));
     const tiles = [...d.querySelectorAll('.numbers a.stat')];
-    expect(tiles.length).toBe(4);
+    expect(tiles.length).toBe(8);
     for (const a of tiles) {
       expect(a.getAttribute('href'), a.textContent ?? '').toMatch(/^\//);
       expect(a.querySelector('.period')?.textContent?.trim(), 'a tile with no period').toBeTruthy();
@@ -59,5 +59,36 @@ describe('the time page for a colleague', () => {
     expect(text(d)).toContain('My time');
     expect(d.querySelector('form[action="/time"]')).not.toBeNull();
     expect(d.querySelector('form[action^="/time/entries/"]')).not.toBeNull();
+  });
+});
+
+describe('customers on the dashboard', () => {
+  test('a Customers group counts customers, sites and service work, and recent service work is listed', () => {
+    const d = draw('dashboard', fixture('dashboard-numbers'));
+    const g = d.querySelector('.numbers .g-customers');
+    expect(g?.querySelector('.grouptitle')?.textContent).toContain('Customers');
+    const tiles = [...(g?.querySelectorAll('a.stat') ?? [])];
+    expect(tiles.map((t) => t.querySelector('dt')?.textContent)).toEqual(['Customers', 'Sites on file', 'Open service work', 'Service work done']);
+    expect(tiles[0].querySelector('dd')?.textContent).toBe('19');
+    expect(tiles[0].getAttribute('href')).toBe('/companies?kind=customer');
+    expect(d.querySelector('.recent a[href="/documents/d9"]')).not.toBeNull();
+  });
+});
+
+describe('a company page', () => {
+  test('lists its sites with their address and equipment, a form to add one, and the service history folders', () => {
+    const d = draw('company', fixture('company-with-sites'));
+    const sites = [...d.querySelectorAll('[data-sites] > li')];
+    expect(sites.length).toBe(2);
+    expect(sites[0].textContent).toContain('CNY0500 Line Retrofit');
+    expect(sites[0].textContent).toContain('Willoughby');
+    expect((sites[0].querySelector('textarea[name=equipment]') as HTMLTextAreaElement).value).toContain('PowerFlex 755');
+    expect(d.querySelector('form[data-add-site] input[name=name]')).not.toBeNull();
+    expect(d.querySelector('[data-service-history] a')?.getAttribute('href')).toBe('/reports/service?space=sp1');
+  });
+  test('says so when a company has no sites, and shows no service history heading', () => {
+    const d = draw('company', fixture('company-plain'));
+    expect(text(d)).toContain('No sites on file for this company.');
+    expect(d.querySelector('[data-service-history]')).toBeNull();
   });
 });

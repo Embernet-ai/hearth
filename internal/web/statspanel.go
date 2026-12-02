@@ -417,6 +417,25 @@ func (s *Server) statsFor(ctx context.Context, id *auth.Identity, asked string, 
 			}
 		}
 	}
+	// Customers: who they are, where they are worked, and the service work under their folders. Same viewers as the
+	// deals, and the same access rule: every count runs as the viewer.
+	if s.sales != nil && s.worksSales(ctx, id) {
+		if cs, err := s.sales.CustomerSummary(ctx, id.OrgID, id.Subjects, monthFrom); err != nil {
+			s.log.WarnContext(ctx, "stats: customers", "error", err)
+		} else if cs.Customers > 0 || cs.Sites > 0 || cs.OpenService > 0 {
+			p.Groups = append(p.Groups, statGroup{Key: "customers", Title: "Customers", Tiles: []statTile{
+				{Label: "Customers", Value: fmt.Sprint(cs.Customers), Detail: plural(cs.Contacts, "person on file", "people on file"),
+					Period: "right now", Href: "/companies?kind=customer"},
+				{Label: "Sites on file", Value: fmt.Sprint(cs.Sites), Period: "right now", Href: "/companies?kind=customer"},
+				{Label: "Open service work", Value: fmt.Sprint(cs.OpenService), Period: "right now", Href: "/companies?kind=customer"},
+				{Label: "Service work done", Value: fmt.Sprint(cs.DoneThisMonth), Period: monthLabel, Href: "/reports/service"},
+			}})
+			for _, it := range cs.Recent {
+				p.Recent = append(p.Recent, recentRow{Kind: "Service work", Title: it.Title,
+					Detail: it.Customer, When: it.At.In(docs.OfficeZone()).Format("2 Jan"), Href: "/documents/" + it.ID})
+			}
+		}
+	}
 	return p, 0, ""
 }
 
