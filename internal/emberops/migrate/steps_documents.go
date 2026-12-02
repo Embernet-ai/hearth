@@ -170,10 +170,10 @@ func documentSteps(opts Options) []Step {
 		},
 		{
 			name: "calendar events", doctypes: []string{"Event"},
-			count: `SELECT count(*) FROM calendar_events WHERE org_id = $1`,
+			count: `SELECT count(*) FROM calendar_events WHERE org_id = $1 AND deleted_at IS NULL`,
 			query: page(`SELECT e.id::text AS cur, e.id::text AS id, e.principal_id::text AS principal_id, e.space_id::text AS space_id,
 				e.title, e.notes, e.location, e.starts_at, e.ends_at, e.all_day, ` + email("e.principal_id") + ` AS owner_email
-				FROM calendar_events e WHERE e.org_id = $3`),
+				FROM calendar_events e WHERE e.org_id = $3 AND e.deleted_at IS NULL`),
 			build: func(b *builder, r mapping.Rec) ([]emberops.BulkItem, string) {
 				return item("Event", r.S("id"), b.z.EventDoc(r)), ""
 			},

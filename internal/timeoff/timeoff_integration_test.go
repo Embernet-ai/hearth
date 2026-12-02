@@ -131,7 +131,7 @@ func TestTimeOffIsAskedDecidedAndPrivate(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int
-	if err := db.QueryRow(ctx, `SELECT count(*) FROM calendar_events WHERE org_id = $1`, org).Scan(&n); err != nil || n != 0 {
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM calendar_events WHERE org_id = $1 AND deleted_at IS NULL`, org).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("the calendar still shows the cancelled time off (%d, %v)", n, err)
 	}
 }
@@ -270,7 +270,7 @@ func TestApproversAndAdminsChangeAndCancelTimeOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int
-	if err := db.QueryRow(ctx, `SELECT count(*) FROM calendar_events WHERE org_id = $1`, org).Scan(&n); err != nil || n != 0 {
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM calendar_events WHERE org_id = $1 AND deleted_at IS NULL`, org).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("the Out stayed after the cancel (%d, %v)", n, err)
 	}
 	mine, _ = svc.Mine(ctx, org, ana)
@@ -400,7 +400,7 @@ func TestSalariedVacationApprovesItselfUpToAWeekAMonth(t *testing.T) {
 	if over.Status != "pending" {
 		t.Fatalf("a sixth day approved itself: %+v", over)
 	}
-	if n := count(`SELECT count(*) FROM calendar_events WHERE org_id=$1`, org); n != 2 {
+	if n := count(`SELECT count(*) FROM calendar_events WHERE org_id=$1 AND deleted_at IS NULL`, org); n != 2 {
 		t.Fatalf("%d Out events, want 2", n)
 	}
 	if err := svc.Decide(ctx, org, boss, over.ID, true, "ok"); err != nil {

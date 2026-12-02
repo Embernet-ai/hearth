@@ -54,11 +54,17 @@ import (
 const (
 	ActionDocumentDelete = "document.delete"
 	ActionDocumentPurge  = "document.purge"
-	ActionGrantAdd       = "grant.add"
-	ActionGrantRemove    = "grant.remove"
-	ActionExport         = "export.download"
-	ActionPersonAdd      = "person.add"
-	ActionPersonStatus   = "person.status"
+	// ActionDocumentRestore brings an archived document back.
+	ActionDocumentRestore = "document.restore"
+	// ActionCRMRestore brings an archived CRM record back.
+	ActionCRMRestore = "crm.restore"
+	// ActionCRMArchive archives a CRM record.
+	ActionCRMArchive   = "crm.archive"
+	ActionGrantAdd     = "grant.add"
+	ActionGrantRemove  = "grant.remove"
+	ActionExport       = "export.download"
+	ActionPersonAdd    = "person.add"
+	ActionPersonStatus = "person.status"
 	// ActionPersonContractor marks an account as a contractor's, or clears it.
 	ActionPersonContractor = "person.contractor"
 	ActionPasswordLink     = "person.password_link"

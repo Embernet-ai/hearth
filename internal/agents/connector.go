@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/docs"
@@ -224,21 +225,30 @@ func (m *Connector) Tools(c *Caller) []Tool {
 		tools = append(tools,
 			Tool{
 				Name:        "create",
-				Description: verb + " a new work order, task, or note." + tail,
+				Description: verb + " a new work order, task, note, doc, wiki page, asset or purchase order." + tail,
 				InputSchema: object(map[string]any{
-					"kind":  prop("string", "work_order, task, or note."),
-					"title": prop("string", "A short title."),
-					"body":  prop("string", "Optional detail."),
+					"kind":       prop("string", "work_order, task, note, doc, wiki, asset, or purchase_order."),
+					"title":      prop("string", "A short title."),
+					"body":       prop("string", "Optional detail (markdown)."),
+					"department": prop("string", "Optional. A department or other space, by name, to file it under."),
+					"assignee":   prop("string", "Optional. A person id to assign a work order or task to."),
+					"due_date":   prop("string", "Optional. YYYY-MM-DD, for a work order or task."),
+					"priority":   prop("integer", "Optional. Priority for a work order or task."),
+					"parent_id":  prop("string", "Optional. Make this a subtask of that task."),
 				}, "kind", "title"),
 			},
 			Tool{
 				Name:        "update",
-				Description: verb + " a change to an existing entity's status or title." + tail,
+				Description: verb + " a change to an existing entity: its status, title, body, assignee, due date or priority. Archive it with archive when it should go away; nothing is deleted." + tail,
 				InputSchema: object(map[string]any{
-					"id":     prop("string", "The entity id."),
-					"status": prop("string", "Optional. todo, in_progress, blocked, done, or cancelled."),
-					"title":  prop("string", "Optional. A new title."),
-					"reason": prop("string", "Why this change is being proposed."),
+					"id":       prop("string", "The entity id."),
+					"status":   prop("string", "Optional. todo, in_progress, blocked, done, or cancelled."),
+					"title":    prop("string", "Optional. A new title."),
+					"body":     prop("string", "Optional. Replace the body (markdown)."),
+					"assignee": prop("string", "Optional. A person id to assign to, or none to unassign."),
+					"due_date": prop("string", "Optional. YYYY-MM-DD, or none to clear the due date."),
+					"priority": prop("integer", "Optional. Priority."),
+					"reason":   prop("string", "Why this change is being proposed."),
 				}, "id"),
 			})
 	}
@@ -593,10 +603,38 @@ func (m *Connector) toolCreate(ctx context.Context, c *Caller, args map[string]a
 	if c.Person {
 		create = m.docs.Create
 	}
-	d, err := create(ctx, c.OrgID, c.Subjects, docs.CreateParams{
+	cp := docs.CreateParams{
 		Kind: kind, Title: title, Body: str(args, "body"),
 		Task: taskFor(kind),
-	})
+	}
+	if name := str(args, "department"); name != "" {
+		id, problem := m.findSpace(ctx, c, name)
+		if problem != "" {
+			return toolErr(problem)
+		}
+		cp.SpaceID = &id
+	}
+	if pid := str(args, "parent_id"); pid != "" {
+		cp.ParentID = &pid
+	}
+	if cp.Task != nil {
+		if a := str(args, "assignee"); a != "" {
+			cp.Task.AssigneeID = &a
+		}
+		if v := str(args, "due_date"); v != "" {
+			t, err := time.Parse("2006-01-02", v)
+			if err != nil {
+				return toolErr("due_date is YYYY-MM-DD")
+			}
+			cp.Task.DueAt = &t
+		}
+		if n := num(args, "priority", 0); n != 0 {
+			cp.Task.Priority = int16(n)
+		}
+	} else if str(args, "assignee") != "" || str(args, "due_date") != "" || num(args, "priority", 0) != 0 {
+		return toolErr("assignee, due_date and priority are for work orders and tasks")
+	}
+	d, err := create(ctx, c.OrgID, c.Subjects, cp)
 	if err != nil {
 		return toolErr("could not create it: " + err.Error())
 	}
@@ -612,8 +650,12 @@ func (m *Connector) toolUpdate(ctx context.Context, c *Caller, args map[string]a
 		return toolErr("update needs an id")
 	}
 	status, title := str(args, "status"), str(args, "title")
-	if status == "" && title == "" {
-		return toolErr("update needs a status or a title")
+	_, hasBody := args["body"]
+	body := str(args, "body")
+	assignee, due := str(args, "assignee"), str(args, "due_date")
+	prio := num(args, "priority", -1)
+	if status == "" && title == "" && !hasBody && assignee == "" && due == "" && prio < 0 {
+		return toolErr("update needs something to change: status, title, body, assignee, due_date or priority")
 	}
 
 	// Read it first, with the agent's subjects, so a proposal about something
@@ -628,6 +670,9 @@ func (m *Connector) toolUpdate(ctx context.Context, c *Caller, args map[string]a
 	}
 
 	if !m.canWriteDirectly(c) {
+		if hasBody || assignee != "" || due != "" || prio >= 0 {
+			return toolErr("a proposal carries a status or a title; body, assignee, due date and priority change only with a write token")
+		}
 		payload := map[string]any{}
 		if status != "" {
 			payload["status"] = status
@@ -648,8 +693,40 @@ func (m *Connector) toolUpdate(ctx context.Context, c *Caller, args map[string]a
 	if title != "" {
 		p.Title = &title
 	}
-	if status != "" {
-		p.Task = &docs.TaskPatch{Status: &status}
+	if hasBody {
+		p.Body = &body
+	}
+	if status != "" || assignee != "" || due != "" || prio >= 0 {
+		if current.Task == nil {
+			return toolErr("status, assignee, due date and priority are for work orders and tasks")
+		}
+		tp := &docs.TaskPatch{}
+		if status != "" {
+			tp.Status = &status
+		}
+		switch strings.ToLower(assignee) {
+		case "":
+		case "none", "unassign":
+			tp.ClearAssignee = true
+		default:
+			tp.AssigneeID = &assignee
+		}
+		switch strings.ToLower(due) {
+		case "":
+		case "none":
+			tp.ClearDue = true
+		default:
+			t, err := time.Parse("2006-01-02", due)
+			if err != nil {
+				return toolErr("due_date is YYYY-MM-DD, or none")
+			}
+			tp.DueAt = &t
+		}
+		if prio >= 0 {
+			pr := int16(prio)
+			tp.Priority = &pr
+		}
+		p.Task = tp
 	}
 	cctx, closed := docs.WithClosedSink(ctx)
 	if _, err := m.docs.Update(cctx, c.OrgID, c.Subjects, id, p); err != nil {

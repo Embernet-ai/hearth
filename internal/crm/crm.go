@@ -24,6 +24,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"strings"
 	"time"
 
@@ -251,13 +252,17 @@ func (s *Service) DeleteCompany(ctx context.Context, orgID string, actor core.Su
 	// free again immediately. A firm that was removed by mistake and re-added
 	// must not be refused its own address.
 	if _, err := tx.Exec(ctx,
-		`UPDATE contacts SET company_id=NULL, updated_at=now() WHERE company_id=$1`, id); err != nil {
+		`UPDATE contacts SET archived_company_id=company_id, company_id=NULL, updated_at=now() WHERE company_id=$1`, id); err != nil {
 		return fmt.Errorf("crm: detach contacts: %w", err)
 	}
 	if err := jobs.Publish(ctx, tx, jobs.EventSpec{
 		OrgID: orgID, EntityType: string(core.EntityCompany), EntityID: id,
 		Event: jobs.EventDeleted, ActorID: actor.Principal(),
 	}); err != nil {
+		return err
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: audit.ActionCRMArchive,
+		EntityType: string(core.EntityCompany), EntityID: id}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -491,6 +496,10 @@ func (s *Service) DeleteContact(ctx context.Context, orgID string, actor core.Su
 		OrgID: orgID, EntityType: string(core.EntityContact), EntityID: id,
 		Event: jobs.EventDeleted, ActorID: actor.Principal(),
 	}); err != nil {
+		return err
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: audit.ActionCRMArchive,
+		EntityType: string(core.EntityContact), EntityID: id}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

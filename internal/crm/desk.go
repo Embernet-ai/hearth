@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"sort"
 	"strings"
 	"time"
@@ -417,7 +418,8 @@ func (s *Service) DeleteFollowup(ctx context.Context, orgID string, actor core.S
 	if err != nil {
 		return fmt.Errorf("crm: delete follow-up: %w", err)
 	}
-	return nil
+	return audit.Record(ctx, s.db, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: audit.ActionCRMArchive,
+		EntityType: string(EntityFollowup), EntityID: id})
 }
 
 const followupFrom = `
