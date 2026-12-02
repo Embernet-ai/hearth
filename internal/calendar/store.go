@@ -23,3 +23,11 @@ type Store interface {
 }
 
 var _ Store = (*Service)(nil)
+
+// Archiver is implemented by a store whose Delete archives. The Postgres service
+// does; a store that keeps events somewhere with no archive field answers false,
+// and the assistant's archive tool refuses rather than remove them for good.
+type Archiver interface{ Archives() bool }
+
+// Archives says this store keeps removed events and can restore them.
+func (s *Service) Archives() bool { return true }

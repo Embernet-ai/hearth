@@ -272,6 +272,9 @@ func (s *Service) archive(ctx context.Context, c *agents.Caller, a map[string]an
 		if s.calendar == nil {
 			return "", userError("the calendar is not available on this deployment")
 		}
+		if ar, ok := s.calendar.(calendar.Archiver); !ok || !ar.Archives() {
+			return "", userError(verb + " event: this deployment keeps events in EmberOps, which cannot archive them yet, so nothing was changed")
+		}
 		var err error
 		if doArchive {
 			err = s.calendar.Delete(ctx, c.OrgID, c.AgentID, id)

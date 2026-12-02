@@ -82,6 +82,9 @@ func (s *Calendar) Create(ctx context.Context, orgID, actorID string, p calendar
 	return e, nil
 }
 
+// Archives is false: an Event in EmberOPS has no archive field, so removing one removes it there.
+func (s *Calendar) Archives() bool { return false }
+
 func (s *Calendar) Delete(ctx context.Context, orgID, actorID, id string) error {
 	err := s.C.DeleteByHearthID(ctx, "Event", id)
 	if errors.Is(err, emberops.ErrNotFound) || isForbidden(err) {
