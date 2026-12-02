@@ -157,6 +157,10 @@ type Service struct {
 	maint maint.Store
 	// remote is archive and restore for forms, marketing and social (WithRemoteArchive).
 	remote *remotearchive.Service
+	// formsApp, socialApp and marketingApp are the tools for those apps (WithFormsApp and the like).
+	formsApp     FormsClient
+	socialApp    SocialClient
+	marketingApp MarketingClient
 }
 
 func New(db *pgxpool.Pool, s Subjects, d Spine) *Service {

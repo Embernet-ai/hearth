@@ -105,6 +105,15 @@ func (s *Service) AppTools() agents.ToolSet {
 	if s.calendar != nil {
 		t.tools = append(t.tools, calendarTools...)
 	}
+	if s.formsApp != nil && s.formsApp.Enabled() {
+		t.tools = append(t.tools, s.formsTools()...)
+	}
+	if s.socialApp != nil && s.socialApp.Enabled() {
+		t.tools = append(t.tools, s.socialTools()...)
+	}
+	if s.marketingApp != nil {
+		t.tools = append(t.tools, s.marketingTools()...)
+	}
 	if s.sales != nil {
 		t.tools = append(t.tools, siteTools...)
 	}

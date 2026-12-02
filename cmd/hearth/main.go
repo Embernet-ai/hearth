@@ -546,6 +546,15 @@ func run() error {
 	apiSvc.WithCalendar(set.Calendar)
 	apiSvc.WithCalls(callsSvc)
 	apiSvc.WithRemoteArchive(remoteArchive)
+	if formsClient != nil {
+		apiSvc.WithFormsApp(formsClient)
+	}
+	if socialClient != nil {
+		apiSvc.WithSocialApp(socialClient)
+	}
+	if marketingClient != nil {
+		apiSvc.WithMarketingApp(marketingClient)
+	}
 	apiSvc.WithMaint(set.Maint)
 	mcpSrv.Add(apiSvc.AppTools())
 	// The public API and the agent tools write documents through the same store
