@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"strings"
 	"time"
 
@@ -175,7 +176,8 @@ func (s *Service) DeleteSite(ctx context.Context, orgID string, actor core.Subje
 	if ct.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return audit.Record(ctx, s.db, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: audit.ActionCRMArchive,
+		EntityType: string(EntitySite), EntityID: id})
 }
 
 // ServiceSpaces lists the customer folders linked to a company as its service

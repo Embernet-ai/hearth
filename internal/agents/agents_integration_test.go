@@ -613,3 +613,68 @@ func TestSuspendingAnAgentTakesItOffItsTeams(t *testing.T) {
 		t.Errorf("restoring an agent put it back in %d teams on its own", n)
 	}
 }
+
+// create reaches every kind the app makes, with its fields, and update changes the
+// body, assignee, due date and priority as well as the status and title.
+func TestCreateAndUpdateCoverWhatTheAppDoes(t *testing.T) {
+	f := setup(t, false)
+	ctx := context.Background()
+	a, c := f.agent(t, "Widener", agents.ScopeWrite)
+	f.inChannel(t, a.ID)
+	c = f.reauth(t, c)
+
+	idOf := func(out string) string {
+		return strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(out), "Created "), ".")
+	}
+	for _, kind := range []string{"doc", "wiki", "asset", "purchase_order", "note", "work_order", "task"} {
+		out, isErr := f.call(t, c, "create", map[string]any{"kind": kind, "title": "A " + kind, "body": "text for " + kind})
+		if isErr {
+			t.Fatalf("create %s: %s", kind, out)
+		}
+		var got, body string
+		if err := f.pools.Web.QueryRow(ctx, `SELECT kind, body FROM documents WHERE id=$1`, idOf(out)).Scan(&got, &body); err != nil || got != kind || body != "text for "+kind {
+			t.Errorf("create %s stored kind %q body %q (%v)", kind, got, body, err)
+		}
+	}
+
+	out, isErr := f.call(t, c, "create", map[string]any{"kind": "work_order", "title": "Fields", "assignee": f.alice, "due_date": "2030-05-06", "priority": 3})
+	if isErr {
+		t.Fatalf("create with fields: %s", out)
+	}
+	id := idOf(out)
+	var assignee string
+	var due string
+	var prio int
+	read := func() {
+		if err := f.pools.Web.QueryRow(ctx, `SELECT coalesce(assignee_id::text,''), coalesce(to_char(due_at,'YYYY-MM-DD'),''), priority FROM task_fields WHERE document_id=$1`, id).
+			Scan(&assignee, &due, &prio); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read()
+	if assignee != f.alice || due != "2030-05-06" || prio != 3 {
+		t.Errorf("created fields: assignee %q due %q priority %d", assignee, due, prio)
+	}
+	if out, isErr := f.call(t, c, "update", map[string]any{"id": id, "body": "a new body", "assignee": "none", "due_date": "2031-01-02", "priority": 1}); isErr {
+		t.Fatalf("update: %s", out)
+	}
+	read()
+	var body string
+	_ = f.pools.Web.QueryRow(ctx, `SELECT body FROM documents WHERE id=$1`, id).Scan(&body)
+	if body != "a new body" || assignee != "" || due != "2031-01-02" || prio != 1 {
+		t.Errorf("updated: body %q assignee %q due %q priority %d", body, assignee, due, prio)
+	}
+	if out, isErr := f.call(t, c, "update", map[string]any{"id": id, "due_date": "none"}); isErr {
+		t.Fatalf("clear due: %s", out)
+	}
+	read()
+	if due != "" {
+		t.Errorf("due date after clearing: %q", due)
+	}
+	if _, isErr := f.call(t, c, "update", map[string]any{"id": id, "due_date": "soon"}); !isErr {
+		t.Error("a due date that is not a date was accepted")
+	}
+	if _, isErr := f.call(t, c, "create", map[string]any{"kind": "note", "title": "n", "priority": 2}); !isErr {
+		t.Error("a priority on a note was accepted")
+	}
+}

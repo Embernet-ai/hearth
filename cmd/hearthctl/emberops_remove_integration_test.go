@@ -126,11 +126,24 @@ func TestDocDeleteReachesEmberOps(t *testing.T) {
 	if err := deleteDocuments(ctx, fx.set.Docs, fx.az, fx.org, fx.admin, fx.actor, list, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(fx.f.All("Task")); n != 0 {
-		t.Errorf("%d tasks left in EmberOps after doc-delete", n)
+	// Delete archives: the records stay in EmberOps, every one marked deleted.
+	live := func(doctype, field string) int {
+		n := 0
+		for _, r := range fx.f.All(doctype) {
+			if r[field] == nil || r[field] == "" {
+				n++
+			}
+		}
+		return n
 	}
-	if n := len(fx.f.All("Hearth Document")); n != 0 {
-		t.Errorf("%d documents left in EmberOps after doc-delete", n)
+	if n := len(fx.f.All("Task")); n != 2 {
+		t.Errorf("%d tasks in EmberOps after doc-delete, want the 2 archived records kept", n)
+	}
+	if n := live("Task", "hearth_deleted_at"); n != 0 {
+		t.Errorf("%d tasks in EmberOps not marked deleted after doc-delete", n)
+	}
+	if n := live("Hearth Document", "deleted_at"); n != 0 {
+		t.Errorf("%d documents in EmberOps not marked deleted after doc-delete", n)
 	}
 	// The control: the Postgres services never touched EmberOps, which is what these commands used to do.
 	_, ids = fx.fill(t, fx.set)
@@ -141,8 +154,8 @@ func TestDocDeleteReachesEmberOps(t *testing.T) {
 	if err := deleteDocuments(ctx, fx.pgSet.Docs, fx.az, fx.org, fx.admin, fx.actor, list2, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if len(fx.f.All("Task")) != 2 {
-		t.Errorf("control: through the Postgres services the EmberOps tasks should have stayed, found %d", len(fx.f.All("Task")))
+	if n := live("Task", "hearth_deleted_at"); n != 2 {
+		t.Errorf("control: through the Postgres services the new EmberOps tasks should not have been marked, found %d unmarked of %d", n, len(fx.f.All("Task")))
 	}
 }
 

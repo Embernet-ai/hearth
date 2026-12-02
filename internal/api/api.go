@@ -120,6 +120,13 @@ type Spine interface {
 	Create(ctx context.Context, orgID string, actor core.Subjects, p docs.CreateParams) (*docs.Document, error)
 	Update(ctx context.Context, orgID string, actor core.Subjects, id string, p docs.UpdateParams) (*docs.Document, error)
 	Delete(ctx context.Context, orgID string, actor core.Subjects, id string) error
+	Unarchive(ctx context.Context, orgID string, actor core.Subjects, id string) (string, error)
+	ArchivedList(ctx context.Context, orgID string, actor core.Subjects, kind string, limit int) ([]docs.Archived, error)
+	Assign(ctx context.Context, orgID string, actor core.Subjects, docID string, assigneeIDs []string, primary string) error
+	Attachments(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]docs.Attachment, error)
+	RemoveAttachment(ctx context.Context, orgID string, actor core.Subjects, docID, fileID string) error
+	RestoreAttachment(ctx context.Context, orgID string, actor core.Subjects, docID, fileID string) error
+	RemovedAttachments(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]docs.Attachment, error)
 	Search(ctx context.Context, orgID string, actor core.Subjects, q docs.Query) ([]*docs.Row, error)
 }
 
@@ -137,6 +144,8 @@ type Service struct {
 	timeoff timeoff.Store
 	// spaces is the space routes (WithSpaces). Nil leaves them 404.
 	spaces SpaceStore
+	// comments is the document comment thread (WithComments). Nil leaves those tools off.
+	comments Commenter
 }
 
 func New(db *pgxpool.Pool, s Subjects, d Spine) *Service {

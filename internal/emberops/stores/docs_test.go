@@ -20,6 +20,7 @@ type spine struct {
 	docs.Store
 	rows    map[string]*docs.Document
 	deleted []string
+	archive map[string]*docs.Document
 	n       int
 	parents map[string]string
 
@@ -169,8 +170,24 @@ func (p *spine) Update(ctx context.Context, _ string, _ core.Subjects, id string
 
 func (p *spine) Delete(_ context.Context, _ string, _ core.Subjects, id string) error {
 	p.deleted = append(p.deleted, id)
+	if d, ok := p.rows[id]; ok {
+		if p.archive == nil {
+			p.archive = map[string]*docs.Document{}
+		}
+		p.archive[id] = d
+	}
 	delete(p.rows, id)
 	return nil
+}
+
+func (p *spine) Unarchive(_ context.Context, _ string, _ core.Subjects, id string) (string, error) {
+	d, ok := p.archive[id]
+	if !ok {
+		return "", docs.ErrNotFound
+	}
+	delete(p.archive, id)
+	p.rows[id] = d
+	return d.Kind, nil
 }
 
 func (p *spine) Assignees(context.Context, string) ([]string, error) { return []string{ann}, nil }
@@ -615,10 +632,9 @@ func TestDocsEditNamingSomeoneUnknownIsNotCopiedIntoTheSpine(t *testing.T) {
 	}
 }
 
-// Deleting a task or a document in Hearth removes it from EmberOPS, where only
-// marking it deleted left it in EmberOPS's own task list and linked to its space.
-// A work order is still only marked, as it always was.
-func TestDeletingATaskOrDocumentRemovesItFromEmberOPS(t *testing.T) {
+// Deleting a task or a document in Hearth archives it: the record stays in EmberOPS,
+// marked deleted, and Unarchive clears the mark. Nothing is ever removed.
+func TestDeletingATaskOrDocumentArchivesItInEmberOPS(t *testing.T) {
 	e := newEnv(t)
 	pg := newSpine()
 	s := &stores.Docs{Store: pg, Base: e.base, Dir: e.dir}
@@ -640,28 +656,35 @@ func TestDeletingATaskOrDocumentRemovesItFromEmberOPS(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n := len(e.f.All("Task")); n != 0 {
-		t.Errorf("%d tasks still in EmberOPS after the delete", n)
+	if n := len(e.f.All("Task")); n != 1 {
+		t.Errorf("%d tasks in EmberOPS after the archive, want the one record kept", n)
 	}
-	if n := len(e.f.All("Hearth Document")); n != 0 {
-		t.Errorf("%d documents still in EmberOPS after the delete", n)
+	if n := len(e.f.All("Hearth Document")); n != 1 {
+		t.Errorf("%d documents in EmberOPS after the archive, want the one record kept", n)
 	}
-}
-
-// Hearth has decided who may delete a document; EmberOPS lets staff edit a Hearth Document but not delete one. The removal is done
-// as the service account, so a person's delete takes the EmberOPS record with it and not only a mark.
-func TestAPersonsDeleteOfADocumentRemovesTheEmberOPSRecordToo(t *testing.T) {
-	e := newEnv(t)
-	s := &stores.Docs{Store: newSpine(), Base: e.base, Dir: e.dir}
-	ctx := e.as("ann-tok")
-	doc, err := s.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindDoc, Title: "Notes"})
-	if err != nil {
-		t.Fatal(err)
+	for _, r := range e.f.All("Task") {
+		if r["hearth_deleted_at"] == nil || r["hearth_deleted_at"] == "" {
+			t.Errorf("the archived task is not marked deleted: %v", r)
+		}
 	}
-	if err := s.Delete(ctx, org, actor(ann), doc.ID); err != nil {
-		t.Fatal(err)
+	for _, r := range e.f.All("Hearth Document") {
+		if r["deleted_at"] == nil || r["deleted_at"] == "" {
+			t.Errorf("the archived document is not marked deleted: %v", r)
+		}
 	}
-	if n := len(e.f.All("Hearth Document")); n != 0 {
-		t.Errorf("%d documents left in EmberOPS after a person deleted one", n)
+	for _, id := range []string{task.ID, doc.ID} {
+		if _, err := s.Unarchive(ctx, org, actor(ann), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, r := range e.f.All("Task") {
+		if r["hearth_deleted_at"] != nil && r["hearth_deleted_at"] != "" {
+			t.Errorf("a restored task is still marked deleted: %v", r)
+		}
+	}
+	for _, r := range e.f.All("Hearth Document") {
+		if r["deleted_at"] != nil && r["deleted_at"] != "" {
+			t.Errorf("a restored document is still marked deleted: %v", r)
+		}
 	}
 }

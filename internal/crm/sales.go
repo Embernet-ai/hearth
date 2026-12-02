@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"strings"
 	"time"
 
@@ -1029,6 +1030,10 @@ func (s *Service) DeleteDeal(ctx context.Context, orgID string, actor core.Subje
 	}); err != nil {
 		return err
 	}
+	if err := audit.Record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: audit.ActionCRMArchive,
+		EntityType: string(core.EntityDeal), EntityID: id}); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
@@ -1314,7 +1319,8 @@ func (s *Service) DeleteActivity(ctx context.Context, orgID string, actor core.S
 	if err != nil {
 		return fmt.Errorf("crm: delete activity: %w", err)
 	}
-	return nil
+	return audit.Record(ctx, s.db, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: audit.ActionCRMArchive,
+		EntityType: string(EntityActivity), EntityID: id})
 }
 
 // ActivitiesFor is the timeline of one record, newest first. It is what was

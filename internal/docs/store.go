@@ -36,6 +36,8 @@ type Store interface {
 	CreateAsSystem(ctx context.Context, orgID string, actor RuleActor,
 		p CreateParams, linkTo core.Ref) (*Document, error)
 	Delete(ctx context.Context, orgID string, actor core.Subjects, id string) error
+	Unarchive(ctx context.Context, orgID string, actor core.Subjects, id string) (kind string, err error)
+	ArchivedList(ctx context.Context, orgID string, actor core.Subjects, kind string, limit int) ([]Archived, error)
 	EnsureAssetProperties(ctx context.Context, orgID string) error
 	EnsureTemplateProperties(ctx context.Context, orgID string) error
 	ExternalRefFor(ctx context.Context, orgID, docID string) (*ExternalRef, error)
