@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Embernet-ai/hearth/internal/agents"
 	"github.com/Embernet-ai/hearth/internal/calendar"
@@ -17,6 +18,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/channels"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/maint"
+	"github.com/Embernet-ai/hearth/internal/plant"
 )
 
 type toolFx struct {
@@ -440,4 +442,34 @@ func TestArchiveAndRestoreAScheduleAndACall(t *testing.T) {
 	if _, err := f.calls.Get(ctx, f.org, f.subj(t, f.alice), call.ID); err != nil {
 		t.Errorf("a restored call does not read: %v", err)
 	}
+}
+
+func TestServiceReportShowsOnlyWhatTheCallerMaySee(t *testing.T) {
+	f := toolSetup(t)
+	ctx := context.Background()
+	alice, bob := f.caller(f.alice), f.caller(f.bob)
+	title := "Belt swap " + f.org[:6]
+	if _, err := f.pools.Web.Exec(ctx, `INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,'super_admin',$2)`, f.org, f.alice); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM capability_grants WHERE org_id=$1`, f.org)
+	})
+	sp, err := plant.New(f.pools.Web, f.az).CreateSpace(ctx, f.org, f.subj(t, f.alice), "Press line "+f.org[:6], "folder", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM spaces WHERE org_id=$1`, f.org) })
+	if _, err := f.docs.Create(ctx, f.org, f.subj(t, f.alice), docs.CreateParams{Kind: docs.KindWorkOrder, Title: title, SpaceID: &sp.ID, Task: &docs.TaskFields{Status: docs.StatusTodo}}); err != nil {
+		t.Fatal(err)
+	}
+	day := time.Now().Format("2006-01-02")
+	args := map[string]any{"department_id": sp.ID, "from": day, "to": day}
+	if got := f.ok(alice, "service_report", args); !strings.Contains(got, title) {
+		t.Errorf("the report does not show the work order: %s", got)
+	}
+	if got := f.ok(bob, "service_report", args); strings.Contains(got, title) {
+		t.Errorf("somebody without rights saw it in the report: %s", got)
+	}
+	f.refused(alice, "service_report", map[string]any{"department_id": sp.ID, "from": "yesterday", "to": day})
 }

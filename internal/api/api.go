@@ -129,6 +129,7 @@ type Spine interface {
 	RemoveAttachment(ctx context.Context, orgID string, actor core.Subjects, docID, fileID string) error
 	RestoreAttachment(ctx context.Context, orgID string, actor core.Subjects, docID, fileID string) error
 	RemovedAttachments(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]docs.Attachment, error)
+	ServiceHistory(ctx context.Context, orgID string, actor core.Subjects, f docs.ServiceFilter) ([]*docs.ServiceRecord, error)
 	Search(ctx context.Context, orgID string, actor core.Subjects, q docs.Query) ([]*docs.Row, error)
 }
 

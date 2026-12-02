@@ -26,6 +26,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/maint"
+	"github.com/Embernet-ai/hearth/internal/servicereport"
 )
 
 // Commenter is the comment thread of a document: the channels service, or
@@ -617,6 +618,31 @@ var workTools = []appTool{
 				return "Unassigned everybody from " + id + ".", nil
 			}
 			return fmt.Sprintf("Assigned %s to %d people.", id, len(who)), nil
+		}},
+	{name: "service_report",
+		desc: "The service report the Reports page makes: every work order and task in one department and what happened on it between two dates (opened, comments, time logged, completed), as the same CSV the page exports. Only what you may see.",
+		props: map[string]any{"department_id": p("string", "The department or folder (space) id."),
+			"from": p("string", "YYYY-MM-DD."), "to": p("string", "YYYY-MM-DD.")},
+		required: []string{"department_id", "from", "to"},
+		run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
+			from, to := argStr(a, "from"), argStr(a, "to")
+			for _, v := range []string{from, to} {
+				if _, err := time.Parse("2006-01-02", v); err != nil {
+					return "", userError("from and to are YYYY-MM-DD")
+				}
+			}
+			recs, err := s.docs.ServiceHistory(ctx, c.OrgID, c.Subjects, docs.ServiceFilter{SpaceID: argStr(a, "department_id"), From: from, To: to})
+			if err != nil {
+				return "", err
+			}
+			if len(recs) == 0 {
+				return "Nothing happened in that range, or none of it is yours to see.", nil
+			}
+			var b strings.Builder
+			if err := servicereport.WriteCSV(&b, recs); err != nil {
+				return "", err
+			}
+			return b.String(), nil
 		}},
 	{name: "list_attachments",
 		desc:  "List the files attached to a document or work order.",
