@@ -705,6 +705,38 @@ var workTools = []appTool{
 			}
 			return b.String(), nil
 		}},
+	{name: "create_purchase_order", write: true,
+		desc: "Make a purchase order for a supplier. The supplier is a company in the CRM, given by its name or id (a company that is not a customer: a vendor, partner or other). An unknown name is refused and the valid choices are named. Archive it with archive if it was a mistake; nothing is deleted.",
+		props: map[string]any{"title": p("string", "A short title."), "supplier": p("string", "The supplier's name or company id."),
+			"due_date": p("string", "Optional. YYYY-MM-DD, when it is required."), "body": p("string", "Optional detail.")},
+		required: []string{"title", "supplier"},
+		run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
+			if !covers(c, docs.KindPurchaseOrder) {
+				return "", userError("this tool does not cover purchase orders")
+			}
+			sup, err := s.resolveSupplier(ctx, c, argStr(a, "supplier"))
+			if err != nil {
+				return "", err
+			}
+			cp := docs.CreateParams{Kind: docs.KindPurchaseOrder, Title: argStr(a, "title"), Body: argStr(a, "body"), SupplierID: sup.ID,
+				Task: &docs.TaskFields{Status: docs.StatusTodo}}
+			if v := argStr(a, "due_date"); v != "" {
+				t, err := time.Parse("2006-01-02", v)
+				if err != nil {
+					return "", userError("due_date is YYYY-MM-DD")
+				}
+				cp.Task.DueAt = &t
+			}
+			create := s.docs.CreateAsAgent
+			if c.Person {
+				create = s.docs.Create
+			}
+			d, err := create(ctx, c.OrgID, c.Subjects, cp)
+			if err != nil {
+				return "", userError("create_purchase_order: could not make it: " + err.Error())
+			}
+			return fmt.Sprintf("Made purchase order %q for %s, id %s.", d.Title, sup.Name, d.ID), nil
+		}},
 	{name: "list_attachments",
 		desc:  "List the files attached to a document or work order.",
 		props: map[string]any{"id": p("string", "The document id.")}, required: []string{"id"},
@@ -992,4 +1024,36 @@ var calendarTools = []appTool{
 			}
 			return "Added event " + e.Title + ", id " + e.ID + ".", nil
 		}},
+}
+
+// resolveSupplier finds the company a purchase order is for: by id, or by name (exactly, ignoring case). A company that is not a
+// customer can supply (the CRM sync makes every other kind a Supplier in EmberOPS). What the caller may see is what is searched,
+// and a miss names the choices.
+func (s *Service) resolveSupplier(ctx context.Context, c *agents.Caller, want string) (*crm.Company, error) {
+	if s.crmStore == nil {
+		return nil, userError("create_purchase_order: the CRM is not available on this deployment, so there are no suppliers to choose")
+	}
+	all, err := s.crmStore.Companies(ctx, c.OrgID, c.Subjects, "", "")
+	if err != nil {
+		return nil, err
+	}
+	var choices []string
+	for _, co := range all {
+		if co.Kind == "customer" {
+			continue
+		}
+		if co.ID == want || strings.EqualFold(strings.TrimSpace(co.Name), want) {
+			return co, nil
+		}
+		choices = append(choices, co.Name)
+	}
+	sort.Strings(choices)
+	if len(choices) > 15 {
+		choices = append(choices[:15], fmt.Sprintf("and %d more", len(choices)-15))
+	}
+	list := "there are no suppliers you can see"
+	if len(choices) > 0 {
+		list = "the choices are: " + strings.Join(choices, ", ")
+	}
+	return nil, userError(fmt.Sprintf("create_purchase_order: no supplier %q; %s", want, list))
 }

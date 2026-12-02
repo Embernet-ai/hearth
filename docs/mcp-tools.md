@@ -14,6 +14,7 @@ clean not-found.
 |---|---|
 | `archive`, `restore`, `list_archived` | Work orders, tasks, docs, wiki pages, notes, assets, purchase orders, calendar events, maintenance schedules, logged calls, forms, social posts, marketing emails, campaigns, segments and people (`marketing_contact`), companies, contacts, deals, activities, sites, follow-ups, parts, time entries, comments, attachments. |
 | `create`, `update` | Make any kind of document, with department, assignee, due date, priority and parent; change status, title, body, assignee, due date and priority. |
+| `create_purchase_order` | Make a purchase order for a supplier, by name or id. An unknown supplier is refused and the choices are named. |
 | `assign` | Set who a work order or task is assigned to, or unassign everyone. |
 | `add_comment`, `list_comments`, `edit_comment` | The comment thread on a document. |
 | `log_time`, `list_time` | Your own time, through the same approval as the Time page. |

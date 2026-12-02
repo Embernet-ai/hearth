@@ -486,3 +486,44 @@ func TestFormsMarketingAndSocialAreRefusedCleanlyWhenNotSetUp(t *testing.T) {
 		}
 	}
 }
+
+func TestCreatePurchaseOrderNeedsASupplierAndNamesTheChoices(t *testing.T) {
+	f := toolSetup(t)
+	ctx := context.Background()
+	alice := f.caller(f.alice)
+	crmTools := f.svc.CRMTools()
+	mk := func(name, kind string) string {
+		r, _ := crmTools.Call(ctx, alice, "crm_create_company", map[string]any{"name": name, "kind": kind}, true)
+		var m map[string]any
+		_ = json.Unmarshal([]byte(r.Content[0].Text), &m)
+		id, _ := m["id"].(string)
+		return id
+	}
+	vendor, customer := mk("Grainger "+f.org[:6], "vendor"), mk("Acme Buyer "+f.org[:6], "customer")
+	_ = customer
+
+	out := f.refused(alice, "create_purchase_order", map[string]any{"title": "Belts", "supplier": "Nobody Inc"})
+	if !strings.Contains(out, "no supplier \"Nobody Inc\"") || !strings.Contains(out, "Grainger "+f.org[:6]) {
+		t.Errorf("the refusal should name the choices: %s", out)
+	}
+	if strings.Contains(out, "Acme Buyer") {
+		t.Errorf("a customer was offered as a supplier: %s", out)
+	}
+	f.refused(alice, "create_purchase_order", map[string]any{"title": "Belts", "supplier": "Acme Buyer " + f.org[:6]})
+	f.refused(alice, "create_purchase_order", map[string]any{"title": "Belts", "supplier": "Grainger", "due_date": "soon"})
+
+	for _, who := range []string{"grainger " + f.org[:6], vendor} { // by name, ignoring case, and by id
+		got := f.ok(alice, "create_purchase_order", map[string]any{"title": "Belts for " + who[:4], "supplier": who, "due_date": "2031-06-01"})
+		id := strings.TrimSuffix(got[strings.LastIndex(got, "id ")+3:], ".")
+		var linked string
+		if err := f.pools.Web.QueryRow(ctx, `SELECT to_id::text FROM entity_links WHERE from_id=$1 AND to_type='company' AND kind='concerns'`, id).Scan(&linked); err != nil {
+			t.Fatalf("the supplier is not linked to the order: %v", err)
+		}
+		_ = linked
+	}
+	// somebody who cannot see the supplier is told there is none
+	carol := f.caller(f.carol)
+	if out := f.refused(carol, "create_purchase_order", map[string]any{"title": "Belts", "supplier": vendor}); !strings.Contains(out, "no supplier") {
+		t.Errorf("an outsider: %s", out)
+	}
+}

@@ -53,6 +53,7 @@ type Store interface {
 	Linked(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]*Document, error)
 	LinkedTo(ctx context.Context, orgID string, actor core.Subjects,
 		ref core.Ref) ([]*Document, error)
+	LinkedCompany(ctx context.Context, orgID, docID string) (string, error)
 	List(ctx context.Context, orgID string, actor core.Subjects, p ListParams) ([]*Document, error)
 	MatchesUnfiltered(ctx context.Context, orgID, docID string, q Query) (bool, error)
 	MayAssign(ctx context.Context, orgID string, actor core.Subjects, docID string) (bool, error)

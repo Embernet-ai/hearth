@@ -75,6 +75,11 @@ func (s *Docs) record(ctx context.Context, orgID string, actor *core.Subjects, d
 		rec["started_at"] = timeOrNil(d.Task.StartedAt)
 		rec["completed_at"] = timeOrNil(d.Task.CompletedAt)
 	}
+	if d.Kind == docs.KindPurchaseOrder {
+		if sup, err := s.Store.LinkedCompany(ctx, orgID, d.ID); err == nil && sup != "" {
+			rec["supplier_id"] = sup
+		}
+	}
 	ids, err := s.Store.Assignees(ctx, d.ID)
 	if err != nil {
 		return nil, err

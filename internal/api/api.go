@@ -121,6 +121,7 @@ type Spine interface {
 	Get(ctx context.Context, orgID string, actor core.Subjects, id string) (*docs.Document, error)
 	List(ctx context.Context, orgID string, actor core.Subjects, p docs.ListParams) ([]*docs.Document, error)
 	Create(ctx context.Context, orgID string, actor core.Subjects, p docs.CreateParams) (*docs.Document, error)
+	CreateAsAgent(ctx context.Context, orgID string, actor core.Subjects, p docs.CreateParams) (*docs.Document, error)
 	Update(ctx context.Context, orgID string, actor core.Subjects, id string, p docs.UpdateParams) (*docs.Document, error)
 	Delete(ctx context.Context, orgID string, actor core.Subjects, id string) error
 	Unarchive(ctx context.Context, orgID string, actor core.Subjects, id string) (string, error)
