@@ -3,6 +3,7 @@ package clickup
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func crmFixture() (*CRMSnapshot, *CRMState) {
@@ -225,3 +226,31 @@ func TestPlanFindsItsOwnCompanyAgain(t *testing.T) {
 		t.Fatalf("Ninchino planned %d times", n)
 	}
 }
+
+func TestPlanChatKeepsMembersAndNamesPeopleWithNoAccount(t *testing.T) {
+	snap, st := crmFixture()
+	snap.Members = []Person{{ExternalID: "7", Email: "eric@fireballz.ai", DisplayName: "Eric Seme"}}
+	st.People["eric@fireballz.ai"] = "u-eric"
+	at := time0()
+	snap.Chat = []ChatChannel{{ID: "dm1", Type: "DM", Visibility: "PRIVATE", CreatorID: "7",
+		Members:  []ChatMember{{ID: "7", Name: "Eric Seme", Email: "eric@fireballz.ai"}, {ID: "99", Name: "Pat Outsider"}},
+		Messages: []ChatMessage{{ID: "a", UserID: "7", Content: "hi", At: &at}, {ID: "b", UserID: "99", Content: "yes", At: &at, ParentID: "a"}, {ID: "c", UserID: "7", Content: "  "}}}}
+	st.Refs["msg:a"] = "m-a"
+	p := Plan(snap, st, "u-fallback")
+	if len(p.Chat) != 1 {
+		t.Fatalf("chat: %+v", p.Chat)
+	}
+	c := p.Chat[0]
+	if !c.Private || len(c.Members) != 1 || c.Members[0] != "u-eric" || c.Creator != "u-eric" || !strings.HasPrefix(c.Name, "Direct message: Eric Seme") {
+		t.Fatalf("channel: %+v", c)
+	}
+	if len(c.Messages) != 2 || !c.Messages[0].Done || c.Messages[1].Done || c.Messages[1].Author != "u-fallback" ||
+		!strings.HasPrefix(c.Messages[1].Body, "[Pat Outsider in ClickUp] ") || c.Messages[1].ParentID != "a" {
+		t.Fatalf("messages: %+v", c.Messages)
+	}
+	if tl := p.Tally(); tl["chat channels"].Total != 1 || tl["chat messages"].Total != 2 || tl["chat messages"].Present != 1 {
+		t.Fatalf("tally: %+v", tl)
+	}
+}
+
+func time0() time.Time { return time.Date(2026, 5, 1, 15, 0, 0, 0, time.UTC) }
