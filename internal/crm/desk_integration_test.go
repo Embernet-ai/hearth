@@ -564,12 +564,26 @@ func TestDuplicateCompaniesAreMergedWithTheirPeopleAndDeals(t *testing.T) {
 	person, _ := f.svc.CreateContact(ctx, f.org, alice, crm.Contact{Name: "At Dupe", Email: "p@acme.example", CompanyID: &dupe.ID})
 	f.svc.Share(ctx, f.org, alice, person.Ref())
 	deal, _ := f.svc.CreateDeal(ctx, f.org, alice, crm.Deal{Name: "Rewind order", CompanyID: &dupe.ID})
+	// Alice starred both records; the merge must keep her star on the survivor and delete nothing.
+	for _, c := range []*crm.Company{keep, dupe} {
+		if err := f.svc.SetFavorite(ctx, f.org, alice, core.Ref{Type: core.EntityCompany, ID: c.ID}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
 	groups, err := f.svc.Duplicates(ctx, f.org, bob, core.EntityCompany)
 	if err != nil || len(groups) != 1 {
 		t.Fatalf("company groups = %+v (%v), want one", groups, err)
 	}
 	if err := f.svc.Merge(ctx, f.org, bob, core.EntityCompany, keep.ID, []string{dupe.ID}); err != nil {
 		t.Fatalf("merge: %v", err)
+	}
+	if on, _ := f.svc.IsFavorite(ctx, f.org, alice, core.Ref{Type: core.EntityCompany, ID: keep.ID}); !on {
+		t.Error("the survivor lost the star")
+	}
+	var stars, archived int
+	f.pools.Web.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE deleted_at IS NOT NULL) FROM crm_favorites WHERE org_id=$1`, f.org).Scan(&stars, &archived)
+	if stars != 2 || archived != 1 {
+		t.Errorf("stars = %d (%d archived), want both kept with the loser's archived", stars, archived)
 	}
 	if c, _ := f.svc.GetCompany(ctx, f.org, bob, keep.ID); c.Domain != "acme.example" || !strings.Contains(c.Notes, "the old record") {
 		t.Errorf("survivor = %+v, want the duplicate's domain and notes", c)
