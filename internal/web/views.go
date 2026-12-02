@@ -347,6 +347,7 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 	// Filter popover's own status chips still read as untouched by default;
 	// picking a specific status there is a narrower question than this.
 	searchQuery := req.query
+	searchQuery.Light = true // a list never shows the text, so it is not read: 500 wiki pages are megabytes
 	if !req.query.Closed && !hasStatusFilter(req.query.Filters) {
 		searchQuery.Filters = append(append([]docs.Filter{}, req.query.Filters...),
 			docs.Filter{Field: docs.Col("status"), Op: docs.OpIsNot, Values: []string{docs.StatusDone}},

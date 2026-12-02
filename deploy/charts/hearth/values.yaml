@@ -653,9 +653,12 @@ ingress:
   httpsRedirect:
     enabled: true
 
+# The server holds a page of every list in memory while it draws it, and Fireball's lists run to thousands of
+# documents. At 256Mi it was OOM-killed on 2026-12-02 when a super admin opened Documents (exit 137, restarted
+# in a loop), so the limit is a gigabyte and the request is what it really uses.
 resources:
-  requests: { cpu: 50m, memory: 64Mi }
-  limits: { memory: 256Mi }
+  requests: { cpu: 50m, memory: 256Mi }
+  limits: { memory: 1Gi }
 
 # ─── Probes ────────────────────────────────────────────────────────────────────
 # Liveness must NOT touch Postgres. A database blip should never cause Kubernetes
