@@ -99,7 +99,7 @@ func (w *world) RecordExternalRef(_ context.Context, _ string, ref core.Ref, e d
 	switch ref.Type {
 	case core.EntityMessage:
 		w.comments[e.ExternalID] = true
-	case core.EntityFile:
+	case core.EntityFile, core.EntityType("file_link"):
 		w.files[strings.TrimPrefix(e.ExternalID, attachmentRefPrefix)] = ref.ID
 	default:
 		w.refs["document:"+e.ExternalID] = ref.ID
@@ -550,5 +550,52 @@ func TestArchivedFoldersOfLiveSpacesAndArchivedTasksAreRead(t *testing.T) {
 	}
 	if len(ts) != 2 {
 		t.Fatalf("tasks = %+v", ts)
+	}
+}
+
+// A SharePoint file is a link in ClickUp. Its bytes need a Microsoft sign-in, so the download fails; the link is kept on
+// its task instead of lost, once.
+type spDownloader struct{ *world }
+
+func (spDownloader) Download(_ context.Context, url string) (io.ReadCloser, int64, string, error) {
+	return nil, 0, "", fmt.Errorf("clickup: download returned 404 Not Found")
+}
+
+type linkRec struct {
+	rows map[string][4]string
+	n    int
+}
+
+func (l *linkRec) AddFileLink(_ context.Context, _, _, docID, provider, att, name, url string) (string, error) {
+	l.n++
+	id := fmt.Sprintf("link-%d", l.n)
+	l.rows[att] = [4]string{docID, provider, name, url}
+	return id, nil
+}
+
+func TestALinkedSharePointFileIsKeptAsALinkOnItsTask(t *testing.T) {
+	w := newWorld()
+	snap, d, undo := fixture(t, w)
+	snap.Attachments["A"] = []Attachment{{ID: "sp1", Title: "Test Wall Rev 3.pdf",
+		URL: "https://fireballindustries.sharepoint.com/sites/P/Shared%20Documents/Test%20Wall%20Rev%203.pdf"}}
+	links := &linkRec{rows: map[string][4]string{}}
+	d.Download, d.Links = spDownloader{w}, links
+	res, err := Apply(context.Background(), d, snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.LinksRecorded != 1 || res.FilesFailed != 0 || links.rows["sp1"][1] != "microsoft" || links.rows["sp1"][2] != "Test Wall Rev 3.pdf" {
+		t.Fatalf("res %+v rows %+v", res, links.rows)
+	}
+	if !strings.Contains(undo.String(), "link link-1 clickup:attachment:sp1") {
+		t.Fatalf("undo: %s", undo.String())
+	}
+	res, err = Apply(context.Background(), d, snap)
+	if err != nil || res.LinksRecorded != 0 || links.n != 1 {
+		t.Fatalf("a second run linked again: %+v %v n=%d", res, err, links.n)
+	}
+	if LinkProvider("https://x.test/y") != "" || LinkProvider("https://drive.google.com/f") != "google" ||
+		LinkProvider("https://fireballindustries-my.sharepoint.com/p") != "microsoft" {
+		t.Fatal("provider by host is wrong")
 	}
 }

@@ -25,6 +25,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -471,6 +472,31 @@ type TimeStore interface {
 	Retire(ctx context.Context, entryIDs []string) error
 }
 
+// LinkStore records a file that lives in Microsoft 365 or Google Drive as a link on its task, the way Hearth's own
+// connectors keep one, when ClickUp only ever held a link to it and the bytes cannot be fetched without that provider's
+// sign-in. It returns the id of the link row.
+type LinkStore interface {
+	AddFileLink(ctx context.Context, orgID, principalID, docID, provider, attachmentID, name, url string) (string, error)
+}
+
+// LinkProvider says which provider a linked attachment's URL belongs to: "microsoft" for SharePoint and OneDrive,
+// "google" for Drive, and "" for anything else (a ClickUp-hosted file, or a host with no connector kind here).
+func LinkProvider(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	h := strings.ToLower(u.Hostname())
+	switch {
+	case strings.HasSuffix(h, ".sharepoint.com"), strings.HasSuffix(h, ".sharepoint.us"),
+		h == "1drv.ms", strings.HasSuffix(h, ".onedrive.com"), h == "onedrive.live.com":
+		return "microsoft"
+	case h == "drive.google.com", h == "docs.google.com":
+		return "google"
+	}
+	return ""
+}
+
 // Downloader opens an attachment's bytes.
 type Downloader interface {
 	Download(ctx context.Context, url string) (io.ReadCloser, int64, string, error)
@@ -489,6 +515,9 @@ type Deps struct {
 	Time     TimeStore
 	Download Downloader
 	Assign   Assigner
+	// Links, when set, keeps a linked SharePoint, OneDrive or Drive file as a link on its task when its bytes cannot
+	// be downloaded.
+	Links LinkStore
 
 	OrgID    string
 	Actor    core.Subjects
@@ -510,6 +539,7 @@ type Applied struct {
 	AssignedToFallback, NoAssignee                 int
 	CommentsPosted, CommentsByUnknownAuthor        int
 	FilesAttached, FilesFailed                     int
+	LinksRecorded                                  int
 	TimeEntries, TimeToFallback, TimeNoTask        int
 	TotalsRetired                                  int
 	Problems                                       []string
@@ -753,6 +783,23 @@ func Apply(ctx context.Context, d Deps, snap *Snapshot) (*Applied, error) {
 				}
 				rc, size, ctype, err := d.Download.Download(ctx, a.URL)
 				if err != nil {
+					// A SharePoint, OneDrive or Drive file is a link in ClickUp, and its bytes are behind that provider's
+					// sign-in. Keep it on the task as a link rather than lose it, with the ClickUp id in external_refs so a
+					// second run sees it.
+					if prov := LinkProvider(a.URL); prov != "" && d.Links != nil {
+						linkID, lerr := d.Links.AddFileLink(ctx, d.OrgID, d.ActorID, doc, prov, a.ID, a.Filename(), a.URL)
+						if lerr == nil {
+							d.undo("link %s clickup:attachment:%s doc %s", linkID, a.ID, doc)
+							if rerr := d.Store.RecordExternalRef(ctx, d.OrgID,
+								core.Ref{Type: core.EntityType("file_link"), ID: linkID},
+								docs.ExternalRef{Source: Source, ExternalID: attachmentRefPrefix + a.ID, URL: a.URL}); rerr != nil {
+								out.Problems = appendCapped(out.Problems, fmt.Sprintf("link ref %s: %v", a.ID, rerr))
+							}
+							out.LinksRecorded++
+							continue
+						}
+						out.Problems = appendCapped(out.Problems, fmt.Sprintf("link %s (%s): %v", a.ID, a.Filename(), lerr))
+					}
 					out.FilesFailed++
 					out.Problems = appendCapped(out.Problems, fmt.Sprintf("download %s (%s): %v", a.ID, a.Filename(), err))
 					continue

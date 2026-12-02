@@ -190,8 +190,8 @@ func applyGap(ctx context.Context, db *pgxpool.Pool, st *blob.Store, snap *click
 		Store: is, Data: sqlGap{db, orgID},
 		Files: gapFiles{files: fsvc, docs: docSvc, actor: actor},
 		Time:  gapTime{db}, Download: c,
-		Assign: gapAssign{docSvc},
-		OrgID:  orgID, Actor: actor, ActorID: ownerID, Fallback: fallback,
+		Assign: gapAssign{docSvc}, Links: gapLinks{db},
+		OrgID: orgID, Actor: actor, ActorID: ownerID, Fallback: fallback,
 		Cutoff: gapCutoff, EditedAfter: gapEditedAfter,
 		Undo: undo, Logf: logf,
 		SkipUpdates: fl.skipUpdates, SkipComments: fl.skipComments, SkipAttachments: fl.skipFiles, SkipTime: fl.skipTime,
@@ -528,4 +528,19 @@ func (g gapAssign) AssignQuietly(ctx context.Context, orgID, actorID string, row
 	}
 	fmt.Printf("assigned %d new tasks quietly (%d changed)\n", rep.Rows, rep.Changed)
 	return nil
+}
+
+// gapLinks keeps a linked SharePoint, OneDrive or Drive file on its task the way Hearth's own connectors do, in
+// connector_file_links. The item id is the ClickUp attachment id, so one attachment makes one row however often it runs.
+type gapLinks struct{ db *pgxpool.Pool }
+
+func (g gapLinks) AddFileLink(ctx context.Context, orgID, principalID, docID, provider, attachmentID, name, url string) (string, error) {
+	var id string
+	err := g.db.QueryRow(ctx, `
+		INSERT INTO connector_file_links (id, org_id, principal_id, provider, drive_id, item_id, name, web_url, document_id)
+		VALUES (gen_random_uuid(), $1, $2, $3, '', $4, $5, $6, $7)
+		ON CONFLICT (document_id, provider, drive_id, item_id) DO UPDATE SET web_url = EXCLUDED.web_url
+		RETURNING id::text`,
+		orgID, principalID, provider, "clickup:"+attachmentID, name, url, docID).Scan(&id)
+	return id, err
 }
