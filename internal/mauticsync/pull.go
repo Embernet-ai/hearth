@@ -133,6 +133,10 @@ func (s *Syncer) pullDoNotContact(ctx context.Context, links map[string]*link) e
 		if r.ID() > maxID {
 			maxID = r.ID()
 		}
+		// The do-not-contact Hearth puts on a contact it archives is the archive, not the person opting out.
+		if strings.HasPrefix(r["comments"], mautic.ArchiveComment) {
+			return nil
+		}
 		cid, ok := by[lead]
 		if !ok {
 			if r.ID() > seenID {

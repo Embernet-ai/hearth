@@ -26,6 +26,8 @@ import (
 
 var (
 	ErrNotFound = errors.New("document not found")
+	// ErrSupplier is a purchase order whose supplier cannot be made in EmberOPS (it has no tax id, or the name is taken). The message says what to do.
+	ErrSupplier = errors.New("supplier")
 	// ErrConflict means someone else saved while this edit was in flight.
 	// It is a real answer, not a failure: last-write-wins without a version
 	// check silently discards the other person's work.
@@ -227,6 +229,10 @@ type CreateParams struct {
 	// caller's or the server's. Nil means today in the office. Only read for daily_report, where
 	// the database allows one per person per day.
 	ReportDate *time.Time
+
+	// SupplierID is the company a purchase order is for. It is linked to the order as it is made, so a back end that needs a supplier
+	// to save the order (EmberOPS) has one on the first save. Only read for a purchase order.
+	SupplierID string
 }
 
 // Create writes a document and grants its creator admin, in ONE transaction.
@@ -260,6 +266,13 @@ func (s *Service) Create(ctx context.Context, orgID string, actor core.Subjects,
 			if p.SpaceID == nil {
 				p.SpaceID = parentSpace
 			}
+		}
+	}
+
+	// A purchase order's supplier is a company the caller can see. Not found whether it is missing or hidden.
+	if p.Kind == KindPurchaseOrder && p.SupplierID != "" {
+		if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityCompany, ID: p.SupplierID}, core.AccessView); err != nil {
+			return nil, fmt.Errorf("%w: supplier", ErrNotFound)
 		}
 	}
 
@@ -359,6 +372,16 @@ func (s *Service) Create(ctx context.Context, orgID string, actor core.Subjects,
 		INSERT INTO document_versions (document_id, version, title, body, author_id)
 		VALUES ($1, 1, $2, $3, $4)`, d.ID, d.Title, d.Body, principal); err != nil {
 		return nil, fmt.Errorf("docs: insert initial version: %w", err)
+	}
+
+	// The supplier, linked as the order is made so a back end that needs one to save it has it on the first save.
+	if p.Kind == KindPurchaseOrder && p.SupplierID != "" {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO entity_links (id, org_id, from_type, from_id, to_type, to_id, kind, created_by)
+			SELECT gen_random_uuid(), $1, 'document', $2, 'company', c.id, 'concerns', $4 FROM companies c
+			 WHERE c.id = $3 AND c.org_id = $1 AND c.deleted_at IS NULL`, orgID, d.ID, p.SupplierID, principal); err != nil {
+			return nil, fmt.Errorf("docs: link the supplier: %w", err)
+		}
 	}
 
 	// Same transaction. See the comment above.

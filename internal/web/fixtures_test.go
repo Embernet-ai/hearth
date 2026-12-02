@@ -407,6 +407,20 @@ func fixtures() map[string]page {
 				{Company: crm.Company{ID: "c2", Name: "Acme Motors", Kind: "vendor"}},
 				{Company: crm.Company{ID: "c3", Name: "Acme Paint", Kind: "customer"}, OwnerName: "Me"}},
 			CompanyKinds: crm.Kinds, Me: "me"},
+		"new-purchase-order": {Title: "New", Kind: "purchase_order", KindLabel: "purchase order", HasTask: true, SupplierRequired: true,
+			Suppliers: []SupplierChoice{{ID: "s1", Name: "Grainger"}, {ID: "s2", Name: "Motion Industries", NoTaxID: true}}},
+		"new-purchase-order-optional": {Title: "New", Kind: "purchase_order", KindLabel: "purchase order", HasTask: true,
+			Suppliers: []SupplierChoice{{ID: "s1", Name: "Grainger"}}},
+		"new-purchase-order-no-suppliers": {Title: "New", Kind: "purchase_order", KindLabel: "purchase order", HasTask: true, SupplierRequired: true},
+		"new-task":                        {Title: "New", Kind: "task", KindLabel: "task", HasTask: true},
+		"archive": {Title: "Archive", ArchiveGroups: []ArchiveGroup{
+			{Title: "Documents and work", Items: []ArchiveItem{
+				{Kind: "document", Label: "Work order", ID: "w1", Name: "Replace the infeed belt", By: "Dana Reyes", At: "2026-12-02 10:15"},
+				{Kind: "document", Label: "Task", ID: "t1", Name: "Order grease", By: "", At: ""}}},
+			{Title: "Sites", Items: []ArchiveItem{{Kind: "site", Label: "Site", ID: "s1", Name: "North plant", ParentID: "c1", By: "Pat Ryan", At: "2026-12-01 16:40"}}},
+			{Title: "Marketing people", Items: []ArchiveItem{{Kind: "marketing_contact", Label: "Person", ID: "12", Name: "Ada Lovelace", By: "Pat Ryan", At: "2026-12-02 09:00"}}}}},
+		"archive-empty":    {Title: "Archive"},
+		"archive-restored": {Title: "Archive", Flash: "Restored."},
 		"crmfavorites": {Title: "Favorites", SalesOn: true, FavoriteItems: []FavoriteItem{
 			{Kind: "Company", Name: "Baldor Electric", Detail: "vendor", Href: "/companies/c1"},
 			{Kind: "Contact", Name: "Ada Lovelace", Detail: "Acme Motors", Href: "/contacts/k1"},

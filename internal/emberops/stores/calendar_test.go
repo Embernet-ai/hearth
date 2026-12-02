@@ -119,3 +119,81 @@ func TestCalendarEventsDueWorkAndGoogle(t *testing.T) {
 		t.Fatalf("delete twice: %v", err)
 	}
 }
+
+// Removing an event archives it: the Event stays in EmberOPS with hearth_deleted_at set, is off the calendar,
+// is listed in the archive, and comes back with Restore. A second removal is a not-found.
+func TestRemovingAnEventArchivesItInEmberOPS(t *testing.T) {
+	e := newEnv(t)
+	s := &stores.Calendar{Base: e.base, Dir: e.dir, PG: calPeople{}}
+	ctx := e.as("ann-tok")
+	d := time.Date(2026, 3, 3, 9, 0, 0, 0, time.UTC)
+	ev, err := s.Create(ctx, org, ann, calendar.Params{Title: "Walkdown", StartsAt: d, EndsAt: d.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Archives() {
+		t.Fatal("the EmberOPS calendar should archive")
+	}
+	window := func() int {
+		rows, err := s.Between(ctx, org, ann, d.Add(-time.Hour), d.Add(24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, r := range rows {
+			if r.Title == "Walkdown" {
+				n++
+			}
+		}
+		return n
+	}
+	if window() != 1 {
+		t.Fatal("the event is not on the calendar before it is removed")
+	}
+	if err := s.Delete(ctx, org, ann, ev.ID); err != nil {
+		t.Fatal(err)
+	}
+	evs := e.f.All("Event")
+	if len(evs) != 1 || evs[0]["hearth_deleted_at"] == nil || evs[0]["hearth_deleted_at"] == "" {
+		t.Fatalf("the Event was removed or not marked: %v", evs)
+	}
+	if window() != 0 {
+		t.Error("an archived event is still on the calendar")
+	}
+	if rows, err := s.Archived(ctx, org, ann, 10); err != nil || len(rows) != 1 || rows[0].ID != ev.ID {
+		t.Errorf("archived = %v %v", rows, err)
+	}
+	if err := s.Delete(ctx, org, ann, ev.ID); !errors.Is(err, calendar.ErrNotFound) {
+		t.Errorf("a second archive: %v", err)
+	}
+	if err := s.Restore(ctx, org, ann, ev.ID); err != nil {
+		t.Fatal(err)
+	}
+	if window() != 1 {
+		t.Error("a restored event is not back on the calendar")
+	}
+	if err := s.Restore(ctx, org, ann, ev.ID); !errors.Is(err, calendar.ErrNotFound) {
+		t.Errorf("restoring one that is not archived: %v", err)
+	}
+}
+
+// Written by the service account (the assistant connector has no EmberOPS token of the person's own), a personal event is still the
+// person's: owned by them, so it shows on their calendar.
+func TestAnEventMadeForAPersonByTheServiceAccountIsTheirOwn(t *testing.T) {
+	e := newEnv(t)
+	s := &stores.Calendar{Base: e.base, Dir: e.dir, PG: calPeople{}}
+	d := time.Date(2026, 3, 3, 9, 0, 0, 0, time.UTC)
+	via, err := s.Create(e.as("svc-tok"), org, ann, calendar.Params{Title: "By the assistant", StartsAt: d, EndsAt: d.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range e.f.All("Event") {
+		if ev["hearth_id"] == via.ID && ev["owner"] != "ann@example.com" {
+			t.Errorf("an event made for the person by the service account is owned by %v, want ann@example.com", ev["owner"])
+		}
+	}
+	rows, err := s.Between(e.as("ann-tok"), org, ann, d.Add(-time.Hour), d.Add(24*time.Hour))
+	if err != nil || len(rows) != 1 || rows[0].Title != "By the assistant" {
+		t.Errorf("the person's calendar: %v %v", rows, err)
+	}
+}

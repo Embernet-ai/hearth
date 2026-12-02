@@ -13,6 +13,7 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/authz"
 	"github.com/Embernet-ai/hearth/internal/core"
+	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/emberops"
 	"github.com/Embernet-ai/hearth/internal/emberops/fake"
@@ -79,7 +80,7 @@ func newRemoveFx(t *testing.T) *removeFx {
 	u, _ := url.Parse(fx.f.URL)
 	client := emberops.New(emberops.Config{BaseURL: u, Service: emberops.StaticToken("svc-tok")})
 	docsSvc, plantSvc := docs.New(db, az), plant.New(db, az)
-	pgp := stores.PG{Docs: docsSvc, Plant: plantSvc, Time: timelog.New(db, az)}
+	pgp := stores.PG{Docs: docsSvc, Plant: plantSvc, Time: timelog.New(db, az), CRM: crm.New(db, az)}
 	spaces := &stores.SpaceSync{C: client, Source: plantSvc, Dir: stores.Directory{C: client}}
 	fx.set = stores.EmberOPS(client, pgp, stores.Options{Authz: az, Spaces: spaces})
 	fx.pgSet = stores.Postgres(pgp)

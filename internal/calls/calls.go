@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"io"
 	"strings"
 	"time"
@@ -212,7 +213,7 @@ const callSelect = `
 
 // Get returns one call if the caller may see what it was about.
 func (s *Service) Get(ctx context.Context, orgID string, actor core.Subjects, id string) (*Call, error) {
-	rows, err := s.db.Query(ctx, callSelect+` WHERE c.id=$1 AND c.org_id=$2`, id, orgID)
+	rows, err := s.db.Query(ctx, callSelect+` WHERE c.id=$1 AND c.org_id=$2 AND c.deleted_at IS NULL`, id, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("calls: get: %w", err)
 	}
@@ -260,7 +261,7 @@ func (s *Service) ForDocument(ctx context.Context, orgID string, actor core.Subj
 		return nil, ErrNotFound
 	}
 	rows, err := s.db.Query(ctx,
-		callSelect+` WHERE c.entity_id=$1 AND c.org_id=$2 ORDER BY c.started_at DESC`,
+		callSelect+` WHERE c.entity_id=$1 AND c.org_id=$2 AND c.deleted_at IS NULL ORDER BY c.started_at DESC`,
 		docID, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("calls: for document: %w", err)
@@ -277,7 +278,7 @@ func (s *Service) ForContact(ctx context.Context, orgID string, actor core.Subje
 		return nil, ErrNotFound
 	}
 	rows, err := s.db.Query(ctx,
-		callSelect+` WHERE c.contact_id=$1 AND c.org_id=$2 ORDER BY c.started_at DESC LIMIT 100`,
+		callSelect+` WHERE c.contact_id=$1 AND c.org_id=$2 AND c.deleted_at IS NULL ORDER BY c.started_at DESC LIMIT 100`,
 		contactID, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("calls: for contact: %w", err)
@@ -286,25 +287,73 @@ func (s *Service) ForContact(ctx context.Context, orgID string, actor core.Subje
 	return scan(rows, orgID)
 }
 
-// Remove deletes a call. Edit on the work it concerns, because the log is a
-// record of what was said and erasing one is heavier than writing it.
+// Remove archives a call. Edit on the work it concerns, because the log is a
+// record of what was said. The row stays and Restore brings it back.
 func (s *Service) Remove(ctx context.Context, orgID string, actor core.Subjects, id string) error {
 	c, err := s.Get(ctx, orgID, actor, id)
 	if err != nil {
 		return err
 	}
+	if err := s.mayRemove(ctx, actor, c); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE calls SET deleted_at=now() WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, id, orgID); err != nil {
+		return fmt.Errorf("calls: archive: %w", err)
+	}
+	return audit.Record(ctx, s.db, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: audit.ActionItemArchive, EntityType: "call", EntityID: id})
+}
+
+func (s *Service) mayRemove(ctx context.Context, actor core.Subjects, c *Call) error {
 	if c.EntityID != nil {
-		if err := s.authz.Require(ctx, actor,
-			core.Ref{Type: core.EntityDocument, ID: *c.EntityID}, core.AccessEdit); err != nil {
-			return err
-		}
-	} else if c.LoggedBy != actor.Principal() {
+		return s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: *c.EntityID}, core.AccessEdit)
+	}
+	if c.LoggedBy != actor.Principal() {
 		return ErrNotFound
 	}
-	if _, err := s.db.Exec(ctx, `DELETE FROM calls WHERE id=$1 AND org_id=$2`, id, orgID); err != nil {
-		return fmt.Errorf("calls: remove: %w", err)
-	}
 	return nil
+}
+
+// archivedSelect is a call whether or not it is archived, for the archive's own reads.
+func (s *Service) archivedCalls(ctx context.Context, orgID string, where string, args ...any) ([]*Call, error) {
+	rows, err := s.db.Query(ctx, callSelect+` WHERE c.org_id=$1 AND c.deleted_at IS NOT NULL `+where, append([]any{orgID}, args...)...)
+	if err != nil {
+		return nil, fmt.Errorf("calls: archived: %w", err)
+	}
+	defer rows.Close()
+	return scan(rows, orgID)
+}
+
+// Restore brings an archived call back, for whoever may archive it.
+func (s *Service) Restore(ctx context.Context, orgID string, actor core.Subjects, id string) error {
+	list, err := s.archivedCalls(ctx, orgID, `AND c.id=$2`, id)
+	if err != nil {
+		return err
+	}
+	if len(list) == 0 {
+		return ErrNotFound
+	}
+	if err := s.mayRemove(ctx, actor, list[0]); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE calls SET deleted_at=NULL WHERE id=$1 AND org_id=$2`, id, orgID); err != nil {
+		return fmt.Errorf("calls: restore: %w", err)
+	}
+	return audit.Record(ctx, s.db, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: audit.ActionItemRestore, EntityType: "call", EntityID: id})
+}
+
+// Archived lists the archived calls the caller could restore, newest first.
+func (s *Service) Archived(ctx context.Context, orgID string, actor core.Subjects) ([]*Call, error) {
+	list, err := s.archivedCalls(ctx, orgID, `ORDER BY c.started_at DESC LIMIT 200`)
+	if err != nil {
+		return nil, err
+	}
+	var out []*Call
+	for _, c := range list {
+		if s.mayRemove(ctx, actor, c) == nil {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }
 
 func scan(rows pgx.Rows, orgID string) ([]*Call, error) {

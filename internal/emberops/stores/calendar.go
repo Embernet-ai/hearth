@@ -47,7 +47,7 @@ type Calendar struct {
 var _ calendar.Store = (*Calendar)(nil)
 
 var eventFields = []string{"name", "hearth_id", "subject", "description", "hearth_location", "starts_on", "ends_on",
-	"all_day", "event_type", "hearth_space", "owner"}
+	"all_day", "event_type", "hearth_space", "owner", "hearth_deleted_at"}
 
 func (s *Calendar) Create(ctx context.Context, orgID, actorID string, p calendar.Params) (*calendar.Entry, error) {
 	if strings.TrimSpace(p.Title) == "" {
@@ -75,28 +75,110 @@ func (s *Calendar) Create(ctx context.Context, orgID, actorID string, p calendar
 	doc := mapping.TZ{Loc: s.loc()}.EventDoc(rec)
 	delete(doc, "doctype")
 	delete(doc, "hearth_id")
-	delete(doc, "owner") // the person writing it owns it
+	// The person writing it owns it. When they write as themselves EmberOPS sets that anyway; when Hearth writes for them as its
+	// service account (the assistant connector has no EmberOPS token of its own to give) the owner would be the service account and
+	// the event would never show on the person's own calendar, so the owner is named here, as the migration names it.
+	delete(doc, "owner")
+	if p.SpaceID == "" {
+		if emails, err := s.Dir.Emails(ctx); err == nil && emails[actorID] != "" {
+			doc["owner"] = emails[actorID]
+		}
+	}
 	if _, err := s.C.Upsert(ctx, "Event", e.ID, doc); err != nil {
 		return nil, err
 	}
 	return e, nil
 }
 
-// Archives is false: an Event in EmberOPS has no archive field, so removing one removes it there.
-func (s *Calendar) Archives() bool { return false }
+// Archives is true: removing an Event marks hearth_deleted_at on it, and Restore clears the mark.
+func (s *Calendar) Archives() bool { return true }
 
-func (s *Calendar) Delete(ctx context.Context, orgID, actorID, id string) error {
-	err := s.C.DeleteByHearthID(ctx, "Event", id)
-	if errors.Is(err, emberops.ErrNotFound) || isForbidden(err) {
-		// Not an EmberOPS event: it may be one a connector brought into Hearth's own table.
-		if s.Store != nil {
-			if perr := s.Store.Delete(ctx, orgID, actorID, id); perr == nil {
-				return nil
-			}
-		}
-		return calendar.ErrNotFound
+// findEvent reads the one EmberOPS Event with this Hearth id, deleted or not. Upsert creates a record that is
+// missing, so a mark is only ever written to one that was found.
+func (s *Calendar) findEvent(ctx context.Context, id string) (emberops.Row, bool, error) {
+	rows, err := s.C.List(ctx, emberops.ListQuery{Doctype: "Event", Fields: []string{"name", "hearth_id", "hearth_deleted_at"}, Limit: 1,
+		Filters: []emberops.Filter{emberops.F("hearth_id", id)}})
+	if err != nil || len(rows) == 0 {
+		return nil, false, err
 	}
-	return err
+	return rows[0], true, nil
+}
+
+// Delete archives the event: the Event stays in EmberOPS with hearth_deleted_at set, off every calendar.
+func (s *Calendar) Delete(ctx context.Context, orgID, actorID, id string) error {
+	return s.mark(ctx, orgID, actorID, id, true)
+}
+
+// Restore brings an archived event back.
+func (s *Calendar) Restore(ctx context.Context, orgID, actorID, id string) error {
+	return s.mark(ctx, orgID, actorID, id, false)
+}
+
+func (s *Calendar) mark(ctx context.Context, orgID, actorID, id string, archive bool) error {
+	r, found, err := s.findEvent(ctx, id)
+	if err != nil {
+		return err
+	}
+	if found {
+		archived := r.S("hearth_deleted_at") != ""
+		if archived == archive {
+			return calendar.ErrNotFound // already in that state
+		}
+		var v any
+		if archive {
+			now := time.Now().UTC()
+			v = s.ts(&now)
+		}
+		if _, err := s.C.Upsert(ctx, "Event", id, map[string]any{"hearth_deleted_at": v}); err != nil {
+			if isForbidden(err) {
+				return calendar.ErrNotFound
+			}
+			return err
+		}
+		if rec, ok := s.Store.(interface {
+			RecordArchive(ctx context.Context, orgID, actorID, id string, archived bool) error
+		}); ok {
+			return rec.RecordArchive(ctx, orgID, actorID, id, archive)
+		}
+		return nil
+	}
+	// Not an EmberOPS event: it may be one a connector brought into Hearth's own table.
+	if s.Store != nil {
+		if archive {
+			return s.Store.Delete(ctx, orgID, actorID, id)
+		}
+		return s.Store.Restore(ctx, orgID, actorID, id)
+	}
+	return calendar.ErrNotFound
+}
+
+// Archived lists the events the person could restore: their own in EmberOPS, then any in Hearth's own table.
+func (s *Calendar) Archived(ctx context.Context, orgID, actorID string, limit int) ([]calendar.Entry, error) {
+	emails, err := s.Dir.Emails(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []calendar.Entry
+	if me := emails[actorID]; me != "" {
+		evs, err := s.C.List(ctx, emberops.ListQuery{Doctype: "Event", Fields: eventFields, OrderBy: "starts_on desc", Limit: 100,
+			Filters: []emberops.Filter{emberops.F("owner", me), {Field: "hearth_deleted_at", Op: "is", Value: "set"}}})
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range evs {
+			out = append(out, calendar.Entry{ID: idOf(r), Kind: calendar.KindEvent, Title: r.S("subject"), Notes: r.S("description"),
+				Place: r.S("hearth_location"), StartsAt: r.T("starts_on", s.loc()), EndsAt: r.T("ends_on", s.loc()), AllDay: r.B("all_day")})
+		}
+	}
+	if s.Store != nil {
+		if more, err := s.Store.Archived(ctx, orgID, actorID, limit); err == nil {
+			out = append(out, more...)
+		}
+	}
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
 }
 
 // Between is a person's own events, their departments' events, the work
@@ -144,7 +226,7 @@ func (s *Calendar) Between(ctx context.Context, orgID, principalID string, from,
 	}
 	if len(or) > 0 {
 		evs, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: "Event", Fields: eventFields, OrderBy: "starts_on asc",
-			Filters:   []emberops.Filter{{Field: "starts_on", Op: "<", Value: s.tsv(to)}, {Field: "ends_on", Op: ">=", Value: s.tsv(from)}},
+			Filters:   []emberops.Filter{{Field: "starts_on", Op: "<", Value: s.tsv(to)}, {Field: "ends_on", Op: ">=", Value: s.tsv(from)}, {Field: "hearth_deleted_at", Op: "is", Value: "not set"}},
 			OrFilters: or}, 2000)
 		if err != nil {
 			return nil, err

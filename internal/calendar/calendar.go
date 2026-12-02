@@ -17,6 +17,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"strings"
 	"time"
 
@@ -203,7 +204,17 @@ func (s *Service) setArchived(ctx context.Context, orgID, actorID, id string, ar
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return s.RecordArchive(ctx, orgID, actorID, id, archive)
+}
+
+// RecordArchive writes the audit row that says who archived or restored an event. The EmberOPS store calls it too, so the
+// Archive page can name who whichever back end holds the event.
+func (s *Service) RecordArchive(ctx context.Context, orgID, actorID, id string, archived bool) error {
+	action := audit.ActionItemRestore
+	if archived {
+		action = audit.ActionItemArchive
+	}
+	return audit.Record(ctx, s.db, audit.Entry{OrgID: orgID, ActorID: actorID, Action: action, EntityType: "calendar_event", EntityID: id})
 }
 
 // Between returns everything one person should see in a window: their own

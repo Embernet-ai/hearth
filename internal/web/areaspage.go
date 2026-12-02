@@ -11,6 +11,8 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/auth"
+	"github.com/Embernet-ai/hearth/internal/remotearchive"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -122,12 +124,21 @@ func (s *Server) getMarketing(w http.ResponseWriter, r *http.Request) {
 		if v.Segments, err = s.marketing.SegmentList(ctx); err != nil {
 			v.Notice = areaErr(err)
 		}
+		hid := s.remote.Hidden(ctx, auth.From(r.Context()).OrgID, remotearchive.KindSegment)
+		kept := v.Segments[:0]
+		for _, sg := range v.Segments {
+			if !hid[strconv.FormatInt(sg.ID, 10)] {
+				kept = append(kept, sg)
+			}
+		}
+		v.Segments = kept
 		switch v.Tab {
 		case "emails":
 			if id > 0 {
 				v.Email, err = s.marketing.GetEmail(ctx, id)
 			} else if !v.New {
 				v.Emails, v.Total, err = s.marketing.Emails(ctx, v.Search, 50, 0)
+				v.Emails = withoutArchived(v.Emails, s.remote.Hidden(ctx, auth.From(r.Context()).OrgID, remotearchive.KindEmail), func(e mautic.Email) int64 { return e.ID })
 			}
 		case "campaigns":
 			if id > 0 {
@@ -141,6 +152,7 @@ func (s *Server) getMarketing(w http.ResponseWriter, r *http.Request) {
 				}
 			} else if !v.New {
 				v.Campaigns, v.Total, err = s.marketing.Campaigns(ctx, v.Search, 50, 0)
+				v.Campaigns = withoutArchived(v.Campaigns, s.remote.Hidden(ctx, auth.From(r.Context()).OrgID, remotearchive.KindCampaign), func(c mautic.Campaign) int64 { return c.ID })
 				for i := range v.Campaigns {
 					v.Campaigns[i].Contacts, _ = s.marketing.CampaignContacts(ctx, v.Campaigns[i].ID)
 				}
@@ -153,6 +165,7 @@ func (s *Server) getMarketing(w http.ResponseWriter, r *http.Request) {
 				v.Contact, err = s.marketing.GetContact(ctx, id)
 			} else if !v.New {
 				v.Contacts, v.Total, err = s.marketing.Contacts(ctx, v.Search, 50, 0)
+				v.Contacts = withoutArchived(v.Contacts, s.remote.Hidden(ctx, auth.From(r.Context()).OrgID, remotearchive.KindContact), func(c mautic.Contact) int64 { return c.ID })
 			}
 			if v.Emails == nil {
 				v.Emails, _, _ = s.marketing.Emails(ctx, "", 100, 0)
@@ -227,8 +240,8 @@ func (s *Server) postMarketingEmailSend(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) postMarketingEmailDelete(w http.ResponseWriter, r *http.Request) {
-	s.marketingAct(w, r, "emails", "Deleted.", func(ctx context.Context) error {
-		return s.marketing.DeleteEmail(ctx, intOf(r.PathValue("id")))
+	s.marketingAct(w, r, "emails", "Archived.", func(ctx context.Context) error {
+		return s.archiveRemote(ctx, r, remotearchive.KindEmail)
 	})
 }
 
@@ -255,8 +268,8 @@ func (s *Server) postMarketingCampaignPublish(w http.ResponseWriter, r *http.Req
 }
 
 func (s *Server) postMarketingCampaignDelete(w http.ResponseWriter, r *http.Request) {
-	s.marketingAct(w, r, "campaigns", "Deleted.", func(ctx context.Context) error {
-		return s.marketing.DeleteCampaign(ctx, intOf(r.PathValue("id")))
+	s.marketingAct(w, r, "campaigns", "Archived.", func(ctx context.Context) error {
+		return s.archiveRemote(ctx, r, remotearchive.KindCampaign)
 	})
 }
 
@@ -281,8 +294,8 @@ func (s *Server) postMarketingSegment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) postMarketingSegmentDelete(w http.ResponseWriter, r *http.Request) {
-	s.marketingAct(w, r, "segments", "Deleted.", func(ctx context.Context) error {
-		return s.marketing.DeleteSegment(ctx, intOf(r.PathValue("id")))
+	s.marketingAct(w, r, "segments", "Archived.", func(ctx context.Context) error {
+		return s.archiveRemote(ctx, r, remotearchive.KindSegment)
 	})
 }
 
@@ -347,7 +360,11 @@ func (s *Server) getForms(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				v.Notice = areaErr(err)
 			}
+			hid := s.remote.Hidden(ctx, auth.From(r.Context()).OrgID, remotearchive.KindForm)
 			for _, f := range list {
+				if hid[f.ID] {
+					continue
+				}
 				v.Forms = append(v.Forms, rowOf(f))
 			}
 		}
@@ -401,9 +418,20 @@ func (s *Server) postFormsSchedule(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// archiveRemote is what Delete means for an item kept in another app: it is paused or unpublished there and recorded, never
+// deleted, so it can be restored exactly as it was.
+func (s *Server) archiveRemote(ctx context.Context, r *http.Request, kind string) error {
+	if s.remote == nil {
+		return errors.New("archiving is not set up on this installation")
+	}
+	id := auth.From(r.Context())
+	_, err := s.remote.Archive(ctx, id.OrgID, id.PrincipalID, kind, r.PathValue("id"))
+	return err
+}
+
 func (s *Server) postFormsDelete(w http.ResponseWriter, r *http.Request) {
-	s.formsAct(w, r, url.Values{}, "Deleted.", func(ctx context.Context) error {
-		return s.forms.Delete(ctx, r.PathValue("id"))
+	s.formsAct(w, r, url.Values{}, "Archived.", func(ctx context.Context) error {
+		return s.archiveRemote(ctx, r, remotearchive.KindForm)
 	})
 }
 
@@ -442,6 +470,15 @@ func (s *Server) getSocial(w http.ResponseWriter, r *http.Request) {
 			v.Notice = areaErr(err)
 		} else if v.Posts, err = s.social.Posts(ctx, time.Now().AddDate(0, 0, -30), time.Now().AddDate(0, 0, 90)); err != nil {
 			v.Notice = areaErr(err)
+		} else {
+			hid := s.remote.Hidden(ctx, auth.From(r.Context()).OrgID, remotearchive.KindPost)
+			kept := v.Posts[:0]
+			for _, p := range v.Posts {
+				if !hid[p.ID] {
+					kept = append(kept, p)
+				}
+			}
+			v.Posts = kept
 		}
 		if v.Channel != "" && err == nil {
 			if v.Metrics, err = s.social.Analytics(ctx, v.Channel, 30); err != nil {
@@ -515,7 +552,7 @@ func (s *Server) postSocialDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := s.areaCtx(r)
 	defer cancel()
-	areaBack(w, r, "/social", nil, "Deleted.", s.social.Delete(ctx, r.PathValue("id")))
+	areaBack(w, r, "/social", nil, "Archived.", s.archiveRemote(ctx, r, remotearchive.KindPost))
 }
 
 // ---- contacts: the people the emails go to ----
@@ -533,8 +570,8 @@ func (s *Server) postMarketingContact(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) postMarketingContactDelete(w http.ResponseWriter, r *http.Request) {
-	s.marketingAct(w, r, "contacts", "Deleted.", func(ctx context.Context) error {
-		return s.marketing.DeleteContact(ctx, intOf(r.PathValue("id")))
+	s.marketingAct(w, r, "contacts", "Archived.", func(ctx context.Context) error {
+		return s.archiveRemote(ctx, r, remotearchive.KindContact)
 	})
 }
 
@@ -706,4 +743,18 @@ func answerText(v any) string {
 		return strings.Join(parts, ", ")
 	}
 	return fmt.Sprint(v)
+}
+
+// withoutArchived drops the rows whose id is archived.
+func withoutArchived[T any](rows []T, hidden map[string]bool, id func(T) int64) []T {
+	if len(hidden) == 0 {
+		return rows
+	}
+	out := make([]T, 0, len(rows))
+	for _, r := range rows {
+		if !hidden[strconv.FormatInt(id(r), 10)] {
+			out = append(out, r)
+		}
+	}
+	return out
 }

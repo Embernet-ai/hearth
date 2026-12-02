@@ -12,8 +12,9 @@ clean not-found.
 
 | Tool | What it does |
 |---|---|
-| `archive`, `restore`, `list_archived` | Work orders, tasks, docs, wiki pages, notes, assets, purchase orders, calendar events, companies, contacts, deals, activities, sites, follow-ups, parts, time entries, comments, attachments. |
+| `archive`, `restore`, `list_archived` | Work orders, tasks, docs, wiki pages, notes, assets, purchase orders, calendar events, maintenance schedules, logged calls, forms, social posts, marketing emails, campaigns, segments and people (`marketing_contact`), companies, contacts, deals, activities, sites, follow-ups, parts, time entries, comments, attachments. |
 | `create`, `update` | Make any kind of document, with department, assignee, due date, priority and parent; change status, title, body, assignee, due date and priority. |
+| `create_purchase_order` | Make a purchase order for a supplier, by name or id. An unknown supplier is refused and the choices are named. |
 | `assign` | Set who a work order or task is assigned to, or unassign everyone. |
 | `add_comment`, `list_comments`, `edit_comment` | The comment thread on a document. |
 | `log_time`, `list_time` | Your own time, through the same approval as the Time page. |
@@ -22,3 +23,16 @@ clean not-found.
 | `crm_list_sites`, `crm_create_site`, `crm_update_site` | A company's sites. |
 
 Archiving a company takes its people off it; restoring the company puts them back.
+
+Forms, social posts and marketing emails, campaigns and segments live in other apps. Archiving one
+pauses or unpublishes it there and records what state it was in, who archived it and when; restoring puts
+back exactly that state. A post that is already published cannot be archived, because it is out on its channel.
+
+| Tool | What it does |
+|---|---|
+| `forms_list`, `forms_create`, `forms_update`, `forms_responses` | Forms, their questions and state, and the answers. |
+| `social_channels`, `social_posts`, `social_create` | Connected accounts, posts, and making a post as a draft, scheduled or now. |
+| `marketing_emails`, `marketing_email_save`, `marketing_campaigns`, `marketing_campaign_save`, `marketing_segments`, `marketing_segment_save`, `marketing_contacts`, `marketing_contact_save` | The Marketing page: emails, campaigns, segments and the people on them. |
+| `service_report` | The service report of a department between two dates, as the page's CSV. |
+
+Archiving a marketing person marks them do not contact, tags them `archived` and takes them out of their segments, and records what they held; restoring puts the same do-not-contact state, tags and segments back.

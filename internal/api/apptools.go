@@ -20,10 +20,14 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/agents"
 	"github.com/Embernet-ai/hearth/internal/calendar"
+	"github.com/Embernet-ai/hearth/internal/calls"
 	"github.com/Embernet-ai/hearth/internal/channels"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/maint"
+	"github.com/Embernet-ai/hearth/internal/remotearchive"
+	"github.com/Embernet-ai/hearth/internal/servicereport"
 )
 
 // Commenter is the comment thread of a document: the channels service, or
@@ -34,6 +38,31 @@ type Commenter interface {
 	Edit(ctx context.Context, orgID string, actor core.Subjects, id, body string) error
 	Delete(ctx context.Context, orgID string, actor core.Subjects, id string) error
 	Restore(ctx context.Context, orgID string, actor core.Subjects, id string) error
+}
+
+// CallLog is the logged calls: the calls service.
+type CallLog interface {
+	Remove(ctx context.Context, orgID string, actor core.Subjects, id string) error
+	Restore(ctx context.Context, orgID string, actor core.Subjects, id string) error
+	Archived(ctx context.Context, orgID string, actor core.Subjects) ([]*calls.Call, error)
+}
+
+// WithCalls switches archive and restore of logged calls on.
+func (s *Service) WithCalls(c CallLog) *Service {
+	s.calls = c
+	return s
+}
+
+// WithRemoteArchive switches archive and restore of forms, marketing items and social posts on.
+func (s *Service) WithRemoteArchive(r *remotearchive.Service) *Service {
+	s.remote = r
+	return s
+}
+
+// WithMaint switches archive and restore of maintenance schedules on.
+func (s *Service) WithMaint(m maint.Store) *Service {
+	s.maint = m
+	return s
 }
 
 // WithCalendar switches the calendar tools on.
@@ -75,6 +104,15 @@ func (s *Service) AppTools() agents.ToolSet {
 	}
 	if s.calendar != nil {
 		t.tools = append(t.tools, calendarTools...)
+	}
+	if s.formsApp != nil && s.formsApp.Enabled() {
+		t.tools = append(t.tools, s.formsTools()...)
+	}
+	if s.socialApp != nil && s.socialApp.Enabled() {
+		t.tools = append(t.tools, s.socialTools()...)
+	}
+	if s.marketingApp != nil {
+		t.tools = append(t.tools, s.marketingTools()...)
 	}
 	if s.sales != nil {
 		t.tools = append(t.tools, siteTools...)
@@ -192,7 +230,7 @@ func argStrs(a map[string]any, k string) []string {
 // Archive and restore
 // -----------------------------------------------------------------------------
 
-const archiveTypes = "document (any work order, task, doc, wiki page, note, asset or purchase order), event (a calendar event), company, contact, deal, activity (a note or call on a timeline), site (needs company_id), followup, part, time_entry, comment (a message on a document), attachment (needs document_id)"
+const archiveTypes = "document (any work order, task, doc, wiki page, note, asset or purchase order), event (a calendar event), schedule (a maintenance schedule: restored paused on EmberOps), call (a logged call), form, post (a social post), email, campaign, segment, marketing_contact (a person in Marketing; archiving marks it do not contact, tags it archived and takes it out of its segments, restore reverses that) (the last six live in other apps: archiving pauses or unpublishes the item there and records its state, restore puts that state back), company, contact, deal, activity (a note or call on a timeline), site (needs company_id), followup, part, time_entry, comment (a message on a document), attachment (needs document_id)"
 
 var archiveTools = []appTool{
 	{name: "archive", write: true,
@@ -268,6 +306,53 @@ func (s *Service) archive(ctx context.Context, c *agents.Caller, a map[string]an
 		return fmt.Sprintf("Restored %s %s.", kind, id), nil
 	case "company", "contact", "deal", "activity", "site", "followup", "part":
 		return s.archiveCRM(ctx, c, a, typ, id, doArchive)
+	case "form", "post", "email", "campaign", "segment", "marketing_contact":
+		if s.remote == nil {
+			return "", userError("forms, marketing and social are not set up on this deployment")
+		}
+		kind := typ
+		if typ == "marketing_contact" {
+			kind = remotearchive.KindContact
+		}
+		if doArchive {
+			name, err := s.remote.Archive(ctx, c.OrgID, c.AgentID, kind, id)
+			if err != nil {
+				return "", remoteErr(err)
+			}
+			return fmt.Sprintf("Archived %s %q. It is paused or unpublished where it lives, not deleted: restore with type %s and id %s puts it back as it was.", typ, name, typ, id), nil
+		}
+		if err := s.remote.Restore(ctx, c.OrgID, c.AgentID, kind, id); err != nil {
+			return "", remoteErr(err)
+		}
+		return "Restored " + typ + " " + id + " as it was.", nil
+	case "schedule":
+		if s.maint == nil {
+			return "", userError("maintenance is not available on this deployment")
+		}
+		var err error
+		if doArchive {
+			err = s.maint.Delete(ctx, c.OrgID, c.Subjects, id)
+		} else {
+			err = s.maint.Restore(ctx, c.OrgID, c.Subjects, id)
+		}
+		if err != nil {
+			return "", mapNotFound(err)
+		}
+		return done + " schedule " + id + ".", nil
+	case "call":
+		if s.calls == nil {
+			return "", userError("calls are not available on this deployment")
+		}
+		var err error
+		if doArchive {
+			err = s.calls.Remove(ctx, c.OrgID, c.Subjects, id)
+		} else {
+			err = s.calls.Restore(ctx, c.OrgID, c.Subjects, id)
+		}
+		if err != nil {
+			return "", mapNotFound(err)
+		}
+		return done + " call " + id + ".", nil
 	case "event":
 		if s.calendar == nil {
 			return "", userError("the calendar is not available on this deployment")
@@ -450,6 +535,48 @@ func (s *Service) listArchived(ctx context.Context, c *agents.Caller, a map[stri
 			}
 			line(r.ID, r.Name, extra, r.ArchivedAt)
 		}
+	case "form", "post", "email", "campaign", "segment", "marketing_contact":
+		if s.remote == nil {
+			return "", userError("forms, marketing and social are not set up on this deployment")
+		}
+		kind := typ
+		if typ == "marketing_contact" {
+			kind = remotearchive.KindContact
+		}
+		rows, err := s.remote.List(ctx, c.OrgID, kind, limit)
+		if err != nil {
+			return "", err
+		}
+		for _, r := range rows {
+			line(r.RemoteID, r.Name, "", r.ArchivedAt)
+		}
+	case "schedule":
+		if s.maint == nil {
+			return "", userError("maintenance is not available on this deployment")
+		}
+		rows, err := s.maint.Archived(ctx, c.OrgID, c.Subjects)
+		if err != nil {
+			return "", err
+		}
+		for _, r := range rows {
+			if n < limit {
+				n++
+				fmt.Fprintf(&b, "- %s id=%s asset=%s\n", r.Name, r.ID, r.AssetID)
+			}
+		}
+	case "call":
+		if s.calls == nil {
+			return "", userError("calls are not available on this deployment")
+		}
+		rows, err := s.calls.Archived(ctx, c.OrgID, c.Subjects)
+		if err != nil {
+			return "", err
+		}
+		for _, r := range rows {
+			if n < limit {
+				line(r.ID, r.Direction+" call "+r.Number, " with "+r.ContactName, r.StartedAt)
+			}
+		}
 	case "event":
 		if s.calendar == nil {
 			return "", userError("the calendar is not available on this deployment")
@@ -489,12 +616,31 @@ func (s *Service) listArchived(ctx context.Context, c *agents.Caller, a map[stri
 			fmt.Fprintf(&b, "- %s id=%s\n", r.Filename, r.FileID)
 		}
 	default:
-		return "", userError("list_archived: type is one of document, event, company, contact, deal, activity, site, followup, part, time_entry, attachment")
+		return "", userError("list_archived: type is one of document, event, schedule, call, form, post, email, campaign, segment, marketing_contact, company, contact, deal, activity, site, followup, part, time_entry, attachment")
 	}
 	if n == 0 {
 		return "Nothing is archived that you could restore.", nil
 	}
 	return b.String(), nil
+}
+
+// remoteErr says what the archive could not do, in the words the assistant can act on.
+func remoteErr(err error) error {
+	switch {
+	case errors.Is(err, remotearchive.ErrNotFound):
+		return crm.ErrNotFound
+	case errors.Is(err, remotearchive.ErrUnsupported), errors.Is(err, remotearchive.ErrOff):
+		return userError(err.Error())
+	}
+	return err
+}
+
+// mapNotFound reads each store's own not-found as the one every tool answers.
+func mapNotFound(err error) error {
+	if errors.Is(err, maint.ErrNotFound) || errors.Is(err, calls.ErrNotFound) {
+		return crm.ErrNotFound
+	}
+	return err
 }
 
 func minutesText(m *int) string {
@@ -533,6 +679,63 @@ var workTools = []appTool{
 				return "Unassigned everybody from " + id + ".", nil
 			}
 			return fmt.Sprintf("Assigned %s to %d people.", id, len(who)), nil
+		}},
+	{name: "service_report",
+		desc: "The service report the Reports page makes: every work order and task in one department and what happened on it between two dates (opened, comments, time logged, completed), as the same CSV the page exports. Only what you may see.",
+		props: map[string]any{"department_id": p("string", "The department or folder (space) id."),
+			"from": p("string", "YYYY-MM-DD."), "to": p("string", "YYYY-MM-DD.")},
+		required: []string{"department_id", "from", "to"},
+		run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
+			from, to := argStr(a, "from"), argStr(a, "to")
+			for _, v := range []string{from, to} {
+				if _, err := time.Parse("2006-01-02", v); err != nil {
+					return "", userError("from and to are YYYY-MM-DD")
+				}
+			}
+			recs, err := s.docs.ServiceHistory(ctx, c.OrgID, c.Subjects, docs.ServiceFilter{SpaceID: argStr(a, "department_id"), From: from, To: to})
+			if err != nil {
+				return "", err
+			}
+			if len(recs) == 0 {
+				return "Nothing happened in that range, or none of it is yours to see.", nil
+			}
+			var b strings.Builder
+			if err := servicereport.WriteCSV(&b, recs); err != nil {
+				return "", err
+			}
+			return b.String(), nil
+		}},
+	{name: "create_purchase_order", write: true,
+		desc: "Make a purchase order for a supplier. The supplier is a company in the CRM, given by its name or id (a company that is not a customer: a vendor, partner or other). An unknown name is refused and the valid choices are named. Archive it with archive if it was a mistake; nothing is deleted.",
+		props: map[string]any{"title": p("string", "A short title."), "supplier": p("string", "The supplier's name or company id."),
+			"due_date": p("string", "Optional. YYYY-MM-DD, when it is required."), "body": p("string", "Optional detail.")},
+		required: []string{"title", "supplier"},
+		run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
+			if !covers(c, docs.KindPurchaseOrder) {
+				return "", userError("this tool does not cover purchase orders")
+			}
+			sup, err := s.resolveSupplier(ctx, c, argStr(a, "supplier"))
+			if err != nil {
+				return "", err
+			}
+			cp := docs.CreateParams{Kind: docs.KindPurchaseOrder, Title: argStr(a, "title"), Body: argStr(a, "body"), SupplierID: sup.ID,
+				Task: &docs.TaskFields{Status: docs.StatusTodo}}
+			if v := argStr(a, "due_date"); v != "" {
+				t, err := time.Parse("2006-01-02", v)
+				if err != nil {
+					return "", userError("due_date is YYYY-MM-DD")
+				}
+				cp.Task.DueAt = &t
+			}
+			create := s.docs.CreateAsAgent
+			if c.Person {
+				create = s.docs.Create
+			}
+			d, err := create(ctx, c.OrgID, c.Subjects, cp)
+			if err != nil {
+				return "", userError("create_purchase_order: could not make it: " + err.Error())
+			}
+			return fmt.Sprintf("Made purchase order %q for %s, id %s.", d.Title, sup.Name, d.ID), nil
 		}},
 	{name: "list_attachments",
 		desc:  "List the files attached to a document or work order.",
@@ -821,4 +1024,20 @@ var calendarTools = []appTool{
 			}
 			return "Added event " + e.Title + ", id " + e.ID + ".", nil
 		}},
+}
+
+// resolveSupplier finds the company a purchase order is for, from the same list the New purchase order form offers (crm.Suppliers). A
+// miss names the choices.
+func (s *Service) resolveSupplier(ctx context.Context, c *agents.Caller, want string) (*crm.Company, error) {
+	if s.crmStore == nil {
+		return nil, userError("create_purchase_order: the CRM is not available on this deployment, so there are no suppliers to choose")
+	}
+	list, err := crm.Suppliers(ctx, s.crmStore, c.OrgID, c.Subjects)
+	if err != nil {
+		return nil, err
+	}
+	if sup := crm.FindSupplier(list, want); sup != nil {
+		return sup, nil
+	}
+	return nil, userError(fmt.Sprintf("create_purchase_order: no supplier %q; %s", want, crm.SupplierChoices(list)))
 }

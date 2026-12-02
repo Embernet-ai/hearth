@@ -22,6 +22,14 @@
   <input  id="title"  name="title"  required autofocus>
   <label  for="body">Details</label>
   <textarea  id="body"  name="body"  rows="6"></textarea>
+  {#if F.t(F.eq(dot?.Kind, "purchase_order"))}
+    <label  for="supplier">Supplier{#if F.t(dot?.SupplierRequired)} <span  class="muted small">(required)</span>{/if}</label>
+    <select  id="supplier"  name="supplier"  required={F.t(dot?.SupplierRequired) ? true : undefined}>
+      <option  value="">{#if F.t(dot?.SupplierRequired)}Choose a supplier{:else}No supplier yet{/if}</option>
+      {#each F.rng(dot?.Suppliers) as [k1, d1]}<option  value={S(d1?.ID)}>{d1?.Name}{#if F.t(d1?.NoTaxID)} (add its tax ID first){/if}</option>{/each}
+    </select>
+    {#if !F.t(dot?.Suppliers)}<p  class="muted small"  data-no-suppliers>There are no suppliers yet. Add the company in Companies first (any kind but customer), then come back.</p>{/if}
+  {/if}
 
   
   {#if F.t(dot?.HasTask)}

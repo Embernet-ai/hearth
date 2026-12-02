@@ -12,6 +12,7 @@
  "ApprovalGroups": null,
  "Approvals": null,
  "ApprovalsWaiting": 0,
+ "ArchiveGroups": null,
  "AskDept": null,
  "AskParts": null,
  "Asset": null,
@@ -99,6 +100,7 @@
    "Name": "Acme Motors",
    "Notes": "",
    "OrgID": "",
+   "TaxID": "",
    "UpdatedAt": "0001-01-01T00:00:00Z"
   }
  ],
@@ -447,6 +449,8 @@
  "Statuses": null,
  "Subtasks": null,
  "Suggestions": null,
+ "SupplierRequired": false,
+ "Suppliers": null,
  "SvcCSV": "",
  "SvcDays": 0,
  "SvcEvents": 0,

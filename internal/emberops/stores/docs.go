@@ -2,8 +2,11 @@ package stores
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/emberops"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/core"
@@ -32,6 +35,10 @@ type Docs struct {
 	Base
 	Dir Directory
 	Log *slog.Logger
+	// Suppliers reads a company's name, kind and tax id, so a purchase order for a company EmberOPS has no Supplier for yet can make it.
+	Suppliers interface {
+		SupplierOf(ctx context.Context, orgID, companyID string) (name, kind, taxID string, err error)
+	}
 }
 
 var _ docs.Store = (*Docs)(nil)
@@ -74,6 +81,11 @@ func (s *Docs) record(ctx context.Context, orgID string, actor *core.Subjects, d
 		rec["due_at"] = timeOrNil(d.Task.DueAt)
 		rec["started_at"] = timeOrNil(d.Task.StartedAt)
 		rec["completed_at"] = timeOrNil(d.Task.CompletedAt)
+	}
+	if d.Kind == docs.KindPurchaseOrder {
+		if sup, err := s.Store.LinkedCompany(ctx, orgID, d.ID); err == nil && sup != "" {
+			rec["supplier_id"] = sup
+		}
 	}
 	ids, err := s.Store.Assignees(ctx, d.ID)
 	if err != nil {
@@ -164,6 +176,13 @@ func (s *Docs) push(ctx context.Context, orgID string, actor *core.Subjects, d *
 		return err
 	}
 	dt, doc := s.payload(d, rec)
+	if d.Kind == docs.KindPurchaseOrder {
+		if sup, _ := rec["supplier_id"].(string); sup != "" {
+			if err := s.ensureSupplier(ctx, orgID, sup); err != nil {
+				return err
+			}
+		}
+	}
 	res, err := s.C.Upsert(ctx, dt, d.ID, doc)
 	if err != nil {
 		return fmt.Errorf("emberops: save %s %s: %w", dt, d.ID, err)
@@ -411,4 +430,38 @@ func (s *Docs) List(ctx context.Context, orgID string, actor core.Subjects, p do
 		return nil, err
 	}
 	return ds, s.overlay(ctx, orgID, ds, false)
+}
+
+// ensureSupplier makes sure EmberOPS holds a Supplier for the company a purchase order is for, making it when the CRM sync has not
+// (a company with no supplier type yet, or one the sync has not reached). EmberOPS's US compliance pack will not save a Supplier
+// without a tax id (IRC 6109, for 1099 reporting), so a company with none is refused here, before anything is written, with what to do.
+// The next CRM sync finds the Supplier, adds the supplier type to the company, and never removes it: an order is a transaction on it.
+func (s *Docs) ensureSupplier(ctx context.Context, orgID, companyID string) error {
+	svc := emberops.WithUser(ctx, nil)
+	if _, err := s.C.GetByHearthID(svc, "Supplier", companyID); err == nil {
+		return nil
+	} else if !errors.Is(err, emberops.ErrNotFound) {
+		return err
+	}
+	if s.Suppliers == nil {
+		return fmt.Errorf("%w: EmberOps has no supplier for that company yet", docs.ErrSupplier)
+	}
+	name, _, taxID, err := s.Suppliers.SupplierOf(ctx, orgID, companyID)
+	if err != nil {
+		return fmt.Errorf("%w: that company is not on file", docs.ErrSupplier)
+	}
+	if strings.TrimSpace(taxID) == "" {
+		return fmt.Errorf("%w: %s has no tax ID (EIN) on file, and EmberOps will not make a supplier without one: add it to the company, then choose it again", docs.ErrSupplier, name)
+	}
+	doc := mapping.TZ{}.CompanyDoc(mapping.Rec{"id": companyID, "name": name, "kind": "vendor"})
+	delete(doc, "doctype")
+	delete(doc, "hearth_id")
+	doc["us_ein"] = strings.TrimSpace(taxID)
+	if _, err := s.C.Upsert(svc, "Supplier", companyID, doc); err != nil {
+		if errors.Is(err, emberops.ErrDuplicate) {
+			return fmt.Errorf("%w: EmberOps already has a supplier named %s that Hearth did not make; link it from the CRM sync first", docs.ErrSupplier, name)
+		}
+		return fmt.Errorf("make the supplier in EmberOps: %w", err)
+	}
+	return nil
 }

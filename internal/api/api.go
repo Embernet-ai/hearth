@@ -44,6 +44,8 @@ import (
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/maint"
+	"github.com/Embernet-ai/hearth/internal/remotearchive"
 	"github.com/Embernet-ai/hearth/internal/timelog"
 	"github.com/Embernet-ai/hearth/internal/timeoff"
 )
@@ -119,6 +121,7 @@ type Spine interface {
 	Get(ctx context.Context, orgID string, actor core.Subjects, id string) (*docs.Document, error)
 	List(ctx context.Context, orgID string, actor core.Subjects, p docs.ListParams) ([]*docs.Document, error)
 	Create(ctx context.Context, orgID string, actor core.Subjects, p docs.CreateParams) (*docs.Document, error)
+	CreateAsAgent(ctx context.Context, orgID string, actor core.Subjects, p docs.CreateParams) (*docs.Document, error)
 	Update(ctx context.Context, orgID string, actor core.Subjects, id string, p docs.UpdateParams) (*docs.Document, error)
 	Delete(ctx context.Context, orgID string, actor core.Subjects, id string) error
 	Unarchive(ctx context.Context, orgID string, actor core.Subjects, id string) (string, error)
@@ -128,6 +131,7 @@ type Spine interface {
 	RemoveAttachment(ctx context.Context, orgID string, actor core.Subjects, docID, fileID string) error
 	RestoreAttachment(ctx context.Context, orgID string, actor core.Subjects, docID, fileID string) error
 	RemovedAttachments(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]docs.Attachment, error)
+	ServiceHistory(ctx context.Context, orgID string, actor core.Subjects, f docs.ServiceFilter) ([]*docs.ServiceRecord, error)
 	Search(ctx context.Context, orgID string, actor core.Subjects, q docs.Query) ([]*docs.Row, error)
 }
 
@@ -149,6 +153,15 @@ type Service struct {
 	comments Commenter
 	// calendar is the calendar tools' store (WithCalendar). Nil leaves them off.
 	calendar calendar.Store
+	// calls and maint are archive and restore for logged calls and schedules (WithCalls, WithMaint).
+	calls CallLog
+	maint maint.Store
+	// remote is archive and restore for forms, marketing and social (WithRemoteArchive).
+	remote *remotearchive.Service
+	// formsApp, socialApp and marketingApp are the tools for those apps (WithFormsApp and the like).
+	formsApp     FormsClient
+	socialApp    SocialClient
+	marketingApp MarketingClient
 }
 
 func New(db *pgxpool.Pool, s Subjects, d Spine) *Service {

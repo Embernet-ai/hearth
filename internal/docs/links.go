@@ -2,7 +2,9 @@ package docs
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Embernet-ai/hearth/internal/core"
 )
@@ -202,4 +204,21 @@ func (s *Service) Assignable(ctx context.Context, orgID string) ([]People, error
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// LinkedCompany is the company a document concerns: for a purchase order, its supplier. The first one linked wins, and a
+// document that concerns no company answers an empty id.
+func (s *Service) LinkedCompany(ctx context.Context, orgID, docID string) (string, error) {
+	var id string
+	err := s.db.QueryRow(ctx, `
+		SELECT to_id::text FROM entity_links
+		 WHERE org_id = $1 AND from_type = 'document' AND from_id = $2 AND to_type = 'company' AND kind = 'concerns'
+		 ORDER BY created_at LIMIT 1`, orgID, docID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("docs: linked company: %w", err)
+	}
+	return id, nil
 }

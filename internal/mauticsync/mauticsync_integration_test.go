@@ -31,6 +31,7 @@ type fake struct {
 	segments  map[string]int64
 	members   map[int64]map[int64]bool // segment id to contact ids
 	dnc       map[int64]int            // contact id to reason
+	archived  map[int64]bool           // contact ids whose do-not-contact is Hearth's archive mark
 	rows      map[string][]mautic.Row
 	calls     int
 }
@@ -144,7 +145,12 @@ func (f *fake) Stats(_ context.Context, table, _ string, limit int, w ...mautic.
 	}
 	return filter(f.rows[table], w), nil
 }
-func (f *fake) rowsComment(int64) string { return "" }
+func (f *fake) rowsComment(id int64) string {
+	if f.archived[id] {
+		return mautic.ArchiveComment + " by an assistant"
+	}
+	return ""
+}
 func filter(rows []mautic.Row, w []mautic.Where) []mautic.Row {
 	var out []mautic.Row
 	for _, r := range rows {
@@ -275,6 +281,33 @@ func TestTheSyncSendsContactsOnceBringsActivityBackAndNeverResubscribes(t *testi
 		t.Fatal("ada's segments did not follow the company's types")
 	}
 
+	// A contact archived in Marketing is left as the archive made it. The archive took ada out of her segment; a change in Hearth
+	// (a new name) must not push her back in, and once she is restored the next run catches her up on what changed.
+	exec(`INSERT INTO remote_archives (org_id, provider, kind, remote_id, name, archived_by) VALUES ($1,'marketing','contact',$2,'Ada',$3)`,
+		org, strconv.FormatInt(ada, 10), who)
+	f.mu.Lock()
+	delete(f.members[f.segments["hearth-all"]], ada)
+	f.mu.Unlock()
+	exec(`UPDATE contacts SET name='Augusta Lovelace' WHERE id=$1`, c1)
+	if _, err = s.Run(ctx, mauticsync.Options{Write: true}); err != nil {
+		t.Fatal(err)
+	}
+	if f.contacts[ada]["firstname"] != "Ada" || f.members[f.segments["hearth-all"]][ada] {
+		t.Fatalf("the sync changed an archived contact: %v, in hearth-all %v", f.contacts[ada], f.members[f.segments["hearth-all"]][ada])
+	}
+	exec(`UPDATE remote_archives SET restored_at=now(), restored_by=$2 WHERE org_id=$1`, org, who)
+	if _, err = s.Run(ctx, mauticsync.Options{Write: true}); err != nil {
+		t.Fatal(err)
+	}
+	// (Her segments are put back by the restore itself, from what the archive recorded.)
+	if f.contacts[ada]["firstname"] != "Augusta" {
+		t.Fatalf("a restored contact was not caught up: %v", f.contacts[ada])
+	}
+	exec(`UPDATE contacts SET name='Ada Lovelace' WHERE id=$1`, c1)
+	if _, err = s.Run(ctx, mauticsync.Options{Write: true}); err != nil {
+		t.Fatal(err)
+	}
+
 	// Activity comes back once.
 	aid := strconv.FormatInt(ada, 10)
 	f.rows["email_stats"] = []mautic.Row{{"id": "1", "lead_id": aid, "email_id": "5", "email_address": "ada@example.test", "is_read": "1",
@@ -343,6 +376,26 @@ func TestTheSyncSendsContactsOnceBringsActivityBackAndNeverResubscribes(t *testi
 	if reason != "unsubscribed" {
 		t.Fatalf("the opt-out was cleared: %q", reason)
 	}
+
+	// The do-not-contact Hearth puts on a contact it archives is the archive, not the person opting out: grace's opt-out in Hearth
+	// stays empty when only the archive mark is on her Mautic contact.
+	grace := f.byEmail["grace@example.test"]
+	f.mu.Lock()
+	f.dnc[grace] = mautic.DNCManual
+	f.archived = map[int64]bool{grace: true}
+	f.mu.Unlock()
+	if _, err = s.Run(ctx, mauticsync.Options{Write: true}); err != nil {
+		t.Fatal(err)
+	}
+	var graceOut any
+	_ = pools.Web.QueryRow(ctx, `SELECT marketing_opt_out_at FROM contacts WHERE id=$1`, c2).Scan(&graceOut)
+	if graceOut != nil {
+		t.Fatalf("an archived Mautic contact became an opt-out in Hearth: %v", graceOut)
+	}
+	f.mu.Lock()
+	delete(f.dnc, grace)
+	f.archived = nil
+	f.mu.Unlock()
 
 	// An opt-out made in Hearth reaches Mautic.
 	exec(`UPDATE contacts SET marketing_opt_out_at=now(), marketing_opt_out_reason='manual' WHERE id=$1`, c2)

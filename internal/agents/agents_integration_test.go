@@ -626,7 +626,11 @@ func TestCreateAndUpdateCoverWhatTheAppDoes(t *testing.T) {
 	idOf := func(out string) string {
 		return strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(out), "Created "), ".")
 	}
-	for _, kind := range []string{"doc", "wiki", "asset", "purchase_order", "note", "work_order", "task"} {
+	// A purchase order needs a supplier, so it is made with create_purchase_order and create says so.
+	if out, isErr := f.call(t, c, "create", map[string]any{"kind": "purchase_order", "title": "A PO"}); !isErr || !strings.Contains(out, "create_purchase_order") {
+		t.Errorf("create of a purchase order: %q (error %v)", out, isErr)
+	}
+	for _, kind := range []string{"doc", "wiki", "asset", "note", "work_order", "task"} {
 		out, isErr := f.call(t, c, "create", map[string]any{"kind": kind, "title": "A " + kind, "body": "text for " + kind})
 		if isErr {
 			t.Fatalf("create %s: %s", kind, out)

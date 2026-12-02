@@ -21,3 +21,10 @@ describe('settings', () => {
     expect([...d.querySelectorAll('h2')].some((h) => h.textContent === 'Administration')).toBe(want.length > 0);
   });
 });
+
+describe('settings: the archive', () => {
+  test('everybody can reach it, the archive is not an administration page', () => {
+    const d = draw('settings', fixture('settings-nobody'));
+    expect(d.querySelector('a[href="/archive"]'), 'archive link missing').not.toBeNull();
+  });
+});

@@ -584,6 +584,9 @@ func (m *Connector) toolCreate(ctx context.Context, c *Caller, args map[string]a
 		return toolErr("this tool cannot create a " + kind + ": it covers " + strings.Join(c.Kinds, ", "))
 	}
 
+	if kind == docs.KindPurchaseOrder {
+		return toolErr("a purchase order needs a supplier: make it with create_purchase_order")
+	}
 	if !m.canWriteDirectly(c) {
 		g, err := m.agents.Suggest(ctx, c, ActionCreate, string(core.EntityDocument), nil,
 			map[string]any{"kind": kind, "title": title, "body": str(args, "body")},
