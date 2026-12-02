@@ -99,7 +99,7 @@ func (w *world) RecordExternalRef(_ context.Context, _ string, ref core.Ref, e d
 	switch ref.Type {
 	case core.EntityMessage:
 		w.comments[e.ExternalID] = true
-	case core.EntityFile:
+	case core.EntityFile, core.EntityType("file_link"):
 		w.files[strings.TrimPrefix(e.ExternalID, attachmentRefPrefix)] = ref.ID
 	default:
 		w.refs["document:"+e.ExternalID] = ref.ID
@@ -497,5 +497,105 @@ func TestTimeEntriesSurvivesAnEntryOnNoTask(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].TaskID != "abc" || got[0].Minutes != 60 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// routeTransport answers each request by "path?query" from a table, so a walk can be tested without a network.
+type routeTransport map[string]string
+
+func (rt routeTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	body, ok := rt[r.URL.Path+"?"+r.URL.RawQuery]
+	code := 200
+	if !ok {
+		body, code = `{"err":"no route"}`, 404
+	}
+	return &http.Response{StatusCode: code, Header: http.Header{"Content-Type": {"application/json"}},
+		Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+}
+
+// ClickUp's space listing with archived=true returns archived spaces only, so an archived folder inside a live space
+// (Ops/Sales Support) was never walked, and neither were archived tasks. Both are read now.
+func TestArchivedFoldersOfLiveSpacesAndArchivedTasksAreRead(t *testing.T) {
+	rt := routeTransport{
+		"/api/v2/team?":                          `{"teams":[{"id":"T","name":"w"}]}`,
+		"/api/v2/team/T/space?archived=false":    `{"spaces":[{"id":"S1","name":"Ops"}]}`,
+		"/api/v2/team/T/space?archived=true":     `{"spaces":[{"id":"S2","name":"Old"}]}`,
+		"/api/v2/space/S1/folder?archived=false": `{"folders":[{"id":"F1","name":"Live","lists":[{"id":"L1","name":"Live list","task_count":1}]}]}`,
+		"/api/v2/space/S1/list?archived=false":   `{"lists":[]}`,
+		"/api/v2/space/S1/folder?archived=true":  `{"folders":[{"id":"F2","name":"Sales Support","lists":[{"id":"L2","name":"Dayglow","task_count":1}]}]}`,
+		"/api/v2/space/S1/list?archived=true":    `{"lists":[]}`,
+		"/api/v2/space/S2/folder?archived=true":  `{"err":"private"}`,
+		"/api/v2/space/S2/list?archived=true":    `{"err":"private"}`,
+		"/api/v2/space/S2/folder?archived=false": `{"folders":[]}`,
+		"/api/v2/space/S2/list?archived=false":   `{"lists":[]}`,
+	}
+	c := &Client{Token: "t", Archived: true, HTTP: &http.Client{Transport: rt}}
+	got, err := c.Lists(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, l := range got {
+		names[l.Folder+"/"+l.Name] = true
+	}
+	if !names["Live/Live list"] || !names["Sales Support/Dayglow"] {
+		t.Fatalf("lists = %+v", got)
+	}
+
+	rt["/api/v2/list/L2/task?include_closed=true&include_markdown_description=true&page=0&subtasks=true"] = `{"tasks":[{"id":"a","name":"live"}]}`
+	rt["/api/v2/list/L2/task?archived=true&include_closed=true&include_markdown_description=true&page=0&subtasks=true"] = `{"tasks":[{"id":"a","name":"live"},{"id":"b","name":"archived"}]}`
+	ts, err := c.TasksIn(context.Background(), "L2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ts) != 2 {
+		t.Fatalf("tasks = %+v", ts)
+	}
+}
+
+// A SharePoint file is a link in ClickUp. Its bytes need a Microsoft sign-in, so the download fails; the link is kept on
+// its task instead of lost, once.
+type spDownloader struct{ *world }
+
+func (spDownloader) Download(_ context.Context, url string) (io.ReadCloser, int64, string, error) {
+	return nil, 0, "", fmt.Errorf("clickup: download returned 404 Not Found")
+}
+
+type linkRec struct {
+	rows map[string][4]string
+	n    int
+}
+
+func (l *linkRec) AddFileLink(_ context.Context, _, _, docID, provider, att, name, url string) (string, error) {
+	l.n++
+	id := fmt.Sprintf("link-%d", l.n)
+	l.rows[att] = [4]string{docID, provider, name, url}
+	return id, nil
+}
+
+func TestALinkedSharePointFileIsKeptAsALinkOnItsTask(t *testing.T) {
+	w := newWorld()
+	snap, d, undo := fixture(t, w)
+	snap.Attachments["A"] = []Attachment{{ID: "sp1", Title: "Test Wall Rev 3.pdf",
+		URL: "https://fireballindustries.sharepoint.com/sites/P/Shared%20Documents/Test%20Wall%20Rev%203.pdf"}}
+	links := &linkRec{rows: map[string][4]string{}}
+	d.Download, d.Links = spDownloader{w}, links
+	res, err := Apply(context.Background(), d, snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.LinksRecorded != 1 || res.FilesFailed != 0 || links.rows["sp1"][1] != "microsoft" || links.rows["sp1"][2] != "Test Wall Rev 3.pdf" {
+		t.Fatalf("res %+v rows %+v", res, links.rows)
+	}
+	if !strings.Contains(undo.String(), "link link-1 clickup:attachment:sp1") {
+		t.Fatalf("undo: %s", undo.String())
+	}
+	res, err = Apply(context.Background(), d, snap)
+	if err != nil || res.LinksRecorded != 0 || links.n != 1 {
+		t.Fatalf("a second run linked again: %+v %v n=%d", res, err, links.n)
+	}
+	if LinkProvider("https://x.test/y") != "" || LinkProvider("https://drive.google.com/f") != "google" ||
+		LinkProvider("https://fireballindustries-my.sharepoint.com/p") != "microsoft" {
+		t.Fatal("provider by host is wrong")
 	}
 }

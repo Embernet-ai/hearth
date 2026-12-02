@@ -158,6 +158,10 @@ func (c *Client) Lists(ctx context.Context) ([]List, error) {
 	return live, nil
 }
 
+// lists walks the workspace. With archived false it reads the live spaces' live folders and lists. With archived true it
+// reads the archived folders and lists of the live spaces and of the archived spaces too: ClickUp's space listing
+// with archived=true returns only archived spaces, so walking those alone never reaches an archived folder inside a live
+// space (Ops/Sales Support, Embernet, Sales and White Team Projects each hold one).
 func (c *Client) lists(ctx context.Context, archived bool) ([]List, error) {
 	var teams struct {
 		Teams []struct {
@@ -186,6 +190,18 @@ func (c *Client) lists(ctx context.Context, archived bool) ([]List, error) {
 		if err := c.get(ctx, "/team/"+t.ID+"/space?archived="+boolParam(archived), &spaces); err != nil {
 			return nil, err
 		}
+		if archived {
+			var live struct {
+				Spaces []struct {
+					ID   string `json:"id"`
+					Name string `json:"name"`
+				} `json:"spaces"`
+			}
+			if err := c.get(ctx, "/team/"+t.ID+"/space?archived=false", &live); err != nil {
+				return nil, err
+			}
+			spaces.Spaces = append(spaces.Spaces, live.Spaces...)
+		}
 		for _, sp := range spaces.Spaces {
 			var folders struct {
 				Folders []struct {
@@ -195,7 +211,8 @@ func (c *Client) lists(ctx context.Context, archived bool) ([]List, error) {
 				} `json:"folders"`
 			}
 			if err := c.get(ctx, "/space/"+sp.ID+"/folder?archived="+boolParam(archived), &folders); err != nil {
-				return nil, err
+				// A space this token cannot open (a private one) is skipped, not allowed to end the whole walk.
+				continue
 			}
 			for _, f := range folders.Folders {
 				for _, l := range f.Lists {
@@ -208,7 +225,7 @@ func (c *Client) lists(ctx context.Context, archived bool) ([]List, error) {
 				Lists []listJSON `json:"lists"`
 			}
 			if err := c.get(ctx, "/space/"+sp.ID+"/list?archived="+boolParam(archived), &loose); err != nil {
-				return nil, err
+				continue
 			}
 			for _, l := range loose.Lists {
 				out = append(out, List{ID: l.ID, Name: l.Name, Space: sp.Name, Tasks: l.TaskCount})
@@ -224,12 +241,37 @@ func (c *Client) lists(ctx context.Context, archived bool) ([]List, error) {
 // a migration run without it imports the open work and quietly loses the
 // history -- which is the half that makes the rest make sense.
 func (c *Client) TasksIn(ctx context.Context, listID string) ([]Task, error) {
+	live, err := c.tasksIn(ctx, listID, false)
+	if err != nil || !c.Archived {
+		return live, err
+	}
+	// Archived tasks are left out unless asked for, and they are most of what a team tidies away.
+	old, err := c.tasksIn(ctx, listID, true)
+	if err != nil {
+		return live, nil
+	}
+	seen := make(map[string]bool, len(live))
+	for _, tk := range live {
+		seen[tk.ExternalID] = true
+	}
+	for _, tk := range old {
+		if !seen[tk.ExternalID] {
+			live = append(live, tk)
+		}
+	}
+	return live, nil
+}
+
+func (c *Client) tasksIn(ctx context.Context, listID string, archived bool) ([]Task, error) {
 	var all []Task
 	for page := 0; ; page++ {
 		q := url.Values{}
 		q.Set("include_closed", "true")
 		q.Set("subtasks", "true")
 		q.Set("include_markdown_description", "true")
+		if archived {
+			q.Set("archived", "true")
+		}
 		q.Set("page", fmt.Sprint(page))
 
 		var body json.RawMessage
