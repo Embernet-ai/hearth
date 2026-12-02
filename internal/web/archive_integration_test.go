@@ -7,11 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/Embernet-ai/hearth/internal/audit"
+	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/realtime"
 )
 
 type archiveEnv struct {
@@ -120,5 +124,69 @@ func TestTheArchiveListsWhatWasRemovedAndRestoresIt(t *testing.T) {
 	}
 	if r := f.do(f.member, "POST", "/archive/restore", url.Values{"kind": {"banana"}, "id": {f.deal}}); r.Code != http.StatusNotFound {
 		t.Errorf("restoring a kind that does not exist = %d", r.Code)
+	}
+}
+
+// The New purchase order form asks for a supplier from the same list the assistant's tool uses, and where the order is saved in EmberOps
+// (which refuses one with no Supplier) it will not take the form without one.
+func TestTheNewPurchaseOrderFormTakesASupplier(t *testing.T) {
+	f := newDeskFx(t)
+	ctx := context.Background()
+	f.srv.hub = realtime.NewHub(f.srv.log)
+	f.mux.HandleFunc("GET /documents/new", f.srv.newDocument)
+	f.mux.HandleFunc("POST /documents", f.srv.createDocument)
+	vendor, err := f.srv.crm.CreateCompany(ctx, f.org, f.subj(f.admin), crm.Company{Name: "Grainger " + f.org[:6], Kind: "vendor"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	customer, err := f.srv.crm.CreateCompany(ctx, f.org, f.subj(f.admin), crm.Company{Name: "Buyer " + f.org[:6], Kind: "customer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	w := f.do(f.admin, "GET", "/documents/new?kind=purchase_order", nil)
+	var env struct {
+		Page struct {
+			SupplierRequired bool
+			Suppliers        []SupplierChoice
+		}
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil || w.Code != http.StatusOK {
+		t.Fatalf("form = %d %s", w.Code, w.Body.String())
+	}
+	var names []string
+	for _, s := range env.Page.Suppliers {
+		names = append(names, s.Name)
+	}
+	if !env.Page.SupplierRequired || len(env.Page.Suppliers) != 1 || env.Page.Suppliers[0].ID != vendor.ID {
+		t.Errorf("required %v, suppliers %v (want only the vendor, and required on the EmberOps back end)", env.Page.SupplierRequired, names)
+	}
+	if w := f.do(f.admin, "GET", "/documents/new?kind=task", nil); strings.Contains(w.Body.String(), `"Suppliers":[{`) {
+		t.Errorf("a task form lists suppliers")
+	}
+
+	post := func(supplier string) *httptest.ResponseRecorder {
+		form := url.Values{"kind": {"purchase_order"}, "title": {"Belts"}}
+		if supplier != "" {
+			form.Set("supplier", supplier)
+		}
+		return f.do(f.admin, "POST", "/documents", form)
+	}
+	if w := post(""); w.Code != http.StatusBadRequest {
+		t.Errorf("no supplier = %d, want 400", w.Code)
+	}
+	if w := post(customer.ID); w.Code != http.StatusBadRequest {
+		t.Errorf("a customer as the supplier = %d, want 400", w.Code)
+	}
+	if w := post("00000000-0000-0000-0000-000000000000"); w.Code != http.StatusBadRequest {
+		t.Errorf("a company that does not exist = %d, want 400", w.Code)
+	}
+	w = post(vendor.ID)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("with a supplier = %d: %s", w.Code, w.Body.String())
+	}
+	id := strings.TrimPrefix(w.Header().Get("Location"), "/documents/")
+	if got, err := f.srv.docs.LinkedCompany(ctx, f.org, id); err != nil || got != vendor.ID {
+		t.Errorf("the order's supplier is %q (%v), want the vendor", got, err)
 	}
 }

@@ -460,6 +460,8 @@
  ],
  "Subtasks": null,
  "Suggestions": null,
+ "SupplierRequired": false,
+ "Suppliers": null,
  "SvcCSV": "",
  "SvcDays": 0,
  "SvcEvents": 0,

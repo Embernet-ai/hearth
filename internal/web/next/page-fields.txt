@@ -77,6 +77,8 @@ IsFavorite
 FavoriteType
 FavoriteItems
 ArchiveGroups
+Suppliers
+SupplierRequired
 CRMGroup
 CRMGroupOptions
 CRMRowGroups

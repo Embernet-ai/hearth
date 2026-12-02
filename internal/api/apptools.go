@@ -1026,34 +1026,18 @@ var calendarTools = []appTool{
 		}},
 }
 
-// resolveSupplier finds the company a purchase order is for: by id, or by name (exactly, ignoring case). A company that is not a
-// customer can supply (the CRM sync makes every other kind a Supplier in EmberOPS). What the caller may see is what is searched,
-// and a miss names the choices.
+// resolveSupplier finds the company a purchase order is for, from the same list the New purchase order form offers (crm.Suppliers). A
+// miss names the choices.
 func (s *Service) resolveSupplier(ctx context.Context, c *agents.Caller, want string) (*crm.Company, error) {
 	if s.crmStore == nil {
 		return nil, userError("create_purchase_order: the CRM is not available on this deployment, so there are no suppliers to choose")
 	}
-	all, err := s.crmStore.Companies(ctx, c.OrgID, c.Subjects, "", "")
+	list, err := crm.Suppliers(ctx, s.crmStore, c.OrgID, c.Subjects)
 	if err != nil {
 		return nil, err
 	}
-	var choices []string
-	for _, co := range all {
-		if co.Kind == "customer" {
-			continue
-		}
-		if co.ID == want || strings.EqualFold(strings.TrimSpace(co.Name), want) {
-			return co, nil
-		}
-		choices = append(choices, co.Name)
+	if sup := crm.FindSupplier(list, want); sup != nil {
+		return sup, nil
 	}
-	sort.Strings(choices)
-	if len(choices) > 15 {
-		choices = append(choices[:15], fmt.Sprintf("and %d more", len(choices)-15))
-	}
-	list := "there are no suppliers you can see"
-	if len(choices) > 0 {
-		list = "the choices are: " + strings.Join(choices, ", ")
-	}
-	return nil, userError(fmt.Sprintf("create_purchase_order: no supplier %q; %s", want, list))
+	return nil, userError(fmt.Sprintf("create_purchase_order: no supplier %q; %s", want, crm.SupplierChoices(list)))
 }

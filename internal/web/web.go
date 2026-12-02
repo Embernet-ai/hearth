@@ -329,6 +329,9 @@ func New(d Deps) (*Server, error) {
 	return s, nil
 }
 
+// SupplierChoice is one company in the supplier picker.
+type SupplierChoice struct{ ID, Name string }
+
 // page is the data every template receives.
 type page struct {
 	Title    string
@@ -432,12 +435,16 @@ type page struct {
 	KindLabel string
 	// KindChoice is whether the New form lets somebody pick the kind.
 	KindChoice bool
-	Documents  []*docs.Document
-	Doc        *docs.Document
-	Links      []*docs.Document
-	Statuses   []string
-	Status     int
-	Message    string
+	// Suppliers are who a purchase order can be for, and SupplierRequired says the order cannot be saved without one (it is saved in EmberOps,
+	// which refuses an order with no Supplier). Both only for a purchase order's New form.
+	Suppliers        []SupplierChoice
+	SupplierRequired bool
+	Documents        []*docs.Document
+	Doc              *docs.Document
+	Links            []*docs.Document
+	Statuses         []string
+	Status           int
+	Message          string
 	// The set-password link pages.
 	LinkURL, LinkEmail, LinkName, LinkExpires, Token string
 	LinkEmailed, Done                                bool
@@ -1730,9 +1737,21 @@ func (s *Server) newDocument(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var suppliers []SupplierChoice
+	if kind == docs.KindPurchaseOrder && s.crm != nil {
+		id := auth.From(r.Context())
+		if list, err := crm.Suppliers(r.Context(), s.crm, id.OrgID, id.Subjects); err == nil {
+			for _, c := range list {
+				suppliers = append(suppliers, SupplierChoice{ID: c.ID, Name: c.Name})
+			}
+		} else {
+			s.log.ErrorContext(r.Context(), "load suppliers", "error", err)
+		}
+	}
 	s.render(w, r, "new", page{
-		Title: "New",
-		Kind:  kind, KindLabel: label(kind), KindChoice: choose,
+		Title:     "New",
+		Suppliers: suppliers, SupplierRequired: kind == docs.KindPurchaseOrder && s.crmOps != nil,
+		Kind: kind, KindLabel: label(kind), KindChoice: choose,
 		// Files what is made into the department New was clicked from.
 		SpaceID: r.URL.Query().Get("space"),
 		HasTask: docs.HasTaskFields(kind), People: people,
@@ -1783,6 +1802,26 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 			t.AssigneeID = &v
 		}
 		p.Task = t
+	}
+
+	if kind == docs.KindPurchaseOrder {
+		want := strings.TrimSpace(r.FormValue("supplier"))
+		if want == "" && s.crmOps != nil {
+			s.fail(w, r, http.StatusBadRequest, "choose a supplier: a purchase order cannot be saved without one")
+			return
+		}
+		if want != "" {
+			var list []*crm.Company
+			if s.crm != nil {
+				list, _ = crm.Suppliers(r.Context(), s.crm, id.OrgID, id.Subjects)
+			}
+			sup := crm.FindSupplier(list, want)
+			if sup == nil {
+				s.fail(w, r, http.StatusBadRequest, "that is not a supplier you can choose")
+				return
+			}
+			p.SupplierID = sup.ID
+		}
 	}
 
 	d, err := s.docs.Create(r.Context(), id.OrgID, id.Subjects, p)

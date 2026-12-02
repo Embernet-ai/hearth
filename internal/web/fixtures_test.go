@@ -407,6 +407,12 @@ func fixtures() map[string]page {
 				{Company: crm.Company{ID: "c2", Name: "Acme Motors", Kind: "vendor"}},
 				{Company: crm.Company{ID: "c3", Name: "Acme Paint", Kind: "customer"}, OwnerName: "Me"}},
 			CompanyKinds: crm.Kinds, Me: "me"},
+		"new-purchase-order": {Title: "New", Kind: "purchase_order", KindLabel: "purchase order", HasTask: true, SupplierRequired: true,
+			Suppliers: []SupplierChoice{{ID: "s1", Name: "Grainger"}, {ID: "s2", Name: "Motion Industries"}}},
+		"new-purchase-order-optional": {Title: "New", Kind: "purchase_order", KindLabel: "purchase order", HasTask: true,
+			Suppliers: []SupplierChoice{{ID: "s1", Name: "Grainger"}}},
+		"new-purchase-order-no-suppliers": {Title: "New", Kind: "purchase_order", KindLabel: "purchase order", HasTask: true, SupplierRequired: true},
+		"new-task":                        {Title: "New", Kind: "task", KindLabel: "task", HasTask: true},
 		"archive": {Title: "Archive", ArchiveGroups: []ArchiveGroup{
 			{Title: "Documents and work", Items: []ArchiveItem{
 				{Kind: "document", Label: "Work order", ID: "w1", Name: "Replace the infeed belt", By: "Dana Reyes", At: "2026-12-02 10:15"},
