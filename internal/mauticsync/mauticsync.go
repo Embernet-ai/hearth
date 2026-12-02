@@ -163,6 +163,7 @@ type Syncer struct {
 	users    map[string]int64 // lower case email to Mautic user id
 	company  map[string]int64 // Hearth company id to Mautic company id, made or found this run
 	dnc      map[int64]bool   // Mautic contact ids that hold an email do-not-contact
+	archived map[int64]bool   // Mautic contact ids Hearth has archived: the push leaves them exactly as the archive made them
 	bot      string
 	rep      *Report
 	opt      Options
@@ -509,6 +510,25 @@ func (s *Syncer) push(ctx context.Context, links map[string]*link, workers int) 
 		return err
 	}
 
+	// A contact Hearth archived in Mautic (marked do not contact, tagged, out of its segments) is left as the archive made it. Pushing
+	// it would put its segments straight back, which is the archive undone by the next run.
+	arch := map[int64]bool{}
+	if rows, err := s.db.Query(ctx, `SELECT remote_id FROM remote_archives
+		WHERE org_id=$1 AND provider='marketing' AND kind='contact' AND restored_at IS NULL`, s.org); err == nil {
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil {
+				if n, err := strconv.ParseInt(id, 10, 64); err == nil {
+					arch[n] = true
+				}
+			}
+		}
+		rows.Close()
+	}
+	s.mu.Lock()
+	s.archived = arch
+	s.mu.Unlock()
+
 	// A contact that was sent before and has since been deleted, lost its address, or is out of scope is retired, not left to be mailed.
 	live := map[string]bool{}
 	for _, c := range cs {
@@ -556,6 +576,15 @@ func (s *Syncer) push(ctx context.Context, links map[string]*link, workers int) 
 }
 
 func (s *Syncer) pushOne(ctx context.Context, c contact, l *link, types [][2]string, tags []string) {
+	if l != nil {
+		s.mu.Lock()
+		archived := s.archived[l.MauticID]
+		s.mu.Unlock()
+		if archived {
+			s.rep.add("skip", "contact", c.ID, c.Name, "archived in Marketing: left as the archive made it")
+			return
+		}
+	}
 	if !validEmail(c.Email) {
 		s.rep.add("skip", "contact", c.ID, c.Name, "the address "+quote(c.Email)+" is not a usable email address")
 		return

@@ -281,6 +281,33 @@ func TestTheSyncSendsContactsOnceBringsActivityBackAndNeverResubscribes(t *testi
 		t.Fatal("ada's segments did not follow the company's types")
 	}
 
+	// A contact archived in Marketing is left as the archive made it. The archive took ada out of her segment; a change in Hearth
+	// (a new name) must not push her back in, and once she is restored the next run catches her up on what changed.
+	exec(`INSERT INTO remote_archives (org_id, provider, kind, remote_id, name, archived_by) VALUES ($1,'marketing','contact',$2,'Ada',$3)`,
+		org, strconv.FormatInt(ada, 10), who)
+	f.mu.Lock()
+	delete(f.members[f.segments["hearth-all"]], ada)
+	f.mu.Unlock()
+	exec(`UPDATE contacts SET name='Augusta Lovelace' WHERE id=$1`, c1)
+	if _, err = s.Run(ctx, mauticsync.Options{Write: true}); err != nil {
+		t.Fatal(err)
+	}
+	if f.contacts[ada]["firstname"] != "Ada" || f.members[f.segments["hearth-all"]][ada] {
+		t.Fatalf("the sync changed an archived contact: %v, in hearth-all %v", f.contacts[ada], f.members[f.segments["hearth-all"]][ada])
+	}
+	exec(`UPDATE remote_archives SET restored_at=now(), restored_by=$2 WHERE org_id=$1`, org, who)
+	if _, err = s.Run(ctx, mauticsync.Options{Write: true}); err != nil {
+		t.Fatal(err)
+	}
+	// (Her segments are put back by the restore itself, from what the archive recorded.)
+	if f.contacts[ada]["firstname"] != "Augusta" {
+		t.Fatalf("a restored contact was not caught up: %v", f.contacts[ada])
+	}
+	exec(`UPDATE contacts SET name='Ada Lovelace' WHERE id=$1`, c1)
+	if _, err = s.Run(ctx, mauticsync.Options{Write: true}); err != nil {
+		t.Fatal(err)
+	}
+
 	// Activity comes back once.
 	aid := strconv.FormatInt(ada, 10)
 	f.rows["email_stats"] = []mautic.Row{{"id": "1", "lead_id": aid, "email_id": "5", "email_address": "ada@example.test", "is_read": "1",
