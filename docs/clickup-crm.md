@@ -25,6 +25,7 @@ Run it from `deploy/jobs/clickup-crm.yaml`, after Hearth's own backup Job.
 | An email written in a sales or partner task | A contact at the company that holds its domain, else at the task's company |
 | A task that is work about a company ("Call ... at ...") | Stays the one task, linked to the company |
 | Every custom field value on a record made from a task | A CRM custom field on the company, contact or deal (stays in Hearth) |
+| A chat channel or direct message | A Hearth channel with the members it had who have an account here (a private one and every direct message stays private to them), with every message and reply as it was said, by who said it, at the time it was said, and no notification. A message by somebody with no account is written under the fallback person and names who said it |
 | A ClickUp doc | A wiki doc in the space it lived in (the Knowledge base for a workspace doc), linked to its customer or task |
 
 Matching comes before making: a company is matched by web domain, then by name, then by a name Hearth's begins with; a contact by
