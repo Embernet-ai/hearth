@@ -68,7 +68,7 @@ func (s *Service) EnsureReportSpace(ctx context.Context, orgID, creatorID string
 	var id string
 	err := s.db.QueryRow(ctx, `
 		SELECT id::text FROM spaces
-		 WHERE org_id = $1 AND open_to_all AND name = $2
+		 WHERE org_id = $1 AND open_to_all AND name = $2 AND deleted_at IS NULL
 		 ORDER BY created_at LIMIT 1`, orgID, ReportSpaceName).Scan(&id)
 	if err == nil {
 		return id, nil
@@ -242,7 +242,7 @@ func (s *Service) Reports(ctx context.Context, orgID string, actor core.Subjects
 // called.
 func (s *Service) spacePaths(ctx context.Context, orgID string, actor core.Subjects) (map[string]string, error) {
 	rows, err := s.db.Query(ctx,
-		`SELECT id::text, COALESCE(parent_id::text, ''), name FROM spaces WHERE org_id = $1`, orgID)
+		`SELECT id::text, COALESCE(parent_id::text, ''), name FROM spaces WHERE org_id = $1 AND deleted_at IS NULL`, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("docs: space paths: %w", err)
 	}

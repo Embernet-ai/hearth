@@ -196,33 +196,27 @@ func (s *Service) rename(ctx context.Context, orgID, actorID string, current *Te
 	return tx.Commit(ctx)
 }
 
-// Delete removes a team.
+// Delete archives a team. Nothing is lost: the team, its members and the grants that name it
+// stay where they are, and Restore brings the team back whole.
 //
-// The grants that named it go with it, by the same reasoning the substrate uses
-// everywhere else: a grant to a subject that no longer exists is a row nothing
-// will ever match, and leaving it means a team recreated with the same id would
-// silently inherit access nobody granted it. The ids are uuids so that cannot
-// actually happen, and the row is still noise in the table an auditor reads.
+// An archived team stops counting everywhere: it is not in the lists, the people in it lose the
+// access it gave them (the grants stay but nothing matches them, because membership is read
+// through teams that are not archived), and its name is free to use again. Restoring it hands
+// all of that back, so a restored team gives exactly the access it gave before.
 func (s *Service) Delete(ctx context.Context, orgID, actorID, id string) error {
 	current, err := s.Get(ctx, orgID, id)
 	if err != nil {
 		return err
 	}
-
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("teams: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err := tx.Exec(ctx,
-		`DELETE FROM grants WHERE org_id=$1 AND subject_key=$2`,
-		orgID, current.Subject().Key()); err != nil {
-		return fmt.Errorf("teams: clear grants: %w", err)
-	}
-	ct, err := tx.Exec(ctx, `DELETE FROM teams WHERE id=$1 AND org_id=$2`, id, orgID)
+	ct, err := tx.Exec(ctx, `UPDATE teams SET deleted_at=now() WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, id, orgID)
 	if err != nil {
-		return fmt.Errorf("teams: delete: %w", err)
+		return fmt.Errorf("teams: archive: %w", err)
 	}
 	if ct.RowsAffected() == 0 {
 		return ErrNotFound
@@ -230,11 +224,50 @@ func (s *Service) Delete(ctx context.Context, orgID, actorID, id string) error {
 	if err := audit.Record(ctx, tx, audit.Entry{
 		OrgID: orgID, ActorID: actorID, Action: audit.ActionTeamDelete,
 		EntityType: "team", EntityID: id,
-		Before: map[string]any{"name": current.Name, "members": current.Members},
+		Before: map[string]any{"name": current.Name, "members": current.Members, "archived": true},
 	}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// Restore brings an archived team back with its members and the grants that name it. A name or
+// directory id that has been used since is refused with the reason.
+func (s *Service) Restore(ctx context.Context, orgID, actorID, id string) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("teams: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var name string
+	err = tx.QueryRow(ctx, `UPDATE teams SET deleted_at=NULL, updated_at=now()
+		WHERE id=$1 AND org_id=$2 AND deleted_at IS NOT NULL RETURNING name`, id, orgID).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		if isUnique(err) {
+			return fmt.Errorf("%w: a team with that name is in use, rename it first", ErrInvalid)
+		}
+		return fmt.Errorf("teams: restore: %w", err)
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{
+		OrgID: orgID, ActorID: actorID, Action: audit.Restored("team"),
+		EntityType: "team", EntityID: id, After: map[string]any{"name": name},
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// Archived lists the archived teams, newest first.
+func (s *Service) Archived(ctx context.Context, orgID string) ([]*Team, error) {
+	rows, err := s.db.Query(ctx, selectTeams+` WHERE t.org_id=$1 AND t.deleted_at IS NOT NULL ORDER BY t.deleted_at DESC`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("teams: archived: %w", err)
+	}
+	defer rows.Close()
+	return scan(rows)
 }
 
 // Add puts somebody in a team. Adding them twice is not an error.
@@ -430,7 +463,7 @@ const selectTeams = `
 	  FROM teams t`
 
 func (s *Service) Get(ctx context.Context, orgID, id string) (*Team, error) {
-	rows, err := s.db.Query(ctx, selectTeams+` WHERE t.id=$1 AND t.org_id=$2`, id, orgID)
+	rows, err := s.db.Query(ctx, selectTeams+` WHERE t.id=$1 AND t.org_id=$2 AND t.deleted_at IS NULL`, id, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("teams: get: %w", err)
 	}
@@ -448,7 +481,7 @@ func (s *Service) Get(ctx context.Context, orgID, id string) (*Team, error) {
 // ByExternalID finds the team mirroring a directory group.
 func (s *Service) ByExternalID(ctx context.Context, orgID, externalID string) (*Team, error) {
 	rows, err := s.db.Query(ctx,
-		selectTeams+` WHERE t.org_id=$1 AND t.external_id=$2`, orgID, externalID)
+		selectTeams+` WHERE t.org_id=$1 AND t.external_id=$2 AND t.deleted_at IS NULL`, orgID, externalID)
 	if err != nil {
 		return nil, fmt.Errorf("teams: by external id: %w", err)
 	}
@@ -464,7 +497,7 @@ func (s *Service) ByExternalID(ctx context.Context, orgID, externalID string) (*
 }
 
 func (s *Service) List(ctx context.Context, orgID string) ([]*Team, error) {
-	rows, err := s.db.Query(ctx, selectTeams+` WHERE t.org_id=$1 ORDER BY lower(t.name)`, orgID)
+	rows, err := s.db.Query(ctx, selectTeams+` WHERE t.org_id=$1 AND t.deleted_at IS NULL ORDER BY lower(t.name)`, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("teams: list: %w", err)
 	}
@@ -500,7 +533,7 @@ func (s *Service) Members(ctx context.Context, orgID, teamID string) ([]Member, 
 func (s *Service) Of(ctx context.Context, orgID, principalID string) ([]*Team, error) {
 	rows, err := s.db.Query(ctx, selectTeams+`
 		 JOIN team_members m ON m.team_id = t.id
-		 WHERE t.org_id=$1 AND m.principal_id=$2
+		 WHERE t.org_id=$1 AND m.principal_id=$2 AND t.deleted_at IS NULL
 		 ORDER BY lower(t.name)`, orgID, principalID)
 	if err != nil {
 		return nil, fmt.Errorf("teams: of: %w", err)

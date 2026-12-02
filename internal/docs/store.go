@@ -64,6 +64,8 @@ type Store interface {
 	RecordExternalRef(ctx context.Context, orgID string, ref core.Ref, e ExternalRef) error
 	RemoveAttachment(ctx context.Context, orgID string, actor core.Subjects, docID, fileID string) error
 	RemoveChecklistItem(ctx context.Context, orgID string, actor core.Subjects, itemID string) error
+	RestoreChecklistItem(ctx context.Context, orgID string, actor core.Subjects, itemID string) error
+	ArchivedChecklist(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]ChecklistItem, error)
 	RemovedAttachments(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]Attachment, error)
 	Restore(ctx context.Context, orgID string, actor core.Subjects, docID string, version int64) (*Document, error)
 	RestoreAttachment(ctx context.Context, orgID string, actor core.Subjects, docID, fileID string) error

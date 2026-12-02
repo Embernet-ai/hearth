@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Embernet-ai/hearth/internal/api"
+	"github.com/Embernet-ai/hearth/internal/archivekinds"
 	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/authz"
@@ -516,6 +517,7 @@ func run() error {
 			TimeOffNotify:        web.NewTimeOffNotifier(notifySvc),
 			DeptReqNotify:        web.NewDeptRequestNotifier(notifySvc),
 			TimeNotify:           web.NewTimeNotifier(notifySvc),
+			Audit:                pools.Web,
 		})
 	}
 	// With EmberOPS holding the records, a person has to exist there before their first page works: their User, their
@@ -556,6 +558,9 @@ func run() error {
 		apiSvc.WithMarketingApp(marketingClient)
 	}
 	apiSvc.WithMaint(set.Maint)
+	apiSvc.WithAdmin(authSvc)
+	archivekinds.Register(archivekinds.Deps{API: apiSvc, Plant: set.Plant, Teams: set.Teams, Rules: set.Rules, Views: set.Views,
+		CRMViews: crmviews.New(pools.Web), Canvas: set.Canvas, Docs: set.Docs, CRM: crmSvc})
 	mcpSrv.Add(apiSvc.AppTools())
 	// The public API and the agent tools write documents through the same store
 	// as the pages, so on the EmberOps back end their writes reach EmberOps.

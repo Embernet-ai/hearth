@@ -13,7 +13,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Embernet-ai/hearth/internal/audit"
 )
 
 var (
@@ -84,7 +88,7 @@ func (s *Service) Save(ctx context.Context, orgID, ownerID string, v View) (*Vie
 	err := s.db.QueryRow(ctx, `
 		INSERT INTO crm_saved_views (id, org_id, owner_id, list, name, query, shared)
 		VALUES ($1,$2,$3,$4,$5,$6,$7)
-		ON CONFLICT (org_id, owner_id, list, name)
+		ON CONFLICT (org_id, owner_id, list, name) WHERE deleted_at IS NULL
 		DO UPDATE SET query = EXCLUDED.query, shared = EXCLUDED.shared, updated_at = now()
 		RETURNING id::text, created_at, updated_at`,
 		uuid.NewString(), orgID, ownerID, v.List, v.Name, v.Query, v.Shared).
@@ -102,7 +106,7 @@ func (s *Service) List(ctx context.Context, orgID, principal, list string) ([]*V
 		       v.created_at, v.updated_at
 		FROM crm_saved_views v
 		JOIN principals p ON p.id = v.owner_id
-		WHERE v.org_id = $1 AND v.list = $2 AND (v.owner_id = $3 OR v.shared)
+		WHERE v.org_id = $1 AND v.list = $2 AND (v.owner_id = $3 OR v.shared) AND v.deleted_at IS NULL
 		ORDER BY (v.owner_id = $3) DESC, lower(v.name), v.id`, orgID, list, principal)
 	if err != nil {
 		return nil, fmt.Errorf("crmviews: list: %w", err)
@@ -119,14 +123,67 @@ func (s *Service) List(ctx context.Context, orgID, principal, list string) ([]*V
 	return out, rows.Err()
 }
 
-// Delete removes the person's own view. Somebody else's shared view is not theirs to delete.
+// Delete archives the person's own view. Somebody else's shared view is not theirs to delete. The view
+// stays, off the lists, and Restore brings it back.
 func (s *Service) Delete(ctx context.Context, orgID, principal, id string) error {
-	tag, err := s.db.Exec(ctx, `DELETE FROM crm_saved_views WHERE id = $1 AND org_id = $2 AND owner_id = $3`, id, orgID, principal)
+	return s.setArchived(ctx, orgID, principal, id, true)
+}
+
+// Restore brings the person's own archived view back. A view with that name made since is refused.
+func (s *Service) Restore(ctx context.Context, orgID, principal, id string) error {
+	return s.setArchived(ctx, orgID, principal, id, false)
+}
+
+func (s *Service) setArchived(ctx context.Context, orgID, principal, id string, archive bool) error {
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("crmviews: delete: %w", err)
+		return fmt.Errorf("crmviews: begin: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
+	defer func() { _ = tx.Rollback(ctx) }()
+	set, where, action := "deleted_at = now()", "deleted_at IS NULL", audit.Archived("crm_view")
+	if !archive {
+		set, where, action = "deleted_at = NULL", "deleted_at IS NOT NULL", audit.Restored("crm_view")
+	}
+	var name string
+	err = tx.QueryRow(ctx, `UPDATE crm_saved_views SET `+set+` WHERE id = $1 AND org_id = $2 AND owner_id = $3 AND `+where+` RETURNING name`,
+		id, orgID, principal).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
-	return nil
+	if err != nil {
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "23505" {
+			return fmt.Errorf("%w: restoring it would clash with a view of the same name made since", ErrName)
+		}
+		return fmt.Errorf("crmviews: archive: %w", err)
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: principal, Action: action,
+		EntityType: "crm_view", EntityID: id, Before: map[string]any{"name": name}}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// Archived lists the person's own archived views of one list, newest first.
+func (s *Service) Archived(ctx context.Context, orgID, principal, list string) ([]*View, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT v.id::text, v.owner_id::text, coalesce(p.display_name,''), v.list, v.name, v.query, v.shared,
+		       v.created_at, v.updated_at
+		FROM crm_saved_views v
+		JOIN principals p ON p.id = v.owner_id
+		WHERE v.org_id = $1 AND ($2 = '' OR v.list = $2) AND v.owner_id = $3 AND v.deleted_at IS NOT NULL
+		ORDER BY v.deleted_at DESC`, orgID, list, principal)
+	if err != nil {
+		return nil, fmt.Errorf("crmviews: archived: %w", err)
+	}
+	defer rows.Close()
+	var out []*View
+	for rows.Next() {
+		v := &View{OrgID: orgID}
+		if err := rows.Scan(&v.ID, &v.OwnerID, &v.OwnerName, &v.List, &v.Name, &v.Query, &v.Shared, &v.CreatedAt, &v.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("crmviews: scan: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }

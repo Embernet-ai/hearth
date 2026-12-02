@@ -12,6 +12,9 @@ import (
 // (internal/emberops/stores). Callers hold a Store, never a *Service.
 type Store interface {
 	Delete(ctx context.Context, orgID, id string) error
+	Archive(ctx context.Context, orgID, actorID, id string) error
+	Restore(ctx context.Context, orgID, actorID, id string) error
+	Archived(ctx context.Context, orgID string) ([]*Rule, error)
 	Get(ctx context.Context, orgID, id string) (*Rule, error)
 	List(ctx context.Context, orgID string) ([]*Rule, error)
 	Matching(ctx context.Context, orgID, event string) ([]*Rule, error)

@@ -174,7 +174,8 @@ func (s *Service) CreateSpace(ctx context.Context, orgID string, actor core.Subj
 		SELECT id::text FROM spaces
 		WHERE org_id = $1
 		  AND parent_id IS NOT DISTINCT FROM $2
-		  AND lower(btrim(name)) = lower(btrim($3))`,
+		  AND lower(btrim(name)) = lower(btrim($3))
+		  AND deleted_at IS NULL`,
 		orgID, parentID, name).Scan(&existing)
 	switch {
 	case err == nil:
@@ -235,7 +236,7 @@ func (s *Service) RenameSpace(ctx context.Context, orgID string, actor core.Subj
 		return fmt.Errorf("%w: a space needs a name", ErrInvalid)
 	}
 	ct, err := s.db.Exec(ctx,
-		`UPDATE spaces SET name=$3, updated_at=now() WHERE id=$1 AND org_id=$2`, id, orgID, name)
+		`UPDATE spaces SET name=$3, updated_at=now() WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, id, orgID, name)
 	if err != nil {
 		return fmt.Errorf("plant: rename space: %w", err)
 	}
@@ -291,7 +292,7 @@ func (s *Service) MoveSpace(ctx context.Context, orgID string, actor core.Subjec
 		}
 	}
 	ct, err := tx.Exec(ctx,
-		`UPDATE spaces SET parent_id=$3, updated_at=now() WHERE id=$1 AND org_id=$2`,
+		`UPDATE spaces SET parent_id=$3, updated_at=now() WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`,
 		id, orgID, parentID)
 	if err != nil {
 		return fmt.Errorf("plant: move space: %w", err)
@@ -302,11 +303,15 @@ func (s *Service) MoveSpace(ctx context.Context, orgID string, actor core.Subjec
 	return tx.Commit(ctx)
 }
 
-// DeleteSpace removes an empty node.
+// DeleteSpace archives an empty node.
 //
-// Empty, deliberately. Deleting a space with work in it would either orphan the
-// documents or delete them, and both are surprises. Emptying it first is one
+// Empty, deliberately. Archiving a space with work in it would either orphan the
+// documents or archive them, and both are surprises. Emptying it first is one
 // more step and no surprises at all.
+//
+// Nothing is lost: the space keeps its name, kind, place in the tree, its grants and its
+// managers and department members, all dormant while it is archived, and RestoreSpace brings
+// it back with every one of them.
 func (s *Service) DeleteSpace(ctx context.Context, orgID string, actor core.Subjects, id string) error {
 	if ok, err := s.maySpaceAdmin(ctx, orgID, actor); err != nil {
 		return err
@@ -315,7 +320,7 @@ func (s *Service) DeleteSpace(ctx context.Context, orgID string, actor core.Subj
 	}
 	var children, documents int
 	err := s.db.QueryRow(ctx, `
-		SELECT (SELECT count(*) FROM spaces WHERE parent_id = $1),
+		SELECT (SELECT count(*) FROM spaces WHERE parent_id = $1 AND deleted_at IS NULL),
 		       (SELECT count(*) FROM documents WHERE space_id = $1 AND deleted_at IS NULL)`,
 		id).Scan(&children, &documents)
 	if err != nil {
@@ -333,23 +338,98 @@ func (s *Service) DeleteSpace(ctx context.Context, orgID string, actor core.Subj
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var name, kind string
-	if err := tx.QueryRow(ctx, `SELECT name, kind FROM spaces WHERE id=$1 AND org_id=$2`, id, orgID).Scan(&name, &kind); err != nil {
+	if err := tx.QueryRow(ctx, `UPDATE spaces SET deleted_at = now(), updated_at = now()
+		WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL RETURNING name, kind`, id, orgID).Scan(&name, &kind); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
-		return fmt.Errorf("plant: read space: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM spaces WHERE id=$1 AND org_id=$2`, id, orgID); err != nil {
-		return fmt.Errorf("plant: delete space: %w", err)
+		return fmt.Errorf("plant: archive space: %w", err)
 	}
 	if err := audit.Record(ctx, tx, audit.Entry{
 		OrgID: orgID, ActorID: actor.Principal(), Action: audit.ActionSpaceDelete,
 		EntityType: string(core.EntitySpace), EntityID: id,
-		Before: map[string]any{"name": name, "kind": kind},
+		Before: map[string]any{"name": name, "kind": kind, "archived": true},
 	}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// RestoreSpace brings an archived space back where it was, with its grants, managers and department
+// members. If its parent is archived the parent comes back first; if its name has been used since,
+// it is refused with the reason.
+func (s *Service) RestoreSpace(ctx context.Context, orgID string, actor core.Subjects, id string) error {
+	if ok, err := s.maySpaceAdmin(ctx, orgID, actor); err != nil {
+		return err
+	} else if !ok {
+		return ErrDenied
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("plant: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockTree(ctx, tx, orgID); err != nil {
+		return err
+	}
+	var parent *string
+	var name, kind string
+	err = tx.QueryRow(ctx, `SELECT parent_id::text, name, kind FROM spaces
+		WHERE id=$1 AND org_id=$2 AND deleted_at IS NOT NULL`, id, orgID).Scan(&parent, &name, &kind)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("plant: read archived space: %w", err)
+	}
+	if parent != nil {
+		var live bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM spaces WHERE id=$1 AND deleted_at IS NULL)`, *parent).Scan(&live); err != nil {
+			return fmt.Errorf("plant: check parent: %w", err)
+		}
+		if !live {
+			return fmt.Errorf("%w: the space it was in is archived, restore that one first", ErrInvalid)
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE spaces SET deleted_at = NULL, updated_at = now() WHERE id=$1 AND org_id=$2`, id, orgID); err != nil {
+		if isUniqueViolation(err) {
+			return fmt.Errorf("%w: a space called %q exists there now, rename that one first", ErrInvalid, name)
+		}
+		return fmt.Errorf("plant: restore space: %w", err)
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{
+		OrgID: orgID, ActorID: actor.Principal(), Action: audit.Restored("space"),
+		EntityType: string(core.EntitySpace), EntityID: id,
+		After: map[string]any{"name": name, "kind": kind},
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ArchivedSpaces lists the archived spaces, newest first. Only somebody who may administer the tree sees them.
+func (s *Service) ArchivedSpaces(ctx context.Context, orgID string, actor core.Subjects) ([]*Space, error) {
+	if ok, err := s.maySpaceAdmin(ctx, orgID, actor); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, ErrDenied
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT id::text, parent_id::text, name, kind FROM spaces
+		 WHERE org_id = $1 AND deleted_at IS NOT NULL ORDER BY deleted_at DESC`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("plant: archived spaces: %w", err)
+	}
+	defer rows.Close()
+	var out []*Space
+	for rows.Next() {
+		sp := &Space{OrgID: orgID}
+		if err := rows.Scan(&sp.ID, &sp.ParentID, &sp.Name, &sp.Kind); err != nil {
+			return nil, fmt.Errorf("plant: scan space: %w", err)
+		}
+		out = append(out, sp)
+	}
+	return out, rows.Err()
 }
 
 // SpaceTree returns every space the caller can see, in tree order.
@@ -375,7 +455,7 @@ func (s *Service) SpaceTree(ctx context.Context, orgID string, actor core.Subjec
 		visible AS (
 		    SELECT sp.id, sp.parent_id, sp.name, sp.kind, sp.position
 		    FROM spaces sp
-		    WHERE sp.org_id = $1
+		    WHERE sp.org_id = $1 AND sp.deleted_at IS NULL
 		      AND (`+superOr+`EXISTS (
 		          SELECT 1 FROM grants g
 		           WHERE g.entity_type = 'space' AND g.entity_id = sp.id
@@ -432,7 +512,7 @@ func (s *Service) GetSpace(ctx context.Context, orgID string, actor core.Subject
 	err := s.db.QueryRow(ctx, `
 		SELECT parent_id::text, name, kind,
 		       (SELECT count(*) FROM documents d WHERE d.space_id = $1 AND d.deleted_at IS NULL)::int
-		FROM spaces WHERE id=$1 AND org_id=$2`, id, orgID).
+		FROM spaces WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, id, orgID).
 		Scan(&sp.ParentID, &sp.Name, &sp.Kind, &sp.Documents)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -687,7 +767,7 @@ func (s *Service) SpaceChildren(ctx context.Context, orgID string, actor core.Su
 		       (SELECT count(*) FROM documents d
 		         WHERE d.space_id = sp.id AND d.deleted_at IS NULL) AS docs
 		FROM spaces sp
-		WHERE sp.org_id = $1 AND sp.parent_id = $2
+		WHERE sp.org_id = $1 AND sp.parent_id = $2 AND sp.deleted_at IS NULL
 		  AND ($3::text[] @> ARRAY['*super'] OR EXISTS (
 		      SELECT 1 FROM grants g
 		       WHERE g.entity_type = 'space' AND g.entity_id = sp.id
@@ -728,10 +808,10 @@ func (s *Service) FindSpaceByName(ctx context.Context, orgID, name string) (stri
 	err := s.db.QueryRow(ctx, `
 		WITH RECURSIVE depth AS (
 		    SELECT id, parent_id, name, 0 AS d FROM spaces
-		     WHERE org_id = $1 AND parent_id IS NULL
+		     WHERE org_id = $1 AND parent_id IS NULL AND deleted_at IS NULL
 		  UNION ALL
 		    SELECT c.id, c.parent_id, c.name, p.d + 1 FROM spaces c
-		    JOIN depth p ON c.parent_id = p.id WHERE p.d < 10
+		    JOIN depth p ON c.parent_id = p.id WHERE p.d < 10 AND c.deleted_at IS NULL
 		)
 		SELECT id::text FROM depth
 		 WHERE lower(btrim(name)) = lower(btrim($2))

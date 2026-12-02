@@ -50,7 +50,7 @@ func (s *Service) Templates(ctx context.Context, orgID string, actor core.Subjec
 		                 JOIN property_defs pd ON pd.id = v.def_id
 		                 WHERE v.entity_type='document' AND v.entity_id = d.id
 		                   AND pd.org_id = $1 AND pd.key = $3), ''),
-		       (SELECT count(*) FROM checklist_items c WHERE c.document_id = d.id)
+		       (SELECT count(*) FROM checklist_items c WHERE c.document_id = d.id AND c.deleted_at IS NULL)
 		FROM documents d
 		WHERE d.org_id = $1 AND d.kind = 'template' AND d.deleted_at IS NULL
 		  AND ($2::text[] @> ARRAY['*super'] OR EXISTS (
@@ -228,7 +228,7 @@ func (s *Service) instantiate(ctx context.Context, orgID string, tmpl *Document,
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO checklist_items (id, document_id, position, text)
 		SELECT gen_random_uuid(), $1, c.position, c.text
-		FROM checklist_items c WHERE c.document_id = $2`,
+		FROM checklist_items c WHERE c.document_id = $2 AND c.deleted_at IS NULL`,
 		d.ID, p.TemplateID); err != nil {
 		return nil, fmt.Errorf("docs: copy template checklist: %w", err)
 	}

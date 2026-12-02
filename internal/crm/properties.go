@@ -24,6 +24,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/core"
 )
 
@@ -77,7 +78,7 @@ func (s *Service) PropertyDefs(ctx context.Context, orgID string, kind core.Enti
 		return nil, fmt.Errorf("%w: custom fields are for companies, contacts, and deals", ErrInvalid)
 	}
 	rows, err := s.db.Query(ctx, `SELECT id::text, key::text, display_name, data_type, options FROM property_defs
-		WHERE org_id=$1 AND $2 = ANY(applies_to) AND key::text LIKE $3 ORDER BY lower(display_name), key`,
+		WHERE org_id=$1 AND $2 = ANY(applies_to) AND key::text LIKE $3 AND deleted_at IS NULL ORDER BY lower(display_name), key`,
 		orgID, string(kind), "crm\\_"+string(kind)+"\\_%")
 	if err != nil {
 		return nil, fmt.Errorf("crm: custom fields: %w", err)
@@ -142,7 +143,7 @@ func (s *Service) SaveProperty(ctx context.Context, orgID string, actor core.Sub
 	raw, _ := json.Marshal(opts)
 	if in.ID != "" {
 		var dt, key string
-		err := s.db.QueryRow(ctx, `SELECT data_type, key::text FROM property_defs WHERE id=$1 AND org_id=$2`, in.ID, orgID).Scan(&dt, &key)
+		err := s.db.QueryRow(ctx, `SELECT data_type, key::text FROM property_defs WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, in.ID, orgID).Scan(&dt, &key)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !strings.HasPrefix(key, "crm_"+string(in.Kind)+"_")) {
 			return nil, ErrNotFound
 		}
@@ -187,26 +188,80 @@ func (s *Service) SaveProperty(ctx context.Context, orgID string, actor core.Sub
 		VALUES ($1,$2,$3,$4,$5,false,ARRAY[$6]::text[],$7)`, id, orgID, storedKey(in.Kind, key), in.Label, in.DataType, string(in.Kind), raw)
 	if err != nil {
 		if strings.Contains(err.Error(), "property_defs_org_id_key_key") {
-			return nil, fmt.Errorf("%w: there is already a field with the key %q", ErrDuplicate, key)
+			return nil, fmt.Errorf("%w: there is already a field with the key %q (it may be archived: restore it instead)", ErrDuplicate, key)
 		}
 		return nil, fmt.Errorf("crm: make field: %w", err)
 	}
 	return &PropertyDef{ID: id, Kind: in.Kind, Key: key, Label: in.Label, DataType: in.DataType, Options: opts}, nil
 }
 
-// DeleteProperty removes a custom field and every value it holds. Only a super admin may.
+// DeleteProperty archives a custom field. Only a super admin may. The field and every value it holds stay;
+// the field leaves the forms, lists, filters and exports, and RestoreProperty brings it back with its values.
 func (s *Service) DeleteProperty(ctx context.Context, orgID string, actor core.Subjects, kind core.EntityType, id string) error {
+	return s.setPropertyArchived(ctx, orgID, actor, kind, id, true)
+}
+
+// RestoreProperty brings an archived custom field back, with the values it holds. Only a super admin may.
+func (s *Service) RestoreProperty(ctx context.Context, orgID string, actor core.Subjects, kind core.EntityType, id string) error {
+	return s.setPropertyArchived(ctx, orgID, actor, kind, id, false)
+}
+
+func (s *Service) setPropertyArchived(ctx context.Context, orgID string, actor core.Subjects, kind core.EntityType, id string, archive bool) error {
 	if err := requireAdmin(actor); err != nil {
 		return err
 	}
-	ct, err := s.db.Exec(ctx, `DELETE FROM property_defs WHERE id=$1 AND org_id=$2 AND key::text LIKE $3`, id, orgID, "crm\\_"+string(kind)+"\\_%")
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("crm: delete field: %w", err)
+		return fmt.Errorf("crm: begin: %w", err)
 	}
-	if ct.RowsAffected() == 0 {
+	defer func() { _ = tx.Rollback(ctx) }()
+	set, where, action := "deleted_at=now()", "deleted_at IS NULL", audit.Archived("property")
+	if !archive {
+		set, where, action = "deleted_at=NULL", "deleted_at IS NOT NULL", audit.Restored("property")
+	}
+	var key string
+	err = tx.QueryRow(ctx, `UPDATE property_defs SET `+set+` WHERE id=$1 AND org_id=$2 AND key::text LIKE $3 AND `+where+` RETURNING key::text`,
+		id, orgID, "crm\\_"+string(kind)+"\\_%").Scan(&key)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
-	return nil
+	if err != nil {
+		return fmt.Errorf("crm: archive field: %w", err)
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: action,
+		EntityType: "property", EntityID: id, Before: map[string]any{"key": key, "kind": string(kind)}}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ArchivedProperties lists the archived custom fields of a kind, newest first. Only a super admin sees them.
+func (s *Service) ArchivedProperties(ctx context.Context, orgID string, actor core.Subjects, kind core.EntityType) ([]PropertyDef, error) {
+	if err := requireAdmin(actor); err != nil {
+		return nil, err
+	}
+	if !validTarget(kind) {
+		return nil, fmt.Errorf("%w: custom fields are for companies, contacts, and deals", ErrInvalid)
+	}
+	rows, err := s.db.Query(ctx, `SELECT id::text, key::text, display_name, data_type, options FROM property_defs
+		WHERE org_id=$1 AND $2 = ANY(applies_to) AND key::text LIKE $3 AND deleted_at IS NOT NULL ORDER BY deleted_at DESC`,
+		orgID, string(kind), "crm\\_"+string(kind)+"\\_%")
+	if err != nil {
+		return nil, fmt.Errorf("crm: archived fields: %w", err)
+	}
+	defer rows.Close()
+	var out []PropertyDef
+	for rows.Next() {
+		var d PropertyDef
+		var raw []byte
+		if err := rows.Scan(&d.ID, &d.Key, &d.Label, &d.DataType, &raw); err != nil {
+			return nil, err
+		}
+		d.Kind, d.Key = kind, shownKey(kind, d.Key)
+		_ = json.Unmarshal(raw, &d.Options)
+		out = append(out, d)
+	}
+	return out, rows.Err()
 }
 
 func textOf(raw []byte) (any, string) {
@@ -402,6 +457,8 @@ type Props interface {
 	PropertyDefs(ctx context.Context, orgID string, kind core.EntityType) ([]PropertyDef, error)
 	SaveProperty(ctx context.Context, orgID string, actor core.Subjects, in PropertyInput) (*PropertyDef, error)
 	DeleteProperty(ctx context.Context, orgID string, actor core.Subjects, kind core.EntityType, id string) error
+	RestoreProperty(ctx context.Context, orgID string, actor core.Subjects, kind core.EntityType, id string) error
+	ArchivedProperties(ctx context.Context, orgID string, actor core.Subjects, kind core.EntityType) ([]PropertyDef, error)
 	PropertiesFor(ctx context.Context, orgID string, actor core.Subjects, ref core.Ref) ([]PropertyValue, error)
 	SetProperties(ctx context.Context, orgID string, actor core.Subjects, ref core.Ref, values map[string]any) error
 	ValidateProperties(ctx context.Context, orgID string, kind core.EntityType, values map[string]any) error
@@ -448,7 +505,7 @@ func propFilter(kind core.EntityType, alias string, q ListQuery, args *[]any) st
 	}
 	*args = append(*args, storedKey(kind, key))
 	k := len(*args)
-	base := fmt.Sprintf(`EXISTS (SELECT 1 FROM property_values v JOIN property_defs pd ON pd.id = v.def_id
+	base := fmt.Sprintf(`EXISTS (SELECT 1 FROM property_values v JOIN property_defs pd ON pd.id = v.def_id AND pd.deleted_at IS NULL
 		WHERE v.entity_type = '%s' AND v.entity_id = %s.id AND pd.key::text = $%d`, string(kind), alias, k)
 	val := strings.TrimSpace(q.PropValue)
 	if val == "" || val == "*" {
@@ -466,7 +523,7 @@ func (s *Service) PropertyTexts(ctx context.Context, orgID string, kind core.Ent
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := s.db.Query(ctx, `SELECT v.entity_id::text, d.key::text, v.value FROM property_values v JOIN property_defs d ON d.id = v.def_id
+	rows, err := s.db.Query(ctx, `SELECT v.entity_id::text, d.key::text, v.value FROM property_values v JOIN property_defs d ON d.id = v.def_id AND d.deleted_at IS NULL
 		WHERE v.entity_type = $1 AND d.org_id = $2 AND v.entity_id = ANY($3::uuid[])`, string(kind), orgID, ids)
 	if err != nil {
 		return nil, fmt.Errorf("crm: field values for a list: %w", err)

@@ -54,9 +54,9 @@ func documentSteps(opts Options) []Step {
 			query: page(`SELECT c.id::text AS cur, c.id::text AS id, c.name, c.space_id::text AS space_id, c.deleted_at,
 				(SELECT COALESCE(jsonb_agg(jsonb_build_object('id', n.id::text, 'entity_type', n.entity_type, 'entity_id', n.entity_id::text,
 				   'text', n.text, 'x', n.x, 'y', n.y, 'w', n.w, 'h', n.h, 'style', n.style) ORDER BY n.id), '[]'::jsonb)
-				   FROM canvas_nodes n WHERE n.canvas_id = c.id) AS nodes,
+				   FROM canvas_nodes n WHERE n.canvas_id = c.id AND n.deleted_at IS NULL) AS nodes,
 				(SELECT COALESCE(jsonb_agg(jsonb_build_object('id', e.id::text, 'from_node', e.from_node::text, 'to_node', e.to_node::text,
-				   'label', e.label) ORDER BY e.id), '[]'::jsonb) FROM canvas_edges e WHERE e.canvas_id = c.id) AS edges
+				   'label', e.label) ORDER BY e.id), '[]'::jsonb) FROM canvas_edges e WHERE e.canvas_id = c.id AND e.deleted_at IS NULL) AS edges
 				FROM canvases c WHERE c.org_id = $3`),
 			build: func(b *builder, r mapping.Rec) ([]emberops.BulkItem, string) {
 				return item("Hearth Document", r.S("id"), b.z.CanvasDoc(r, r.List("nodes"), r.List("edges"))), ""
@@ -111,7 +111,7 @@ func documentSteps(opts Options) []Step {
 			name: "downtime", doctypes: []string{"Asset Failure Log"},
 			count: `SELECT count(*) FROM asset_downtime WHERE org_id = $1`,
 			query: page(`SELECT a.id::text AS cur, a.id::text AS id, a.asset_id::text AS asset_id, a.work_order_id::text AS work_order_id,
-				a.started_at, a.ended_at, a.minutes, a.planned, a.note FROM asset_downtime a WHERE a.org_id = $3`),
+				a.started_at, a.ended_at, a.minutes, a.planned, a.note, a.deleted_at FROM asset_downtime a WHERE a.org_id = $3`),
 			build: func(b *builder, r mapping.Rec) ([]emberops.BulkItem, string) {
 				return item("Asset Failure Log", r.S("id"), b.z.DowntimeDoc(r)), ""
 			},
@@ -181,22 +181,30 @@ func documentSteps(opts Options) []Step {
 		{
 			name: "saved views", doctypes: []string{"Hearth View"},
 			count: `SELECT count(*) FROM saved_views WHERE org_id = $1`,
-			query: page(`SELECT v.id::text AS cur, v.id::text AS id, v.space_id::text AS space_id, v.name, v.kind, v.query, v.shared,
+			query: page(`SELECT v.id::text AS cur, v.id::text AS id, v.space_id::text AS space_id, v.name, v.kind, v.query, v.shared, v.deleted_at,
 				` + email("v.owner_id") + ` AS owner_email FROM saved_views v WHERE v.org_id = $3`),
 			build: func(b *builder, r mapping.Rec) ([]emberops.BulkItem, string) {
 				if !r.Has("owner_email") {
 					return nil, "its owner has no email address on file"
 				}
-				return item("Hearth View", r.S("id"), mapping.ViewDoc(r)), ""
+				d := mapping.ViewDoc(r)
+				if v := b.z.DT(r["deleted_at"]); v != nil {
+					d["hearth_deleted_at"] = v
+				}
+				return item("Hearth View", r.S("id"), d), ""
 			},
 		},
 		{
 			name: "rules", doctypes: []string{"Hearth Rule"},
 			count: `SELECT count(*) FROM rules WHERE org_id = $1`,
 			query: page(`SELECT r.id::text AS cur, r.id::text AS id, r.space_id::text AS space_id, r.name, r.trigger, r.conditions,
-				r.actions, r.enabled FROM rules r WHERE r.org_id = $3`),
+				r.actions, r.enabled, r.deleted_at FROM rules r WHERE r.org_id = $3`),
 			build: func(b *builder, r mapping.Rec) ([]emberops.BulkItem, string) {
-				return item("Hearth Rule", r.S("id"), mapping.RuleDoc(r)), ""
+				d := mapping.RuleDoc(r)
+				if v := b.z.DT(r["deleted_at"]); v != nil {
+					d["hearth_deleted_at"] = v
+				}
+				return item("Hearth Rule", r.S("id"), d), ""
 			},
 		},
 		{

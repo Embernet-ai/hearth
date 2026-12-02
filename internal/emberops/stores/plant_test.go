@@ -18,6 +18,8 @@ type pgPlant struct {
 	tree   []*plant.Asset
 	fields map[string]plant.Fields
 	spaces []*plant.SpaceAccess
+	// archived is what DeleteSpace took out of spaces, for RestoreSpace to put back.
+	archived []*plant.SpaceAccess
 }
 
 func (p *pgPlant) Tree(context.Context, string, core.Subjects) ([]*plant.Asset, error) {
@@ -35,11 +37,22 @@ func (p *pgPlant) CreateSpace(_ context.Context, _ string, _ core.Subjects, name
 func (p *pgPlant) DeleteSpace(_ context.Context, _ string, _ core.Subjects, id string) error {
 	for i, s := range p.spaces {
 		if s.ID == id {
+			p.archived = append(p.archived, s)
 			p.spaces = append(p.spaces[:i], p.spaces[i+1:]...)
 			break
 		}
 	}
 	return nil
+}
+func (p *pgPlant) RestoreSpace(_ context.Context, _ string, _ core.Subjects, id string) error {
+	for i, s := range p.archived {
+		if s.ID == id {
+			p.spaces = append(p.spaces, s)
+			p.archived = append(p.archived[:i], p.archived[i+1:]...)
+			return nil
+		}
+	}
+	return plant.ErrNotFound
 }
 func (p *pgPlant) SpaceAccessAll(context.Context, string) ([]*plant.SpaceAccess, error) {
 	return p.spaces, nil
@@ -121,8 +134,30 @@ func TestPlantDowntimeLivesInAssetFailureLog(t *testing.T) {
 	if av.Unplanned != 60 {
 		t.Fatalf("clamped = %+v", av)
 	}
-	if err := s.RemoveDowntime(ctx, org, actor(ann), list[0].ID); err != nil || len(e.f.All("Asset Failure Log")) != 1 {
+	// Removing an outage archives it: the Asset Failure Log stays, marked, and drops out of the history and the numbers.
+	if err := s.RemoveDowntime(ctx, org, actor(ann), list[0].ID); err != nil || len(e.f.All("Asset Failure Log")) != 2 {
 		t.Fatalf("remove: %v", err)
+	}
+	if after, _ := s.DowntimeFor(ctx, org, actor(ann), pressID, 10); len(after) != 1 {
+		t.Fatalf("an archived outage is still in the history: %+v", after)
+	}
+	if av, _ := s.AvailabilityFor(ctx, org, actor(ann), lineID, from, to); av.Unplanned != 0 || av.Outages != 0 {
+		t.Fatalf("an archived outage still counts: %+v", av)
+	}
+	if err := s.RemoveDowntime(ctx, org, actor(ann), list[0].ID); !errors.Is(err, plant.ErrNotFound) {
+		t.Fatalf("a second archive: %v", err)
+	}
+	if gone, err := s.ArchivedDowntime(ctx, org, actor(ann), pressID); err != nil || len(gone) != 1 || gone[0].ID != list[0].ID {
+		t.Fatalf("archived list = %+v %v", gone, err)
+	}
+	if err := s.RestoreDowntime(ctx, org, actor(ann), list[0].ID); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if back, _ := s.DowntimeFor(ctx, org, actor(ann), pressID, 10); len(back) != 2 {
+		t.Fatalf("a restored outage is not back: %+v", back)
+	}
+	if av, _ := s.AvailabilityFor(ctx, org, actor(ann), lineID, from, to); av.Unplanned != 120 {
+		t.Fatalf("a restored outage does not count again: %+v", av)
 	}
 }
 
@@ -225,12 +260,27 @@ func TestSpaceStructureAndAccessAreCopiedIntoEmberOPS(t *testing.T) {
 		t.Fatal("a no-op sync wrote")
 	}
 
-	// A space deleted in Hearth is deleted in EmberOPS.
+	// A space archived in Hearth is marked archived in EmberOPS, never deleted there, and restoring it clears the mark.
 	if err := s.DeleteSpace(ctx, org, actor(ann), sub.ID); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(e.f.All("Hearth Space")); n != 1 {
-		t.Fatalf("%d spaces left in EmberOPS", n)
+	marked := func() int {
+		n := 0
+		for _, sp := range e.f.All("Hearth Space") {
+			if sp["hearth_deleted_at"] != nil && sp["hearth_deleted_at"] != "" {
+				n++
+			}
+		}
+		return n
+	}
+	if n := len(e.f.All("Hearth Space")); n != 2 || marked() != 1 {
+		t.Fatalf("%d spaces in EmberOPS, %d marked archived, want 2 and 1", n, marked())
+	}
+	if err := s.RestoreSpace(ctx, org, actor(ann), sub.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(e.f.All("Hearth Space")); n != 2 || marked() != 0 {
+		t.Fatalf("after the restore: %d spaces in EmberOPS, %d marked archived, want 2 and 0", n, marked())
 	}
 }
 
@@ -308,11 +358,9 @@ func TestAssetTreeRollupsPriceLabourByActivityCost(t *testing.T) {
 	}
 }
 
-// A space deleted in Hearth goes from EmberOPS even when work Hearth deleted is
-// still marked deleted there and links it: EmberOPS will not delete a space
-// something links, and the sync retried that forever. The deleted work goes
-// first; work that is still live is never touched and keeps the space.
-func TestADeletedSpaceGoesEvenWhenDeletedWorkStillLinksIt(t *testing.T) {
+// A space archived in Hearth stays in EmberOPS marked archived, with the work that links it untouched: nothing in
+// EmberOPS is deleted, so deleted work linking the space is no obstacle and live work keeps its space.
+func TestAnArchivedSpaceIsMarkedAndLeavesItsWorkAlone(t *testing.T) {
 	e, s, _ := newPlant(t)
 	ctx := e.as("svc-tok")
 	gone, _ := s.CreateSpace(ctx, org, actor(ann), "Gone", "folder", nil)
@@ -334,18 +382,15 @@ func TestADeletedSpaceGoesEvenWhenDeletedWorkStillLinksIt(t *testing.T) {
 	if err := s.DeleteSpace(ctx, org, actor(ann), kept.ID); err != nil {
 		t.Fatal(err)
 	}
-	left := map[string]bool{}
+	marked := map[string]bool{}
 	for _, sp := range e.f.All("Hearth Space") {
-		left[sp["space_name"].(string)] = true
+		marked[sp["space_name"].(string)] = sp["hearth_deleted_at"] != nil && sp["hearth_deleted_at"] != ""
 	}
-	if left["Gone"] {
-		t.Error("a deleted space stayed in EmberOPS because deleted work still linked it")
+	if len(marked) != 2 || !marked["Gone"] || !marked["Kept"] {
+		t.Errorf("spaces in EmberOPS = %v, want both kept and marked archived", marked)
 	}
-	if !left["Kept"] {
-		t.Error("a space with live work linked was deleted out from under it")
-	}
-	if len(e.f.All("Task")) != 1 || e.f.All("Task")[0]["name"] != "TASK-L" || len(e.f.All("Hearth Document")) != 0 {
-		t.Errorf("tasks = %v, documents = %v: want only the live task left", e.f.All("Task"), e.f.All("Hearth Document"))
+	if len(e.f.All("Task")) != 2 || len(e.f.All("Hearth Document")) != 1 {
+		t.Errorf("tasks = %v, documents = %v: archiving a space must not touch its work", e.f.All("Task"), e.f.All("Hearth Document"))
 	}
 }
 
@@ -394,30 +439,30 @@ func TestMovingADocumentMovesItsEmberOPSLink(t *testing.T) {
 	_ = a
 }
 
-// A space that would not go (live work still linked it) is tried again on the next copy, though nothing else changed. The copy
-// used to stop at "nothing changed" and never came back for it, so a deleted space stayed in EmberOPS for good.
-func TestADeletedSpaceThatWouldNotGoIsTriedAgain(t *testing.T) {
-	e, s, _ := newPlant(t)
+// A space restored after the process that archived it has restarted still loses its archive mark: the first whole copy
+// finds the mark on EmberOPS's record and clears it, though nothing else about the spaces changed.
+func TestARestoredSpaceLosesItsMarkAfterARestart(t *testing.T) {
+	e, s, pg := newPlant(t)
 	ctx := e.as("ann-tok")
-	sp, _ := s.CreateSpace(ctx, org, actor(ann), "Stuck", "folder", nil)
+	sp, _ := s.CreateSpace(ctx, org, actor(ann), "Revived", "folder", nil)
 	if err := s.Spaces.Sync(ctx, org); err != nil {
 		t.Fatal(err)
 	}
-	name := e.f.All("Hearth Space")[0]["name"].(string)
-	e.f.Put("Task", map[string]any{"name": "TASK-LIVE", "hearth_space": name})
 	if err := s.DeleteSpace(ctx, org, actor(ann), sp.ID); err != nil {
 		t.Fatal(err)
 	}
-	if len(e.f.All("Hearth Space")) != 1 {
-		t.Fatalf("a space with live work linked was deleted: %d left", len(e.f.All("Hearth Space")))
+	if got := e.f.All("Hearth Space")[0]["hearth_deleted_at"]; got == nil || got == "" {
+		t.Fatalf("the archived space is not marked: %v", got)
 	}
-	// The work goes (the person moved it, or finished with it), and nothing about the spaces has changed.
-	e.f.Put("Task", map[string]any{"name": "TASK-LIVE", "hearth_space": nil})
+	// Restored behind this process's back (another pod, or after a restart): the Postgres side has it live again.
+	pg.spaces = append(pg.spaces, pg.archived...)
+	pg.archived = nil
+	s.Spaces = &stores.SpaceSync{C: e.c, Source: pg, Dir: e.dir} // a fresh process, which remembers nothing
 	if err := s.Spaces.Sync(ctx, org); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(e.f.All("Hearth Space")); n != 0 {
-		t.Errorf("%d spaces left: the deleted space was never tried again", n)
+	if got := e.f.All("Hearth Space")[0]["hearth_deleted_at"]; got != nil && got != "" {
+		t.Errorf("a restored space is still marked archived in EmberOPS: %v", got)
 	}
 }
 
@@ -502,8 +547,13 @@ func TestACreateRenameOrDeleteSendsOnlyThatFolder(t *testing.T) {
 	if n := e.f.BulkItems() - before; n != 0 {
 		t.Errorf("a delete sent %d spaces, want none", n)
 	}
-	if have()["Sixth"] || len(have()) != 5 {
-		t.Errorf("after the delete: %v", have())
+	for _, sp := range e.f.All("Hearth Space") {
+		if sp["space_name"] == "Sixth" && (sp["hearth_deleted_at"] == nil || sp["hearth_deleted_at"] == "") {
+			t.Errorf("an archived space is not marked: %v", sp)
+		}
+	}
+	if len(have()) != 6 {
+		t.Errorf("after the delete the space must stay in EmberOPS, marked: %v", have())
 	}
 }
 
@@ -534,13 +584,19 @@ func TestTheWholeCopyAfterAFolderCopySendsNothing(t *testing.T) {
 	if n := e.f.BulkItems() - before; n != 1 {
 		t.Errorf("one changed space sent %d, want 1", n)
 	}
-	// A space Hearth no longer has is removed, though no request said so.
+	// A space Hearth no longer lists is marked archived, though no request said so, and kept.
 	pg.spaces = pg.spaces[:2]
 	if err := s.Spaces.Sync(ctx, org); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(e.f.All("Hearth Space")); n != 2 {
-		t.Errorf("%d spaces in EmberOPS, want 2 after one was removed from Hearth", n)
+	n := 0
+	for _, sp := range e.f.All("Hearth Space") {
+		if sp["hearth_deleted_at"] != nil && sp["hearth_deleted_at"] != "" {
+			n++
+		}
+	}
+	if len(e.f.All("Hearth Space")) != 3 || n != 1 {
+		t.Errorf("%d spaces in EmberOPS, %d marked, want 3 kept and 1 marked after one left Hearth's list", len(e.f.All("Hearth Space")), n)
 	}
 }
 

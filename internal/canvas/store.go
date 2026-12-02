@@ -30,6 +30,11 @@ type Store interface {
 		canvasID, edgeID string) error
 	RemoveNode(ctx context.Context, orgID string, actor core.Subjects,
 		canvasID, nodeID string) error
+	RestoreEdge(ctx context.Context, orgID string, actor core.Subjects,
+		canvasID, edgeID string) error
+	RestoreNode(ctx context.Context, orgID string, actor core.Subjects,
+		canvasID, nodeID string) error
+	Archived(ctx context.Context, orgID string, actor core.Subjects, canvasID string) ([]ArchivedItem, error)
 }
 
 var _ Store = (*Service)(nil)

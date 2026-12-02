@@ -54,6 +54,28 @@ func TestViewsSaveReplaceListDelete(t *testing.T) {
 	if _, err := s.Get(e.ctx, org, ann, v1.ID); !errors.Is(err, views.ErrNotFound) {
 		t.Fatalf("after delete: %v", err)
 	}
+	// Deleting archived it: the record is kept, only its owner sees it in the archive, and restoring brings it back.
+	if n := len(e.f.All("Hearth View")); n != 2 {
+		t.Fatalf("%d view records after the archive, want it kept", n)
+	}
+	if gone, err := s.Archived(e.ctx, org, bob); err != nil || len(gone) != 0 {
+		t.Fatalf("bob sees ann's archive: %+v %v", gone, err)
+	}
+	if gone, err := s.Archived(e.ctx, org, ann); err != nil || len(gone) != 1 || gone[0].ID != v1.ID {
+		t.Fatalf("ann's archive = %+v %v", gone, err)
+	}
+	if err := s.Restore(e.as("bob-tok"), org, bob, v1.ID); !errors.Is(err, views.ErrNotFound) {
+		t.Fatalf("bob restored ann's view: %v", err)
+	}
+	if err := s.Delete(e.ctx, org, ann, v1.ID); !errors.Is(err, views.ErrNotFound) {
+		t.Fatalf("a second delete: %v", err)
+	}
+	if err := s.Restore(e.ctx, org, ann, v1.ID); err != nil {
+		t.Fatal(err)
+	}
+	if back, err := s.Get(e.ctx, org, ann, v1.ID); err != nil || back.Name != "Mine" || !back.Shared {
+		t.Fatalf("restored = %+v %v", back, err)
+	}
 }
 
 func TestViewsRejectBadInput(t *testing.T) {

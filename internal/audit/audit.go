@@ -46,6 +46,14 @@ import (
 	"github.com/Embernet-ai/hearth/internal/platform/httpx"
 )
 
+// Archived is the verb for archiving one kind of record: "webhook.archive". Restored is its
+// pair. Every removal in Hearth archives, so these two cover the kinds that have no verb of
+// their own.
+func Archived(kind string) string { return kind + ".archive" }
+
+// Restored is the verb for restoring an archived record of one kind: "webhook.restore".
+func Restored(kind string) string { return kind + ".restore" }
+
 // Actions, as dotted verbs.
 //
 // Deliberately not an enum in the database: adding a verb would need a

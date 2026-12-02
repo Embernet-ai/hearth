@@ -15,7 +15,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/core"
 )
 
@@ -48,7 +50,7 @@ func (s *Service) Checklist(ctx context.Context, orgID string, actor core.Subjec
 		       COALESCE(NULLIF(p.display_name,''), '')
 		FROM checklist_items c
 		LEFT JOIN principals p ON p.id = c.done_by
-		WHERE c.document_id = $1
+		WHERE c.document_id = $1 AND c.deleted_at IS NULL
 		ORDER BY c.position, c.created_at`, docID)
 	if err != nil {
 		return nil, fmt.Errorf("docs: checklist: %w", err)
@@ -112,11 +114,11 @@ func (s *Service) SetChecklistItemDone(ctx context.Context, orgID string, actor 
 
 	if done {
 		_, err = s.db.Exec(ctx,
-			`UPDATE checklist_items SET done_at = now(), done_by = $2 WHERE id = $1`,
+			`UPDATE checklist_items SET done_at = now(), done_by = $2 WHERE id = $1 AND deleted_at IS NULL`,
 			itemID, actor.Principal())
 	} else {
 		_, err = s.db.Exec(ctx,
-			`UPDATE checklist_items SET done_at = NULL, done_by = NULL WHERE id = $1`, itemID)
+			`UPDATE checklist_items SET done_at = NULL, done_by = NULL WHERE id = $1 AND deleted_at IS NULL`, itemID)
 	}
 	if err != nil {
 		return fmt.Errorf("docs: set checklist item: %w", err)
@@ -124,9 +126,19 @@ func (s *Service) SetChecklistItemDone(ctx context.Context, orgID string, actor 
 	return nil
 }
 
-// RemoveChecklistItem deletes a line. Editing the procedure, so it needs edit.
+// RemoveChecklistItem archives a line: it leaves the checklist and its progress, and stays with its
+// tick and who ticked it. RestoreChecklistItem puts it back in its place. Editing the procedure, so it needs edit.
 func (s *Service) RemoveChecklistItem(ctx context.Context, orgID string, actor core.Subjects, itemID string) error {
-	docID, err := s.checklistParent(ctx, orgID, itemID)
+	return s.setChecklistArchived(ctx, orgID, actor, itemID, true)
+}
+
+// RestoreChecklistItem brings an archived line back to where it was.
+func (s *Service) RestoreChecklistItem(ctx context.Context, orgID string, actor core.Subjects, itemID string) error {
+	return s.setChecklistArchived(ctx, orgID, actor, itemID, false)
+}
+
+func (s *Service) setChecklistArchived(ctx context.Context, orgID string, actor core.Subjects, itemID string, archive bool) error {
+	docID, err := s.checklistParentAny(ctx, orgID, itemID)
 	if err != nil {
 		return err
 	}
@@ -134,10 +146,69 @@ func (s *Service) RemoveChecklistItem(ctx context.Context, orgID string, actor c
 		core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessEdit); err != nil {
 		return err
 	}
-	if _, err := s.db.Exec(ctx, `DELETE FROM checklist_items WHERE id = $1`, itemID); err != nil {
-		return fmt.Errorf("docs: remove checklist item: %w", err)
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("docs: begin: %w", err)
 	}
-	return nil
+	defer func() { _ = tx.Rollback(ctx) }()
+	set, where, action := "deleted_at = now()", "deleted_at IS NULL", audit.Archived("checklist_item")
+	if !archive {
+		set, where, action = "deleted_at = NULL", "deleted_at IS NOT NULL", audit.Restored("checklist_item")
+	}
+	var text string
+	err = tx.QueryRow(ctx, `UPDATE checklist_items SET `+set+` WHERE id = $1 AND `+where+` RETURNING text`, itemID).Scan(&text)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("docs: archive checklist item: %w", err)
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: action,
+		EntityType: "checklist_item", EntityID: itemID, Before: map[string]any{"text": text, "document": docID}}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ArchivedChecklist returns the lines removed from a document's checklist, newest removal first. It needs edit.
+func (s *Service) ArchivedChecklist(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]ChecklistItem, error) {
+	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessEdit); err != nil {
+		return nil, ErrNotFound
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT c.id::text, c.position, c.text, COALESCE(c.description, ''), c.done_at, c.done_by::text,
+		       COALESCE(NULLIF(p.display_name,''), '')
+		FROM checklist_items c
+		JOIN documents d ON d.id = c.document_id AND d.org_id = $2
+		LEFT JOIN principals p ON p.id = c.done_by
+		WHERE c.document_id = $1 AND c.deleted_at IS NOT NULL
+		ORDER BY c.deleted_at DESC`, docID, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("docs: archived checklist: %w", err)
+	}
+	defer rows.Close()
+	var out []ChecklistItem
+	for rows.Next() {
+		var c ChecklistItem
+		if err := rows.Scan(&c.ID, &c.Position, &c.Text, &c.Description, &c.DoneAt, &c.DoneBy, &c.DoneName); err != nil {
+			return nil, fmt.Errorf("docs: scan checklist item: %w", err)
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// checklistParentAny is checklistParent for an item that may be archived.
+func (s *Service) checklistParentAny(ctx context.Context, orgID, itemID string) (string, error) {
+	var docID string
+	err := s.db.QueryRow(ctx, `
+		SELECT c.document_id::text FROM checklist_items c
+		JOIN documents d ON d.id = c.document_id
+		WHERE c.id = $1 AND d.org_id = $2 AND d.deleted_at IS NULL`, itemID, orgID).Scan(&docID)
+	if err != nil {
+		return "", ErrNotFound
+	}
+	return docID, nil
 }
 
 // checklistParent resolves which document an item belongs to, which is where
@@ -147,7 +218,7 @@ func (s *Service) checklistParent(ctx context.Context, orgID, itemID string) (st
 	err := s.db.QueryRow(ctx, `
 		SELECT c.document_id::text FROM checklist_items c
 		JOIN documents d ON d.id = c.document_id
-		WHERE c.id = $1 AND d.org_id = $2 AND d.deleted_at IS NULL`, itemID, orgID).Scan(&docID)
+		WHERE c.id = $1 AND d.org_id = $2 AND d.deleted_at IS NULL AND c.deleted_at IS NULL`, itemID, orgID).Scan(&docID)
 	if err != nil {
 		return "", ErrNotFound
 	}

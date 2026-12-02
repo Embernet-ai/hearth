@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/emberops"
 	"github.com/Embernet-ai/hearth/internal/views"
@@ -16,14 +18,15 @@ import (
 // Views keeps saved views as Hearth View records.
 type Views struct {
 	Base
-	Dir Directory
+	Dir   Directory
+	Audit audit.Execer
 }
 
 var _ views.Store = (*Views)(nil)
 
 const viewDoctype = "Hearth View"
 
-var viewFields = []string{"name", "hearth_id", "view_name", "view_user", "view_kind",
+var viewFields = []string{"hearth_deleted_at", "name", "hearth_id", "view_name", "view_user", "view_kind",
 	"hearth_space", "shared", "query", "creation", "modified"}
 
 // Save creates or replaces a view by name for one person, as the Postgres
@@ -88,6 +91,9 @@ func (s *Views) Get(ctx context.Context, orgID, principalID, id string) (*views.
 	if err != nil {
 		return nil, err
 	}
+	if row.S("hearth_deleted_at") != "" {
+		return nil, views.ErrNotFound
+	}
 	v, err := s.view(orgID, row, owners, spaces)
 	if err != nil {
 		return nil, err
@@ -101,7 +107,8 @@ func (s *Views) Get(ctx context.Context, orgID, principalID, id string) (*views.
 // List returns the caller's own views and everything shared, their own first.
 // One list call and one directory read, however many views there are.
 func (s *Views) List(ctx context.Context, orgID, principalID string) ([]*views.View, error) {
-	rows, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: viewDoctype, Fields: viewFields, OrderBy: "view_name asc"}, 0)
+	rows, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: viewDoctype, Fields: viewFields, OrderBy: "view_name asc",
+		Filters: []emberops.Filter{{Field: "hearth_deleted_at", Op: "is", Value: "not set"}}}, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +140,8 @@ func (s *Views) List(ctx context.Context, orgID, principalID string) ([]*views.V
 	return append(mine, theirs...), nil
 }
 
-// Delete removes a view; only its owner can.
+// Delete archives a view; only its owner can. The Hearth View stays in EmberOPS with hearth_deleted_at
+// set, off every list, and Restore clears the mark.
 func (s *Views) Delete(ctx context.Context, orgID, principalID, id string) error {
 	v, err := s.Get(ctx, orgID, principalID, id)
 	if err != nil {
@@ -142,7 +150,72 @@ func (s *Views) Delete(ctx context.Context, orgID, principalID, id string) error
 	if v.OwnerID != principalID {
 		return views.ErrNotFound
 	}
-	return notFound(s.C.DeleteByHearthID(ctx, viewDoctype, id), views.ErrNotFound)
+	now := time.Now().UTC()
+	_, err = s.C.Upsert(ctx, viewDoctype, id, map[string]any{"hearth_deleted_at": s.ts(&now)})
+	if err == nil {
+		s.record(ctx, orgID, principalID, audit.Archived("view"), id, v.Name)
+	}
+	return notFound(err, views.ErrNotFound)
+}
+
+// Restore brings the owner's archived view back.
+func (s *Views) Restore(ctx context.Context, orgID, principalID, id string) error {
+	vs, err := s.archived(ctx, orgID, principalID)
+	if err != nil {
+		return err
+	}
+	for _, v := range vs {
+		if v.ID == id {
+			if _, err := s.C.Upsert(ctx, viewDoctype, id, map[string]any{"hearth_deleted_at": nil}); err != nil {
+				return notFound(err, views.ErrNotFound)
+			}
+			s.record(ctx, orgID, principalID, audit.Restored("view"), id, v.Name)
+			return nil
+		}
+	}
+	return views.ErrNotFound
+}
+
+// Archived lists the owner's archived views.
+func (s *Views) Archived(ctx context.Context, orgID, principalID string) ([]*views.View, error) {
+	return s.archived(ctx, orgID, principalID)
+}
+
+func (s *Views) archived(ctx context.Context, orgID, principalID string) ([]*views.View, error) {
+	rows, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: viewDoctype, Fields: viewFields, OrderBy: "modified desc",
+		Filters: []emberops.Filter{{Field: "hearth_deleted_at", Op: "is", Value: "set"}}}, 500)
+	if err != nil {
+		return nil, err
+	}
+	owners, err := s.Dir.UserIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, r := range rows {
+		names = append(names, r.S("hearth_space"))
+	}
+	spaces, err := s.Dir.HearthIDs(ctx, "Hearth Space", names)
+	if err != nil {
+		return nil, err
+	}
+	var out []*views.View
+	for _, r := range rows {
+		v, err := s.view(orgID, r, owners, spaces)
+		if err != nil {
+			return nil, err
+		}
+		if v.OwnerID == principalID {
+			out = append(out, v)
+		}
+	}
+	return out, nil
+}
+
+// record writes the audit row for an archive or restore. EmberOPS keeps views and rules, so Hearth's audit log
+// is where who did it is kept; a failure is logged, never a reason to undo the person's action.
+func (s *Views) record(ctx context.Context, orgID, actorID, action, id, name string) {
+	recordArchive(ctx, s.Audit, orgID, actorID, action, "view", id, name)
 }
 
 func (s *Views) view(orgID string, r emberops.Row, owners, spaces map[string]string) (*views.View, error) {

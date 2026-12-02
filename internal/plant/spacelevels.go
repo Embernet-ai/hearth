@@ -16,7 +16,7 @@ type SpaceLink struct {
 // with no access filter, because a report that already names a space has no reason to hide the names above it, and a
 // chain cut at the first space somebody cannot open would put the wrong name in the wrong column.
 func (s *Service) SpaceChains(ctx context.Context, orgID string) (map[string][]SpaceLink, error) {
-	rows, err := s.db.Query(ctx, `SELECT id::text, parent_id::text, name, kind FROM spaces WHERE org_id = $1`, orgID)
+	rows, err := s.db.Query(ctx, `SELECT id::text, parent_id::text, name, kind FROM spaces WHERE org_id = $1 AND deleted_at IS NULL`, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("plant: space chains: %w", err)
 	}

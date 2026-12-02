@@ -306,7 +306,7 @@ own AS (
     LEFT JOIN LATERAL (
         SELECT COALESCE(SUM(dn.minutes) FILTER (WHERE NOT dn.planned), 0)::int AS minutes,
                count(*) FILTER (WHERE dn.ended_at IS NULL)::int AS open_now
-        FROM asset_downtime dn WHERE dn.asset_id = v.id
+        FROM asset_downtime dn WHERE dn.asset_id = v.id AND dn.deleted_at IS NULL
     ) dt ON true
 ),
 -- And the same numbers gathered up the tree.

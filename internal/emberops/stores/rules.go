@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/emberops"
 	"github.com/Embernet-ai/hearth/internal/emberops/mapping"
 	"github.com/Embernet-ai/hearth/internal/jobs"
@@ -32,6 +33,7 @@ type Rules struct {
 	Base
 	Dir    Directory
 	Events RuleEvents
+	Audit  audit.Execer
 }
 
 // RuleEvents is the recent-event history, which stays in Hearth's outbox.
@@ -50,7 +52,9 @@ const (
 )
 
 var ruleFields = []string{"name", "hearth_id", "rule_name", "enabled", "hearth_space", "trigger_event", "trigger_kind",
-	"conditions", "actions", "owner", "creation", "modified"}
+	"conditions", "actions", "owner", "creation", "modified", "hearth_deleted_at"}
+
+var liveRule = emberops.Filter{Field: "hearth_deleted_at", Op: "is", Value: "not set"}
 
 var runNS = uuid.MustParse("6f1c7a7e-2b0a-4e3e-9a55-6a1d2c1f0001")
 
@@ -90,7 +94,7 @@ func (s *Rules) rules(ctx context.Context, orgID string, rows []emberops.Row) ([
 }
 
 func (s *Rules) List(ctx context.Context, orgID string) ([]*rules.Rule, error) {
-	rows, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: ruleDoctype, Fields: ruleFields, OrderBy: "creation asc"}, 0)
+	rows, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: ruleDoctype, Fields: ruleFields, OrderBy: "creation asc", Filters: []emberops.Filter{liveRule}}, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +103,7 @@ func (s *Rules) List(ctx context.Context, orgID string) ([]*rules.Rule, error) {
 
 func (s *Rules) Matching(ctx context.Context, orgID, event string) ([]*rules.Rule, error) {
 	rows, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: ruleDoctype, Fields: ruleFields, OrderBy: "creation asc",
-		Filters: []emberops.Filter{emberops.F("trigger_event", event), emberops.F("enabled", 1)}}, 0)
+		Filters: []emberops.Filter{emberops.F("trigger_event", event), emberops.F("enabled", 1), liveRule}}, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +116,7 @@ func (s *Rules) Get(ctx context.Context, orgID, id string) (*rules.Rule, error) 
 	if err != nil {
 		return nil, err
 	}
-	if len(rows) == 0 {
+	if len(rows) == 0 || rows[0].S("hearth_deleted_at") != "" {
 		return nil, rules.ErrNotFound
 	}
 	rs, err := s.rules(ctx, orgID, rows)
@@ -182,8 +186,51 @@ func (s *Rules) SetEnabled(ctx context.Context, orgID, id string, on bool) error
 	return err
 }
 
+// Delete archives a rule: the Hearth Rule stays in EmberOPS with hearth_deleted_at set, off the list and
+// no longer firing, and Restore clears the mark.
 func (s *Rules) Delete(ctx context.Context, orgID, id string) error {
-	return notFound(s.C.DeleteByHearthID(ctx, ruleDoctype, id), rules.ErrNotFound)
+	return s.Archive(ctx, orgID, "", id)
+}
+
+// Archive is Delete; EmberOPS keeps its own record of who changed the document.
+func (s *Rules) Archive(ctx context.Context, orgID, actorID, id string) error {
+	r, err := s.Get(ctx, orgID, id)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	_, err = s.C.Upsert(ctx, ruleDoctype, id, map[string]any{"hearth_deleted_at": s.ts(&now)})
+	if err == nil {
+		recordArchive(ctx, s.Audit, orgID, actorID, audit.Archived("rule"), "rule", id, r.Name)
+	}
+	return err
+}
+
+// Restore brings an archived rule back as it was.
+func (s *Rules) Restore(ctx context.Context, orgID, actorID, id string) error {
+	rows, err := s.C.List(ctx, emberops.ListQuery{Doctype: ruleDoctype, Fields: ruleFields, Limit: 1,
+		Filters: []emberops.Filter{emberops.F("hearth_id", id), {Field: "hearth_deleted_at", Op: "is", Value: "set"}}})
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return rules.ErrNotFound
+	}
+	_, err = s.C.Upsert(ctx, ruleDoctype, id, map[string]any{"hearth_deleted_at": nil})
+	if err == nil {
+		recordArchive(ctx, s.Audit, orgID, actorID, audit.Restored("rule"), "rule", id, rows[0].S("rule_name"))
+	}
+	return err
+}
+
+// Archived lists the archived rules.
+func (s *Rules) Archived(ctx context.Context, orgID string) ([]*rules.Rule, error) {
+	rows, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: ruleDoctype, Fields: ruleFields, OrderBy: "modified desc",
+		Filters: []emberops.Filter{{Field: "hearth_deleted_at", Op: "is", Value: "set"}}}, 500)
+	if err != nil {
+		return nil, err
+	}
+	return s.rules(ctx, orgID, rows)
 }
 
 // ---- runs ----

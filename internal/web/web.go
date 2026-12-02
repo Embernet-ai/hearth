@@ -1248,6 +1248,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /documents/{id}/checklist", s.addChecklistItem)
 	authed.HandleFunc("POST /documents/{id}/checklist/{item}", s.setChecklistItem)
 	authed.HandleFunc("POST /documents/{id}/checklist/{item}/delete", s.removeChecklistItem)
+	authed.HandleFunc("POST /documents/{id}/checklist/{item}/restore", s.restoreChecklistItem)
 	authed.HandleFunc("GET /templates", s.listTemplates)
 	authed.HandleFunc("POST /templates/{id}/use", s.useTemplate)
 
@@ -1260,6 +1261,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /spaces/{id}/rename", s.renameSpace)
 	authed.HandleFunc("POST /spaces/{id}/move", s.moveSpace)
 	authed.HandleFunc("POST /spaces/{id}/delete", s.deleteSpace)
+	authed.HandleFunc("POST /spaces/{id}/restore", s.restoreSpace)
 	authed.HandleFunc("GET /spaces/{id}/access", s.getSpaceAccess)
 	authed.HandleFunc("POST /spaces/{id}/access", s.postSpaceDelegate)
 	authed.HandleFunc("POST /spaces/{id}/access/{person}/remove", s.postSpaceUndelegate)
@@ -1270,6 +1272,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /documents/{id}/label", s.getLabel)
 	authed.HandleFunc("POST /documents/{id}/downtime", s.recordDowntime)
 	authed.HandleFunc("POST /documents/{id}/downtime/{entry}/delete", s.removeDowntime)
+	authed.HandleFunc("POST /documents/{id}/downtime/{entry}/restore", s.restoreDowntime)
 
 	// Contacts and companies. Ordinary entities, so they get grants,
 	// properties, links, and search from the substrate rather than from four
@@ -1281,6 +1284,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /crm/favorites", s.setFavorite)
 	authed.HandleFunc("POST /crm/views", s.saveCRMView)
 	authed.HandleFunc("POST /crm/views/{id}/delete", s.deleteCRMView)
+	authed.HandleFunc("POST /crm/views/{id}/restore", s.restoreCRMView)
 	authed.HandleFunc("GET /crm/import", s.getCRMImport)
 	authed.HandleFunc("POST /crm/import", s.postCRMImport)
 	authed.HandleFunc("GET /companies", s.listCompanies)
@@ -1305,6 +1309,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /integrations/tokens/{id}/revoke", s.revokeAPIToken)
 	authed.HandleFunc("POST /integrations/webhooks", s.saveWebhook)
 	authed.HandleFunc("POST /integrations/webhooks/{id}/delete", s.deleteWebhook)
+	authed.HandleFunc("POST /integrations/webhooks/{id}/restore", s.restoreWebhook)
 
 	authed.HandleFunc("GET /agents", s.getAgents)
 	authed.HandleFunc("POST /agents", s.createAgent)
@@ -1320,8 +1325,10 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /canvas/{id}/nodes", s.addCanvasNode)
 	authed.HandleFunc("POST /canvas/{id}/nodes/{node}", s.moveCanvasNode)
 	authed.HandleFunc("POST /canvas/{id}/nodes/{node}/delete", s.removeCanvasNode)
+	authed.HandleFunc("POST /canvas/{id}/nodes/{node}/restore", s.restoreCanvasNode)
 	authed.HandleFunc("POST /canvas/{id}/edges", s.addCanvasEdge)
 	authed.HandleFunc("POST /canvas/{id}/edges/{edge}/delete", s.removeCanvasEdge)
+	authed.HandleFunc("POST /canvas/{id}/edges/{edge}/restore", s.restoreCanvasEdge)
 
 	authed.HandleFunc("GET /settings/mail", s.getMailSettings)
 	authed.HandleFunc("POST /settings/mail", s.saveInboundAddress)
@@ -1488,6 +1495,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /teams/{id}", s.getTeam)
 	authed.HandleFunc("POST /teams/{id}/rename", s.renameTeam)
 	authed.HandleFunc("POST /teams/{id}/delete", s.deleteTeam)
+	authed.HandleFunc("POST /teams/{id}/restore", s.restoreTeam)
 	authed.HandleFunc("POST /teams/{id}/members", s.addTeamMember)
 	authed.HandleFunc("POST /teams/{id}/members/{principal}/delete", s.removeTeamMember)
 	authed.HandleFunc("POST /teams/{id}/grant", s.grantTeam)
@@ -1510,6 +1518,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /views", s.saveView)
 	authed.HandleFunc("GET /views/{id}", s.getSavedView)
 	authed.HandleFunc("POST /views/{id}/delete", s.deleteView)
+	authed.HandleFunc("POST /views/{id}/restore", s.restoreView)
 
 	authed.HandleFunc("GET /people", s.getPeople)
 	authed.HandleFunc("GET /people/{id}", s.getPerson)
@@ -1532,6 +1541,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /rules", s.saveRule)
 	authed.HandleFunc("POST /rules/{id}/enabled", s.toggleRule)
 	authed.HandleFunc("POST /rules/{id}/delete", s.deleteRule)
+	authed.HandleFunc("POST /rules/{id}/restore", s.restoreRule)
 	authed.HandleFunc("POST /rules/{id}/dryrun", s.dryRunRule)
 
 	authed.HandleFunc("GET /ops/jobs", s.getOpsJobs)

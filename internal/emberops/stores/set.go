@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/calendar"
 	"github.com/Embernet-ai/hearth/internal/canvas"
 	"github.com/Embernet-ai/hearth/internal/core"
@@ -81,6 +82,8 @@ type Options struct {
 	// Hearth's sales side (deals, owners, types, tags, the timeline) off. The
 	// default is false: they stay in Postgres, and crmsync projects them.
 	CRMPartiesInEmberOPS bool
+	// Audit is where archives of records EmberOPS keeps (rules, views) are recorded.
+	Audit audit.Execer
 }
 
 // Authorizer is every question the EmberOPS stores put to Hearth's access
@@ -101,9 +104,9 @@ func EmberOPS(c *emberops.Client, p PG, o Options) Set {
 	if p.CRM != nil {
 		set.Docs.(*Docs).Suppliers = p.CRM
 	}
-	set.Views = &Views{Base: b, Dir: dir}
+	set.Views = &Views{Base: b, Dir: dir, Audit: o.Audit}
 	set.Time = &TimeLog{Store: p.Time, Base: b, Dir: dir, Authz: o.Authz, Docs: p.Docs, Notify: o.TimeNotify}
-	set.Rules = &Rules{Base: b, Dir: dir, Events: p.Rules}
+	set.Rules = &Rules{Base: b, Dir: dir, Events: p.Rules, Audit: o.Audit}
 	set.Calendar = &Calendar{Store: p.Calendar, Base: b, Dir: dir, PG: p.Calendar}
 	set.Teams = &TeamsMirror{Store: p.Teams, Base: b, Dir: dir}
 	set.DeptReqs = &DeptReqMirror{Store: p.DeptReqs, Base: b, Dir: dir}

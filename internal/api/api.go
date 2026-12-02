@@ -162,6 +162,9 @@ type Service struct {
 	formsApp     FormsClient
 	socialApp    SocialClient
 	marketingApp MarketingClient
+	// admin and archiveKinds are the settings kinds the archive tools take (WithAdmin, WithArchive).
+	admin        AdminChecker
+	archiveKinds map[string]ArchiveKind
 }
 
 func New(db *pgxpool.Pool, s Subjects, d Spine) *Service {

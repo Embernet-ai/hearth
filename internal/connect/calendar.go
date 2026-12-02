@@ -470,7 +470,7 @@ func (s *Service) SyncCalendarInto(ctx context.Context, orgID, principalID strin
 		var ok bool
 		if err := s.db.QueryRow(ctx, `
 			SELECT EXISTS (SELECT 1 FROM space_managers m JOIN spaces sp ON sp.id = m.space_id
-			                WHERE m.space_id = $1::uuid AND m.principal_id = $2 AND sp.org_id = $3)`,
+			                WHERE m.space_id = $1::uuid AND m.principal_id = $2 AND sp.org_id = $3 AND sp.deleted_at IS NULL)`,
 			spaceID, principalID, orgID).Scan(&ok); err != nil {
 			return fmt.Errorf("connect: check department: %w", err)
 		}
@@ -517,7 +517,7 @@ type Space struct{ ID, Name string }
 func (s *Service) ManagedSpaces(ctx context.Context, orgID, principalID string) ([]Space, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT sp.id::text, sp.name FROM space_managers m JOIN spaces sp ON sp.id = m.space_id
-		 WHERE m.principal_id = $1 AND sp.org_id = $2 ORDER BY sp.name`, principalID, orgID)
+		 WHERE m.principal_id = $1 AND sp.org_id = $2 AND sp.deleted_at IS NULL ORDER BY sp.name`, principalID, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("connect: list departments: %w", err)
 	}

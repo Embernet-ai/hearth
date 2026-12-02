@@ -123,7 +123,7 @@ func (s *Server) deleteRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := auth.From(r.Context())
-	if err := s.rules.Delete(r.Context(), id.OrgID, r.PathValue("id")); err != nil {
+	if err := s.rules.Archive(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id")); err != nil {
 		s.fail(w, r, http.StatusNotFound, "no such rule")
 		return
 	}

@@ -28,6 +28,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/core"
 )
 
@@ -175,7 +176,7 @@ func (s *Service) Create(ctx context.Context, orgID string, actor core.Subjects,
 func (s *Service) List(ctx context.Context, orgID string, actor core.Subjects) ([]*Canvas, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT c.id::text, c.space_id::text, c.name, c.created_at, c.updated_at,
-		       (SELECT count(*) FROM canvas_nodes n WHERE n.canvas_id = c.id)::int
+		       (SELECT count(*) FROM canvas_nodes n WHERE n.canvas_id = c.id AND n.deleted_at IS NULL)::int
 		FROM canvases c
 		WHERE c.org_id = $1 AND c.deleted_at IS NULL
 		  AND ($2::text[] @> ARRAY['*super'] OR EXISTS (
@@ -272,7 +273,7 @@ func (s *Service) Nodes(ctx context.Context, orgID string, actor core.Subjects,
 		LEFT JOIN task_fields t ON t.document_id = d.id
 		LEFT JOIN contacts ct  ON n.entity_type = 'contact'  AND ct.id = n.entity_id AND ct.deleted_at IS NULL
 		LEFT JOIN companies co ON n.entity_type = 'company'  AND co.id = n.entity_id AND co.deleted_at IS NULL
-		WHERE n.canvas_id = $1 AND n.org_id = $2
+		WHERE n.canvas_id = $1 AND n.org_id = $2 AND n.deleted_at IS NULL
 		ORDER BY n.y, n.x`, canvasID, orgID, actor.GrantKeys())
 	if err != nil {
 		return nil, fmt.Errorf("canvas: nodes: %w", err)
@@ -381,21 +382,103 @@ func (s *Service) MoveNode(ctx context.Context, orgID string, actor core.Subject
 	return nil
 }
 
-// RemoveNode takes a card off. The entity is untouched.
+// RemoveNode archives a card: it leaves the canvas, with the lines that touched it, and the entity is
+// untouched. RestoreNode puts it back in the same place with its lines.
 func (s *Service) RemoveNode(ctx context.Context, orgID string, actor core.Subjects,
 	canvasID, nodeID string) error {
+	return s.archiveItem(ctx, orgID, actor, "canvas_nodes", "canvas_node", canvasID, nodeID, true)
+}
+
+// RestoreNode brings an archived card back, with the lines that touched it.
+func (s *Service) RestoreNode(ctx context.Context, orgID string, actor core.Subjects,
+	canvasID, nodeID string) error {
+	return s.archiveItem(ctx, orgID, actor, "canvas_nodes", "canvas_node", canvasID, nodeID, false)
+}
+
+// RemoveEdge archives a line. RestoreEdge puts it back.
+func (s *Service) RemoveEdge(ctx context.Context, orgID string, actor core.Subjects,
+	canvasID, edgeID string) error {
+	return s.archiveItem(ctx, orgID, actor, "canvas_edges", "canvas_edge", canvasID, edgeID, true)
+}
+
+// RestoreEdge brings an archived line back.
+func (s *Service) RestoreEdge(ctx context.Context, orgID string, actor core.Subjects,
+	canvasID, edgeID string) error {
+	return s.archiveItem(ctx, orgID, actor, "canvas_edges", "canvas_edge", canvasID, edgeID, false)
+}
+
+// archiveItem archives or restores one card or line. Archiving something already archived, or
+// restoring something that is not, is a not-found.
+func (s *Service) archiveItem(ctx context.Context, orgID string, actor core.Subjects,
+	table, kind, canvasID, id string, archive bool) error {
 
 	if err := s.authz.Require(ctx, actor,
 		core.Ref{Type: core.EntitySpace, ID: canvasID}, core.AccessEdit); err != nil {
 		return err
 	}
-	if _, err := s.db.Exec(ctx,
-		`DELETE FROM canvas_nodes WHERE id=$1 AND canvas_id=$2 AND org_id=$3`,
-		nodeID, canvasID, orgID); err != nil {
-		return fmt.Errorf("canvas: remove node: %w", err)
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("canvas: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	set, where, action := "deleted_at=now()", "deleted_at IS NULL", audit.Archived(kind)
+	if !archive {
+		set, where, action = "deleted_at=NULL", "deleted_at IS NOT NULL", audit.Restored(kind)
+	}
+	ct, err := tx.Exec(ctx, `UPDATE `+table+` SET `+set+` WHERE id=$1 AND canvas_id=$2 AND org_id=$3 AND `+where,
+		id, canvasID, orgID)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return fmt.Errorf("%w: that is on the canvas again already", ErrInvalid)
+		}
+		return fmt.Errorf("canvas: %s %s: %w", action, kind, err)
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: action,
+		EntityType: kind, EntityID: id, After: map[string]any{"canvas": canvasID}}); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("canvas: commit: %w", err)
 	}
 	s.touch(ctx, canvasID)
 	return nil
+}
+
+// ArchivedItem is a card or line that was taken off a canvas.
+type ArchivedItem struct {
+	ID, CanvasID, Kind, Label string
+	At                        time.Time
+}
+
+// Archived lists the cards and lines taken off one canvas, newest first.
+func (s *Service) Archived(ctx context.Context, orgID string, actor core.Subjects, canvasID string) ([]ArchivedItem, error) {
+	if err := s.authz.Require(ctx, actor,
+		core.Ref{Type: core.EntitySpace, ID: canvasID}, core.AccessEdit); err != nil {
+		return nil, ErrNotFound
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT id::text, 'canvas_node', COALESCE(NULLIF(text,''), entity_type, 'card'), deleted_at
+		  FROM canvas_nodes WHERE canvas_id=$1 AND org_id=$2 AND deleted_at IS NOT NULL
+		UNION ALL
+		SELECT id::text, 'canvas_edge', COALESCE(NULLIF(label,''), 'line'), deleted_at
+		  FROM canvas_edges WHERE canvas_id=$1 AND org_id=$2 AND deleted_at IS NOT NULL
+		ORDER BY 4 DESC`, canvasID, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("canvas: archived: %w", err)
+	}
+	defer rows.Close()
+	var out []ArchivedItem
+	for rows.Next() {
+		it := ArchivedItem{CanvasID: canvasID}
+		if err := rows.Scan(&it.ID, &it.Kind, &it.Label, &it.At); err != nil {
+			return nil, fmt.Errorf("canvas: scan archived: %w", err)
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
 }
 
 // Edges returns the lines between cards.
@@ -407,8 +490,10 @@ func (s *Service) Edges(ctx context.Context, orgID string, actor core.Subjects,
 		return nil, ErrNotFound
 	}
 	rows, err := s.db.Query(ctx, `
-		SELECT id::text, from_node::text, to_node::text, label
-		FROM canvas_edges WHERE canvas_id=$1 AND org_id=$2`, canvasID, orgID)
+		SELECT e.id::text, e.from_node::text, e.to_node::text, e.label
+		FROM canvas_edges e WHERE e.canvas_id=$1 AND e.org_id=$2 AND e.deleted_at IS NULL
+		  AND EXISTS (SELECT 1 FROM canvas_nodes a WHERE a.id = e.from_node AND a.deleted_at IS NULL)
+		  AND EXISTS (SELECT 1 FROM canvas_nodes b WHERE b.id = e.to_node AND b.deleted_at IS NULL)`, canvasID, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("canvas: edges: %w", err)
 	}
@@ -439,29 +524,12 @@ func (s *Service) AddEdge(ctx context.Context, orgID string, actor core.Subjects
 	_, err := s.db.Exec(ctx, `
 		INSERT INTO canvas_edges (id, canvas_id, org_id, from_node, to_node, label)
 		SELECT gen_random_uuid(), $1, $2, $3, $4, $5
-		 WHERE EXISTS (SELECT 1 FROM canvas_nodes WHERE id=$3 AND canvas_id=$1)
-		   AND EXISTS (SELECT 1 FROM canvas_nodes WHERE id=$4 AND canvas_id=$1)
-		ON CONFLICT (from_node, to_node) DO UPDATE SET label = EXCLUDED.label`,
+		 WHERE EXISTS (SELECT 1 FROM canvas_nodes WHERE id=$3 AND canvas_id=$1 AND deleted_at IS NULL)
+		   AND EXISTS (SELECT 1 FROM canvas_nodes WHERE id=$4 AND canvas_id=$1 AND deleted_at IS NULL)
+		ON CONFLICT (from_node, to_node) WHERE deleted_at IS NULL DO UPDATE SET label = EXCLUDED.label`,
 		canvasID, orgID, from, to, strings.TrimSpace(label))
 	if err != nil {
 		return fmt.Errorf("canvas: add edge: %w", err)
-	}
-	s.touch(ctx, canvasID)
-	return nil
-}
-
-// RemoveEdge takes a line off.
-func (s *Service) RemoveEdge(ctx context.Context, orgID string, actor core.Subjects,
-	canvasID, edgeID string) error {
-
-	if err := s.authz.Require(ctx, actor,
-		core.Ref{Type: core.EntitySpace, ID: canvasID}, core.AccessEdit); err != nil {
-		return err
-	}
-	if _, err := s.db.Exec(ctx,
-		`DELETE FROM canvas_edges WHERE id=$1 AND canvas_id=$2 AND org_id=$3`,
-		edgeID, canvasID, orgID); err != nil {
-		return fmt.Errorf("canvas: remove edge: %w", err)
 	}
 	s.touch(ctx, canvasID)
 	return nil

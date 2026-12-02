@@ -95,7 +95,7 @@ const isAdmin = `EXISTS (SELECT 1 FROM capability_grants g
 func (s *Service) Departments(ctx context.Context, orgID string) ([]Department, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT id::text, name FROM spaces
-		 WHERE org_id = $1 AND parent_id IS NULL
+		 WHERE org_id = $1 AND parent_id IS NULL AND deleted_at IS NULL
 		 ORDER BY lower(name)`, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("deptreq: departments: %w", err)
@@ -116,7 +116,7 @@ func (s *Service) Departments(ctx context.Context, orgID string) ([]Department, 
 func (s *Service) Current(ctx context.Context, orgID, principalID string) ([]Department, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT sp.id::text, sp.name FROM principal_departments pd
-		  JOIN spaces sp ON sp.id = pd.space_id
+		  JOIN spaces sp ON sp.id = pd.space_id AND sp.deleted_at IS NULL
 		 WHERE pd.org_id = $1 AND pd.principal_id = $2
 		 ORDER BY lower(sp.name)`, orgID, principalID)
 	if err != nil {
@@ -186,7 +186,7 @@ func insertSpaces(ctx context.Context, tx pgx.Tx, orgID, requestID, kind string,
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO department_request_spaces (request_id, space_id, kind)
 			SELECT $2, sp.id, $3 FROM spaces sp
-			 WHERE sp.org_id = $1 AND sp.id::text = $4 AND sp.parent_id IS NULL`,
+			 WHERE sp.org_id = $1 AND sp.id::text = $4 AND sp.parent_id IS NULL AND sp.deleted_at IS NULL`,
 			orgID, requestID, kind, id)
 		if err != nil {
 			return fmt.Errorf("deptreq: record department: %w", err)

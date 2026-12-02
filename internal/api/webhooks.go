@@ -37,6 +37,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/jobs"
 )
@@ -86,7 +87,7 @@ func (d Delivery) OK() bool { return d.Status == "delivered" }
 func (s *Service) Webhooks(ctx context.Context, orgID string) ([]*Webhook, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT id::text, url, secret, events, enabled
-		FROM webhooks WHERE org_id=$1 ORDER BY url`, orgID)
+		FROM webhooks WHERE org_id=$1 AND deleted_at IS NULL ORDER BY url`, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("api: list webhooks: %w", err)
 	}
@@ -141,7 +142,7 @@ func (s *Service) SaveWebhook(ctx context.Context, orgID, actorID string, h Webh
 	}
 
 	ct, err := s.db.Exec(ctx, `
-		UPDATE webhooks SET url=$3, events=$4, enabled=$5 WHERE id=$1 AND org_id=$2`,
+		UPDATE webhooks SET url=$3, events=$4, enabled=$5 WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`,
 		h.ID, orgID, h.URL, h.Events, h.Enabled)
 	if err != nil {
 		return nil, fmt.Errorf("api: update webhook: %w", err)
@@ -152,16 +153,68 @@ func (s *Service) SaveWebhook(ctx context.Context, orgID, actorID string, h Webh
 	return &h, nil
 }
 
-// DeleteWebhook removes a receiver and its delivery log.
+// DeleteWebhook archives a receiver. It stops receiving events and leaves the list; the
+// receiver, its secret and its delivery log stay, and RestoreWebhook brings it back.
 func (s *Service) DeleteWebhook(ctx context.Context, orgID, id string) error {
-	ct, err := s.db.Exec(ctx, `DELETE FROM webhooks WHERE id=$1 AND org_id=$2`, id, orgID)
+	return s.setWebhookArchived(ctx, orgID, "", id, true)
+}
+
+// RestoreWebhook brings an archived receiver back, as it was.
+func (s *Service) RestoreWebhook(ctx context.Context, orgID, id string) error {
+	return s.setWebhookArchived(ctx, orgID, "", id, false)
+}
+
+// ArchiveWebhook is DeleteWebhook with the person who did it on the audit row.
+func (s *Service) ArchiveWebhook(ctx context.Context, orgID, actorID, id string) error {
+	return s.setWebhookArchived(ctx, orgID, actorID, id, true)
+}
+
+// UnarchiveWebhook is RestoreWebhook with the person who did it on the audit row.
+func (s *Service) UnarchiveWebhook(ctx context.Context, orgID, actorID, id string) error {
+	return s.setWebhookArchived(ctx, orgID, actorID, id, false)
+}
+
+func (s *Service) setWebhookArchived(ctx context.Context, orgID, actorID, id string, archive bool) error {
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("api: delete webhook: %w", err)
+		return fmt.Errorf("api: begin: %w", err)
 	}
-	if ct.RowsAffected() == 0 {
-		return ErrNotFound
+	defer func() { _ = tx.Rollback(ctx) }()
+	set, where, action := "deleted_at=now()", "deleted_at IS NULL", audit.Archived("webhook")
+	if !archive {
+		set, where, action = "deleted_at=NULL", "deleted_at IS NOT NULL", audit.Restored("webhook")
 	}
-	return nil
+	var url string
+	if err := tx.QueryRow(ctx, `UPDATE webhooks SET `+set+` WHERE id=$1 AND org_id=$2 AND `+where+` RETURNING url`, id, orgID).Scan(&url); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return fmt.Errorf("api: archive webhook: %w", err)
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: actorID, Action: action,
+		EntityType: "webhook", EntityID: id, Before: map[string]any{"url": url}}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ArchivedWebhooks lists the receivers that were removed, newest first.
+func (s *Service) ArchivedWebhooks(ctx context.Context, orgID string) ([]*Webhook, error) {
+	rows, err := s.db.Query(ctx, `SELECT id::text, url, events, enabled FROM webhooks
+		WHERE org_id=$1 AND deleted_at IS NOT NULL ORDER BY deleted_at DESC`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("api: list archived webhooks: %w", err)
+	}
+	defer rows.Close()
+	var out []*Webhook
+	for rows.Next() {
+		h := &Webhook{OrgID: orgID}
+		if err := rows.Scan(&h.ID, &h.URL, &h.Events, &h.Enabled); err != nil {
+			return nil, fmt.Errorf("api: scan webhook: %w", err)
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
 }
 
 // Deliveries reads the log for one receiver.
@@ -266,7 +319,7 @@ func (d *Dispatcher) handleFan(ctx context.Context, j *jobs.Job) error {
 
 	rows, err := d.db.Query(ctx, `
 		SELECT id::text FROM webhooks
-		WHERE org_id=$1 AND enabled
+		WHERE org_id=$1 AND enabled AND deleted_at IS NULL
 		  AND (cardinality(events) = 0 OR $2 = ANY(events))`, j.OrgID, p.Event)
 	if err != nil {
 		return fmt.Errorf("api: find webhooks: %w", err)
@@ -335,7 +388,7 @@ func (d *Dispatcher) handleDeliver(ctx context.Context, j *jobs.Job) error {
 		       dl.status, dl.attempts, dl.created_at
 		FROM webhook_deliveries dl
 		JOIN webhooks w ON w.id = dl.webhook_id
-		WHERE dl.id = $1 AND dl.org_id = $2`, p.DeliveryID, j.OrgID).
+		WHERE dl.id = $1 AND dl.org_id = $2 AND w.deleted_at IS NULL`, p.DeliveryID, j.OrgID).
 		Scan(&url, &secret, &event, &entityType, &entityID, &status, &attempts, &createdAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// The receiver was deleted between the fan and the delivery. Not a

@@ -60,9 +60,11 @@ type SpaceSync struct {
 	sent   map[string]map[string]string // org -> space id -> hash of what EmberOPS last accepted for it
 	known  map[string]map[string]bool   // org -> space ids this copy has put in or found in EmberOPS
 	listed map[string]bool              // org -> EmberOPS's spaces have been listed once, so known is complete
-	stuck  map[string]map[string]bool   // org -> deleted spaces that would not go and are tried again
-	timer  *time.Timer
-	orgs   map[string]bool
+	stuck  map[string]map[string]bool   // org -> archived spaces that would not be marked and are tried again
+	// archived is the spaces whose EmberOPS record carries hearth_deleted_at, so a restore clears it.
+	archived map[string]map[string]bool
+	timer    *time.Timer
+	orgs     map[string]bool
 }
 
 func itemHash(it emberops.BulkItem) string {
@@ -189,13 +191,20 @@ func (s *SpaceSync) Sync(ctx context.Context, orgID string) error {
 	type target struct{ id, name string }
 	var order []target
 	if !listed {
-		have, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: "Hearth Space", Fields: []string{"name", "hearth_id", "lft"},
+		have, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: "Hearth Space", Fields: []string{"name", "hearth_id", "lft", "hearth_deleted_at"},
 			Filters: []emberops.Filter{{Field: "hearth_id", Op: "is", Value: "set"}}, OrderBy: "lft desc"}, 0)
 		if err != nil {
 			return err
 		}
 		for _, h := range have {
 			id := strings.ToLower(h.S("hearth_id"))
+			marked := h.S("hearth_deleted_at") != ""
+			if marked {
+				s.markArchived(orgID, id, true)
+			}
+			if !want[id] && marked {
+				continue
+			}
 			if want[id] {
 				s.mu.Lock()
 				if s.known == nil {
@@ -226,9 +235,9 @@ func (s *SpaceSync) Sync(ctx context.Context, orgID string) error {
 	}
 	failedAny := false
 	for _, t := range order {
-		if err := s.removeCopy(ctx, orgID, t.id, t.name); err != nil {
+		if err := s.archiveCopy(ctx, orgID, t.id, t.name); err != nil {
 			failedAny = true
-			s.log().Warn("emberops: could not remove a deleted space", "space", t.id, "error", err)
+			s.log().Warn("emberops: could not mark an archived space", "space", t.id, "error", err)
 		}
 	}
 	if !listed && !failedAny {
@@ -239,28 +248,75 @@ func (s *SpaceSync) Sync(ctx context.Context, orgID string) error {
 		s.listed[orgID] = true
 		s.mu.Unlock()
 	}
+	live := make([]string, 0, len(want))
+	for id := range want {
+		live = append(live, id)
+	}
+	s.unmark(ctx, orgID, live)
 	if failedAny {
-		return errors.New("emberops: a deleted space would not go; it is tried again on the next copy")
+		return errors.New("emberops: an archived space could not be marked; it is tried again on the next copy")
 	}
 	return nil
 }
 
-// removeCopy deletes one space's EmberOPS record by name, taking out the work Hearth deleted that still links it first.
-func (s *SpaceSync) removeCopy(ctx context.Context, orgID, id, name string) error {
-	err := s.C.Delete(ctx, "Hearth Space", name)
-	if err != nil && !errors.Is(err, emberops.ErrNotFound) && strings.Contains(err.Error(), "LinkExistsError") {
-		// EmberOPS will not delete a space something links. Work Hearth soft deleted is taken out and the delete asked
-		// again; work that is still live is never touched, and the space then stays, loudly.
-		s.removeDeletedWorkIn(ctx, name)
-		err = s.C.Delete(ctx, "Hearth Space", name)
-	}
-	if err != nil && !errors.Is(err, emberops.ErrNotFound) {
+// archiveCopy marks one archived space's EmberOPS record (hearth_deleted_at) and leaves it where it is: nothing in
+// EmberOPS is deleted, the work and links that point at it stay, and restoring the space in Hearth clears the mark.
+func (s *SpaceSync) archiveCopy(ctx context.Context, orgID, id, name string) error {
+	now := time.Now().UTC()
+	if _, err := s.C.Upsert(ctx, "Hearth Space", id, map[string]any{"hearth_deleted_at": emberops.FormatTime(&now, s.loc())}); err != nil {
+		if errors.Is(err, emberops.ErrNotFound) {
+			s.forget(orgID, id)
+			s.markStuck(orgID, id, false)
+			return nil
+		}
 		s.markStuck(orgID, id, true)
 		return err
 	}
 	s.forget(orgID, id)
 	s.markStuck(orgID, id, false)
+	s.markArchived(orgID, id, true)
 	return nil
+}
+
+func (s *SpaceSync) loc() *time.Location {
+	if s.Loc == nil {
+		return time.UTC
+	}
+	return s.Loc
+}
+
+// markArchived remembers that this space's EmberOPS record carries the archive mark, so the next copy of it clears it.
+func (s *SpaceSync) markArchived(orgID, id string, on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.archived == nil {
+		s.archived = map[string]map[string]bool{}
+	}
+	if s.archived[orgID] == nil {
+		s.archived[orgID] = map[string]bool{}
+	}
+	if on {
+		s.archived[orgID][strings.ToLower(id)] = true
+	} else {
+		delete(s.archived[orgID], strings.ToLower(id))
+	}
+}
+
+// unmark clears the archive mark on spaces just copied back because Hearth restored them.
+func (s *SpaceSync) unmark(ctx context.Context, orgID string, ids []string) {
+	for _, id := range ids {
+		s.mu.Lock()
+		on := s.archived[orgID][strings.ToLower(id)]
+		s.mu.Unlock()
+		if !on {
+			continue
+		}
+		if _, err := s.C.Upsert(ctx, "Hearth Space", id, map[string]any{"hearth_deleted_at": nil}); err != nil {
+			s.log().Warn("emberops: could not clear the archive mark on a restored space", "space", id, "error", err)
+			continue
+		}
+		s.markArchived(orgID, id, false)
+	}
 }
 
 // spaceItem is one space as EmberOPS holds it: its place in the tree, its managers and members, and its grants.
@@ -347,11 +403,12 @@ func (s *SpaceSync) SyncOne(ctx context.Context, orgID, id string) error {
 		return fmt.Errorf("emberops: space %s refused: %s", res.Failed[0].HearthID, res.Failed[0].Error)
 	}
 	s.remember(orgID, it)
+	s.unmark(ctx, orgID, []string{sp.ID})
 	return nil
 }
 
-// RemoveOne takes one deleted space out of EmberOPS, as the service account, and touches no other. A space that still will not
-// go is marked to be tried again on the next full copy and the error returned.
+// RemoveOne marks one archived space's EmberOPS record, as the service account, and touches no other. A space that still will not
+// be marked is marked to be tried again on the next full copy and the error returned.
 func (s *SpaceSync) RemoveOne(ctx context.Context, orgID, id string) error {
 	s.op.Lock()
 	defer s.op.Unlock()
@@ -373,7 +430,7 @@ func (s *SpaceSync) RemoveOne(ctx context.Context, orgID, id string) error {
 		s.forget(orgID, id)
 		return nil
 	}
-	return s.removeCopy(svc, orgID, id, name)
+	return s.archiveCopy(svc, orgID, id, name)
 }
 
 // Kick asks for a background Sync of the org shortly (debounced: a burst of
@@ -428,7 +485,9 @@ var _ plant.Store = (*Plant)(nil)
 const failureDoctype = "Asset Failure Log"
 
 var failureFields = []string{"name", "hearth_id", "asset", "downtime_start", "downtime_end", "downtime_minutes",
-	"hearth_planned", "hearth_note", "failure_description", "maintenance_work_order", "owner", "creation"}
+	"hearth_planned", "hearth_note", "failure_description", "maintenance_work_order", "owner", "creation", "hearth_deleted_at"}
+
+var liveOutage = emberops.Filter{Field: "hearth_deleted_at", Op: "is", Value: "not set"}
 
 // ---- spaces: Hearth decides, EmberOPS keeps a copy ----
 
@@ -481,9 +540,19 @@ func (s *Plant) DeleteSpace(ctx context.Context, orgID string, actor core.Subjec
 	err := s.Store.DeleteSpace(ctx, orgID, actor, id)
 	if err == nil && s.Spaces != nil {
 		if rerr := s.Spaces.RemoveOne(ctx, orgID, id); rerr != nil {
-			slog.Default().Warn("emberops: could not remove a deleted space", "org", orgID, "space", id, "error", rerr)
+			slog.Default().Warn("emberops: could not mark an archived space", "org", orgID, "space", id, "error", rerr)
 			s.Spaces.Kick(orgID)
 		}
+	}
+	return err
+}
+
+// RestoreSpace brings an archived space back in Hearth and in EmberOPS, where the archive mark is cleared.
+func (s *Plant) RestoreSpace(ctx context.Context, orgID string, actor core.Subjects, id string) error {
+	err := s.Store.RestoreSpace(ctx, orgID, actor, id)
+	if err == nil {
+		s.syncOne(ctx, orgID, id)
+		s.syncSoon(orgID)
 	}
 	return err
 }
@@ -586,7 +655,7 @@ func (s *Plant) assetName(ctx context.Context, assetID string) (string, error) {
 
 func (s *Plant) openOutage(ctx context.Context, assetName string) (emberops.Row, error) {
 	rows, err := s.C.List(ctx, emberops.ListQuery{Doctype: failureDoctype, Fields: failureFields, Limit: 1, OrderBy: "downtime_start desc",
-		Filters: []emberops.Filter{emberops.F("asset", assetName), {Field: "downtime_end", Op: "is", Value: "not set"}}})
+		Filters: []emberops.Filter{emberops.F("asset", assetName), {Field: "downtime_end", Op: "is", Value: "not set"}, liveOutage}})
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
@@ -691,19 +760,68 @@ func (s *Plant) ComeUp(ctx context.Context, orgID string, actor core.Subjects, a
 		Planned: open.B("hearth_planned"), Note: open.S("hearth_note")}, nil
 }
 
+// RemoveDowntime archives an outage: the Asset Failure Log stays in EmberOPS with hearth_deleted_at set, and drops
+// out of the history and the availability numbers. RestoreDowntime clears the mark.
 func (s *Plant) RemoveDowntime(ctx context.Context, orgID string, actor core.Subjects, id string) error {
+	return s.markDowntime(ctx, actor, id, true)
+}
+
+// RestoreDowntime brings an archived outage back.
+func (s *Plant) RestoreDowntime(ctx context.Context, orgID string, actor core.Subjects, id string) error {
+	return s.markDowntime(ctx, actor, id, false)
+}
+
+func (s *Plant) markDowntime(ctx context.Context, actor core.Subjects, id string, archive bool) error {
 	r, err := s.C.GetByHearthID(ctx, failureDoctype, id)
 	if err != nil {
 		return notFound(err, plant.ErrNotFound)
+	}
+	if archived := r.S("hearth_deleted_at") != ""; archived == archive {
+		return plant.ErrNotFound
 	}
 	ids, err := s.Dir.HearthIDs(ctx, "Asset", []string{r.S("asset")})
 	if err != nil {
 		return err
 	}
-	if err := s.Authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: ids[r.S("asset")]}, core.AccessEdit); err != nil {
+	assetID := ids[r.S("asset")]
+	if err := s.Authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: assetID}, core.AccessEdit); err != nil {
 		return plant.ErrDenied
 	}
-	return s.C.DeleteByHearthID(ctx, failureDoctype, id)
+	var v any
+	if archive {
+		now := time.Now().UTC()
+		v = s.ts(&now)
+	}
+	if !archive && r.S("downtime_end") == "" {
+		// An outage that was still open comes back only if the machine has no other open one.
+		if open, err := s.openOutage(ctx, r.S("asset")); err != nil {
+			return err
+		} else if open != nil {
+			return plant.ErrAlreadyDown
+		}
+	}
+	_, err = s.C.Upsert(ctx, failureDoctype, id, map[string]any{"hearth_deleted_at": v})
+	return err
+}
+
+// ArchivedDowntime lists an asset's archived outages. It needs edit on the asset.
+func (s *Plant) ArchivedDowntime(ctx context.Context, orgID string, actor core.Subjects, assetID string) ([]plant.Downtime, error) {
+	if err := s.Authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: assetID}, core.AccessEdit); err != nil {
+		return nil, plant.ErrNotFound
+	}
+	name, err := s.assetName(ctx, assetID)
+	if errors.Is(err, plant.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.C.List(ctx, emberops.ListQuery{Doctype: failureDoctype, Fields: failureFields, Limit: 200, OrderBy: "modified desc",
+		Filters: []emberops.Filter{emberops.F("asset", name), {Field: "hearth_deleted_at", Op: "is", Value: "set"}}})
+	if err != nil {
+		return nil, err
+	}
+	return s.downtimes(ctx, assetID, rows)
 }
 
 func (s *Plant) DowntimeFor(ctx context.Context, orgID string, actor core.Subjects, assetID string, limit int) ([]plant.Downtime, error) {
@@ -721,7 +839,7 @@ func (s *Plant) DowntimeFor(ctx context.Context, orgID string, actor core.Subjec
 		return nil, err
 	}
 	rows, err := s.C.List(ctx, emberops.ListQuery{Doctype: failureDoctype, Fields: failureFields, Limit: limit, OrderBy: "downtime_start desc",
-		Filters: []emberops.Filter{emberops.F("asset", name)}})
+		Filters: []emberops.Filter{emberops.F("asset", name), liveOutage}})
 	if err != nil {
 		return nil, err
 	}
@@ -825,7 +943,7 @@ func (s *Plant) AvailabilityFor(ctx context.Context, orgID string, actor core.Su
 	}
 	rows, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: failureDoctype,
 		Fields:    []string{"downtime_start", "downtime_end", "hearth_planned"},
-		Filters:   []emberops.Filter{{Field: "asset", Op: "in", Value: names}, {Field: "downtime_start", Op: "<", Value: s.tsv(to)}},
+		Filters:   []emberops.Filter{{Field: "asset", Op: "in", Value: names}, {Field: "downtime_start", Op: "<", Value: s.tsv(to)}, liveOutage},
 		OrFilters: []emberops.Filter{{Field: "downtime_end", Op: ">", Value: s.tsv(from)}, {Field: "downtime_end", Op: "is", Value: "not set"}}}, 0)
 	if err != nil {
 		return nil, err

@@ -531,6 +531,7 @@ func (z TZ) DowntimeDoc(r Rec) Doc {
 	if f, ok := r.F("minutes"); ok {
 		out["downtime_minutes"] = f
 	}
+	out["hearth_deleted_at"] = z.DT(r["deleted_at"])
 	return Clean(out)
 }
 

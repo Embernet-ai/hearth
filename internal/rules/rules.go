@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/jobs"
 )
@@ -220,7 +221,7 @@ func validAction(a Action) error {
 // SetEnabled turns a rule on or off.
 func (s *Service) SetEnabled(ctx context.Context, orgID, id string, on bool) error {
 	ct, err := s.db.Exec(ctx,
-		`UPDATE rules SET enabled=$3, updated_at=now() WHERE id=$1 AND org_id=$2`, id, orgID, on)
+		`UPDATE rules SET enabled=$3, updated_at=now() WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, id, orgID, on)
 	if err != nil {
 		return fmt.Errorf("rules: set enabled: %w", err)
 	}
@@ -230,19 +231,59 @@ func (s *Service) SetEnabled(ctx context.Context, orgID, id string, on bool) err
 	return nil
 }
 
+// Delete archives a rule: it stops firing and leaves the list, and its history stays. Restore
+// brings it back exactly as it was, switched on or off as it was.
 func (s *Service) Delete(ctx context.Context, orgID, id string) error {
-	ct, err := s.db.Exec(ctx, `DELETE FROM rules WHERE id=$1 AND org_id=$2`, id, orgID)
+	return s.setArchived(ctx, orgID, "", id, true)
+}
+
+// Archive is Delete with the person who did it on the audit row.
+func (s *Service) Archive(ctx context.Context, orgID, actorID, id string) error {
+	return s.setArchived(ctx, orgID, actorID, id, true)
+}
+
+// Restore brings an archived rule back.
+func (s *Service) Restore(ctx context.Context, orgID, actorID, id string) error {
+	return s.setArchived(ctx, orgID, actorID, id, false)
+}
+
+func (s *Service) setArchived(ctx context.Context, orgID, actorID, id string, archive bool) error {
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("rules: delete: %w", err)
+		return fmt.Errorf("rules: begin: %w", err)
 	}
-	if ct.RowsAffected() == 0 {
+	defer func() { _ = tx.Rollback(ctx) }()
+	set, where, action := "deleted_at=now()", "deleted_at IS NULL", audit.Archived("rule")
+	if !archive {
+		set, where, action = "deleted_at=NULL", "deleted_at IS NOT NULL", audit.Restored("rule")
+	}
+	var name string
+	err = tx.QueryRow(ctx, `UPDATE rules SET `+set+` WHERE id=$1 AND org_id=$2 AND `+where+` RETURNING name`, id, orgID).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
-	return nil
+	if err != nil {
+		return fmt.Errorf("rules: archive: %w", err)
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: actorID, Action: action,
+		EntityType: "rule", EntityID: id, Before: map[string]any{"name": name}}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// Archived lists the archived rules, newest first.
+func (s *Service) Archived(ctx context.Context, orgID string) ([]*Rule, error) {
+	rows, err := s.db.Query(ctx, ruleSelect+` WHERE r.org_id=$1 AND r.deleted_at IS NOT NULL ORDER BY r.updated_at DESC`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("rules: archived: %w", err)
+	}
+	defer rows.Close()
+	return scanRules(rows)
 }
 
 func (s *Service) Get(ctx context.Context, orgID, id string) (*Rule, error) {
-	rows, err := s.db.Query(ctx, ruleSelect+` WHERE r.id=$1 AND r.org_id=$2`, id, orgID)
+	rows, err := s.db.Query(ctx, ruleSelect+` WHERE r.id=$1 AND r.org_id=$2 AND r.deleted_at IS NULL`, id, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("rules: get: %w", err)
 	}
@@ -260,7 +301,7 @@ func (s *Service) Get(ctx context.Context, orgID, id string) (*Rule, error) {
 // List returns every rule in an org, enabled first.
 func (s *Service) List(ctx context.Context, orgID string) ([]*Rule, error) {
 	rows, err := s.db.Query(ctx,
-		ruleSelect+` WHERE r.org_id=$1 ORDER BY r.enabled DESC, r.name`, orgID)
+		ruleSelect+` WHERE r.org_id=$1 AND r.deleted_at IS NULL ORDER BY r.enabled DESC, r.name`, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("rules: list: %w", err)
 	}
@@ -271,7 +312,7 @@ func (s *Service) List(ctx context.Context, orgID string) ([]*Rule, error) {
 // Matching returns the enabled rules that could fire on an event.
 func (s *Service) Matching(ctx context.Context, orgID, event string) ([]*Rule, error) {
 	rows, err := s.db.Query(ctx, ruleSelect+`
-		WHERE r.org_id=$1 AND r.enabled AND r.trigger->>'event' = $2`, orgID, event)
+		WHERE r.org_id=$1 AND r.enabled AND r.deleted_at IS NULL AND r.trigger->>'event' = $2`, orgID, event)
 	if err != nil {
 		return nil, fmt.Errorf("rules: matching: %w", err)
 	}

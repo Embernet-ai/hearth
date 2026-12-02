@@ -741,7 +741,7 @@ type rower interface {
 func ShareKey(ctx context.Context, q rower, orgID string) (string, error) {
 	var id string
 	err := q.QueryRow(ctx, `SELECT id::text FROM teams
-		WHERE org_id = $1 AND lower(btrim(name)) = lower($2) ORDER BY created_at LIMIT 1`,
+		WHERE org_id = $1 AND lower(btrim(name)) = lower($2) AND deleted_at IS NULL ORDER BY created_at LIMIT 1`,
 		orgID, SalesTeamName).Scan(&id)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
