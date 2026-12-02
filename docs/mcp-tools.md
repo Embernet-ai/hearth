@@ -12,7 +12,7 @@ clean not-found.
 
 | Tool | What it does |
 |---|---|
-| `archive`, `restore`, `list_archived` | Work orders, tasks, docs, wiki pages, notes, assets, purchase orders, calendar events, maintenance schedules, logged calls, forms, social posts, marketing emails, campaigns and segments, companies, contacts, deals, activities, sites, follow-ups, parts, time entries, comments, attachments. |
+| `archive`, `restore`, `list_archived` | Work orders, tasks, docs, wiki pages, notes, assets, purchase orders, calendar events, maintenance schedules, logged calls, forms, social posts, marketing emails, campaigns, segments and people (`marketing_contact`), companies, contacts, deals, activities, sites, follow-ups, parts, time entries, comments, attachments. |
 | `create`, `update` | Make any kind of document, with department, assignee, due date, priority and parent; change status, title, body, assignee, due date and priority. |
 | `assign` | Set who a work order or task is assigned to, or unassign everyone. |
 | `add_comment`, `list_comments`, `edit_comment` | The comment thread on a document. |
@@ -33,3 +33,5 @@ back exactly that state. A post that is already published cannot be archived, be
 | `social_channels`, `social_posts`, `social_create` | Connected accounts, posts, and making a post as a draft, scheduled or now. |
 | `marketing_emails`, `marketing_email_save`, `marketing_campaigns`, `marketing_campaign_save`, `marketing_segments`, `marketing_segment_save`, `marketing_contacts`, `marketing_contact_save` | The Marketing page: emails, campaigns, segments and the people on them. |
 | `service_report` | The service report of a department between two dates, as the page's CSV. |
+
+Archiving a marketing person marks them do not contact, tags them `archived` and takes them out of their segments, and records what they held; restoring puts the same do-not-contact state, tags and segments back.

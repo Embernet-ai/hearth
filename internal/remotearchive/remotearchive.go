@@ -37,6 +37,7 @@ const (
 	KindEmail    = "email"
 	KindCampaign = "campaign"
 	KindSegment  = "segment"
+	KindContact  = "contact"
 	KindPost     = "post"
 )
 
@@ -63,6 +64,12 @@ type MarketingAPI interface {
 	SetCampaignPublished(ctx context.Context, id int64, on bool) error
 	SegmentList(ctx context.Context) ([]mautic.Segment, error)
 	SaveSegment(ctx context.Context, id int64, name, alias, description string, published bool) (int64, error)
+	GetContact(ctx context.Context, id int64) (*mautic.Contact, error)
+	SaveContact(ctx context.Context, id int64, in mautic.ContactInput) (int64, error)
+	SetDoNotEmail(ctx context.Context, id int64, on bool, comment string) error
+	ContactSegments(ctx context.Context, contactID int64) ([]int64, error)
+	SegmentAdd(ctx context.Context, segmentID, contactID int64) error
+	SegmentRemove(ctx context.Context, segmentID, contactID int64) error
 }
 
 // Service archives and restores.
@@ -88,7 +95,11 @@ type prior struct {
 	CloseOn   string `json:"closeOn,omitempty"`
 	Published *bool  `json:"published,omitempty"`
 	Alias     string `json:"alias,omitempty"`
-	Desc      string `json:"description,omitempty"`
+	// A marketing contact: what it held when archived.
+	DNC      bool     `json:"dnc,omitempty"`
+	Tags     []string `json:"tags,omitempty"`
+	Segments []int64  `json:"segments,omitempty"`
+	Desc     string   `json:"description,omitempty"`
 }
 
 func providerOf(kind string) string {
@@ -151,6 +162,37 @@ func (s *Service) Archive(ctx context.Context, orgID, actorID, kind, id string) 
 		}
 		if post.State == "QUEUE" {
 			if err := s.Social.SetStatus(ctx, id, "draft"); err != nil {
+				return "", err
+			}
+		}
+	case KindContact:
+		if s.Marketing == nil {
+			return "", ErrOff
+		}
+		n, err := intID(id)
+		if err != nil {
+			return "", err
+		}
+		ct, err := s.Marketing.GetContact(ctx, n)
+		if err != nil {
+			return "", fmt.Errorf("%w: %v", ErrNotFound, err)
+		}
+		segs, err := s.Marketing.ContactSegments(ctx, n)
+		if err != nil {
+			return "", err
+		}
+		name, p = ct.Name(), prior{DNC: ct.DoNotEmail, Tags: ct.Tags, Segments: segs}
+		// Marked do not contact, tagged archived and out of every segment. What it was is written down first.
+		if !ct.DoNotEmail {
+			if err := s.Marketing.SetDoNotEmail(ctx, n, true, mautic.ArchiveComment); err != nil {
+				return "", err
+			}
+		}
+		if _, err := s.Marketing.SaveContact(ctx, n, mautic.ContactInput{First: ct.First, Last: ct.Last, Email: ct.Email, Company: ct.Company, Tags: append(append([]string{}, ct.Tags...), "archived")}); err != nil {
+			return "", err
+		}
+		for _, sg := range segs {
+			if err := s.Marketing.SegmentRemove(ctx, sg, n); err != nil {
 				return "", err
 			}
 		}
@@ -250,6 +292,32 @@ func (s *Service) Restore(ctx context.Context, orgID, actorID, kind, id string) 
 		}
 		if p.Status == "QUEUE" {
 			if err := s.Social.SetStatus(ctx, id, "schedule"); err != nil {
+				return err
+			}
+		}
+	case KindContact:
+		if s.Marketing == nil {
+			return ErrOff
+		}
+		n, err := intID(id)
+		if err != nil {
+			return err
+		}
+		ct, err := s.Marketing.GetContact(ctx, n)
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrNotFound, err)
+		}
+		if !p.DNC {
+			if err := s.Marketing.SetDoNotEmail(ctx, n, false, ""); err != nil {
+				return err
+			}
+		}
+		// The tags it had, and the archived tag taken off (a leading minus removes a tag in Mautic).
+		if _, err := s.Marketing.SaveContact(ctx, n, mautic.ContactInput{First: ct.First, Last: ct.Last, Email: ct.Email, Company: ct.Company, Tags: append(append([]string{}, p.Tags...), "-archived")}); err != nil {
+			return err
+		}
+		for _, sg := range p.Segments {
+			if err := s.Marketing.SegmentAdd(ctx, sg, n); err != nil {
 				return err
 			}
 		}

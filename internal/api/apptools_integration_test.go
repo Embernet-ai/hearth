@@ -477,7 +477,7 @@ func TestServiceReportShowsOnlyWhatTheCallerMaySee(t *testing.T) {
 func TestFormsMarketingAndSocialAreRefusedCleanlyWhenNotSetUp(t *testing.T) {
 	f := toolSetup(t)
 	alice := f.caller(f.alice)
-	for _, typ := range []string{"form", "post", "email", "campaign", "segment"} {
+	for _, typ := range []string{"form", "post", "email", "campaign", "segment", "marketing_contact"} {
 		if out := f.refused(alice, "archive", map[string]any{"type": typ, "id": "1"}); !strings.Contains(out, "not set up") {
 			t.Errorf("%s: %s", typ, out)
 		}

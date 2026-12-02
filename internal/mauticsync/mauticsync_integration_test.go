@@ -31,6 +31,7 @@ type fake struct {
 	segments  map[string]int64
 	members   map[int64]map[int64]bool // segment id to contact ids
 	dnc       map[int64]int            // contact id to reason
+	archived  map[int64]bool           // contact ids whose do-not-contact is Hearth's archive mark
 	rows      map[string][]mautic.Row
 	calls     int
 }
@@ -144,7 +145,12 @@ func (f *fake) Stats(_ context.Context, table, _ string, limit int, w ...mautic.
 	}
 	return filter(f.rows[table], w), nil
 }
-func (f *fake) rowsComment(int64) string { return "" }
+func (f *fake) rowsComment(id int64) string {
+	if f.archived[id] {
+		return mautic.ArchiveComment + " by an assistant"
+	}
+	return ""
+}
 func filter(rows []mautic.Row, w []mautic.Where) []mautic.Row {
 	var out []mautic.Row
 	for _, r := range rows {
@@ -343,6 +349,26 @@ func TestTheSyncSendsContactsOnceBringsActivityBackAndNeverResubscribes(t *testi
 	if reason != "unsubscribed" {
 		t.Fatalf("the opt-out was cleared: %q", reason)
 	}
+
+	// The do-not-contact Hearth puts on a contact it archives is the archive, not the person opting out: grace's opt-out in Hearth
+	// stays empty when only the archive mark is on her Mautic contact.
+	grace := f.byEmail["grace@example.test"]
+	f.mu.Lock()
+	f.dnc[grace] = mautic.DNCManual
+	f.archived = map[int64]bool{grace: true}
+	f.mu.Unlock()
+	if _, err = s.Run(ctx, mauticsync.Options{Write: true}); err != nil {
+		t.Fatal(err)
+	}
+	var graceOut any
+	_ = pools.Web.QueryRow(ctx, `SELECT marketing_opt_out_at FROM contacts WHERE id=$1`, c2).Scan(&graceOut)
+	if graceOut != nil {
+		t.Fatalf("an archived Mautic contact became an opt-out in Hearth: %v", graceOut)
+	}
+	f.mu.Lock()
+	delete(f.dnc, grace)
+	f.archived = nil
+	f.mu.Unlock()
 
 	// An opt-out made in Hearth reaches Mautic.
 	exec(`UPDATE contacts SET marketing_opt_out_at=now(), marketing_opt_out_reason='manual' WHERE id=$1`, c2)

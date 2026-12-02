@@ -337,7 +337,7 @@ func (s *Service) marketingTools() []appTool {
 				}
 				return "Saved segment " + argStr(a, "name") + ", id " + strconv.FormatInt(id, 10) + ".", nil
 			}},
-		{name: "marketing_contacts", desc: "Find the people the marketing emails go to: by name, address, or tag:vip.", props: map[string]any{"search": p("string", "Optional.")},
+		{name: "marketing_contacts", desc: "Find the people the marketing emails go to: by name, address, or tag:vip. Archived people are left out.", props: map[string]any{"search": p("string", "Optional.")},
 			run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
 				rows, total, err := s.marketingApp.Contacts(ctx, argStr(a, "search"), 50, 0)
 				if err != nil {
@@ -345,7 +345,11 @@ func (s *Service) marketingTools() []appTool {
 				}
 				var b strings.Builder
 				fmt.Fprintf(&b, "%d people.\n", total)
+				hid := s.hidden(ctx, c, remotearchive.KindContact)
 				for _, x := range rows {
+					if hid[strconv.FormatInt(x.ID, 10)] {
+						continue
+					}
 					fmt.Fprintf(&b, "- %s <%s> id=%d do_not_email=%v\n", x.Name(), x.Email, x.ID, x.DoNotEmail)
 				}
 				return b.String(), nil

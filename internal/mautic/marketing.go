@@ -578,6 +578,10 @@ func (c *Client) DeleteContact(ctx context.Context, id int64) error {
 	return c.do(ctx, http.MethodDelete, fmt.Sprintf("/contacts/%d/delete", id), nil, nil, nil)
 }
 
+// ArchiveComment starts the comment on the do-not-contact Hearth puts on a contact it archives. The sync reads it to know that
+// mark is the archive and not the person's own opt-out.
+const ArchiveComment = "Hearth archived"
+
 // SetDoNotEmail marks a contact do not contact for email (reason 3, manual), or takes the mark off.
 func (c *Client) SetDoNotEmail(ctx context.Context, id int64, on bool, comment string) error {
 	if on {

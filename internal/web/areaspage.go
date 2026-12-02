@@ -165,6 +165,7 @@ func (s *Server) getMarketing(w http.ResponseWriter, r *http.Request) {
 				v.Contact, err = s.marketing.GetContact(ctx, id)
 			} else if !v.New {
 				v.Contacts, v.Total, err = s.marketing.Contacts(ctx, v.Search, 50, 0)
+				v.Contacts = withoutArchived(v.Contacts, s.remote.Hidden(ctx, auth.From(r.Context()).OrgID, remotearchive.KindContact), func(c mautic.Contact) int64 { return c.ID })
 			}
 			if v.Emails == nil {
 				v.Emails, _, _ = s.marketing.Emails(ctx, "", 100, 0)
@@ -569,8 +570,8 @@ func (s *Server) postMarketingContact(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) postMarketingContactDelete(w http.ResponseWriter, r *http.Request) {
-	s.marketingAct(w, r, "contacts", "Deleted.", func(ctx context.Context) error {
-		return s.marketing.DeleteContact(ctx, intOf(r.PathValue("id")))
+	s.marketingAct(w, r, "contacts", "Archived.", func(ctx context.Context) error {
+		return s.archiveRemote(ctx, r, remotearchive.KindContact)
 	})
 }
 

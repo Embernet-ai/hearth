@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,6 +71,71 @@ type fakeMkt struct {
 	email map[int64]*mautic.Email
 	camp  map[int64]*mautic.Campaign
 	seg   map[int64]*mautic.Segment
+	cont  map[int64]*mautic.Contact
+	in    map[int64][]int64 // contact id to the segments it is in
+	dncAt []string
+}
+
+func (f *fakeMkt) GetContact(_ context.Context, id int64) (*mautic.Contact, error) {
+	if c, ok := f.cont[id]; ok {
+		x := *c
+		return &x, nil
+	}
+	return nil, errors.New("no contact")
+}
+func (f *fakeMkt) SaveContact(_ context.Context, id int64, in mautic.ContactInput) (int64, error) {
+	c := f.cont[id]
+	// Mautic adds a tag and removes one written with a leading minus; the rest are set as given.
+	var tags []string
+	for _, t := range in.Tags {
+		if strings.HasPrefix(t, "-") {
+			continue
+		}
+		dup := false
+		for _, x := range tags {
+			dup = dup || x == t
+		}
+		if !dup {
+			tags = append(tags, t)
+		}
+	}
+	for _, t := range in.Tags {
+		if strings.HasPrefix(t, "-") {
+			var kept []string
+			for _, x := range tags {
+				if x != strings.TrimPrefix(t, "-") {
+					kept = append(kept, x)
+				}
+			}
+			tags = kept
+		}
+	}
+	c.Tags = tags
+	return id, nil
+}
+func (f *fakeMkt) SetDoNotEmail(_ context.Context, id int64, on bool, comment string) error {
+	f.cont[id].DoNotEmail = on
+	if on {
+		f.dncAt = append(f.dncAt, comment)
+	}
+	return nil
+}
+func (f *fakeMkt) ContactSegments(_ context.Context, id int64) ([]int64, error) {
+	return append([]int64{}, f.in[id]...), nil
+}
+func (f *fakeMkt) SegmentAdd(_ context.Context, seg, id int64) error {
+	f.in[id] = append(f.in[id], seg)
+	return nil
+}
+func (f *fakeMkt) SegmentRemove(_ context.Context, seg, id int64) error {
+	var kept []int64
+	for _, x := range f.in[id] {
+		if x != seg {
+			kept = append(kept, x)
+		}
+	}
+	f.in[id] = kept
+	return nil
 }
 
 func (f *fakeMkt) GetEmail(_ context.Context, id int64) (*mautic.Email, error) {
@@ -152,6 +218,11 @@ func setup(t *testing.T) (*remotearchive.Service, *fakeForms, *fakeSocial, *fake
 		email: map[int64]*mautic.Email{1: {ID: 1, Name: "News", Published: true}, 2: {ID: 2, Name: "Off", Published: false}},
 		camp:  map[int64]*mautic.Campaign{3: {ID: 3, Name: "Drip", Published: true}},
 		seg:   map[int64]*mautic.Segment{4: {ID: 4, Name: "Buyers", Alias: "buyers", Description: "d", Published: true}},
+		cont: map[int64]*mautic.Contact{
+			10: {ID: 10, First: "Dana", Email: "d@x.example", Tags: []string{"vip", "east"}},
+			11: {ID: 11, First: "Opt", Email: "o@x.example", DoNotEmail: true, Tags: []string{"lapsed"}},
+		},
+		in: map[int64][]int64{10: {4, 5}, 11: {5}},
 	}
 	svc.Forms, svc.Social, svc.Marketing = ff, fs, fm
 	return svc, ff, fs, fm, org, who
@@ -247,5 +318,59 @@ func TestArchiveSetsTheRemoteStateAndRestoreSetsBackExactlyWhatItWas(t *testing.
 	}
 	if _, err := svc.Archive(ctx, org, who, remotearchive.KindEmail, "99"); !errors.Is(err, remotearchive.ErrNotFound) {
 		t.Errorf("archiving an email that does not exist: %v", err)
+	}
+}
+
+func TestArchivingAMarketingContactMarksItDoNotContactAndRestoreReversesExactlyThat(t *testing.T) {
+	svc, _, _, fm, org, who := setup(t)
+	ctx := context.Background()
+	for _, c := range []struct {
+		id       int64
+		dnc      bool
+		tags     []string
+		segments []int64
+	}{{10, false, []string{"vip", "east"}, []int64{4, 5}}, {11, true, []string{"lapsed"}, []int64{5}}} {
+		id := strconv.FormatInt(c.id, 10)
+		if _, err := svc.Archive(ctx, org, who, remotearchive.KindContact, id); err != nil {
+			t.Fatalf("archive %s: %v", id, err)
+		}
+		got := fm.cont[c.id]
+		if !got.DoNotEmail {
+			t.Errorf("%s is not do-not-contact after the archive", id)
+		}
+		hasArchived := false
+		for _, tg := range got.Tags {
+			hasArchived = hasArchived || tg == "archived"
+		}
+		if !hasArchived {
+			t.Errorf("%s is not tagged archived: %v", id, got.Tags)
+		}
+		if len(fm.in[c.id]) != 0 {
+			t.Errorf("%s is still in segments %v", id, fm.in[c.id])
+		}
+		if !svc.Hidden(ctx, org, remotearchive.KindContact)[id] {
+			t.Errorf("%s is not hidden from the lists", id)
+		}
+		if _, err := svc.Archive(ctx, org, who, remotearchive.KindContact, id); !errors.Is(err, remotearchive.ErrNotFound) {
+			t.Errorf("a second archive of %s: %v", id, err)
+		}
+		if err := svc.Restore(ctx, org, who, remotearchive.KindContact, id); err != nil {
+			t.Fatalf("restore %s: %v", id, err)
+		}
+		if fm.cont[c.id].DoNotEmail != c.dnc {
+			t.Errorf("%s restored with do-not-contact %v, was %v", id, fm.cont[c.id].DoNotEmail, c.dnc)
+		}
+		if strings.Join(fm.cont[c.id].Tags, ",") != strings.Join(c.tags, ",") {
+			t.Errorf("%s restored with tags %v, was %v", id, fm.cont[c.id].Tags, c.tags)
+		}
+		if len(fm.in[c.id]) != len(c.segments) {
+			t.Errorf("%s restored into segments %v, was %v", id, fm.in[c.id], c.segments)
+		}
+		if err := svc.Restore(ctx, org, who, remotearchive.KindContact, id); !errors.Is(err, remotearchive.ErrNotFound) {
+			t.Errorf("restoring %s when it is not archived: %v", id, err)
+		}
+	}
+	if len(fm.dncAt) != 1 || !strings.HasPrefix(fm.dncAt[0], mautic.ArchiveComment) {
+		t.Errorf("the do-not-contact comments: %v (only the contact that was not opted out should get one, and it must name the archive)", fm.dncAt)
 	}
 }
