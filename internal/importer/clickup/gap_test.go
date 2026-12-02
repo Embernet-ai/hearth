@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -473,5 +474,28 @@ func TestAttachmentFilenameKeepsItsExtension(t *testing.T) {
 		if got := a.Filename(); got != strings.TrimSpace(want) {
 			t.Errorf("Filename() = %q, want %q", got, want)
 		}
+	}
+}
+
+type cannedTransport struct{ body string }
+
+func (c cannedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}},
+		Body: io.NopCloser(strings.NewReader(c.body)), Request: r}, nil
+}
+
+// ClickUp sends the string "0" as the task of an entry on no task. That used to
+// fail the whole window, so six of a person's years were never read.
+func TestTimeEntriesSurvivesAnEntryOnNoTask(t *testing.T) {
+	body := `{"data":[
+	 {"id":"1","task":{"id":"abc"},"user":{"id":7,"email":"A@x.io"},"start":"1700000000000","duration":"3600000"},
+	 {"id":"2","task":"0","user":{"id":7},"start":"1700000000000","duration":"3600000"}]}`
+	c := &Client{Token: "t", HTTP: &http.Client{Transport: cannedTransport{body}}}
+	got, err := c.TimeEntries(context.Background(), "team", "7", time.Unix(0, 0), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].TaskID != "abc" || got[0].Minutes != 60 {
+		t.Fatalf("got %+v", got)
 	}
 }
