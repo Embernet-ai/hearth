@@ -266,6 +266,8 @@ DealCols
 DealStages
 Activities
 Details
+Sites
+ServiceSpaces
 CompanyRows
 ContactRows
 Owners

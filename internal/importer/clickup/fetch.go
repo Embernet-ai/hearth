@@ -319,6 +319,10 @@ type Doc struct {
 	CreatedAt *time.Time
 	UpdatedAt *time.Time
 	Creator   string
+	// ParentID and ParentType say where the doc lives in ClickUp: type 4 is a
+	// space, 5 a folder, 6 a list, 1 a task, and 7 or 12 the workspace itself.
+	ParentID   string
+	ParentType int
 }
 
 // Docs returns every document in the workspace, with its pages already joined.
@@ -343,6 +347,10 @@ func (c *Client) Docs(ctx context.Context, teamID string) ([]Doc, error) {
 				DateCreated int64  `json:"date_created"`
 				DateUpdated int64  `json:"date_updated"`
 				Deleted     bool   `json:"deleted"`
+				Parent      struct {
+					ID   numString `json:"id"`
+					Type int       `json:"type"`
+				} `json:"parent"`
 			} `json:"docs"`
 			NextCursor string `json:"next_cursor"`
 		}
@@ -354,6 +362,7 @@ func (c *Client) Docs(ctx context.Context, teamID string) ([]Doc, error) {
 				continue
 			}
 			doc := Doc{ID: d.ID, Name: strings.TrimSpace(d.Name)}
+			doc.ParentID, doc.ParentType = string(d.Parent.ID), d.Parent.Type
 			doc.CreatedAt = millisToTime(d.DateCreated)
 			doc.UpdatedAt = millisToTime(d.DateUpdated)
 			body, creator, err := c.docPages(ctx, teamID, d.ID)

@@ -276,6 +276,12 @@ type Sales interface {
 	AddActivity(ctx context.Context, orgID string, actor core.Subjects, a Activity) (*Activity, error)
 	DeleteActivity(ctx context.Context, orgID string, actor core.Subjects, id string) error
 	ActivitiesFor(ctx context.Context, orgID string, actor core.Subjects, t core.Ref) ([]*Activity, error)
+
+	Sites(ctx context.Context, orgID string, actor core.Subjects, companyID string) ([]*Site, error)
+	SaveSite(ctx context.Context, orgID string, actor core.Subjects, s Site) (*Site, error)
+	DeleteSite(ctx context.Context, orgID string, actor core.Subjects, companyID, id string) error
+	ServiceSpaces(ctx context.Context, orgID string, actor core.Subjects, companyID string) ([]ServiceSpace, error)
+	CustomerSummary(ctx context.Context, orgID string, actor core.Subjects, monthFrom time.Time) (*CustomerSummary, error)
 }
 
 var _ Sales = (*Service)(nil)

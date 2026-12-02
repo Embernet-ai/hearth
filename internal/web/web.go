@@ -857,21 +857,24 @@ type page struct {
 	DealStages []string
 	Activities []*crm.Activity
 	// EmberOps is the page this record has in EmberOps, when the CRM sync has sent it there.
-	EmberOps    []crm.EmberOpsLink
-	Details     *crm.Details
-	CompanyRows []*crm.CompanyRow
-	ContactRows []*crm.ContactRow
-	Owners      []auth.Person
-	OwnerSel    string
-	Sort        string
-	SortLinks   map[string]string
-	Pager       *pager
-	ViewMode    string
-	ExportURL   string
-	DealStage   string
-	Parts       []*crm.Part
-	PartsUsed   []crm.Movement
-	PartsCents  int
+	EmberOps []crm.EmberOpsLink
+	Details  *crm.Details
+	// Sites and ServiceSpaces are a company's places and the customer folders holding its service history.
+	Sites         []*crm.Site
+	ServiceSpaces []crm.ServiceSpace
+	CompanyRows   []*crm.CompanyRow
+	ContactRows   []*crm.ContactRow
+	Owners        []auth.Person
+	OwnerSel      string
+	Sort          string
+	SortLinks     map[string]string
+	Pager         *pager
+	ViewMode      string
+	ExportURL     string
+	DealStage     string
+	Parts         []*crm.Part
+	PartsUsed     []crm.Movement
+	PartsCents    int
 
 	// --- email and calls -----------------------------------------------------
 	InboundAddresses []*mailint.Address
@@ -1274,6 +1277,8 @@ func (s *Server) Routes() http.Handler {
 	s.salesRoutes(authed)
 	s.deskRoutes(authed)
 	authed.HandleFunc("POST /companies/{id}/link", s.linkCompany)
+	authed.HandleFunc("POST /companies/{id}/sites", s.saveSite)
+	authed.HandleFunc("POST /companies/{id}/sites/{site}/delete", s.deleteSite)
 
 	authed.HandleFunc("GET /integrations", s.getIntegrations)
 	authed.HandleFunc("POST /integrations/tokens", s.mintAPIToken)

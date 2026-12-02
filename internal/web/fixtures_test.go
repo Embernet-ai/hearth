@@ -372,11 +372,18 @@ func fixtures() map[string]page {
 				{Key: "deals", Title: "Deals", Tiles: []statTile{
 					{Label: "Open pipeline", Value: "$12,500", Detail: "4 open deals", Period: "right now", Href: "/deals?view=table&owner=me&open=1"},
 				}},
+				{Key: "customers", Title: "Customers", Tiles: []statTile{
+					{Label: "Customers", Value: "19", Detail: "40 people on file", Period: "right now", Href: "/companies?kind=customer"},
+					{Label: "Sites on file", Value: "14", Period: "right now", Href: "/companies?kind=customer"},
+					{Label: "Open service work", Value: "7", Period: "right now", Href: "/companies?kind=customer"},
+					{Label: "Service work done", Value: "2", Period: "November 2026", Href: "/reports/service"},
+				}},
 			},
 			Weeks:       []barRow{{Label: "9 Nov", Value: "30h", Percent: 75, Href: "/time?from=2026-11-09"}, {Label: "16 Nov", Value: "12h 30m", Percent: 31, Href: "/time?from=2026-11-16", Current: true}},
 			WeeksTarget: "40h",
 			Stages:      []barRow{{Label: "Proposal", Value: "2, $10,000", Percent: 100, Href: "/deals?view=table&owner=me&stage=proposal"}},
-			Recent:      []recentRow{{Kind: "Deal won", Title: "Line upgrade", Detail: "$4,000", Href: "/deals/d1"}},
+			Recent: []recentRow{{Kind: "Deal won", Title: "Line upgrade", Detail: "$4,000", Href: "/deals/d1"},
+				{Kind: "Service work", Title: "Pickle line fault", Detail: "Ohio Pickling", When: "2 Dec", Href: "/documents/d9"}},
 		}}},
 		"dashboard-numbers-picker": {Dash: &dashboard{Stats: &statsPanel{
 			Person: personRef{ID: "p2", Name: "Aria"}, Self: false,
@@ -408,6 +415,13 @@ func fixtures() map[string]page {
 			Company: &crm.Company{ID: "c1", Name: "Baldor Electric", Kind: "vendor"}, CompanyKinds: crm.Kinds, Details: &crm.Details{}},
 		"company-plain": {Title: "Acme Motors", SalesOn: true, FavoriteType: "company",
 			Company: &crm.Company{ID: "c2", Name: "Acme Motors", Kind: "vendor"}, CompanyKinds: crm.Kinds, Details: &crm.Details{}},
+		"company-with-sites": {Title: "Cast Nylons", SalesOn: true, FavoriteType: "company",
+			Company: &crm.Company{ID: "c3", Name: "Cast Nylons", Kind: "customer"}, CompanyKinds: crm.Kinds, Details: &crm.Details{},
+			Sites: []*crm.Site{
+				{ID: "s1", CompanyID: "c3", Name: "CNY0500 Line Retrofit", Kind: "project", Location: "4300 Hamann Parkway, Willoughby, Ohio 44094",
+					EquipmentNotes: "Two PowerFlex 755 drives and a CompactLogix on the extruder line."},
+				{ID: "s2", CompanyID: "c3", Name: "Main address", Kind: "office", Street: "4300 Hamann Parkway", City: "Willoughby", State: "OH", Postcode: "44094"}},
+			ServiceSpaces: []crm.ServiceSpace{{ID: "sp1", Name: "Cast Nylon", Path: "White Team Service / Cast Nylon"}}},
 		"company-in-emberops": {Title: "Baldor Electric", SalesOn: true, FavoriteType: "company",
 			Company: &crm.Company{ID: "c1", Name: "Baldor Electric", Kind: "customer"}, CompanyKinds: crm.Kinds, Details: &crm.Details{},
 			EmberOps: []crm.EmberOpsLink{{Label: "Customer", URL: "https://ops.example/app/customer/Baldor%20Electric"}}},

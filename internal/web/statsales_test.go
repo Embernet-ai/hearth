@@ -17,8 +17,9 @@ import (
 
 type fakeSales struct {
 	crm.Sales
-	access bool
-	asked  string
+	access  bool
+	asked   string
+	summary *crm.CustomerSummary
 }
 
 func (f *fakeSales) HasSalesAccess(context.Context, string, core.Subjects) (bool, error) {
@@ -29,6 +30,13 @@ func (f *fakeSales) PersonStats(_ context.Context, _ string, _ core.Subjects, ow
 	f.asked = owner
 	return &crm.PersonStats{OpenCount: 3, Open: []crm.Sum{{Currency: "USD", Count: 3, Cents: 175000}},
 		Stages: []crm.StageRow{{Stage: crm.StageNew, Label: "New", Count: 3, Sums: []crm.Sum{{Currency: "USD", Count: 3, Cents: 175000}}}}}, nil
+}
+
+func (f *fakeSales) CustomerSummary(context.Context, string, core.Subjects, time.Time) (*crm.CustomerSummary, error) {
+	if f.summary != nil {
+		return f.summary, nil
+	}
+	return &crm.CustomerSummary{}, nil
 }
 
 func (f *fakeSales) Deals(context.Context, string, core.Subjects, crm.ListQuery) ([]*crm.Deal, int, error) {
@@ -88,5 +96,45 @@ func TestDealsGroupFollowsSalesPermission(t *testing.T) {
 	}
 	if no.asked != "" {
 		t.Errorf("a non-sales viewer's deals were counted at all (asked %q)", no.asked)
+	}
+}
+
+func customersGroup(p *statsPanel) *statGroup {
+	for i := range p.Groups {
+		if p.Groups[i].Key == "customers" {
+			return &p.Groups[i]
+		}
+	}
+	return nil
+}
+
+// The Customers group shows who the customers are, their sites and the service work under their folders, for the people
+// who work sales, and the newest service work joins the recent list. Everybody else gets none of it.
+func TestCustomersGroupFollowsSalesPermission(t *testing.T) {
+	id := &auth.Identity{OrgID: "o", PrincipalID: "me", DisplayName: "Me"}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	sum := &crm.CustomerSummary{Customers: 19, Sites: 14, Contacts: 40, OpenService: 7, DoneThisMonth: 2,
+		Recent: []crm.ServiceItem{{ID: "d1", Title: "Pickle line fault", Customer: "Ohio Pickling", Status: "done"}}}
+
+	s := &Server{sales: &fakeSales{access: true, summary: sum}, log: log}
+	p, _, _ := s.statsFor(context.Background(), id, "", false)
+	g := customersGroup(p)
+	if g == nil || len(g.Tiles) != 4 || g.Tiles[0].Value != "19" || g.Tiles[1].Value != "14" || g.Tiles[2].Value != "7" {
+		t.Fatalf("a sales user should get the Customers group: %+v", p.Groups)
+	}
+	found := false
+	for _, r := range p.Recent {
+		if r.Kind == "Service work" && r.Detail == "Ohio Pickling" && r.Href == "/documents/d1" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("recent service work missing from %+v", p.Recent)
+	}
+
+	s = &Server{sales: &fakeSales{access: false, summary: sum}, log: log}
+	p, _, _ = s.statsFor(context.Background(), id, "", false)
+	if customersGroup(p) != nil {
+		t.Errorf("a non-sales viewer got the Customers group")
 	}
 }

@@ -182,6 +182,64 @@
       }
      ],
      "Title": "Deals"
+    },
+    {
+     "Key": "customers",
+     "Tiles": [
+      {
+       "Detail": "40 people on file",
+       "Exact": "",
+       "HasPercent": false,
+       "Href": "/companies?kind=customer",
+       "Label": "Customers",
+       "Note": "",
+       "Of": "",
+       "Percent": 0,
+       "Period": "right now",
+       "Tone": "",
+       "Value": "19"
+      },
+      {
+       "Detail": "",
+       "Exact": "",
+       "HasPercent": false,
+       "Href": "/companies?kind=customer",
+       "Label": "Sites on file",
+       "Note": "",
+       "Of": "",
+       "Percent": 0,
+       "Period": "right now",
+       "Tone": "",
+       "Value": "14"
+      },
+      {
+       "Detail": "",
+       "Exact": "",
+       "HasPercent": false,
+       "Href": "/companies?kind=customer",
+       "Label": "Open service work",
+       "Note": "",
+       "Of": "",
+       "Percent": 0,
+       "Period": "right now",
+       "Tone": "",
+       "Value": "7"
+      },
+      {
+       "Detail": "",
+       "Exact": "",
+       "HasPercent": false,
+       "Href": "/reports/service",
+       "Label": "Service work done",
+       "Note": "",
+       "Of": "",
+       "Percent": 0,
+       "Period": "November 2026",
+       "Tone": "",
+       "Value": "2"
+      }
+     ],
+     "Title": "Customers"
     }
    ],
    "People": null,
@@ -196,6 +254,13 @@
      "Kind": "Deal won",
      "Title": "Line upgrade",
      "When": ""
+    },
+    {
+     "Detail": "Ohio Pickling",
+     "Href": "/documents/d9",
+     "Kind": "Service work",
+     "Title": "Pickle line fault",
+     "When": "2 Dec"
     }
    ],
    "Self": true,
@@ -455,8 +520,10 @@
  "Scopes": null,
  "SearchText": "",
  "SeeAllTime": false,
+ "ServiceSpaces": null,
  "ShowRemoved": false,
  "Shown": 0,
+ "Sites": null,
  "SocialArea": null,
  "Sort": "",
  "SortLinks": null,

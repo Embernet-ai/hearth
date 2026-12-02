@@ -92,6 +92,63 @@
     <button  type="submit">Add a deal</button>
   </form>
 
+  <h3>Sites</h3>
+  {#if F.t(dot?.Sites)}
+    <ul  class="files"  data-sites>
+      {#each F.rng(dot?.Sites) as [ks, ds]}
+        <li>
+          <details>
+            <summary><strong>{ds?.Name}</strong> <span  class="tag">{ds?.Kind}</span>
+              {#if F.t(ds?.Location) || F.t(ds?.Street) || F.t(ds?.City)}<span  class="muted small">{ds?.Street}{#if F.t(ds?.Street) && F.t(ds?.City)}, {/if}{ds?.City}{#if F.t(ds?.State)}, {ds?.State}{/if} {ds?.Postcode} {#if !F.t(ds?.Street) && !F.t(ds?.City)}{ds?.Location}{/if}</span>{/if}</summary>
+            <form  class="fields"  method="post"  action={"/companies/" + S(dot?.Company?.ID) + "/sites"}>
+              <input  type="hidden"  name="site"  value={S(ds?.ID)}>
+              <label  for={"sn" + S(ds?.ID)}>Name</label>
+              <input  id={"sn" + S(ds?.ID)}  name="name"  value={S(ds?.Name)}  required>
+              <label  for={"sk" + S(ds?.ID)}>Kind</label>
+              <input  id={"sk" + S(ds?.ID)}  name="kind"  value={S(ds?.Kind)}  placeholder="site, plant, project, office">
+              <label  for={"sl" + S(ds?.ID)}>Location</label>
+              <input  id={"sl" + S(ds?.ID)}  name="location"  value={S(ds?.Location)}>
+              <label  for={"ss" + S(ds?.ID)}>Street</label>
+              <input  id={"ss" + S(ds?.ID)}  name="street"  value={S(ds?.Street)}>
+              <label  for={"sc" + S(ds?.ID)}>City</label>
+              <input  id={"sc" + S(ds?.ID)}  name="city"  value={S(ds?.City)}>
+              <label  for={"st" + S(ds?.ID)}>State</label>
+              <input  id={"st" + S(ds?.ID)}  name="state"  value={S(ds?.State)}>
+              <label  for={"sp" + S(ds?.ID)}>Postcode</label>
+              <input  id={"sp" + S(ds?.ID)}  name="postcode"  value={S(ds?.Postcode)}>
+              <label  for={"sy" + S(ds?.ID)}>Country</label>
+              <input  id={"sy" + S(ds?.ID)}  name="country"  value={S(ds?.Country)}>
+              <label  for={"se" + S(ds?.ID)}>Equipment</label>
+              <textarea  id={"se" + S(ds?.ID)}  name="equipment"  rows="3">{ds?.EquipmentNotes}</textarea>
+              <label  for={"so" + S(ds?.ID)}>Notes</label>
+              <textarea  id={"so" + S(ds?.ID)}  name="notes"  rows="3">{ds?.Notes}</textarea>
+              <div  class="row"><button  type="submit"  class="primary small">Save site</button></div>
+            </form>
+            <form  method="post"  action={"/companies/" + S(dot?.Company?.ID) + "/sites/" + S(ds?.ID) + "/delete"}  class="row">
+              <button  type="submit"  class="ghost small">Remove this site</button>
+            </form>
+          </details>
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <p  class="muted small">No sites on file for this company.</p>
+  {/if}
+  <form  method="post"  action={"/companies/" + S(dot?.Company?.ID) + "/sites"}  class="row wrap"  data-add-site>
+    <input  name="name"  placeholder="Site name"  required aria-label="Site name">
+    <input  name="location"  placeholder="Address or location"  aria-label="Site address">
+    <button  type="submit">Add a site</button>
+  </form>
+
+  {#if F.t(dot?.ServiceSpaces)}
+  <h3>Service history</h3>
+  <ul  class="files"  data-service-history>
+    {#each F.rng(dot?.ServiceSpaces) as [kh, dh]}
+      <li><a  href={("/reports/service?space=" + S(dh?.ID))}>{dh?.Name}</a> <span  class="muted small">{dh?.Path}</span></li>
+    {/each}
+  </ul>
+  {/if}
+
   {@render fieldspanel(dot)}
   {@render emberopspanel(dot)}
   {@render followupspanel(dot)}

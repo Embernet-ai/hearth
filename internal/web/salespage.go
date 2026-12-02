@@ -427,6 +427,14 @@ func (s *Server) salesFor(r *http.Request, ref core.Ref, p *page) {
 	if p.Activities, err = s.sales.ActivitiesFor(r.Context(), id.OrgID, id.Subjects, ref); err != nil {
 		s.log.WarnContext(r.Context(), "load timeline", "error", err)
 	}
+	if ref.Type == core.EntityCompany {
+		if p.Sites, err = s.sales.Sites(r.Context(), id.OrgID, id.Subjects, ref.ID); err != nil {
+			s.log.WarnContext(r.Context(), "load sites", "error", err)
+		}
+		if p.ServiceSpaces, err = s.sales.ServiceSpaces(r.Context(), id.OrgID, id.Subjects, ref.ID); err != nil {
+			s.log.WarnContext(r.Context(), "load service spaces", "error", err)
+		}
+	}
 	p.DealStages = crm.Stages
 	p.EmberOps = s.emberOpsLinks(r, ref)
 	s.markFavorite(r, ref, p)
@@ -1014,4 +1022,40 @@ func (s *Server) listFields(r *http.Request, kind core.EntityType, d *deskData) 
 	d.PropDefs, d.PropKind = defs, string(kind)
 	d.PropSel, d.PropVal = r.URL.Query().Get("pk"), r.URL.Query().Get("pv")
 	return d
+}
+
+// saveSite adds or changes one of a company's sites, from the company page.
+func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	companyID := r.PathValue("id")
+	if s.sales == nil {
+		s.fail(w, r, http.StatusNotFound, "no such page")
+		return
+	}
+	_, err := s.sales.SaveSite(r.Context(), id.OrgID, id.Subjects, crm.Site{
+		ID: r.FormValue("site"), CompanyID: companyID, Name: r.FormValue("name"), Kind: r.FormValue("kind"),
+		Location: r.FormValue("location"), Street: r.FormValue("street"), City: r.FormValue("city"),
+		State: r.FormValue("state"), Postcode: r.FormValue("postcode"), Country: r.FormValue("country"),
+		EquipmentNotes: r.FormValue("equipment"), Notes: r.FormValue("notes"),
+	})
+	if err != nil {
+		s.crmFail(w, r, err, "you cannot change that site")
+		return
+	}
+	http.Redirect(w, r, "/companies/"+companyID, http.StatusSeeOther)
+}
+
+// deleteSite removes one of a company's sites.
+func (s *Server) deleteSite(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	companyID := r.PathValue("id")
+	if s.sales == nil {
+		s.fail(w, r, http.StatusNotFound, "no such page")
+		return
+	}
+	if err := s.sales.DeleteSite(r.Context(), id.OrgID, id.Subjects, companyID, r.PathValue("site")); err != nil {
+		s.crmFail(w, r, err, "you cannot remove that site")
+		return
+	}
+	http.Redirect(w, r, "/companies/"+companyID, http.StatusSeeOther)
 }
