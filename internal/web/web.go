@@ -15,6 +15,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/remotearchive"
 	"html/template"
 	"io"
 	"log/slog"
@@ -147,6 +148,8 @@ type Server struct {
 	// The Marketing, Forms and Social areas call the apps the installation runs for them, and tools is the launcher.
 	// Each is nil, or empty, when the installation has not set it up, and its page then says what to set.
 	marketing *mautic.Client
+	// remote archives and restores items kept in the forms, marketing and social apps.
+	remote *remotearchive.Service
 	// panel is the dashboard's team parts, shared for a few minutes (teampanel.go).
 	panel      panelCache
 	github     *github.Service
@@ -237,6 +240,7 @@ type Deps struct {
 	Microsoft    *m365.Service
 	Connect      *connect.Service
 	Marketing    *mautic.Client
+	Remote       *remotearchive.Service
 	Forms        *forms.Client
 	// Ops is the EmberOps client, nil when the installation does not run on EmberOps. The CRM reads quotes and call logs from it.
 	Ops crmops.Lister
@@ -302,6 +306,7 @@ func New(d Deps) (*Server, error) {
 		google:     d.Google,
 		microsoft:  d.Microsoft,
 		marketing:  d.Marketing,
+		remote:     d.Remote,
 		crmOps:     newCRMOps(d.Ops),
 		crmMkt:     d.CRMMarketing,
 		crmForms:   d.CRMForms,

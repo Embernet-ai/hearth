@@ -26,6 +26,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/maint"
+	"github.com/Embernet-ai/hearth/internal/remotearchive"
 	"github.com/Embernet-ai/hearth/internal/servicereport"
 )
 
@@ -49,6 +50,12 @@ type CallLog interface {
 // WithCalls switches archive and restore of logged calls on.
 func (s *Service) WithCalls(c CallLog) *Service {
 	s.calls = c
+	return s
+}
+
+// WithRemoteArchive switches archive and restore of forms, marketing items and social posts on.
+func (s *Service) WithRemoteArchive(r *remotearchive.Service) *Service {
+	s.remote = r
 	return s
 }
 
@@ -214,7 +221,7 @@ func argStrs(a map[string]any, k string) []string {
 // Archive and restore
 // -----------------------------------------------------------------------------
 
-const archiveTypes = "document (any work order, task, doc, wiki page, note, asset or purchase order), event (a calendar event), schedule (a maintenance schedule: restored paused on EmberOps), call (a logged call), company, contact, deal, activity (a note or call on a timeline), site (needs company_id), followup, part, time_entry, comment (a message on a document), attachment (needs document_id)"
+const archiveTypes = "document (any work order, task, doc, wiki page, note, asset or purchase order), event (a calendar event), schedule (a maintenance schedule: restored paused on EmberOps), call (a logged call), form, post (a social post), email, campaign, segment (the last five live in other apps: archiving pauses or unpublishes the item there and records its state, restore puts that state back), company, contact, deal, activity (a note or call on a timeline), site (needs company_id), followup, part, time_entry, comment (a message on a document), attachment (needs document_id)"
 
 var archiveTools = []appTool{
 	{name: "archive", write: true,
@@ -290,6 +297,21 @@ func (s *Service) archive(ctx context.Context, c *agents.Caller, a map[string]an
 		return fmt.Sprintf("Restored %s %s.", kind, id), nil
 	case "company", "contact", "deal", "activity", "site", "followup", "part":
 		return s.archiveCRM(ctx, c, a, typ, id, doArchive)
+	case "form", "post", "email", "campaign", "segment":
+		if s.remote == nil {
+			return "", userError("forms, marketing and social are not set up on this deployment")
+		}
+		if doArchive {
+			name, err := s.remote.Archive(ctx, c.OrgID, c.AgentID, typ, id)
+			if err != nil {
+				return "", remoteErr(err)
+			}
+			return fmt.Sprintf("Archived %s %q. It is paused or unpublished where it lives, not deleted: restore with type %s and id %s puts it back as it was.", typ, name, typ, id), nil
+		}
+		if err := s.remote.Restore(ctx, c.OrgID, c.AgentID, typ, id); err != nil {
+			return "", remoteErr(err)
+		}
+		return "Restored " + typ + " " + id + " as it was.", nil
 	case "schedule":
 		if s.maint == nil {
 			return "", userError("maintenance is not available on this deployment")
@@ -500,6 +522,17 @@ func (s *Service) listArchived(ctx context.Context, c *agents.Caller, a map[stri
 			}
 			line(r.ID, r.Name, extra, r.ArchivedAt)
 		}
+	case "form", "post", "email", "campaign", "segment":
+		if s.remote == nil {
+			return "", userError("forms, marketing and social are not set up on this deployment")
+		}
+		rows, err := s.remote.List(ctx, c.OrgID, typ, limit)
+		if err != nil {
+			return "", err
+		}
+		for _, r := range rows {
+			line(r.RemoteID, r.Name, "", r.ArchivedAt)
+		}
 	case "schedule":
 		if s.maint == nil {
 			return "", userError("maintenance is not available on this deployment")
@@ -566,12 +599,23 @@ func (s *Service) listArchived(ctx context.Context, c *agents.Caller, a map[stri
 			fmt.Fprintf(&b, "- %s id=%s\n", r.Filename, r.FileID)
 		}
 	default:
-		return "", userError("list_archived: type is one of document, event, schedule, call, company, contact, deal, activity, site, followup, part, time_entry, attachment")
+		return "", userError("list_archived: type is one of document, event, schedule, call, form, post, email, campaign, segment, company, contact, deal, activity, site, followup, part, time_entry, attachment")
 	}
 	if n == 0 {
 		return "Nothing is archived that you could restore.", nil
 	}
 	return b.String(), nil
+}
+
+// remoteErr says what the archive could not do, in the words the assistant can act on.
+func remoteErr(err error) error {
+	switch {
+	case errors.Is(err, remotearchive.ErrNotFound):
+		return crm.ErrNotFound
+	case errors.Is(err, remotearchive.ErrUnsupported), errors.Is(err, remotearchive.ErrOff):
+		return userError(err.Error())
+	}
+	return err
 }
 
 // mapNotFound reads each store's own not-found as the one every tool answers.

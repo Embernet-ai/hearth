@@ -473,3 +473,16 @@ func TestServiceReportShowsOnlyWhatTheCallerMaySee(t *testing.T) {
 	}
 	f.refused(alice, "service_report", map[string]any{"department_id": sp.ID, "from": "yesterday", "to": day})
 }
+
+func TestFormsMarketingAndSocialAreRefusedCleanlyWhenNotSetUp(t *testing.T) {
+	f := toolSetup(t)
+	alice := f.caller(f.alice)
+	for _, typ := range []string{"form", "post", "email", "campaign", "segment"} {
+		if out := f.refused(alice, "archive", map[string]any{"type": typ, "id": "1"}); !strings.Contains(out, "not set up") {
+			t.Errorf("%s: %s", typ, out)
+		}
+		if out := f.refused(alice, "list_archived", map[string]any{"type": typ}); !strings.Contains(out, "not set up") {
+			t.Errorf("list %s: %s", typ, out)
+		}
+	}
+}

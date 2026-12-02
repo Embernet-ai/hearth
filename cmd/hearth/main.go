@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/remotearchive"
 	"log/slog"
 	"net/http"
 	"os"
@@ -183,6 +184,18 @@ func run() error {
 	if cfg.SocialURL != "" {
 		socialClient = social.New(cfg.SocialURL, cfg.SocialAPIKey)
 		log.Info("social area connected", "url", cfg.SocialURL)
+	}
+	// Archive and restore for what those apps hold. An app that is not set up stays a true nil, never a nil pointer in an
+	// interface.
+	remoteArchive := remotearchive.New(pools.Web)
+	if formsClient != nil {
+		remoteArchive.Forms = formsClient
+	}
+	if socialClient != nil {
+		remoteArchive.Social = socialClient
+	}
+	if marketingClient != nil {
+		remoteArchive.Marketing = marketingClient
 	}
 	toolCards, err := tools.Parse(cfg.ToolsJSON)
 	if err != nil {
@@ -532,6 +545,7 @@ func run() error {
 	apiSvc.WithComments(channelsSvc)
 	apiSvc.WithCalendar(set.Calendar)
 	apiSvc.WithCalls(callsSvc)
+	apiSvc.WithRemoteArchive(remoteArchive)
 	apiSvc.WithMaint(set.Maint)
 	mcpSrv.Add(apiSvc.AppTools())
 	// The public API and the agent tools write documents through the same store
@@ -552,7 +566,7 @@ func run() error {
 		People:       peopleSync,
 		DeptRequests: set.DeptReqs,
 		Teams:        set.Teams, Audit: auditSvc, SCIM: scimSvc, Authz: azSvc,
-		CRMForms: crmFormsFor(formsClient), CRMMarketing: crmMarketingFor(pools, marketingClient), Marketing: marketingClient, Forms: formsClient, Social: socialClient, GitHub: github.NewService(pools.Web, githubSealer(box), nil), Tools: toolCards,
+		CRMForms: crmFormsFor(formsClient), CRMMarketing: crmMarketingFor(pools, marketingClient), Marketing: marketingClient, Remote: remoteArchive, Forms: formsClient, Social: socialClient, GitHub: github.NewService(pools.Web, githubSealer(box), nil), Tools: toolCards,
 		Calendar: set.Calendar, Google: googleSvc, Microsoft: msSvc, Connect: connectSvc, Box: sealerOf(box),
 		Queue: queue, Relay: relay, Hub: hub, OIDC: oidcRP,
 		OIDCName: cfg.OIDCName, HideLocalLogin: !cfg.LocalLoginForm,

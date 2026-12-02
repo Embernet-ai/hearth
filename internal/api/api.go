@@ -45,6 +45,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/maint"
+	"github.com/Embernet-ai/hearth/internal/remotearchive"
 	"github.com/Embernet-ai/hearth/internal/timelog"
 	"github.com/Embernet-ai/hearth/internal/timeoff"
 )
@@ -154,6 +155,8 @@ type Service struct {
 	// calls and maint are archive and restore for logged calls and schedules (WithCalls, WithMaint).
 	calls CallLog
 	maint maint.Store
+	// remote is archive and restore for forms, marketing and social (WithRemoteArchive).
+	remote *remotearchive.Service
 }
 
 func New(db *pgxpool.Pool, s Subjects, d Spine) *Service {
