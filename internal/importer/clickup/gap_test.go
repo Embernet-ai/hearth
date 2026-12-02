@@ -499,3 +499,56 @@ func TestTimeEntriesSurvivesAnEntryOnNoTask(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// routeTransport answers each request by "path?query" from a table, so a walk can be tested without a network.
+type routeTransport map[string]string
+
+func (rt routeTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	body, ok := rt[r.URL.Path+"?"+r.URL.RawQuery]
+	code := 200
+	if !ok {
+		body, code = `{"err":"no route"}`, 404
+	}
+	return &http.Response{StatusCode: code, Header: http.Header{"Content-Type": {"application/json"}},
+		Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+}
+
+// ClickUp's space listing with archived=true returns archived spaces only, so an archived folder inside a live space
+// (Ops/Sales Support) was never walked, and neither were archived tasks. Both are read now.
+func TestArchivedFoldersOfLiveSpacesAndArchivedTasksAreRead(t *testing.T) {
+	rt := routeTransport{
+		"/api/v2/team?":                          `{"teams":[{"id":"T","name":"w"}]}`,
+		"/api/v2/team/T/space?archived=false":    `{"spaces":[{"id":"S1","name":"Ops"}]}`,
+		"/api/v2/team/T/space?archived=true":     `{"spaces":[{"id":"S2","name":"Old"}]}`,
+		"/api/v2/space/S1/folder?archived=false": `{"folders":[{"id":"F1","name":"Live","lists":[{"id":"L1","name":"Live list","task_count":1}]}]}`,
+		"/api/v2/space/S1/list?archived=false":   `{"lists":[]}`,
+		"/api/v2/space/S1/folder?archived=true":  `{"folders":[{"id":"F2","name":"Sales Support","lists":[{"id":"L2","name":"Dayglow","task_count":1}]}]}`,
+		"/api/v2/space/S1/list?archived=true":    `{"lists":[]}`,
+		"/api/v2/space/S2/folder?archived=true":  `{"err":"private"}`,
+		"/api/v2/space/S2/list?archived=true":    `{"err":"private"}`,
+		"/api/v2/space/S2/folder?archived=false": `{"folders":[]}`,
+		"/api/v2/space/S2/list?archived=false":   `{"lists":[]}`,
+	}
+	c := &Client{Token: "t", Archived: true, HTTP: &http.Client{Transport: rt}}
+	got, err := c.Lists(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, l := range got {
+		names[l.Folder+"/"+l.Name] = true
+	}
+	if !names["Live/Live list"] || !names["Sales Support/Dayglow"] {
+		t.Fatalf("lists = %+v", got)
+	}
+
+	rt["/api/v2/list/L2/task?include_closed=true&include_markdown_description=true&page=0&subtasks=true"] = `{"tasks":[{"id":"a","name":"live"}]}`
+	rt["/api/v2/list/L2/task?archived=true&include_closed=true&include_markdown_description=true&page=0&subtasks=true"] = `{"tasks":[{"id":"a","name":"live"},{"id":"b","name":"archived"}]}`
+	ts, err := c.TasksIn(context.Background(), "L2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ts) != 2 {
+		t.Fatalf("tasks = %+v", ts)
+	}
+}
