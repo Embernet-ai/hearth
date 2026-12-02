@@ -408,7 +408,7 @@ func fixtures() map[string]page {
 				{Company: crm.Company{ID: "c3", Name: "Acme Paint", Kind: "customer"}, OwnerName: "Me"}},
 			CompanyKinds: crm.Kinds, Me: "me"},
 		"new-purchase-order": {Title: "New", Kind: "purchase_order", KindLabel: "purchase order", HasTask: true, SupplierRequired: true,
-			Suppliers: []SupplierChoice{{ID: "s1", Name: "Grainger"}, {ID: "s2", Name: "Motion Industries"}}},
+			Suppliers: []SupplierChoice{{ID: "s1", Name: "Grainger"}, {ID: "s2", Name: "Motion Industries", NoTaxID: true}}},
 		"new-purchase-order-optional": {Title: "New", Kind: "purchase_order", KindLabel: "purchase order", HasTask: true,
 			Suppliers: []SupplierChoice{{ID: "s1", Name: "Grainger"}}},
 		"new-purchase-order-no-suppliers": {Title: "New", Kind: "purchase_order", KindLabel: "purchase order", HasTask: true, SupplierRequired: true},

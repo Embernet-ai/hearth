@@ -348,7 +348,8 @@
  "Suppliers": [
   {
    "ID": "s1",
-   "Name": "Grainger"
+   "Name": "Grainger",
+   "NoTaxID": false
   }
  ],
  "SvcCSV": "",

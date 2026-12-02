@@ -26,6 +26,8 @@ import (
 
 var (
 	ErrNotFound = errors.New("document not found")
+	// ErrSupplier is a purchase order whose supplier cannot be made in EmberOPS (it has no tax id, or the name is taken). The message says what to do.
+	ErrSupplier = errors.New("supplier")
 	// ErrConflict means someone else saved while this edit was in flight.
 	// It is a real answer, not a failure: last-write-wins without a version
 	// check silently discards the other person's work.

@@ -11,7 +11,7 @@ describe('New purchase order', () => {
     expect(sel).not.toBeNull();
     expect(sel.hasAttribute('required')).toBe(true);
     expect([...sel.querySelectorAll('option')].map((o) => [o.getAttribute('value'), words(o)])).toEqual([
-      ['', 'Choose a supplier'], ['s1', 'Grainger'], ['s2', 'Motion Industries'],
+      ['', 'Choose a supplier'], ['s1', 'Grainger'], ['s2', 'Motion Industries (add its tax ID first)'],
     ]);
     expect(words(d.querySelector('label[for=supplier]')!)).toBe('Supplier (required)');
     expect(d.querySelector('input[name=kind]')?.getAttribute('value')).toBe('purchase_order');

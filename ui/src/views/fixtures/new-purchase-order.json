@@ -348,11 +348,13 @@
  "Suppliers": [
   {
    "ID": "s1",
-   "Name": "Grainger"
+   "Name": "Grainger",
+   "NoTaxID": false
   },
   {
    "ID": "s2",
-   "Name": "Motion Industries"
+   "Name": "Motion Industries",
+   "NoTaxID": true
   }
  ],
  "SvcCSV": "",

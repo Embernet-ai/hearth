@@ -330,7 +330,11 @@ func New(d Deps) (*Server, error) {
 }
 
 // SupplierChoice is one company in the supplier picker.
-type SupplierChoice struct{ ID, Name string }
+type SupplierChoice struct {
+	ID, Name string
+	// NoTaxID is true when the company has no tax id on file: EmberOPS will not make a supplier of it unless it already holds one.
+	NoTaxID bool
+}
 
 // page is the data every template receives.
 type page struct {
@@ -1742,7 +1746,7 @@ func (s *Server) newDocument(w http.ResponseWriter, r *http.Request) {
 		id := auth.From(r.Context())
 		if list, err := crm.Suppliers(r.Context(), s.crm, id.OrgID, id.Subjects); err == nil {
 			for _, c := range list {
-				suppliers = append(suppliers, SupplierChoice{ID: c.ID, Name: c.Name})
+				suppliers = append(suppliers, SupplierChoice{ID: c.ID, Name: c.Name, NoTaxID: s.crmOps != nil && strings.TrimSpace(c.TaxID) == ""})
 			}
 		} else {
 			s.log.ErrorContext(r.Context(), "load suppliers", "error", err)
@@ -1836,6 +1840,9 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, docs.ErrKind):
 		s.fail(w, r, http.StatusBadRequest, "unknown kind")
+		return
+	case errors.Is(err, docs.ErrSupplier):
+		s.fail(w, r, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "supplier: "))
 		return
 	case err != nil:
 		s.log.ErrorContext(r.Context(), "create document", "error", err)

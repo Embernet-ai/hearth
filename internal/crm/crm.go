@@ -75,7 +75,10 @@ type Company struct {
 	Kind   string
 	Notes  string
 	// Contacts is how many people are on file there, for the list page.
-	Contacts  int
+	Contacts int
+	// TaxID is the company's tax id (an EIN), when this store knows it. The list of companies carries it so a purchase order's supplier
+	// picker can say which ones EmberOPS will not make a supplier of.
+	TaxID     string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -308,7 +311,8 @@ func (s *Service) Companies(ctx context.Context, orgID string, actor core.Subjec
 	rows, err := s.db.Query(ctx, `
 		SELECT c.id::text, c.name, c.domain, c.kind, c.notes, c.created_at, c.updated_at,
 		       (SELECT count(*) FROM contacts ct
-		         WHERE ct.company_id = c.id AND ct.deleted_at IS NULL)::int
+		         WHERE ct.company_id = c.id AND ct.deleted_at IS NULL)::int,
+		       coalesce(c.tax_id, '')
 		FROM companies c
 		WHERE c.org_id = $1 AND c.deleted_at IS NULL`+where+`
 		  AND ($2::text[] @> ARRAY['*super'] OR EXISTS (
@@ -326,7 +330,7 @@ func (s *Service) Companies(ctx context.Context, orgID string, actor core.Subjec
 	for rows.Next() {
 		c := &Company{OrgID: orgID}
 		if err := rows.Scan(&c.ID, &c.Name, &c.Domain, &c.Kind, &c.Notes,
-			&c.CreatedAt, &c.UpdatedAt, &c.Contacts); err != nil {
+			&c.CreatedAt, &c.UpdatedAt, &c.Contacts, &c.TaxID); err != nil {
 			return nil, fmt.Errorf("crm: scan company: %w", err)
 		}
 		out = append(out, c)
@@ -722,4 +726,15 @@ func normaliseDomain(v string) string {
 
 func isUniqueViolation(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "SQLSTATE 23505")
+}
+
+// SupplierOf reads what EmberOPS needs to make a Supplier of a company: its name, its kind and its tax id. No permission check: it is
+// for a save that has already been authorised, where the person chose the company from what they can see.
+func (s *Service) SupplierOf(ctx context.Context, orgID, companyID string) (name, kind, taxID string, err error) {
+	err = s.db.QueryRow(ctx, `SELECT name, kind, coalesce(tax_id, '') FROM companies WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL`,
+		companyID, orgID).Scan(&name, &kind, &taxID)
+	if err != nil {
+		return "", "", "", ErrNotFound
+	}
+	return name, kind, taxID, nil
 }

@@ -98,6 +98,9 @@ func EmberOPS(c *emberops.Client, p PG, o Options) Set {
 	b := Base{C: c, Loc: o.Loc}
 	dir := Directory{C: c}
 	set.Docs = &Docs{Store: p.Docs, Base: b, Dir: dir}
+	if p.CRM != nil {
+		set.Docs.(*Docs).Suppliers = p.CRM
+	}
 	set.Views = &Views{Base: b, Dir: dir}
 	set.Time = &TimeLog{Store: p.Time, Base: b, Dir: dir, Authz: o.Authz, Docs: p.Docs, Notify: o.TimeNotify}
 	set.Rules = &Rules{Base: b, Dir: dir, Events: p.Rules}

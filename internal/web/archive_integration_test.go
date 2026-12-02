@@ -158,6 +158,9 @@ func TestTheNewPurchaseOrderFormTakesASupplier(t *testing.T) {
 	for _, s := range env.Page.Suppliers {
 		names = append(names, s.Name)
 	}
+	if len(env.Page.Suppliers) == 1 && !env.Page.Suppliers[0].NoTaxID {
+		t.Errorf("a company with no tax id is not flagged: EmberOps will not make a supplier of it")
+	}
 	if !env.Page.SupplierRequired || len(env.Page.Suppliers) != 1 || env.Page.Suppliers[0].ID != vendor.ID {
 		t.Errorf("required %v, suppliers %v (want only the vendor, and required on the EmberOps back end)", env.Page.SupplierRequired, names)
 	}
