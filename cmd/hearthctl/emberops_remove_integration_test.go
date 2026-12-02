@@ -174,8 +174,10 @@ func TestSpaceRemoveReachesEmberOps(t *testing.T) {
 	if err := closeOutSpace(ctx, fx.set.Docs, fx.set.Plant, fx.az, fx.org, fx.admin, fx.actor, space, items, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(fx.f.All("Hearth Space")); n != 0 {
-		t.Errorf("%d spaces left in EmberOps after space-remove: the space the command deleted is still there", n)
+	// The space is archived: still in EmberOps, marked, so nothing is lost and a restore can clear the mark.
+	spaces := fx.f.All("Hearth Space")
+	if len(spaces) != 1 || spaces[0]["hearth_deleted_at"] == nil || spaces[0]["hearth_deleted_at"] == "" {
+		t.Errorf("spaces in EmberOps after space-remove = %v: want the space kept and marked archived", spaces)
 	}
 	// The documents are kept, as the command always did, and the open task was cancelled in Hearth.
 	var status string
