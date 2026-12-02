@@ -127,6 +127,11 @@ func (s *Calendar) mark(ctx context.Context, orgID, actorID, id string, archive 
 			}
 			return err
 		}
+		if rec, ok := s.Store.(interface {
+			RecordArchive(ctx context.Context, orgID, actorID, id string, archived bool) error
+		}); ok {
+			return rec.RecordArchive(ctx, orgID, actorID, id, archive)
+		}
 		return nil
 	}
 	// Not an EmberOPS event: it may be one a connector brought into Hearth's own table.

@@ -32,6 +32,7 @@
  "ApprovalGroups": null,
  "Approvals": null,
  "ApprovalsWaiting": 0,
+ "ArchiveGroups": null,
  "AskDept": {
   "Depth": 0,
   "Documents": 0,

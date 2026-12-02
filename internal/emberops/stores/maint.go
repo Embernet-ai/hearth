@@ -33,6 +33,10 @@ type Maint struct {
 	Base
 	Dir   Directory
 	Authz maint.Authorizer
+	// Audit writes who archived or restored a plan; the Postgres maintenance service.
+	Audit interface {
+		RecordArchive(ctx context.Context, orgID, actorID, id string, archived bool) error
+	}
 }
 
 var _ maint.Store = (*Maint)(nil)
@@ -510,8 +514,13 @@ func (s *Maint) Delete(ctx context.Context, orgID string, actor core.Subjects, i
 		return err
 	}
 	now := time.Now().UTC()
-	_, err := s.C.Upsert(ctx, planDoctype, id, map[string]any{"hearth_deleted_at": s.ts(&now), "status": "Retired"})
-	return err
+	if _, err := s.C.Upsert(ctx, planDoctype, id, map[string]any{"hearth_deleted_at": s.ts(&now), "status": "Retired"}); err != nil {
+		return err
+	}
+	if s.Audit != nil {
+		return s.Audit.RecordArchive(ctx, orgID, actor.Principal(), id, true)
+	}
+	return nil
 }
 
 // Restore brings an archived plan back. It comes back paused, so nothing starts generating work on its own;
@@ -534,8 +543,13 @@ func (s *Maint) Restore(ctx context.Context, orgID string, actor core.Subjects, 
 	if err := s.Authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: ps[0].AssetID}, core.AccessEdit); err != nil {
 		return err
 	}
-	_, err = s.C.Upsert(ctx, planDoctype, id, map[string]any{"hearth_deleted_at": nil, "status": "Paused"})
-	return err
+	if _, err = s.C.Upsert(ctx, planDoctype, id, map[string]any{"hearth_deleted_at": nil, "status": "Paused"}); err != nil {
+		return err
+	}
+	if s.Audit != nil {
+		return s.Audit.RecordArchive(ctx, orgID, actor.Principal(), id, false)
+	}
+	return nil
 }
 
 // Archived lists the archived plans the person could restore.

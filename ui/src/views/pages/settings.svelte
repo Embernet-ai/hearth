@@ -34,6 +34,10 @@
       <a  class="settinglink"  href={("/connect")}><span  class="sl-title">Hearth server address</span><span  class="sl-note">Point the phone app at your own Hearth server. The address is checked, then you sign in there.</span></a>
     </div>
     <div  class="card">
+      <h3>Archive</h3>
+      <a  class="settinglink"  href={("/archive")}><span  class="sl-title">Archived work and records</span><span  class="sl-note">Everything removed is kept. See who removed it and when, and restore it.</span></a>
+    </div>
+    <div  class="card">
       <h3>Tutorial</h3>
       <a  class="settinglink"  href={("/settings/tutorial")}><span  class="sl-title">Learn Hearth in your own practice company</span><span  class="sl-note">Practice with nothing real at stake.</span></a>
     </div>

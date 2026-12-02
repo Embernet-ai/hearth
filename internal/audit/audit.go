@@ -59,7 +59,10 @@ const (
 	// ActionCRMRestore brings an archived CRM record back.
 	ActionCRMRestore = "crm.restore"
 	// ActionCRMArchive archives a CRM record.
-	ActionCRMArchive   = "crm.archive"
+	ActionCRMArchive = "crm.archive"
+	// ActionItemArchive and ActionItemRestore are an archive or a restore of a calendar event, schedule or call.
+	ActionItemArchive  = "item.archive"
+	ActionItemRestore  = "item.restore"
 	ActionGrantAdd     = "grant.add"
 	ActionGrantRemove  = "grant.remove"
 	ActionExport       = "export.download"
@@ -351,4 +354,32 @@ func recordedIP(ctx context.Context, e Entry) string {
 		return e.IP
 	}
 	return httpx.ClientIP(ctx)
+}
+
+// Archivers is who archived each of these records and when, from the audit log: the latest archive row for each id. A record
+// archived with nothing recorded (before the log kept it) is simply missing from the answer.
+func (s *Service) Archivers(ctx context.Context, orgID string, ids []string) (map[string]Row, error) {
+	out := map[string]Row{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT DISTINCT ON (a.entity_id) a.entity_id::text, a.actor_id::text, COALESCE(NULLIF(p.display_name,''), ''), a.action, a.at
+		  FROM audit_log a LEFT JOIN principals p ON p.id = a.actor_id
+		 WHERE a.org_id = $1 AND a.entity_id = ANY($2::uuid[])
+		   AND a.action IN ('document.delete', 'crm.archive', 'item.archive')
+		 ORDER BY a.entity_id, a.at DESC, a.id DESC`, orgID, ids)
+	if err != nil {
+		return nil, fmt.Errorf("audit: archivers: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r Row
+		var eid string
+		if err := rows.Scan(&eid, &r.ActorID, &r.ActorName, &r.Action, &r.At); err != nil {
+			return nil, err
+		}
+		out[eid] = r
+	}
+	return out, rows.Err()
 }

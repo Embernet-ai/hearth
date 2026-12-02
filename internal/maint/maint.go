@@ -26,6 +26,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"strings"
 	"time"
 
@@ -485,7 +486,16 @@ func (s *Service) Delete(ctx context.Context, orgID string, actor core.Subjects,
 	if ct.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return s.RecordArchive(ctx, orgID, actor.Principal(), id, true)
+}
+
+// RecordArchive writes the audit row that says who archived or restored a schedule. The EmberOPS store calls it too.
+func (s *Service) RecordArchive(ctx context.Context, orgID, actorID, id string, archived bool) error {
+	action := audit.ActionItemRestore
+	if archived {
+		action = audit.ActionItemArchive
+	}
+	return audit.Record(ctx, s.db, audit.Entry{OrgID: orgID, ActorID: actorID, Action: action, EntityType: "pm_schedule", EntityID: id})
 }
 
 // Restore brings an archived schedule back, for whoever may edit its asset.
@@ -507,7 +517,7 @@ func (s *Service) Restore(ctx context.Context, orgID string, actor core.Subjects
 	if _, err := s.db.Exec(ctx, `UPDATE pm_schedules SET deleted_at=NULL, updated_at=now() WHERE id=$1 AND org_id=$2`, id, orgID); err != nil {
 		return fmt.Errorf("maint: restore schedule: %w", err)
 	}
-	return nil
+	return s.RecordArchive(ctx, orgID, actor.Principal(), id, false)
 }
 
 // Archived lists the archived schedules the caller could restore, newest first.

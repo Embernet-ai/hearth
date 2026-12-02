@@ -491,6 +491,8 @@ type page struct {
 	IsFavorite    bool
 	FavoriteType  string
 	FavoriteItems []FavoriteItem
+	// ArchiveGroups are the archived records, by kind, on the Archive page.
+	ArchiveGroups []ArchiveGroup
 	// TimeForm is the log-time form as it was typed when it was refused, for the document page to draw again.
 	TimeForm *TimeForm
 	// CRMImport is the outcome of the last CRM CSV import or check, shown once.
@@ -1263,6 +1265,8 @@ func (s *Server) Routes() http.Handler {
 	// new pieces of code written specially for them.
 	authed.HandleFunc("POST /crm/quote", s.postQuoteFromDeal)
 	authed.HandleFunc("GET /crm/favorites", s.getFavorites)
+	authed.HandleFunc("GET /archive", s.getArchive)
+	authed.HandleFunc("POST /archive/restore", s.postArchiveRestore)
 	authed.HandleFunc("POST /crm/favorites", s.setFavorite)
 	authed.HandleFunc("POST /crm/views", s.saveCRMView)
 	authed.HandleFunc("POST /crm/views/{id}/delete", s.deleteCRMView)

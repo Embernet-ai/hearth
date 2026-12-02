@@ -87,6 +87,8 @@ func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 type Row struct {
 	Kind, RemoteID, Name string
 	ArchivedAt           time.Time
+	// By is who archived it.
+	By string
 }
 
 type prior struct {
@@ -385,8 +387,9 @@ func (s *Service) List(ctx context.Context, orgID, kind string, limit int) ([]Ro
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	rows, err := s.db.Query(ctx, `SELECT kind, remote_id, name, archived_at FROM remote_archives
-		WHERE org_id=$1 AND provider=$2 AND kind=$3 AND restored_at IS NULL ORDER BY archived_at DESC LIMIT $4`, orgID, providerOf(kind), kind, limit)
+	rows, err := s.db.Query(ctx, `SELECT r.kind, r.remote_id, r.name, r.archived_at, COALESCE(NULLIF(p.display_name,''), '')
+		FROM remote_archives r LEFT JOIN principals p ON p.id = r.archived_by
+		WHERE r.org_id=$1 AND r.provider=$2 AND r.kind=$3 AND r.restored_at IS NULL ORDER BY r.archived_at DESC LIMIT $4`, orgID, providerOf(kind), kind, limit)
 	if err != nil {
 		return nil, fmt.Errorf("remotearchive: list: %w", err)
 	}
@@ -394,7 +397,7 @@ func (s *Service) List(ctx context.Context, orgID, kind string, limit int) ([]Ro
 	var out []Row
 	for rows.Next() {
 		var r Row
-		if err := rows.Scan(&r.Kind, &r.RemoteID, &r.Name, &r.ArchivedAt); err != nil {
+		if err := rows.Scan(&r.Kind, &r.RemoteID, &r.Name, &r.ArchivedAt, &r.By); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

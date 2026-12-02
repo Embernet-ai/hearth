@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"io"
 	"strings"
 	"time"
@@ -299,7 +300,7 @@ func (s *Service) Remove(ctx context.Context, orgID string, actor core.Subjects,
 	if _, err := s.db.Exec(ctx, `UPDATE calls SET deleted_at=now() WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, id, orgID); err != nil {
 		return fmt.Errorf("calls: archive: %w", err)
 	}
-	return nil
+	return audit.Record(ctx, s.db, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: audit.ActionItemArchive, EntityType: "call", EntityID: id})
 }
 
 func (s *Service) mayRemove(ctx context.Context, actor core.Subjects, c *Call) error {
@@ -337,7 +338,7 @@ func (s *Service) Restore(ctx context.Context, orgID string, actor core.Subjects
 	if _, err := s.db.Exec(ctx, `UPDATE calls SET deleted_at=NULL WHERE id=$1 AND org_id=$2`, id, orgID); err != nil {
 		return fmt.Errorf("calls: restore: %w", err)
 	}
-	return nil
+	return audit.Record(ctx, s.db, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: audit.ActionItemRestore, EntityType: "call", EntityID: id})
 }
 
 // Archived lists the archived calls the caller could restore, newest first.

@@ -76,6 +76,7 @@ TimeForm
 IsFavorite
 FavoriteType
 FavoriteItems
+ArchiveGroups
 CRMGroup
 CRMGroupOptions
 CRMRowGroups
