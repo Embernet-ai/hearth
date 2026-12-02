@@ -1,0 +1,160 @@
+{{- if .Values.garage.enabled }}
+# Grows Garage's volumes when the chart asks for bigger ones, before the upgrade that needs them.
+#
+# A StatefulSet's volumeClaimTemplates cannot be changed in place, so a plain `helm upgrade` that raises
+# garage.garage.persistence.data.size is refused by Kubernetes. This pre-upgrade hook does the two things that make it work,
+# and nothing else:
+#   1. for each Garage PVC smaller than the configured size, it patches the claim's request up (Longhorn/Cinder expands a bound
+#      volume online, and the pod keeps running);
+#   2. it deletes the Garage StatefulSet with propagationPolicy Orphan, so the pod and the volumes stay and Helm recreates the
+#      StatefulSet from the new template right after.
+# When the sizes already match it changes nothing, and it never shrinks a volume. Its ServiceAccount can only read and patch
+# PVCs and read and delete StatefulSets in this release's namespace.
+{{- $name := printf "%s-garage-grow" (include "hearth.fullname" .) }}
+{{- $ns := .Release.Namespace }}
+{{- $p := (.Values.garage.garage | default dict).persistence | default dict }}
+{{- $data := (($p.data | default dict).size | default "20Gi") }}
+{{- $meta := (($p.meta | default dict).size | default "2Gi") }}
+{{- $labels := include "hearth.autoupgrade.labels" . | replace "autoupgrade" "garage-grow" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["get", "list", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["statefulsets"]
+    verbs: ["get", "list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $ns }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+data:
+  grow.sh: |
+    set -eu
+    # bytes QUANTITY: a Kubernetes quantity (20Gi, 500Mi, 1G, 1073741824) as bytes.
+    bytes() {
+      echo "$1" | awk '{
+        n=$1; sub(/[A-Za-z]+$/,"",n); u=$1; sub(/^[0-9.]+/,"",u)
+        m=1
+        if(u=="Ki")m=1024; else if(u=="Mi")m=1024^2; else if(u=="Gi")m=1024^3; else if(u=="Ti")m=1024^4
+        else if(u=="k"||u=="K")m=1000; else if(u=="M")m=1000^2; else if(u=="G")m=1000^3; else if(u=="T")m=1000^4
+        printf "%.0f\n", n*m }'
+    }
+    # grow STS KIND WANT: PVCs of one kind (data or meta) that are smaller than WANT are patched up.
+    # Prints "grown" when it changed a claim or when the StatefulSet's template is smaller than WANT.
+    changed=no
+    for sts in $(kubectl -n "$NS" get statefulsets -l "app.kubernetes.io/name=garage,app.kubernetes.io/instance=$RELEASE" -o name | sed 's#.*/##'); do
+      replicas=$(kubectl -n "$NS" get statefulset "$sts" -o jsonpath='{.spec.replicas}')
+      for kind in data meta; do
+        if [ "$kind" = data ]; then want="$DATA"; else want="$META"; fi
+        tmpl=$(kubectl -n "$NS" get statefulset "$sts" -o jsonpath="{.spec.volumeClaimTemplates[?(@.metadata.name=='$kind')].spec.resources.requests.storage}")
+        wantb=$(bytes "$want")
+        [ "$(bytes "$tmpl")" -ge "$wantb" ] && { echo "$sts $kind: template $tmpl already holds $want"; continue; }
+        i=0
+        while [ "$i" -lt "$replicas" ]; do
+          pvc="$kind-$sts-$i"
+          have=$(kubectl -n "$NS" get pvc "$pvc" -o jsonpath='{.spec.resources.requests.storage}' 2>/dev/null || true)
+          if [ -n "$have" ] && [ "$(bytes "$have")" -lt "$wantb" ]; then
+            echo "$pvc: $have -> $want"
+            kubectl -n "$NS" patch pvc "$pvc" --type merge -p "{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"$want\"}}}}"
+          fi
+          i=$((i+1))
+        done
+        changed=yes
+      done
+      if [ "$changed" = yes ]; then
+        echo "$sts: removing the StatefulSet object only (orphan), Helm recreates it from the new template"
+        kubectl -n "$NS" delete statefulset "$sts" --cascade=orphan --wait=true
+      fi
+    done
+    echo "garage-grow done, changed=$changed"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        {{- $labels | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $name }}
+      restartPolicy: Never
+      containers:
+        - name: grow
+          image: {{ .Values.autoupgrade.runnerImage | quote }}
+          command: ["sh", "/script/grow.sh"]
+          env:
+            - { name: NS, value: {{ $ns | quote }} }
+            - { name: RELEASE, value: {{ .Release.Name | quote }} }
+            - { name: DATA, value: {{ $data | quote }} }
+            - { name: META, value: {{ $meta | quote }} }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          volumeMounts:
+            - { name: script, mountPath: /script, readOnly: true }
+      volumes:
+        - name: script
+          configMap: { name: {{ $name }}, defaultMode: 0555 }
+{{- end }}

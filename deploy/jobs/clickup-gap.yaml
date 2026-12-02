@@ -1,11 +1,13 @@
 # One-off Job for hearthctl clickup-gap. Not part of the chart: it runs once,
 # by a person, after a backup (see docs/clickup-gap.md).
 #
-#   sed -e 's#__NAME__#clickup-gap-snapshot-1#' -e 's#__TAG__#2.7.0#' \
+#   sed -e 's#__NAME__#clickup-gap-snapshot-1#' -e 's#__TAG__#2.34.2#' \
 #       -e 's#__ARGS__#["clickup-gap", "snapshot"]#' deploy/jobs/clickup-gap.yaml | kubectl apply -f -
 #
 # The ClickUp token is read from the Secret clickup-import by secretKeyRef and
-# is never printed. The rest of the environment is the running Deployment's.
+# is never printed. The rest mirrors the running Deployment (hearth-postgres,
+# hearth.fireballz.ai, files.fireballz.ai), so check it against the live
+# Deployment before a run.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -36,18 +38,18 @@ spec:
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: hearth
+                  name: hearth-postgres
                   key: POSTGRES_PASSWORD
             - name: HEARTH_DATABASE_URL
               value: postgres://hearth:$(POSTGRES_PASSWORD)@postgres:5432/hearth?sslmode=disable
             - name: HEARTH_ENV
               value: production
             - name: HEARTH_PUBLIC_BASE_URL
-              value: https://hearth.example.com
+              value: https://hearth.fireballz.ai
             - name: HEARTH_S3_ENDPOINT
               value: hearth-garage:3900
             - name: HEARTH_S3_PUBLIC_ENDPOINT
-              value: files.example.com
+              value: files.fireballz.ai
             - name: HEARTH_S3_BUCKET
               value: hearth
             - name: HEARTH_S3_ACCESS_KEY

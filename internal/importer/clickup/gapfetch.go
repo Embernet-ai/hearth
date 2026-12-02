@@ -13,6 +13,7 @@ package clickup
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -227,10 +228,10 @@ func (c *Client) TimeEntries(ctx context.Context, teamID, userID string, from, t
 	q.Set("assignee", userID)
 	var resp struct {
 		Data []struct {
-			ID   string `json:"id"`
-			Task *struct {
-				ID string `json:"id"`
-			} `json:"task"`
+			ID string `json:"id"`
+			// The API sends an object for an entry on a task and the string "0" for
+			// one on none, so it is held raw and read only when it is an object.
+			Task json.RawMessage `json:"task"`
 			User struct {
 				ID       numString `json:"id"`
 				Username string    `json:"username"`
@@ -247,7 +248,13 @@ func (c *Client) TimeEntries(ctx context.Context, teamID, userID string, from, t
 	var out []TimeEntry
 	for _, e := range resp.Data {
 		ms := e.Duration.int64()
-		if ms <= 0 || e.Task == nil || e.Task.ID == "" {
+		var task struct {
+			ID string `json:"id"`
+		}
+		if len(e.Task) > 0 && e.Task[0] == '{' {
+			_ = json.Unmarshal(e.Task, &task)
+		}
+		if ms <= 0 || task.ID == "" {
 			// A running timer has a negative duration and an entry with no task
 			// belongs to nothing here.
 			continue
@@ -261,7 +268,7 @@ func (c *Client) TimeEntries(ctx context.Context, teamID, userID string, from, t
 			mins = 1
 		}
 		out = append(out, TimeEntry{
-			ID: e.ID, TaskID: e.Task.ID, UserID: string(e.User.ID), Username: e.User.Username,
+			ID: e.ID, TaskID: task.ID, UserID: string(e.User.ID), Username: e.User.Username,
 			Email: strings.ToLower(strings.TrimSpace(e.User.Email)), Start: *start,
 			Minutes: mins, Note: strings.TrimSpace(e.Description),
 		})
