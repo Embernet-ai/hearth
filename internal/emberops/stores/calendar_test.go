@@ -176,3 +176,24 @@ func TestRemovingAnEventArchivesItInEmberOPS(t *testing.T) {
 		t.Errorf("restoring one that is not archived: %v", err)
 	}
 }
+
+// Written by the service account (the assistant connector has no EmberOPS token of the person's own), a personal event is still the
+// person's: owned by them, so it shows on their calendar.
+func TestAnEventMadeForAPersonByTheServiceAccountIsTheirOwn(t *testing.T) {
+	e := newEnv(t)
+	s := &stores.Calendar{Base: e.base, Dir: e.dir, PG: calPeople{}}
+	d := time.Date(2026, 3, 3, 9, 0, 0, 0, time.UTC)
+	via, err := s.Create(e.as("svc-tok"), org, ann, calendar.Params{Title: "By the assistant", StartsAt: d, EndsAt: d.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range e.f.All("Event") {
+		if ev["hearth_id"] == via.ID && ev["owner"] != "ann@example.com" {
+			t.Errorf("an event made for the person by the service account is owned by %v, want ann@example.com", ev["owner"])
+		}
+	}
+	rows, err := s.Between(e.as("ann-tok"), org, ann, d.Add(-time.Hour), d.Add(24*time.Hour))
+	if err != nil || len(rows) != 1 || rows[0].Title != "By the assistant" {
+		t.Errorf("the person's calendar: %v %v", rows, err)
+	}
+}

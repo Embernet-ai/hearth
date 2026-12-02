@@ -75,7 +75,15 @@ func (s *Calendar) Create(ctx context.Context, orgID, actorID string, p calendar
 	doc := mapping.TZ{Loc: s.loc()}.EventDoc(rec)
 	delete(doc, "doctype")
 	delete(doc, "hearth_id")
-	delete(doc, "owner") // the person writing it owns it
+	// The person writing it owns it. When they write as themselves EmberOPS sets that anyway; when Hearth writes for them as its
+	// service account (the assistant connector has no EmberOPS token of its own to give) the owner would be the service account and
+	// the event would never show on the person's own calendar, so the owner is named here, as the migration names it.
+	delete(doc, "owner")
+	if p.SpaceID == "" {
+		if emails, err := s.Dir.Emails(ctx); err == nil && emails[actorID] != "" {
+			doc["owner"] = emails[actorID]
+		}
+	}
 	if _, err := s.C.Upsert(ctx, "Event", e.ID, doc); err != nil {
 		return nil, err
 	}
