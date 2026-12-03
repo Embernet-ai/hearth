@@ -529,7 +529,9 @@ func TestArchivedFoldersOfLiveSpacesAndArchivedTasksAreRead(t *testing.T) {
 		"/api/v2/space/S2/folder?archived=true":  `{"err":"private"}`,
 		"/api/v2/space/S2/list?archived=true":    `{"err":"private"}`,
 		"/api/v2/space/S2/folder?archived=false": `{"folders":[{"id":"F3","name":"Pipeline","lists":[{"id":"L3","name":"Quotes","task_count":2}]}]}`,
-		"/api/v2/space/S2/list?archived=false":   `{"lists":[]}`,
+		// The folder's own lists array leaves a list out; its list endpoint has it.
+		"/api/v2/folder/F1/list?archived=false": `{"lists":[{"id":"L1","name":"Live list","task_count":1},{"id":"L9","name":"Troubleshooting","task_count":3}]}`,
+		"/api/v2/space/S2/list?archived=false":  `{"lists":[]}`,
 	}
 	c := &Client{Token: "t", Archived: true, HTTP: &http.Client{Transport: rt}}
 	got, err := c.Lists(context.Background())
@@ -541,7 +543,7 @@ func TestArchivedFoldersOfLiveSpacesAndArchivedTasksAreRead(t *testing.T) {
 		names[l.Folder+"/"+l.Name] = true
 	}
 	// An archived space still holds its ordinary folders (Sales Pipeline, Shepherd Boy), and they are read too.
-	if !names["Live/Live list"] || !names["Sales Support/Dayglow"] || !names["Pipeline/Quotes"] {
+	if !names["Live/Live list"] || !names["Sales Support/Dayglow"] || !names["Pipeline/Quotes"] || !names["Live/Troubleshooting"] {
 		t.Fatalf("lists = %+v", got)
 	}
 
