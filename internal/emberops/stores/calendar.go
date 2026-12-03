@@ -115,6 +115,23 @@ func (s *Calendar) Restore(ctx context.Context, orgID, actorID, id string) error
 }
 
 func (s *Calendar) mark(ctx context.Context, orgID, actorID, id string, archive bool) error {
+	// A person's own event first, through the addon: Frappe hides a Private event from the service account, so the resource API
+	// cannot see it. The addon answers only for this person's own and ones they take part in.
+	if emails, err := s.Dir.Emails(ctx); err == nil && emails[actorID] != "" {
+		mine, err := s.C.PersonEvent(ctx, emails[actorID], id)
+		if err != nil {
+			return err
+		}
+		if mine != nil {
+			if (mine.S("hearth_deleted_at") != "") == archive {
+				return calendar.ErrNotFound // already in that state
+			}
+			if _, _, err := s.C.PersonEventArchive(ctx, emails[actorID], id, archive); err != nil {
+				return err
+			}
+			return s.recordArchive(ctx, orgID, actorID, id, archive)
+		}
+	}
 	r, found, err := s.findEvent(ctx, id)
 	if err != nil {
 		return err
@@ -135,12 +152,7 @@ func (s *Calendar) mark(ctx context.Context, orgID, actorID, id string, archive 
 			}
 			return err
 		}
-		if rec, ok := s.Store.(interface {
-			RecordArchive(ctx context.Context, orgID, actorID, id string, archived bool) error
-		}); ok {
-			return rec.RecordArchive(ctx, orgID, actorID, id, archive)
-		}
-		return nil
+		return s.recordArchive(ctx, orgID, actorID, id, archive)
 	}
 	// Not an EmberOPS event: it may be one a connector brought into Hearth's own table.
 	if s.Store != nil {
@@ -152,6 +164,15 @@ func (s *Calendar) mark(ctx context.Context, orgID, actorID, id string, archive 
 	return calendar.ErrNotFound
 }
 
+func (s *Calendar) recordArchive(ctx context.Context, orgID, actorID, id string, archive bool) error {
+	if rec, ok := s.Store.(interface {
+		RecordArchive(ctx context.Context, orgID, actorID, id string, archived bool) error
+	}); ok {
+		return rec.RecordArchive(ctx, orgID, actorID, id, archive)
+	}
+	return nil
+}
+
 // Archived lists the events the person could restore: their own in EmberOPS, then any in Hearth's own table.
 func (s *Calendar) Archived(ctx context.Context, orgID, actorID string, limit int) ([]calendar.Entry, error) {
 	emails, err := s.Dir.Emails(ctx)
@@ -160,10 +181,13 @@ func (s *Calendar) Archived(ctx context.Context, orgID, actorID string, limit in
 	}
 	var out []calendar.Entry
 	if me := emails[actorID]; me != "" {
-		evs, err := s.C.List(ctx, emberops.ListQuery{Doctype: "Event", Fields: eventFields, OrderBy: "starts_on desc", Limit: 100,
-			Filters: []emberops.Filter{emberops.F("owner", me), {Field: "hearth_deleted_at", Op: "is", Value: "set"}}})
+		evs, err := s.C.PersonEvents(ctx, me, "", "", true)
 		if err != nil {
 			return nil, err
+		}
+		sort.SliceStable(evs, func(i, j int) bool { return evs[i].S("starts_on") > evs[j].S("starts_on") })
+		if len(evs) > 100 {
+			evs = evs[:100]
 		}
 		for _, r := range evs {
 			out = append(out, calendar.Entry{ID: idOf(r), Kind: calendar.KindEvent, Title: r.S("subject"), Notes: r.S("description"),
@@ -217,33 +241,43 @@ func (s *Calendar) Between(ctx context.Context, orgID, principalID string, from,
 			nameOf[r.S("name")], nameID[r.S("name")] = r.S("space_name"), r.S("hearth_id")
 		}
 	}
-	var or []emberops.Filter
-	if me != "" {
-		or = append(or, emberops.Filter{Field: "owner", Op: "=", Value: me})
-	}
+	// Their departments' events, read as the service account (they are Public). Their own personal events are Private, which
+	// Frappe hides from the service account, so those come through the addon, which answers for this person only.
+	var evs []emberops.Row
 	if len(spaceNames) > 0 {
-		or = append(or, emberops.Filter{Field: "hearth_space", Op: "in", Value: spaceNames})
-	}
-	if len(or) > 0 {
-		evs, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: "Event", Fields: eventFields, OrderBy: "starts_on asc",
-			Filters:   []emberops.Filter{{Field: "starts_on", Op: "<", Value: s.tsv(to)}, {Field: "ends_on", Op: ">=", Value: s.tsv(from)}, {Field: "hearth_deleted_at", Op: "is", Value: "not set"}},
-			OrFilters: or}, 2000)
+		rows, err := s.C.ListAll(ctx, emberops.ListQuery{Doctype: "Event", Fields: eventFields, OrderBy: "starts_on asc",
+			Filters: []emberops.Filter{{Field: "starts_on", Op: "<", Value: s.tsv(to)}, {Field: "ends_on", Op: ">=", Value: s.tsv(from)},
+				{Field: "hearth_deleted_at", Op: "is", Value: "not set"}, {Field: "hearth_space", Op: "in", Value: spaceNames}}}, 2000)
 		if err != nil {
 			return nil, err
 		}
-		for _, r := range evs {
-			sp := r.S("hearth_space")
-			if sp != "" {
-				if _, mine := nameOf[sp]; !mine {
-					continue // a department they do not belong to
-				}
-			} else if r.S("owner") != me {
-				continue
-			}
-			out = append(out, calendar.Entry{ID: idOf(r), Kind: calendar.KindEvent, Title: r.S("subject"), Notes: r.S("description"),
-				Place: r.S("hearth_location"), StartsAt: r.T("starts_on", s.loc()), EndsAt: r.T("ends_on", s.loc()), AllDay: r.B("all_day"),
-				OwnerName: nameOf[sp]})
+		evs = append(evs, rows...)
+	}
+	if me != "" {
+		rows, err := s.C.PersonEvents(ctx, me, fmt.Sprint(s.tsv(to)), fmt.Sprint(s.tsv(from)), false)
+		if err != nil {
+			return nil, err
 		}
+		evs = append(evs, rows...)
+	}
+	seen := map[string]bool{}
+	for _, r := range evs {
+		sp := r.S("hearth_space")
+		if sp != "" {
+			if _, mine := nameOf[sp]; !mine {
+				continue // a department they do not belong to
+			}
+		} else if r.S("owner") != me {
+			continue
+		}
+		if n := r.S("name"); seen[n] {
+			continue
+		} else {
+			seen[n] = true
+		}
+		out = append(out, calendar.Entry{ID: idOf(r), Kind: calendar.KindEvent, Title: r.S("subject"), Notes: r.S("description"),
+			Place: r.S("hearth_location"), StartsAt: r.T("starts_on", s.loc()), EndsAt: r.T("ends_on", s.loc()), AllDay: r.B("all_day"),
+			OwnerName: nameOf[sp]})
 	}
 
 	// Work due, assigned to them and not finished: two reads, tasks and work orders.

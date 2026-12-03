@@ -155,7 +155,7 @@ func (f *Frappe) resource(w http.ResponseWriter, r *http.Request, rest, user str
 	doctype, name, _ := strings.Cut(rest, "/")
 	switch {
 	case name == "" && r.Method == http.MethodGet:
-		rows := f.list(doctype, r)
+		rows := f.list(doctype, r, user)
 		reply(w, "data", rows)
 	case name == "" && r.Method == http.MethodPost:
 		var body map[string]any
@@ -282,14 +282,14 @@ func (f *Frappe) method(w http.ResponseWriter, r *http.Request, name, user strin
 	switch name {
 	case "frappe.client.get_list":
 		dt, _ := args["doctype"].(string)
-		reply(w, "message", f.list(dt, r))
+		reply(w, "message", f.list(dt, r, user))
 	case "frappe.client.get_count":
 		dt, _ := args["doctype"].(string)
 		rr := r.Clone(r.Context())
 		q := rr.URL.Query()
 		q.Del("limit_page_length")
 		rr.URL.RawQuery = q.Encode()
-		reply(w, "message", len(f.list(dt, rr)))
+		reply(w, "message", len(f.list(dt, rr, user)))
 	case "emberops_hearth.api.resolve":
 		dt, _ := args["doctype"].(string)
 		hid, _ := args["hearth_id"].(string)
@@ -298,6 +298,67 @@ func (f *Frappe) method(w http.ResponseWriter, r *http.Request, name, user strin
 			return
 		}
 		reply(w, "message", nil)
+	case "emberops_hearth.api.person_events":
+		person, _ := args["person"].(string)
+		before, _ := args["starts_before"].(string)
+		after, _ := args["ends_after"].(string)
+		archived := fmt.Sprint(args["archived"]) == "1"
+		out := []map[string]any{}
+		for _, e := range f.sorted("Event") {
+			if !f.onCalendarOf(e, person) || (e["hearth_deleted_at"] != nil && e["hearth_deleted_at"] != "") != archived {
+				continue
+			}
+			if before != "" && fmt.Sprint(e["starts_on"]) >= before || after != "" && fmt.Sprint(e["ends_on"]) < after {
+				continue
+			}
+			out = append(out, e)
+		}
+		reply(w, "message", out)
+	case "emberops_hearth.api.person_event":
+		person, _ := args["person"].(string)
+		hid, _ := args["hearth_id"].(string)
+		if e := f.byHearthID("Event", hid); e != nil && f.onCalendarOf(e, person) {
+			reply(w, "message", e)
+			return
+		}
+		reply(w, "message", nil)
+	case "emberops_hearth.api.person_event_archive":
+		person, _ := args["person"].(string)
+		hid, _ := args["hearth_id"].(string)
+		e := f.byHearthID("Event", hid)
+		if e == nil || !f.onCalendarOf(e, person) {
+			reply(w, "message", nil)
+			return
+		}
+		was := e["hearth_deleted_at"] != nil && e["hearth_deleted_at"] != ""
+		if fmt.Sprint(args["archived"]) == "1" {
+			e["hearth_deleted_at"] = stamp()
+		} else {
+			e["hearth_deleted_at"] = nil
+		}
+		reply(w, "message", map[string]any{"name": e["name"], "was_archived": was})
+	case "emberops_hearth.api.event_owner":
+		hid, _ := args["hearth_id"].(string)
+		if e := f.byHearthID("Event", hid); e != nil {
+			reply(w, "message", e["owner"])
+			return
+		}
+		reply(w, "message", nil)
+	case "emberops_hearth.api.person_event_update":
+		person, _ := args["person"].(string)
+		hid, _ := args["hearth_id"].(string)
+		vals, _ := args["values"].(map[string]any)
+		e := f.byHearthID("Event", hid)
+		if e == nil || !f.onCalendarOf(e, person) {
+			reply(w, "message", nil)
+			return
+		}
+		for _, k := range []string{"subject", "description", "hearth_location", "starts_on", "ends_on", "all_day"} {
+			if v, ok := vals[k]; ok {
+				e[k] = v
+			}
+		}
+		reply(w, "message", map[string]any{"name": e["name"]})
 	case "emberops_hearth.api.time_off_backend":
 		if f.HRMS {
 			reply(w, "message", "Leave Application")
@@ -646,7 +707,9 @@ func (f *Frappe) children(doctype, name string, d map[string]any) {
 }
 
 // list applies fields, filters, or_filters, order_by and limit.
-func (f *Frappe) list(doctype string, r *http.Request) []map[string]any {
+// list is a get_list as `user`: a Private Event answers only to its owner and participants, the service account included (live,
+// 2026-12-03: Frappe's Event permission query), so the personal events Hearth made for people are read through person_events.
+func (f *Frappe) list(doctype string, r *http.Request, user string) []map[string]any {
 	q := r.URL.Query()
 	var fields []string
 	_ = json.Unmarshal([]byte(q.Get("fields")), &fields)
@@ -660,6 +723,9 @@ func (f *Frappe) list(doctype string, r *http.Request) []map[string]any {
 
 	var out []map[string]any
 	for _, d := range rows {
+		if doctype == "Event" && d["event_type"] == "Private" && d["owner"] != user {
+			continue
+		}
 		if !matchAll(d, filters) {
 			continue
 		}
@@ -824,4 +890,18 @@ func (f *Frappe) BulkItems() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.bulkItems
+}
+
+// onCalendarOf is the addon's rule for person_events: the person owns the Event or takes part in it, and no one else.
+func (f *Frappe) onCalendarOf(e map[string]any, person string) bool {
+	if strings.EqualFold(fmt.Sprint(e["owner"]), person) {
+		return true
+	}
+	parts, _ := e["event_participants"].([]any)
+	for _, p := range parts {
+		if m, ok := p.(map[string]any); ok && strings.EqualFold(fmt.Sprint(m["email"]), person) {
+			return true
+		}
+	}
+	return false
 }
