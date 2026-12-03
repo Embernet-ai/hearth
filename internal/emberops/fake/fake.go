@@ -280,6 +280,16 @@ func (f *Frappe) method(w http.ResponseWriter, r *http.Request, name, user strin
 		r.Method = http.MethodGet
 	}
 	switch name {
+	case "emberops_hearth.api.person_events", "emberops_hearth.api.person_event", "emberops_hearth.api.person_event_archive",
+		"emberops_hearth.api.person_event_update", "emberops_hearth.api.event_owner":
+		// EmberOPS 1.3.8: Hearth Admin only. A person's own token is refused (found live 2026-12-03, every non-admin lost their own
+		// events), so Hearth makes these calls as its service account for the person it names.
+		if user != "svc@example.com" {
+			fail(w, 403, "PermissionError", "Only Hearth Admin can read a person's calendar")
+			return
+		}
+	}
+	switch name {
 	case "frappe.client.get_list":
 		dt, _ := args["doctype"].(string)
 		reply(w, "message", f.list(dt, r, user))

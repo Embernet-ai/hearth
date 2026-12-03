@@ -44,6 +44,15 @@ func UserFrom(ctx context.Context) TokenSource {
 	return ts
 }
 
+// asService is ctx with the person's token source taken off, so the call is made as the Hearth service account (the
+// background identity). A client with no service source leaves ctx alone, so the call still acts as the person.
+func (c *Client) asService(ctx context.Context) context.Context {
+	if c.service == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, userKey{}, TokenSource(nil))
+}
+
 // ClientCredentials is a Vord service client. Its token is cached until shortly
 // before it expires, and concurrent callers share one fetch.
 type ClientCredentials struct {
