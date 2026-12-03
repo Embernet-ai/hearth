@@ -807,6 +807,14 @@ func (t *spaceTree) ensure(ctx context.Context, store Store, orgID string,
 		}
 		return &id
 	}
+	// A folder or list found by the source's own path, not by the name it has
+	// here. A person can rename one (Sales' "CRM" folder is "CRM files"), and a
+	// re-run that matched on the name would make a second "CRM" beside it and
+	// file the work there.
+	if id, err := store.FindByExternalID(ctx, orgID, spaceSource, key); err == nil && id != "" {
+		t.made[key] = id
+		return &id
+	}
 	id, err := store.CreateSpace(ctx, orgID, actor, name, kind, parent)
 	if err != nil {
 		// Remembered as a failure so the next list under it does not retry and
@@ -814,9 +822,17 @@ func (t *spaceTree) ensure(ctx context.Context, store Store, orgID string,
 		t.made[key] = ""
 		return nil
 	}
+	// Best effort, like the space itself: with no record the next run falls
+	// back to the name, which is what every run did before.
+	_ = store.RecordExternalRef(ctx, orgID, core.Ref{Type: core.EntitySpace, ID: id}, docs.ExternalRef{Source: spaceSource, ExternalID: key})
 	t.made[key] = id
 	return &id
 }
+
+// spaceSource names the external references that remember which space the source's
+// own folder or list path became. The path is the key, so it never moves when
+// somebody renames the space.
+const spaceSource = "clickup-space"
 
 // ---------------------------------------------------------------------------
 // People

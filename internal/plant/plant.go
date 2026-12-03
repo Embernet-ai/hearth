@@ -235,15 +235,29 @@ func (s *Service) RenameSpace(ctx context.Context, orgID string, actor core.Subj
 	if name == "" {
 		return fmt.Errorf("%w: a space needs a name", ErrInvalid)
 	}
-	ct, err := s.db.Exec(ctx,
-		`UPDATE spaces SET name=$3, updated_at=now() WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, id, orgID, name)
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
+		return fmt.Errorf("plant: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var before string
+	if err := tx.QueryRow(ctx, `SELECT name FROM spaces WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL FOR UPDATE`, id, orgID).Scan(&before); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return fmt.Errorf("plant: read space: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE spaces SET name=$3, updated_at=now() WHERE id=$1 AND org_id=$2`, id, orgID, name); err != nil {
 		return fmt.Errorf("plant: rename space: %w", err)
 	}
-	if ct.RowsAffected() == 0 {
-		return ErrNotFound
+	if err := audit.Record(ctx, tx, audit.Entry{
+		OrgID: orgID, ActorID: actor.Principal(), Action: audit.ActionSpaceRename,
+		EntityType: string(core.EntitySpace), EntityID: id,
+		Before: map[string]any{"name": before}, After: map[string]any{"name": name},
+	}); err != nil {
+		return err
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 // MoveSpace reparents a node, refusing anything that would close a loop.
