@@ -130,6 +130,22 @@ func (s *CanvasMirror) RemoveEdge(ctx context.Context, orgID string, actor core.
 	return err
 }
 
+func (s *CanvasMirror) RestoreNode(ctx context.Context, orgID string, actor core.Subjects, canvasID, nodeID string) error {
+	err := s.Store.RestoreNode(ctx, orgID, actor, canvasID, nodeID)
+	if err == nil {
+		s.push(ctx, orgID, actor, canvasID)
+	}
+	return err
+}
+
+func (s *CanvasMirror) RestoreEdge(ctx context.Context, orgID string, actor core.Subjects, canvasID, edgeID string) error {
+	err := s.Store.RestoreEdge(ctx, orgID, actor, canvasID, edgeID)
+	if err == nil {
+		s.push(ctx, orgID, actor, canvasID)
+	}
+	return err
+}
+
 func (s *CanvasMirror) Delete(ctx context.Context, orgID string, actor core.Subjects, id string) error {
 	if err := s.Store.Delete(ctx, orgID, actor, id); err != nil {
 		return err

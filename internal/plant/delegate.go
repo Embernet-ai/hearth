@@ -149,7 +149,7 @@ func (s *Service) Delegate(ctx context.Context, orgID string, actor core.Subject
 		return fmt.Errorf("plant: look up person: %w", err)
 	}
 	var folderName string
-	err = tx.QueryRow(ctx, `SELECT name FROM spaces WHERE id = $1::uuid AND org_id = $2`, spaceID, orgID).Scan(&folderName)
+	err = tx.QueryRow(ctx, `SELECT name FROM spaces WHERE id = $1::uuid AND org_id = $2 AND deleted_at IS NULL`, spaceID, orgID).Scan(&folderName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -239,7 +239,7 @@ func (s *Service) Undelegate(ctx context.Context, orgID string, actor core.Subje
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var name, folderName string
-	err = tx.QueryRow(ctx, `SELECT name FROM spaces WHERE id = $1::uuid AND org_id = $2`, spaceID, orgID).Scan(&folderName)
+	err = tx.QueryRow(ctx, `SELECT name FROM spaces WHERE id = $1::uuid AND org_id = $2 AND deleted_at IS NULL`, spaceID, orgID).Scan(&folderName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -344,7 +344,7 @@ func (s *Service) ManagedFolder(ctx context.Context, orgID string, actor core.Su
 		return nil, ErrDenied
 	}
 	sp := &Space{OrgID: orgID, ID: id}
-	err := s.db.QueryRow(ctx, `SELECT parent_id::text, name, kind FROM spaces WHERE id = $1::uuid AND org_id = $2`,
+	err := s.db.QueryRow(ctx, `SELECT parent_id::text, name, kind FROM spaces WHERE id = $1::uuid AND org_id = $2 AND deleted_at IS NULL`,
 		id, orgID).Scan(&sp.ParentID, &sp.Name, &sp.Kind)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound

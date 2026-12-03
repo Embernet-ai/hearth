@@ -94,7 +94,12 @@ type appTools struct {
 // AppTools is the tool set, built from whatever this deployment has switched on.
 func (s *Service) AppTools() agents.ToolSet {
 	t := &appTools{s: s, byKey: map[string]appTool{}}
-	t.tools = append(t.tools, archiveTools...)
+	for _, x := range archiveTools {
+		if extra := s.extraArchiveTypes(); extra != "" {
+			x.desc += " More types: " + extra + "."
+		}
+		t.tools = append(t.tools, x)
+	}
 	t.tools = append(t.tools, workTools...)
 	if s.comments != nil {
 		t.tools = append(t.tools, commentTools...)
@@ -236,7 +241,8 @@ var archiveTools = []appTool{
 	{name: "archive", write: true,
 		desc: "Archive one record. Nothing is lost: it stays in Hearth with its history, leaves the normal lists and search, and restore brings it back exactly as it was. It records who archived it and needs the same rights as the Delete button on the page (a person who may not delete it gets a refusal). Types: " + archiveTypes + ". Archiving a company leaves its people with no company until it is restored, and restoring it puts them back.",
 		props: map[string]any{"type": p("string", "What kind of record: "+archiveTypes+"."), "id": p("string", "The record's id."),
-			"company_id": p("string", "For a site: the company it belongs to."), "document_id": p("string", "For an attachment: the document it is on.")},
+			"company_id": p("string", "For a site: the company it belongs to."), "document_id": p("string", "For an attachment: the document it is on."),
+			"kind": p("string", "For a property or favorite: company, contact or deal."), "canvas_id": p("string", "For a canvas_node or canvas_edge: the canvas it is on.")},
 		required: []string{"type", "id"},
 		run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
 			return s.archive(ctx, c, a, true)
@@ -244,14 +250,16 @@ var archiveTools = []appTool{
 	{name: "restore", write: true,
 		desc: "Restore an archived record, as it was. Needs the same rights as archiving it, and records who did it. Find archived records with list_archived. Types: " + archiveTypes + ".",
 		props: map[string]any{"type": p("string", "What kind of record: "+archiveTypes+"."), "id": p("string", "The record's id."),
-			"company_id": p("string", "For a site: the company it belongs to."), "document_id": p("string", "For an attachment: the document it is on.")},
+			"company_id": p("string", "For a site: the company it belongs to."), "document_id": p("string", "For an attachment: the document it is on."),
+			"kind": p("string", "For a property or favorite: company, contact or deal."), "canvas_id": p("string", "For a canvas_node or canvas_edge: the canvas it is on.")},
 		required: []string{"type", "id"},
 		run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
 			return s.archive(ctx, c, a, false)
 		}},
 	{name: "list_archived",
 		desc: "List what is archived and that you could restore, newest first. Types: " + archiveTypes + ". For an attachment give document_id; for a time_entry it lists your own.",
-		props: map[string]any{"type": p("string", "What kind of record."), "document_id": p("string", "For attachments: the document."),
+		props: map[string]any{"type": p("string", "What kind of record."), "document_id": p("string", "For attachments, downtime (the asset) and checklist_item: the document."),
+			"kind": p("string", "For a property: company, contact or deal."), "canvas_id": p("string", "For canvas_node or canvas_edge: the canvas."),
 			"limit": p("integer", "Up to 100. Default 50.")},
 		required: []string{"type"},
 		run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
@@ -417,7 +425,10 @@ func (s *Service) archive(ctx context.Context, c *agents.Caller, a map[string]an
 		}
 		return done + " attachment " + id + " on " + doc + ".", nil
 	}
-	return "", userError(verb + ": type is one of " + archiveTypes)
+	if msg, ok, err := s.archiveExtra(ctx, c, a, typ, id, doArchive); ok {
+		return msg, err
+	}
+	return "", userError(verb + ": type is one of " + archiveTypes + ", " + s.extraArchiveTypes())
 }
 
 // deleter is a service that can archive one kind, found by assertion because the
@@ -616,7 +627,10 @@ func (s *Service) listArchived(ctx context.Context, c *agents.Caller, a map[stri
 			fmt.Fprintf(&b, "- %s id=%s\n", r.Filename, r.FileID)
 		}
 	default:
-		return "", userError("list_archived: type is one of document, event, schedule, call, form, post, email, campaign, segment, marketing_contact, company, contact, deal, activity, site, followup, part, time_entry, attachment")
+		if msg, ok, err := s.listExtra(ctx, c, a, typ, limit); ok {
+			return msg, err
+		}
+		return "", userError("list_archived: type is one of document, event, schedule, call, form, post, email, campaign, segment, marketing_contact, company, contact, deal, activity, site, followup, part, time_entry, attachment, " + strings.Join(s.extraArchiveNames(), ", "))
 	}
 	if n == 0 {
 		return "Nothing is archived that you could restore.", nil

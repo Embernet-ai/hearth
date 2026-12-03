@@ -289,9 +289,16 @@ func repoint(ctx context.Context, tx pgx.Tx, t core.EntityType, survivor, loser 
 		   SELECT activity_id, target_type, $2::uuid FROM crm_activity_targets WHERE target_type = $1 AND target_id = $3::uuid
 		   ON CONFLICT DO NOTHING`,
 		`DELETE FROM crm_activity_targets WHERE target_type = $1 AND target_id = $3::uuid`,
-		`DELETE FROM crm_favorites f WHERE f.entity_type = $1 AND f.entity_id = $3::uuid
+		// A person who starred both keeps the star on the survivor, still live if either was. The loser's own star
+		// cannot move (one star per person and record), so it stays on the archived loser, archived itself:
+		// nothing is deleted.
+		`UPDATE crm_favorites g SET deleted_at = NULL WHERE g.entity_type = $1 AND g.entity_id = $2::uuid AND g.deleted_at IS NOT NULL
+		   AND EXISTS (SELECT 1 FROM crm_favorites f WHERE f.entity_type = $1 AND f.entity_id = $3::uuid
+		       AND f.principal_id = g.principal_id AND f.deleted_at IS NULL)`,
+		`UPDATE crm_favorites f SET deleted_at = COALESCE(f.deleted_at, now()) WHERE f.entity_type = $1 AND f.entity_id = $3::uuid
 		   AND EXISTS (SELECT 1 FROM crm_favorites g WHERE g.entity_type = $1 AND g.entity_id = $2::uuid AND g.principal_id = f.principal_id)`,
-		`UPDATE crm_favorites SET entity_id = $2::uuid WHERE entity_type = $1 AND entity_id = $3::uuid`,
+		`UPDATE crm_favorites SET entity_id = $2::uuid WHERE entity_type = $1 AND entity_id = $3::uuid
+		   AND NOT EXISTS (SELECT 1 FROM crm_favorites g WHERE g.entity_type = $1 AND g.entity_id = $2::uuid AND g.principal_id = crm_favorites.principal_id)`,
 		`UPDATE entity_links SET from_id = $2::uuid WHERE from_type = $1 AND from_id = $3::uuid
 		   AND NOT EXISTS (SELECT 1 FROM entity_links x WHERE x.from_type = entity_links.from_type AND x.from_id = $2::uuid
 		       AND x.to_type = entity_links.to_type AND x.to_id = entity_links.to_id AND x.kind = entity_links.kind)`,

@@ -105,10 +105,35 @@ func TestRulesLiveInEmberOPSAndRunsFireOnce(t *testing.T) {
 		t.Fatalf("%d calls to list runs", n)
 	}
 
+	// Removing a rule archives it: the Hearth Rule stays in EmberOPS marked, off the list and the engine, and comes back.
 	if err := s.Delete(ctx, org, r.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Get(ctx, org, r.ID); !errors.Is(err, rules.ErrNotFound) {
 		t.Fatalf("after delete: %v", err)
+	}
+	if n := len(e.f.All("Hearth Rule")); n != 1 {
+		t.Fatalf("%d rule records after the archive, want it kept", n)
+	}
+	if live, _ := s.List(ctx, org); len(live) != 0 {
+		t.Fatalf("an archived rule is in the list: %+v", live)
+	}
+	if m, _ := s.Matching(ctx, org, "status_changed"); len(m) != 0 {
+		t.Fatalf("an archived rule still matches events: %+v", m)
+	}
+	if err := s.Archive(ctx, org, ann, r.ID); !errors.Is(err, rules.ErrNotFound) {
+		t.Fatalf("a second archive: %v", err)
+	}
+	if gone, err := s.Archived(ctx, org); err != nil || len(gone) != 1 || gone[0].ID != r.ID {
+		t.Fatalf("archived = %+v %v", gone, err)
+	}
+	if err := s.Restore(ctx, org, ann, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if back, err := s.Get(ctx, org, r.ID); err != nil || back.Name != "Page me" {
+		t.Fatalf("restored = %+v %v", back, err)
+	}
+	if err := s.Restore(ctx, org, ann, r.ID); !errors.Is(err, rules.ErrNotFound) {
+		t.Fatalf("restoring what is not archived: %v", err)
 	}
 }

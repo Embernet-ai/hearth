@@ -190,7 +190,7 @@ func (s *Service) ServiceSpaces(ctx context.Context, orgID string, actor core.Su
 		WITH RECURSIVE up AS (
 		    SELECT sp.id AS leaf, sp.id, sp.parent_id, sp.name, sp.name::text AS path
 		      FROM spaces sp JOIN entity_links l ON l.to_type = 'space' AND l.to_id = sp.id
-		     WHERE l.org_id = $1 AND l.from_type = 'company' AND l.from_id = $2 AND l.kind = $3
+		     WHERE l.org_id = $1 AND l.from_type = 'company' AND l.from_id = $2 AND l.kind = $3 AND sp.deleted_at IS NULL
 		  UNION ALL
 		    SELECT up.leaf, p.id, p.parent_id, p.name, p.name || ' / ' || up.path
 		      FROM up JOIN spaces p ON p.id = up.parent_id
@@ -255,7 +255,7 @@ func (s *Service) CustomerSummary(ctx context.Context, orgID string, actor core.
 		    SELECT sp.id, c.name AS customer FROM spaces sp
 		      JOIN entity_links l ON l.to_type = 'space' AND l.to_id = sp.id AND l.kind = 'service' AND l.from_type = 'company'
 		      JOIN companies c ON c.id = l.from_id AND c.deleted_at IS NULL
-		     WHERE l.org_id = $1 AND `+visible("company", "c", 2)+`
+		     WHERE l.org_id = $1 AND sp.deleted_at IS NULL AND `+visible("company", "c", 2)+`
 		  UNION
 		    SELECT ch.id, svc.customer FROM spaces ch JOIN svc ON ch.parent_id = svc.id
 		)

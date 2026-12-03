@@ -100,7 +100,7 @@ func (s *Service) SubjectsFor(ctx context.Context, orgID, principalID string) (c
 		SELECT tm.team_id::text
 		FROM team_members tm
 		JOIN teams t ON t.id = tm.team_id
-		WHERE tm.principal_id = $1 AND t.org_id = $2`,
+		WHERE tm.principal_id = $1 AND t.org_id = $2 AND t.deleted_at IS NULL`,
 		principalID, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("authz: load team memberships: %w", err)
@@ -405,7 +405,7 @@ func (s *Service) SpaceGrantsBy(ctx context.Context, orgID string) (map[string][
 	rows, err := s.db.Query(ctx, `
 		SELECT g.subject_key, s.id::text, s.name
 		  FROM grants g
-		  JOIN spaces s ON s.id = g.entity_id
+		  JOIN spaces s ON s.id = g.entity_id AND s.deleted_at IS NULL
 		 WHERE g.entity_type = 'space' AND g.org_id = $1 AND NOT g.via_manager
 		   -- The top of each granted branch, once. Granting a department also
 		   -- grants everything under it, and listing all of those would bury

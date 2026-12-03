@@ -113,8 +113,17 @@ func (s *TeamsMirror) Delete(ctx context.Context, orgID, actorID, id string) err
 	err := s.Store.Delete(ctx, orgID, actorID, id)
 	if err == nil {
 		if derr := s.C.DeleteByHearthID(ctx, "Employee Group", id); derr != nil {
-			s.log().Warn("emberops: could not remove a deleted team", "team", id, "error", derr)
+			s.log().Warn("emberops: could not remove an archived team's copy", "team", id, "error", derr)
 		}
+	}
+	return err
+}
+
+// Restore brings an archived team back and copies it into EmberOPS again, with its members.
+func (s *TeamsMirror) Restore(ctx context.Context, orgID, actorID, id string) error {
+	err := s.Store.Restore(ctx, orgID, actorID, id)
+	if err == nil {
+		s.push(ctx, orgID, id)
 	}
 	return err
 }

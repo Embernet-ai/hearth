@@ -21,8 +21,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/docs"
 )
 
@@ -92,7 +94,7 @@ func (s *Service) Save(ctx context.Context, orgID, ownerID string, v View) (*Vie
 	err = s.db.QueryRow(ctx, `
 		INSERT INTO saved_views (id, org_id, owner_id, space_id, name, kind, query, shared)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-		ON CONFLICT (org_id, owner_id, name) DO UPDATE
+		ON CONFLICT (org_id, owner_id, name) WHERE deleted_at IS NULL DO UPDATE
 		    SET space_id = EXCLUDED.space_id,
 		        kind     = EXCLUDED.kind,
 		        query    = EXCLUDED.query,
@@ -119,7 +121,7 @@ func (s *Service) Get(ctx context.Context, orgID, principalID, id string) (*View
 		SELECT id::text, org_id::text, owner_id::text, space_id::text,
 		       name, kind, query, shared, created_at, updated_at
 		FROM saved_views
-		WHERE id = $1 AND org_id = $2 AND (owner_id = $3 OR shared)`,
+		WHERE id = $1 AND org_id = $2 AND (owner_id = $3 OR shared) AND deleted_at IS NULL`,
 		id, orgID, principalID).
 		Scan(&v.ID, &v.OrgID, &v.OwnerID, &v.SpaceID,
 			&v.Name, &v.Kind, &payload, &v.Shared, &v.CreatedAt, &v.UpdatedAt)
@@ -142,7 +144,7 @@ func (s *Service) List(ctx context.Context, orgID, principalID string) ([]*View,
 		SELECT id::text, org_id::text, owner_id::text, space_id::text,
 		       name, kind, query, shared, created_at, updated_at
 		FROM saved_views
-		WHERE org_id = $1 AND (owner_id = $2 OR shared)
+		WHERE org_id = $1 AND (owner_id = $2 OR shared) AND deleted_at IS NULL
 		ORDER BY (owner_id = $2) DESC, name`, orgID, principalID)
 	if err != nil {
 		return nil, fmt.Errorf("views: list: %w", err)
@@ -165,17 +167,70 @@ func (s *Service) List(ctx context.Context, orgID, principalID string) ([]*View,
 	return out, rows.Err()
 }
 
-// Delete removes a view. Only its owner can, including when it is shared:
-// unsharing somebody else's list is not the same authority as ignoring it.
+// Delete archives a view. Only its owner can, including when it is shared: unsharing somebody
+// else's list is not the same authority as ignoring it. The view stays, off the lists, and
+// Restore brings it back.
 func (s *Service) Delete(ctx context.Context, orgID, principalID, id string) error {
-	ct, err := s.db.Exec(ctx,
-		`DELETE FROM saved_views WHERE id=$1 AND org_id=$2 AND owner_id=$3`,
-		id, orgID, principalID)
+	return s.setArchived(ctx, orgID, principalID, id, true)
+}
+
+// Restore brings the person's own archived view back. A view with that name made since is refused.
+func (s *Service) Restore(ctx context.Context, orgID, principalID, id string) error {
+	return s.setArchived(ctx, orgID, principalID, id, false)
+}
+
+func (s *Service) setArchived(ctx context.Context, orgID, principalID, id string, archive bool) error {
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("views: delete: %w", err)
+		return fmt.Errorf("views: begin: %w", err)
 	}
-	if ct.RowsAffected() == 0 {
+	defer func() { _ = tx.Rollback(ctx) }()
+	set, where, action := "deleted_at=now()", "deleted_at IS NULL", audit.Archived("view")
+	if !archive {
+		set, where, action = "deleted_at=NULL", "deleted_at IS NOT NULL", audit.Restored("view")
+	}
+	var name string
+	err = tx.QueryRow(ctx, `UPDATE saved_views SET `+set+` WHERE id=$1 AND org_id=$2 AND owner_id=$3 AND `+where+` RETURNING name`,
+		id, orgID, principalID).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
-	return nil
+	if err != nil {
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "23505" {
+			return fmt.Errorf("%w: restoring it would clash with a view of the same name made since", ErrDuplicate)
+		}
+		return fmt.Errorf("views: archive: %w", err)
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: principalID, Action: action,
+		EntityType: "view", EntityID: id, Before: map[string]any{"name": name}}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// Archived lists the person's own archived views, newest first.
+func (s *Service) Archived(ctx context.Context, orgID, principalID string) ([]*View, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT id::text, org_id::text, owner_id::text, space_id::text,
+		       name, kind, query, shared, created_at, updated_at
+		FROM saved_views
+		WHERE org_id = $1 AND owner_id = $2 AND deleted_at IS NOT NULL
+		ORDER BY deleted_at DESC`, orgID, principalID)
+	if err != nil {
+		return nil, fmt.Errorf("views: archived: %w", err)
+	}
+	defer rows.Close()
+	var out []*View
+	for rows.Next() {
+		v := &View{}
+		var payload []byte
+		if err := rows.Scan(&v.ID, &v.OrgID, &v.OwnerID, &v.SpaceID,
+			&v.Name, &v.Kind, &payload, &v.Shared, &v.CreatedAt, &v.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("views: scan: %w", err)
+		}
+		_ = json.Unmarshal(payload, &v.Query)
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }

@@ -564,12 +564,26 @@ func TestDuplicateCompaniesAreMergedWithTheirPeopleAndDeals(t *testing.T) {
 	person, _ := f.svc.CreateContact(ctx, f.org, alice, crm.Contact{Name: "At Dupe", Email: "p@acme.example", CompanyID: &dupe.ID})
 	f.svc.Share(ctx, f.org, alice, person.Ref())
 	deal, _ := f.svc.CreateDeal(ctx, f.org, alice, crm.Deal{Name: "Rewind order", CompanyID: &dupe.ID})
+	// Alice starred both records; the merge must keep her star on the survivor and delete nothing.
+	for _, c := range []*crm.Company{keep, dupe} {
+		if err := f.svc.SetFavorite(ctx, f.org, alice, core.Ref{Type: core.EntityCompany, ID: c.ID}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
 	groups, err := f.svc.Duplicates(ctx, f.org, bob, core.EntityCompany)
 	if err != nil || len(groups) != 1 {
 		t.Fatalf("company groups = %+v (%v), want one", groups, err)
 	}
 	if err := f.svc.Merge(ctx, f.org, bob, core.EntityCompany, keep.ID, []string{dupe.ID}); err != nil {
 		t.Fatalf("merge: %v", err)
+	}
+	if on, _ := f.svc.IsFavorite(ctx, f.org, alice, core.Ref{Type: core.EntityCompany, ID: keep.ID}); !on {
+		t.Error("the survivor lost the star")
+	}
+	var stars, archived int
+	f.pools.Web.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE deleted_at IS NOT NULL) FROM crm_favorites WHERE org_id=$1`, f.org).Scan(&stars, &archived)
+	if stars != 2 || archived != 1 {
+		t.Errorf("stars = %d (%d archived), want both kept with the loser's archived", stars, archived)
 	}
 	if c, _ := f.svc.GetCompany(ctx, f.org, bob, keep.ID); c.Domain != "acme.example" || !strings.Contains(c.Notes, "the old record") {
 		t.Errorf("survivor = %+v, want the duplicate's domain and notes", c)
@@ -840,7 +854,7 @@ func TestCustomPropertiesOnCompaniesContactsAndDeals(t *testing.T) {
 	if err != nil || chg.Label != "Where from" || chg.DataType != crm.PropSelect || chg.Key != "source" || len(chg.Options) != 3 {
 		t.Errorf("change = %+v (%v), want a new label and choices but the same type and key", chg, err)
 	}
-	// Delete takes the values with it.
+	// Delete archives the field: the values stay, and a restore brings the field and its values back.
 	if err := f.svc.SetProperties(ctx, f.org, bob, ref, map[string]any{"contract_end": "2027-03-01"}); err != nil {
 		t.Fatal(err)
 	}
@@ -852,11 +866,40 @@ func TestCustomPropertiesOnCompaniesContactsAndDeals(t *testing.T) {
 	}
 	var n int
 	f.pools.Web.QueryRow(ctx, `SELECT count(*) FROM property_values WHERE def_id=$1`, end.ID).Scan(&n)
-	if n != 0 {
-		t.Errorf("%d values left after the field was deleted", n)
+	if n != 1 {
+		t.Errorf("%d values after the field was archived, want the one kept", n)
+	}
+	if defs, _ := f.svc.PropertyDefs(ctx, f.org, core.EntityDeal); func() bool {
+		for _, d := range defs {
+			if d.ID == end.ID {
+				return true
+			}
+		}
+		return false
+	}() {
+		t.Error("an archived field is still listed")
 	}
 	if err := f.svc.DeleteProperty(ctx, f.org, admin, core.EntityDeal, end.ID); !errors.Is(err, crm.ErrNotFound) {
-		t.Errorf("deleting twice: got %v, want ErrNotFound", err)
+		t.Errorf("archiving twice: got %v, want ErrNotFound", err)
+	}
+	if err := f.svc.RestoreProperty(ctx, f.org, bob, core.EntityDeal, end.ID); !errors.Is(err, crm.ErrForbidden) {
+		t.Errorf("a salesperson restoring a field: got %v, want ErrForbidden", err)
+	}
+	if err := f.svc.RestoreProperty(ctx, f.org, admin, core.EntityDeal, end.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.svc.PropertiesFor(ctx, f.org, bob, ref); err != nil {
+		t.Fatal(err)
+	} else {
+		found := false
+		for _, v := range got {
+			if v.ID == end.ID && v.Value != nil {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("a restored field did not bring its value back: %+v", got)
+		}
 	}
 	if defs, _ := f.svc.PropertyDefs(ctx, f.org, core.EntityCompany); len(defs) != 1 {
 		t.Errorf("company fields = %d, want the one made for companies", len(defs))

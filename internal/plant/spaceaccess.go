@@ -53,10 +53,10 @@ func (s *Service) SpaceAccessOne(ctx context.Context, orgID, id string) (*SpaceA
 func (s *Service) spaceAccess(ctx context.Context, orgID, onlyID string) ([]*SpaceAccess, error) {
 	rows, err := s.db.Query(ctx, `
 		WITH RECURSIVE tree AS (
-		    SELECT id, parent_id, name, kind, position, 0 AS depth FROM spaces WHERE org_id = $1 AND parent_id IS NULL
+		    SELECT id, parent_id, name, kind, position, 0 AS depth FROM spaces WHERE org_id = $1 AND parent_id IS NULL AND deleted_at IS NULL
 		  UNION ALL
 		    SELECT c.id, c.parent_id, c.name, c.kind, c.position, t.depth + 1
-		      FROM spaces c JOIN tree t ON c.parent_id = t.id WHERE t.depth < $2
+		      FROM spaces c JOIN tree t ON c.parent_id = t.id WHERE t.depth < $2 AND c.deleted_at IS NULL
 		) CYCLE id SET looped USING tree_path
 		SELECT id::text, parent_id::text, name, kind, position FROM tree WHERE NOT looped AND ($3 = '' OR id::text = $3)
 		ORDER BY depth, position, lower(name), id`,
@@ -84,9 +84,9 @@ func (s *Service) spaceAccess(ctx context.Context, orgID, onlyID string) ([]*Spa
 		sql string
 		add func(sp *SpaceAccess, id string)
 	}{
-		{`SELECT m.space_id::text, m.principal_id::text FROM space_managers m JOIN spaces s ON s.id = m.space_id WHERE s.org_id = $1 AND ($2 = '' OR s.id::text = $2)`,
+		{`SELECT m.space_id::text, m.principal_id::text FROM space_managers m JOIN spaces s ON s.id = m.space_id WHERE s.org_id = $1 AND s.deleted_at IS NULL AND ($2 = '' OR s.id::text = $2)`,
 			func(sp *SpaceAccess, id string) { sp.Managers = append(sp.Managers, id) }},
-		{`SELECT d.space_id::text, d.principal_id::text FROM principal_departments d JOIN spaces s ON s.id = d.space_id WHERE s.org_id = $1 AND ($2 = '' OR s.id::text = $2)`,
+		{`SELECT d.space_id::text, d.principal_id::text FROM principal_departments d JOIN spaces s ON s.id = d.space_id WHERE s.org_id = $1 AND s.deleted_at IS NULL AND ($2 = '' OR s.id::text = $2)`,
 			func(sp *SpaceAccess, id string) { sp.Members = append(sp.Members, id) }},
 	} {
 		rs, err := s.db.Query(ctx, q.sql, orgID, onlyID)

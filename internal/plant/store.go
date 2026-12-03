@@ -25,6 +25,8 @@ type Store interface {
 		spaceID, personID string, level core.AccessLevel, expires *time.Time) error
 	Delegations(ctx context.Context, orgID string, actor core.Subjects, spaceID string) ([]Delegation, error)
 	DeleteSpace(ctx context.Context, orgID string, actor core.Subjects, id string) error
+	RestoreSpace(ctx context.Context, orgID string, actor core.Subjects, id string) error
+	ArchivedSpaces(ctx context.Context, orgID string, actor core.Subjects) ([]*Space, error)
 	DowntimeFor(ctx context.Context, orgID string, actor core.Subjects,
 		assetID string, limit int) ([]Downtime, error)
 	FieldsFor(ctx context.Context, orgID, assetID string) (Fields, error)
@@ -45,6 +47,8 @@ type Store interface {
 	MoveSpace(ctx context.Context, orgID string, actor core.Subjects,
 		id string, parentID *string) error
 	RemoveDowntime(ctx context.Context, orgID string, actor core.Subjects, id string) error
+	RestoreDowntime(ctx context.Context, orgID string, actor core.Subjects, id string) error
+	ArchivedDowntime(ctx context.Context, orgID string, actor core.Subjects, assetID string) ([]Downtime, error)
 	RenameSpace(ctx context.Context, orgID string, actor core.Subjects,
 		id, name string) error
 	ReachablePeople(ctx context.Context, orgID string, actor core.Subjects) (map[string]bool, bool, error)

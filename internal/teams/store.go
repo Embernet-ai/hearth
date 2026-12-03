@@ -14,6 +14,8 @@ type Store interface {
 	Create(ctx context.Context, orgID, actorID, name, description string) (*Team, error)
 	CreateManaged(ctx context.Context, orgID, actorID, name, externalID string) (*Team, error)
 	Delete(ctx context.Context, orgID, actorID, id string) error
+	Restore(ctx context.Context, orgID, actorID, id string) error
+	Archived(ctx context.Context, orgID string) ([]*Team, error)
 	Get(ctx context.Context, orgID, id string) (*Team, error)
 	List(ctx context.Context, orgID string) ([]*Team, error)
 	Members(ctx context.Context, orgID, teamID string) ([]Member, error)

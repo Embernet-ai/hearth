@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/core"
 )
 
@@ -118,7 +119,7 @@ func (s *Service) ComeUp(ctx context.Context, orgID string, actor core.Subjects,
 		UPDATE asset_downtime
 		   SET ended_at = GREATEST($3, started_at),
 		       minutes  = GREATEST(0, (EXTRACT(EPOCH FROM (GREATEST($3, started_at) - started_at)) / 60)::int)
-		 WHERE asset_id = $1 AND org_id = $2 AND ended_at IS NULL
+		 WHERE asset_id = $1 AND org_id = $2 AND ended_at IS NULL AND deleted_at IS NULL
 		RETURNING id::text, started_at, ended_at, minutes, planned, note, recorded_by::text`,
 		assetID, orgID, at).
 		Scan(&d.ID, &d.StartedAt, &d.EndedAt, &d.Minutes, &d.Planned, &d.Note, &d.RecordedBy)
@@ -167,12 +168,23 @@ func (s *Service) LogDowntime(ctx context.Context, orgID string, actor core.Subj
 	return d, nil
 }
 
-// RemoveDowntime deletes a record.
+// RemoveDowntime archives a record: it leaves the history and the availability numbers, and stays
+// with who removed it. RestoreDowntime puts it back, and the numbers with it.
 //
-// Edit on the asset, not comment. Recording an outage is reporting; deleting
+// Edit on the asset, not comment. Recording an outage is reporting; removing
 // one changes what the history says happened, and the availability number an
 // argument is built on has to be harder to erase than it was to write.
 func (s *Service) RemoveDowntime(ctx context.Context, orgID string, actor core.Subjects, id string) error {
+	return s.setDowntimeArchived(ctx, orgID, actor, id, true)
+}
+
+// RestoreDowntime brings an archived outage back. An outage that is still open can come back only if the
+// machine has no other open outage.
+func (s *Service) RestoreDowntime(ctx context.Context, orgID string, actor core.Subjects, id string) error {
+	return s.setDowntimeArchived(ctx, orgID, actor, id, false)
+}
+
+func (s *Service) setDowntimeArchived(ctx context.Context, orgID string, actor core.Subjects, id string, archive bool) error {
 	var assetID string
 	err := s.db.QueryRow(ctx,
 		`SELECT asset_id::text FROM asset_downtime WHERE id=$1 AND org_id=$2`, id, orgID).
@@ -186,10 +198,60 @@ func (s *Service) RemoveDowntime(ctx context.Context, orgID string, actor core.S
 	if err := s.canEdit(ctx, actor, assetID); err != nil {
 		return err
 	}
-	if _, err := s.db.Exec(ctx, `DELETE FROM asset_downtime WHERE id=$1`, id); err != nil {
-		return fmt.Errorf("plant: remove downtime: %w", err)
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("plant: begin: %w", err)
 	}
-	return nil
+	defer func() { _ = tx.Rollback(ctx) }()
+	set, where, action := "deleted_at=now()", "deleted_at IS NULL", audit.Archived("downtime")
+	if !archive {
+		set, where, action = "deleted_at=NULL", "deleted_at IS NOT NULL", audit.Restored("downtime")
+	}
+	ct, err := tx.Exec(ctx, `UPDATE asset_downtime SET `+set+` WHERE id=$1 AND org_id=$2 AND `+where, id, orgID)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return ErrAlreadyDown
+		}
+		return fmt.Errorf("plant: archive downtime: %w", err)
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: action,
+		EntityType: "downtime", EntityID: id, After: map[string]any{"asset": assetID}}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ArchivedDowntime lists an asset's archived outages, newest removal first. It needs edit on the asset.
+func (s *Service) ArchivedDowntime(ctx context.Context, orgID string, actor core.Subjects, assetID string) ([]Downtime, error) {
+	if err := s.canEdit(ctx, actor, assetID); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT dn.id::text, dn.work_order_id::text, COALESCE(NULLIF(wo.title,''), ''),
+		       dn.started_at, dn.ended_at, dn.minutes, dn.planned, dn.note,
+		       dn.recorded_by::text, COALESCE(NULLIF(p.display_name,''), '')
+		FROM asset_downtime dn
+		JOIN principals p ON p.id = dn.recorded_by
+		LEFT JOIN documents wo ON wo.id = dn.work_order_id AND wo.deleted_at IS NULL
+		WHERE dn.asset_id = $1 AND dn.org_id = $2 AND dn.deleted_at IS NOT NULL
+		ORDER BY dn.deleted_at DESC LIMIT 200`, assetID, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("plant: archived downtime: %w", err)
+	}
+	defer rows.Close()
+	var out []Downtime
+	for rows.Next() {
+		d := Downtime{AssetID: assetID}
+		if err := rows.Scan(&d.ID, &d.WorkOrderID, &d.WorkOrder, &d.StartedAt, &d.EndedAt, &d.Minutes, &d.Planned,
+			&d.Note, &d.RecordedBy, &d.ByName); err != nil {
+			return nil, fmt.Errorf("plant: scan downtime: %w", err)
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
 }
 
 // DowntimeFor lists an asset's outages, newest first.
@@ -209,7 +271,7 @@ func (s *Service) DowntimeFor(ctx context.Context, orgID string, actor core.Subj
 		FROM asset_downtime dn
 		JOIN principals p ON p.id = dn.recorded_by
 		LEFT JOIN documents wo ON wo.id = dn.work_order_id AND wo.deleted_at IS NULL
-		WHERE dn.asset_id = $1 AND dn.org_id = $2
+		WHERE dn.asset_id = $1 AND dn.org_id = $2 AND dn.deleted_at IS NULL
 		ORDER BY dn.started_at DESC LIMIT $3`, assetID, orgID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("plant: downtime for asset: %w", err)
@@ -299,7 +361,7 @@ func (s *Service) AvailabilityFor(ctx context.Context, orgID string, actor core.
 		               GREATEST(dn.started_at, $3))) / 60)::int AS minutes
 		    FROM asset_downtime dn
 		    JOIN down ON down.id = dn.asset_id AND NOT down.looped
-		    WHERE dn.org_id = $5
+		    WHERE dn.org_id = $5 AND dn.deleted_at IS NULL
 		      AND dn.started_at < $4
 		      AND COALESCE(dn.ended_at, now()) > $3
 		)

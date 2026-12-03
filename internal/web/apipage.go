@@ -128,7 +128,7 @@ func (s *Server) deleteWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := auth.From(r.Context())
-	if err := s.api.DeleteWebhook(r.Context(), id.OrgID, r.PathValue("id")); err != nil {
+	if err := s.api.ArchiveWebhook(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id")); err != nil {
 		s.fail(w, r, http.StatusNotFound, "no such webhook")
 		return
 	}

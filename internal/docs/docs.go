@@ -288,7 +288,7 @@ func (s *Service) Create(ctx context.Context, orgID string, actor core.Subjects,
 	// one organisation this never came up; personal playgrounds are more.
 	if p.SpaceID != nil {
 		var ok bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM spaces WHERE id = $1 AND org_id = $2)`,
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM spaces WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL)`,
 			*p.SpaceID, orgID).Scan(&ok); err != nil {
 			return nil, fmt.Errorf("docs: check space: %w", err)
 		}

@@ -40,7 +40,7 @@ const (
 		'id', ci.id::text, 'text', ci.text, 'description', ci.description, 'position', ci.position,
 		'done_at', ci.done_at, 'done_by_email', ` + `COALESCE((SELECT lc.email::text FROM local_credentials lc WHERE lc.principal_id = ci.done_by),
 		  (SELECT ui.email::text FROM user_identities ui WHERE ui.principal_id = ci.done_by AND ui.email <> '' LIMIT 1))` + `
-	) ORDER BY ci.position), '[]'::jsonb) FROM checklist_items ci WHERE ci.document_id = d.id)`
+	) ORDER BY ci.position), '[]'::jsonb) FROM checklist_items ci WHERE ci.document_id = d.id AND ci.deleted_at IS NULL)`
 
 	propertiesSQL = `(SELECT COALESCE(jsonb_object_agg(pd.key::text, pv.value), '{}'::jsonb)
 		FROM property_values pv JOIN property_defs pd ON pd.id = pv.def_id
@@ -116,10 +116,10 @@ func steps(opts Options) []Step {
 		},
 		{
 			name: "teams", doctypes: []string{"Employee Group"},
-			count: `SELECT count(*) FROM teams WHERE org_id = $1`,
+			count: `SELECT count(*) FROM teams WHERE org_id = $1 AND deleted_at IS NULL`,
 			query: page(`SELECT t.id::text AS cur, t.id::text AS id, t.name, t.external_id, t.source,
 				(SELECT COALESCE(jsonb_agg(m.principal_id::text), '[]'::jsonb) FROM team_members m WHERE m.team_id = t.id) AS member_ids
-				FROM teams t WHERE t.org_id = $3`),
+				FROM teams t WHERE t.org_id = $3 AND t.deleted_at IS NULL`),
 			build: func(b *builder, r mapping.Rec) ([]emberops.BulkItem, string) {
 				return item("Employee Group", r.S("id"), mapping.TeamDoc(r, r.Strings("member_ids"))), ""
 			},
@@ -127,7 +127,7 @@ func steps(opts Options) []Step {
 		{
 			name: "spaces", doctypes: []string{"Hearth Space"},
 			count: `SELECT count(*) FROM spaces WHERE org_id = $1`,
-			query: page(byDepth("spaces", "id", "parent_id", `x.parent_id::text AS parent_id, x.name, x.kind, x.position,
+			query: page(byDepth("spaces", "id", "parent_id", `x.parent_id::text AS parent_id, x.name, x.kind, x.position, x.deleted_at,
 				(SELECT COALESCE(jsonb_agg(`+email("m.principal_id")+`) FILTER (WHERE `+email("m.principal_id")+` IS NOT NULL), '[]'::jsonb)
 				   FROM space_managers m WHERE m.space_id = x.id) AS manager_emails,
 				(SELECT COALESCE(jsonb_agg(`+email("d.principal_id")+`) FILTER (WHERE `+email("d.principal_id")+` IS NOT NULL), '[]'::jsonb)
@@ -140,8 +140,12 @@ func steps(opts Options) []Step {
 				    AND (g.expires_at IS NULL OR g.expires_at > now())) AS grants
 				FROM tree JOIN spaces x ON x.id = tree.id`, "org_id = $3")),
 			build: func(b *builder, r mapping.Rec) ([]emberops.BulkItem, string) {
-				return item("Hearth Space", r.S("id"), b.z.SpaceAccessDoc(r, r.Strings("manager_emails"), r.Strings("member_emails"),
-					r.List("grants"), !r.Has("parent_id"))), ""
+				d := b.z.SpaceAccessDoc(r, r.Strings("manager_emails"), r.Strings("member_emails"),
+					r.List("grants"), !r.Has("parent_id"))
+				if v := b.z.DT(r["deleted_at"]); v != nil {
+					d["hearth_deleted_at"] = v
+				}
+				return item("Hearth Space", r.S("id"), d), ""
 			},
 		},
 		{

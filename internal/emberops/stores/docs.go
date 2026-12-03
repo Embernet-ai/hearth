@@ -395,6 +395,18 @@ func (s *Docs) RemoveChecklistItem(ctx context.Context, orgID string, actor core
 	return s.pushByID(ctx, orgID, actor, docID)
 }
 
+// RestoreChecklistItem brings an archived item back and sends the checklist at once.
+func (s *Docs) RestoreChecklistItem(ctx context.Context, orgID string, actor core.Subjects, itemID string) error {
+	if err := s.Store.RestoreChecklistItem(ctx, orgID, actor, itemID); err != nil {
+		return err
+	}
+	docID, err := s.Store.ChecklistItemDoc(ctx, orgID, itemID)
+	if err != nil {
+		return err
+	}
+	return s.pushByID(ctx, orgID, actor, docID)
+}
+
 // ---- reads ----
 
 // Get returns the spine with its operational fields from EmberOPS.

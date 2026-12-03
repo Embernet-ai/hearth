@@ -14,6 +14,8 @@ type pgTeams struct {
 	teams.Store
 	byID    map[string]*teams.Team
 	members map[string][]string
+	// archived is what Delete took out of byID, for Restore to put back.
+	archived map[string]*teams.Team
 }
 
 func (p *pgTeams) Create(_ context.Context, _, _, name, _ string) (*teams.Team, error) {
@@ -38,7 +40,16 @@ func (p *pgTeams) Rename(_ context.Context, _, _, id, name string) error {
 	return nil
 }
 func (p *pgTeams) Delete(_ context.Context, _, _, id string) error {
+	if p.archived == nil {
+		p.archived = map[string]*teams.Team{}
+	}
+	p.archived[id] = p.byID[id]
 	delete(p.byID, id)
+	return nil
+}
+func (p *pgTeams) Restore(_ context.Context, _, _, id string) error {
+	p.byID[id] = p.archived[id]
+	delete(p.archived, id)
 	return nil
 }
 
@@ -67,8 +78,19 @@ func TestTeamsAreWrittenToPostgresThenCopiedToEmployeeGroups(t *testing.T) {
 	if err := s.Rename(ctx, org, ann, tm.ID, "Nights"); err != nil || e.f.All("Employee Group")[0]["employee_group_name"] != "Nights" {
 		t.Fatalf("rename: %v", err)
 	}
+	// Archiving a team takes only its EmberOPS copy off; the team and its members stay in Postgres, and a restore copies it back.
 	if err := s.Delete(ctx, org, ann, tm.ID); err != nil || len(e.f.All("Employee Group")) != 0 {
 		t.Fatalf("delete: %v", err)
+	}
+	if err := s.Restore(ctx, org, ann, tm.ID); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	groups = e.f.All("Employee Group")
+	if len(groups) != 1 || groups[0]["employee_group_name"] != "Nights" {
+		t.Fatalf("a restored team is not copied back: %v", groups)
+	}
+	if list, _ := groups[0]["employee_list"].([]any); len(list) != 1 {
+		t.Fatalf("a restored team lost its members: %v", list)
 	}
 }
 

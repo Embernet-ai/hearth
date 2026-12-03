@@ -21,9 +21,9 @@ func Wanted(ctx context.Context, db *pgxpool.Pool, teams, departments []string) 
 		 WHERE p.status = 'active' AND p.kind = 'user' AND btrim(coalesce(ui.email,'')) <> ''
 		   AND (
 		     p.id IN (SELECT m.principal_id FROM team_members m JOIN teams t ON t.id = m.team_id
-		               WHERE lower(t.name) = ANY($1))
+		               WHERE lower(t.name) = ANY($1) AND t.deleted_at IS NULL)
 		  OR p.id IN (SELECT d.principal_id FROM principal_departments d JOIN spaces s ON s.id = d.space_id
-		               WHERE lower(s.name) = ANY($2)))
+		               WHERE lower(s.name) = ANY($2) AND s.deleted_at IS NULL))
 		 ORDER BY 1`, lower(teams), lower(departments))
 	if err != nil {
 		return nil, fmt.Errorf("read who belongs: %w", err)
@@ -57,10 +57,10 @@ func Missing(ctx context.Context, db *pgxpool.Pool, teams, departments []string)
 		}
 		return nil
 	}
-	if err := check("team", `SELECT EXISTS (SELECT 1 FROM teams WHERE lower(name) = $1)`, teams); err != nil {
+	if err := check("team", `SELECT EXISTS (SELECT 1 FROM teams WHERE lower(name) = $1 AND deleted_at IS NULL)`, teams); err != nil {
 		return nil, err
 	}
-	if err := check("department", `SELECT EXISTS (SELECT 1 FROM spaces WHERE lower(name) = $1)`, departments); err != nil {
+	if err := check("department", `SELECT EXISTS (SELECT 1 FROM spaces WHERE lower(name) = $1 AND deleted_at IS NULL)`, departments); err != nil {
 		return nil, err
 	}
 	return out, nil

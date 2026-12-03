@@ -86,6 +86,7 @@ func (s *Server) deskRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /crm/properties", s.propertiesPage)
 	mux.HandleFunc("POST /crm/properties", s.saveProperty)
 	mux.HandleFunc("POST /crm/properties/{id}/delete", s.deleteProperty)
+	mux.HandleFunc("POST /crm/properties/{id}/restore", s.restoreProperty)
 	mux.HandleFunc("POST /crm/properties/values", s.setPropertyValues)
 	mux.HandleFunc("POST /activities/{id}/edit", s.editActivity)
 	mux.HandleFunc("POST /crm/mautic/segment", s.mauticSegment)

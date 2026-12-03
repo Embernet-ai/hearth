@@ -170,7 +170,7 @@ func (s *Service) SetDepartments(ctx context.Context, orgID, actorID, principalI
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO principal_departments (org_id, principal_id, space_id)
 			SELECT $1, $2, sp.id FROM spaces sp
-			 WHERE sp.org_id = $1 AND sp.id = $3::uuid
+			 WHERE sp.org_id = $1 AND sp.id = $3::uuid AND sp.deleted_at IS NULL
 			ON CONFLICT (principal_id, space_id) DO NOTHING`, orgID, principalID, space)
 		if err != nil {
 			return fmt.Errorf("authz: set department: %w", err)
@@ -243,7 +243,7 @@ func (s *Service) AddManager(ctx context.Context, orgID, actorID, spaceID, princ
 		INSERT INTO space_managers (org_id, space_id, principal_id)
 		SELECT $1, s.id, p.id
 		  FROM spaces s, principals p
-		 WHERE s.org_id = $1 AND s.id = $2::uuid
+		 WHERE s.org_id = $1 AND s.id = $2::uuid AND s.deleted_at IS NULL
 		   AND p.org_id = $1 AND p.id = $3::uuid
 		ON CONFLICT (space_id, principal_id) DO NOTHING`, orgID, spaceID, principalID)
 	if err != nil {
@@ -318,7 +318,7 @@ func (s *Service) StructureFor(ctx context.Context, orgID string) (map[string]*S
 	depts, err := s.db.Query(ctx, `
 		SELECT pd.principal_id::text, s.id::text, s.name
 		  FROM principal_departments pd
-		  JOIN spaces s ON s.id = pd.space_id
+		  JOIN spaces s ON s.id = pd.space_id AND s.deleted_at IS NULL
 		 WHERE pd.org_id = $1
 		 ORDER BY s.name`, orgID)
 	if err != nil {
@@ -343,7 +343,7 @@ func (s *Service) StructureFor(ctx context.Context, orgID string) (map[string]*S
 
 	managers, err := s.db.Query(ctx, `
 		SELECT m.principal_id::text, s.name
-		  FROM space_managers m JOIN spaces s ON s.id = m.space_id
+		  FROM space_managers m JOIN spaces s ON s.id = m.space_id AND s.deleted_at IS NULL
 		 WHERE m.org_id = $1 ORDER BY s.name`, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("authz: read managers: %w", err)

@@ -130,7 +130,7 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, p Params) (
 		     starts_at, ends_at, all_day, created_by)
 		SELECT $1, $2,
 		       CASE WHEN $3 = '' THEN $4::uuid ELSE NULL END,
-		       (SELECT id FROM spaces WHERE org_id = $2 AND id = NULLIF($3,'')::uuid),
+		       (SELECT id FROM spaces WHERE org_id = $2 AND id = NULLIF($3,'')::uuid AND deleted_at IS NULL),
 		       $5, $6, $7, $8, $9, $10, $4::uuid`,
 		e.ID, orgID, p.SpaceID, actorID, e.Title, e.Notes, e.Place,
 		e.StartsAt, e.EndsAt, e.AllDay)

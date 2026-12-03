@@ -29,6 +29,7 @@ func (s *Service) deskRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/crm/properties", s.crmDesk(s.saveProperty))
 	mux.HandleFunc("PATCH /v1/crm/properties/{id}", s.crmDesk(s.saveProperty))
 	mux.HandleFunc("DELETE /v1/crm/properties/{id}", s.crmDesk(s.deleteProperty))
+	mux.HandleFunc("POST /v1/crm/properties/{id}/restore", s.crmDesk(s.restoreProperty))
 }
 
 // crmDesk hands a handler the desk, after checking the caller works sales.
@@ -231,7 +232,22 @@ func (s *Service) deleteFollowup(w http.ResponseWriter, r *http.Request, d crm.D
 		crmErr(w, err, "you cannot remove that follow-up")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "archived": true})
+}
+
+// restoreProperty brings an archived custom field back with its values.
+func (s *Service) restoreProperty(w http.ResponseWriter, r *http.Request, d crm.Desk) {
+	c := from(r)
+	p := s.props()
+	if p == nil {
+		writeErr(w, http.StatusNotFound, "custom fields are not available on this deployment")
+		return
+	}
+	if err := p.RestoreProperty(r.Context(), c.OrgID, c.Subjects, core.EntityType(r.URL.Query().Get("type")), r.PathValue("id")); err != nil {
+		crmErr(w, err, "only an admin restores custom fields")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"restored": true})
 }
 
 func (s *Service) forecast(w http.ResponseWriter, r *http.Request, d crm.Desk) {

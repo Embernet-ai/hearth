@@ -166,10 +166,9 @@ func TestATeamIsAGrantSubjectAndRemovalTakesItAway(t *testing.T) {
 	}
 }
 
-// Deleting a team takes its grants with it. A grant naming a subject that no
-// longer exists is a row nothing will ever match and noise in the table an
-// auditor reads.
-func TestDeletingATeamTakesItsGrants(t *testing.T) {
+// Deleting a team archives it and keeps the grants that name it, so a restore gives the same access
+// back. They are dormant meanwhile: nobody's subject set holds an archived team, so nothing matches them.
+func TestDeletingATeamKeepsItsGrantsDormant(t *testing.T) {
 	f, ctx := setup(t), context.Background()
 	dana := f.subjects(t, f.dana)
 
@@ -197,8 +196,14 @@ func TestDeletingATeamTakesItsGrants(t *testing.T) {
 		f.org, team.Subject().Key()).Scan(&left); err != nil {
 		t.Fatalf("count grants: %v", err)
 	}
-	if left != 0 {
-		t.Errorf("%d grants outlived the team that held them", left)
+	if left != 1 {
+		t.Errorf("%d grants after the team was archived, want the one kept", left)
+	}
+	if err := f.svc.Restore(ctx, f.org, f.dana, team.ID); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if got, err := f.svc.Get(ctx, f.org, team.ID); err != nil || got.Name != "Presses" {
+		t.Errorf("restored team = %+v %v", got, err)
 	}
 }
 

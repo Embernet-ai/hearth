@@ -265,6 +265,7 @@ func MemberSpaces(principalParam string) string {
 	    SELECT pd.space_id AS id, 0 AS depth
 	      FROM principal_departments pd
 	     WHERE pd.principal_id = NULLIF(` + principalParam + `::text, '')::uuid
+	       AND NOT EXISTS (SELECT 1 FROM spaces x WHERE x.id = pd.space_id AND x.deleted_at IS NOT NULL)
 	  UNION ALL
 	    -- A space marked open_to_all is a department for everybody in its
 	    -- organisation, with no row per person. This is how every account can
@@ -272,14 +273,14 @@ func MemberSpaces(principalParam string) string {
 	    -- Not for a contractor account: it reaches what it was given and
 	    -- nothing else, and this is everybody's.
 	    SELECT s.id, 0 FROM spaces s
-	     WHERE s.open_to_all
+	     WHERE s.open_to_all AND s.deleted_at IS NULL
 	       AND s.org_id = (SELECT p.org_id FROM principals p
 	                        WHERE p.id = NULLIF(` + principalParam + `::text, '')::uuid
 	                          AND NOT p.contractor)
 	  UNION ALL
 	    SELECT c.id, m.depth + 1 FROM spaces c
 	      JOIN member_spaces m ON c.parent_id = m.id
-	     WHERE m.depth < 10
+	     WHERE m.depth < 10 AND c.deleted_at IS NULL
 	)`
 }
 
