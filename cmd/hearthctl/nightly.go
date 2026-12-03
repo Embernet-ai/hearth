@@ -41,7 +41,6 @@ func runNightly(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("nightly", flag.ExitOnError)
 	dir := fs.String("dir", "", "the directory to write archives into")
 	keep := fs.Int("keep", 14, "how many archives to keep")
-	minKeep := fs.Int("min-keep", 3, "when the next archive will not fit, remove the oldest ones but never keep fewer than this")
 	_ = fs.Parse(args)
 	if *dir == "" {
 		return errors.New("nightly needs -dir")
@@ -56,11 +55,9 @@ func runNightly(ctx context.Context, args []string) error {
 	}
 	defer pools.Close()
 
-	// Will the next archive fit? Found out now, in a second, and not after nine minutes of writing.
-	removedForRoom, needed, have, err := makeRoom(*dir, *minKeep, func() (int64, error) { return freeBytes(*dir) })
-	for _, gone := range removedForRoom {
-		fmt.Println("removed " + gone + " to make room")
-	}
+	// Will the next archive fit? Found out now, in a second, and not after nine minutes of writing. When it will not,
+	// the run fails with that said and every existing archive stays.
+	needed, have, err := checkRoom(*dir, func() (int64, error) { return freeBytes(*dir) })
 	if err != nil {
 		return err
 	}

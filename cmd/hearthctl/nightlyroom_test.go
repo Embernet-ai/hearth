@@ -38,61 +38,50 @@ func (v *fakeVolume) freeFn(t *testing.T) func() (int64, error) {
 	}
 }
 
-// The 2026-12-03 case: a volume nearly full of big archives, a next archive that will not fit. The oldest go until it
-// does, the newest are kept.
-func TestMakeRoomRemovesTheOldestUntilTheNextArchiveFits(t *testing.T) {
+// The 2026-12-03 case: a volume nearly full of big archives and a next archive that will not fit. The run fails with a
+// message that says what to raise, and every archive is still there.
+func TestCheckRoomFailsLoudlyAndKeepsEveryArchive(t *testing.T) {
 	v := &fakeVolume{dir: t.TempDir(), free: 100}
-	for i, n := range []string{"hearth-2026-12-01T000000Z.tar", "hearth-2026-12-02T000000Z.tar", "hearth-2026-12-03T000000Z.tar", "hearth-2026-12-04T000000Z.tar", "hearth-2026-12-05T000000Z.tar"} {
-		_ = i
+	names := []string{"hearth-2026-12-01T000000Z.tar", "hearth-2026-12-02T000000Z.tar", "hearth-2026-12-03T000000Z.tar", "hearth-2026-12-04T000000Z.tar", "hearth-2026-12-05T000000Z.tar"}
+	for _, n := range names {
 		v.put(t, n, 18) // 90 used, 10 free, the next needs about 20.7
 	}
-	removed, needed, have, err := makeRoom(v.dir, 3, v.freeFn(t))
-	if err != nil {
-		t.Fatal(err)
+	needed, have, err := checkRoom(v.dir, v.freeFn(t))
+	if err == nil || !strings.Contains(err.Error(), "backup.persistence.size") || !strings.Contains(err.Error(), "no archive was removed") {
+		t.Fatalf("err %v (needed %d, had %d)", err, needed, have)
 	}
-	if len(removed) != 1 || removed[0] != "hearth-2026-12-01T000000Z.tar" {
-		t.Fatalf("removed %v (needed %d, had %d)", removed, needed, have)
-	}
-	names, _, _ := archiveSizes(v.dir)
-	if len(names) != 4 || names[0] != "hearth-2026-12-02T000000Z.tar" {
-		t.Fatalf("left %v", names)
+	left, _, _ := archiveSizes(v.dir)
+	if len(left) != len(names) {
+		t.Fatalf("an archive was removed: %v", left)
 	}
 }
 
-// Room already: nothing is removed.
-func TestMakeRoomLeavesEverythingWhenThereIsRoom(t *testing.T) {
+// Room already: no error, nothing touched.
+func TestCheckRoomPassesWhenThereIsRoom(t *testing.T) {
 	v := &fakeVolume{dir: t.TempDir(), free: 1000}
 	v.put(t, "hearth-2026-12-01T000000Z.tar", 18)
 	v.put(t, "hearth-2026-12-02T000000Z.tar", 18)
-	removed, _, _, err := makeRoom(v.dir, 3, v.freeFn(t))
-	if err != nil || len(removed) != 0 {
-		t.Fatalf("removed %v err %v", removed, err)
+	needed, have, err := checkRoom(v.dir, v.freeFn(t))
+	if err != nil || needed == 0 || have < needed {
+		t.Fatalf("needed %d have %d err %v", needed, have, err)
 	}
 }
 
-// Never below the minimum, and an error that says what to do, at once.
-func TestMakeRoomStopsAtTheMinimumAndSaysWhy(t *testing.T) {
-	v := &fakeVolume{dir: t.TempDir(), free: 60}
-	for _, n := range []string{"hearth-2026-12-01T000000Z.tar", "hearth-2026-12-02T000000Z.tar", "hearth-2026-12-03T000000Z.tar", "hearth-2026-12-04T000000Z.tar"} {
-		v.put(t, n, 18) // 72 > 60: already over, nothing fits
-	}
-	removed, _, _, err := makeRoom(v.dir, 3, v.freeFn(t))
-	if err == nil || !strings.Contains(err.Error(), "backup.persistence.size") {
-		t.Fatalf("err %v", err)
-	}
-	names, _, _ := archiveSizes(v.dir)
-	if len(names) != 3 || len(removed) != 1 {
-		t.Fatalf("kept %v removed %v", names, removed)
+// A directory with no archive yet has nothing to compare with, and passes.
+func TestCheckRoomPassesWithNoArchivesYet(t *testing.T) {
+	if _, _, err := checkRoom(t.TempDir(), func() (int64, error) { return 0, nil }); err != nil {
+		t.Fatal(err)
 	}
 }
 
-// Files that are not archives are never touched.
-func TestMakeRoomIgnoresFilesThatAreNotArchives(t *testing.T) {
-	v := &fakeVolume{dir: t.TempDir(), free: 40}
-	v.put(t, "notes.txt", 100)
+// Files that are not archives are never counted or touched.
+func TestCheckRoomIgnoresFilesThatAreNotArchives(t *testing.T) {
+	v := &fakeVolume{dir: t.TempDir(), free: 10000}
+	v.put(t, "notes.txt", 5000)
 	v.put(t, "hearth-2026-12-01T000000Z.tar", 18)
-	v.put(t, "hearth-2026-12-02T000000Z.tar", 18)
-	_, _, _, _ = makeRoom(v.dir, 1, func() (int64, error) { return 5, nil })
+	if _, _, err := checkRoom(v.dir, func() (int64, error) { return 100, nil }); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := os.Stat(filepath.Join(v.dir, "notes.txt")); err != nil {
 		t.Fatal("a file that is not an archive was removed")
 	}
