@@ -33,6 +33,7 @@ type world struct {
 	posted   []wcomment
 	updates  []string
 	assigned map[string][]string
+	never    map[string]bool // documents an earlier, stopped run left with no assignee
 }
 
 type wdoc struct {
@@ -204,6 +205,7 @@ func (w *world) ImportedTotals(context.Context) (map[string][]string, error) {
 	return out, nil
 }
 func (w *world) ActivePeople(context.Context) (map[string]string, error) { return w.people, nil }
+func (w *world) NeverAssigned(context.Context) (map[string]bool, error)  { return w.never, nil }
 func (w *world) TopSpaces(context.Context) (map[string]string, error) {
 	return map[string]string{}, nil
 }
@@ -668,5 +670,40 @@ func TestMergeReplacesOnlyTheListsItReads(t *testing.T) {
 	}
 	if len(base.AllTasks()) != 2 {
 		t.Fatal("the base read was changed")
+	}
+}
+
+// A run that stopped after making tasks and before assigning them leaves tasks with nobody on them; the next run gives
+// them their people by the same rule instead of treating them as already done.
+func TestTasksAnEarlierStoppedRunLeftUnassignedAreAssigned(t *testing.T) {
+	w := newWorld()
+	snap, d, _ := fixture(t, w)
+	id := w.next("doc")
+	w.docs[id] = &wdoc{id: id, title: "made earlier", status: "todo", updated: ts("2026-12-03T00:00:00Z").UTC(), version: 1}
+	w.refs["document:E"] = id // task E is "New, Nina" in the fixture
+	w.never = map[string]bool{id: true}
+	if _, err := Apply(context.Background(), d, snap); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.assigned[id]; len(got) != 1 || got[0] != "p-nina" {
+		t.Fatalf("assigned %v", got)
+	}
+}
+
+// A list that belongs somewhere else in Hearth (contacts go to the CRM) is not made into tasks.
+func TestSkippedListsMakeNoTasks(t *testing.T) {
+	w := newWorld()
+	snap, d, _ := fixture(t, w)
+	snap.Lists = append(snap.Lists, SnapList{List: List{ID: "contacts", Name: "Imported Contacts", Space: "Sales"},
+		Tasks: []Task{{ExternalID: "X1", Title: "a contact"}, {ExternalID: "X2", Title: "another"}}})
+	d.SkipLists = map[string]bool{"contacts": true}
+	if _, err := Apply(context.Background(), d, snap); err != nil {
+		t.Fatal(err)
+	}
+	if _, made := w.refs["document:X1"]; made {
+		t.Fatal("a skipped list was made into tasks")
+	}
+	if _, made := w.refs["document:C"]; !made {
+		t.Fatal("the other lists were not made")
 	}
 }

@@ -293,6 +293,9 @@ type GapData interface {
 	// ActivePeople maps lowercased email and display name to a principal id,
 	// for people who can still sign in.
 	ActivePeople(ctx context.Context) (map[string]string, error)
+	// NeverAssigned is the set of document ids that came from ClickUp and have no assignee at all. A run that stopped
+	// after making tasks and before assigning them leaves exactly these behind.
+	NeverAssigned(ctx context.Context) (map[string]bool, error)
 	// TopSpaces maps the name of each top-level department to its id, preferring a real department over a stray folder of the same name.
 	TopSpaces(ctx context.Context) (map[string]string, error)
 }
@@ -631,6 +634,9 @@ type Deps struct {
 	// Undo receives one line per row written.
 	Undo io.Writer
 	Logf func(string, ...any)
+	// SkipLists names ClickUp lists whose tasks are not to be made here, because they live somewhere else in Hearth
+	// (a list of contacts goes to the CRM, not to tasks).
+	SkipLists map[string]bool
 	// SkipUpdates, SkipAttachments, SkipTime, SkipComments turn a phase off.
 	SkipUpdates, SkipAttachments, SkipTime, SkipComments bool
 }
@@ -706,6 +712,10 @@ func Apply(ctx context.Context, d Deps, snap *Snapshot) (*Applied, error) {
 
 	// 1. New tasks, list by list, into the department the list belongs to.
 	for _, l := range snap.Lists {
+		if d.SkipLists[l.ID] {
+			d.logf("list %s / %s: skipped on request", l.Space, l.Name)
+			continue
+		}
 		var fresh []Task
 		for _, t := range l.Tasks {
 			if _, have := docMap[t.ExternalID]; !have && newDocs[t.ExternalID] == "" {
@@ -745,6 +755,22 @@ func Apply(ctx context.Context, d Deps, snap *Snapshot) (*Applied, error) {
 
 	// 2. New tasks get their assignees by the rule: the person ClickUp named if
 	// they are active here, otherwise the fallback, flagged.
+	// Tasks made by an earlier run that stopped before this step have no assignee. They are given theirs now, by the
+	// same rule, so a stopped run does not leave work with nobody on it.
+	if never, err := d.Data.NeverAssigned(ctx); err == nil && len(never) > 0 {
+		for _, l := range snap.Lists {
+			if d.SkipLists[l.ID] {
+				continue
+			}
+			for _, t := range l.Tasks {
+				if id, ok := docMap[t.ExternalID]; ok && newDocs[t.ExternalID] == "" && never[id] {
+					newDocs[t.ExternalID] = id
+					newTasks[t.ExternalID] = t
+					d.logf("assigning %s, made by an earlier run", t.ExternalID)
+				}
+			}
+		}
+	}
 	var rows []docs.Reassignment
 	for ext, id := range newDocs {
 		t := newTasks[ext]
