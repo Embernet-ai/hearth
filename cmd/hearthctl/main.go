@@ -104,6 +104,8 @@ func main() {
 		err = runPersonTime(ctx, os.Args[2:])
 	case "person-suspend":
 		err = runPersonSuspend(ctx, os.Args[2:])
+	case "person-merge":
+		err = runPersonMerge(ctx, os.Args[2:])
 	case "channel-remove":
 		err = runChannelRemove(ctx, os.Args[2:])
 	case "groups-sync":
@@ -153,6 +155,7 @@ func usage() {
   time-remove -as EMAIL -file IDS -reason WHY [-apply]  remove time entries as a super admin, audited, dry run by default
   time-approve -person EMAIL -reason WHY [-apply] [-limit N]  approve a salaried person's waiting time by their auto-approve, audited, dry run by default
   person-suspend -as ADMIN -email A,B -reason WHY [-apply]  suspend accounts (off their teams, sessions ended), audited, dry run by default
+  person-merge -as ADMIN -from ID -into ID -reason WHY [-apply]  move everything one account holds onto another and suspend the emptied one, audited, dry run by default
   channel-remove -as ADMIN -channel ID -reason WHY [-apply]  archive a channel so it is in no list, audited, dry run by default
   groups-sync -config FILE [-apply]  make Google Workspace group members follow Hearth teams and departments (dry run by default)
   blob-migrate [-apply]  copy every object from the store in HEARTH_SRC_* into the configured one and prove it (dry run by default, see docs/storage/migrating.md)
