@@ -7,8 +7,12 @@ package web
 import (
 	"context"
 	"errors"
+	"github.com/Embernet-ai/hearth/internal/agents"
+	"github.com/Embernet-ai/hearth/internal/api"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
@@ -23,7 +27,9 @@ type ArchiveItem struct {
 	Kind, Label, ID, Name, Detail string
 	// ParentID is the company a site belongs to, needed to restore it.
 	ParentID string
-	By, At   string
+	// Scope is what the kind needs besides the id to restore: a custom field's record kind, or a favorite's.
+	Scope  string
+	By, At string
 }
 
 // ArchiveGroup is the archived records of one kind.
@@ -115,6 +121,19 @@ func (s *Server) archiveGroups(ctx context.Context, id *auth.Identity) []Archive
 		}
 		for _, r := range list {
 			queue(k.title, ArchiveItem{Kind: k.key, Label: k.label, ID: r.ID, Name: r.Name, ParentID: r.ParentID}, r.ArchivedAt)
+		}
+	}
+	// The settings kinds, from the registry the assistant's tools use (spaces, teams, webhooks, rules, views, custom fields, stars, and the
+	// lines under a canvas, an asset or a document), each with its own rights.
+	if s.api != nil {
+		caller := &agents.Caller{OrgID: id.OrgID, AgentID: id.PrincipalID, Subjects: id.Subjects, Person: true}
+		for _, k := range archiveSettingsKinds {
+			if !slices.Contains(s.api.ArchiveKinds(), k.name) {
+				continue
+			}
+			for _, it := range s.archivedSettings(ctx, id, caller, k) {
+				queue(k.title, it, time.Time{})
+			}
 		}
 	}
 	// Who, from the audit log, for everything above. The log keeps the time too, which stands in where the record has none.
@@ -211,7 +230,7 @@ func (s *Server) postArchiveRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind, rid := r.FormValue("kind"), r.FormValue("id")
-	err := s.restoreOne(r.Context(), id, kind, rid)
+	err := s.restoreOne(r.Context(), id, kind, rid, strings.TrimSpace(r.FormValue("scope")), strings.TrimSpace(r.FormValue("parent")))
 	q := url.Values{}
 	switch {
 	case err == nil:
@@ -228,7 +247,7 @@ func (s *Server) postArchiveRestore(w http.ResponseWriter, r *http.Request) {
 
 var errArchiveNotOffered = errors.New("not offered")
 
-func (s *Server) restoreOne(ctx context.Context, id *auth.Identity, kind, rid string) error {
+func (s *Server) restoreOne(ctx context.Context, id *auth.Identity, kind, rid, scope, parent string) error {
 	switch kind {
 	case "document":
 		if s.docs == nil {
@@ -268,5 +287,89 @@ func (s *Server) restoreOne(ctx context.Context, id *auth.Identity, kind, rid st
 		}
 		return s.remote.Restore(ctx, id.OrgID, id.PrincipalID, kind, rid)
 	}
+	// The settings kinds, restored through the registry the assistant's tools use, with the caller's own rights.
+	if s.api != nil {
+		args := map[string]any{"kind": scope}
+		for _, k := range archiveSettingsKinds {
+			if k.name == kind && k.parentArg != "" {
+				args[k.parentArg] = parent
+			}
+		}
+		caller := &agents.Caller{OrgID: id.OrgID, AgentID: id.PrincipalID, Subjects: id.Subjects, Person: true}
+		if ok, err := s.api.ArchiveRestore(ctx, caller, kind, rid, args); ok {
+			return err
+		}
+	}
 	return errArchiveNotOffered
+}
+
+// archiveSettingsKind is one settings kind on the Archive page. scope says what its list needs: nothing, a custom field's record kind, or
+// the parent (a canvas, an asset or a document) found from the audit log, because those can only be listed under one.
+type archiveSettingsKind struct {
+	name, label, title string
+	scope              string // "", "kind" or "parent"
+	parentArg          string // the argument the kind takes the parent as
+}
+
+var archiveSettingsKinds = []archiveSettingsKind{
+	{"space", "Space", "Spaces", "", ""},
+	{"team", "Team", "Teams", "", ""},
+	{"webhook", "Webhook", "Webhooks", "", ""},
+	{"rule", "Rule", "Rules", "", ""},
+	{"view", "View", "Saved views", "", ""},
+	{"crm_view", "CRM view", "CRM saved views", "", ""},
+	{"property", "Custom field", "Custom fields", "kind", ""},
+	{"favorite", "Star", "Stars", "", ""},
+	{"canvas_node", "Canvas card", "Canvas cards", "parent", "canvas_id"},
+	{"canvas_edge", "Canvas line", "Canvas lines", "parent", "canvas_id"},
+	{"downtime", "Downtime", "Downtime entries", "parent", "document_id"},
+	{"checklist_item", "Checklist line", "Checklist lines", "parent", "document_id"},
+}
+
+// archivedSettings lists one settings kind the person could restore, as the page shows it.
+func (s *Server) archivedSettings(ctx context.Context, id *auth.Identity, c *agents.Caller, k archiveSettingsKind) []ArchiveItem {
+	var out []ArchiveItem
+	add := func(it api.ArchivedItem, scope, parent string) {
+		out = append(out, ArchiveItem{Kind: k.name, Label: k.label, ID: it.ID, Name: it.Name, Detail: strings.TrimSpace(it.Extra),
+			ParentID: parent, Scope: scope, At: archiveAt(it.At)})
+	}
+	switch k.scope {
+	case "kind":
+		for _, rk := range []string{"company", "contact", "deal"} {
+			if list, err := s.api.ArchiveList(ctx, c, k.name, map[string]any{"kind": rk}, archiveLimit); err == nil {
+				for _, it := range list {
+					add(it, rk, "")
+				}
+			}
+		}
+	case "parent":
+		if s.audit == nil {
+			return nil
+		}
+		refs, err := s.audit.ArchivedUnder(ctx, id.OrgID, k.name, 200)
+		if err != nil {
+			return nil
+		}
+		seen := map[string]bool{}
+		for _, r := range refs {
+			if r.Parent == "" || seen[r.Parent] {
+				continue
+			}
+			seen[r.Parent] = true
+			list, err := s.api.ArchiveList(ctx, c, k.name, map[string]any{k.parentArg: r.Parent}, archiveLimit)
+			if err != nil {
+				continue
+			}
+			for _, it := range list {
+				add(it, "", r.Parent)
+			}
+		}
+	default:
+		if list, err := s.api.ArchiveList(ctx, c, k.name, map[string]any{}, archiveLimit); err == nil {
+			for _, it := range list {
+				add(it, "", "")
+			}
+		}
+	}
+	return out
 }

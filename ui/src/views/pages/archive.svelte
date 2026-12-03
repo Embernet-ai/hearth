@@ -29,6 +29,8 @@
                 <form  class="inline"  method="post"  action="/archive/restore">
                   <input  type="hidden"  name="kind"  value={S(d1?.Kind)}>
                   <input  type="hidden"  name="id"  value={S(d1?.ID)}>
+                  {#if F.t(d1?.ParentID)}<input  type="hidden"  name="parent"  value={S(d1?.ParentID)}>{/if}
+                  {#if F.t(d1?.Scope)}<input  type="hidden"  name="scope"  value={S(d1?.Scope)}>{/if}
                   <button  type="submit"  class="chip"  title={("Restore " + S(d1?.Name))}>Restore</button>
                 </form>
               </td>

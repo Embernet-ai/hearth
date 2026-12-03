@@ -23,7 +23,8 @@
      "Kind": "document",
      "Label": "Work order",
      "Name": "Replace the infeed belt",
-     "ParentID": ""
+     "ParentID": "",
+     "Scope": ""
     },
     {
      "At": "",
@@ -33,7 +34,8 @@
      "Kind": "document",
      "Label": "Task",
      "Name": "Order grease",
-     "ParentID": ""
+     "ParentID": "",
+     "Scope": ""
     }
    ],
    "Title": "Documents and work"
@@ -48,7 +50,8 @@
      "Kind": "site",
      "Label": "Site",
      "Name": "North plant",
-     "ParentID": "c1"
+     "ParentID": "c1",
+     "Scope": ""
     }
    ],
    "Title": "Sites"
@@ -63,10 +66,43 @@
      "Kind": "marketing_contact",
      "Label": "Person",
      "Name": "Ada Lovelace",
-     "ParentID": ""
+     "ParentID": "",
+     "Scope": ""
     }
    ],
    "Title": "Marketing people"
+  },
+  {
+   "Items": [
+    {
+     "At": "2026-12-02 11:30",
+     "By": "Pat Ryan",
+     "Detail": "",
+     "ID": "p1",
+     "Kind": "property",
+     "Label": "Custom field",
+     "Name": "Region",
+     "ParentID": "",
+     "Scope": "company"
+    }
+   ],
+   "Title": "Custom fields"
+  },
+  {
+   "Items": [
+    {
+     "At": "2026-12-02 12:00",
+     "By": "Dana Reyes",
+     "Detail": "",
+     "ID": "n1",
+     "Kind": "canvas_node",
+     "Label": "Canvas card",
+     "Name": "Line 4 layout",
+     "ParentID": "cv1",
+     "Scope": ""
+    }
+   ],
+   "Title": "Canvas cards"
   }
  ],
  "AskDept": null,

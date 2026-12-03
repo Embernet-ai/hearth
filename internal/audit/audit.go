@@ -375,7 +375,7 @@ func (s *Service) Archivers(ctx context.Context, orgID string, ids []string) (ma
 		SELECT DISTINCT ON (a.entity_id) a.entity_id::text, a.actor_id::text, COALESCE(NULLIF(p.display_name,''), ''), a.action, a.at
 		  FROM audit_log a LEFT JOIN principals p ON p.id = a.actor_id
 		 WHERE a.org_id = $1 AND a.entity_id = ANY($2::uuid[])
-		   AND a.action IN ('document.delete', 'crm.archive', 'item.archive')
+		   AND (a.action = 'document.delete' OR a.action LIKE '%.archive')
 		 ORDER BY a.entity_id, a.at DESC, a.id DESC`, orgID, ids)
 	if err != nil {
 		return nil, fmt.Errorf("audit: archivers: %w", err)
@@ -388,6 +388,43 @@ func (s *Service) Archivers(ctx context.Context, orgID string, ids []string) (ma
 			return nil, err
 		}
 		out[eid] = r
+	}
+	return out, rows.Err()
+}
+
+// Archived is one record whose latest archive or restore, in the audit log, was an archive.
+type ArchivedRef struct {
+	ID, Parent, By string
+	At             time.Time
+}
+
+// ArchivedUnder reads the records of one kind (entity_type) whose latest audit row is an archive, newest first, with the parent
+// each kind wrote beside it (a canvas, an asset or a document) and who and when. For the kinds that can only be listed under a
+// parent: the audit log is how a page finds the parents that hold something archived.
+func (s *Service) ArchivedUnder(ctx context.Context, orgID, kind string, limit int) ([]ArchivedRef, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT id, parent, by, at FROM (
+		  SELECT DISTINCT ON (a.entity_id) a.entity_id::text AS id,
+		         COALESCE(a.after->>'canvas', a.after->>'asset', a.before->>'document', a.after->>'document', '') AS parent,
+		         COALESCE(NULLIF(p.display_name,''), '') AS by, a.at AS at, a.action AS action
+		    FROM audit_log a LEFT JOIN principals p ON p.id = a.actor_id
+		   WHERE a.org_id = $1 AND a.entity_type = $2 AND a.action IN ($3, $4)
+		   ORDER BY a.entity_id, a.at DESC, a.id DESC) latest
+		 WHERE action = $3 ORDER BY at DESC LIMIT $5`, orgID, kind, Archived(kind), Restored(kind), limit)
+	if err != nil {
+		return nil, fmt.Errorf("audit: archived under: %w", err)
+	}
+	defer rows.Close()
+	var out []ArchivedRef
+	for rows.Next() {
+		var r ArchivedRef
+		if err := rows.Scan(&r.ID, &r.Parent, &r.By, &r.At); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
 	}
 	return out, rows.Err()
 }

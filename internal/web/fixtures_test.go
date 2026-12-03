@@ -418,7 +418,9 @@ func fixtures() map[string]page {
 				{Kind: "document", Label: "Work order", ID: "w1", Name: "Replace the infeed belt", By: "Dana Reyes", At: "2026-12-02 10:15"},
 				{Kind: "document", Label: "Task", ID: "t1", Name: "Order grease", By: "", At: ""}}},
 			{Title: "Sites", Items: []ArchiveItem{{Kind: "site", Label: "Site", ID: "s1", Name: "North plant", ParentID: "c1", By: "Pat Ryan", At: "2026-12-01 16:40"}}},
-			{Title: "Marketing people", Items: []ArchiveItem{{Kind: "marketing_contact", Label: "Person", ID: "12", Name: "Ada Lovelace", By: "Pat Ryan", At: "2026-12-02 09:00"}}}}},
+			{Title: "Marketing people", Items: []ArchiveItem{{Kind: "marketing_contact", Label: "Person", ID: "12", Name: "Ada Lovelace", By: "Pat Ryan", At: "2026-12-02 09:00"}}},
+			{Title: "Custom fields", Items: []ArchiveItem{{Kind: "property", Label: "Custom field", ID: "p1", Name: "Region", Scope: "company", By: "Pat Ryan", At: "2026-12-02 11:30"}}},
+			{Title: "Canvas cards", Items: []ArchiveItem{{Kind: "canvas_node", Label: "Canvas card", ID: "n1", Name: "Line 4 layout", ParentID: "cv1", By: "Dana Reyes", At: "2026-12-02 12:00"}}}}},
 		"archive-empty":    {Title: "Archive"},
 		"archive-restored": {Title: "Archive", Flash: "Restored."},
 		"crmfavorites": {Title: "Favorites", SalesOn: true, FavoriteItems: []FavoriteItem{
