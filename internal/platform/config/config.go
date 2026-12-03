@@ -156,6 +156,11 @@ type Config struct {
 	// reaches only what was shared with it. Both must be set; either empty means no guests.
 	OIDCGuestRoles   []string
 	OIDCGuestDomains []string
+	// AssertionPublicKey and AssertionAudience turn on sign-in from the dashboard's signed assertion
+	// (internal/auth/assertion.go): the dashboard's PKIX P-256 public key (PEM) and the audience,
+	// tenant/service, a token must be made for. Both or neither.
+	AssertionPublicKey string
+	AssertionAudience  string
 	// OIDCName is what the sign-in button calls the provider ("Vord"). Empty reads
 	// "single sign-on", which is true of any provider.
 	OIDCName string
@@ -399,6 +404,11 @@ func Load() (*Config, error) {
 	cfg.OIDCGuestRoles = splitList(os.Getenv("HEARTH_OIDC_GUEST_ROLES"))
 	cfg.OIDCGuestDomains = splitList(os.Getenv("HEARTH_OIDC_GUEST_DOMAINS"))
 	cfg.OIDCProvider = strings.ToLower(strings.TrimSpace(os.Getenv("HEARTH_OIDC_PROVIDER")))
+	cfg.AssertionPublicKey = strings.TrimSpace(os.Getenv("HEARTH_ASSERTION_PUBLIC_KEY"))
+	cfg.AssertionAudience = strings.TrimSpace(os.Getenv("HEARTH_ASSERTION_AUDIENCE"))
+	if (cfg.AssertionPublicKey == "") != (cfg.AssertionAudience == "") {
+		fail("HEARTH_ASSERTION_PUBLIC_KEY and HEARTH_ASSERTION_AUDIENCE go together: set both or neither")
+	}
 	cfg.MicrosoftTenant = strings.TrimSpace(os.Getenv("HEARTH_MICROSOFT_TENANT"))
 	cfg.MicrosoftAllowedTenants = splitList(os.Getenv("HEARTH_MICROSOFT_ALLOWED_TENANTS"))
 	cfg.GoogleHostedDomain = strings.ToLower(strings.TrimSpace(os.Getenv("HEARTH_GOOGLE_HOSTED_DOMAIN")))

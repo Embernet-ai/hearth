@@ -222,6 +222,15 @@ func run() error {
 	docsSvc := docs.New(pools.Web, azSvc)
 	authSvc := auth.New(pools.Web, azSvc, cfg.PublicBaseURL.Scheme == "https")
 
+	// Sign-in from the dashboard's signed assertion, for Hearth opened inside EmberCORE. Optional.
+	var assertionV *auth.AssertionVerifier
+	if cfg.AssertionPublicKey != "" {
+		if assertionV, err = auth.NewAssertionVerifier(cfg.AssertionPublicKey, cfg.AssertionAudience); err != nil {
+			return fmt.Errorf("dashboard sign-in: %w", err)
+		}
+		log.Info("dashboard assertion sign-in enabled", "audience", cfg.AssertionAudience)
+	}
+
 	filesSvc := files.New(pools.Web, store)
 	viewsSvc := views.New(pools.Web)
 	channelsSvc := channels.New(pools.Web, azSvc)
@@ -685,7 +694,7 @@ func run() error {
 	// carrying an ambient cookie, so there is no forgery to prevent and an
 	// origin they have no reason to send would only refuse them.
 	mux.Handle("POST /login", httpx.Limited(signIn, proxies.ByIPAndPath,
-		guard.SameOrigin(authSvc.Middleware(siteHandler))))
+		guard.SameOrigin(authSvc.AssertionLogin(assertionV, authSvc.Middleware(siteHandler)))))
 	mux.Handle("POST /inbound/mail", httpx.Limited(machines, proxies.ByIPAndPath, siteHandler))
 	// The connector on the official SDK (internal/mcpserver): the protocol endpoint for
 	// every method a client uses, and the discovery documents it reads first.
@@ -708,11 +717,11 @@ func run() error {
 		mux.Handle(pattern, httpx.Limited(machines, proxies.ByIPAndPath, h))
 	}
 	mux.Handle("/api/", httpx.Limited(machines, proxies.ByIP,
-		authSvc.Middleware(siteHandler)))
+		authSvc.AssertionLogin(assertionV, authSvc.Middleware(siteHandler))))
 	mux.Handle("/scim/v2/", httpx.Limited(machines, proxies.ByIP,
 		http.StripPrefix("/scim/v2", scimSvc.Routes())))
 	mux.Handle("/", httpx.Limited(browsing, proxies.ByIP,
-		guard.SameOrigin(authSvc.Middleware(siteHandler))))
+		guard.SameOrigin(authSvc.AssertionLogin(assertionV, authSvc.Middleware(siteHandler)))))
 
 	srv := &http.Server{
 		Addr: cfg.Addr,
