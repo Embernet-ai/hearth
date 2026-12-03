@@ -15,7 +15,8 @@ const args = process.argv.slice(2);
 const shotsDir = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
 const css = [fs.readFileSync(path.join(root, '..', 'internal/web/static/hearth.css'), 'utf8')];
 for (const f of fs.readdirSync(path.join(root, 'dist/_astro')).filter((f) => f.endsWith('.css')).sort()) css.push(fs.readFileSync(path.join(root, 'dist/_astro', f), 'utf8'));
-const style = css.join('\n').replace(/url\(\/_astro\/[^)]*\)/g, 'url()');
+const stress = process.env.FONT_STRESS === '1' ? `\nhtml{font-size:${process.env.STRESS_SIZE || '112.5%'}} *{letter-spacing:.02em}` : '';
+const style = css.join('\n').replace(/url\(\/_astro\/[^)]*\)/g, 'url()') + stress;
 const base = {
   Title: '', Path: '/deals', Version: '', Message: '', Today: '2026-11-21', Org: [{ ID: 's', Name: 'Sales', Children: [] }],
   Identity: { PrincipalID: 'me', OrgID: 'o', DisplayName: 'Me', Subjects: [], MustChangePassword: false },

@@ -20,7 +20,7 @@
 .scrollhint { align-items: center; gap: var(--s-2, 0.5rem); margin: var(--s-2, 0.5rem) 0 0; }
 .scrollhint[hidden] { display: none; }
 .scrollhint .muted { margin-right: auto; }
-.board, .tablescroll { overflow: auto; max-height: max(20rem, calc(100dvh - 23rem)); min-height: 12rem; overscroll-behavior-x: contain; scrollbar-width: auto; scrollbar-gutter: stable; border: 1px solid var(--line); border-radius: var(--en-r-card, 12px); background: var(--bg, transparent); }
+.board, .tablescroll { overflow: auto; max-height: max(13rem, calc(100dvh - 23rem)); min-height: 10rem; overscroll-behavior-x: contain; scrollbar-width: auto; scrollbar-gutter: stable; border: 1px solid var(--line); border-radius: var(--en-r-card, 12px); background: var(--bg, transparent); }
 .board { padding: var(--s-2, 0.5rem); margin-top: var(--s-2, 0.5rem); scroll-snap-type: x proximity; }
 .board:focus-visible, .tablescroll:focus-visible { outline: 2px solid var(--accent, #d92d20); outline-offset: 2px; }
 .boardcol { scroll-snap-align: start; }
@@ -34,5 +34,5 @@
   .filtertoggle { display: inline-flex; }
   .dealfilters.folded { display: none; }
   .boardcol { flex: 0 0 82%; }
-  .board, .tablescroll { max-height: max(20rem, calc(100dvh - 29rem)); }
+  .board, .tablescroll { max-height: max(13rem, calc(100dvh - 29rem)); }
 }
