@@ -169,6 +169,9 @@ func Write(ctx context.Context, db *pgxpool.Pool, store *blob.Store, revision st
 		return nil, fmt.Errorf("backup: begin snapshot: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := NoStatementTimeout(ctx, tx); err != nil {
+		return nil, err
+	}
 
 	for i, table := range tables {
 		entry, err := writeTable(ctx, tx, tw, i, table)
@@ -216,6 +219,17 @@ func Write(ctx context.Context, db *pgxpool.Pool, store *blob.Store, revision st
 		Manifest: m, Rows: m.TotalRows, Objects: int64(len(m.Objects)),
 		Bytes: m.TotalBytes, Took: time.Since(started),
 	}, nil
+}
+
+// NoStatementTimeout lifts the web pool's statement timeout for this transaction. A backup is one long read of every table
+// on a connection from the web pool, which cuts any statement at fifteen seconds; the copy of the files table crossed that
+// as attachments came in, and the nightly backup and every backup Job failed with "canceling statement due to statement
+// timeout". The limit is meant for a web request, not for the one job whose work is to read everything.
+func NoStatementTimeout(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = 0`); err != nil {
+		return fmt.Errorf("backup: lift the statement timeout: %w", err)
+	}
+	return nil
 }
 
 // writeTable copies one table out as CSV.
