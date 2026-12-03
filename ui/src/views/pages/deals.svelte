@@ -1,9 +1,21 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import { onMount } from 'svelte';
+  import { hscroll, nudge, type HScrollState } from '../../lib/hscroll';
   import { fieldfilter, bulkbar, ownerselect, pager, groupselect, grouprow, crmviewsbar } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
+  // The pipeline and the table are wider than a screen most of the time. Each is its own scroller with a bounded height, so its sideways
+  // scrollbar is on the screen rather than at the bottom of a page thousands of pixels long, and the buttons are for a mouse.
+  const idle: HScrollState = { more: false, atStart: true, atEnd: false };
+  let boardEl = $state<HTMLElement | null>(null);
+  let tableEl = $state<HTMLElement | null>(null);
+  let bs = $state<HScrollState>(idle);
+  let ts = $state<HScrollState>(idle);
+  // On a phone the chips and filters are folded behind one button so the first deal is on the screen, not under a screenful of controls.
+  let filtersOpen = $state(true);
+  onMount(() => { if (window.matchMedia('(max-width: 40rem)').matches) filtersOpen = false; });
   // The board's narrowing chips keep the search and the owner and change only what they are about.
   const chip = (extra: Record<string, string>) => {
     const u = new URLSearchParams();
@@ -20,6 +32,14 @@
   };
 </script>
 
+{#snippet scrollbar(st: HScrollState, el: HTMLElement | null, what: string)}
+  <p  class="scrollhint row"  data-scrollhint  hidden={!st.more}>
+    <span  class="muted small">More {what} to the right: scroll sideways, or use the buttons.</span>
+    <button  type="button"  class="ghost small"  disabled={st.atStart}  onclick={() => el && nudge(el, -1)}>Earlier {what}</button>
+    <button  type="button"  class="ghost small"  disabled={st.atEnd}  onclick={() => el && nudge(el, 1)}>Later {what}</button>
+  </p>
+{/snippet}
+
 {#snippet content(dot: any)}
 <section>
   <div  class="row spread">
@@ -32,6 +52,8 @@
       <a  class="chip"  href={("/crm/favorites")}>Favorites</a>
     </div>
   </div>
+  <button  type="button"  class="ghost small filtertoggle"  aria-expanded={filtersOpen}  onclick={() => (filtersOpen = !filtersOpen)}>{filtersOpen ? 'Hide search and filters' : 'Search and filters'}</button>
+  <div  class="dealfilters"  class:folded={!filtersOpen}  data-deal-filters-box>
   <p  class="row wrap"  data-deal-chips>
     <a  class={"chip" + (dot?.Filter === 'all' ? ' on' : '')}  href={chip({})}  data-chip="all">All deals</a>
     <a  class={"chip" + (dot?.Filter === 'overdue' ? ' on' : '')}  href={chip({ overdue: '1' })}  data-chip="overdue">Past their close date</a>
@@ -57,10 +79,13 @@
     <button  type="submit"  class="ghost small">Filter</button>
   </form>
   {@render crmviewsbar(dot)}
+  </div>
 
   {#if F.t(F.eq(dot?.ViewMode, "table"))}
     {#if F.t(dot?.Deals)}
-    <table  class="list"  data-deal-table>
+    {@render scrollbar(ts, tableEl, 'columns')}
+    <div  class="tablescroll"  bind:this={tableEl}  use:hscroll={(s) => (ts = s)}  tabindex="0"  role="region"  aria-label="Deals table, scroll sideways for more columns">
+    <table  class="list dealtable"  data-deal-table>
       <thead><tr>
         <th></th>
         <th><a  href={(S(F.index(dot?.SortLinks, "name")))}>Deal</a></th>
@@ -87,6 +112,7 @@
         {/each}
       </tbody>
     </table>
+    </div>
     {@render pager(dot?.Pager)}
     {@render bulkbar(dot, "deal")}
     {:else}
@@ -94,10 +120,11 @@
     {/if}
   {:else}
     
-    <div  class="board"  data-group="stage"  data-move="/deals"  data-pipeline>
+    {@render scrollbar(bs, boardEl, 'stages')}
+    <div  class="board"  data-group="stage"  data-move="/deals"  data-pipeline  bind:this={boardEl}  use:hscroll={(s) => (bs = s)}  tabindex="0"  role="region"  aria-label="Deal pipeline, scroll sideways for more stages">
       {#each F.rng(dot?.DealCols) as [k4, d4]}
         <div  class="boardcol"  data-value={S(d4?.Stage)}>
-          <h3>{d4?.Label} <span  class="muted small">{d4?.Count}{#if F.t(d4?.Total)} · {F.usd(d4?.Total, "USD")}{/if}</span></h3>
+          <h3  data-hscroll-head>{d4?.Label} <span  class="muted small">{d4?.Count}{#if F.t(d4?.Total)} · {F.usd(d4?.Total, "USD")}{/if}</span></h3>
           {#if d4?.Total && d4?.Probability > 0 && d4?.Probability < 100}<p  class="muted small"  data-weighted>{d4.Probability}% chance, worth {F.usd(d4?.Weighted, "USD")}</p>{/if}
           <div  class="cards"  data-drop>
             {#each F.rng(d4?.Deals) as [k5, d5]}{@const v_stage = d5?.Stage}
