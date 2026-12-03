@@ -109,3 +109,19 @@ func TestAContractorIsNeverAskedWhichDepartment(t *testing.T) {
 		t.Error("somebody whose request was denied stopped being asked")
 	}
 }
+
+// A guest is narrowed the same way a contractor is: the sign-in marks it as both, so the work pages are open and
+// the company's contacts, deals, people, integrations and tokens are not found.
+func TestAGuestReachesOnlyTheWorkToo(t *testing.T) {
+	id := &auth.Identity{PrincipalID: "g1", Contractor: true, Guest: true}
+	for _, p := range []string{"/companies", "/deals/abc", "/people", "/integrations", "/integrations/tokens", "/agents", "/api/v1/documents", "/mcp", "/crm/import", "/time", "/channels"} {
+		if w, reached := contractorRequest(t, http.MethodGet, p, id); reached || w.Code != http.StatusNotFound {
+			t.Errorf("a guest reached %s: %d", p, w.Code)
+		}
+	}
+	for _, p := range []string{"/documents", "/documents/abc", "/search", "/inbox", "/account"} {
+		if _, reached := contractorRequest(t, http.MethodGet, p, id); !reached {
+			t.Errorf("a guest could not open %s", p)
+		}
+	}
+}

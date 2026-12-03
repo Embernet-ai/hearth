@@ -247,7 +247,8 @@ func run() error {
 			Scopes:         oidcScopes(cfg),
 			AllowedDomains: cfg.OIDCAllowedDomains,
 			RequiredRoles:  cfg.OIDCRequiredRoles,
-			Provider:       cfg.OIDCProvider, Tenant: cfg.MicrosoftTenant, AllowedTenants: cfg.MicrosoftAllowedTenants,
+			GuestRoles:     cfg.OIDCGuestRoles, GuestDomains: cfg.OIDCGuestDomains,
+			Provider: cfg.OIDCProvider, Tenant: cfg.MicrosoftTenant, AllowedTenants: cfg.MicrosoftAllowedTenants,
 			HostedDomain: cfg.GoogleHostedDomain, RoleMap: cfg.OIDCRoleMap,
 		}, cfg.PublicBaseURL.Scheme == "https")
 		if err != nil {

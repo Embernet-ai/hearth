@@ -58,6 +58,14 @@ type OIDCConfig struct {
 	// roles. All are accepted, any one match is enough.
 	RequiredRoles []string
 
+	// GuestRoles and GuestDomains let somebody from outside the company in as a guest: an identity that does not
+	// pass the staff checks above, carries one of GuestRoles, and has an address at one of GuestDomains. A guest is
+	// a contractor account that holds no org-wide access, so it reaches only what was shared with it. An identity
+	// that passes the staff checks is staff, whatever else it carries. Either empty turns guests off, and a guest
+	// is never admitted on a role alone: the domain list must name where the customer's people sign in from.
+	GuestRoles   []string
+	GuestDomains []string
+
 	// Provider selects a preset for a business identity provider: "microsoft" (Entra ID) or "google" (Workspace).
 	// Empty is the generic path above, unchanged. A preset does not add a second sign-in: it fills in the issuer,
 	// adds the checks that provider needs and the claims it puts things in, and everything after that is this code.
@@ -338,8 +346,10 @@ func (o *OIDC) Callback(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	if err := o.checkProvider(idToken.Issuer, claims.TenantID, claims.HostedDomain, claims.Verified); err != nil {
 		return err
 	}
-	if err := o.checkDomain(email); err != nil {
-		return err
+	guestOn := len(o.cfg.GuestRoles) > 0 && len(o.cfg.GuestDomains) > 0
+	domErr := o.checkDomain(email)
+	if domErr != nil && !guestOn {
+		return domErr
 	}
 
 	groups := claims.Groups
@@ -353,13 +363,26 @@ func (o *OIDC) Callback(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		groups = append(groups, more...)
 	}
 
-	if err := o.checkRoles(claims.RealmAccess.Roles, claims.ResourceAccess, groups, claims.Roles); err != nil {
-		return err
+	roleErr := o.checkRoles(claims.RealmAccess.Roles, claims.ResourceAccess, groups, claims.Roles)
+	guestSignIn := false
+	if domErr != nil || roleErr != nil {
+		// Not staff. Only a guest can still come in, and then only when the identity says so by role and by domain.
+		if !guestOn || !o.guestAllowed(email, claims.RealmAccess.Roles, claims.ResourceAccess, groups, claims.Roles) {
+			if domErr != nil {
+				return domErr
+			}
+			return roleErr
+		}
+		guestSignIn = true
 	}
 
-	principalID, orgID, err := o.link(ctx, idToken.Issuer, subject, email, claims.Name)
+	principalID, orgID, guest, err := o.link(ctx, idToken.Issuer, subject, email, claims.Name, guestSignIn)
 	if err != nil {
 		return err
+	}
+	if guest {
+		// A guest is never given a role mapping, an EmberOPS account or its Vord tokens: it is outside the company.
+		return o.svc.Create(ctx, w, r, orgID, principalID)
 	}
 	if len(o.cfg.RoleMap) > 0 {
 		held := heldValues(claims.RealmAccess.Roles, claims.ResourceAccess, groups, claims.Roles)
@@ -410,39 +433,58 @@ func (o *OIDC) checkDomain(email string) error {
 // Email is still used ONCE, to adopt an existing local account on first
 // federated sign-in, so that turning on SSO does not strand everybody's history
 // behind a second identity.
-func (o *OIDC) link(ctx context.Context, issuer, subject, email, name string) (string, string, error) {
+//
+// asGuest is true when the identity got in only as a guest. A new person then becomes a guest account, never an
+// organisation member, and an existing staff account is never signed in through the guest door: that would give a
+// colleague who lost the staff role a guest's session under their old account. The last result is whether the
+// principal is a guest. An identity that passes the staff checks does not change it: promoting a guest is somebody's
+// decision on the people page, never a side effect of a sign-in.
+func (o *OIDC) link(ctx context.Context, issuer, subject, email, name string, asGuest bool) (string, string, bool, error) {
 	var principalID, orgID string
+	var isGuest bool
 
 	err := o.svc.db.QueryRow(ctx, `
-		SELECT ui.principal_id::text, p.org_id::text
+		SELECT ui.principal_id::text, p.org_id::text, p.guest
 		FROM user_identities ui
 		JOIN principals p ON p.id = ui.principal_id
 		WHERE ui.issuer = $1 AND ui.subject = $2`, issuer, subject).
-		Scan(&principalID, &orgID)
+		Scan(&principalID, &orgID, &isGuest)
 	if err == nil {
+		if asGuest && !isGuest {
+			return "", "", false, errGuestDoorStaff
+		}
 		// Refresh the display copy of the address; it is informational only.
 		_, _ = o.svc.db.Exec(ctx,
 			`UPDATE user_identities SET email = $1, updated_at = now()
 			 WHERE issuer = $2 AND subject = $3`, email, issuer, subject)
-		return principalID, orgID, nil
+		return principalID, orgID, isGuest, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return "", "", fmt.Errorf("auth: look up federated identity: %w", err)
+		return "", "", false, fmt.Errorf("auth: look up federated identity: %w", err)
 	}
 
 	tx, err := o.svc.db.Begin(ctx)
 	if err != nil {
-		return "", "", fmt.Errorf("auth: begin: %w", err)
+		return "", "", false, fmt.Errorf("auth: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Adopt an existing local account with the same address, once.
+	// Adopt an existing local account with the same address, once. Not for a guest: a guest never takes over an
+	// account that already belongs to somebody in the company.
 	if email != "" {
+		var adoptGuest bool
 		err = tx.QueryRow(ctx,
-			`SELECT principal_id::text, org_id::text FROM local_credentials WHERE email = $1`,
-			email).Scan(&principalID, &orgID)
+			`SELECT lc.principal_id::text, lc.org_id::text, p.guest
+			   FROM local_credentials lc JOIN principals p ON p.id = lc.principal_id WHERE lc.email = $1`,
+			email).Scan(&principalID, &orgID, &adoptGuest)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return "", "", fmt.Errorf("auth: look up local account: %w", err)
+			return "", "", false, fmt.Errorf("auth: look up local account: %w", err)
+		}
+		if principalID != "" {
+			if asGuest && !adoptGuest {
+				return "", "", false, errGuestDoorStaff
+			}
+			isGuest = adoptGuest
 		}
 	}
 
@@ -452,18 +494,20 @@ func (o *OIDC) link(ctx context.Context, issuer, subject, email, name string) (s
 		// Playgrounds are organisations too, and never the one to join.
 		if err := tx.QueryRow(ctx,
 			`SELECT id::text FROM orgs WHERE playground_of IS NULL ORDER BY created_at LIMIT 1`).Scan(&orgID); err != nil {
-			return "", "", fmt.Errorf("auth: no organisation exists to join: %w", err)
+			return "", "", false, fmt.Errorf("auth: no organisation exists to join: %w", err)
 		}
 		display := name
 		if display == "" {
 			display = email
 		}
 		principalID = uuid.NewString()
+		// A guest is a contractor account that is also marked guest: no org-wide access, and only what was shared.
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user',$3)`,
-			principalID, orgID, display); err != nil {
-			return "", "", fmt.Errorf("auth: create principal: %w", err)
+			`INSERT INTO principals (id, org_id, kind, display_name, contractor, guest) VALUES ($1,$2,'user',$3,$4,$4)`,
+			principalID, orgID, display, asGuest); err != nil {
+			return "", "", false, fmt.Errorf("auth: create principal: %w", err)
 		}
+		isGuest = asGuest
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -471,13 +515,44 @@ func (o *OIDC) link(ctx context.Context, issuer, subject, email, name string) (s
 		VALUES ($1,$2,$3,$4)
 		ON CONFLICT (issuer, subject) DO UPDATE SET email = EXCLUDED.email, updated_at = now()`,
 		principalID, issuer, subject, email); err != nil {
-		return "", "", fmt.Errorf("auth: record federated identity: %w", err)
+		return "", "", false, fmt.Errorf("auth: record federated identity: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return "", "", fmt.Errorf("auth: commit: %w", err)
+		return "", "", false, fmt.Errorf("auth: commit: %w", err)
 	}
-	return principalID, orgID, nil
+	return principalID, orgID, isGuest, nil
+}
+
+// errGuestDoorStaff is a sign-in through the guest door by an identity that already has a staff account here.
+var errGuestDoorStaff = errors.New("auth: this account is not permitted to sign in")
+
+// guestAllowed reports whether an identity that failed the staff checks may come in as a guest: it holds one of the
+// guest roles, wherever the provider put it, and its address is at one of the guest domains.
+func (o *OIDC) guestAllowed(email string, realm []string, resource map[string]struct {
+	Roles []string `json:"roles"`
+}, groups, roles []string) bool {
+	at := strings.LastIndex(email, "@")
+	if at < 0 {
+		return false
+	}
+	domain := email[at+1:]
+	inDomain := false
+	for _, d := range o.cfg.GuestDomains {
+		if strings.EqualFold(strings.TrimSpace(d), domain) {
+			inDomain = true
+		}
+	}
+	if !inDomain {
+		return false
+	}
+	held := heldValues(realm, resource, groups, roles)
+	for _, want := range o.cfg.GuestRoles {
+		if held[strings.ToLower(strings.TrimSpace(want))] {
+			return true
+		}
+	}
+	return false
 }
 
 func randomToken() string {
@@ -542,7 +617,7 @@ func (s *Service) ResolveFederated(ctx context.Context, issuer, subject string) 
 		FROM user_identities ui
 		JOIN principals p ON p.id = ui.principal_id
 		JOIN orgs o ON o.id = p.org_id AND o.playground_of IS NULL
-		WHERE ui.issuer = $1 AND ui.subject = $2 AND p.kind = 'user'`,
+		WHERE ui.issuer = $1 AND ui.subject = $2 AND p.kind = 'user' AND NOT p.guest`,
 		strings.TrimSuffix(issuer, "/"), subject).Scan(&principalID, &orgID, &name, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", "", ErrNotBound
@@ -575,7 +650,7 @@ func (s *Service) ResolveByEmail(ctx context.Context, issuer, email string) (pri
 		SELECT DISTINCT p.id::text, p.org_id::text, p.display_name
 		FROM principals p
 		JOIN orgs o ON o.id = p.org_id AND o.playground_of IS NULL
-		WHERE p.kind = 'user' AND p.status = 'active'
+		WHERE p.kind = 'user' AND p.status = 'active' AND NOT p.guest
 		  AND (EXISTS (SELECT 1 FROM user_identities ui
 		                WHERE ui.principal_id = p.id AND ui.issuer = $1 AND ui.email = $2)
 		    OR EXISTS (SELECT 1 FROM local_credentials lc
