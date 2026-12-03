@@ -127,3 +127,50 @@ func TestTheCRMToolsAreTheCRMAPIRunThroughItsHandlers(t *testing.T) {
 		t.Errorf("a path-shaped id was accepted: %s", out)
 	}
 }
+
+// An assistant can set what the page sets on a company, the tax id above all: EmberOps will not make a supplier of a company without
+// one, and a purchase order for it is refused until it has one.
+func TestTheCompanyToolsTakeTheTaxIDAndTheRestOfTheCompany(t *testing.T) {
+	f := crmSetup(t)
+	ctx := context.Background()
+	tools := f.svc.CRMTools()
+	subj, _ := f.az.SubjectsFor(ctx, f.org, f.alice)
+	alice := &agents.Caller{OrgID: f.org, AgentID: f.alice, AgentName: "test", Scopes: []string{agents.ScopeRead, agents.ScopeWrite}, Subjects: subj}
+	for _, name := range []string{"crm_create_company", "crm_update_company"} {
+		found := false
+		for _, x := range tools.Tools(alice, true) {
+			if x.Name != name {
+				continue
+			}
+			found = true
+			props, _ := x.InputSchema["properties"].(map[string]any)
+			for _, want := range []string{"tax_id", "address", "types", "tags", "annual_revenue_cents", "linkedin_url"} {
+				if _, ok := props[want]; !ok {
+					t.Errorf("%s does not offer %s", name, want)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s is not a tool", name)
+		}
+	}
+	call := func(name string, args map[string]any) map[string]any {
+		r, _ := tools.Call(ctx, alice, name, args, true)
+		if r.IsError {
+			t.Fatalf("%s: %s", name, r.Content[0].Text)
+		}
+		var m map[string]any
+		_ = json.Unmarshal([]byte(r.Content[0].Text), &m)
+		return m
+	}
+	co := call("crm_create_company", map[string]any{"name": "Taxed " + f.org[:6], "tax_id": "12-3456789", "address": map[string]any{"city": "Dayton", "state": "OH"}})
+	id, _ := co["id"].(string)
+	got := call("crm_get_company", map[string]any{"id": id})
+	if got["tax_id"] != "12-3456789" {
+		t.Errorf("tax id on create: %v", got["tax_id"])
+	}
+	call("crm_update_company", map[string]any{"id": id, "tax_id": "98-7654321"})
+	if got := call("crm_get_company", map[string]any{"id": id}); got["tax_id"] != "98-7654321" {
+		t.Errorf("tax id on update: %v", got["tax_id"])
+	}
+}
