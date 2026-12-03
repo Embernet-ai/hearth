@@ -119,7 +119,7 @@ func EmberOPS(c *emberops.Client, p PG, o Options) Set {
 	if p.Maint != nil {
 		set.Maint.(*Maint).Audit = p.Maint
 	}
-	set.Plant = &Plant{Store: p.Plant, Base: b, Dir: dir, Authz: o.Authz, Spaces: o.Spaces, CurrencyPerCent: o.CurrencyPerCent}
+	set.Plant = &Plant{Store: p.Plant, Base: b, Dir: dir, Authz: o.Authz, Spaces: o.Spaces, CurrencyPerCent: o.CurrencyPerCent, Audit: o.Audit}
 	if p.Docs != nil {
 		set.Plant.(*Plant).Docs = p.Docs
 	}
