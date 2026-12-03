@@ -253,3 +253,51 @@ func TestTheAssistantListsAndArchivesAPersonsOwnEventAndNoOneElses(t *testing.T)
 		t.Fatalf("a restored event is not back: %v", got)
 	}
 }
+
+// The regression of 2026-12-03 (EmberOPS 1.3.8): the calendar page calls EmberOPS as the signed-in person, who is not Hearth Admin,
+// and the addon's person calls refused them, so every non-admin lost every one of their own events (nidia 76, jeff 67, isaac 33...).
+// Hearth makes those calls as its service account for the person it names. These are the shapes that vanished.
+func TestAPersonWhoIsNotAnAdminStillSeesTheirOwnEvents(t *testing.T) {
+	e := newEnv(t)
+	s := &stores.Calendar{Base: e.base, Dir: e.dir, PG: calPeople{}}
+	annCtx := e.as("ann-tok") // a person's own token: the fake refuses the person calls to it, as EmberOPS 1.3.8 does
+	d := time.Date(2026, 3, 3, 9, 0, 0, 0, time.UTC)
+	// A native EmberOPS event (no hearth_id), owned by ann: most of what people had.
+	e.f.Put("Event", map[string]any{"name": "EV-native", "subject": "Made in EmberOPS", "owner": "ann@example.com", "event_type": "Private",
+		"starts_on": "2026-03-03 12:00:00", "ends_on": "2026-03-03 13:00:00"})
+	// One she owns that Hearth made, and a Public one of hers outside any department.
+	made, err := s.Create(annCtx, org, ann, calendar.Params{Title: "Hearth made", StartsAt: d, EndsAt: d.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.f.Put("Event", map[string]any{"name": "EV-pub", "hearth_id": "p1", "subject": "Public of hers", "owner": "ann@example.com", "event_type": "Public",
+		"starts_on": "2026-03-03 14:00:00", "ends_on": "2026-03-03 15:00:00"})
+	// Someone else's private event, which she must never see.
+	e.f.Put("Event", map[string]any{"name": "EV-bob", "hearth_id": "b1", "subject": "Bob's", "owner": "bob@example.com", "event_type": "Private",
+		"starts_on": "2026-03-03 10:00:00", "ends_on": "2026-03-03 11:00:00"})
+	rows, err := s.Between(annCtx, org, ann, d.Add(-time.Hour), d.Add(24*time.Hour))
+	if err != nil {
+		t.Fatalf("a person's own calendar read failed: %v", err)
+	}
+	got := map[string]bool{}
+	for _, r := range rows {
+		got[r.Title] = true
+	}
+	for _, want := range []string{"Made in EmberOPS", "Hearth made", "Public of hers"} {
+		if !got[want] {
+			t.Errorf("%q vanished from their own calendar: %v", want, got)
+		}
+	}
+	if got["Bob's"] {
+		t.Error("another person's private event is on their calendar")
+	}
+	if err := s.Delete(annCtx, org, ann, made.ID); err != nil {
+		t.Fatalf("archiving their own event: %v", err)
+	}
+	if err := s.Delete(annCtx, org, ann, "b1"); !errors.Is(err, calendar.ErrNotFound) {
+		t.Fatalf("archiving bob's event: %v", err)
+	}
+	if rows, err := s.Archived(annCtx, org, ann, 10); err != nil || len(rows) != 1 {
+		t.Fatalf("archived = %v %v", rows, err)
+	}
+}

@@ -32,12 +32,21 @@ func (e *expiryWriter) expired() bool {
 	return errors.Is(err, ErrTokenExpired) || errors.Is(err, ErrNoUserToken)
 }
 
+// ended is the one failure that makes a 200 page a lie: the Vord session behind this Hearth session is over, so everything
+// EmberOPS holds (home, follows, calendar, hours, documents) read as empty while the page still answered 200. A session that
+// never had a Vord token (ErrNoUserToken: the in-dashboard sign-in, a local password) is not this, and keeps its pages.
+func (e *expiryWriter) ended() bool {
+	return errors.Is(e.watch.Err(), ErrTokenExpired) && (e.r.Method == http.MethodGet || e.r.Method == http.MethodHead)
+}
+
 func (e *expiryWriter) WriteHeader(code int) {
 	if e.sent {
 		return
 	}
 	e.sent = true
-	if code >= 400 && e.expired() {
+	// A page a person reads that answered 200 on top of a dead Vord session is sent to sign in as well, never shown empty
+	// (found live 2026-12-03: Patrick's home page, follows and calendar all rendered blank with a 200).
+	if (code >= 400 && e.expired()) || (code >= 200 && code < 300 && e.ended()) {
 		e.took = true
 		e.replace()
 		return
