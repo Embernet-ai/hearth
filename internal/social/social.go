@@ -227,13 +227,23 @@ func (c *Client) Create(ctx context.Context, d Draft) error {
 		posts = append(posts, map[string]any{
 			"integration": map[string]string{"id": ch.ID},
 			"value":       []map[string]any{{"content": d.Content, "image": img}},
-			"settings":    map[string]string{"__type": ch.Kind},
+			"settings":    postSettings(ch.Kind),
 		})
 	}
 	body := map[string]any{"type": kind, "date": when, "shortLink": false, "tags": []any{}, "posts": posts}
 	err := c.do(ctx, http.MethodPost, "/posts", nil, body, nil, false)
 	c.forget()
 	return err
+}
+
+// postSettings are the per-network settings the app insists on, even for a draft. X refuses a post without who_can_reply_post (400,
+// "must be one of everyone, following, ..."); everyone is what a company account posts with. Other networks need nothing here.
+func postSettings(kind string) map[string]string {
+	s := map[string]string{"__type": kind}
+	if kind == "x" {
+		s["who_can_reply_post"] = "everyone"
+	}
+	return s
 }
 
 // Delete removes a post, and the other channels' copies of it that were made together.

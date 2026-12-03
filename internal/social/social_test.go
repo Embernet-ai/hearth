@@ -149,3 +149,31 @@ func TestAPublishingAppWithNoMediaLibrarySaysSo(t *testing.T) {
 		t.Errorf("UploadFromURL err = %v, want ErrNotOffered", err)
 	}
 }
+
+// The app refuses an X post whose settings lack who_can_reply_post (400, even for a draft), so Social's own create has to send it.
+func TestCreateOnXSendsTheSettingsThatAppRequires(t *testing.T) {
+	var created map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &created)
+		_, _ = w.Write([]byte(`[{"postId":"p2"}]`))
+	}))
+	defer srv.Close()
+	c := New(srv.URL, "k")
+	settings := func() map[string]any {
+		posts := created["posts"].([]any)
+		return posts[0].(map[string]any)["settings"].(map[string]any)
+	}
+	if err := c.Create(context.Background(), Draft{Content: "Hi", Channels: []Channel{{ID: "c1", Kind: "x"}}, Save: true}); err != nil {
+		t.Fatal(err)
+	}
+	if s := settings(); s["__type"] != "x" || s["who_can_reply_post"] != "everyone" {
+		t.Errorf("an X post's settings = %v, want __type x and who_can_reply_post everyone", s)
+	}
+	if err := c.Create(context.Background(), Draft{Content: "Hi", Channels: []Channel{{ID: "c2", Kind: "linkedin-page"}}, Save: true}); err != nil {
+		t.Fatal(err)
+	}
+	if s := settings(); s["__type"] != "linkedin-page" || len(s) != 1 {
+		t.Errorf("a LinkedIn page post's settings = %v, want only __type", s)
+	}
+}
