@@ -134,7 +134,11 @@ func runClickUpGap(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return archiveListTasks(ctx, pools.Web, snap, splitCSV(*archiveList), *dry, logf)
+		orgID, ownerID, err := soleOwnerPool(ctx, pools.Web)
+		if err != nil {
+			return err
+		}
+		return archiveListTasks(ctx, pools.Web, orgID, ownerID, snap, splitCSV(*archiveList), *dry, logf)
 
 	case "apply":
 		if *key == "" {
@@ -625,7 +629,7 @@ func (g sqlGap) NeverAssigned(ctx context.Context) (map[string]bool, error) {
 
 // archiveListTasks archives every live task Hearth holds from the given ClickUp lists, then reads back how many are
 // still live. With dry it only counts.
-func archiveListTasks(ctx context.Context, db *pgxpool.Pool, snap *clickup.Snapshot, listIDs []string, dry bool, logf func(string, ...any)) error {
+func archiveListTasks(ctx context.Context, db *pgxpool.Pool, orgID, ownerID string, snap *clickup.Snapshot, listIDs []string, dry bool, logf func(string, ...any)) (err error) {
 	want := map[string]bool{}
 	for _, id := range listIDs {
 		want[id] = true
@@ -640,10 +644,6 @@ func archiveListTasks(ctx context.Context, db *pgxpool.Pool, snap *clickup.Snaps
 	}
 	if len(ext) == 0 {
 		return fmt.Errorf("none of the lists %v is in that read", listIDs)
-	}
-	orgID, ownerID, err := soleOwnerPool(ctx, db)
-	if err != nil {
-		return err
 	}
 	az := authz.New(db)
 	actor, err := az.SubjectsFor(ctx, orgID, ownerID)
