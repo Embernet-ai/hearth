@@ -30,7 +30,7 @@ fullnameOverride: ""
 # probe reports healthy. That failure is completely silent and has happened once.
 image:
   repository: ghcr.io/embernet-ai/hearth-community
-  tag: "2.36.1"
+  tag: "2.36.2"
   pullPolicy: Always
   # Not needed for the default image, which is public. Set it only if you pull from a private mirror.
   pullSecrets: []
@@ -742,7 +742,8 @@ dashboardIntegration:
   # Sign-in from inside EmberCORE. Hearth opened in a frame on the dashboard's app host starts a session from the signed assertion
   # the dashboard's app proxy sends (the way Grafana, HotLoop and EmberBurn do), so no sign-in card shows and no trip to the identity
   # provider is made (its page refuses to be framed). publicKey is the dashboard's PKIX P-256 public key (PEM); audience is the tenant
-  # and Service the dashboard names in the token, "fireball/hearth" on the mothership. Empty publicKey leaves it off. It only ever
+  # and Service the dashboard names in the token, "hearth/hearth" on the mothership (tenant slug, then service). The Service always carries the embernet.ai/signin: assertion
+  # annotation the dashboard looks for; with an empty publicKey Hearth accepts no assertion and shows its normal sign-in. It only ever
   # starts a session for somebody who already has an active account here.
   assertion:
     publicKey: ""
