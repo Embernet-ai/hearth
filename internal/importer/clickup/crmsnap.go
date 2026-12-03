@@ -111,58 +111,28 @@ func TakeCRMSnapshot(ctx context.Context, c *Client, logf func(string, ...any)) 
 	}
 	logf("workspace %s, %d members", s.TeamID, len(s.Members))
 
-	type listJSON struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-	}
+	// The same walk the task import uses, once for what is live and once for what is archived, so the two cannot
+	// disagree about what the workspace holds.
 	for _, archived := range []bool{false, true} {
 		if archived && !c.Archived {
 			continue
 		}
-		flag := boolParam(archived)
-		var spaces struct {
-			Spaces []struct {
-				ID   string `json:"id"`
-				Name string `json:"name"`
-			} `json:"spaces"`
-		}
-		if err := c.get(ctx, "/team/"+s.TeamID+"/space?archived="+flag, &spaces); err != nil {
+		w, err := c.walk(ctx, archived)
+		if err != nil {
 			return nil, err
 		}
-		for _, sp := range spaces.Spaces {
-			if !s.hasNode(sp.ID) {
-				s.Nodes = append(s.Nodes, Node{ID: sp.ID, Name: strings.TrimSpace(sp.Name), Kind: NodeSpace, Archived: archived})
+		for _, n := range append(append([]Node{}, w.Spaces...), w.Folders...) {
+			if !s.hasNode(n.ID) {
+				s.Nodes = append(s.Nodes, n)
 			}
-			var folders struct {
-				Folders []struct {
-					ID    string     `json:"id"`
-					Name  string     `json:"name"`
-					Lists []listJSON `json:"lists"`
-				} `json:"folders"`
-			}
-			if err := c.get(ctx, "/space/"+sp.ID+"/folder?archived="+flag, &folders); err != nil {
-				return nil, err
-			}
-			for _, f := range folders.Folders {
-				if !s.hasNode(f.ID) {
-					s.Nodes = append(s.Nodes, Node{ID: f.ID, Name: strings.TrimSpace(f.Name), Kind: NodeFolder, ParentID: sp.ID, Archived: archived})
+		}
+		for _, l := range w.Lists {
+			if !s.hasNode(l.ID) {
+				parent := l.SpaceID
+				if l.FolderID != "" {
+					parent = l.FolderID
 				}
-				for _, l := range f.Lists {
-					if !s.hasNode(l.ID) {
-						s.Nodes = append(s.Nodes, Node{ID: l.ID, Name: strings.TrimSpace(l.Name), Kind: NodeList, ParentID: f.ID, Archived: archived})
-					}
-				}
-			}
-			var loose struct {
-				Lists []listJSON `json:"lists"`
-			}
-			if err := c.get(ctx, "/space/"+sp.ID+"/list?archived="+flag, &loose); err != nil {
-				return nil, err
-			}
-			for _, l := range loose.Lists {
-				if !s.hasNode(l.ID) {
-					s.Nodes = append(s.Nodes, Node{ID: l.ID, Name: strings.TrimSpace(l.Name), Kind: NodeList, ParentID: sp.ID, Archived: archived})
-				}
+				s.Nodes = append(s.Nodes, Node{ID: l.ID, Name: strings.TrimSpace(l.Name), Kind: NodeList, ParentID: parent, Archived: archived})
 			}
 		}
 	}

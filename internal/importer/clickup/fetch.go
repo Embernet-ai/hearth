@@ -40,6 +40,8 @@ type Client struct {
 	MinInterval time.Duration
 	// Backoff5xx is the base wait before trying a 5xx again. Zero means eight seconds; a test sets it small.
 	Backoff5xx time.Duration
+	// Base replaces ClickUp's own address, for a test that serves its own.
+	Base string
 
 	mu   sync.Mutex
 	last time.Time
@@ -91,9 +93,13 @@ func (c *Client) get(ctx context.Context, path string, into any) error {
 	// The docs API is v3 while everything else is v2, and they differ only in
 	// that path segment. A caller asking for "/v3/..." gets it verbatim rather
 	// than glued onto the v2 base.
-	full := api + path
+	base := api
+	if c.Base != "" {
+		base = c.Base
+	}
+	full := base + path
 	if strings.HasPrefix(path, "/v3/") {
-		full = "https://api.clickup.com/api" + path
+		full = strings.TrimSuffix(base, "/v2") + path
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, full, nil)
 	if err != nil {
@@ -188,6 +194,34 @@ func (c *Client) Lists(ctx context.Context) ([]List, error) {
 // with archived=true returns only archived spaces, so walking those alone never reaches an archived folder inside a live
 // space (Ops/Sales Support, Embernet, Sales and White Team Projects each hold one).
 func (c *Client) lists(ctx context.Context, archived bool) ([]List, error) {
+	w, err := c.walk(ctx, archived)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]List, 0, len(w.Lists))
+	for _, l := range w.Lists {
+		out = append(out, List{ID: l.ID, Name: l.Name, Space: l.Space, Folder: l.Folder, Tasks: l.Tasks})
+	}
+	return out, nil
+}
+
+// Walked is one pass over the workspace's hierarchy with ClickUp's own ids: every space and folder seen, and every list
+// with the space and folder it sits in. A folder with no lists is still a folder, which is how a customer is kept.
+type Walked struct {
+	Spaces  []Node
+	Folders []Node
+	Lists   []WalkedList
+}
+
+// WalkedList is a list with where it sits.
+type WalkedList struct {
+	ID, Name, Space, SpaceID, Folder, FolderID string
+	Tasks                                      int
+}
+
+// walk reads the hierarchy. See lists for what each pass covers; the customer snapshot uses the same walk, so the two
+// cannot disagree about what is in the workspace.
+func (c *Client) walk(ctx context.Context, archived bool) (*Walked, error) {
 	var teams struct {
 		Teams []struct {
 			ID   string `json:"id"`
@@ -204,7 +238,7 @@ func (c *Client) lists(ctx context.Context, archived bool) ([]List, error) {
 		TaskCount int    `json:"task_count"`
 	}
 
-	var out []List
+	out := &Walked{}
 	for _, t := range teams.Teams {
 		var spaces struct {
 			Spaces []struct {
@@ -245,6 +279,7 @@ func (c *Client) lists(ctx context.Context, archived bool) ([]List, error) {
 			}
 		}
 		for _, sp := range targets {
+			out.Spaces = append(out.Spaces, Node{ID: sp.ID, Name: strings.TrimSpace(sp.Name), Kind: NodeSpace, Archived: archived})
 			for _, variant := range sp.variants {
 				var folders struct {
 					Folders []struct {
@@ -256,9 +291,10 @@ func (c *Client) lists(ctx context.Context, archived bool) ([]List, error) {
 				// A space this token cannot open (a private one) is skipped, not allowed to end the whole walk.
 				if err := c.get(ctx, "/space/"+sp.ID+"/folder?archived="+boolParam(variant), &folders); err == nil {
 					for _, f := range folders.Folders {
+						out.Folders = append(out.Folders, Node{ID: f.ID, Name: strings.TrimSpace(f.Name), Kind: NodeFolder, ParentID: sp.ID, Archived: variant})
 						for _, l := range f.Lists {
-							out = append(out, List{ID: l.ID, Name: l.Name, Space: sp.Name,
-								Folder: f.Name, Tasks: l.TaskCount})
+							out.Lists = append(out.Lists, WalkedList{ID: l.ID, Name: l.Name, Space: sp.Name, SpaceID: sp.ID,
+								Folder: f.Name, FolderID: f.ID, Tasks: l.TaskCount})
 						}
 					}
 				}
@@ -267,7 +303,7 @@ func (c *Client) lists(ctx context.Context, archived bool) ([]List, error) {
 				}
 				if err := c.get(ctx, "/space/"+sp.ID+"/list?archived="+boolParam(variant), &loose); err == nil {
 					for _, l := range loose.Lists {
-						out = append(out, List{ID: l.ID, Name: l.Name, Space: sp.Name, Tasks: l.TaskCount})
+						out.Lists = append(out.Lists, WalkedList{ID: l.ID, Name: l.Name, Space: sp.Name, SpaceID: sp.ID, Tasks: l.TaskCount})
 					}
 				}
 			}
@@ -425,11 +461,12 @@ func (c *Client) Docs(ctx context.Context, teamID string) ([]Doc, error) {
 		}
 		var listing struct {
 			Docs []struct {
-				ID          string `json:"id"`
-				Name        string `json:"name"`
-				DateCreated int64  `json:"date_created"`
-				DateUpdated int64  `json:"date_updated"`
-				Deleted     bool   `json:"deleted"`
+				ID          string    `json:"id"`
+				Name        string    `json:"name"`
+				DateCreated int64     `json:"date_created"`
+				DateUpdated int64     `json:"date_updated"`
+				Deleted     bool      `json:"deleted"`
+				Creator     numString `json:"creator"`
 				Parent      struct {
 					ID   numString `json:"id"`
 					Type int       `json:"type"`
@@ -454,7 +491,11 @@ func (c *Client) Docs(ctx context.Context, teamID string) ([]Doc, error) {
 				// keeping; the body arrives empty rather than the doc missing.
 				body = ""
 			}
-			doc.Content, doc.Creator = body, creator
+			// The listing names who made the doc; a page's author is the fallback.
+			doc.Content, doc.Creator = body, string(d.Creator)
+			if doc.Creator == "" || doc.Creator == "0" {
+				doc.Creator = creator
+			}
 			out = append(out, doc)
 		}
 		if listing.NextCursor == "" || len(listing.Docs) == 0 {
@@ -465,6 +506,41 @@ func (c *Client) Docs(ctx context.Context, teamID string) ([]Doc, error) {
 			return out, fmt.Errorf("clickup: docs did not stop paginating")
 		}
 	}
+}
+
+// DocCreators returns who made each doc, by the doc's ClickUp id, from the listing alone: one request per fifty
+// docs, no pages. It is how a doc brought in under whoever ran the import is found its owner afterwards.
+func (c *Client) DocCreators(ctx context.Context, teamID string) (map[string]string, error) {
+	out := map[string]string{}
+	cursor := ""
+	for page := 0; page < 200; page++ {
+		q := url.Values{}
+		q.Set("limit", "50")
+		if cursor != "" {
+			q.Set("next_cursor", cursor)
+		}
+		var listing struct {
+			Docs []struct {
+				ID      string    `json:"id"`
+				Deleted bool      `json:"deleted"`
+				Creator numString `json:"creator"`
+			} `json:"docs"`
+			NextCursor string `json:"next_cursor"`
+		}
+		if err := c.get(ctx, "/v3/workspaces/"+teamID+"/docs?"+q.Encode(), &listing); err != nil {
+			return out, err
+		}
+		for _, d := range listing.Docs {
+			if !d.Deleted {
+				out[d.ID] = string(d.Creator)
+			}
+		}
+		if listing.NextCursor == "" || len(listing.Docs) == 0 {
+			return out, nil
+		}
+		cursor = listing.NextCursor
+	}
+	return out, fmt.Errorf("clickup: docs did not stop paginating")
 }
 
 // docPages joins a document's pages into one body.

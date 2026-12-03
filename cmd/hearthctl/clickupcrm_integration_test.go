@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Embernet-ai/hearth/internal/authz"
+	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/importer/clickup"
@@ -117,7 +118,7 @@ func TestClickUpCRMApplyAgainstPostgres(t *testing.T) {
 				Space: "Sales", ListName: "Prospecting"},
 		},
 		Docs: []clickup.CRMDoc{
-			{Doc: clickup.Doc{ID: "8cmwy2t-1", Name: "Project Docs", Content: "Scope of the retrofit", ParentID: "f2", ParentType: 5}},
+			{Doc: clickup.Doc{ID: "8cmwy2t-1", Name: "Project Docs", Content: "Scope of the retrofit", ParentID: "f2", ParentType: 5}, CreatorEmail: "eric@fireballz.ai"},
 			{Doc: clickup.Doc{ID: "8cmwy2t-2", Name: "Getting Started Guide", Content: "Start here", ParentID: "9014507609", ParentType: 12}},
 			{Doc: clickup.Doc{ID: "8cmwy2t-3", Name: "Already there", ParentType: 12}},
 		},
@@ -219,6 +220,9 @@ func TestClickUpCRMApplyAgainstPostgres(t *testing.T) {
 	// Docs: the project doc in its folder and linked to the customer, the workspace doc in the Knowledge base, the existing one untouched.
 	if n := count(`SELECT count(*) FROM documents d JOIN spaces s ON s.id=d.space_id WHERE d.org_id=$1 AND d.title='Project Docs' AND s.name='CNY0500 Line Retrofit'`, org); n != 1 {
 		t.Errorf("project doc not in its folder")
+	}
+	if n := count(`SELECT count(*) FROM documents d JOIN grants g ON g.entity_type='document' AND g.entity_id=d.id AND g.subject_key=$3 AND g.level='admin' WHERE d.org_id=$1 AND d.title='Project Docs' AND d.owner_id=$2`, org, eric, core.Subject{Kind: core.SubjectPrincipal, ID: eric}.Key()); n != 1 {
+		t.Errorf("the doc Eric made in ClickUp is not owned by Eric with admin on it")
 	}
 	if n := count(`SELECT count(*) FROM documents d JOIN spaces s ON s.id=d.space_id WHERE d.org_id=$1 AND d.title='Getting Started Guide' AND s.name='Knowledge base'`, org); n != 1 {
 		t.Errorf("workspace doc not in the Knowledge base")
