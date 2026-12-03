@@ -5,3 +5,34 @@
 .bar { display: block; height: 0.9rem; min-width: 2px; background: var(--accent, #d92d20); border-radius: 3px; }
 .bar.lost { background: var(--muted, #8a8a8a); }
 @media (max-width: 640px) { .barrow { grid-template-columns: minmax(0, 1fr); } }
+
+/* The CRM tools bar: the same list as the rail's CRM group, across the top of every CRM page and of the Sales department. One line that
+   scrolls sideways when the screen is narrower than the list, never wrapping into a block that pushes the page down on a phone. */
+.crmbar { display: flex; align-items: center; gap: var(--s-3, 0.75rem); margin: 0 0 var(--s-3, 0.75rem); padding: var(--s-2, 0.5rem) 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.crmbar-title { flex: 0 0 auto; font-size: var(--t-2xs, 0.7rem); font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.crmbar-items { display: flex; gap: var(--s-2, 0.5rem); min-width: 0; overflow-x: auto; scrollbar-width: thin; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+.crmbar-items .chip { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 40rem) { .crmbar { flex-direction: column; align-items: stretch; gap: var(--s-1, 0.25rem); } }
+
+/* Deals: the pipeline and the table are scrollers with a height of their own, so the sideways scrollbar is always on the screen (it used to
+   be at the foot of a board thousands of pixels tall, where a mouse could not find it), column headers stay put, and the buttons above
+   move it for a mouse that has no sideways wheel. Touch and a trackpad scroll it directly. */
+.scrollhint { align-items: center; gap: var(--s-2, 0.5rem); margin: var(--s-2, 0.5rem) 0 0; }
+.scrollhint[hidden] { display: none; }
+.scrollhint .muted { margin-right: auto; }
+.board, .tablescroll { overflow: auto; max-height: max(13rem, calc(100dvh - 23rem)); min-height: 10rem; overscroll-behavior-x: contain; scrollbar-width: auto; scrollbar-gutter: stable; border: 1px solid var(--line); border-radius: var(--en-r-card, 12px); background: var(--bg, transparent); }
+.board { padding: var(--s-2, 0.5rem); margin-top: var(--s-2, 0.5rem); scroll-snap-type: x proximity; }
+.board:focus-visible, .tablescroll:focus-visible { outline: 2px solid var(--accent, #d92d20); outline-offset: 2px; }
+.boardcol { scroll-snap-align: start; }
+.boardcol h3[data-hscroll-head] { position: sticky; top: calc(var(--s-2, 0.5rem) * -1); z-index: 2; margin: calc(var(--s-2, 0.5rem) * -1) calc(var(--s-3, 0.75rem) * -1) var(--s-2, 0.5rem); padding: var(--s-2, 0.5rem) var(--s-3, 0.75rem); background: var(--panel, var(--surface)); border-radius: inherit; cursor: ew-resize; }
+.tablescroll { margin-top: var(--s-2, 0.5rem); }
+.tablescroll table.list { margin: 0; }
+@media (min-width: 40.01rem) { .tablescroll table.list { min-width: 64rem; } }
+.tablescroll table.list thead th { position: sticky; top: 0; z-index: 2; background: var(--surface, var(--panel)); white-space: nowrap; }
+.filtertoggle { display: none; margin: var(--s-2, 0.5rem) 0; }
+@media (max-width: 40rem) {
+  .filtertoggle { display: inline-flex; }
+  .dealfilters.folded { display: none; }
+  .boardcol { flex: 0 0 82%; }
+  .board, .tablescroll { max-height: max(13rem, calc(100dvh - 29rem)); }
+}

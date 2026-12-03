@@ -473,6 +473,11 @@ func (s *Service) ContactsPage(ctx context.Context, orgID string, actor core.Sub
 	}
 	limit, off := q.page()
 	order := sortCol(contactSorts, q.Sort, "name")
+	if q.Sort == "" || q.Sort == "name" {
+		// An import left thousands of people with the placeholder name "(no name)", and "(" sorts before every letter, so the list opened on
+		// a screen of them. They sort after everybody who has a name, in either direction.
+		order = "(btrim(ct.name) IN ('', '(no name)')), " + order
+	}
 	if g := groupOrder(contactGroups, q.Group); g != "" {
 		order = g + ", " + order
 	}

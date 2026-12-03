@@ -140,6 +140,35 @@ func TestContactDetailsKeepOwnerAndExtras(t *testing.T) {
 	}
 }
 
+// People an import left with the placeholder name sort after everybody who has a name, so the contacts list opens on real people.
+func TestContactsWithNoNameSortLast(t *testing.T) {
+	f := setup(t)
+	f.salesCleanup(t)
+	ctx := context.Background()
+	alice := f.subj(t, f.alice)
+	for _, n := range []string{"(no name)", "Zed", "Ann", "(no name)"} {
+		if _, err := f.svc.CreateContact(ctx, f.org, alice, crm.Contact{Name: n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range []crm.ListQuery{{}, {Sort: "name"}, {Sort: "name", Desc: true}} {
+		rows, total, err := f.svc.ContactsPage(ctx, f.org, alice, q)
+		if err != nil || total != 4 || len(rows) != 4 {
+			t.Fatalf("%+v: total=%d rows=%d err=%v", q, total, len(rows), err)
+		}
+		if rows[2].Name != "(no name)" || rows[3].Name != "(no name)" {
+			t.Errorf("%+v: the placeholder names should be last, got %q %q %q %q", q, rows[0].Name, rows[1].Name, rows[2].Name, rows[3].Name)
+		}
+		want := []string{"Ann", "Zed"}
+		if q.Desc {
+			want = []string{"Zed", "Ann"}
+		}
+		if rows[0].Name != want[0] || rows[1].Name != want[1] {
+			t.Errorf("%+v: named people out of order: %q %q", q, rows[0].Name, rows[1].Name)
+		}
+	}
+}
+
 func TestAPipelineOfDeals(t *testing.T) {
 	f := setup(t)
 	f.salesCleanup(t)

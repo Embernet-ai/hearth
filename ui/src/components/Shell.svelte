@@ -3,6 +3,8 @@
     import { post } from '../lib/api';
   import Rail from './Rail.svelte';
   import Topbar from './Topbar.svelte';
+  import CrmBar from './CrmBar.svelte';
+  import { crmBarOn } from '../lib/crmbar';
   import { view } from '../views';
   import { loadAssets, announce } from '../lib/assets';
   import { navOpen, setNavOpen } from '../lib/store';
@@ -60,6 +62,7 @@
         <p class="notice">Which department are you in? Tell us, and a manager or an admin will confirm it.
           <a class="chip" href={'/departments/request'}>Choose my department</a></p>
       {/if}
+      {#if crmBarOn(pg)}<CrmBar {pg} />{/if}
       {#key epoch}<View {pg} {onEnv} />{/key}
     </main>
     <footer>
