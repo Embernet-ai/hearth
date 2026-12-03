@@ -96,15 +96,29 @@ func TestDocPagesPassBringsInTheMissingPagesOnce(t *testing.T) {
 		exec(`INSERT INTO external_refs (org_id, source, external_id, entity_type, entity_id) VALUES ($1,'clickup-crm',$2,'document',$3)`, org, "doc:"+ext, d.ID)
 		return d.ID
 	}
+	// The first import recorded the plain ClickUp id under the source "clickup", with no "doc:" prefix.
+	mkFirst := func(title, body, ext string) string {
+		d, err := svc.Create(ctx, org, actor, docs.CreateParams{Kind: docs.KindWiki, Title: title, Body: body, BodyFormat: "markdown"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(`INSERT INTO external_refs (org_id, source, external_id, entity_type, entity_id) VALUES ($1,'clickup',$2,'document',$3)`, org, ext, d.ID)
+		return d.ID
+	}
 	img := "https://t1.p.clickup-attachments.com/t1/abc/diagram.png"
 	full := "## Manual\n\nroot text\n\n## Chapter 1\n\nchapter one ![d](" + img + ")\n\n### Section 1.1\n\nsection text"
 	partial := mk("Manual", "root text", "M1")
 	edited := mk("Edited", "somebody rewrote this in Hearth", "E1")
 	whole := mk("Whole", "just this", "W1")
+	firstImport := mkFirst("First import", "first page", "F1")
+	img2 := "https://t1.p.clickup-attachments.com/t1/xyz/photo.png"
+	imgOnly := mk("Whole with a picture", "a page with a picture ![p]("+img2+")", "I1")
 	src := &fakeDocSource{docs: []clickup.Doc{
 		{ID: "M1", Name: "Manual", Content: full, Pages: 3, PageTitles: []string{"Manual", "Chapter 1", "Section 1.1"}},
 		{ID: "E1", Name: "Edited", Content: "## Edited\n\noriginal clickup text\n\n## Part 2\n\nmore", Pages: 2, PageTitles: []string{"Edited", "Part 2"}},
 		{ID: "W1", Name: "Whole", Content: "just this", Pages: 1, PageTitles: []string{"Whole"}},
+		{ID: "F1", Name: "First import", Content: "## First import\n\nfirst page\n\n## Second\n\nsecond page", Pages: 2, PageTitles: []string{"First import", "Second"}},
+		{ID: "I1", Name: "Whole with a picture", Content: "a page with a picture ![p](" + img2 + ")", Pages: 1, PageTitles: []string{"Whole with a picture"}},
 		{ID: "N1", Name: "Not here", Content: "x", Pages: 1},
 		{ID: "P1", Name: "Private", PagesError: "403 Forbidden"},
 	}}
@@ -134,7 +148,16 @@ func TestDocPagesPassBringsInTheMissingPagesOnce(t *testing.T) {
 	if strings.Contains(body, "clickup-attachments.com") {
 		t.Errorf("the image still points at ClickUp: %q", body)
 	}
-	if rep.Replaced != 1 || rep.Complete != 1 || rep.Skipped != 1 || rep.NotInHearth != 1 || rep.Unreadable != 1 || rep.Images != 1 || rep.Mismatch != 0 {
+	var fi, io2 string
+	_ = db.QueryRow(ctx, `SELECT body FROM documents WHERE id=$1`, firstImport).Scan(&fi)
+	_ = db.QueryRow(ctx, `SELECT body FROM documents WHERE id=$1`, imgOnly).Scan(&io2)
+	if !strings.Contains(fi, "second page") {
+		t.Errorf("a doc the first import made (plain clickup ref) was not found and filled: %q", fi)
+	}
+	if strings.Contains(io2, "clickup-attachments.com") || !strings.Contains(io2, "/documents/"+imgOnly+"/files/") {
+		t.Errorf("a doc that was whole but had a ClickUp image was left pointing at ClickUp: %q", io2)
+	}
+	if rep.Replaced != 3 || rep.Complete != 1 || rep.Skipped != 1 || rep.NotInHearth != 1 || rep.Unreadable != 1 || rep.Images != 2 || rep.Mismatch != 0 {
 		t.Fatalf("report: %+v\n%s", rep, rep)
 	}
 	var ed string
@@ -165,7 +188,7 @@ func TestDocPagesPassBringsInTheMissingPagesOnce(t *testing.T) {
 	var docs, refs int
 	_ = db.QueryRow(ctx, `SELECT count(*) FROM documents WHERE org_id=$1`, org).Scan(&docs)
 	_ = db.QueryRow(ctx, `SELECT count(*) FROM external_refs WHERE org_id=$1 AND entity_type='document'`, org).Scan(&refs)
-	if docs != 3 || refs != 3 {
+	if docs != 5 || refs != 5 {
 		t.Fatalf("duplicates: %d docs, %d refs", docs, refs)
 	}
 }

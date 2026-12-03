@@ -80,12 +80,16 @@ func docPagesPass(ctx context.Context, db *pgxpool.Pool, org, uploader string, a
 			rep.add("UNREADABLE  %s  %q: ClickUp answered %s, so its pages cannot be compared", d.ID, d.Name, d.PagesError)
 			continue
 		}
+		// A doc the first import made carries the plain ClickUp id under the source "clickup"; one the CRM import made
+		// carries "doc:<id>" under "clickup-crm". Either finds it.
 		var hid string
 		err := db.QueryRow(ctx, `
 			SELECT e.entity_id::text FROM external_refs e
 			  JOIN documents x ON x.id = e.entity_id AND x.deleted_at IS NULL
-			 WHERE e.org_id = $1 AND e.source = $2 AND e.external_id = $3 AND e.entity_type = 'document'`,
-			org, clickup.CRMSource, "doc:"+d.ID).Scan(&hid)
+			 WHERE e.org_id = $1 AND e.entity_type = 'document'
+			   AND ((e.source = $2 AND e.external_id = $3) OR (e.source = $4 AND e.external_id = $5))
+			 ORDER BY (e.source = $2) DESC LIMIT 1`,
+			org, clickup.CRMSource, "doc:"+d.ID, clickup.Source, d.ID).Scan(&hid)
 		if err != nil {
 			rep.NotInHearth++
 			rep.add("NOT IN HEARTH  %s  %q (%d pages in ClickUp): run clickup-crm apply first", d.ID, d.Name, d.Pages)
@@ -112,14 +116,19 @@ func docPagesPass(ctx context.Context, db *pgxpool.Pool, org, uploader string, a
 			}
 		}
 		rep.Images += attached
+		// Is this a copy to bring up to date? It is when it is ClickUp's text as it was read before any image was pointed at
+		// Hearth, or a part of it (the first import kept only the first page). A copy that is neither has been edited here
+		// and is left alone.
+		plain := strings.TrimSpace(d.Content)
+		have := strings.TrimSpace(cur)
 		switch {
-		case strings.TrimSpace(cur) == strings.TrimSpace(body):
+		case have == strings.TrimSpace(body) && !(dry && attached > 0):
 			rep.Complete++
 			rep.add("WHOLE       %s  %q: %d pages, %d chars, already the same in Hearth", d.ID, d.Name, d.Pages, len(body))
 			continue
-		case strings.TrimSpace(cur) != "" && !strings.Contains(body, strings.TrimSpace(cur)):
+		case have != "" && have != plain && !strings.Contains(plain, have):
 			rep.Skipped++
-			rep.add("LEFT ALONE  %s  %q: Hearth holds %d chars that are not inside ClickUp's %d (edited here, or a different text); not touched", d.ID, d.Name, len(cur), len(body))
+			rep.add("LEFT ALONE  %s  %q: Hearth holds %d chars that are not part of ClickUp's %d (edited here, or a different text); not touched", d.ID, d.Name, len(cur), len(plain))
 			continue
 		}
 		if dry {
@@ -136,9 +145,11 @@ func docPagesPass(ctx context.Context, db *pgxpool.Pool, org, uploader string, a
 		if err := db.QueryRow(ctx, `SELECT body FROM documents WHERE id = $1`, hid).Scan(&after); err != nil {
 			return rep, err
 		}
+		// A doc with several pages has a heading per page; a one-page doc is its text with no heading, so its page counts
+		// as found when its text is there.
 		found := 0
 		for _, ti := range d.PageTitles {
-			if ti == "" || strings.Contains(after, ti) {
+			if len(d.PageTitles) == 1 || ti == "" || strings.Contains(after, ti) {
 				found++
 			}
 		}
