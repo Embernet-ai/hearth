@@ -274,8 +274,11 @@ func (c *Client) walk(ctx context.Context, archived bool) (*Walked, error) {
 			if err := c.get(ctx, "/team/"+t.ID+"/space?archived=false", &live); err != nil {
 				return nil, err
 			}
+			// A live space is read for its ordinary folders too in this pass, because an archived LIST can sit inside a
+			// live folder (Red Team (IT) holds four of them, 37 tasks), and only the folder's list endpoint with
+			// archived=true shows it.
 			for _, sp := range live.Spaces {
-				targets = append(targets, target{sp.ID, sp.Name, []bool{true}})
+				targets = append(targets, target{sp.ID, sp.Name, []bool{true, false}})
 			}
 		}
 		for _, sp := range targets {
@@ -304,7 +307,7 @@ func (c *Client) walk(ctx context.Context, archived bool) (*Walked, error) {
 						var more struct {
 							Lists []listJSON `json:"lists"`
 						}
-						if err := c.get(ctx, "/folder/"+f.ID+"/list?archived="+boolParam(variant), &more); err == nil {
+						if err := c.get(ctx, "/folder/"+f.ID+"/list?archived="+boolParam(archived), &more); err == nil {
 							for _, l := range more.Lists {
 								if !have[l.ID] {
 									out.Lists = append(out.Lists, WalkedList{ID: l.ID, Name: l.Name, Space: sp.Name, SpaceID: sp.ID,

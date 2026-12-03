@@ -530,8 +530,10 @@ func TestArchivedFoldersOfLiveSpacesAndArchivedTasksAreRead(t *testing.T) {
 		"/api/v2/space/S2/list?archived=true":    `{"err":"private"}`,
 		"/api/v2/space/S2/folder?archived=false": `{"folders":[{"id":"F3","name":"Pipeline","lists":[{"id":"L3","name":"Quotes","task_count":2}]}]}`,
 		// The folder's own lists array leaves a list out; its list endpoint has it.
-		"/api/v2/folder/F1/list?archived=false": `{"lists":[{"id":"L1","name":"Live list","task_count":1},{"id":"L9","name":"Troubleshooting","task_count":3}]}`,
-		"/api/v2/space/S2/list?archived=false":  `{"lists":[]}`,
+		"/api/v2/folder/F1/list?archived=false": `{"lists":[{"id":"L1","name":"Live list","task_count":1}]}`,
+		// An archived list inside a live folder shows only with archived=true on the folder's list endpoint.
+		"/api/v2/folder/F1/list?archived=true": `{"lists":[{"id":"L9","name":"Troubleshooting","task_count":3}]}`,
+		"/api/v2/space/S2/list?archived=false": `{"lists":[]}`,
 	}
 	c := &Client{Token: "t", Archived: true, HTTP: &http.Client{Transport: rt}}
 	got, err := c.Lists(context.Background())
