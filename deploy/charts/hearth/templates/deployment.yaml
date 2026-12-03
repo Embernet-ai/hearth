@@ -200,6 +200,12 @@ spec:
                   name: {{ .Values.existingSecret }}
                   key: {{ .Values.secretKeys.inboundKey }}
             {{- end }}
+            {{- if .Values.dashboardIntegration.assertion.publicKey }}
+            - name: HEARTH_ASSERTION_PUBLIC_KEY
+              value: {{ .Values.dashboardIntegration.assertion.publicKey | quote }}
+            - name: HEARTH_ASSERTION_AUDIENCE
+              value: {{ required "dashboardIntegration.assertion.audience is required with a public key" .Values.dashboardIntegration.assertion.audience | quote }}
+            {{- end }}
             {{- if .Values.oidc.enabled }}
             {{- if .Values.opensearch.enabled }}
             - name: HEARTH_OPENSEARCH_URL

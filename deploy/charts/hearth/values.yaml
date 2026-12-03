@@ -739,6 +739,14 @@ dashboardIntegration:
   guiPort: ""
   displayName: Hearth
   launchUrl: https://hearth.example.com
+  # Sign-in from inside EmberCORE. Hearth opened in a frame on the dashboard's app host starts a session from the signed assertion
+  # the dashboard's app proxy sends (the way Grafana, HotLoop and EmberBurn do), so no sign-in card shows and no trip to the identity
+  # provider is made (its page refuses to be framed). publicKey is the dashboard's PKIX P-256 public key (PEM); audience is the tenant
+  # and Service the dashboard names in the token, "fireball/hearth" on the mothership. Empty publicKey leaves it off. It only ever
+  # starts a session for somebody who already has an active account here.
+  assertion:
+    publicKey: ""
+    audience: ""
 
 # The Marketing, Forms and Social areas call the apps you already run. Each area is in the rail on every install and says
 # what to set when its address is empty. Give the address of the app, and the key or client in the existing secret
