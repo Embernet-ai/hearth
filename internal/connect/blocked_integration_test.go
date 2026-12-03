@@ -13,7 +13,9 @@ import (
 
 type adminOnly string
 
-func (a adminOnly) IsAdmin(_ context.Context, _, who string) (bool, error) { return who == string(a), nil }
+func (a adminOnly) IsAdmin(_ context.Context, _, who string) (bool, error) {
+	return who == string(a), nil
+}
 
 func TestMailToABlockedPersonOrCompanyIsRefusedAtEveryDoor(t *testing.T) {
 	f := setup(t)

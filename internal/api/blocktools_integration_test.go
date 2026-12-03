@@ -11,7 +11,9 @@ import (
 
 type onlyAlice struct{ alice string }
 
-func (o onlyAlice) IsAdmin(_ context.Context, _, who string) (bool, error) { return who == o.alice, nil }
+func (o onlyAlice) IsAdmin(_ context.Context, _, who string) (bool, error) {
+	return who == o.alice, nil
+}
 
 func TestTheBlockListToolsAddListCheckAndRemoveAndOnlyAnAdminChangesIt(t *testing.T) {
 	f := toolSetup(t)
@@ -20,7 +22,9 @@ func TestTheBlockListToolsAddListCheckAndRemoveAndOnlyAnAdminChangesIt(t *testin
 	f.svc.WithMarketingApp(&appMkt{emails: map[int64]mautic.EmailInput{}})
 	f.tools = f.svc.AppTools()
 	alice, bob := f.caller(f.alice), f.caller(f.bob)
-	t.Cleanup(func() { _, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM blocklist_entries WHERE org_id=$1`, f.org) })
+	t.Cleanup(func() {
+		_, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM blocklist_entries WHERE org_id=$1`, f.org)
+	})
 
 	// A reader sees the list and the check, and is not offered the changes.
 	offered := map[string]bool{}
