@@ -352,3 +352,7 @@ SocialArea
 GitHubArea
 ToolsList
 ToolsOn
+Blocked
+Blocklist
+BlocklistRemoved
+CanManageBlocklist

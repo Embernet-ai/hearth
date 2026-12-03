@@ -606,6 +606,7 @@ func (s *Server) getDeal(w http.ResponseWriter, r *http.Request) {
 	if d.CompanyID != nil {
 		p.Contacts, _ = s.crm.Contacts(r.Context(), id.OrgID, id.Subjects, *d.CompanyID, "")
 	}
+	s.blockedFor(r, "deal", d.ID, &p)
 	s.render(w, r, "deal", p)
 }
 

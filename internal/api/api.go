@@ -162,6 +162,8 @@ type Service struct {
 	formsApp     FormsClient
 	socialApp    SocialClient
 	marketingApp MarketingClient
+	// blocks is the block list tools (WithBlocklist). Nil leaves them off.
+	blocks BlockStore
 	// admin and archiveKinds are the settings kinds the archive tools take (WithAdmin, WithArchive).
 	admin        AdminChecker
 	archiveKinds map[string]ArchiveKind

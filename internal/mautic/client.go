@@ -23,6 +23,7 @@ import (
 type Client struct {
 	base, id, secret string
 	hc               *http.Client
+	blocks           Blocks
 
 	mu    sync.Mutex
 	token string
@@ -226,6 +227,11 @@ const (
 func (c *Client) AddDoNotContact(ctx context.Context, contactID int64, reason int, comment string) error {
 	return c.do(ctx, http.MethodPost, fmt.Sprintf("/contacts/%d/dnc/email/add", contactID), nil,
 		map[string]any{"reason": reason, "comments": comment}, nil)
+}
+
+// RemoveDoNotContact takes the email do-not-contact off a contact.
+func (c *Client) RemoveDoNotContact(ctx context.Context, contactID int64) error {
+	return c.do(ctx, http.MethodPost, fmt.Sprintf("/contacts/%d/dnc/email/remove", contactID), nil, map[string]any{}, nil)
 }
 
 // -----------------------------------------------------------------------------

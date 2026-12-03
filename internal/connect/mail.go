@@ -193,10 +193,25 @@ func (s *Service) Message(ctx context.Context, orgID, principalID string, p Prov
 	return api.Get(ctx, id)
 }
 
+// refuseBlocked is the block list's answer for a message: an error naming who is blocked and by whom, or nil.
+func (s *Service) refuseBlocked(ctx context.Context, orgID string, lists ...[]string) error {
+	if s.blocks == nil {
+		return nil
+	}
+	var all []string
+	for _, l := range lists {
+		all = append(all, l...)
+	}
+	return s.blocks.CheckEmails(ctx, orgID, all...)
+}
+
 // SendMail sends a message as the person.
 func (s *Service) SendMail(ctx context.Context, orgID, principalID string, p Provider, o Outgoing) error {
 	if len(o.To) == 0 {
 		return errors.New("connect: a message needs somebody to go to")
+	}
+	if err := s.refuseBlocked(ctx, orgID, o.To, o.Cc, o.Bcc); err != nil {
+		return err
 	}
 	api, err := s.mailAPI(ctx, orgID, principalID, p)
 	if err != nil {
@@ -211,6 +226,20 @@ func (s *Service) ReplyMail(ctx context.Context, orgID, principalID string, p Pr
 	if err != nil {
 		return err
 	}
+	if s.blocks != nil {
+		// A reply goes to whoever sent the message, and with reply all to everybody on it, whatever the form says.
+		orig, err := api.Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		to := append([]string{orig.From}, o.To...)
+		if all {
+			to = append(append(to, orig.To...), orig.Cc...)
+		}
+		if err := s.refuseBlocked(ctx, orgID, to, o.Cc, o.Bcc); err != nil {
+			return err
+		}
+	}
 	return api.Reply(ctx, id, o, all)
 }
 
@@ -218,6 +247,9 @@ func (s *Service) ReplyMail(ctx context.Context, orgID, principalID string, p Pr
 func (s *Service) ForwardMail(ctx context.Context, orgID, principalID string, p Provider, id string, o Outgoing) error {
 	if len(o.To) == 0 {
 		return errors.New("connect: a forward needs somebody to go to")
+	}
+	if err := s.refuseBlocked(ctx, orgID, o.To, o.Cc, o.Bcc); err != nil {
+		return err
 	}
 	api, err := s.mailAPI(ctx, orgID, principalID, p)
 	if err != nil {

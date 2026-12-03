@@ -42,6 +42,7 @@ unsubscribed, address bounced, marked do-not-contact. Only contacts the sync sen
 * If Mautic ever loses a do-not-contact Hearth holds, the next run puts it back.
 * Nothing clears an opt-out: not the sync, not the API (`false` answers 400), not the contact page. The person has to ask to be emailed
   again, and then a person clears it on purpose in the database.
+* The block list (`docs/blocklist.md`) rides every run the same way: a contact it covers goes to Mautic marked do-not-contact with a comment that starts `Hearth blocked`, and is kept marked. That mark is the list's, not an opt-out: it is not read back as one, and taking the entry off lifts it, without touching an opt-out the person made.
 * Mautic itself refuses to send to a do-not-contact contact, so the unsubscribe link in an email blocks the next send on its own.
 
 ## What it does not do

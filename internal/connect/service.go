@@ -26,10 +26,16 @@ type Service struct {
 	docs     *docs.Service
 	files    *files.Service
 	events   EventStore
+	blocks   Blocks
 	off      map[Kind]string
 	log      *slog.Logger
 	backends map[Provider]Backend
 	now      func() time.Time
+}
+
+// Blocks is the block list as the mail paths use it: a message to somebody on it is refused with an error that says so.
+type Blocks interface {
+	CheckEmails(ctx context.Context, orgID string, addrs ...string) error
 }
 
 // Deps are what the service is built from.
@@ -42,13 +48,16 @@ type Deps struct {
 	Log   *slog.Logger
 	// Events is where the calendar sync keeps Hearth's events. Empty means Hearth's own calendar_events table.
 	Events EventStore
+	// Blocks is the block list. Every message the service sends or answers is checked against it first. Nil means
+	// no list on this installation.
+	Blocks Blocks
 	// Unavailable names the connectors this installation cannot run and why, for example Files when the documents live in
 	// EmberOPS. They show on the page with the reason, cannot be switched on, and are never synced.
 	Unavailable map[Kind]string
 }
 
 func New(d Deps, backends ...Backend) *Service {
-	s := &Service{db: d.DB, authz: d.Authz, crm: d.CRM, docs: d.Docs, files: d.Files, log: d.Log, events: d.Events, off: d.Unavailable,
+	s := &Service{db: d.DB, authz: d.Authz, crm: d.CRM, docs: d.Docs, files: d.Files, log: d.Log, events: d.Events, blocks: d.Blocks, off: d.Unavailable,
 		backends: map[Provider]Backend{}, now: time.Now}
 	if s.events == nil {
 		s.events = NewPGEvents(d.DB)

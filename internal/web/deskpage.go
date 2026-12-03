@@ -12,6 +12,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/blocklist"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -610,6 +611,8 @@ func (s *Server) mailPrecheck(w http.ResponseWriter, r *http.Request) (*auth.Ide
 
 func (s *Server) connectFail(w http.ResponseWriter, r *http.Request, err error, what string) {
 	switch {
+	case blocklist.IsBlocked(err):
+		s.fail(w, r, http.StatusForbidden, err.Error())
 	case errors.Is(err, connect.ErrNotConnected), errors.Is(err, connect.ErrReconnect), errors.Is(err, connect.ErrDisabled), errors.Is(err, connect.ErrScope):
 		s.fail(w, r, http.StatusConflict, "Connect your account first: "+what+" needs it. Settings, Connectors.")
 	default:
@@ -666,6 +669,13 @@ func (s *Server) meetingFromRecord(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
+	// The invitation goes by mail, so the people it goes to are checked before anything is booked.
+	if s.blocks != nil {
+		if err := s.blocks.CheckEmails(ctx, id.OrgID, addrs(r.FormValue("invite"))...); err != nil {
+			s.connectFail(w, r, err, "booking a meeting")
+			return
+		}
+	}
 	ev, err := s.connect.CreateEvent(ctx, id.OrgID, id.PrincipalID, p, connect.Event{Title: title, Notes: r.FormValue("notes"),
 		Place: strings.TrimSpace(r.FormValue("place")), Start: start, End: start.Add(time.Duration(mins) * time.Minute)}, true)
 	if err != nil {

@@ -34,6 +34,10 @@
       <a  class="settinglink"  href={("/connect")}><span  class="sl-title">Hearth server address</span><span  class="sl-note">Point the phone app at your own Hearth server. The address is checked, then you sign in there.</span></a>
     </div>
     <div  class="card">
+      <h3>Block list</h3>
+      <a  class="settinglink"  href={("/settings/blocklist")}><span  class="sl-title">People and companies nobody contacts</span><span  class="sl-note">Every email, campaign and send in Hearth refuses them. An admin adds and removes.</span></a>
+    </div>
+    <div  class="card">
       <h3>Archive</h3>
       <a  class="settinglink"  href={("/archive")}><span  class="sl-title">Archived work and records</span><span  class="sl-note">Everything removed is kept. See who removed it and when, and restore it.</span></a>
     </div>

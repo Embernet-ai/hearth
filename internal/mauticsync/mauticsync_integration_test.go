@@ -32,6 +32,7 @@ type fake struct {
 	members   map[int64]map[int64]bool // segment id to contact ids
 	dnc       map[int64]int            // contact id to reason
 	archived  map[int64]bool           // contact ids whose do-not-contact is Hearth's archive mark
+	comments  map[int64]string         // the comment each do-not-contact was put there with
 	rows      map[string][]mautic.Row
 	calls     int
 }
@@ -80,12 +81,24 @@ func (f *fake) UpsertCompany(_ context.Context, id int64, fl mautic.Fields) (int
 }
 func (f *fake) LinkCompany(context.Context, int64, int64) error   { return nil }
 func (f *fake) UnlinkCompany(context.Context, int64, int64) error { return nil }
-func (f *fake) AddDoNotContact(_ context.Context, id int64, reason int, _ string) error {
+func (f *fake) AddDoNotContact(_ context.Context, id int64, reason int, comment string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.dnc[id] = reason
+	if f.comments == nil {
+		f.comments = map[int64]string{}
+	}
+	f.comments[id] = comment
 	return nil
 }
+func (f *fake) RemoveDoNotContact(_ context.Context, id int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.dnc, id)
+	delete(f.comments, id)
+	return nil
+}
+func (f *fake) SweepBlocked(context.Context) (int, error) { return 0, nil }
 func (f *fake) Segments(context.Context) (map[string]int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -149,7 +162,7 @@ func (f *fake) rowsComment(id int64) string {
 	if f.archived[id] {
 		return mautic.ArchiveComment + " by an assistant"
 	}
-	return ""
+	return f.comments[id]
 }
 func filter(rows []mautic.Row, w []mautic.Where) []mautic.Row {
 	var out []mautic.Row

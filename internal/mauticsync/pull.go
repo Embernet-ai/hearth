@@ -133,6 +133,13 @@ func (s *Syncer) pullDoNotContact(ctx context.Context, links map[string]*link) e
 		if r.ID() > maxID {
 			maxID = r.ID()
 		}
+		// The one the block list put there is the list's, not the person opting out; it is lifted when the entry is.
+		if strings.HasPrefix(r["comments"], mautic.BlockComment) {
+			s.mu.Lock()
+			s.blockDNC[lead] = true
+			s.mu.Unlock()
+			return nil
+		}
 		// The do-not-contact Hearth puts on a contact it archives is the archive, not the person opting out.
 		if strings.HasPrefix(r["comments"], mautic.ArchiveComment) {
 			return nil

@@ -34,5 +34,6 @@ back exactly that state. A post that is already published cannot be archived, be
 | `social_channels`, `social_posts`, `social_create` | Connected accounts, posts, and making a post as a draft, scheduled or now. |
 | `marketing_emails`, `marketing_email_save`, `marketing_campaigns`, `marketing_campaign_save`, `marketing_segments`, `marketing_segment_save`, `marketing_contacts`, `marketing_contact_save` | The Marketing page: emails, campaigns, segments and the people on them. |
 | `service_report` | The service report of a department between two dates, as the page's CSV. |
+| `blocklist_list`, `blocklist_check`, `blocklist_add`, `blocklist_remove` | The block list of people (name and email) and companies (name and email domain) nobody contacts: list it, check an address, add an entry with a reason, take one off. Admins change it, every change is audited, and every way Hearth contacts somebody refuses a blocked target. See `docs/blocklist.md`. |
 
 Archiving a marketing person marks them do not contact, tags them `archived` and takes them out of their segments, and records what they held; restoring puts the same do-not-contact state, tags and segments back.

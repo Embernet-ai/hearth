@@ -125,6 +125,11 @@ const (
 
 	// ActionChannelArchive is an admin taking a channel out of every list (hearthctl channel-remove).
 	ActionChannelArchive = "channel.archive"
+
+	// ActionBlocklistAdd and ActionBlocklistRemove are a person or a company put on the block list, or taken off it.
+	// The entity is the block list entry; after holds what it covers and the reason, before holds the same on a removal.
+	ActionBlocklistAdd    = "blocklist.add"
+	ActionBlocklistRemove = "blocklist.remove"
 )
 
 // Entry is one thing that happened.

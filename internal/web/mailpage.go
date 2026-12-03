@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/blocklist"
 	"io"
 	"net/http"
 	"net/url"
@@ -290,6 +291,18 @@ func (s *Server) postReply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The reply goes to whoever wrote in, so the block list is asked before it is queued.
+	if s.blocks != nil {
+		if err := s.blocks.CheckEmails(r.Context(), id.OrgID, reply.To); err != nil {
+			if blocklist.IsBlocked(err) {
+				s.fail(w, r, http.StatusForbidden, err.Error())
+				return
+			}
+			s.log.ErrorContext(r.Context(), "check the block list", "error", err)
+			s.fail(w, r, http.StatusInternalServerError, "could not check the block list")
+			return
+		}
+	}
 	if err := mailint.Enqueue(r.Context(), s.queue, id.OrgID, mailint.SendPayload{
 		DocumentID: docID, To: reply.To, Subject: reply.Subject,
 		Body: reply.Body, Headers: reply.Headers(),
@@ -407,9 +420,13 @@ func (s *Server) attachRecording(w http.ResponseWriter, r *http.Request) {
 // Registered by main rather than by this package, because the relay is
 // platform and the queue is infrastructure, and neither should know what a
 // reply is.
+//
+// A reply queued before somebody was blocked is checked again here, when it leaves: blocks may be nil, which checks nothing.
 func SendHandler(sender interface {
 	SendWithHeaders(ctx context.Context, to, subject, body string, headers map[string]string) error
 	Configured() bool
+}, blocks interface {
+	CheckEmails(ctx context.Context, orgID string, addrs ...string) error
 }) jobs.Handler {
 	return func(ctx context.Context, j *jobs.Job) error {
 		var p mailint.SendPayload
@@ -420,6 +437,15 @@ func SendHandler(sender interface {
 			// No relay. A success rather than a job that retries forever, and
 			// the timeline already shows what would have been sent.
 			return nil
+		}
+		if blocks != nil {
+			if err := blocks.CheckEmails(ctx, j.OrgID, p.To); err != nil {
+				if blocklist.IsBlocked(err) {
+					// Not sent, and not retried: a retry would be refused the same way.
+					return nil
+				}
+				return err
+			}
 		}
 		return sender.SendWithHeaders(ctx, p.To, p.Subject, p.Body, p.Headers)
 	}

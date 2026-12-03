@@ -15,6 +15,9 @@
       <a  class="chip"  href={("/contacts")}>All contacts</a>
     </div>
   </div>
+  {#if F.t(dot?.Blocked)}
+  <div  class="notice blocked"  data-blocked  role="alert"><strong>Blocked</strong><p>{dot?.Blocked?.Message}</p><a  class="chip"  href={("/settings/blocklist")}>Block list</a></div>
+  {/if}
   {#if F.t(dot?.Contact?.CompanyID)}
     <p  class="muted small">
       <a  href={("/companies/" + S(F.deref_s(dot?.Contact?.CompanyID)))}>{dot?.Contact?.CompanyName}</a>

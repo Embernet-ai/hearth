@@ -24,6 +24,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/authz"
+	"github.com/Embernet-ai/hearth/internal/blocklist"
 	"github.com/Embernet-ai/hearth/internal/calendar"
 	"github.com/Embernet-ai/hearth/internal/calls"
 	"github.com/Embernet-ai/hearth/internal/canvas"
@@ -221,6 +222,11 @@ func run() error {
 	}
 	docsSvc := docs.New(pools.Web, azSvc)
 	authSvc := auth.New(pools.Web, azSvc, cfg.PublicBaseURL.Scheme == "https")
+	// The block list: people and companies nobody contacts. Every mail send, every marketing send and the Mautic sync asks it.
+	blockSvc := blocklist.New(pools.Web, authSvc)
+	if marketingClient != nil {
+		marketingClient.SetBlocks(blockSvc)
+	}
 
 	// Sign-in from the dashboard's signed assertion, for Hearth opened inside EmberCORE. Optional.
 	var assertionV *auth.AssertionVerifier
@@ -434,7 +440,7 @@ func run() error {
 		if msSvc != nil {
 			backends = append(backends, msSvc)
 		}
-		deps := connect.Deps{DB: pools.Web, Authz: azSvc, CRM: crmSvc, Docs: docsSvc, Files: filesSvc, Log: log}
+		deps := connect.Deps{DB: pools.Web, Authz: azSvc, CRM: crmSvc, Docs: docsSvc, Files: filesSvc, Log: log, Blocks: blockSvc}
 		if ops != nil {
 			deps.Events = &stores.ConnectEvents{EventStore: connect.NewPGEvents(pools.Web), Base: stores.Base{C: ops, Loc: cfg.EmberOPSTimezone}, Dir: stores.Directory{C: ops}}
 			deps.Unavailable = map[connect.Kind]string{
@@ -477,7 +483,7 @@ func run() error {
 	mcpSrv.Add(apiSvc.CRMTools())
 	api.NewDispatcher(pools.Jobs, queue, log).Register(worker)
 	relay.Route(api.Routes()...)
-	worker.Handle(mailint.SendKind, web.SendHandler(relayMail))
+	worker.Handle(mailint.SendKind, web.SendHandler(relayMail, blockSvc))
 
 	// Work done at the machine with no signal. This service stores nothing but
 	// the record of what a phone sent and how it went; the actions themselves
@@ -569,6 +575,7 @@ func run() error {
 	}
 	apiSvc.WithMaint(set.Maint)
 	apiSvc.WithAdmin(authSvc)
+	apiSvc.WithBlocklist(blockSvc)
 	archivekinds.Register(archivekinds.Deps{API: apiSvc, Plant: set.Plant, Teams: set.Teams, Rules: set.Rules, Views: set.Views,
 		CRMViews: crmviews.New(pools.Web), Canvas: set.Canvas, Docs: set.Docs, CRM: crmSvc})
 	mcpSrv.Add(apiSvc.AppTools())
@@ -582,7 +589,7 @@ func run() error {
 		engine.UseStore(set.Rules, rs)
 	}
 	site, err := web.New(web.Deps{
-		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc,
+		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc,
 		Agents: agentsSvc, Connector: mcpSrv, Canvas: set.Canvas, API: apiSvc,
 		Offline: offlineSvc, Search: searchSvc,
 		Playground:   playground.New(pools.Web, azSvc, set.Plant, set.Docs, channelsSvc, set.Time, set.TimeOff),

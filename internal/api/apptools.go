@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/agents"
+	"github.com/Embernet-ai/hearth/internal/blocklist"
 	"github.com/Embernet-ai/hearth/internal/calendar"
 	"github.com/Embernet-ai/hearth/internal/calls"
 	"github.com/Embernet-ai/hearth/internal/channels"
@@ -119,6 +120,9 @@ func (s *Service) AppTools() agents.ToolSet {
 	if s.marketingApp != nil {
 		t.tools = append(t.tools, s.marketingTools()...)
 	}
+	if s.blocks != nil {
+		t.tools = append(t.tools, s.blocklistTools()...)
+	}
 	if s.sales != nil {
 		t.tools = append(t.tools, siteTools...)
 	}
@@ -177,6 +181,8 @@ func refusal(name string, err error) string {
 		return string(u)
 	case errors.Is(err, docs.ErrNotFound), errors.Is(err, crm.ErrNotFound), errors.Is(err, ErrNotFound):
 		return name + ": not found, not in the state this needs (already archived, or not archived), or not yours to see"
+	case blocklist.IsBlocked(err), errors.Is(err, blocklist.ErrNotAdmin), errors.Is(err, blocklist.ErrExists), errors.Is(err, blocklist.ErrInvalid), errors.Is(err, blocklist.ErrNotFound):
+		return name + ": " + err.Error()
 	case errors.Is(err, crm.ErrDuplicate):
 		return name + ": " + strings.TrimPrefix(err.Error(), "crm: ")
 	case errors.Is(err, crm.ErrInvalid):

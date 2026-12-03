@@ -93,6 +93,7 @@ func (s *Server) getCompany(w http.ResponseWriter, r *http.Request) {
 		Assignable: assignable, CompanyKinds: crm.Kinds,
 	}
 	s.salesFor(r, c.Ref(), &pg)
+	s.blockedFor(r, "company", companyID, &pg)
 	s.render(w, r, "company", pg)
 }
 
@@ -217,6 +218,7 @@ func (s *Server) getContact(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.salesFor(r, c.Ref(), &pg)
+	s.blockedFor(r, "contact", contactID, &pg)
 	s.render(w, r, "contact", pg)
 }
 
