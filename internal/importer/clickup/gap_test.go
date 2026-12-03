@@ -526,7 +526,7 @@ func TestArchivedFoldersOfLiveSpacesAndArchivedTasksAreRead(t *testing.T) {
 		"/api/v2/space/S1/list?archived=true":    `{"lists":[]}`,
 		"/api/v2/space/S2/folder?archived=true":  `{"err":"private"}`,
 		"/api/v2/space/S2/list?archived=true":    `{"err":"private"}`,
-		"/api/v2/space/S2/folder?archived=false": `{"folders":[]}`,
+		"/api/v2/space/S2/folder?archived=false": `{"folders":[{"id":"F3","name":"Pipeline","lists":[{"id":"L3","name":"Quotes","task_count":2}]}]}`,
 		"/api/v2/space/S2/list?archived=false":   `{"lists":[]}`,
 	}
 	c := &Client{Token: "t", Archived: true, HTTP: &http.Client{Transport: rt}}
@@ -538,7 +538,8 @@ func TestArchivedFoldersOfLiveSpacesAndArchivedTasksAreRead(t *testing.T) {
 	for _, l := range got {
 		names[l.Folder+"/"+l.Name] = true
 	}
-	if !names["Live/Live list"] || !names["Sales Support/Dayglow"] {
+	// An archived space still holds its ordinary folders (Sales Pipeline, Shepherd Boy), and they are read too.
+	if !names["Live/Live list"] || !names["Sales Support/Dayglow"] || !names["Pipeline/Quotes"] {
 		t.Fatalf("lists = %+v", got)
 	}
 
@@ -597,5 +598,64 @@ func TestALinkedSharePointFileIsKeptAsALinkOnItsTask(t *testing.T) {
 	if LinkProvider("https://x.test/y") != "" || LinkProvider("https://drive.google.com/f") != "google" ||
 		LinkProvider("https://fireballindustries-my.sharepoint.com/p") != "microsoft" {
 		t.Fatal("provider by host is wrong")
+	}
+}
+
+// seqTransport answers 502 for the first n calls and then a real body.
+type seqTransport struct {
+	failures int
+	calls    int
+}
+
+func (s *seqTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	s.calls++
+	if s.calls <= s.failures {
+		return &http.Response{StatusCode: 502, Status: "502 Bad Gateway", Header: http.Header{},
+			Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+	}
+	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}},
+		Body: io.NopCloser(strings.NewReader(`{"teams":[{"id":"T","name":"w"}]}`)), Request: r}, nil
+}
+
+// A 502 from ClickUp's gateway is a busy moment: the same request works seconds later. It used to drop a whole list.
+func TestAGatewayErrorIsTriedAgain(t *testing.T) {
+	st := &seqTransport{failures: 3}
+	c := &Client{Token: "t", Backoff5xx: time.Millisecond, HTTP: &http.Client{Transport: st}}
+	var out struct {
+		Teams []struct{ ID string } `json:"teams"`
+	}
+	if err := c.get(context.Background(), "/team", &out); err != nil || len(out.Teams) != 1 || st.calls != 4 {
+		t.Fatalf("err %v teams %v calls %d", err, out.Teams, st.calls)
+	}
+	st = &seqTransport{failures: 99}
+	c = &Client{Token: "t", Backoff5xx: time.Millisecond, HTTP: &http.Client{Transport: st}}
+	if err := c.get(context.Background(), "/team", &out); err == nil || st.calls != 6 {
+		t.Fatalf("a permanent 502 must still fail after the retries: err %v calls %d", err, st.calls)
+	}
+}
+
+// A read that lost a list to a 502 is filled in from a read of just that list, and nothing else in it changes.
+func TestMergeReplacesOnlyTheListsItReads(t *testing.T) {
+	base := &Snapshot{
+		Lists: []SnapList{
+			{List: List{ID: "l1", Name: "kept"}, Tasks: []Task{{ExternalID: "k1"}}},
+			{List: List{ID: "l2", Name: "old"}, Tasks: []Task{{ExternalID: "o1"}}},
+		},
+		Comments:    map[string][]Comment{"k1": {{ID: "ck"}}, "o1": {{ID: "old"}}},
+		Attachments: map[string][]Attachment{"k1": {{ID: "ak"}}},
+		TimeEntries: []TimeEntry{{ID: "te"}},
+	}
+	part := &Snapshot{
+		Lists:       []SnapList{{List: List{ID: "l2", Name: "new"}, Tasks: []Task{{ExternalID: "o1"}, {ExternalID: "o2"}}}},
+		Comments:    map[string][]Comment{"o2": {{ID: "c2"}}},
+		Attachments: map[string][]Attachment{"o2": {{ID: "a2"}}},
+	}
+	m := Merge(base, part)
+	if len(m.AllTasks()) != 3 || len(m.TimeEntries) != 1 || len(m.Comments["k1"]) != 1 || len(m.Comments["o2"]) != 1 ||
+		len(m.Comments["o1"]) != 0 || len(m.Attachments["k1"]) != 1 || len(m.Attachments["o2"]) != 1 {
+		t.Fatalf("merged: %+v", m)
+	}
+	if len(base.AllTasks()) != 2 {
+		t.Fatal("the base read was changed")
 	}
 }

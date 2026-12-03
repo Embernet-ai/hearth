@@ -173,6 +173,108 @@ func TakeSnapshot(ctx context.Context, c *Client, logf func(string, ...any)) (*S
 	return s, nil
 }
 
+// TakeSnapshotOf reads only the given lists, and the lists the given tasks sit in, with each task's comments and
+// attachments. It is for filling the holes a full read left (a list that answered 502), so it reads no time: those
+// entries come from the full read. Merge puts the result into that read.
+func TakeSnapshotOf(ctx context.Context, c *Client, logf func(string, ...any), listIDs, taskIDs []string) (*Snapshot, error) {
+	if logf == nil {
+		logf = func(string, ...any) {}
+	}
+	s := &Snapshot{TakenAt: time.Now().UTC(), Comments: map[string][]Comment{}, Attachments: map[string][]Attachment{}}
+	var err error
+	if s.TeamID, err = c.TeamID(ctx); err != nil {
+		return nil, err
+	}
+	want := map[string]bool{}
+	for _, id := range listIDs {
+		want[strings.TrimSpace(id)] = true
+	}
+	for _, id := range taskIDs {
+		lid, err := c.ListOfTask(ctx, strings.TrimSpace(id))
+		if err != nil {
+			return nil, fmt.Errorf("task %s: %w", id, err)
+		}
+		want[lid] = true
+	}
+	lists, err := c.Lists(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range lists {
+		if !want[l.ID] {
+			continue
+		}
+		delete(want, l.ID)
+		tasks, err := c.TasksIn(ctx, l.ID)
+		if err != nil {
+			return nil, fmt.Errorf("list %q in %q: %w", l.Name, l.Space, err)
+		}
+		if len(tasks) > 0 {
+			s.Lists = append(s.Lists, SnapList{List: l, Tasks: tasks})
+		}
+		logf("list %q in %q: %d tasks", l.Name, l.Space, len(tasks))
+	}
+	for id := range want {
+		return nil, fmt.Errorf("list %s was not found in the workspace walk", id)
+	}
+	for i, t := range s.AllTasks() {
+		cms, err := c.CommentsAll(ctx, t.ExternalID)
+		if err != nil {
+			return nil, fmt.Errorf("comments on %s: %w", t.ExternalID, err)
+		}
+		if len(cms) > 0 {
+			s.Comments[t.ExternalID] = cms
+		}
+		atts, err := c.AttachmentsOn(ctx, t.ExternalID)
+		if err != nil {
+			return nil, fmt.Errorf("attachments on %s: %w", t.ExternalID, err)
+		}
+		if len(atts) > 0 {
+			s.Attachments[t.ExternalID] = atts
+		}
+		if (i+1)%100 == 0 {
+			logf("read %d tasks", i+1)
+		}
+	}
+	return s, nil
+}
+
+// Merge puts part into base: a list in part replaces the same list in base, and each task in part brings its own
+// comments and attachments. Base keeps everything else, time included.
+func Merge(base, part *Snapshot) *Snapshot {
+	replaced := map[string]bool{}
+	for _, l := range part.Lists {
+		replaced[l.ID] = true
+	}
+	out := *base
+	out.Lists = nil
+	for _, l := range base.Lists {
+		if !replaced[l.ID] {
+			out.Lists = append(out.Lists, l)
+		}
+	}
+	out.Lists = append(out.Lists, part.Lists...)
+	out.Comments, out.Attachments = map[string][]Comment{}, map[string][]Attachment{}
+	for k, v := range base.Comments {
+		out.Comments[k] = v
+	}
+	for k, v := range base.Attachments {
+		out.Attachments[k] = v
+	}
+	for _, t := range part.AllTasks() {
+		delete(out.Comments, t.ExternalID)
+		delete(out.Attachments, t.ExternalID)
+	}
+	for k, v := range part.Comments {
+		out.Comments[k] = v
+	}
+	for k, v := range part.Attachments {
+		out.Attachments[k] = v
+	}
+	out.TakenAt = part.TakenAt
+	return &out
+}
+
 // GapData is what Hearth already holds, read in bulk.
 type GapData interface {
 	// TaskDocs maps a ClickUp task id to the document it became.

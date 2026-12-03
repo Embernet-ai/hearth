@@ -38,9 +38,22 @@ type Client struct {
 	// that reads every task's comments and attachments sits right on it; with
 	// 700ms between calls it stays under without leaning on 429 retries.
 	MinInterval time.Duration
+	// Backoff5xx is the base wait before trying a 5xx again. Zero means eight seconds; a test sets it small.
+	Backoff5xx time.Duration
 
 	mu   sync.Mutex
 	last time.Time
+}
+
+// retries5xx is how many times a 502, 503 or 504 is tried again.
+func (c *Client) retries5xx() int { return 5 }
+
+// backoff5xx is the base wait between those tries, longer on each.
+func (c *Client) backoff5xx() time.Duration {
+	if c.Backoff5xx > 0 {
+		return c.Backoff5xx
+	}
+	return 8 * time.Second
 }
 
 // pace waits until at least MinInterval has passed since the last request.
@@ -104,6 +117,18 @@ func (c *Client) get(ctx context.Context, path string, into any) error {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-time.After(time.Duration(attempt+1) * 10 * time.Second):
+			}
+			continue
+		}
+		// ClickUp's gateway answers a busy moment with 502, 503 or 504 and the same request works a few seconds later.
+		// A read of 220 lists meets a few of those, and each one used to leave a whole list out of the snapshot.
+		if (resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusServiceUnavailable ||
+			resp.StatusCode == http.StatusGatewayTimeout) && attempt < c.retries5xx() {
+			resp.Body.Close()
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(attempt+1) * c.backoff5xx()):
 			}
 			continue
 		}
@@ -190,6 +215,21 @@ func (c *Client) lists(ctx context.Context, archived bool) ([]List, error) {
 		if err := c.get(ctx, "/team/"+t.ID+"/space?archived="+boolParam(archived), &spaces); err != nil {
 			return nil, err
 		}
+		// Each space and which variants of its folders and lists to read. A live space gives its archived folders in the
+		// archived pass. An archived space gives both its archived folders and its ordinary ones: archiving a space does not
+		// archive what is inside it, so Shepherd Boy, Customer Requests, Sales Pipeline and Ember Scrum each hold live folders.
+		type target struct {
+			ID, Name string
+			variants []bool
+		}
+		var targets []target
+		for _, sp := range spaces.Spaces {
+			v := []bool{archived}
+			if archived {
+				v = []bool{true, false}
+			}
+			targets = append(targets, target{sp.ID, sp.Name, v})
+		}
 		if archived {
 			var live struct {
 				Spaces []struct {
@@ -200,35 +240,36 @@ func (c *Client) lists(ctx context.Context, archived bool) ([]List, error) {
 			if err := c.get(ctx, "/team/"+t.ID+"/space?archived=false", &live); err != nil {
 				return nil, err
 			}
-			spaces.Spaces = append(spaces.Spaces, live.Spaces...)
+			for _, sp := range live.Spaces {
+				targets = append(targets, target{sp.ID, sp.Name, []bool{true}})
+			}
 		}
-		for _, sp := range spaces.Spaces {
-			var folders struct {
-				Folders []struct {
-					ID    string     `json:"id"`
-					Name  string     `json:"name"`
-					Lists []listJSON `json:"lists"`
-				} `json:"folders"`
-			}
-			if err := c.get(ctx, "/space/"+sp.ID+"/folder?archived="+boolParam(archived), &folders); err != nil {
-				// A space this token cannot open (a private one) is skipped, not allowed to end the whole walk.
-				continue
-			}
-			for _, f := range folders.Folders {
-				for _, l := range f.Lists {
-					out = append(out, List{ID: l.ID, Name: l.Name, Space: sp.Name,
-						Folder: f.Name, Tasks: l.TaskCount})
+		for _, sp := range targets {
+			for _, variant := range sp.variants {
+				var folders struct {
+					Folders []struct {
+						ID    string     `json:"id"`
+						Name  string     `json:"name"`
+						Lists []listJSON `json:"lists"`
+					} `json:"folders"`
 				}
-			}
-
-			var loose struct {
-				Lists []listJSON `json:"lists"`
-			}
-			if err := c.get(ctx, "/space/"+sp.ID+"/list?archived="+boolParam(archived), &loose); err != nil {
-				continue
-			}
-			for _, l := range loose.Lists {
-				out = append(out, List{ID: l.ID, Name: l.Name, Space: sp.Name, Tasks: l.TaskCount})
+				// A space this token cannot open (a private one) is skipped, not allowed to end the whole walk.
+				if err := c.get(ctx, "/space/"+sp.ID+"/folder?archived="+boolParam(variant), &folders); err == nil {
+					for _, f := range folders.Folders {
+						for _, l := range f.Lists {
+							out = append(out, List{ID: l.ID, Name: l.Name, Space: sp.Name,
+								Folder: f.Name, Tasks: l.TaskCount})
+						}
+					}
+				}
+				var loose struct {
+					Lists []listJSON `json:"lists"`
+				}
+				if err := c.get(ctx, "/space/"+sp.ID+"/list?archived="+boolParam(variant), &loose); err == nil {
+					for _, l := range loose.Lists {
+						out = append(out, List{ID: l.ID, Name: l.Name, Space: sp.Name, Tasks: l.TaskCount})
+					}
+				}
 			}
 		}
 	}
