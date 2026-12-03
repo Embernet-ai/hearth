@@ -122,13 +122,17 @@ func (v *AssertionVerifier) Email(token string) (string, error) {
 	return email, nil
 }
 
-// accountForEmail is the active person account that signed in here with this address, if any.
+// accountForEmail is the active person account that signed in here with this address, if any. Contractor accounts are
+// never signed in this way: a customer's guest is always a contractor account (principals_guest_is_contractor), and the
+// dashboard only sends an assertion for Fireball staff, so a guest can neither get one nor be started by one. An assertion
+// finds an account that exists; it never makes one.
 func (s *Service) accountForEmail(ctx context.Context, email string) (orgID, principalID string, err error) {
 	err = s.db.QueryRow(ctx, `
 		SELECT p.org_id::text, p.id::text
 		FROM user_identities ui
 		JOIN principals p ON p.id = ui.principal_id
 		WHERE lower(ui.email) = $1 AND p.kind = 'user' AND p.status = 'active'
+		  AND NOT p.contractor
 		ORDER BY ui.updated_at DESC
 		LIMIT 1`, email).Scan(&orgID, &principalID)
 	return orgID, principalID, err
