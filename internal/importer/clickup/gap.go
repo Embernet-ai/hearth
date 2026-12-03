@@ -218,18 +218,18 @@ func TakeSnapshotOf(ctx context.Context, c *Client, logf func(string, ...any), l
 		return nil, fmt.Errorf("list %s was not found in the workspace walk", id)
 	}
 	for i, t := range s.AllTasks() {
+		// A task that cannot be read is named in Problems and the read goes on, the way the full read does. Stopping
+		// here threw away a quarter hour of reading for one answer that works a moment later.
 		cms, err := c.CommentsAll(ctx, t.ExternalID)
 		if err != nil {
-			return nil, fmt.Errorf("comments on %s: %w", t.ExternalID, err)
-		}
-		if len(cms) > 0 {
+			s.Problems = append(s.Problems, fmt.Sprintf("comments on %s: %v", t.ExternalID, err))
+		} else if len(cms) > 0 {
 			s.Comments[t.ExternalID] = cms
 		}
 		atts, err := c.AttachmentsOn(ctx, t.ExternalID)
 		if err != nil {
-			return nil, fmt.Errorf("attachments on %s: %w", t.ExternalID, err)
-		}
-		if len(atts) > 0 {
+			s.Problems = append(s.Problems, fmt.Sprintf("attachments on %s: %v", t.ExternalID, err))
+		} else if len(atts) > 0 {
 			s.Attachments[t.ExternalID] = atts
 		}
 		if (i+1)%100 == 0 {

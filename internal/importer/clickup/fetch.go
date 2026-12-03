@@ -126,9 +126,9 @@ func (c *Client) get(ctx context.Context, path string, into any) error {
 			}
 			continue
 		}
-		// ClickUp's gateway answers a busy moment with 502, 503 or 504 and the same request works a few seconds later.
+		// ClickUp answers a busy moment with 500, 502, 503 or 504 and the same request works a few seconds later.
 		// A read of 220 lists meets a few of those, and each one used to leave a whole list out of the snapshot.
-		if (resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusServiceUnavailable ||
+		if (resp.StatusCode == http.StatusInternalServerError || resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusServiceUnavailable ||
 			resp.StatusCode == http.StatusGatewayTimeout) && attempt < c.retries5xx() {
 			resp.Body.Close()
 			select {
