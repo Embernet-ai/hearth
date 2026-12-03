@@ -1128,6 +1128,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 		}
 	}
 
+	// A guest's pages carry the work shared with it and no company-wide lookup data.
+	if p.Identity != nil && p.Identity.Guest {
+		scrubForGuest(&p)
+	}
 	if err := writePageJSON(w, name, p); err != nil {
 		s.log.ErrorContext(r.Context(), "render json failed", "template", name, "error", err)
 	}
@@ -2705,6 +2709,11 @@ func (s *Server) downloadFile(w http.ResponseWriter, r *http.Request) {
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	topics := []realtime.Topic{realtime.OrgTopic(id.OrgID)}
+	if id.Guest {
+		// The organisation topic pings whenever anything anywhere changes, which tells a guest when the company is active.
+		// A guest hears only from the channels it was put in and the document it has open.
+		topics = nil
+	}
 
 	// Every channel this person is in, computed from their subject set rather
 	// than from anything the browser sent. The subject set already IS the list
