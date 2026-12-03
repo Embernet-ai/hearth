@@ -38,7 +38,7 @@ import (
 
 func runClickUpCRM(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("clickup-crm needs snapshot, plan or apply")
+		return errors.New("clickup-crm needs snapshot, plan, apply or docs-owners")
 	}
 	sub, rest := args[0], args[1:]
 	fs := flag.NewFlagSet("clickup-crm "+sub, flag.ExitOnError)
@@ -81,6 +81,16 @@ func runClickUpCRM(ctx context.Context, args []string) error {
 		fmt.Printf("SNAPSHOT_KEY=%s\n", k)
 		return planAndPrint(ctx, pools.Web, snap, *fallbackEmail, *showAll)
 
+	case "docs-owners":
+		if strings.TrimSpace(*token) == "" {
+			return errors.New("a ClickUp token is required: CLICKUP_TOKEN")
+		}
+		org, owner, err := soleOwnerPool(ctx, pools.Web)
+		if err != nil {
+			return err
+		}
+		return docOwners(ctx, pools.Web, org, owner, clickup.NewClient(*token), *fallbackEmail, logf)
+
 	case "plan", "apply":
 		if *key == "" {
 			return errors.New(sub + " needs -snapshot-key")
@@ -98,7 +108,7 @@ func runClickUpCRM(ctx context.Context, args []string) error {
 		fmt.Println("\nAFTER")
 		return planAndPrint(ctx, pools.Web, &snap, *fallbackEmail, false)
 	}
-	return fmt.Errorf("clickup-crm: %q is not snapshot, plan or apply", sub)
+	return fmt.Errorf("clickup-crm: %q is not snapshot, plan, apply or docs-owners", sub)
 }
 
 func putGz(ctx context.Context, st *blob.Store, key string, v any) error {
@@ -818,6 +828,9 @@ func (a *crmApply) docsIn(ctx context.Context, snap *clickup.CRMSnapshot, plan *
 				a.link(ctx, core.EntityDocument, doc.ID, core.EntityCompany, cid, "crm-source")
 			}
 		}
+		if p.CreatedBy != "" {
+			a.ownDoc(ctx, doc.ID, p.CreatedBy)
+		}
 		made++
 		if made%50 == 0 {
 			a.logf("%d docs", made)
@@ -901,4 +914,87 @@ func (a *crmApply) chat(ctx context.Context, plan *clickup.CRMPlan) {
 		}
 	}
 	a.logf("%d channels and %d messages written", made, msgs)
+}
+
+// ownDoc makes a person the owner of a doc and gives them admin on it, the way a doc they made here would be.
+func (a *crmApply) ownDoc(ctx context.Context, docID, principal string) {
+	if err := setDocOwner(ctx, a.db, a.org, a.me, docID, principal); err != nil {
+		a.fail("owner of doc %s: %v", docID, err)
+	}
+}
+
+func setDocOwner(ctx context.Context, db *pgxpool.Pool, org, by, docID, principal string) error {
+	if _, err := db.Exec(ctx, `UPDATE documents SET owner_id = $2 WHERE id = $1 AND org_id = $3`, docID, principal, org); err != nil {
+		return err
+	}
+	_, err := db.Exec(ctx, `INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by)
+		VALUES (gen_random_uuid(), $1, 'document', $2, $3, 'admin', $4) ON CONFLICT (entity_type, entity_id, subject_key) DO NOTHING`,
+		org, docID, core.Subject{Kind: core.SubjectPrincipal, ID: principal}.Key(), by)
+	return err
+}
+
+// docOwners gives every doc ClickUp holds the owner who made it there: the creator matched to a person here by email
+// then name, else the fallback person. A doc is moved only while the import owner still holds it, so nobody's own work
+// is taken back, and every change prints an UNDO line naming the old owner.
+func docOwners(ctx context.Context, db *pgxpool.Pool, org, importOwner string, c *clickup.Client, fallbackEmail string, logf func(string, ...any)) error {
+	fb, err := fallbackPrincipal(ctx, db, org, fallbackEmail)
+	if err != nil {
+		return err
+	}
+	st, err := loadCRMState(ctx, db, org)
+	if err != nil {
+		return err
+	}
+	team, err := c.TeamID(ctx)
+	if err != nil {
+		return err
+	}
+	members, err := c.Members(ctx)
+	if err != nil {
+		return err
+	}
+	byID := map[string]clickup.Person{}
+	for _, m := range members {
+		byID[m.ExternalID] = m
+	}
+	creators, err := c.DocCreators(ctx, team)
+	if err != nil {
+		return err
+	}
+	moved, kept, unknown := 0, 0, 0
+	for id, creator := range creators {
+		docID := st.Refs["doc:"+id]
+		if docID == "" {
+			docID = st.DocRefs[id]
+		}
+		if docID == "" {
+			continue
+		}
+		who := ""
+		if m, ok := byID[creator]; ok {
+			who = st.People[strings.ToLower(m.Email)]
+			if who == "" {
+				who = st.People[strings.ToLower(m.DisplayName)]
+			}
+		}
+		if who == "" {
+			who = fb
+			unknown++
+		}
+		var cur string
+		if err := db.QueryRow(ctx, `SELECT owner_id::text FROM documents WHERE id = $1 AND org_id = $2`, docID, org).Scan(&cur); err != nil {
+			return fmt.Errorf("read doc %s: %w", docID, err)
+		}
+		if cur != importOwner || cur == who {
+			kept++
+			continue
+		}
+		if err := setDocOwner(ctx, db, org, importOwner, docID, who); err != nil {
+			return fmt.Errorf("owner of doc %s: %w", docID, err)
+		}
+		fmt.Printf("UNDO owner doc %s was %s now %s\n", docID, cur, who)
+		moved++
+	}
+	logf("docs: %d owners set, %d left as they were, %d creators with no account here went to %s", moved, kept, unknown, fallbackEmail)
+	return nil
 }

@@ -425,11 +425,12 @@ func (c *Client) Docs(ctx context.Context, teamID string) ([]Doc, error) {
 		}
 		var listing struct {
 			Docs []struct {
-				ID          string `json:"id"`
-				Name        string `json:"name"`
-				DateCreated int64  `json:"date_created"`
-				DateUpdated int64  `json:"date_updated"`
-				Deleted     bool   `json:"deleted"`
+				ID          string    `json:"id"`
+				Name        string    `json:"name"`
+				DateCreated int64     `json:"date_created"`
+				DateUpdated int64     `json:"date_updated"`
+				Deleted     bool      `json:"deleted"`
+				Creator     numString `json:"creator"`
 				Parent      struct {
 					ID   numString `json:"id"`
 					Type int       `json:"type"`
@@ -454,7 +455,11 @@ func (c *Client) Docs(ctx context.Context, teamID string) ([]Doc, error) {
 				// keeping; the body arrives empty rather than the doc missing.
 				body = ""
 			}
-			doc.Content, doc.Creator = body, creator
+			// The listing names who made the doc; a page's author is the fallback.
+			doc.Content, doc.Creator = body, string(d.Creator)
+			if doc.Creator == "" || doc.Creator == "0" {
+				doc.Creator = creator
+			}
 			out = append(out, doc)
 		}
 		if listing.NextCursor == "" || len(listing.Docs) == 0 {
@@ -465,6 +470,41 @@ func (c *Client) Docs(ctx context.Context, teamID string) ([]Doc, error) {
 			return out, fmt.Errorf("clickup: docs did not stop paginating")
 		}
 	}
+}
+
+// DocCreators returns who made each doc, by the doc's ClickUp id, from the listing alone: one request per fifty
+// docs, no pages. It is how a doc brought in under whoever ran the import is found its owner afterwards.
+func (c *Client) DocCreators(ctx context.Context, teamID string) (map[string]string, error) {
+	out := map[string]string{}
+	cursor := ""
+	for page := 0; page < 200; page++ {
+		q := url.Values{}
+		q.Set("limit", "50")
+		if cursor != "" {
+			q.Set("next_cursor", cursor)
+		}
+		var listing struct {
+			Docs []struct {
+				ID      string    `json:"id"`
+				Deleted bool      `json:"deleted"`
+				Creator numString `json:"creator"`
+			} `json:"docs"`
+			NextCursor string `json:"next_cursor"`
+		}
+		if err := c.get(ctx, "/v3/workspaces/"+teamID+"/docs?"+q.Encode(), &listing); err != nil {
+			return out, err
+		}
+		for _, d := range listing.Docs {
+			if !d.Deleted {
+				out[d.ID] = string(d.Creator)
+			}
+		}
+		if listing.NextCursor == "" || len(listing.Docs) == 0 {
+			return out, nil
+		}
+		cursor = listing.NextCursor
+	}
+	return out, fmt.Errorf("clickup: docs did not stop paginating")
 }
 
 // docPages joins a document's pages into one body.
