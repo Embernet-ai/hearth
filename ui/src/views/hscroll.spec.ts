@@ -10,6 +10,8 @@ describe('the sideways scroll of the deals pipeline and table', () => {
     expect(scrollState({ scrollWidth: 2000, clientWidth: 1000, scrollLeft: 500 })).toEqual({ more: true, atStart: false, atEnd: false });
     expect(scrollState({ scrollWidth: 2000, clientWidth: 1000, scrollLeft: 1000 })).toEqual({ more: true, atStart: false, atEnd: true });
     expect(scrollState({ scrollWidth: 1000, clientWidth: 1000, scrollLeft: 0 }).more).toBe(false);
+    // a few pixels of rounding, as the stacked phone table has, is not something to scroll to
+    expect(scrollState({ scrollWidth: 344, clientWidth: 341, scrollLeft: 0 }).more).toBe(false);
   });
 
   test('a button moves most of a screen, never less than a column', () => {
