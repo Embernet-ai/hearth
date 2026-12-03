@@ -98,6 +98,8 @@ func main() {
 		err = runTimeRemove(ctx, os.Args[2:])
 	case "time-approve":
 		err = runTimeApprove(ctx, os.Args[2:])
+	case "blocklist":
+		err = runBlocklist(ctx, os.Args[2:])
 	case "service-token":
 		err = runServiceToken(ctx, os.Args[2:])
 	case "person-time":
@@ -150,6 +152,7 @@ func usage() {
   reassign -csv PLAN [-apply -reverse-out FILE]  put work on its assignees from a plan
   daily-report -as EMAIL (-date D [-file F] | -dir DIR) [-apply] [-append]  file a past day's report as that person, or add to one already filed (dry run by default)
   time-import -as EMAIL -file F.csv [-apply]  put a person's past time in as reconstructed entries, once (dry run by default)
+  blocklist -as ADMIN list|add|remove ...                                   the block list of people and companies nobody contacts, as a named admin, audited like the page
   service-token -as ADMIN -name NAME [-team Sales] [-scope write|read] [-days N] -out FILE  make a service its own agent principal on a team with an API token (write by default, -scope read for read only)
   person-time -as ADMIN -person EMAIL [-approver EMAIL|none] [-auto-approve on|off [-since YYYY-MM-DD]]  set who signs off a person's time, and whether it approves itself (and from which day)
   time-remove -as EMAIL -file IDS -reason WHY [-apply]  remove time entries as a super admin, audited, dry run by default
