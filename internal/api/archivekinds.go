@@ -142,3 +142,25 @@ func (s *Service) listExtra(ctx context.Context, c *agents.Caller, a map[string]
 
 // Refuse is an error whose text goes to the assistant as it is, for a refusal the owner of a kind words itself.
 func Refuse(msg string) error { return userError(msg) }
+
+// ArchiveKinds names the settings kinds registered with WithArchive, for a page that lists them.
+func (s *Service) ArchiveKinds() []string { return s.extraArchiveNames() }
+
+// ArchiveList lists one registered kind's archived records the caller could restore. args carries what the kind needs to look (a
+// custom field's kind, a canvas id, a document id). A kind that is not registered answers nothing.
+func (s *Service) ArchiveList(ctx context.Context, c *agents.Caller, kind string, args map[string]any, limit int) ([]ArchivedItem, error) {
+	k, ok := s.archiveKinds[kind]
+	if !ok {
+		return nil, nil
+	}
+	return k.List(ctx, c, args, limit)
+}
+
+// ArchiveRestore restores one record of a registered kind with the caller's own rights. ok is false for a kind that is not registered.
+func (s *Service) ArchiveRestore(ctx context.Context, c *agents.Caller, kind, id string, args map[string]any) (ok bool, err error) {
+	k, found := s.archiveKinds[kind]
+	if !found {
+		return false, nil
+	}
+	return true, k.Restore(ctx, c, id, args)
+}

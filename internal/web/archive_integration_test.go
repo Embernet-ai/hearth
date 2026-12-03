@@ -11,7 +11,10 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Embernet-ai/hearth/internal/agents"
+	"github.com/Embernet-ai/hearth/internal/api"
 	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
@@ -191,5 +194,94 @@ func TestTheNewPurchaseOrderFormTakesASupplier(t *testing.T) {
 	id := strings.TrimPrefix(w.Header().Get("Location"), "/documents/")
 	if got, err := f.srv.docs.LinkedCompany(ctx, f.org, id); err != nil || got != vendor.ID {
 		t.Errorf("the order's supplier is %q (%v), want the vendor", got, err)
+	}
+}
+
+// The settings kinds (spaces, teams, rules, custom fields, canvas cards and the rest) are on the Archive page through the same registry the
+// assistant's tools use: listed with their own rights, and restored with what the kind needs besides its id.
+func TestTheArchiveListsAndRestoresTheSettingsKinds(t *testing.T) {
+	f := newDeskFx(t)
+	ctx := context.Background()
+	f.srv.audit = audit.New(f.pool)
+	f.srv.api = api.New(f.pool, f.az, f.srv.docs)
+	f.mux.HandleFunc("GET /archive", f.srv.getArchive)
+	f.mux.HandleFunc("POST /archive/restore", f.srv.postArchiveRestore)
+
+	restored := map[string]map[string]any{}
+	reg := func(name string, list func(args map[string]any) []api.ArchivedItem) {
+		f.srv.api.WithArchive(api.ArchiveKind{Name: name, About: "test",
+			Archive: func(context.Context, *agents.Caller, string, map[string]any) error { return nil },
+			Restore: func(_ context.Context, c *agents.Caller, id string, args map[string]any) error {
+				if c.Subjects.Principal() != f.member {
+					return api.ErrNotFound
+				}
+				restored[name+":"+id] = args
+				return nil
+			},
+			List: func(_ context.Context, c *agents.Caller, args map[string]any, _ int) ([]api.ArchivedItem, error) {
+				if c.Subjects.Principal() != f.member {
+					return nil, nil
+				}
+				return list(args), nil
+			}})
+	}
+	reg("team", func(map[string]any) []api.ArchivedItem {
+		return []api.ArchivedItem{{ID: "t1", Name: "Night shift", At: time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)}}
+	})
+	reg("property", func(a map[string]any) []api.ArchivedItem {
+		if a["kind"] == "company" {
+			return []api.ArchivedItem{{ID: "p1", Name: "Region"}}
+		}
+		return nil
+	})
+	reg("canvas_node", func(a map[string]any) []api.ArchivedItem {
+		if a["canvas_id"] == "cv1" {
+			return []api.ArchivedItem{{ID: "n1", Name: "Line 4 layout"}}
+		}
+		return nil
+	})
+	// A canvas card has no global list: the audit log says which canvas holds an archived card.
+	if err := audit.Record(ctx, f.pool, audit.Entry{OrgID: f.org, ActorID: f.member, Action: audit.Archived("canvas_node"), EntityType: "canvas_node",
+		EntityID: "11111111-1111-4111-8111-111111111111", After: map[string]any{"canvas": "cv1"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	got := f.archive(f.member)
+	team, prop, card := got.item("Teams", "Night shift"), got.item("Custom fields", "Region"), got.item("Canvas cards", "Line 4 layout")
+	if team == nil || prop == nil || card == nil {
+		t.Fatalf("the settings kinds are not on the page: %+v", got.Page.ArchiveGroups)
+	}
+	if prop.Scope != "company" || card.ParentID != "cv1" || team.Kind != "team" {
+		t.Errorf("what each needs to restore: %+v %+v %+v", team, prop, card)
+	}
+	if out := f.archive(f.out); len(out.Page.ArchiveGroups) != 0 {
+		t.Errorf("somebody with no rights sees them: %+v", out.Page.ArchiveGroups)
+	}
+	for _, c := range []struct {
+		kind, id, scope, parent string
+		wantArgs                map[string]any
+	}{
+		{"team", "t1", "", "", map[string]any{"kind": ""}},
+		{"property", "p1", "company", "", map[string]any{"kind": "company"}},
+		{"canvas_node", "n1", "", "cv1", map[string]any{"kind": "", "canvas_id": "cv1"}},
+	} {
+		form := url.Values{"kind": {c.kind}, "id": {c.id}, "scope": {c.scope}, "parent": {c.parent}}
+		// A person with no rights is refused, and nothing was restored.
+		if r := f.do(f.out, "POST", "/archive/restore", form); r.Code != http.StatusSeeOther {
+			t.Fatalf("restore %s as an outsider = %d", c.kind, r.Code)
+		}
+		if _, ok := restored[c.kind+":"+c.id]; ok {
+			t.Errorf("an outsider restored a %s", c.kind)
+		}
+		r := f.do(f.member, "POST", "/archive/restore", form)
+		if loc, _ := url.Parse(r.Header().Get("Location")); r.Code != http.StatusSeeOther || loc.Query().Get("notice") != "Restored." {
+			t.Fatalf("restore %s = %d %s", c.kind, r.Code, r.Header().Get("Location"))
+		}
+		args := restored[c.kind+":"+c.id]
+		for k, v := range c.wantArgs {
+			if args[k] != v {
+				t.Errorf("restore %s was given %v, want %s=%v", c.kind, args, k, v)
+			}
+		}
 	}
 }
