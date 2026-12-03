@@ -61,6 +61,7 @@ func runClickUpGap(ctx context.Context, args []string) error {
 	dry := fs.Bool("dry-run", false, "apply: compare and report, write nothing")
 	fallbackEmail := fs.String("fallback", "yara@example.com", "who gets work and time with no active person to go to")
 	archived := fs.Bool("archived", true, "read archived lists too")
+	archiveList := fs.String("archive-list", "", "archive-list: ClickUp list ids (comma separated) whose tasks made here are archived, because the CRM holds those people")
 	skipLists := fs.String("skip-lists", "", "apply: ClickUp list ids (comma separated) whose tasks are not made here because they go somewhere else, such as the CRM")
 	onlyLists := fs.String("only-lists", "", "snapshot: read only these list ids (comma separated) and merge them into -merge-into")
 	onlyTasks := fs.String("only-tasks", "", "snapshot: read the lists these task ids sit in, and merge them into -merge-into")
@@ -122,6 +123,18 @@ func runClickUpGap(ctx context.Context, args []string) error {
 		logf("snapshot saved as %s", k)
 		fmt.Printf("SNAPSHOT_KEY=%s\n", k)
 		return compareAndPrint(ctx, pools.Web, snap, *reportOut)
+
+	case "archive-list":
+		// Archives, through Hearth's own delete (a soft delete with its event and audit entry, restorable from the Archive
+		// page), the tasks an earlier run made from a ClickUp list whose people now live in the CRM.
+		if *key == "" || *archiveList == "" {
+			return errors.New("archive-list needs -snapshot-key and -archive-list")
+		}
+		snap, err := getSnapshot(ctx, store, *key)
+		if err != nil {
+			return err
+		}
+		return archiveListTasks(ctx, pools.Web, snap, splitCSV(*archiveList), *dry, logf)
 
 	case "apply":
 		if *key == "" {
@@ -608,4 +621,75 @@ func (g sqlGap) NeverAssigned(ctx context.Context) (map[string]bool, error) {
 		out[id] = true
 	}
 	return out, rows.Err()
+}
+
+// archiveListTasks archives every live task Hearth holds from the given ClickUp lists, then reads back how many are
+// still live. With dry it only counts.
+func archiveListTasks(ctx context.Context, db *pgxpool.Pool, snap *clickup.Snapshot, listIDs []string, dry bool, logf func(string, ...any)) error {
+	want := map[string]bool{}
+	for _, id := range listIDs {
+		want[id] = true
+	}
+	var ext []string
+	for _, l := range snap.Lists {
+		if want[l.ID] {
+			for _, t := range l.Tasks {
+				ext = append(ext, t.ExternalID)
+			}
+		}
+	}
+	if len(ext) == 0 {
+		return fmt.Errorf("none of the lists %v is in that read", listIDs)
+	}
+	orgID, ownerID, err := soleOwnerPool(ctx, db)
+	if err != nil {
+		return err
+	}
+	az := authz.New(db)
+	actor, err := az.SubjectsFor(ctx, orgID, ownerID)
+	if err != nil {
+		return err
+	}
+	svc := docs.New(db, az)
+	live := func() ([]string, error) {
+		rows, err := db.Query(ctx, `
+			SELECT d.id::text FROM external_refs e
+			  JOIN documents d ON d.id = e.entity_id AND d.deleted_at IS NULL AND d.kind = 'task'
+			 WHERE e.org_id = $1 AND e.source = 'clickup' AND e.entity_type = 'document' AND e.external_id = ANY($2)`, orgID, ext)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return nil, err
+			}
+			ids = append(ids, id)
+		}
+		return ids, rows.Err()
+	}
+	ids, err := live()
+	if err != nil {
+		return err
+	}
+	logf("the lists hold %d tasks in ClickUp; %d are live in Hearth", len(ext), len(ids))
+	if dry {
+		return nil
+	}
+	archived := 0
+	for _, id := range ids {
+		if err := svc.Delete(ctx, orgID, actor, id); err != nil {
+			return fmt.Errorf("archive %s after %d: %w", id, archived, err)
+		}
+		fmt.Printf("UNDO archived %s\n", id)
+		archived++
+	}
+	left, err := live()
+	if err != nil {
+		return err
+	}
+	logf("archived %d; read back: %d still live", archived, len(left))
+	return nil
 }
