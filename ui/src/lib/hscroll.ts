@@ -10,7 +10,7 @@ export interface HScrollState {
 
 export function scrollState(el: Pick<HTMLElement, 'scrollWidth' | 'clientWidth' | 'scrollLeft'>): HScrollState {
   const max = el.scrollWidth - el.clientWidth;
-  return { more: max > 1, atStart: el.scrollLeft <= 1, atEnd: el.scrollLeft >= max - 1 };
+  return { more: max > 8, atStart: el.scrollLeft <= 1, atEnd: el.scrollLeft >= max - 1 };
 }
 
 /** How far one press moves: most of the visible width, so the column that was last shown is the first one after the move. */
