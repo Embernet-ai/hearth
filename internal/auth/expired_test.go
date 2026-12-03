@@ -102,3 +102,27 @@ func TestPostIsNotReturnedTo(t *testing.T) {
 		t.Fatalf("Location %q, want a bare /login for a POST", got)
 	}
 }
+
+// Found live 2026-12-03: Patrick's Vord session had ended, every EmberOPS read behind his home page failed, the handler swallowed
+// the errors and answered 200, and he saw an empty page with nothing he follows. A 200 on top of an ended Vord session goes to
+// sign-in with the page he wanted, and the session is ended.
+func TestAPageThatAnswers200OnADeadVordSessionGoesToSignIn(t *testing.T) {
+	rec := serve(t, ErrTokenExpired, 200, httptest.NewRequest("GET", "/", nil))
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login?next=%2F" {
+		t.Fatalf("got %d %q, want 303 to /login", rec.Code, rec.Header().Get("Location"))
+	}
+	if rec.Body.Len() != 0 {
+		t.Fatalf("the empty page leaked: %q", rec.Body.String())
+	}
+}
+
+// A session that never had a Vord token (the in-dashboard sign-in, a local password) is not an ended one, and a write is never
+// replaced: neither is sent to sign-in on a 200.
+func TestA200IsLeftAloneWithNoVordTokenOrOnAWrite(t *testing.T) {
+	if rec := serve(t, ErrNoUserToken, 200, httptest.NewRequest("GET", "/", nil)); rec.Code != http.StatusOK {
+		t.Fatalf("no Vord token: got %d, want 200", rec.Code)
+	}
+	if rec := serve(t, ErrTokenExpired, 200, httptest.NewRequest("POST", "/tasks", nil)); rec.Code != http.StatusOK {
+		t.Fatalf("a POST: got %d, want 200", rec.Code)
+	}
+}
