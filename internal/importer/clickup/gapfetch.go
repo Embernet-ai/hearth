@@ -275,3 +275,19 @@ func (c *Client) TimeEntries(ctx context.Context, teamID, userID string, from, t
 	}
 	return out, nil
 }
+
+// ListOfTask returns the id of the list a task sits in.
+func (c *Client) ListOfTask(ctx context.Context, taskID string) (string, error) {
+	var resp struct {
+		List struct {
+			ID string `json:"id"`
+		} `json:"list"`
+	}
+	if err := c.get(ctx, "/task/"+taskID, &resp); err != nil {
+		return "", err
+	}
+	if resp.List.ID == "" {
+		return "", fmt.Errorf("clickup: task %s names no list", taskID)
+	}
+	return resp.List.ID, nil
+}

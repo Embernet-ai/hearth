@@ -61,6 +61,9 @@ func runClickUpGap(ctx context.Context, args []string) error {
 	dry := fs.Bool("dry-run", false, "apply: compare and report, write nothing")
 	fallbackEmail := fs.String("fallback", "yara@example.com", "who gets work and time with no active person to go to")
 	archived := fs.Bool("archived", true, "read archived lists too")
+	onlyLists := fs.String("only-lists", "", "snapshot: read only these list ids (comma separated) and merge them into -merge-into")
+	onlyTasks := fs.String("only-tasks", "", "snapshot: read the lists these task ids sit in, and merge them into -merge-into")
+	mergeInto := fs.String("merge-into", "", "snapshot with -only-lists or -only-tasks: the saved read to fill in; the result is saved under -snapshot-key")
 	skipUpdates := fs.Bool("skip-updates", false, "apply: do not bring changed tasks up to date")
 	skipComments := fs.Bool("skip-comments", false, "apply: skip comments")
 	skipFiles := fs.Bool("skip-attachments", false, "apply: skip attachments")
@@ -87,9 +90,26 @@ func runClickUpGap(ctx context.Context, args []string) error {
 		c := clickup.NewClient(*token)
 		c.Archived = *archived
 		c.MinInterval = 700 * time.Millisecond
-		snap, err := clickup.TakeSnapshot(ctx, c, logf)
-		if err != nil {
-			return err
+		var snap *clickup.Snapshot
+		if *onlyLists != "" || *onlyTasks != "" {
+			if *mergeInto == "" {
+				return errors.New("-only-lists and -only-tasks need -merge-into: a part of a read compares as everything else missing")
+			}
+			base, err := getSnapshot(ctx, store, *mergeInto)
+			if err != nil {
+				return err
+			}
+			part, err := clickup.TakeSnapshotOf(ctx, c, logf, splitCSV(*onlyLists), splitCSV(*onlyTasks))
+			if err != nil {
+				return err
+			}
+			snap = clickup.Merge(base, part)
+			logf("merged %d lists and %d tasks into the read of %s", len(part.Lists), len(part.AllTasks()), *mergeInto)
+		} else {
+			var err error
+			if snap, err = clickup.TakeSnapshot(ctx, c, logf); err != nil {
+				return err
+			}
 		}
 		k := *key
 		if k == "" {
@@ -543,4 +563,14 @@ func (g gapLinks) AddFileLink(ctx context.Context, orgID, principalID, docID, pr
 		RETURNING id::text`,
 		orgID, principalID, provider, "clickup:"+attachmentID, name, url, docID).Scan(&id)
 	return id, err
+}
+
+func splitCSV(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

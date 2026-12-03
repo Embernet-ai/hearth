@@ -632,3 +632,29 @@ func TestAGatewayErrorIsTriedAgain(t *testing.T) {
 		t.Fatalf("a permanent 502 must still fail after the retries: err %v calls %d", err, st.calls)
 	}
 }
+
+// A read that lost a list to a 502 is filled in from a read of just that list, and nothing else in it changes.
+func TestMergeReplacesOnlyTheListsItReads(t *testing.T) {
+	base := &Snapshot{
+		Lists: []SnapList{
+			{List: List{ID: "l1", Name: "kept"}, Tasks: []Task{{ExternalID: "k1"}}},
+			{List: List{ID: "l2", Name: "old"}, Tasks: []Task{{ExternalID: "o1"}}},
+		},
+		Comments:    map[string][]Comment{"k1": {{ID: "ck"}}, "o1": {{ID: "old"}}},
+		Attachments: map[string][]Attachment{"k1": {{ID: "ak"}}},
+		TimeEntries: []TimeEntry{{ID: "te"}},
+	}
+	part := &Snapshot{
+		Lists:       []SnapList{{List: List{ID: "l2", Name: "new"}, Tasks: []Task{{ExternalID: "o1"}, {ExternalID: "o2"}}}},
+		Comments:    map[string][]Comment{"o2": {{ID: "c2"}}},
+		Attachments: map[string][]Attachment{"o2": {{ID: "a2"}}},
+	}
+	m := Merge(base, part)
+	if len(m.AllTasks()) != 3 || len(m.TimeEntries) != 1 || len(m.Comments["k1"]) != 1 || len(m.Comments["o2"]) != 1 ||
+		len(m.Comments["o1"]) != 0 || len(m.Attachments["k1"]) != 1 || len(m.Attachments["o2"]) != 1 {
+		t.Fatalf("merged: %+v", m)
+	}
+	if len(base.AllTasks()) != 2 {
+		t.Fatal("the base read was changed")
+	}
+}
