@@ -116,6 +116,15 @@ func TestClickUpCRMApplyAgainstPostgres(t *testing.T) {
 			{Task: clickup.Task{ExternalID: "TASKP1", Title: "Sensata - custom welding machine", Body: "Contacts: Maria Solmen - msolmen@sensata.com",
 				Assignees: []string{"Eric Seme"}, Fields: []clickup.FieldValue{{Name: "Source of Lead", Type: "text", Value: "Automate show"}}},
 				Space: "Sales", ListName: "Prospecting"},
+			{Task: clickup.Task{ExternalID: "ic1", Title: "Phillips Scott", Fields: []clickup.FieldValue{
+				{Name: "Email address", Type: "email", Value: "sphillips@thesearchlite.com"},
+				{Name: "Primary Phone", Type: "phone", Value: "+1 555 100 2000"},
+				{Name: "Address", Type: "text", Value: "1 Main St, Dayton OH"}}}, Space: "Sales", ListName: "Imported Contacts"},
+			{Task: clickup.Task{ExternalID: "ic2", Title: "Scott Phillips", Fields: []clickup.FieldValue{
+				{Name: "Email address", Type: "email", Value: "SPhillips@TheSearchLite.com"}}}, Space: "Sales", ListName: "Imported Contacts"},
+			{Task: clickup.Task{ExternalID: "ic3", Title: "Maria Solmen", Fields: []clickup.FieldValue{
+				{Name: "Email address", Type: "email", Value: "msolmen@sensata.com"}}}, Space: "Sales", ListName: "Imported Contacts"},
+			{Task: clickup.Task{ExternalID: "ic4", Title: "No Email Person"}, Space: "Sales", ListName: "Imported Contacts"},
 		},
 		Docs: []clickup.CRMDoc{
 			{Doc: clickup.Doc{ID: "8cmwy2t-1", Name: "Project Docs", Content: "Scope of the retrofit", ParentID: "f2", ParentType: 5}, CreatorEmail: "eric@fireballz.ai"},
@@ -135,6 +144,8 @@ func TestClickUpCRMApplyAgainstPostgres(t *testing.T) {
 		Members:  []clickup.ChatMember{{ID: "7", Name: "Eric Seme", Email: "eric@fireballz.ai"}},
 		Messages: []clickup.ChatMessage{{ID: "m3", UserID: "7", Content: "Welcome", At: &t0}},
 	}}
+	gapSnap := &clickup.Snapshot{Comments: map[string][]clickup.Comment{"ic1": {{ID: "cm1", Body: "Met at Automate", Author: "eric@fireballz.ai", At: &t0}}},
+		Attachments: map[string][]clickup.Attachment{"ic1": {{ID: "at1"}}}}
 	// One of the docs is already in Hearth, from the first import.
 	there, err := dsvc.Create(ctx, org, subj, docs.CreateParams{Kind: docs.KindWiki, Title: "Already there"})
 	if err != nil {
@@ -150,7 +161,7 @@ func TestClickUpCRMApplyAgainstPostgres(t *testing.T) {
 	if b := before.Tally(); b["companies"].Present != 0 || b["docs"].Total != 3 || b["docs"].Present != 1 {
 		t.Fatalf("before: %+v", b)
 	}
-	if err := applyCRMFor(ctx, db, org, admin, snap, "yessid@fireballz.ai", logf); err != nil {
+	if err := applyCRMFor(ctx, db, org, admin, snap, gapSnap, "yessid@fireballz.ai", logf); err != nil {
 		t.Fatal(err)
 	}
 	after, err := planFor(ctx, db, org, snap, "yessid@fireballz.ai", false, false)
@@ -248,6 +259,23 @@ func TestClickUpCRMApplyAgainstPostgres(t *testing.T) {
 	if n := count(`SELECT count(*) FROM messages WHERE org_id=$1 AND channel_id IS NOT NULL`, org); n != 3 {
 		t.Errorf("%d messages, want 3", n)
 	}
+	// Imported Contacts: one contact for the two tasks that share an email (matched case-insensitively), the existing
+	// Sensata contact matched and not made again, one with no email still made, the comment carried as a note, no task made.
+	if n := count(`SELECT count(*) FROM contacts WHERE org_id=$1 AND lower(email)='sphillips@thesearchlite.com' AND deleted_at IS NULL`, org); n != 1 {
+		t.Errorf("Phillips Scott is %d contacts, want 1", n)
+	}
+	if n := count(`SELECT count(*) FROM contacts WHERE org_id=$1 AND lower(email)='msolmen@sensata.com' AND deleted_at IS NULL`, org); n != 1 {
+		t.Errorf("Maria Solmen is %d contacts, want 1 (matched by email)", n)
+	}
+	if n := count(`SELECT count(*) FROM contacts WHERE org_id=$1 AND name='No Email Person' AND deleted_at IS NULL`, org); n != 1 {
+		t.Errorf("a contact with no email was not made")
+	}
+	if n := count(`SELECT count(*) FROM contacts WHERE org_id=$1 AND lower(email)='sphillips@thesearchlite.com' AND phone='+1 555 100 2000' AND notes LIKE '%1 Main St%'`, org); n != 1 {
+		t.Errorf("the phone or address of Phillips Scott was not carried")
+	}
+	if n := count(`SELECT count(*) FROM crm_activities a JOIN crm_activity_targets t ON t.activity_id=a.id JOIN contacts c ON c.id=t.target_id WHERE a.org_id=$1 AND c.email='sphillips@thesearchlite.com' AND a.body LIKE '[eric@fireballz.ai in ClickUp] Met at Automate'`, org); n != 1 {
+		t.Errorf("the ClickUp comment was not carried onto the contact")
+	}
 	// The home page numbers.
 	cs, err := svc.CustomerSummary(ctx, org, subj, time.Now().AddDate(0, -1, 0))
 	if err != nil || cs.Customers < 1 || cs.Sites < 2 {
@@ -260,7 +288,7 @@ func TestClickUpCRMApplyAgainstPostgres(t *testing.T) {
 	nDeals := count(`SELECT count(*) FROM deals WHERE org_id=$1`, org)
 	nContacts := count(`SELECT count(*) FROM contacts WHERE org_id=$1`, org)
 	nMsgs := count(`SELECT count(*) FROM messages WHERE org_id=$1`, org)
-	if err := applyCRMFor(ctx, db, org, admin, snap, "yessid@fireballz.ai", logf); err != nil {
+	if err := applyCRMFor(ctx, db, org, admin, snap, nil, "yessid@fireballz.ai", logf); err != nil {
 		t.Fatal(err)
 	}
 	if count(`SELECT count(*) FROM companies WHERE org_id=$1`, org) != nCompanies || count(`SELECT count(*) FROM documents WHERE org_id=$1`, org) != nDocs ||

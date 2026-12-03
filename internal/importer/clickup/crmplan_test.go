@@ -254,3 +254,46 @@ func TestPlanChatKeepsMembersAndNamesPeopleWithNoAccount(t *testing.T) {
 }
 
 func time0() time.Time { return time.Date(2026, 5, 1, 15, 0, 0, 0, time.UTC) }
+
+func TestPlanImportedContactsAreContactsMatchedByEmailAndNeverTasks(t *testing.T) {
+	snap, st := crmFixture()
+	st.Contacts = append(st.Contacts, HearthContact{ID: "c9", Name: "Pat Existing", Email: "pat@acme.com"})
+	st.Companies = append(st.Companies, HearthCompany{ID: "h9", Name: "Acme Motors", Kind: "customer"})
+	st.Contacts = append(st.Contacts, HearthContact{ID: "c10", Name: "Dana Doe", CompanyID: "h9"})
+	mk := func(id, title string, fs ...FieldValue) CRMTask {
+		return CRMTask{Task: Task{ExternalID: id, Title: title, Fields: fs}, Space: "Sales", Folder: "CRM", ListName: "Imported Contacts"}
+	}
+	em := func(v string) FieldValue { return FieldValue{Name: "Email address", Type: "email", Value: v} }
+	snap.Tasks = append(snap.Tasks,
+		mk("i1", "Existing Pat", em("PAT@acme.com")),
+		mk("i2", "Dana Doe", FieldValue{Name: "Company", Type: "text", Value: "Acme Motors"}),
+		mk("i3", "New Person", em("new@example.org; other@example.org"), FieldValue{Name: "Primary Phone", Type: "phone", Value: "555 1212"},
+			FieldValue{Name: "Group", Type: "select", Options: []string{"1 - Has Job Title", "2 - Has Address"}, Value: float64(1)}),
+		mk("i4", "Same New Person", em("NEW@example.org")),
+		mk("i5", "No Email Person"))
+	p := Plan(snap, st, "u-fallback")
+	by := map[string]*ContactPlan{}
+	for _, c := range p.Contacts {
+		if c.Imported {
+			by[c.Name+"|"+c.Email] = c
+		}
+	}
+	if c := by["Existing Pat|pat@acme.com"]; c == nil || c.Match == nil || c.Match.ID != "c9" || c.How != "email" {
+		t.Fatalf("an existing contact is matched by email: %+v", c)
+	}
+	if c := by["Dana Doe|"]; c == nil || c.Match == nil || c.Match.ID != "c10" || c.How != "name" {
+		t.Fatalf("no email: matched by name at the company the task names: %+v", c)
+	}
+	np := by["New Person|new@example.org"]
+	if np == nil || np.Match != nil || np.Phone != "555 1212" || np.Props["Group"] != "2 - Has Address" || len(np.Tasks) != 2 {
+		t.Fatalf("a new person is one contact, with the phone and the dropdown's words, from both tasks: %+v", np)
+	}
+	if by["No Email Person|"] == nil {
+		t.Fatal("a contact with no email is still a contact")
+	}
+	for _, d := range p.Deals {
+		if strings.Contains(d.Name, "Person") {
+			t.Fatalf("a contact became a deal: %+v", d)
+		}
+	}
+}
