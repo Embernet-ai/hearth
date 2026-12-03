@@ -599,3 +599,36 @@ func TestALinkedSharePointFileIsKeptAsALinkOnItsTask(t *testing.T) {
 		t.Fatal("provider by host is wrong")
 	}
 }
+
+// seqTransport answers 502 for the first n calls and then a real body.
+type seqTransport struct {
+	failures int
+	calls    int
+}
+
+func (s *seqTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	s.calls++
+	if s.calls <= s.failures {
+		return &http.Response{StatusCode: 502, Status: "502 Bad Gateway", Header: http.Header{},
+			Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+	}
+	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}},
+		Body: io.NopCloser(strings.NewReader(`{"teams":[{"id":"T","name":"w"}]}`)), Request: r}, nil
+}
+
+// A 502 from ClickUp's gateway is a busy moment: the same request works seconds later. It used to drop a whole list.
+func TestAGatewayErrorIsTriedAgain(t *testing.T) {
+	st := &seqTransport{failures: 3}
+	c := &Client{Token: "t", Backoff5xx: time.Millisecond, HTTP: &http.Client{Transport: st}}
+	var out struct {
+		Teams []struct{ ID string } `json:"teams"`
+	}
+	if err := c.get(context.Background(), "/team", &out); err != nil || len(out.Teams) != 1 || st.calls != 4 {
+		t.Fatalf("err %v teams %v calls %d", err, out.Teams, st.calls)
+	}
+	st = &seqTransport{failures: 99}
+	c = &Client{Token: "t", Backoff5xx: time.Millisecond, HTTP: &http.Client{Transport: st}}
+	if err := c.get(context.Background(), "/team", &out); err == nil || st.calls != 6 {
+		t.Fatalf("a permanent 502 must still fail after the retries: err %v calls %d", err, st.calls)
+	}
+}

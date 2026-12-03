@@ -38,9 +38,22 @@ type Client struct {
 	// that reads every task's comments and attachments sits right on it; with
 	// 700ms between calls it stays under without leaning on 429 retries.
 	MinInterval time.Duration
+	// Backoff5xx is the base wait before trying a 5xx again. Zero means eight seconds; a test sets it small.
+	Backoff5xx time.Duration
 
 	mu   sync.Mutex
 	last time.Time
+}
+
+// retries5xx is how many times a 502, 503 or 504 is tried again.
+func (c *Client) retries5xx() int { return 5 }
+
+// backoff5xx is the base wait between those tries, longer on each.
+func (c *Client) backoff5xx() time.Duration {
+	if c.Backoff5xx > 0 {
+		return c.Backoff5xx
+	}
+	return 8 * time.Second
 }
 
 // pace waits until at least MinInterval has passed since the last request.
@@ -104,6 +117,18 @@ func (c *Client) get(ctx context.Context, path string, into any) error {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-time.After(time.Duration(attempt+1) * 10 * time.Second):
+			}
+			continue
+		}
+		// ClickUp's gateway answers a busy moment with 502, 503 or 504 and the same request works a few seconds later.
+		// A read of 220 lists meets a few of those, and each one used to leave a whole list out of the snapshot.
+		if (resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusServiceUnavailable ||
+			resp.StatusCode == http.StatusGatewayTimeout) && attempt < c.retries5xx() {
+			resp.Body.Close()
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(attempt+1) * c.backoff5xx()):
 			}
 			continue
 		}
