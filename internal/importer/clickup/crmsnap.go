@@ -195,6 +195,9 @@ func TakeCRMSnapshot(ctx context.Context, c *Client, logf func(string, ...any)) 
 		emailOf[m.ExternalID] = m.Email
 	}
 	for _, d := range docs {
+		if d.PagesError != "" {
+			s.Problems = append(s.Problems, fmt.Sprintf("doc %s (%s): its pages could not be read (%s), so its body is not in this read", d.ID, d.Name, d.PagesError))
+		}
 		s.Docs = append(s.Docs, CRMDoc{Doc: d, CreatorEmail: emailOf[d.Creator]})
 	}
 	logf("%d docs", len(s.Docs))

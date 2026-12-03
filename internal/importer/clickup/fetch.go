@@ -17,6 +17,7 @@ package clickup
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -27,6 +28,16 @@ import (
 
 // api is ClickUp's v2 base. v3 exists and covers less.
 const api = "https://api.clickup.com/api/v2"
+
+// HTTPError is ClickUp answering with something other than 200. It is a type so a caller can tell "this one thing is not
+// readable with this key" (403, 404) from "ClickUp is having a bad moment" (5xx), and treat them differently.
+type HTTPError struct {
+	Path   string
+	Status int
+	Text   string
+}
+
+func (e *HTTPError) Error() string { return fmt.Sprintf("clickup: GET %s returned %s", e.Path, e.Text) }
 
 // Client reads a ClickUp workspace.
 type Client struct {
@@ -144,7 +155,7 @@ func (c *Client) get(ctx context.Context, path string, into any) error {
 				"starts pk_ and is made at Settings, Apps, API Token")
 		}
 		if resp.StatusCode != http.StatusOK {
-			return fmt.Errorf("clickup: GET %s returned %s", path, resp.Status)
+			return &HTTPError{Path: path, Status: resp.StatusCode, Text: resp.Status}
 		}
 		return json.NewDecoder(resp.Body).Decode(into)
 	}
@@ -461,6 +472,13 @@ type Doc struct {
 	// space, 5 a folder, 6 a list, 1 a task, and 7 or 12 the workspace itself.
 	ParentID   string
 	ParentType int
+	// Pages is how many pages the doc has in ClickUp, counting every nested one, and PagesError says why its body could
+	// not be read when it could not (a 403 on a private doc). A doc with PagesError set has an empty body that means
+	// "not read", never "empty".
+	Pages      int
+	PagesError string
+	// PageTitles are the names of those pages, in reading order, so a copy can be checked page for page.
+	PageTitles []string
 }
 
 // Docs returns every document in the workspace, with its pages already joined.
@@ -504,12 +522,19 @@ func (c *Client) Docs(ctx context.Context, teamID string) ([]Doc, error) {
 			doc.ParentID, doc.ParentType = string(d.Parent.ID), d.Parent.Type
 			doc.CreatedAt = millisToTime(d.DateCreated)
 			doc.UpdatedAt = millisToTime(d.DateUpdated)
-			body, creator, err := c.docPages(ctx, teamID, d.ID)
+			body, creator, titles, err := c.docPages(ctx, teamID, d.ID)
 			if err != nil {
-				// A document whose pages cannot be read still has a name worth
-				// keeping; the body arrives empty rather than the doc missing.
-				body = ""
+				var he *HTTPError
+				if errors.As(err, &he) && (he.Status == http.StatusUnauthorized || he.Status == http.StatusForbidden || he.Status == http.StatusNotFound) {
+					// Not readable with this key. The doc is kept with its name and a note that says so, and the caller
+					// is told: an empty body must never pass for an empty doc.
+					doc.PagesError = he.Text
+					out = append(out, doc)
+					continue
+				}
+				return out, fmt.Errorf("clickup: pages of doc %s (%s): %w", d.ID, doc.Name, err)
 			}
+			doc.Pages, doc.PageTitles = len(titles), titles
 			// The listing names who made the doc; a page's author is the fallback.
 			doc.Content, doc.Creator = body, string(d.Creator)
 			if doc.Creator == "" || doc.Creator == "0" {
@@ -562,38 +587,63 @@ func (c *Client) DocCreators(ctx context.Context, teamID string) (map[string]str
 	return out, fmt.Errorf("clickup: docs did not stop paginating")
 }
 
-// docPages joins a document's pages into one body.
+// pageNode is one page of a ClickUp doc and the pages nested under it.
+type pageNode struct {
+	Name      string     `json:"name"`
+	Content   string     `json:"content"`
+	CreatorID int64      `json:"creator_id"`
+	Archived  bool       `json:"archived"`
+	Deleted   bool       `json:"deleted"`
+	Pages     []pageNode `json:"pages"`
+}
+
+// docPages joins a document's pages, nested ones included, into one body, and says how many pages it found.
 //
-// ClickUp nests pages within a doc and Hearth has one body per document, so
-// they are concatenated with their titles as headings. The content is already
-// markdown, which is what body_format has always said, so nothing is converted.
-func (c *Client) docPages(ctx context.Context, teamID, docID string) (string, string, error) {
-	var pages []struct {
-		Name      string `json:"name"`
-		Content   string `json:"content"`
-		CreatorID int64  `json:"creator_id"`
-		Archived  bool   `json:"archived"`
-		Deleted   bool   `json:"deleted"`
+// ClickUp returns a doc's pages as a tree: the top-level pages, each with its own children in "pages". Reading only the
+// top level kept a doc's root page and dropped everything under it, so the 18-page PLC Programming Manual came across
+// as its 973-character first page. A doc with more than one page gets a heading per page, deeper for deeper pages, so
+// the structure survives; a doc with one page is its text, as before. An error is returned, never turned into an empty
+// body.
+func (c *Client) docPages(ctx context.Context, teamID, docID string) (string, string, []string, error) {
+	var pages []pageNode
+	if err := c.get(ctx, "/v3/workspaces/"+teamID+"/docs/"+docID+"/pages?max_page_depth=-1&content_format=text%2Fmd", &pages); err != nil {
+		return "", "", nil, err
 	}
-	if err := c.get(ctx, "/v3/workspaces/"+teamID+"/docs/"+docID+"/pages", &pages); err != nil {
-		return "", "", err
+	type flatPage struct {
+		pageNode
+		depth int
 	}
+	var flat []flatPage
+	var walk func(ps []pageNode, depth int)
+	walk = func(ps []pageNode, depth int) {
+		for _, p := range ps {
+			if p.Deleted || p.Archived {
+				continue
+			}
+			flat = append(flat, flatPage{p, depth})
+			walk(p.Pages, depth+1)
+		}
+	}
+	walk(pages, 0)
 	var b strings.Builder
 	creator := ""
-	for _, p := range pages {
-		if p.Deleted || p.Archived {
-			continue
-		}
+	var titles []string
+	for _, p := range flat {
+		titles = append(titles, strings.TrimSpace(p.Name))
 		if creator == "" && p.CreatorID != 0 {
 			creator = fmt.Sprint(p.CreatorID)
 		}
-		if n := strings.TrimSpace(p.Name); n != "" && len(pages) > 1 {
-			b.WriteString("## " + n + "\n\n")
+		if n := strings.TrimSpace(p.Name); n != "" && len(flat) > 1 {
+			level := 2 + p.depth
+			if level > 6 {
+				level = 6
+			}
+			b.WriteString(strings.Repeat("#", level) + " " + n + "\n\n")
 		}
 		b.WriteString(strings.TrimSpace(p.Content))
 		b.WriteString("\n\n")
 	}
-	return strings.TrimSpace(b.String()), creator, nil
+	return strings.TrimSpace(b.String()), creator, titles, nil
 }
 
 func millisToTime(ms int64) *time.Time {
