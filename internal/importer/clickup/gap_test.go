@@ -605,12 +605,17 @@ func TestALinkedSharePointFileIsKeptAsALinkOnItsTask(t *testing.T) {
 type seqTransport struct {
 	failures int
 	calls    int
+	code     int
 }
 
 func (s *seqTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	s.calls++
 	if s.calls <= s.failures {
-		return &http.Response{StatusCode: 502, Status: "502 Bad Gateway", Header: http.Header{},
+		code := s.code
+		if code == 0 {
+			code = 502
+		}
+		return &http.Response{StatusCode: code, Status: fmt.Sprint(code, " error"), Header: http.Header{},
 			Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
 	}
 	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}},
@@ -626,6 +631,12 @@ func TestAGatewayErrorIsTriedAgain(t *testing.T) {
 	}
 	if err := c.get(context.Background(), "/team", &out); err != nil || len(out.Teams) != 1 || st.calls != 4 {
 		t.Fatalf("err %v teams %v calls %d", err, out.Teams, st.calls)
+	}
+	// A 500 is a busy moment too.
+	st = &seqTransport{failures: 2, code: 500}
+	c = &Client{Token: "t", Backoff5xx: time.Millisecond, HTTP: &http.Client{Transport: st}}
+	if err := c.get(context.Background(), "/team", &out); err != nil || st.calls != 3 {
+		t.Fatalf("a 500 was not tried again: err %v calls %d", err, st.calls)
 	}
 	st = &seqTransport{failures: 99}
 	c = &Client{Token: "t", Backoff5xx: time.Millisecond, HTTP: &http.Client{Transport: st}}
