@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"log/slog"
 	"sort"
 	"strings"
@@ -478,6 +479,8 @@ type Plant struct {
 	}
 	// CurrencyPerCent is the value of one cent in the site's currency, for parts cost (0 means 0.01).
 	CurrencyPerCent float64
+	// Audit is where who archived or restored an outage is kept. The Archive page finds an asset's archived outages from it.
+	Audit audit.Execer
 }
 
 var _ plant.Store = (*Plant)(nil)
@@ -763,15 +766,15 @@ func (s *Plant) ComeUp(ctx context.Context, orgID string, actor core.Subjects, a
 // RemoveDowntime archives an outage: the Asset Failure Log stays in EmberOPS with hearth_deleted_at set, and drops
 // out of the history and the availability numbers. RestoreDowntime clears the mark.
 func (s *Plant) RemoveDowntime(ctx context.Context, orgID string, actor core.Subjects, id string) error {
-	return s.markDowntime(ctx, actor, id, true)
+	return s.markDowntime(ctx, orgID, actor, id, true)
 }
 
 // RestoreDowntime brings an archived outage back.
 func (s *Plant) RestoreDowntime(ctx context.Context, orgID string, actor core.Subjects, id string) error {
-	return s.markDowntime(ctx, actor, id, false)
+	return s.markDowntime(ctx, orgID, actor, id, false)
 }
 
-func (s *Plant) markDowntime(ctx context.Context, actor core.Subjects, id string, archive bool) error {
+func (s *Plant) markDowntime(ctx context.Context, orgID string, actor core.Subjects, id string, archive bool) error {
 	r, err := s.C.GetByHearthID(ctx, failureDoctype, id)
 	if err != nil {
 		return notFound(err, plant.ErrNotFound)
@@ -800,8 +803,20 @@ func (s *Plant) markDowntime(ctx context.Context, actor core.Subjects, id string
 			return plant.ErrAlreadyDown
 		}
 	}
-	_, err = s.C.Upsert(ctx, failureDoctype, id, map[string]any{"hearth_deleted_at": v})
-	return err
+	if _, err = s.C.Upsert(ctx, failureDoctype, id, map[string]any{"hearth_deleted_at": v}); err != nil {
+		return err
+	}
+	action := audit.Restored("downtime")
+	if archive {
+		action = audit.Archived("downtime")
+	}
+	if s.Audit != nil {
+		if err := audit.Record(ctx, s.Audit, audit.Entry{OrgID: orgID, ActorID: actor.Principal(), Action: action, EntityType: "downtime", EntityID: id,
+			After: map[string]any{"asset": assetID}}); err != nil {
+			slog.Default().Warn("could not record an outage archive in the audit log", "id", id, "error", err)
+		}
+	}
+	return nil
 }
 
 // ArchivedDowntime lists an asset's archived outages. It needs edit on the asset.

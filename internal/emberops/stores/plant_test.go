@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/docs"
@@ -134,9 +137,15 @@ func TestPlantDowntimeLivesInAssetFailureLog(t *testing.T) {
 	if av.Unplanned != 60 {
 		t.Fatalf("clamped = %+v", av)
 	}
-	// Removing an outage archives it: the Asset Failure Log stays, marked, and drops out of the history and the numbers.
+	// Removing an outage archives it: the Asset Failure Log stays, marked, and drops out of the history and the numbers. Who did it is
+	// written to the audit log, which is how the Archive page finds the asset an archived outage belongs to.
+	rec := &execRecorder{}
+	s.Audit = rec
 	if err := s.RemoveDowntime(ctx, org, actor(ann), list[0].ID); err != nil || len(e.f.All("Asset Failure Log")) != 2 {
 		t.Fatalf("remove: %v", err)
+	}
+	if len(rec.args) != 1 || rec.args[0][2] != "downtime.archive" || rec.args[0][4] != list[0].ID || !strings.Contains(string(rec.args[0][6].([]byte)), pressID) {
+		t.Fatalf("the audit row for the archive: %v", rec.args)
 	}
 	if after, _ := s.DowntimeFor(ctx, org, actor(ann), pressID, 10); len(after) != 1 {
 		t.Fatalf("an archived outage is still in the history: %+v", after)
@@ -630,4 +639,12 @@ func TestCopiesOfOneSpaceAndTheWholeCopyDoNotOverlap(t *testing.T) {
 	if n := len(e.f.All("Hearth Space")); n != 4 {
 		t.Errorf("%d spaces in EmberOPS, want 4", n)
 	}
+}
+
+// execRecorder is a database that only notes the statements it is given.
+type execRecorder struct{ args [][]any }
+
+func (r *execRecorder) Exec(_ context.Context, _ string, args ...any) (pgconn.CommandTag, error) {
+	r.args = append(r.args, args)
+	return pgconn.CommandTag{}, nil
 }
