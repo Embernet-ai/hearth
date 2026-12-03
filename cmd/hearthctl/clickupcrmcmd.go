@@ -31,6 +31,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/files"
 	"github.com/Embernet-ai/hearth/internal/importer/clickup"
 	"github.com/Embernet-ai/hearth/internal/plant"
 	"github.com/Embernet-ai/hearth/internal/platform/blob"
@@ -38,7 +39,7 @@ import (
 
 func runClickUpCRM(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("clickup-crm needs snapshot, plan, apply or docs-owners")
+		return errors.New("clickup-crm needs snapshot, plan, apply, docs-owners or doc-pages")
 	}
 	sub, rest := args[0], args[1:]
 	fs := flag.NewFlagSet("clickup-crm "+sub, flag.ExitOnError)
@@ -47,6 +48,7 @@ func runClickUpCRM(ctx context.Context, args []string) error {
 	fallbackEmail := fs.String("fallback", "yessid@fireballz.ai", "who owns a record whose ClickUp person has no account here")
 	gapKey := fs.String("gap-snapshot-key", "", "apply: key of a clickup-gap snapshot, whose comments and attachments are carried onto the contacts brought from Imported Contacts")
 	showAll := fs.Bool("verbose", false, "plan: list every company, contact and deal")
+	dryRun := fs.Bool("dry-run", false, "doc-pages: compare and report, write nothing")
 	if err := fs.Parse(rest); err != nil {
 		return err
 	}
@@ -91,6 +93,26 @@ func runClickUpCRM(ctx context.Context, args []string) error {
 			return err
 		}
 		return docOwners(ctx, pools.Web, org, owner, clickup.NewClient(*token), *fallbackEmail, logf)
+
+	case "doc-pages":
+		// Brings the pages the first import dropped into the docs Hearth already has, by their ClickUp ref.
+		if strings.TrimSpace(*token) == "" {
+			return errors.New("a ClickUp token is required: CLICKUP_TOKEN")
+		}
+		org, owner, err := soleOwnerPool(ctx, pools.Web)
+		if err != nil {
+			return err
+		}
+		az := authz.New(pools.Web)
+		actor, err := az.SubjectsFor(ctx, org, owner)
+		if err != nil {
+			return err
+		}
+		c := clickup.NewClient(*token)
+		c.MinInterval = 400 * time.Millisecond
+		rep, err := docPagesPass(ctx, pools.Web, org, owner, actor, c, gapFiles{files: files.New(pools.Web, store), docs: docs.New(pools.Web, az), actor: actor}, *dryRun, logf)
+		fmt.Print(rep.String())
+		return err
 
 	case "plan", "apply":
 		if *key == "" {

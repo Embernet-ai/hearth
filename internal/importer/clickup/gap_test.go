@@ -711,3 +711,81 @@ func TestSkippedListsMakeNoTasks(t *testing.T) {
 		t.Fatal("the other lists were not made")
 	}
 }
+
+// docsTransport answers the docs listing and each doc's pages from a table keyed by path.
+type docsTransport map[string]struct {
+	code int
+	body string
+}
+
+func (d docsTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	e, ok := d[r.URL.Path]
+	if !ok {
+		e.code, e.body = 404, `{"err":"no route"}`
+	}
+	return &http.Response{StatusCode: e.code, Status: fmt.Sprint(e.code, " answer"), Header: http.Header{"Content-Type": {"application/json"}},
+		Body: io.NopCloser(strings.NewReader(e.body)), Request: r}, nil
+}
+
+const docsListing = `{"docs":[
+ {"id":"D1","name":"PLC Manual","creator":1,"parent":{"id":"9","type":12}},
+ {"id":"D2","name":"One Pager","creator":1,"parent":{"id":"9","type":12}},
+ {"id":"D3","name":"Private","creator":1,"parent":{"id":"9","type":12}}],"next_cursor":""}`
+
+// A doc's pages are a tree. The old reader kept only the top level, so an 18-page manual arrived as its first page.
+func TestDocPagesReadsNestedPagesAndHeadsThemByDepth(t *testing.T) {
+	ok := func(b string) struct {
+		code int
+		body string
+	} {
+		return struct {
+			code int
+			body string
+		}{200, b}
+	}
+	tr := docsTransport{
+		"/api/v3/workspaces/T/docs": ok(docsListing),
+		"/api/v3/workspaces/T/docs/D1/pages": ok(`[{"name":"PLC Manual","content":"root text","creator_id":1,"pages":[
+			{"name":"Chapter 1","content":"chapter one text","pages":[{"name":"Section 1.1","content":"section text","pages":[]}]},
+			{"name":"Chapter 2","content":"chapter two text","pages":[]}]}]`),
+		"/api/v3/workspaces/T/docs/D2/pages": ok(`[{"name":"One Pager","content":"just this","creator_id":1,"pages":[]}]`),
+		"/api/v3/workspaces/T/docs/D3/pages": {403, `{"err":"no"}`},
+	}
+	c := &Client{Token: "t", HTTP: &http.Client{Transport: tr}}
+	got, err := c.Docs(context.Background(), "T")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("docs: %+v", got)
+	}
+	d1 := got[0]
+	for _, want := range []string{"root text", "chapter one text", "section text", "chapter two text", "### Section 1.1", "## Chapter 1"} {
+		if !strings.Contains(d1.Content, want) {
+			t.Errorf("the nested doc lost %q: %q", want, d1.Content)
+		}
+	}
+	if d1.Pages != 4 || len(d1.PageTitles) != 4 {
+		t.Errorf("pages %d titles %v", d1.Pages, d1.PageTitles)
+	}
+	if got[1].Content != "just this" || got[1].Pages != 1 {
+		t.Errorf("a one-page doc is its text with no heading: %+v", got[1])
+	}
+	// Not readable with this key: kept by name, said so, never passed off as an empty doc.
+	if got[2].PagesError == "" || got[2].Content != "" {
+		t.Errorf("an unreadable doc must say so: %+v", got[2])
+	}
+}
+
+// A failure that is not "not readable" stops the read and says which doc, instead of leaving a doc with an empty body.
+func TestDocPagesErrorIsLoudNotAnEmptyBody(t *testing.T) {
+	tr := docsTransport{
+		"/api/v3/workspaces/T/docs":          {200, docsListing},
+		"/api/v3/workspaces/T/docs/D1/pages": {500, `{"err":"boom"}`},
+	}
+	c := &Client{Token: "t", Backoff5xx: time.Millisecond, HTTP: &http.Client{Transport: tr}}
+	got, err := c.Docs(context.Background(), "T")
+	if err == nil || !strings.Contains(err.Error(), "D1") {
+		t.Fatalf("err %v docs %+v", err, got)
+	}
+}
