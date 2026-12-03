@@ -463,7 +463,9 @@ func TestServiceReportShowsOnlyWhatTheCallerMaySee(t *testing.T) {
 	if _, err := f.docs.Create(ctx, f.org, f.subj(t, f.alice), docs.CreateParams{Kind: docs.KindWorkOrder, Title: title, SpaceID: &sp.ID, Task: &docs.TaskFields{Status: docs.StatusTodo}}); err != nil {
 		t.Fatal(err)
 	}
-	day := time.Now().Format("2006-01-02")
+	// The report's days are office days (America/New_York), so today is the office's date. time.Now() in the runner's
+	// own zone (UTC on CI) is a day ahead between 00:00 UTC and the office's midnight, and the report was empty.
+	day := docs.ReportDay(time.Now())
 	args := map[string]any{"department_id": sp.ID, "from": day, "to": day}
 	if got := f.ok(alice, "service_report", args); !strings.Contains(got, title) {
 		t.Errorf("the report does not show the work order: %s", got)
