@@ -45,6 +45,7 @@ func runClickUpCRM(ctx context.Context, args []string) error {
 	token := envFlag(fs, "token", "CLICKUP_TOKEN", "ClickUp token, or CLICKUP_TOKEN")
 	key := fs.String("snapshot-key", "", "object store key of a saved read (plan, apply), or where to save one (snapshot)")
 	fallbackEmail := fs.String("fallback", "yessid@fireballz.ai", "who owns a record whose ClickUp person has no account here")
+	gapKey := fs.String("gap-snapshot-key", "", "apply: key of a clickup-gap snapshot, whose comments and attachments are carried onto the contacts brought from Imported Contacts")
 	showAll := fs.Bool("verbose", false, "plan: list every company, contact and deal")
 	if err := fs.Parse(rest); err != nil {
 		return err
@@ -102,7 +103,15 @@ func runClickUpCRM(ctx context.Context, args []string) error {
 		if sub == "plan" {
 			return planAndPrint(ctx, pools.Web, &snap, *fallbackEmail, *showAll)
 		}
-		if err := applyCRM(ctx, pools.Web, &snap, *fallbackEmail, logf); err != nil {
+		var gap *clickup.Snapshot
+		if *gapKey != "" {
+			g, err := getSnapshot(ctx, store, *gapKey)
+			if err != nil {
+				return err
+			}
+			gap = g
+		}
+		if err := applyCRM(ctx, pools.Web, &snap, gap, *fallbackEmail, logf); err != nil {
 			return err
 		}
 		fmt.Println("\nAFTER")
@@ -422,20 +431,22 @@ type crmApply struct {
 	dealID    map[string]string
 	spaces    map[string]string
 	kinds     map[string]string
+	gap       *clickup.Snapshot
+	carried   struct{ comments, attachments int }
 	defs      map[string]bool
 	fails     int
 }
 
-func applyCRM(ctx context.Context, db *pgxpool.Pool, snap *clickup.CRMSnapshot, fallbackEmail string, logf func(string, ...any)) error {
+func applyCRM(ctx context.Context, db *pgxpool.Pool, snap *clickup.CRMSnapshot, gap *clickup.Snapshot, fallbackEmail string, logf func(string, ...any)) error {
 	org, owner, err := soleOwnerPool(ctx, db)
 	if err != nil {
 		return err
 	}
-	return applyCRMFor(ctx, db, org, owner, snap, fallbackEmail, logf)
+	return applyCRMFor(ctx, db, org, owner, snap, gap, fallbackEmail, logf)
 }
 
 // applyCRMFor writes what is missing for one organisation, acting as its owner.
-func applyCRMFor(ctx context.Context, db *pgxpool.Pool, org, owner string, snap *clickup.CRMSnapshot, fallbackEmail string, logf func(string, ...any)) error {
+func applyCRMFor(ctx context.Context, db *pgxpool.Pool, org, owner string, snap *clickup.CRMSnapshot, gap *clickup.Snapshot, fallbackEmail string, logf func(string, ...any)) error {
 	fb, err := fallbackPrincipal(ctx, db, org, fallbackEmail)
 	if err != nil {
 		return err
@@ -459,6 +470,7 @@ func applyCRMFor(ctx context.Context, db *pgxpool.Pool, org, owner string, snap 
 	}
 
 	a.kinds = plan.Kinds
+	a.gap = gap
 	a.companies(ctx, plan)
 	a.contacts(ctx, plan)
 	a.deals(ctx, plan)
@@ -686,6 +698,12 @@ func (a *crmApply) contacts(ctx context.Context, plan *clickup.CRMPlan) {
 			a.logf("contact %s", c.Name)
 		}
 		a.contactID[c.Key] = id
+		if c.Imported {
+			a.contactExtras(ctx, c, id)
+		}
+	}
+	if a.gap != nil {
+		a.logf("imported contacts: %d comments carried, %d attachments found on their tasks (a Hearth contact holds no files)", a.carried.comments, a.carried.attachments)
 	}
 }
 
@@ -997,4 +1015,38 @@ func docOwners(ctx context.Context, db *pgxpool.Pool, org, importOwner string, c
 	}
 	logf("docs: %d owners set, %d left as they were, %d creators with no account here went to %s", moved, kept, unknown, fallbackEmail)
 	return nil
+}
+
+// contactExtras carries the comments of a contact's ClickUp tasks onto the contact as notes, as they were said, by who said
+// them and when, from the comments the gap snapshot already read. A comment is carried once: its id is recorded.
+func (a *crmApply) contactExtras(ctx context.Context, c *clickup.ContactPlan, contactID string) {
+	if a.gap == nil {
+		return
+	}
+	for _, task := range c.Tasks {
+		a.carried.attachments += len(a.gap.Attachments[task])
+		for _, cm := range a.gap.Comments[task] {
+			key := "comment:" + cm.ID
+			if a.st.Refs[key] != "" {
+				continue
+			}
+			who := cm.Author
+			if who == "" {
+				who = "someone"
+			}
+			at := time.Now()
+			if cm.At != nil {
+				at = *cm.At
+			}
+			act, err := a.crm.AddActivity(ctx, a.org, a.actor, crm.Activity{Kind: crm.ActNote, Title: "ClickUp comment",
+				Body: "[" + who + " in ClickUp] " + cm.Body, OccurredAt: at, Targets: []core.Ref{{Type: core.EntityContact, ID: contactID}}})
+			if err != nil {
+				a.fail("comment %s: %v", cm.ID, err)
+				continue
+			}
+			a.ref(ctx, key, "activity", act.ID)
+			a.st.Refs[key] = act.ID
+			a.carried.comments++
+		}
+	}
 }

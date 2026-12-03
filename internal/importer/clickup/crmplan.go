@@ -85,6 +85,9 @@ type CRMState struct {
 	SpaceByPath map[string]string
 	// Properties maps "kind:key" to a defined CRM property.
 	Properties map[string]bool
+
+	emailIdx map[string]*HearthContact
+	nameIdx  map[string]*HearthContact
 }
 
 // CompanyPlan is one company.
@@ -131,6 +134,8 @@ type ContactPlan struct {
 	Props      map[string]string
 	Tasks      []string
 	Done       bool
+	// Imported marks a contact that came from ClickUp's Sales Imported Contacts list, one task per person.
+	Imported bool
 }
 
 // DealPlan is one deal.
@@ -367,19 +372,31 @@ func (st *CRMState) findCompany(name, domain string) (*HearthCompany, string) {
 }
 
 func (st *CRMState) findContact(email, name, companyID string) (*HearthContact, string) {
-	if e := strings.ToLower(strings.TrimSpace(email)); e != "" {
+	if st.emailIdx == nil {
+		st.emailIdx, st.nameIdx = make(map[string]*HearthContact, len(st.Contacts)), make(map[string]*HearthContact, len(st.Contacts))
 		for i := range st.Contacts {
-			if strings.EqualFold(st.Contacts[i].Email, e) {
-				return &st.Contacts[i], "email"
+			c := &st.Contacts[i]
+			if e := strings.ToLower(strings.TrimSpace(c.Email)); e != "" {
+				if _, taken := st.emailIdx[e]; !taken {
+					st.emailIdx[e] = c
+				}
+			}
+			if c.CompanyID != "" {
+				k := c.CompanyID + "|" + squash(c.Name)
+				if _, taken := st.nameIdx[k]; !taken {
+					st.nameIdx[k] = c
+				}
 			}
 		}
 	}
+	if e := strings.ToLower(strings.TrimSpace(email)); e != "" {
+		if c, ok := st.emailIdx[e]; ok {
+			return c, "email"
+		}
+	}
 	if companyID != "" && strings.TrimSpace(name) != "" {
-		n := squash(name)
-		for i := range st.Contacts {
-			if st.Contacts[i].CompanyID == companyID && squash(st.Contacts[i].Name) == n {
-				return &st.Contacts[i], "name"
-			}
+		if c, ok := st.nameIdx[companyID+"|"+squash(name)]; ok {
+			return c, "name"
 		}
 	}
 	return nil, ""
@@ -555,6 +572,7 @@ func Plan(snap *CRMSnapshot, st *CRMState, fallback string) *CRMPlan {
 	pl.customers()
 	pl.vendors()
 	pl.fieldRecords()
+	pl.importedContacts()
 	pl.sales()
 	pl.docs()
 	pl.chat()
@@ -972,6 +990,51 @@ func (pl *planner) fieldRecords() {
 			}
 			pl.addDeal(d, c)
 		}
+	}
+}
+
+// importedContacts reads Sales / CRM / Imported Contacts: one task per person, the rest of a contact book. Each is a Hearth
+// contact and never a task. A contact is matched to the one Hearth has by email, then by name at the company the task names,
+// and a person on several tasks is one contact. Every field value is carried: the first email is the address, the first phone
+// of Primary or Work is the phone, and every field is also kept on the record's custom fields.
+func (pl *planner) importedContacts() {
+	for _, t := range pl.snap.Tasks {
+		if !strings.EqualFold(t.Space, "sales") || !strings.EqualFold(strings.TrimSpace(t.ListName), "imported contacts") {
+			continue
+		}
+		f := map[string]string{}
+		for _, fv := range t.Fields {
+			if v := fieldText(fv); v != "" {
+				f[strings.TrimSpace(fv.Name)] = v
+			}
+		}
+		name := strings.TrimSpace(strings.ReplaceAll(t.Title, "&amp;", "&"))
+		email := ""
+		if raw := get(f, "Email address"); raw != "" {
+			for _, e := range reEmail.FindAllString(raw, -1) {
+				email = strings.ToLower(e)
+				break
+			}
+		}
+		if name == "" && email == "" {
+			continue
+		}
+		var c *CompanyPlan
+		if co := get(f, "Company", "Company Name"); co != "" {
+			c = pl.company("contact-company:"+squash(co), co, domainOfURL(get(f, "Website")), "prospect", "prospect")
+			pl.linkTask(c, t.Task)
+		}
+		ff := map[string]string{}
+		for k, v := range f {
+			if !strings.EqualFold(k, "Email address") {
+				ff[k] = v
+			}
+		}
+		if ph := get(f, "Primary Phone"); ph != "" && get(f, "Work Phone") == "" {
+			ff["Work Phone"] = ph
+		}
+		cp := pl.contactFrom(t.Task, name, email, ff, c, "imported:"+t.ExternalID)
+		cp.Imported = true
 	}
 }
 
