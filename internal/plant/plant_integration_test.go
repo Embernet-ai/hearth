@@ -953,6 +953,16 @@ func TestFoldersAreForManagersAndAdmins(t *testing.T) {
 	if err := f.svc.RenameSpace(ctx, f.org, f.subj(t, carol), folder.ID, "CODESYS"); err != nil {
 		t.Fatalf("the manager could not rename their folder: %v", err)
 	}
+	// A rename is written to the audit log with who did it and both names.
+	var who, was, now string
+	if err := f.pools.Web.QueryRow(ctx, `
+		SELECT actor_id::text, before->>'name', after->>'name' FROM audit_log
+		 WHERE org_id = $1 AND action = 'space.rename' AND entity_id = $2`, f.org, folder.ID).Scan(&who, &was, &now); err != nil {
+		t.Fatalf("the rename left no audit row: %v", err)
+	}
+	if who != carol || was != "Codesys" || now != "CODESYS" {
+		t.Errorf("audit row: actor %s, %q to %q", who, was, now)
+	}
 	// A plain member of the org cannot add or rename a folder there.
 	if _, err := f.svc.CreateSpace(ctx, f.org, f.subj(t, f.bob), "Sneak", plant.KindFolder, &dept.ID); !errors.Is(err, plant.ErrDenied) {
 		t.Fatalf("a non-manager added a folder: %v", err)

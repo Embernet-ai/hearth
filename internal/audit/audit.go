@@ -106,6 +106,8 @@ const (
 	// which only closed, and stays so rows from both read as one list.
 	ActionTaskCloseWithParent = "task.close_with_parent"
 	ActionSpaceDelete         = "space.delete"
+	// ActionSpaceRename is a space or folder given a new name; before and after hold the two names.
+	ActionSpaceRename = "space.rename"
 	// ActionTimeRemove is one time entry taken out of every list, by whichever
 	// path did it: its author, an admin of its task, the admin bulk remove, or
 	// an importer clearing its own rows (time.remove_imported).
