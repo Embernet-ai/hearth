@@ -184,6 +184,11 @@ func (s *Service) Mint(ctx context.Context, orgID, principalID, name string,
 		return nil, fmt.Errorf("%w: a token needs a name so it can be revoked "+
 			"without guessing which one it is", ErrInvalid)
 	}
+	// A guest is outside the company and uses the web app only: no token, so no API and no assistant through one.
+	var guest bool
+	if err := s.db.QueryRow(ctx, `SELECT guest FROM principals WHERE id = $1 AND org_id = $2`, principalID, orgID).Scan(&guest); err == nil && guest {
+		return nil, fmt.Errorf("%w: a guest account does not use the API", ErrInvalid)
+	}
 	clean := make([]string, 0, 2)
 	for _, sc := range scopes {
 		if sc == ScopeRead || sc == ScopeWrite {
@@ -281,7 +286,7 @@ func (s *Service) Authenticate(ctx context.Context, header string) (*Caller, err
 		       COALESCE(p.display_name,''), t.scopes, p.status
 		FROM api_tokens t
 		JOIN principals p ON p.id = t.principal_id
-		WHERE t.hash = $1 AND t.revoked_at IS NULL
+		WHERE t.hash = $1 AND t.revoked_at IS NULL AND NOT p.guest
 		  AND (t.expires_at IS NULL OR t.expires_at > now())`, sum[:]).
 		Scan(&c.TokenID, &c.OrgID, &c.PrincipalID, &c.Name, &c.Scopes, &status)
 	switch {

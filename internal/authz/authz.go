@@ -53,13 +53,22 @@ func (s *Service) SubjectsFor(ctx context.Context, orgID, principalID string) (c
 	// It is never written to grants. It is read by LevelFor and by the filter
 	// every list query carries, which is what makes "super admins see
 	// everything" true of documents and not only of pages.
-	var super bool
+	var super, guest bool
 	if err := s.db.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM capability_grants
 		                WHERE org_id = $1 AND principal_id = $2
-		                  AND capability = 'super_admin')`,
-		orgID, principalID).Scan(&super); err != nil {
+		                  AND capability = 'super_admin'),
+		       EXISTS (SELECT 1 FROM principals WHERE id = $2 AND guest)`,
+		orgID, principalID).Scan(&super, &guest); err != nil {
 		return nil, fmt.Errorf("authz: check super admin: %w", err)
+	}
+	if guest {
+		// A guest is outside the company: it holds no subject that means "everybody here", so a record shared
+		// with the whole organisation is not shared with it, and it is never a super admin whatever a stray
+		// capability row says. What it reaches is what was shared with it by name, or with a team or channel
+		// it was put in.
+		subjects = subjects[:1]
+		super = false
 	}
 	if super {
 		subjects = append(subjects, core.Subject{Kind: core.SubjectSuper, ID: principalID})

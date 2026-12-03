@@ -114,6 +114,8 @@ func (s *Server) postContractor(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusForbidden, "only the owner or a super admin can change an account")
 	case errors.Is(err, auth.ErrIsOwner):
 		s.fail(w, r, http.StatusForbidden, "the owner's account cannot be changed by anybody else")
+	case errors.Is(err, auth.ErrIsGuest):
+		s.fail(w, r, http.StatusBadRequest, "a guest account stays a guest")
 	case errors.Is(err, auth.ErrNoPerson):
 		s.fail(w, r, http.StatusNotFound, "no such person")
 	default:

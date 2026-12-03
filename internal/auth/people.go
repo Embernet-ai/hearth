@@ -35,6 +35,8 @@ var (
 	// ErrIsOwner is returned when somebody tries to change the owner's own
 	// account. Nobody outranks the owner, so nobody can lock them out.
 	ErrIsOwner = errors.New("the owner's account cannot be changed by anybody else")
+	// ErrIsGuest is returned when somebody tries to make a guest an ordinary contractor or member. A guest stays a guest.
+	ErrIsGuest = errors.New("a guest account stays a guest: it is from outside the company")
 	// ErrEmailTaken means that address already signs in here.
 	ErrEmailTaken = errors.New("that email address already has an account")
 	ErrWeak       = errors.New("a password must be at least 12 characters")
@@ -56,7 +58,9 @@ type Person struct {
 	IsOwner     bool
 	// Contractor marks an account that reaches what it was given and nothing
 	// else: no department, and not the open daily reports one.
-	Contractor  bool
+	Contractor bool
+	// Guest marks somebody from outside the company who signed in with the guest role.
+	Guest       bool
 	LastLoginAt *time.Time
 	CreatedAt   time.Time
 }
@@ -387,7 +391,7 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT p.id::text, p.display_name, p.status, p.created_at,
 		       COALESCE(lc.email::text, ui.email::text, ''),
-		       GREATEST(lc.last_login_at, ui.last_seen), p.contractor
+		       GREATEST(lc.last_login_at, ui.last_seen), p.contractor, p.guest
 		FROM principals p
 		LEFT JOIN local_credentials lc ON lc.principal_id = p.id
 		LEFT JOIN (
@@ -406,7 +410,7 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 	for rows.Next() {
 		var p Person
 		if err := rows.Scan(&p.PrincipalID, &p.DisplayName, &p.Status,
-			&p.CreatedAt, &p.Email, &p.LastLoginAt, &p.Contractor); err != nil {
+			&p.CreatedAt, &p.Email, &p.LastLoginAt, &p.Contractor, &p.Guest); err != nil {
 			return nil, fmt.Errorf("auth: scan person: %w", err)
 		}
 		p.IsOwner = p.PrincipalID == owner
@@ -440,16 +444,19 @@ func (s *Service) SetContractor(ctx context.Context, orgID, actorID, principalID
 		return fmt.Errorf("auth: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var before bool
+	var before, guest bool
 	err = tx.QueryRow(ctx, `
-		SELECT contractor FROM principals
+		SELECT contractor, guest FROM principals
 		 WHERE id = $1::uuid AND org_id = $2 AND kind = 'user' FOR UPDATE`,
-		principalID, orgID).Scan(&before)
+		principalID, orgID).Scan(&before, &guest)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNoPerson
 	}
 	if err != nil {
 		return fmt.Errorf("auth: read contractor: %w", err)
+	}
+	if guest && !on {
+		return ErrIsGuest
 	}
 	if before == on {
 		return tx.Commit(ctx)

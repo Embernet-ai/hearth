@@ -151,6 +151,11 @@ type Config struct {
 	// belong in this application, and on a shared identity provider those are
 	// not the same question.
 	OIDCRequiredRoles []string
+	// OIDCGuestRoles and OIDCGuestDomains admit somebody from outside the company as a guest: an identity that does
+	// not pass the checks above, holds one of these roles, and has an address at one of these domains. A guest
+	// reaches only what was shared with it. Both must be set; either empty means no guests.
+	OIDCGuestRoles   []string
+	OIDCGuestDomains []string
 	// OIDCName is what the sign-in button calls the provider ("Vord"). Empty reads
 	// "single sign-on", which is true of any provider.
 	OIDCName string
@@ -391,6 +396,8 @@ func Load() (*Config, error) {
 	cfg.OIDCScopes = splitList(os.Getenv("HEARTH_OIDC_SCOPES"))
 	cfg.OIDCAllowedDomains = splitList(os.Getenv("HEARTH_OIDC_ALLOWED_DOMAINS"))
 	cfg.OIDCRequiredRoles = splitList(os.Getenv("HEARTH_OIDC_REQUIRED_ROLES"))
+	cfg.OIDCGuestRoles = splitList(os.Getenv("HEARTH_OIDC_GUEST_ROLES"))
+	cfg.OIDCGuestDomains = splitList(os.Getenv("HEARTH_OIDC_GUEST_DOMAINS"))
 	cfg.OIDCProvider = strings.ToLower(strings.TrimSpace(os.Getenv("HEARTH_OIDC_PROVIDER")))
 	cfg.MicrosoftTenant = strings.TrimSpace(os.Getenv("HEARTH_MICROSOFT_TENANT"))
 	cfg.MicrosoftAllowedTenants = splitList(os.Getenv("HEARTH_MICROSOFT_ALLOWED_TENANTS"))

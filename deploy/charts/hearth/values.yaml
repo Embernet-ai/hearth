@@ -90,6 +90,14 @@ oidc:
   #
   requiredRoles: ""
 
+  # Guests: people from outside the company (a customer's engineers) who sign in through the same provider and see
+  # only what is shared with them. An identity that does not pass the checks above gets in as a guest when it holds
+  # one of guestRoles and its address is at one of guestDomains (comma separated). Both must be set. Anybody who
+  # passes the staff checks is staff whatever else they hold; a guest never joins the organisation's default
+  # access, is never given an API token or the assistant, and sees only the work pages.
+  guestRoles: "hearth-guest"
+  guestDomains: ""
+
   # What the sign-in button calls the provider, as in "Login with Vord". Empty reads "single sign-on".
   name: ""
   # Whether the sign-in page offers the email and password form beside the provider button. True keeps local accounts'
