@@ -55,6 +55,16 @@ func runNightly(ctx context.Context, args []string) error {
 	}
 	defer pools.Close()
 
+	// Will the next archive fit? Found out now, in a second, and not after nine minutes of writing. When it will not,
+	// the run fails with that said and every existing archive stays.
+	needed, have, err := checkRoom(*dir, func() (int64, error) { return freeBytes(*dir) })
+	if err != nil {
+		return err
+	}
+	if needed > 0 {
+		fmt.Printf("room for the next archive: %s free, about %s needed\n", humanBytes(have), humanBytes(needed))
+	}
+
 	name := filepath.Join(*dir,
 		archivePrefix+time.Now().UTC().Format(stampLayout)+archiveSuffix)
 
