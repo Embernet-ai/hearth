@@ -614,7 +614,11 @@ backup:
   # a volume.
   fsGroup: 65532
   persistence:
-    size: 20Gi
+    # An archive carries the object store as well as Postgres, so one is the size of both: 3.4 GB on Fireball's own
+    # Hearth, and `keep` of them are held. 20Gi held fourteen small ones and filled on 2026-12-03, after which the
+    # nightly died writing and left nothing. Fourteen archives of that size need about 48 GB, so this leaves room to
+    # grow. The scheduled run also checks the volume first and says what to raise if it is still too small.
+    size: 100Gi
     storageClass: ""
   resources:
     requests: { cpu: 100m, memory: 128Mi }
