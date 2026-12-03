@@ -106,7 +106,7 @@ func (r *runner) theDashboardNumbersAreRecords() {
 	}
 	me := p.Page.Identity.PrincipalID
 	stamp := nonce()
-	yesterday := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
+	yesterday := officeDay(time.Now(), -1)
 	var cleanup []string
 	defer func() {
 		for _, path := range cleanup {
@@ -136,8 +136,8 @@ func (r *runner) theDashboardNumbersAreRecords() {
 	// Half an hour, on today.
 	note := "numbers " + stamp
 	resp, err = r.client.PostForm(r.base+"/time", url.Values{
-		"minutes": {"0:30"}, "note": {note}, "on": {time.Now().Format("2006-01-02")},
-		"week": {time.Now().Format("2006-01-02")},
+		"minutes": {"0:30"}, "note": {note}, "on": {officeDay(time.Now(), 0)},
+		"week": {officeDay(time.Now(), 0)},
 	})
 	if err != nil {
 		r.fail(name, err.Error())
