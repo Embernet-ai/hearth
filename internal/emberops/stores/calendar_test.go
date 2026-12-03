@@ -197,3 +197,59 @@ func TestAnEventMadeForAPersonByTheServiceAccountIsTheirOwn(t *testing.T) {
 		t.Errorf("the person's calendar: %v %v", rows, err)
 	}
 }
+
+// Live (2026-12-03): Frappe hides a Private Event from everyone but its owner, the service account too, so the assistant, which
+// writes as the service account, could make a person's event but never list or archive it. It goes through the addon's person calls.
+// And one person can never list, read or archive another's private event through them.
+func TestTheAssistantListsAndArchivesAPersonsOwnEventAndNoOneElses(t *testing.T) {
+	e := newEnv(t)
+	s := &stores.Calendar{Base: e.base, Dir: e.dir, PG: calPeople{}}
+	svc := e.as("svc-tok")
+	d := time.Date(2026, 3, 3, 9, 0, 0, 0, time.UTC)
+	mine, err := s.Create(svc, org, ann, calendar.Params{Title: "Ann's dentist", StartsAt: d, EndsAt: d.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.f.Put("Event", map[string]any{"name": "EV-bob", "hearth_id": "b1", "subject": "Bob's therapy", "owner": "bob@example.com", "event_type": "Private",
+		"starts_on": "2026-03-03 10:00:00", "ends_on": "2026-03-03 11:00:00"})
+	titles := func() []string {
+		rows, err := s.Between(svc, org, ann, d.Add(-time.Hour), d.Add(24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, r := range rows {
+			out = append(out, r.Title)
+		}
+		return out
+	}
+	if got := titles(); len(got) != 1 || got[0] != "Ann's dentist" {
+		t.Fatalf("ann's calendar through the service account = %v", got)
+	}
+	if err := s.Delete(svc, org, ann, "b1"); !errors.Is(err, calendar.ErrNotFound) {
+		t.Fatalf("ann archiving bob's private event: %v", err)
+	}
+	if err := s.Restore(svc, org, ann, "b1"); !errors.Is(err, calendar.ErrNotFound) {
+		t.Fatalf("ann restoring bob's private event: %v", err)
+	}
+	for _, ev := range e.f.All("Event") {
+		if ev["hearth_id"] == "b1" && ev["hearth_deleted_at"] != nil {
+			t.Fatalf("bob's event was changed: %v", ev)
+		}
+	}
+	if err := s.Delete(svc, org, ann, mine.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(); len(got) != 0 {
+		t.Fatalf("an archived event is still on the calendar: %v", got)
+	}
+	if rows, err := s.Archived(svc, org, ann, 10); err != nil || len(rows) != 1 || rows[0].ID != mine.ID {
+		t.Fatalf("archived = %v %v", rows, err)
+	}
+	if err := s.Restore(svc, org, ann, mine.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(); len(got) != 1 {
+		t.Fatalf("a restored event is not back: %v", got)
+	}
+}

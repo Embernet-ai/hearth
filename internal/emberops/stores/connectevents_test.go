@@ -109,14 +109,24 @@ func TestConnectEventsReadAndChangeEmberOPSEvents(t *testing.T) {
 		t.Fatalf("update Hearth row: %v %+v", err, pg.rows["pg-1"])
 	}
 
-	// Delete: an EmberOPS event goes from EmberOPS, one in Hearth's table from there, one already gone is no error.
+	// Delete: an EmberOPS event is archived in EmberOPS (marked, not removed), one in Hearth's table from there, one already gone is no error.
 	if err := s.Delete(svc, org, mine.ID); err != nil {
 		t.Fatal(err)
 	}
+	kept := false
 	for _, ev := range e.f.All("Event") {
 		if ev["hearth_id"] == mine.ID {
-			t.Fatal("EmberOPS event still there")
+			kept = true
+			if ev["hearth_deleted_at"] == nil || ev["hearth_deleted_at"] == "" {
+				t.Fatal("EmberOPS event not marked archived")
+			}
 		}
+	}
+	if !kept {
+		t.Fatal("an archived EmberOPS event was removed")
+	}
+	if ids, err := s.Candidates(svc, org, ann, "", from, to); err != nil || has(ids, mine.ID) {
+		t.Fatalf("archived event still a candidate: %v %v", ids, err)
 	}
 	if err := s.Delete(svc, org, "pg-1"); err != nil || len(pg.deleted) != 1 {
 		t.Fatalf("delete Hearth row: %v %v", err, pg.deleted)
