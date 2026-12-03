@@ -623,6 +623,9 @@ func (s *Server) postMarketingEmailTest(w http.ResponseWriter, r *http.Request) 
 		if !strings.Contains(addr, "@") {
 			return errors.New("type the address to send the test to")
 		}
+		if err := s.marketing.RefuseAddress(ctx, addr); err != nil {
+			return err
+		}
 		ct, err := s.marketing.FindContactByEmail(ctx, addr)
 		if err != nil {
 			return err

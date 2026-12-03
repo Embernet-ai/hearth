@@ -15,6 +15,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/blocklist"
 	"github.com/Embernet-ai/hearth/internal/remotearchive"
 	"html/template"
 	"io"
@@ -112,6 +113,8 @@ type Server struct {
 	// crmViews are the saved views of the companies, contacts and deals lists. Nil switches the saving off.
 	crmViews *crmviews.Service
 	mail     *mailint.Service
+	// blocks is the block list of people and companies nobody contacts. Nil switches the page and the banners off.
+	blocks *blocklist.Service
 	// mailset is each org's own outbound relay settings; orgMail sends a test
 	// through them. Both nil-safe: a deployment can run with neither.
 	mailset *mailsettings.Service
@@ -222,6 +225,8 @@ type Deps struct {
 	// CRMViews are the saved views of the CRM lists. May be nil.
 	CRMViews *crmviews.Service
 	Mail     *mailint.Service
+	// Blocks is the block list. May be nil.
+	Blocks *blocklist.Service
 	// MailSettings is each org's own outbound relay; OrgMailer sends test mail
 	// through it. Both may be nil.
 	MailSettings *mailsettings.Service
@@ -296,7 +301,7 @@ func New(d Deps) (*Server, error) {
 		channels: d.Channels, inbox: d.Notify, push: d.Push, search: d.Search, playground: d.Playground, timeoff: d.TimeOff, people: d.People, deptreq: d.DeptRequests,
 		rules: d.Rules, engine: d.Engine, time: d.Time,
 		maint: d.Maint, pm: d.PM, plant: d.Plant, crm: d.CRM, sales: d.Sales, crmViews: d.CRMViews,
-		mail: d.Mail, mailset: d.MailSettings, orgMail: d.OrgMailer, calls: d.Calls,
+		mail: d.Mail, blocks: d.Blocks, mailset: d.MailSettings, orgMail: d.OrgMailer, calls: d.Calls,
 		agents: d.Agents, mcp: d.Connector, canvas: d.Canvas, api: d.API,
 		offline:    d.Offline,
 		teams:      d.Teams,
@@ -865,8 +870,15 @@ type page struct {
 	Labels         *crm.Labels
 	TagList        []string
 	CanManageTypes bool
-	UnownedType    string
-	UnownedCounts  map[string]int
+	// Blocked is the banner of a contact, company or deal the block list covers. Nil when it does not.
+	Blocked *blockBanner
+	// Blocklist is the list on the Block list page, BlocklistRemoved the entries taken off it, and CanManageBlocklist
+	// whether this person adds and removes.
+	Blocklist          []blockRow
+	BlocklistRemoved   []blockRow
+	CanManageBlocklist bool
+	UnownedType        string
+	UnownedCounts      map[string]int
 	// Desk is the data of the follow-up, forecast and report pages, and of the follow-ups on a record.
 	Desk       *deskData
 	Deals      []*crm.Deal
@@ -1334,6 +1346,9 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /canvas/{id}/edges/{edge}/delete", s.removeCanvasEdge)
 	authed.HandleFunc("POST /canvas/{id}/edges/{edge}/restore", s.restoreCanvasEdge)
 
+	authed.HandleFunc("GET /settings/blocklist", s.getBlocklist)
+	authed.HandleFunc("POST /settings/blocklist", s.postBlocklistAdd)
+	authed.HandleFunc("POST /settings/blocklist/{id}/remove", s.postBlocklistRemove)
 	authed.HandleFunc("GET /settings/mail", s.getMailSettings)
 	authed.HandleFunc("POST /settings/mail", s.saveInboundAddress)
 	authed.HandleFunc("POST /settings/mail/outbound", s.saveOutbound)

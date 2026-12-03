@@ -70,6 +70,9 @@
  "Bars": null,
  "Base": "",
  "BaseURL": "",
+ "Blocked": null,
+ "Blocklist": null,
+ "BlocklistRemoved": null,
  "BodyHTML": "",
  "Build": {
   "Dirty": false,
@@ -91,6 +94,7 @@
  "CanAdminSpaces": false,
  "CanAssign": false,
  "CanGrant": true,
+ "CanManageBlocklist": false,
  "CanManageSpaces": false,
  "CanManageTags": false,
  "CanManageTypes": false,

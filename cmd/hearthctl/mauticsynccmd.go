@@ -18,6 +18,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/Embernet-ai/hearth/internal/blocklist"
 	"github.com/Embernet-ai/hearth/internal/mautic"
 	"github.com/Embernet-ai/hearth/internal/mauticsync"
 	"github.com/Embernet-ai/hearth/internal/platform/pg"
@@ -58,7 +59,11 @@ func runMauticSync(ctx context.Context, args []string) error {
 			opt.OnlyContacts = append(opt.OnlyContacts, s)
 		}
 	}
-	rep, err := mauticsync.New(pools.Web, mautic.New(site, id, secret), orgID).Run(ctx, opt)
+	// The block list rides every run: whoever it covers goes to Mautic marked do not contact, and stays marked.
+	blocks := blocklist.New(pools.Web, nil)
+	mc := mautic.New(site, id, secret)
+	mc.SetBlocks(blocks)
+	rep, err := mauticsync.New(pools.Web, mc, orgID).WithBlocks(blocks).Run(ctx, opt)
 	rep.Print(os.Stdout)
 	if err != nil {
 		return err

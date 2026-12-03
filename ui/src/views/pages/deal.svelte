@@ -16,6 +16,9 @@
       <a  class="chip"  href={("/deals")}>All deals</a>
     </div>
   </div>
+  {#if F.t(dot?.Blocked)}
+  <div  class="notice blocked"  data-blocked  role="alert"><strong>Blocked</strong><p>{dot?.Blocked?.Message}</p><a  class="chip"  href={("/settings/blocklist")}>Block list</a></div>
+  {/if}
   {#if F.t(dot?.EmberOps)}
   <p  class="row wrap small"  data-emberops>In EmberOps: {#each F.rng(dot?.EmberOps) as [ke, de]}<a  class="chip"  href={S(de?.URL)}  target="_blank"  rel="noopener">{de?.Label}</a>{/each}</p>
   {/if}

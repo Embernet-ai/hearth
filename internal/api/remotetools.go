@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/agents"
+	"github.com/Embernet-ai/hearth/internal/blocklist"
 	"github.com/Embernet-ai/hearth/internal/forms"
 	"github.com/Embernet-ai/hearth/internal/mautic"
 	"github.com/Embernet-ai/hearth/internal/remotearchive"
@@ -366,7 +367,13 @@ func (s *Service) marketingTools() []appTool {
 				if err != nil {
 					return "", err
 				}
-				return "Saved contact, id " + strconv.FormatInt(id, 10) + ".", nil
+				note := ""
+				if s.blocks != nil {
+					if berr := s.blocks.CheckEmails(ctx, c.OrgID, in.Email); berr != nil && blocklist.IsBlocked(berr) {
+						note = " " + berr.Error() + " They are kept here marked do not contact."
+					}
+				}
+				return "Saved contact, id " + strconv.FormatInt(id, 10) + "." + note, nil
 			}},
 	}
 }

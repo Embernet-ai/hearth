@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/blocklist"
 	"net/http"
 	"net/url"
 	"sort"
@@ -131,11 +132,20 @@ func (c *Client) SaveEmail(ctx context.Context, id int64, in EmailInput) (int64,
 
 // SetEmailPublished publishes or unpublishes an email without touching anything else on it.
 func (c *Client) SetEmailPublished(ctx context.Context, id int64, on bool) error {
+	if on {
+		if _, err := c.SweepBlocked(ctx); err != nil {
+			return err
+		}
+	}
 	return c.do(ctx, http.MethodPatch, fmt.Sprintf("/emails/%d/edit", id), nil, map[string]any{"isPublished": on}, nil)
 }
 
 // SendEmail sends a list email to the segments chosen on it, now.
 func (c *Client) SendEmail(ctx context.Context, id int64) error {
+	// Everybody the block list covers gets do not contact first, so Mautic leaves them out of the segments it sends to.
+	if _, err := c.SweepBlocked(ctx); err != nil {
+		return err
+	}
 	return c.do(ctx, http.MethodPost, fmt.Sprintf("/emails/%d/send", id), nil, nil, nil)
 }
 
@@ -224,6 +234,11 @@ func (c *Client) CampaignContacts(ctx context.Context, id int64) (int64, error) 
 
 // SaveCampaign makes a campaign (id 0) or changes one, and returns its id.
 func (c *Client) SaveCampaign(ctx context.Context, id int64, in CampaignInput) (int64, error) {
+	if in.Published {
+		if _, err := c.SweepBlocked(ctx); err != nil {
+			return 0, err
+		}
+	}
 	var out struct {
 		Campaign json.RawMessage `json:"campaign"`
 	}
@@ -241,6 +256,11 @@ func (c *Client) SaveCampaign(ctx context.Context, id int64, in CampaignInput) (
 
 // SetCampaignPublished publishes or unpublishes a campaign.
 func (c *Client) SetCampaignPublished(ctx context.Context, id int64, on bool) error {
+	if on {
+		if _, err := c.SweepBlocked(ctx); err != nil {
+			return err
+		}
+	}
 	return c.do(ctx, http.MethodPatch, fmt.Sprintf("/campaigns/%d/edit", id), nil, map[string]any{"isPublished": on}, nil)
 }
 
@@ -442,6 +462,9 @@ func (c *Client) ContactTotal(ctx context.Context) (int, error) {
 // SendEmailTo sends one email to one contact now, the way Mautic's own "send example" does, so a campaign can be tried on
 // a test address before it goes to a segment.
 func (c *Client) SendEmailTo(ctx context.Context, emailID, contactID int64) error {
+	if err := c.refuseIfBlocked(ctx, contactID); err != nil {
+		return err
+	}
 	return c.do(ctx, http.MethodPost, fmt.Sprintf("/emails/%d/contact/%d/send", emailID, contactID), nil, map[string]any{}, nil)
 }
 
@@ -570,7 +593,15 @@ func (c *Client) SaveContact(ctx context.Context, id int64, in ContactInput) (in
 	if err != nil {
 		return 0, err
 	}
-	return idOf(out.Contact)
+	cid, err := idOf(out.Contact)
+	if err != nil {
+		return 0, err
+	}
+	// A person the list covers can be kept in Mautic, and is never mailed: they go in marked do not contact.
+	if err := c.refuseIfBlocked(ctx, cid); err != nil && !blocklist.IsBlocked(err) {
+		return cid, err
+	}
+	return cid, nil
 }
 
 // DeleteContact removes a contact from Mautic.
@@ -586,6 +617,10 @@ const ArchiveComment = "Hearth archived"
 func (c *Client) SetDoNotEmail(ctx context.Context, id int64, on bool, comment string) error {
 	if on {
 		return c.AddDoNotContact(ctx, id, 3, comment)
+	}
+	// Somebody on the block list stays do not contact: it is not lifted from here, only by taking them off the list.
+	if err := c.refuseIfBlocked(ctx, id); err != nil {
+		return err
 	}
 	return c.do(ctx, http.MethodPost, fmt.Sprintf("/contacts/%d/dnc/email/remove", id), nil, map[string]any{}, nil)
 }

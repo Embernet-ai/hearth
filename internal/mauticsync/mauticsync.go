@@ -41,8 +41,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Embernet-ai/hearth/internal/blocklist"
 	"github.com/Embernet-ai/hearth/internal/mautic"
 )
+
+// Blocks is the organisation's block list.
+type Blocks interface {
+	Active(ctx context.Context, orgID string) ([]blocklist.Entry, error)
+}
 
 // Mautic is the slice of the Mautic client the sync uses. *mautic.Client is one; the tests use a fake.
 type Mautic interface {
@@ -51,6 +57,10 @@ type Mautic interface {
 	LinkCompany(ctx context.Context, companyID, contactID int64) error
 	UnlinkCompany(ctx context.Context, companyID, contactID int64) error
 	AddDoNotContact(ctx context.Context, contactID int64, reason int, comment string) error
+	// RemoveDoNotContact takes the email do-not-contact off a contact. The sync uses it only to lift the mark the block list put there.
+	RemoveDoNotContact(ctx context.Context, contactID int64) error
+	// SweepBlocked marks every Mautic contact the block list covers, the ones the sync never sent included.
+	SweepBlocked(ctx context.Context) (int, error)
 	Segments(ctx context.Context) (map[string]int64, error)
 	CreateSegment(ctx context.Context, name, alias, description string) (int64, error)
 	SegmentAdd(ctx context.Context, segmentID, contactID int64) error
@@ -163,7 +173,10 @@ type Syncer struct {
 	users    map[string]int64 // lower case email to Mautic user id
 	company  map[string]int64 // Hearth company id to Mautic company id, made or found this run
 	dnc      map[int64]bool   // Mautic contact ids that hold an email do-not-contact
-	archived map[int64]bool   // Mautic contact ids Hearth has archived: the push leaves them exactly as the archive made them
+	blockDNC map[int64]bool   // the ones whose do-not-contact is the block list's, so removing the entry can lift it
+	blocks   Blocks
+	entries  []blocklist.Entry // the block list as the run read it
+	archived map[int64]bool    // Mautic contact ids Hearth has archived: the push leaves them exactly as the archive made them
 	bot      string
 	rep      *Report
 	opt      Options
@@ -175,6 +188,9 @@ type Syncer struct {
 func New(db *pgxpool.Pool, mc Mautic, orgID string) *Syncer {
 	return &Syncer{db: db, mc: mc, org: orgID}
 }
+
+// WithBlocks gives the sync the block list: every contact it covers is marked do not contact in Mautic, every run.
+func (s *Syncer) WithBlocks(b Blocks) *Syncer { s.blocks = b; return s }
 
 // Field aliases the sync owns in Mautic. Contacts and companies share one alias namespace there, so they differ.
 const (
@@ -188,6 +204,8 @@ type contact struct {
 	OwnerEmail                    string
 	OptOutAt                      *time.Time
 	OptOutReason                  string
+	// Blocked is the block list entry that covers this contact, or nil.
+	Blocked *blocklist.Entry
 }
 
 type company struct {
@@ -205,7 +223,8 @@ type link struct {
 // Run does one sync.
 func (s *Syncer) Run(ctx context.Context, opt Options) (*Report, error) {
 	s.rep, s.opt = &Report{Write: opt.Write}, opt
-	s.company, s.dnc = map[string]int64{}, map[int64]bool{}
+	s.company, s.dnc, s.blockDNC = map[string]int64{}, map[int64]bool{}, map[int64]bool{}
+	s.entries = nil
 	s.emailCch, s.formCch = map[int64]string{}, map[int64]string{}
 	if opt.Workers <= 0 {
 		opt.Workers = 8
@@ -232,6 +251,20 @@ func (s *Syncer) Run(ctx context.Context, opt Options) (*Report, error) {
 	links, err := s.links(ctx)
 	if err != nil {
 		return s.rep, err
+	}
+	if s.blocks != nil {
+		if s.entries, err = s.blocks.Active(ctx, s.org); err != nil {
+			return s.rep, fmt.Errorf("read the block list: %w", err)
+		}
+		if opt.Write && len(s.entries) > 0 {
+			n, err := s.mc.SweepBlocked(ctx)
+			if err != nil {
+				return s.rep, fmt.Errorf("mark the blocked people in Mautic: %w", err)
+			}
+			if n > 0 {
+				s.rep.add("create", "do-not-contact", "", "", fmt.Sprintf("%d Mautic contacts the block list covers were marked", n))
+			}
+		}
 	}
 
 	// Mautic's do-not-contact first: an opt-out made there since the last run has to be in Hearth before anything is pushed.
@@ -621,11 +654,16 @@ func (s *Syncer) pushOne(ctx context.Context, c contact, l *link, types [][2]str
 		cmid = s.ensureCompany(ctx, c.CompanyID)
 	}
 
-	optOut := c.OptOutAt != nil
+	c.Blocked = blocklist.First(s.entries, blocklist.Target{Name: c.Name, Emails: []string{c.Email}, Company: c.CompanyName})
+	// A blocked contact goes to Mautic marked do not contact, the same as an opt-out: the sync keeps it there.
+	optOut := c.OptOutAt != nil || c.Blocked != nil
 	hash := hashOf(map[string]any{"f": f, "tags": desiredTags, "segs": keys, "co": cmid, "optout": optOut})
 	if l != nil && l.PayloadHash == hash {
 		// Nothing to send, but an opt-out Mautic lost is put back every run.
 		if optOut && s.opt.Write && !s.ensureDNC(ctx, c, l.MauticID) {
+			return
+		}
+		if !optOut && s.opt.Write && !s.liftBlock(ctx, c, l.MauticID) {
 			return
 		}
 		s.rep.add("same", "contact", c.ID, c.Name, "")
@@ -729,6 +767,9 @@ func (s *Syncer) pushOne(ctx context.Context, c contact, l *link, types [][2]str
 	if optOut && !s.ensureDNC(ctx, c, mid) {
 		return
 	}
+	if !optOut && !s.liftBlock(ctx, c, mid) {
+		return
+	}
 
 	var cm any
 	if cmid != 0 {
@@ -753,14 +794,39 @@ func (s *Syncer) ensureDNC(ctx context.Context, c contact, mid int64) bool {
 	if held {
 		return true
 	}
-	if err := s.mc.AddDoNotContact(ctx, mid, dncReason(c.OptOutReason), "Hearth: opted out ("+orDefault(c.OptOutReason, "manual")+")"); err != nil {
+	reason, note, what := dncReason(c.OptOutReason), "Hearth: opted out ("+orDefault(c.OptOutReason, "manual")+")", "Hearth opt-out put on the Mautic contact"
+	if c.OptOutAt == nil && c.Blocked != nil {
+		reason, note, what = mautic.DNCManual, mautic.BlockNote(*c.Blocked), "on the block list: marked do not contact in Mautic"
+	}
+	if err := s.mc.AddDoNotContact(ctx, mid, reason, note); err != nil {
 		s.rep.add("failed", "contact", c.ID, c.Name, "do not contact: "+err.Error())
 		return false
 	}
 	s.mu.Lock()
 	s.dnc[mid] = true
 	s.mu.Unlock()
-	s.rep.add("create", "do-not-contact", c.ID, c.Name, "Hearth opt-out put on the Mautic contact")
+	s.rep.add("create", "do-not-contact", c.ID, c.Name, what)
+	return true
+}
+
+// liftBlock takes the do-not-contact the block list put on a contact off it, once nothing on the list covers the contact any
+// more. It reports false when the call failed. An opt-out the person made is not the list's and is never lifted.
+func (s *Syncer) liftBlock(ctx context.Context, c contact, mid int64) bool {
+	s.mu.Lock()
+	ours := s.blockDNC[mid]
+	s.mu.Unlock()
+	if !ours {
+		return true
+	}
+	if err := s.mc.RemoveDoNotContact(ctx, mid); err != nil && !mautic.IsNotFound(err) {
+		s.rep.add("failed", "contact", c.ID, c.Name, "lift the block: "+err.Error())
+		return false
+	}
+	s.mu.Lock()
+	delete(s.blockDNC, mid)
+	delete(s.dnc, mid)
+	s.mu.Unlock()
+	s.rep.add("update", "do-not-contact", c.ID, c.Name, "no longer on the block list: do-not-contact lifted")
 	return true
 }
 
