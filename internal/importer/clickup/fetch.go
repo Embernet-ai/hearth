@@ -215,6 +215,21 @@ func (c *Client) lists(ctx context.Context, archived bool) ([]List, error) {
 		if err := c.get(ctx, "/team/"+t.ID+"/space?archived="+boolParam(archived), &spaces); err != nil {
 			return nil, err
 		}
+		// Each space and which variants of its folders and lists to read. A live space gives its archived folders in the
+		// archived pass. An archived space gives both its archived folders and its ordinary ones: archiving a space does not
+		// archive what is inside it, so Shepherd Boy, Customer Requests, Sales Pipeline and Ember Scrum each hold live folders.
+		type target struct {
+			ID, Name string
+			variants []bool
+		}
+		var targets []target
+		for _, sp := range spaces.Spaces {
+			v := []bool{archived}
+			if archived {
+				v = []bool{true, false}
+			}
+			targets = append(targets, target{sp.ID, sp.Name, v})
+		}
 		if archived {
 			var live struct {
 				Spaces []struct {
@@ -225,35 +240,36 @@ func (c *Client) lists(ctx context.Context, archived bool) ([]List, error) {
 			if err := c.get(ctx, "/team/"+t.ID+"/space?archived=false", &live); err != nil {
 				return nil, err
 			}
-			spaces.Spaces = append(spaces.Spaces, live.Spaces...)
+			for _, sp := range live.Spaces {
+				targets = append(targets, target{sp.ID, sp.Name, []bool{true}})
+			}
 		}
-		for _, sp := range spaces.Spaces {
-			var folders struct {
-				Folders []struct {
-					ID    string     `json:"id"`
-					Name  string     `json:"name"`
-					Lists []listJSON `json:"lists"`
-				} `json:"folders"`
-			}
-			if err := c.get(ctx, "/space/"+sp.ID+"/folder?archived="+boolParam(archived), &folders); err != nil {
-				// A space this token cannot open (a private one) is skipped, not allowed to end the whole walk.
-				continue
-			}
-			for _, f := range folders.Folders {
-				for _, l := range f.Lists {
-					out = append(out, List{ID: l.ID, Name: l.Name, Space: sp.Name,
-						Folder: f.Name, Tasks: l.TaskCount})
+		for _, sp := range targets {
+			for _, variant := range sp.variants {
+				var folders struct {
+					Folders []struct {
+						ID    string     `json:"id"`
+						Name  string     `json:"name"`
+						Lists []listJSON `json:"lists"`
+					} `json:"folders"`
 				}
-			}
-
-			var loose struct {
-				Lists []listJSON `json:"lists"`
-			}
-			if err := c.get(ctx, "/space/"+sp.ID+"/list?archived="+boolParam(archived), &loose); err != nil {
-				continue
-			}
-			for _, l := range loose.Lists {
-				out = append(out, List{ID: l.ID, Name: l.Name, Space: sp.Name, Tasks: l.TaskCount})
+				// A space this token cannot open (a private one) is skipped, not allowed to end the whole walk.
+				if err := c.get(ctx, "/space/"+sp.ID+"/folder?archived="+boolParam(variant), &folders); err == nil {
+					for _, f := range folders.Folders {
+						for _, l := range f.Lists {
+							out = append(out, List{ID: l.ID, Name: l.Name, Space: sp.Name,
+								Folder: f.Name, Tasks: l.TaskCount})
+						}
+					}
+				}
+				var loose struct {
+					Lists []listJSON `json:"lists"`
+				}
+				if err := c.get(ctx, "/space/"+sp.ID+"/list?archived="+boolParam(variant), &loose); err == nil {
+					for _, l := range loose.Lists {
+						out = append(out, List{ID: l.ID, Name: l.Name, Space: sp.Name, Tasks: l.TaskCount})
+					}
+				}
 			}
 		}
 	}
