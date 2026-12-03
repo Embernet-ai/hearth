@@ -1185,7 +1185,7 @@ func (r *runner) workloadIgnoresCancelledWork() {
 	// Due today, so it is inside the page's default window (Monday to Monday)
 	// on any day of the week. It used to be two days out, which is next week
 	// from Friday on, and this check failed every Friday, Saturday and Sunday.
-	due := time.Now().Format("2006-01-02")
+	due := officeDay(time.Now(), 0)
 	var made []string
 	for _, spec := range []struct {
 		title    string
