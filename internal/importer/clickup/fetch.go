@@ -292,9 +292,25 @@ func (c *Client) walk(ctx context.Context, archived bool) (*Walked, error) {
 				if err := c.get(ctx, "/space/"+sp.ID+"/folder?archived="+boolParam(variant), &folders); err == nil {
 					for _, f := range folders.Folders {
 						out.Folders = append(out.Folders, Node{ID: f.ID, Name: strings.TrimSpace(f.Name), Kind: NodeFolder, ParentID: sp.ID, Archived: variant})
+						have := map[string]bool{}
 						for _, l := range f.Lists {
+							have[l.ID] = true
 							out.Lists = append(out.Lists, WalkedList{ID: l.ID, Name: l.Name, Space: sp.Name, SpaceID: sp.ID,
 								Folder: f.Name, FolderID: f.ID, Tasks: l.TaskCount})
+						}
+						// The folder listing's own "lists" array leaves some lists out (Red Team's Troubleshooting, Website
+						// and Business Automation, Ops' Pointdexter by Design: 42 tasks), while the folder's list endpoint
+						// has them all. Ask it too and add what the array missed.
+						var more struct {
+							Lists []listJSON `json:"lists"`
+						}
+						if err := c.get(ctx, "/folder/"+f.ID+"/list?archived="+boolParam(variant), &more); err == nil {
+							for _, l := range more.Lists {
+								if !have[l.ID] {
+									out.Lists = append(out.Lists, WalkedList{ID: l.ID, Name: l.Name, Space: sp.Name, SpaceID: sp.ID,
+										Folder: f.Name, FolderID: f.ID, Tasks: l.TaskCount})
+								}
+							}
 						}
 					}
 				}

@@ -61,6 +61,7 @@ func runClickUpGap(ctx context.Context, args []string) error {
 	dry := fs.Bool("dry-run", false, "apply: compare and report, write nothing")
 	fallbackEmail := fs.String("fallback", "yara@example.com", "who gets work and time with no active person to go to")
 	archived := fs.Bool("archived", true, "read archived lists too")
+	skipLists := fs.String("skip-lists", "", "apply: ClickUp list ids (comma separated) whose tasks are not made here because they go somewhere else, such as the CRM")
 	onlyLists := fs.String("only-lists", "", "snapshot: read only these list ids (comma separated) and merge them into -merge-into")
 	onlyTasks := fs.String("only-tasks", "", "snapshot: read the lists these task ids sit in, and merge them into -merge-into")
 	mergeInto := fs.String("merge-into", "", "snapshot with -only-lists or -only-tasks: the saved read to fill in; the result is saved under -snapshot-key")
@@ -134,13 +135,16 @@ func runClickUpGap(ctx context.Context, args []string) error {
 			return compareAndPrint(ctx, pools.Web, snap, *reportOut)
 		}
 		return applyGap(ctx, pools.Web, store, snap, *fallbackEmail, *token, applyFlags{
-			skipUpdates: *skipUpdates, skipComments: *skipComments, skipFiles: *skipFiles, skipTime: *skipTime,
+			skipUpdates: *skipUpdates, skipLists: splitCSV(*skipLists), skipComments: *skipComments, skipFiles: *skipFiles, skipTime: *skipTime,
 		}, logf)
 	}
 	return fmt.Errorf("clickup-gap: %q is not snapshot or apply", sub)
 }
 
-type applyFlags struct{ skipUpdates, skipComments, skipFiles, skipTime bool }
+type applyFlags struct {
+	skipUpdates, skipComments, skipFiles, skipTime bool
+	skipLists                                      []string
+}
 
 func compareAndPrint(ctx context.Context, db *pgxpool.Pool, snap *clickup.Snapshot, reportPath string) error {
 	orgID, _, err := soleOwnerPool(ctx, db)
@@ -214,6 +218,7 @@ func applyGap(ctx context.Context, db *pgxpool.Pool, st *blob.Store, snap *click
 		OrgID: orgID, Actor: actor, ActorID: ownerID, Fallback: fallback,
 		Cutoff: gapCutoff, EditedAfter: gapEditedAfter,
 		Undo: undo, Logf: logf,
+		SkipLists:   skipSet(fl.skipLists),
 		SkipUpdates: fl.skipUpdates, SkipComments: fl.skipComments, SkipAttachments: fl.skipFiles, SkipTime: fl.skipTime,
 	}
 	logf("applying; undo log will be saved as %s", undoKey)
@@ -573,4 +578,34 @@ func splitCSV(s string) []string {
 		}
 	}
 	return out
+}
+
+func skipSet(ids []string) map[string]bool {
+	m := map[string]bool{}
+	for _, id := range ids {
+		m[id] = true
+	}
+	return m
+}
+
+func (g sqlGap) NeverAssigned(ctx context.Context) (map[string]bool, error) {
+	rows, err := g.db.Query(ctx, `
+		SELECT e.entity_id::text FROM external_refs e
+		  JOIN documents d ON d.id = e.entity_id AND d.deleted_at IS NULL
+		 WHERE e.org_id = `+g.mo()+` AND e.source = 'clickup' AND e.entity_type = 'document'
+		   AND e.external_id NOT LIKE 'comment:%' AND e.external_id NOT LIKE 'attachment:%'
+		   AND NOT EXISTS (SELECT 1 FROM document_assignees a WHERE a.document_id = d.id)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
