@@ -21,12 +21,15 @@ type fakeDocSource struct {
 	downloads int
 }
 
-func (f *fakeDocSource) TeamID(context.Context) (string, error) { return "T", nil }
+func (f *fakeDocSource) TeamID(context.Context) (string, error) { return "1", nil }
 func (f *fakeDocSource) Docs(context.Context, string) ([]clickup.Doc, error) {
 	return f.docs, nil
 }
 func (f *fakeDocSource) Download(_ context.Context, url string) (io.ReadCloser, int64, string, error) {
 	f.downloads++
+	if strings.Contains(url, "/gone/") {
+		return nil, 0, "", io.ErrUnexpectedEOF
+	}
 	b := "PNGDATA:" + url
 	return io.NopCloser(strings.NewReader(b)), int64(len(b)), "image/png", nil
 }
@@ -113,11 +116,19 @@ func TestDocPagesPassBringsInTheMissingPagesOnce(t *testing.T) {
 	firstImport := mkFirst("First import", "first page", "F1")
 	img2 := "https://t1.p.clickup-attachments.com/t1/xyz/photo.png"
 	imgOnly := mk("Whole with a picture", "a page with a picture ![p]("+img2+")", "I1")
+	// ClickUp's own sample docs point at images in other workspaces: they are left as they are, and never fetched.
+	foreign := "https://t99.p.clickup-attachments.com/t99/sample/image.png"
+	sample := mk("Sample", "a sample ![s]("+foreign+")", "S1")
+	// An image of ours that cannot be fetched is reported and does not stop the pass.
+	gone := "https://t1.p.clickup-attachments.com/t1/gone/image.png"
+	broken := mk("Broken picture", "text ![b]("+gone+")", "B1")
 	src := &fakeDocSource{docs: []clickup.Doc{
 		{ID: "M1", Name: "Manual", Content: full, Pages: 3, PageTitles: []string{"Manual", "Chapter 1", "Section 1.1"}},
 		{ID: "E1", Name: "Edited", Content: "## Edited\n\noriginal clickup text\n\n## Part 2\n\nmore", Pages: 2, PageTitles: []string{"Edited", "Part 2"}},
 		{ID: "W1", Name: "Whole", Content: "just this", Pages: 1, PageTitles: []string{"Whole"}},
 		{ID: "F1", Name: "First import", Content: "## First import\n\nfirst page\n\n## Second\n\nsecond page", Pages: 2, PageTitles: []string{"First import", "Second"}},
+		{ID: "S1", Name: "Sample", Content: "a sample ![s](" + foreign + ")", Pages: 1, PageTitles: []string{"Sample"}},
+		{ID: "B1", Name: "Broken picture", Content: "text ![b](" + gone + ")", Pages: 1, PageTitles: []string{"Broken picture"}},
 		{ID: "I1", Name: "Whole with a picture", Content: "a page with a picture ![p](" + img2 + ")", Pages: 1, PageTitles: []string{"Whole with a picture"}},
 		{ID: "N1", Name: "Not here", Content: "x", Pages: 1},
 		{ID: "P1", Name: "Private", PagesError: "403 Forbidden"},
@@ -157,7 +168,9 @@ func TestDocPagesPassBringsInTheMissingPagesOnce(t *testing.T) {
 	if strings.Contains(io2, "clickup-attachments.com") || !strings.Contains(io2, "/documents/"+imgOnly+"/files/") {
 		t.Errorf("a doc that was whole but had a ClickUp image was left pointing at ClickUp: %q", io2)
 	}
-	if rep.Replaced != 3 || rep.Complete != 1 || rep.Skipped != 1 || rep.NotInHearth != 1 || rep.Unreadable != 1 || rep.Images != 2 || rep.Mismatch != 0 {
+	_ = sample
+	_ = broken
+	if rep.Replaced != 3 || rep.Complete != 3 || rep.ImagesFailed != 1 || rep.Skipped != 1 || rep.NotInHearth != 1 || rep.Unreadable != 1 || rep.Images != 2 || rep.Mismatch != 0 {
 		t.Fatalf("report: %+v\n%s", rep, rep)
 	}
 	var ed string
@@ -182,13 +195,14 @@ func TestDocPagesPassBringsInTheMissingPagesOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep2.Replaced != 0 || rep2.Images != 0 || files.made != madeBefore || src.downloads != dlBefore {
+	// The one image that cannot be fetched is tried again each run, and nothing else is downloaded.
+	if rep2.Replaced != 0 || rep2.Images != 0 || rep2.ImagesFailed != 1 || files.made != madeBefore || src.downloads != dlBefore+1 {
 		t.Fatalf("a second run wrote again: %+v made %d downloads %d", rep2, files.made, src.downloads)
 	}
 	var docs, refs int
 	_ = db.QueryRow(ctx, `SELECT count(*) FROM documents WHERE org_id=$1`, org).Scan(&docs)
 	_ = db.QueryRow(ctx, `SELECT count(*) FROM external_refs WHERE org_id=$1 AND entity_type='document'`, org).Scan(&refs)
-	if docs != 5 || refs != 5 {
+	if docs != 7 || refs != 7 {
 		t.Fatalf("duplicates: %d docs, %d refs", docs, refs)
 	}
 }
