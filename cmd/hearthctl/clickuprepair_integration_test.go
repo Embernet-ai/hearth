@@ -96,23 +96,28 @@ func TestRepairFilesReplacesTheWebPagesWithTheRealFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	web := func(att, name, ctype string) string {
+	web := func(att, name, ctype string, stored int64) string {
 		id := uuid.NewString()
 		exec(`INSERT INTO files (id, org_id, storage_key, filename, content_type, size_bytes, sha256, status, uploaded_by)
-		      VALUES ($1,$2,$3,$4,$5,434000,decode(repeat('00',32),'hex'),'ready',$6)`, id, org, "k/"+id, name, ctype, admin)
+		      VALUES ($1,$2,$3,$4,$5,$7,decode(repeat('00',32),'hex'),'ready',$6)`, id, org, "k/"+id, name, ctype, admin, stored)
 		exec(`INSERT INTO entity_links (id, org_id, from_type, from_id, to_type, to_id, kind, created_by) VALUES (gen_random_uuid(),$1,'document',$2,'file',$3,'attachment',$4)`, org, doc.ID, id, admin)
 		exec(`INSERT INTO external_refs (org_id, source, external_id, entity_type, entity_id) VALUES ($1,'clickup',$2,'file',$3)`, org, "attachment:"+att, id)
 		return id
 	}
-	good := web("A1", "diagram.png", "text/html; charset=utf-8")
-	unserved := web("A2", "spec.pdf", "text/html; charset=utf-8")
-	_ = web("A3", "original_email.html", "text/html")
+	good := web("A1", "diagram.png", "text/html; charset=utf-8", 434000)
+	unserved := web("A2", "spec.pdf", "text/html; charset=utf-8", 434000)
+	// A page named .html that is really ClickUp's sign-in page (the stored size is not the recorded one), and a page that
+	// really is a page (stored at the recorded size, which is left alone).
+	signin := web("A3", "original_email.html", "text/html", 434000)
+	_ = web("A4", "notes.html", "text/html", 12345)
 	snap := &clickup.Snapshot{Attachments: map[string][]clickup.Attachment{"T": {
 		{ID: "A1", Title: "diagram", Extension: "png", URL: "https://t1.p.clickup-attachments.com/t1/a1/diagram.png"},
 		{ID: "A2", Title: "spec", Extension: "pdf", URL: "https://t1.p.clickup-attachments.com/t1/a2/spec.pdf"},
-		{ID: "A3", Title: "original_email", Extension: "html", URL: "https://t1.p.clickup-attachments.com/t1/a3/original_email.html"},
+		{ID: "A3", Title: "original_email", Extension: "html", URL: "https://t1.p.clickup-attachments.com/t1/a3/original_email.html", Size: 27},
+		{ID: "A4", Title: "notes", Extension: "html", URL: "https://t1.p.clickup-attachments.com/t1/a4/notes.html", Size: 12345},
 	}}}
-	src := repairFakeSource{served: map[string]string{"https://t1.p.clickup-attachments.com/t1/a1/diagram.png": "\x89PNG\r\n\x1a\nREALBYTES"}}
+	src := repairFakeSource{served: map[string]string{"https://t1.p.clickup-attachments.com/t1/a1/diagram.png": "\x89PNG\r\n\x1a\nREALBYTES",
+		"https://t1.p.clickup-attachments.com/t1/a3/original_email.html": "<html>the real email</html>"}}
 	st := &recordingFiles{t: t, exec: exec, made: map[string]string{}, contentT: map[string]string{}}
 	logf := func(string, ...any) {}
 
@@ -120,14 +125,14 @@ func TestRepairFilesReplacesTheWebPagesWithTheRealFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(st.made) != 0 || dry.Repaired != 1 {
+	if len(st.made) != 0 || dry.Repaired != 2 {
 		t.Fatalf("a dry run wrote or miscounted: %+v made %d", dry, len(st.made))
 	}
 	rep, err := repairFiles(ctx, db, org, admin, actor, snap, src, st, svc, false, logf)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Candidates != 3 || rep.Repaired != 1 || rep.NotServed != 1 || rep.SkippedHTML != 1 || rep.Failed != 0 {
+	if rep.Candidates != 4 || rep.Repaired != 2 || rep.NotServed != 1 || rep.SkippedHTML != 1 || rep.Failed != 0 {
 		t.Fatalf("report: %+v\n%s", rep, rep)
 	}
 	var newID string
@@ -139,6 +144,11 @@ func TestRepairFilesReplacesTheWebPagesWithTheRealFiles(t *testing.T) {
 	}
 	if ct := st.contentT[newID]; !strings.HasPrefix(ct, "image/png") {
 		t.Fatalf("the type was not read from the bytes: %q", ct)
+	}
+	var signinGone bool
+	_ = db.QueryRow(ctx, `SELECT deleted_at IS NOT NULL FROM files WHERE id=$1`, signin).Scan(&signinGone)
+	if !signinGone {
+		t.Fatal("a sign-in page named .html was not replaced")
 	}
 	var oldGone, unservedLive bool
 	_ = db.QueryRow(ctx, `SELECT deleted_at IS NOT NULL FROM files WHERE id=$1`, good).Scan(&oldGone)

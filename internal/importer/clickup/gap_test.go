@@ -825,3 +825,26 @@ func TestDownloadSendsTheKeyToTheFileHostAndRefusesAWebPage(t *testing.T) {
 		t.Fatalf("an html attachment was refused: %v", err)
 	}
 }
+
+// The authz_token ClickUp puts on a file address is good for one use. Without it the file host serves the file to the key
+// every time, so the token is never sent.
+type queryTransport struct{ sawQuery *string }
+
+func (q queryTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	*q.sawQuery = r.URL.RawQuery
+	return &http.Response{StatusCode: 200, ContentLength: 4, Header: http.Header{"Content-Type": {"image/png"}},
+		Body: io.NopCloser(strings.NewReader("PNG!")), Request: r}, nil
+}
+
+func TestDownloadDropsTheOneUseToken(t *testing.T) {
+	var saw string
+	c := &Client{Token: "tok", HTTP: &http.Client{Transport: queryTransport{&saw}}}
+	rc, _, _, err := c.Download(context.Background(), "https://t1.p.clickup-attachments.com/t1/a/image.png?authz_token=abc&x=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc.Close()
+	if saw != "" {
+		t.Fatalf("the one-use token was sent: %q", saw)
+	}
+}
