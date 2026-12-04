@@ -110,6 +110,9 @@ func (s *Docs) record(ctx context.Context, orgID string, actor *core.Subjects, d
 		for _, id := range ids {
 			if e := emails[id]; e != "" {
 				list = append(list, e)
+			} else {
+				// EmberOPS holds no User for them, so the copy goes without; Hearth keeps the assignee.
+				s.log().Warn("emberops: assignee has no User there, copied without them", "doc", d.ID, "person", id)
 			}
 		}
 		rec["assignee_emails"] = list

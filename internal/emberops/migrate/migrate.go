@@ -75,6 +75,34 @@ type builder struct {
 	// built is the emails this run has already written a User or an Employee for. Principals can share an address (the
 	// proof tooling makes a fresh one each run), and only one record can carry it.
 	built map[string]bool
+	// log says which people a copy left off.
+	log *slog.Logger
+}
+
+// heldAssignees takes from a task's assignees the people EmberOPS holds no User for, and says who. EmberOPS refuses a
+// task that names one ("Could not find Primary Assignee"), so before this a suspended or proof colleague kept their
+// tasks out of EmberOPS altogether. The task copies without that person; Hearth still has them as the assignee. Nil
+// known (a dry run, which calls nothing) leaves the row alone.
+func (b *builder) heldAssignees(r mapping.Rec) {
+	if b.known == nil {
+		return
+	}
+	var keep []any
+	for _, e := range r.Strings("assignee_emails") {
+		if b.known[strings.ToLower(e)] {
+			keep = append(keep, e)
+		} else if b.log != nil {
+			b.log.Warn("assignee not in EmberOps, copied without them", "task", r.S("id"), "assignee", e)
+		}
+	}
+	r["assignee_emails"] = keep
+	if p := r.S("primary_assignee_email"); p != "" && !b.known[strings.ToLower(p)] {
+		if len(keep) > 0 {
+			r["primary_assignee_email"] = keep[0]
+		} else {
+			delete(r, "primary_assignee_email")
+		}
+	}
 }
 
 // person decides whether a principal becomes a User or an Employee, and why not. kind is "user" or "employee", so each
@@ -227,7 +255,7 @@ func (m *Runner) Run(ctx context.Context, opts Options) (Report, error) {
 		return Report{}, err
 	}
 	rep := Report{DryRun: opts.DryRun}
-	b := &builder{z: mapping.TZ{Loc: opts.Loc}}
+	b := &builder{z: mapping.TZ{Loc: opts.Loc}, log: opts.Log}
 	if !opts.DryRun && m.C != nil {
 		users, err := m.C.ListAll(ctx, emberops.ListQuery{Doctype: "User", Fields: []string{"name"}, Reference: true,
 			Filters: []emberops.Filter{{Field: "hearth_id", Op: "is", Value: "set"}}}, 0)
