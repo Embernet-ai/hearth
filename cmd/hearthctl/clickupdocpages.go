@@ -42,14 +42,18 @@ type docFileStore interface {
 	AttachNew(ctx context.Context, orgID, uploaderID, docID, name, contentType string, size int64, r io.Reader) (string, error)
 }
 
-// imageRe finds a markdown image whose address is a ClickUp-hosted file.
-var imageRe = regexp.MustCompile(`!\[[^\]]*\]\((https://[^)\s]*(?:clickup-attachments\.com|attachments\.clickup\.com)[^)\s]*)\)`)
+// imageRegexp finds a markdown image hosted by ClickUp for this workspace. ClickUp's own sample docs point at images in
+// other workspaces (their template library), which are not ours, cannot be fetched with this workspace's key, and stay
+// as they are.
+func imageRegexp(team string) *regexp.Regexp {
+	return regexp.MustCompile(`!\[[^\]]*\]\((https://t` + regexp.QuoteMeta(team) + `\.p\.clickup-attachments\.com/[^)\s]*)\)`)
+}
 
 // docPagesReport is what a run found, doc by doc.
 type docPagesReport struct {
 	Lines []string
 	// Done counts, so a run can be read at a glance.
-	Complete, Replaced, Skipped, NotInHearth, Unreadable, Images int
+	Complete, Replaced, Skipped, NotInHearth, Unreadable, Images, ImagesFailed int
 	// Mismatch counts docs whose Hearth copy, after the run, does not hold every page.
 	Mismatch int
 }
@@ -59,8 +63,8 @@ func (r *docPagesReport) add(format string, a ...any) {
 }
 
 func (r *docPagesReport) String() string {
-	return strings.Join(r.Lines, "\n") + fmt.Sprintf("\n\nDOC PAGES: %d already whole, %d replaced, %d left alone (edited here), %d not in Hearth, %d unreadable in ClickUp, %d images attached, %d still short after the run\n",
-		r.Complete, r.Replaced, r.Skipped, r.NotInHearth, r.Unreadable, r.Images, r.Mismatch)
+	return strings.Join(r.Lines, "\n") + fmt.Sprintf("\n\nDOC PAGES: %d already whole, %d replaced, %d left alone (edited here), %d not in Hearth, %d unreadable in ClickUp, %d images attached, %d images that could not be fetched, %d still short after the run\n",
+		r.Complete, r.Replaced, r.Skipped, r.NotInHearth, r.Unreadable, r.Images, r.ImagesFailed, r.Mismatch)
 }
 
 func docPagesPass(ctx context.Context, db *pgxpool.Pool, org, uploader string, actor core.Subjects, src docSource, store docFileStore, dry bool, logf func(string, ...any)) (*docPagesReport, error) {
@@ -74,6 +78,7 @@ func docPagesPass(ctx context.Context, db *pgxpool.Pool, org, uploader string, a
 		return rep, fmt.Errorf("read the docs: %w", err)
 	}
 	svc := docs.New(db, authz.New(db))
+	imageRe := imageRegexp(team)
 	for _, d := range all {
 		if d.PagesError != "" {
 			rep.Unreadable++
@@ -106,7 +111,11 @@ func docPagesPass(ctx context.Context, db *pgxpool.Pool, org, uploader string, a
 		for _, u := range uniq(imageRe.FindAllStringSubmatch(d.Content, -1)) {
 			fid, made, err := docImage(ctx, db, org, uploader, hid, u, src, store, dry)
 			if err != nil {
-				return rep, fmt.Errorf("image of %q: %w", d.Name, err)
+				// One image that cannot be fetched must not stop the rest. It is reported by name and its address stays
+				// in the text, so nothing is lost silently.
+				rep.ImagesFailed++
+				rep.add("IMAGE NOT FETCHED  %s  %q: %s (%v)", d.ID, d.Name, u, err)
+				continue
 			}
 			if made {
 				attached++
