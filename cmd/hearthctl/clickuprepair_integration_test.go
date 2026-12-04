@@ -38,7 +38,7 @@ func (r *recordingFiles) AttachNew(_ context.Context, org, uploader, docID, name
 	b, _ := io.ReadAll(rd)
 	id := uuid.NewString()
 	r.exec(`INSERT INTO files (id, org_id, storage_key, filename, content_type, size_bytes, sha256, status, uploaded_by)
-	        VALUES ($1,$2,$3,$4,$5,$6,'\x00','ready',$7)`, id, org, "k/"+id, name, ctype, len(b), uploader)
+	        VALUES ($1,$2,$3,$4,$5,$6,decode(repeat('00',32),'hex'),'ready',$7)`, id, org, "k/"+id, name, ctype, len(b), uploader)
 	r.exec(`INSERT INTO entity_links (id, org_id, from_type, from_id, to_type, to_id, kind, created_by) VALUES (gen_random_uuid(),$1,'document',$2,'file',$3,'attachment',$4)`, org, docID, id, uploader)
 	r.made[id] = string(b)
 	r.contentT[id] = ctype
@@ -99,7 +99,7 @@ func TestRepairFilesReplacesTheWebPagesWithTheRealFiles(t *testing.T) {
 	web := func(att, name, ctype string) string {
 		id := uuid.NewString()
 		exec(`INSERT INTO files (id, org_id, storage_key, filename, content_type, size_bytes, sha256, status, uploaded_by)
-		      VALUES ($1,$2,$3,$4,$5,434000,'\x00','ready',$6)`, id, org, "k/"+id, name, ctype, admin)
+		      VALUES ($1,$2,$3,$4,$5,434000,decode(repeat('00',32),'hex'),'ready',$6)`, id, org, "k/"+id, name, ctype, admin)
 		exec(`INSERT INTO entity_links (id, org_id, from_type, from_id, to_type, to_id, kind, created_by) VALUES (gen_random_uuid(),$1,'document',$2,'file',$3,'attachment',$4)`, org, doc.ID, id, admin)
 		exec(`INSERT INTO external_refs (org_id, source, external_id, entity_type, entity_id) VALUES ($1,'clickup',$2,'file',$3)`, org, "attachment:"+att, id)
 		return id
