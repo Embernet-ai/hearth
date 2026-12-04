@@ -56,7 +56,7 @@ func repairFiles(ctx context.Context, db *pgxpool.Pool, org, uploader string, ac
 		}
 	}
 	rows, err := db.Query(ctx, `
-		SELECT f.id::text, l.from_id::text, e.external_id
+		SELECT f.id::text, l.from_id::text, e.external_id, f.size_bytes
 		  FROM files f
 		  JOIN external_refs e ON e.entity_id = f.id AND e.org_id = $1 AND e.source = 'clickup' AND e.external_id LIKE 'attachment:%'
 		  JOIN entity_links l ON l.to_id = f.id AND l.to_type = 'file' AND l.from_type = 'document' AND l.kind = 'attachment'
@@ -65,11 +65,14 @@ func repairFiles(ctx context.Context, db *pgxpool.Pool, org, uploader string, ac
 	if err != nil {
 		return rep, err
 	}
-	type cand struct{ file, doc, ext string }
+	type cand struct {
+		file, doc, ext string
+		size           int64
+	}
 	var cands []cand
 	for rows.Next() {
 		var c cand
-		if err := rows.Scan(&c.file, &c.doc, &c.ext); err != nil {
+		if err := rows.Scan(&c.file, &c.doc, &c.ext, &c.size); err != nil {
 			rows.Close()
 			return rep, err
 		}
@@ -88,8 +91,12 @@ func repairFiles(ctx context.Context, db *pgxpool.Pool, org, uploader string, ac
 		}
 		name := a.Filename()
 		if e := strings.ToLower(path.Ext(name)); e == ".html" || e == ".htm" {
-			rep.SkippedHTML++
-			continue
+			// A file that really is a page is stored at the size ClickUp recorded. ClickUp's sign-in page is 433 to 437 KB and
+			// nothing else is: a stored copy of that size, or of any other size than the recorded one, is the sign-in page.
+			if c.size == a.Size && (c.size < 433000 || c.size > 438000) {
+				rep.SkippedHTML++
+				continue
+			}
 		}
 		rc, size, ctype, err := src.Download(ctx, a.URL)
 		if err != nil {

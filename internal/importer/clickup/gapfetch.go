@@ -105,6 +105,13 @@ func (c *Client) Download(ctx context.Context, rawURL string) (io.ReadCloser, in
 	if err != nil || u.Scheme != "https" {
 		return nil, 0, "", fmt.Errorf("clickup: not a downloadable address")
 	}
+	// ClickUp's file host serves a file to the key alone. The authz_token it puts on every address is good for one use,
+	// so a second read, or a read after the snapshot was taken, gets its sign-in page back with a 200. Without the token the
+	// same address serves the file every time.
+	if host := strings.ToLower(u.Hostname()); host == "clickup-attachments.com" || strings.HasSuffix(host, ".clickup-attachments.com") {
+		u.RawQuery = ""
+		rawURL = u.String()
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, 0, "", err
