@@ -3,6 +3,7 @@ package migrate
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"net/url"
 	"sort"
 	"strings"
@@ -382,5 +383,35 @@ func TestThePeopleStepsCarryOnlyPeopleWhoBelongInEmberOps(t *testing.T) {
 	// A dry run reads nothing from EmberOPS, so a person who is not active is left out of it.
 	if items, _ := users(&builder{z: mapping.TZ{}}, rec("6", "suspended", "gone@example.com")); len(items) != 0 {
 		t.Error("a dry run carried a suspended person")
+	}
+}
+
+// Live 2026-12-04: a task whose assignee EmberOps holds no User for was refused whole ("Could not find Primary
+// Assignee"), which kept four archived proof tasks and every task of a suspended colleague out of EmberOps.
+func TestATaskWithAnAssigneeEmberOpsLacksCopiesWithoutThem(t *testing.T) {
+	var logged bytes.Buffer
+	b := &builder{known: map[string]bool{"ann@example.com": true}, log: slog.New(slog.NewTextHandler(&logged, nil))}
+	r := mapping.Rec{"id": "t1", "assignee_emails": []any{"proof@example.com", "Ann@Example.com"}, "primary_assignee_email": "proof@example.com"}
+	b.heldAssignees(r)
+	if got := r.Strings("assignee_emails"); len(got) != 1 || got[0] != "Ann@Example.com" {
+		t.Fatalf("assignees = %v", got)
+	}
+	if r.S("primary_assignee_email") != "Ann@Example.com" {
+		t.Fatalf("primary = %q", r.S("primary_assignee_email"))
+	}
+	if !strings.Contains(logged.String(), "proof@example.com") {
+		t.Fatalf("the missing person is not logged: %s", logged.String())
+	}
+
+	only := mapping.Rec{"id": "t2", "assignee_emails": []any{"proof@example.com"}, "primary_assignee_email": "proof@example.com"}
+	b.heldAssignees(only)
+	if len(only.Strings("assignee_emails")) != 0 || only.S("primary_assignee_email") != "" {
+		t.Fatalf("an only assignee EmberOps lacks must be left off: %v", only)
+	}
+
+	dry := mapping.Rec{"assignee_emails": []any{"x@example.com"}, "primary_assignee_email": "x@example.com"}
+	(&builder{}).heldAssignees(dry)
+	if dry.S("primary_assignee_email") != "x@example.com" {
+		t.Fatal("a dry run, which knows nobody, must not change the row")
 	}
 }

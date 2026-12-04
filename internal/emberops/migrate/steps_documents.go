@@ -80,6 +80,7 @@ func documentSteps(opts Options) []Step {
 				`+assigneesSQL+` AS assignee_emails, `+primaryEmail()+` AS primary_assignee_email
 				FROM tree JOIN documents d ON d.id = tree.id LEFT JOIN task_fields tf ON tf.document_id = d.id`)),
 			build: func(b *builder, r mapping.Rec) ([]emberops.BulkItem, string) {
+				b.heldAssignees(r)
 				return item("Task", r.S("id"), b.z.TaskDoc(r)), ""
 			},
 		},
@@ -95,6 +96,7 @@ func documentSteps(opts Options) []Step {
 				FROM tree JOIN documents d ON d.id = tree.id LEFT JOIN task_fields tf ON tf.document_id = d.id
 				LEFT JOIN pm_occurrences oc ON oc.work_order_id = d.id`)),
 			build: func(b *builder, r mapping.Rec) ([]emberops.BulkItem, string) {
+				b.heldAssignees(r)
 				return item("Maintenance Work Order", r.S("id"), b.z.WorkOrderDoc(r)), ""
 			},
 		},
