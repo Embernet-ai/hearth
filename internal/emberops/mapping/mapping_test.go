@@ -2,6 +2,7 @@ package mapping
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -110,5 +111,28 @@ func TestUserNameIsSplitSoTheFullNameReadsOnce(t *testing.T) {
 		if d["first_name"] != want[0] || d["last_name"] != want[1] {
 			t.Errorf("%q -> first %v last %v, want %v", name, d["first_name"], d["last_name"], want)
 		}
+	}
+}
+
+// Live 2026-12-04: a checklist item longer than EmberOPS's 140 character text field refused the whole task.
+func TestChecklistTextFitsTheFieldAndKeepsEverything(t *testing.T) {
+	long := strings.Repeat("Operators and production managers have not yet been trained. ", 4)
+	text, desc := ChecklistText(long, "")
+	if n := len([]rune(text)); n > ItemTextMax {
+		t.Fatalf("text is %d characters, the field takes %d", n, ItemTextMax)
+	}
+	if desc != long {
+		t.Fatalf("the whole text must survive in the description, got %q", desc)
+	}
+	text, desc = ChecklistText(long, "note")
+	if desc != long+"\n\nnote" {
+		t.Fatalf("an existing description follows the full text, got %q", desc)
+	}
+	if text, desc = ChecklistText("short", "d"); text != "short" || desc != "d" {
+		t.Fatalf("a short item is untouched: %q %q", text, desc)
+	}
+	rows := (TZ{}).ChecklistRows([]Rec{{"id": "i1", "text": long, "position": float64(1)}})
+	if got := rows[0].(Doc)["item_text"].(string); len([]rune(got)) > ItemTextMax {
+		t.Fatalf("a mapped row carries %d characters", len([]rune(got)))
 	}
 }

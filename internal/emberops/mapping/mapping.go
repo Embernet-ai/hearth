@@ -256,15 +256,41 @@ func orNil(s string) any {
 
 // ---- checklist, shared bits ----
 
+// ItemTextMax is the length of EmberOPS's checklist item text, a Data field. A longer one is refused, and the whole
+// task with it ("will get truncated, as max characters allowed is 140", live 2026-12-04, five tasks).
+const ItemTextMax = 140
+
+// ChecklistText fits an item's text into that field without losing any of it: a long text is cut at a word to
+// fit with an ellipsis, and the whole of it goes first in the description, ahead of any description the item has.
+func ChecklistText(text, desc string) (string, string) {
+	r := []rune(text)
+	if len(r) <= ItemTextMax {
+		return text, desc
+	}
+	cut := r[:ItemTextMax-1]
+	for i := len(cut) - 1; i > ItemTextMax/2; i-- {
+		if cut[i] == ' ' {
+			cut = cut[:i]
+			break
+		}
+	}
+	short := strings.TrimRight(string(cut), " ,;:.-") + "…"
+	if desc != "" {
+		return short, text + "\n\n" + desc
+	}
+	return short, text
+}
+
 // ChecklistRows maps checklist items (ordered by position).
 func (z TZ) ChecklistRows(items []Rec) []any {
 	sorted := append([]Rec(nil), items...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].I("position") < sorted[j].I("position") })
 	rows := make([]any, 0, len(sorted))
 	for _, it := range sorted {
+		text, desc := ChecklistText(it.S("text"), it.S("description"))
 		rows = append(rows, Clean(Doc{
 			"doctype": "Hearth Checklist Item", "hearth_id": orNil(it.S("id")),
-			"item_text": it.S("text"), "description": orNil(it.S("description")),
+			"item_text": text, "description": orNil(desc),
 			"done": flag(it.Has("done_at")), "done_at": z.DT(it["done_at"]), "done_by": orNil(it.S("done_by_email")),
 		}))
 	}
