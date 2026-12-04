@@ -28,6 +28,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/authz"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/files"
 	"github.com/Embernet-ai/hearth/internal/importer/clickup"
 )
 
@@ -208,11 +209,11 @@ func docImage(ctx context.Context, db *pgxpool.Pool, org, uploader, docID, url s
 	defer rc.Close()
 	// ClickUp's file host often sends no length, and the file store wants one: read it in, as the attachment import does.
 	if size < 0 {
-		buf, rerr := io.ReadAll(io.LimitReader(rc, 513<<20))
-		if rerr != nil {
+		var rerr error
+		if rc, size, rerr = clickup.Spool(rc, files.MaxUploadBytes); rerr != nil {
 			return "", false, rerr
 		}
-		rc, size = io.NopCloser(strings.NewReader(string(buf))), int64(len(buf))
+		defer rc.Close()
 	}
 	name := url[strings.LastIndex(url, "/")+1:]
 	if i := strings.IndexAny(name, "?#"); i >= 0 {

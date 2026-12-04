@@ -22,7 +22,9 @@ import (
 
 // MaxUploadBytes bounds a single upload. A limit that exists is worth more than
 // the exact number, because without one a single request can fill the volume.
-const MaxUploadBytes int64 = 512 << 20 // 512 MiB
+// 5 GiB is the size of one object an S3-compatible store takes in a single put, and a customer's site videos and
+// CAD archives run past the old 512 MiB; the bytes stream to the store and are never held in memory.
+const MaxUploadBytes int64 = 5 << 30 // 5 GiB
 
 var (
 	ErrNotFound = errors.New("file not found")
@@ -77,8 +79,8 @@ func (s *Service) Upload(ctx context.Context, orgID, uploaderID, filename, conte
 	if size < 0 {
 		return nil, errors.New("files: negative size")
 	}
-	if size > MaxUploadBytes {
-		return nil, ErrTooLarge
+	if err := checkSize(size); err != nil {
+		return nil, err
 	}
 	if contentType == "" {
 		contentType = "application/octet-stream"
@@ -123,6 +125,17 @@ func (s *Service) Upload(ctx context.Context, orgID, uploaderID, filename, conte
 		return nil, fmt.Errorf("files: record metadata: %w", err)
 	}
 	return f, nil
+}
+
+// checkSize refuses a file the store will not take.
+func checkSize(size int64) error {
+	if size < 0 {
+		return errors.New("files: negative size")
+	}
+	if size > MaxUploadBytes {
+		return ErrTooLarge
+	}
+	return nil
 }
 
 // Get returns metadata by id, scoped to an org.

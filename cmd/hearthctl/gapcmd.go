@@ -152,6 +152,20 @@ func runClickUpGap(ctx context.Context, args []string) error {
 		fmt.Print(rep.String())
 		return err
 
+	case "drop-links":
+		if *key == "" {
+			return errors.New("drop-links needs -snapshot-key")
+		}
+		snap, err := getSnapshot(ctx, store, *key)
+		if err != nil {
+			return err
+		}
+		orgID, _, err := soleOwnerPool(ctx, pools.Web)
+		if err != nil {
+			return err
+		}
+		return dropLinks(ctx, pools.Web, orgID, snap, *dry, logf)
+
 	case "archive-list":
 		// Archives, through Hearth's own delete (a soft delete with its event and audit entry, restorable from the Archive
 		// page), the tasks an earlier run made from a ClickUp list whose people now live in the CRM.
