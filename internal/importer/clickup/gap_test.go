@@ -789,3 +789,39 @@ func TestDocPagesErrorIsLoudNotAnEmptyBody(t *testing.T) {
 		t.Fatalf("err %v docs %+v", err, got)
 	}
 }
+
+// The file host is a different domain from clickup.com, and without the key it answers every request with ClickUp's
+// sign-in page and a 200. The key goes to it, and a web page where a file should be is refused, not stored.
+type fileHostTransport struct{ sawAuth map[string]string }
+
+func (f fileHostTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	f.sawAuth[r.URL.Path] = r.Header.Get("Authorization")
+	if r.Header.Get("Authorization") == "" || strings.Contains(r.URL.Path, "/gone/") {
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/html; charset=utf-8"}},
+			Body: io.NopCloser(strings.NewReader("<html>sign in</html>")), Request: r}, nil
+	}
+	return &http.Response{StatusCode: 200, ContentLength: 4, Header: http.Header{"Content-Type": {"image/png"}},
+		Body: io.NopCloser(strings.NewReader("PNG!")), Request: r}, nil
+}
+
+func TestDownloadSendsTheKeyToTheFileHostAndRefusesAWebPage(t *testing.T) {
+	saw := map[string]string{}
+	c := &Client{Token: "tok", HTTP: &http.Client{Transport: fileHostTransport{saw}}}
+	rc, size, ctype, err := c.Download(context.Background(), "https://t1.p.clickup-attachments.com/t1/a/image.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc.Close()
+	if saw["/t1/a/image.png"] != "tok" || size != 4 || ctype != "image/png" {
+		t.Fatalf("auth %q size %d type %q", saw["/t1/a/image.png"], size, ctype)
+	}
+	// A file that is not served comes back as a web page: refused.
+	if _, _, _, err := c.Download(context.Background(), "https://t1.p.clickup-attachments.com/t1/gone/image.png"); err == nil {
+		t.Fatal("a web page was accepted as an image")
+	}
+	// A real html attachment is allowed.
+	c2 := &Client{Token: "tok", HTTP: &http.Client{Transport: fileHostTransport{saw}}}
+	if _, _, _, err := c2.Download(context.Background(), "https://t1.p.clickup-attachments.com/t1/gone/page.html"); err != nil {
+		t.Fatalf("an html attachment was refused: %v", err)
+	}
+}

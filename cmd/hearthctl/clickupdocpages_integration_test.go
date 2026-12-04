@@ -31,6 +31,18 @@ func (f *fakeDocSource) Download(_ context.Context, url string) (io.ReadCloser, 
 		return nil, 0, "", io.ErrUnexpectedEOF
 	}
 	b := "PNGDATA:" + url
+	if strings.Contains(url, "/webpage/") {
+		b := "<html><body>sign in</body></html>"
+		return io.NopCloser(strings.NewReader(b)), int64(len(b)), "text/html", nil
+	}
+	if strings.Contains(url, "/notype/") {
+		b := "\x89PNG\r\n\x1a\n....."
+		return io.NopCloser(strings.NewReader(b)), int64(len(b)), "", nil
+	}
+	if strings.Contains(url, "/unsized/") {
+		// ClickUp's file host often sends no length.
+		return io.NopCloser(strings.NewReader(b)), -1, "image/png", nil
+	}
 	return io.NopCloser(strings.NewReader(b)), int64(len(b)), "image/png", nil
 }
 
@@ -39,7 +51,13 @@ type fakeDocFiles struct {
 	made int
 }
 
-func (f *fakeDocFiles) AttachNew(_ context.Context, _, _, docID, name, _ string, _ int64, r io.Reader) (string, error) {
+func (f *fakeDocFiles) AttachNew(_ context.Context, _, _, docID, name, ctype string, size int64, r io.Reader) (string, error) {
+	if ctype == "" || strings.HasPrefix(ctype, "text/html") {
+		return "", io.ErrShortWrite // a missing type was not read from the bytes, or a web page was stored as a file
+	}
+	if size < 0 {
+		return "", io.ErrShortWrite // the real file store refuses a file with no length
+	}
 	_, _ = io.ReadAll(r)
 	f.made++
 	return uuid.NewString(), nil
@@ -115,7 +133,7 @@ func TestDocPagesPassBringsInTheMissingPagesOnce(t *testing.T) {
 	whole := mk("Whole", "just this", "W1")
 	firstImport := mkFirst("First import", "first page", "F1")
 	img2 := "https://t1.p.clickup-attachments.com/t1/xyz/photo.png"
-	imgOnly := mk("Whole with a picture", "a page with a picture ![p]("+img2+")", "I1")
+	imgOnly := mk("Whole with a picture", "a page with a picture ![p]("+img2+") and ![u](https://t1.p.clickup-attachments.com/t1/unsized/image.png) and <img src=\"https://t1.p.clickup-attachments.com/t1/notype/image.png\"> and [w](https://t1.p.clickup-attachments.com/t1/webpage/file.pdf)", "I1")
 	// ClickUp's own sample docs point at images in other workspaces: they are left as they are, and never fetched.
 	foreign := "https://t99.p.clickup-attachments.com/t99/sample/image.png"
 	sample := mk("Sample", "a sample ![s]("+foreign+")", "S1")
@@ -129,7 +147,7 @@ func TestDocPagesPassBringsInTheMissingPagesOnce(t *testing.T) {
 		{ID: "F1", Name: "First import", Content: "## First import\n\nfirst page\n\n## Second\n\nsecond page", Pages: 2, PageTitles: []string{"First import", "Second"}},
 		{ID: "S1", Name: "Sample", Content: "a sample ![s](" + foreign + ")", Pages: 1, PageTitles: []string{"Sample"}},
 		{ID: "B1", Name: "Broken picture", Content: "text ![b](" + gone + ")", Pages: 1, PageTitles: []string{"Broken picture"}},
-		{ID: "I1", Name: "Whole with a picture", Content: "a page with a picture ![p](" + img2 + ")", Pages: 1, PageTitles: []string{"Whole with a picture"}},
+		{ID: "I1", Name: "Whole with a picture", Content: "a page with a picture ![p](" + img2 + ") and ![u](https://t1.p.clickup-attachments.com/t1/unsized/image.png) and <img src=\"https://t1.p.clickup-attachments.com/t1/notype/image.png\"> and [w](https://t1.p.clickup-attachments.com/t1/webpage/file.pdf)", Pages: 1, PageTitles: []string{"Whole with a picture"}},
 		{ID: "N1", Name: "Not here", Content: "x", Pages: 1},
 		{ID: "P1", Name: "Private", PagesError: "403 Forbidden"},
 	}}
@@ -165,12 +183,14 @@ func TestDocPagesPassBringsInTheMissingPagesOnce(t *testing.T) {
 	if !strings.Contains(fi, "second page") {
 		t.Errorf("a doc the first import made (plain clickup ref) was not found and filled: %q", fi)
 	}
-	if strings.Contains(io2, "clickup-attachments.com") || !strings.Contains(io2, "/documents/"+imgOnly+"/files/") {
+	// Every file of ours was pointed at Hearth except the one the host answered with a web page, which stays as it was.
+	if strings.Contains(io2, "xyz/photo.png") || strings.Contains(io2, "/unsized/") || strings.Contains(io2, "/notype/") ||
+		!strings.Contains(io2, "/t1/webpage/file.pdf") || !strings.Contains(io2, "/documents/"+imgOnly+"/files/") {
 		t.Errorf("a doc that was whole but had a ClickUp image was left pointing at ClickUp: %q", io2)
 	}
 	_ = sample
 	_ = broken
-	if rep.Replaced != 3 || rep.Complete != 3 || rep.ImagesFailed != 1 || rep.Skipped != 1 || rep.NotInHearth != 1 || rep.Unreadable != 1 || rep.Images != 2 || rep.Mismatch != 0 {
+	if rep.Replaced != 3 || rep.Complete != 3 || rep.ImagesFailed != 2 || rep.Skipped != 1 || rep.NotInHearth != 1 || rep.Unreadable != 1 || rep.Images != 4 || rep.Mismatch != 0 {
 		t.Fatalf("report: %+v\n%s", rep, rep)
 	}
 	var ed string
@@ -196,7 +216,7 @@ func TestDocPagesPassBringsInTheMissingPagesOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The one image that cannot be fetched is tried again each run, and nothing else is downloaded.
-	if rep2.Replaced != 0 || rep2.Images != 0 || rep2.ImagesFailed != 1 || files.made != madeBefore || src.downloads != dlBefore+1 {
+	if rep2.Replaced != 0 || rep2.Images != 0 || rep2.ImagesFailed != 2 || files.made != madeBefore || src.downloads != dlBefore+2 {
 		t.Fatalf("a second run wrote again: %+v made %d downloads %d", rep2, files.made, src.downloads)
 	}
 	var docs, refs int
