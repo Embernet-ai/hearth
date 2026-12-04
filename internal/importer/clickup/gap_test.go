@@ -580,26 +580,28 @@ func (l *linkRec) AddFileLink(_ context.Context, _, _, docID, provider, att, nam
 	return id, nil
 }
 
-func TestALinkedSharePointFileIsKeptAsALinkOnItsTask(t *testing.T) {
+func TestALinkedSharePointFileIsNotKeptButADriveFileIs(t *testing.T) {
 	w := newWorld()
-	snap, d, undo := fixture(t, w)
-	snap.Attachments["A"] = []Attachment{{ID: "sp1", Title: "Test Wall Rev 3.pdf",
-		URL: "https://fireballindustries.sharepoint.com/sites/P/Shared%20Documents/Test%20Wall%20Rev%203.pdf"}}
+	snap, d, _ := fixture(t, w)
+	snap.Attachments["A"] = []Attachment{
+		{ID: "sp1", Title: "Test Wall Rev 3.pdf", URL: "https://fireballindustries.sharepoint.com/sites/P/Shared%20Documents/Test%20Wall%20Rev%203.pdf"},
+		{ID: "od1", Title: "plan.xlsx", URL: "https://1drv.ms/x/s!abc"},
+		{ID: "gd1", Title: "spec.pdf", URL: "https://drive.google.com/file/d/xyz"},
+	}
 	links := &linkRec{rows: map[string][4]string{}}
 	d.Download, d.Links = spDownloader{w}, links
 	res, err := Apply(context.Background(), d, snap)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.LinksRecorded != 1 || res.FilesFailed != 0 || links.rows["sp1"][1] != "microsoft" || links.rows["sp1"][2] != "Test Wall Rev 3.pdf" {
+	if res.LinksSkipped != 2 || res.LinksRecorded != 1 || links.rows["gd1"][1] != "google" {
 		t.Fatalf("res %+v rows %+v", res, links.rows)
 	}
-	if !strings.Contains(undo.String(), "link link-1 clickup:attachment:sp1") {
-		t.Fatalf("undo: %s", undo.String())
+	if _, kept := links.rows["sp1"]; kept {
+		t.Fatal("a SharePoint link was recorded")
 	}
-	res, err = Apply(context.Background(), d, snap)
-	if err != nil || res.LinksRecorded != 0 || links.n != 1 {
-		t.Fatalf("a second run linked again: %+v %v n=%d", res, err, links.n)
+	if _, kept := links.rows["od1"]; kept {
+		t.Fatal("a OneDrive link was recorded")
 	}
 	if LinkProvider("https://x.test/y") != "" || LinkProvider("https://drive.google.com/f") != "google" ||
 		LinkProvider("https://fireballindustries-my.sharepoint.com/p") != "microsoft" {

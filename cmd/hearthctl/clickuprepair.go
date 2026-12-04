@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Embernet-ai/hearth/internal/core"
+	"github.com/Embernet-ai/hearth/internal/files"
 	"github.com/Embernet-ai/hearth/internal/importer/clickup"
 )
 
@@ -113,13 +114,12 @@ func repairFiles(ctx context.Context, db *pgxpool.Pool, org, uploader string, ac
 			continue
 		}
 		if size < 0 {
-			buf, rerr := io.ReadAll(io.LimitReader(rc, 513<<20))
-			rc.Close()
-			if rerr != nil {
+			var rerr error
+			if rc, size, rerr = clickup.Spool(rc, files.MaxUploadBytes); rerr != nil {
 				rep.Failed++
+				rep.Lines = append(rep.Lines, fmt.Sprintf("FAILED  %s  %q: %v", a.ID, name, rerr))
 				continue
 			}
-			rc, size = io.NopCloser(strings.NewReader(string(buf))), int64(len(buf))
 		}
 		head := make([]byte, 512)
 		n, _ := io.ReadFull(rc, head)

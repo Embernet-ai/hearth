@@ -647,7 +647,7 @@ type Applied struct {
 	AssignedToFallback, NoAssignee                 int
 	CommentsPosted, CommentsByUnknownAuthor        int
 	FilesAttached, FilesFailed                     int
-	LinksRecorded                                  int
+	LinksRecorded, LinksSkipped                    int
 	TimeEntries, TimeToFallback, TimeNoTask        int
 	TotalsRetired                                  int
 	Problems                                       []string
@@ -914,6 +914,12 @@ func Apply(ctx context.Context, d Deps, snap *Snapshot) (*Applied, error) {
 					// A SharePoint, OneDrive or Drive file is a link in ClickUp, and its bytes are behind that provider's
 					// sign-in. Keep it on the task as a link rather than lose it, with the ClickUp id in external_refs so a
 					// second run sees it.
+					// A OneDrive or SharePoint link is not kept: Patrick had them taken off the tasks (2026-12-04), so a run
+					// never brings them back.
+					if LinkProvider(a.URL) == "microsoft" {
+						out.LinksSkipped++
+						continue
+					}
 					if prov := LinkProvider(a.URL); prov != "" && d.Links != nil {
 						linkID, lerr := d.Links.AddFileLink(ctx, d.OrgID, d.ActorID, doc, prov, a.ID, a.Filename(), a.URL)
 						if lerr == nil {
@@ -935,13 +941,11 @@ func Apply(ctx context.Context, d Deps, snap *Snapshot) (*Applied, error) {
 				if size < 0 {
 					// Unknown length: Put needs one, so read it in. Attachments
 					// are bounded by the store's own limit.
-					buf, rerr := io.ReadAll(io.LimitReader(rc, 513<<20))
-					rc.Close()
-					if rerr != nil {
+					var rerr error
+					if rc, size, rerr = Spool(rc, 5<<30); rerr != nil {
 						out.FilesFailed++
 						continue
 					}
-					rc, size = io.NopCloser(strings.NewReader(string(buf))), int64(len(buf))
 				}
 				if ctype == "" || strings.HasPrefix(ctype, "application/octet-stream") {
 					ctype = a.MimeType
