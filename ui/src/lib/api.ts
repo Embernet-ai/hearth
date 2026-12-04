@@ -40,13 +40,47 @@ export class PageError extends Error {
  * for the page: a signed-out request is redirected by the server to the
  * sign-in page, and that arrives here as the login page's data.
  */
-export async function getPage(path: string, signal?: AbortSignal): Promise<{ env: Envelope; url: string; status: number }> {
-  const res = await fetch(path, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal });
+export async function getPage(path: string, signal?: AbortSignal, cache?: RequestCache): Promise<{ env: Envelope; url: string; status: number }> {
+  const res = await fetch(path, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal, ...(cache ? { cache } : {}) });
   const ct = res.headers.get('Content-Type') ?? '';
   if (!ct.includes('application/json')) {
     throw new PageError(res.status, `The server answered ${res.status} with something that is not page data.`);
   }
   return { env: (await res.json()) as Envelope, url: new URL(res.url).pathname + new URL(res.url).search, status: res.status };
+}
+
+/** How long a page's data may take before the load is given up on and tried once more. */
+export const PAGE_TIMEOUT_MS = 15000;
+
+/**
+ * getPage for opening a page. It never waits forever: a fetch that does not settle in PAGE_TIMEOUT_MS is cancelled and tried
+ * once more past the browser's and the service worker's caches (a stuck cache once left a browser on its loader for good), and a
+ * second silence is an error the page shows with Try again. The caller's signal still cancels everything.
+ */
+export async function loadPage(path: string, signal?: AbortSignal, timeoutMs: number = PAGE_TIMEOUT_MS): Promise<{ env: Envelope; url: string; status: number }> {
+  const attempt = async (cache?: RequestCache) => {
+    const timer = new AbortController();
+    const both = signal ? AbortSignal.any([signal, timer.signal]) : timer.signal;
+    let handle: ReturnType<typeof setTimeout> | undefined;
+    const silence = new Promise<never>((_, reject) => {
+      handle = setTimeout(() => {
+        timer.abort();
+        reject(new PageError(0, 'Hearth took too long to answer. Check the connection and try again.'));
+      }, timeoutMs);
+    });
+    try {
+      return await Promise.race([getPage(path, both, cache), silence]);
+    } finally {
+      clearTimeout(handle);
+    }
+  };
+  try {
+    return await attempt();
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    if (err instanceof PageError && err.status === 0) return attempt('reload');
+    throw err;
+  }
 }
 
 /**

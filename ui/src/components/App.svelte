@@ -1,7 +1,7 @@
 <script lang="ts">
   import Loader from './Loader.svelte';
   import type { Envelope } from '../lib/types';
-  import { getPage, post, PageError } from '../lib/api';
+  import { getPage, loadPage, post, PageError } from '../lib/api';
   import { router, intercept } from '../lib/router.svelte';
   import Shell from './Shell.svelte';
   import Login from '../views/Login.svelte';
@@ -23,7 +23,7 @@
     const ctl = new AbortController();
     loading = true;
     failure = null;
-    getPage(want, ctl.signal)
+    loadPage(want, ctl.signal)
       .then(({ env: e, url }) => {
         env = e;
         epoch++;
