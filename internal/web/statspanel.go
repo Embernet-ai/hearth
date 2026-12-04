@@ -436,7 +436,23 @@ func (s *Server) statsFor(ctx context.Context, id *auth.Identity, asked string, 
 			}
 		}
 	}
+	p.Recent = uniqueRecent(p.Recent)
 	return p, 0, ""
+}
+
+// uniqueRecent keeps the first row for each address. A task of the viewer's under a customer's folder is both a task done
+// and service work, and listing it twice put the same link in the list twice, which the page keys its rows on.
+func uniqueRecent(rows []recentRow) []recentRow {
+	seen := make(map[string]bool, len(rows))
+	out := rows[:0]
+	for _, r := range rows {
+		if seen[r.Href] {
+			continue
+		}
+		seen[r.Href] = true
+		out = append(out, r)
+	}
+	return out
 }
 
 // workingDaysBetween counts Monday to Friday from first to last, both included.

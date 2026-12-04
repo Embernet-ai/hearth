@@ -13,13 +13,13 @@
   <section class="numbers recap" aria-label="Marketing and social">
     <header class="row spread"><h2>Marketing and social</h2></header>
     <div class="numgrid">
-      {#each sections as sec (sec.Key)}
+      {#each sections as sec, si (sec.Key + '#' + si)}
         <div class={'numgroup g-' + sec.Key}>
           <h3 class="grouptitle">{sec.Title}<a class="chip" href={sec.Href}>Open</a></h3>
           {#if sec.Notice}<p class="groupnote">{sec.Notice}</p>{/if}
           {#if sec.Tiles?.length}
             <div class="stats" data-n={sec.Tiles.length}>
-              {#each sec.Tiles as t (t.Label)}
+              {#each sec.Tiles as t, ti (t.Label + '#' + ti)}
                 <a class={'stat ' + (t.Tone ?? '')} href={t.Href} title={t.Exact || undefined}>
                   <dt>{t.Label}</dt>
                   <dd>{t.Value}</dd>
@@ -31,7 +31,7 @@
           {/if}
           {#if sec.Rows?.length}
             <ul class="plain rows">
-              {#each sec.Rows as r (r.Title + r.Detail)}
+              {#each sec.Rows as r, ri (r.Title + r.Detail + '#' + ri)}
                 <li><a href={r.Href}>{r.Title}</a>{#if r.Detail}<span class="muted small">{r.Detail}</span>{/if}</li>
               {/each}
             </ul>
