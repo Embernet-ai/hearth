@@ -18,6 +18,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -108,11 +109,18 @@ func (c *Client) Download(ctx context.Context, rawURL string) (io.ReadCloser, in
 	if err != nil {
 		return nil, 0, "", err
 	}
-	if host := strings.ToLower(u.Hostname()); host == "clickup.com" || strings.HasSuffix(host, ".clickup.com") {
+	// The key goes to ClickUp's file host too (clickup-attachments.com, a different domain from clickup.com). Without it the
+	// host answers every request with ClickUp's sign-in page and a 200, and the import stored 3,522 copies of that page as
+	// attachments before anybody looked at the bytes.
+	if host := strings.ToLower(u.Hostname()); host == "clickup.com" || strings.HasSuffix(host, ".clickup.com") ||
+		host == "clickup-attachments.com" || strings.HasSuffix(host, ".clickup-attachments.com") {
 		req.Header.Set("Authorization", c.Token)
 	}
 	c.pace()
 	hc := &http.Client{Timeout: 10 * time.Minute}
+	if c.HTTP != nil {
+		hc.Transport = c.HTTP.Transport // a test supplies its own
+	}
 	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, 0, "", err
@@ -120,6 +128,14 @@ func (c *Client) Download(ctx context.Context, rawURL string) (io.ReadCloser, in
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
 		return nil, 0, "", fmt.Errorf("clickup: download returned %s", resp.Status)
+	}
+	// A web page where a file should be means the file is not being served (a deleted task's attachment, a sign-in page).
+	// A file that really is a page (an html attachment) has an html name.
+	if ct := strings.ToLower(resp.Header.Get("Content-Type")); strings.HasPrefix(ct, "text/html") {
+		if ext := strings.ToLower(path.Ext(u.Path)); ext != ".html" && ext != ".htm" {
+			resp.Body.Close()
+			return nil, 0, "", fmt.Errorf("clickup: the file host answered with a web page, so the file is not being served")
+		}
 	}
 	return resp.Body, resp.ContentLength, resp.Header.Get("Content-Type"), nil
 }

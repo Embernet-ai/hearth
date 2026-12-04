@@ -124,6 +124,34 @@ func runClickUpGap(ctx context.Context, args []string) error {
 		fmt.Printf("SNAPSHOT_KEY=%s\n", k)
 		return compareAndPrint(ctx, pools.Web, snap, *reportOut)
 
+	case "repair-files":
+		if *key == "" {
+			return errors.New("repair-files needs -snapshot-key")
+		}
+		if strings.TrimSpace(*token) == "" {
+			return errors.New("a ClickUp token is required: CLICKUP_TOKEN")
+		}
+		snap, err := getSnapshot(ctx, store, *key)
+		if err != nil {
+			return err
+		}
+		orgID, ownerID, err := soleOwnerPool(ctx, pools.Web)
+		if err != nil {
+			return err
+		}
+		az := authz.New(pools.Web)
+		actor, err := az.SubjectsFor(ctx, orgID, ownerID)
+		if err != nil {
+			return err
+		}
+		dsvc := docs.New(pools.Web, az)
+		c := clickup.NewClient(*token)
+		c.MinInterval = 200 * time.Millisecond
+		rep, err := repairFiles(ctx, pools.Web, orgID, ownerID, actor, snap, c,
+			gapFiles{files: files.New(pools.Web, store), docs: dsvc, actor: actor}, dsvc, *dry, logf)
+		fmt.Print(rep.String())
+		return err
+
 	case "archive-list":
 		// Archives, through Hearth's own delete (a soft delete with its event and audit entry, restorable from the Archive
 		// page), the tasks an earlier run made from a ClickUp list whose people now live in the CRM.

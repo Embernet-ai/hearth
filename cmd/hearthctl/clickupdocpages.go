@@ -19,6 +19,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"net/http"
 	"regexp"
 	"strings"
 
@@ -42,11 +43,11 @@ type docFileStore interface {
 	AttachNew(ctx context.Context, orgID, uploaderID, docID, name, contentType string, size int64, r io.Reader) (string, error)
 }
 
-// imageRegexp finds a markdown image hosted by ClickUp for this workspace. ClickUp's own sample docs point at images in
-// other workspaces (their template library), which are not ours, cannot be fetched with this workspace's key, and stay
-// as they are.
-func imageRegexp(team string) *regexp.Regexp {
-	return regexp.MustCompile(`!\[[^\]]*\]\((https://t` + regexp.QuoteMeta(team) + `\.p\.clickup-attachments\.com/[^)\s]*)\)`)
+// fileRegexp finds every address of a file ClickUp hosts for this workspace, whatever markup it sits in: a markdown
+// image or link, an HTML img or a link tag, or bare text. ClickUp's own sample docs point at files in other workspaces
+// (their template library), which are not ours, cannot be fetched with this workspace's key, and stay as they are.
+func fileRegexp(team string) *regexp.Regexp {
+	return regexp.MustCompile(`https://t` + regexp.QuoteMeta(team) + `\.p\.clickup-attachments\.com/[^\s)"'<>\]]+`)
 }
 
 // docPagesReport is what a run found, doc by doc.
@@ -78,7 +79,7 @@ func docPagesPass(ctx context.Context, db *pgxpool.Pool, org, uploader string, a
 		return rep, fmt.Errorf("read the docs: %w", err)
 	}
 	svc := docs.New(db, authz.New(db))
-	imageRe := imageRegexp(team)
+	fileRe := fileRegexp(team)
 	for _, d := range all {
 		if d.PagesError != "" {
 			rep.Unreadable++
@@ -108,7 +109,7 @@ func docPagesPass(ctx context.Context, db *pgxpool.Pool, org, uploader string, a
 		// Images first, so the text that goes in already points at Hearth's files.
 		body := d.Content
 		var attached int
-		for _, u := range uniq(imageRe.FindAllStringSubmatch(d.Content, -1)) {
+		for _, u := range uniq(fileRe.FindAllString(d.Content, -1)) {
 			fid, made, err := docImage(ctx, db, org, uploader, hid, u, src, store, dry)
 			if err != nil {
 				// One image that cannot be fetched must not stop the rest. It is reported by name and its address stays
@@ -172,13 +173,15 @@ func docPagesPass(ctx context.Context, db *pgxpool.Pool, org, uploader string, a
 	return rep, nil
 }
 
-func uniq(ms [][]string) []string {
+func uniq(urls []string) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, m := range ms {
-		if !seen[m[1]] {
-			seen[m[1]] = true
-			out = append(out, m[1])
+	for _, u := range urls {
+		// An address at the end of a sentence carries the sentence's punctuation with it.
+		u = strings.TrimRight(u, ".,;:!?")
+		if !seen[u] {
+			seen[u] = true
+			out = append(out, u)
 		}
 	}
 	return out
@@ -203,6 +206,14 @@ func docImage(ctx context.Context, db *pgxpool.Pool, org, uploader, docID, url s
 		return "", false, err
 	}
 	defer rc.Close()
+	// ClickUp's file host often sends no length, and the file store wants one: read it in, as the attachment import does.
+	if size < 0 {
+		buf, rerr := io.ReadAll(io.LimitReader(rc, 513<<20))
+		if rerr != nil {
+			return "", false, rerr
+		}
+		rc, size = io.NopCloser(strings.NewReader(string(buf))), int64(len(buf))
+	}
 	name := url[strings.LastIndex(url, "/")+1:]
 	if i := strings.IndexAny(name, "?#"); i >= 0 {
 		name = name[:i]
@@ -210,6 +221,19 @@ func docImage(ctx context.Context, db *pgxpool.Pool, org, uploader, docID, url s
 	if name == "" {
 		name = "image"
 	}
+	// A page the file host sends in place of the file (an error page, a sign-in page) must never be stored as the file,
+	// and a missing or generic type is read from the bytes.
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(rc, head)
+	head = head[:n]
+	sniffed := http.DetectContentType(head)
+	if strings.HasPrefix(sniffed, "text/html") && !strings.HasSuffix(strings.ToLower(name), ".html") {
+		return "", false, fmt.Errorf("the file host sent a web page, not the file")
+	}
+	if ctype == "" || strings.HasPrefix(ctype, "application/octet-stream") || strings.HasPrefix(ctype, "binary/") {
+		ctype = sniffed
+	}
+	rc = io.NopCloser(io.MultiReader(strings.NewReader(string(head)), rc))
 	fid, err = store.AttachNew(ctx, org, uploader, docID, name, ctype, size, rc)
 	if err != nil {
 		return "", false, err
