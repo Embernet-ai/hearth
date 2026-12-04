@@ -100,7 +100,7 @@ self.addEventListener("fetch", function (event) {
   if (url.origin !== self.location.origin) return;
 
   if (req.method === "GET") {
-    event.respondWith(handleGet(req, url));
+    event.respondWith(handleGet(req, url, event));
     return;
   }
   if (req.method === "POST") {
@@ -123,16 +123,22 @@ self.addEventListener("fetch", function (event) {
 // interface with that page's data (the same address, asked for as JSON). The
 // one page is the same everywhere, so a single copy of it is kept and any
 // address opens with it; the data is kept per address, for the hour above.
-async function handleGet(req, url) {
+//
+// Nothing here makes the page wait on the cache. A browser whose cache is large, slow or out of quota
+// (found live 2026-12-04: a 151 MB CacheStorage, and the page sat on its loader for good) must still get
+// the network's answer the moment it arrives, so every write happens after the response is returned, under
+// event.waitUntil, and a failed or stuck one is dropped. A read of the cache is given a few seconds and then
+// the network is asked instead.
+async function handleGet(req, url, event) {
   // Static assets carry the build revision in their path, so they can be
   // served from the cache forever: a new build is a new URL. The interface's own
   // bundles are hashed the same way, so they get the same treatment: without
   // them the page opens with no signal as an empty shell.
   if (url.pathname.startsWith("/static/") || url.pathname.startsWith("/_astro/")) {
-    const hit = await caches.match(req);
+    const hit = await within(CACHE_READ_MS, function () { return caches.match(req); });
     if (hit) return hit;
     const res = await fetch(req);
-    if (res.ok) (await caches.open(SHELL)).put(req, res.clone());
+    if (res.ok) keep(event, SHELL, req, res.clone());
     return res;
   }
   // The event stream is a connection, not a page. Caching it would hand a
@@ -146,16 +152,18 @@ async function handleGet(req, url) {
     // JSON is ever stored. The page itself is kept once, under one name. An
     // unhashed file of the interface (the palette script) is kept so the page
     // can open with no signal.
-    if (res.ok && url.pathname === "/theme-next.js") (await caches.open(SHELL)).put(req, res.clone());
+    if (res.ok && url.pathname === "/theme-next.js") keep(event, SHELL, req, res.clone());
     if (res.ok && data && res.headers.get("X-Hearth-Page-Data") === "1") {
-      const cache = await caches.open(PAGES);
+      const copy = res.clone();
       const headers = new Headers(res.headers);
       headers.set("X-Hearth-Cached-At", String(Date.now()));
-      cache.put(dataKey(req), new Response(await res.clone().blob(), {
-        status: res.status, statusText: res.statusText, headers: headers,
-      }));
+      keep(event, PAGES, dataKey(req), function () {
+        return copy.blob().then(function (blob) {
+          return new Response(blob, { status: res.status, statusText: res.statusText, headers: headers });
+        });
+      });
     } else if (res.ok && !data && (res.headers.get("Content-Type") || "").includes("text/html") && wantsPage(req)) {
-      (await caches.open(SHELL)).put(PAGE_KEY, res.clone());
+      keep(event, SHELL, PAGE_KEY, res.clone());
     }
     return res;
   } catch (err) {
@@ -174,6 +182,34 @@ async function handleGet(req, url) {
     return new Response("No signal, and this page was not on the phone.", {
       status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" },
     });
+  }
+}
+
+// How long a read of the cache may take before the network is asked instead.
+const CACHE_READ_MS = 3000;
+
+// within runs a cache read and gives up on it (answering undefined) after ms, or when it fails.
+function within(ms, read) {
+  return new Promise(function (resolve) {
+    const timer = setTimeout(function () { resolve(undefined); }, ms);
+    let p;
+    try { p = Promise.resolve(read()); } catch (err) { p = Promise.resolve(undefined); }
+    p.then(function (v) { clearTimeout(timer); resolve(v); }, function () { clearTimeout(timer); resolve(undefined); });
+  });
+}
+
+// keep stores a copy after the answer has gone out. what is a Response, or a function giving a
+// promise of one (made lazily so reading its body happens in the background too). Any failure,
+// a quota error included, is swallowed: a copy that could not be kept is not a failed page.
+function keep(event, cacheName, key, what) {
+  const job = Promise.resolve()
+    .then(function () { return typeof what === "function" ? what() : what; })
+    .then(function (response) {
+      return caches.open(cacheName).then(function (cache) { return cache.put(key, response); });
+    })
+    .catch(function () { /* the copy is optional */ });
+  if (event && typeof event.waitUntil === "function") {
+    try { event.waitUntil(job); } catch (err) { /* the event is over; the write carries on alone */ }
   }
 }
 

@@ -37,12 +37,12 @@
     </header>
 
     <div class="numgrid">
-    {#each groups as g (g.Key)}
+    {#each groups as g, i (g.Key + '#' + i)}
       <div class={'numgroup g-' + g.Key}>
       <h3 class="grouptitle">{g.Title}{#if g.Key === 'deals'}{#if g.Tiles[0]?.Note?.startsWith('All owners')}<a class="chip" href="/?deals=mine">Only mine</a>{:else}<a class="chip" href="/">All owners</a>{/if}{/if}</h3>
       {#each [...new Set(g.Tiles.map((x) => x.Note).filter(Boolean))] as note}<p class="groupnote">{note}</p>{/each}
       <div class="stats" data-n={g.Tiles.length}>
-        {#each g.Tiles as t (t.Label)}
+        {#each g.Tiles as t, i (t.Label + '#' + i)}
           <a class={'stat ' + (t.Tone ?? '')} href={t.Href} title={t.Exact || undefined}>
             <dt>{t.Label}</dt>
             <dd>{t.Value}{#if t.Of}<span class="of"> of {t.Of}</span>{/if}</dd>
@@ -63,7 +63,7 @@
       <div class="numgroup numweeks">
       <h3 class="grouptitle">Hours, last eight weeks <span class="muted small">against {stats.WeeksTarget} a week</span></h3>
       <ol class="weeks">
-        {#each weeks as w (w.Href)}
+        {#each weeks as w, i (w.Href + '#' + i)}
           <li class:current={w.Current}>
             <a href={w.Href} title={`Week of ${w.Label}: ${w.Value}`}>
               <span class="col"><span class="fill" style:height={`${Math.max(w.Percent, w.Value === '0m' ? 0 : 3)}%`}></span></span>
@@ -80,7 +80,7 @@
       <div class="numgroup numstages">
       <h3 class="grouptitle">Open pipeline by stage</h3>
       <ul class="stagebars">
-        {#each stages as s (s.Label)}
+        {#each stages as s, i (s.Label + '#' + i)}
           <li>
             <a href={s.Href} title={s.Exact || undefined}>
               <span class="name">{s.Label}</span>
@@ -97,7 +97,7 @@
       <div class="numgroup numrecent">
       <h3 class="grouptitle">Recently closed</h3>
       <ul class="plain recent">
-        {#each recent as r (r.Href)}
+        {#each recent as r, i (r.Href + '#' + i)}
           <li><span class="tag">{r.Kind}</span><a class="rtitle" href={r.Href}>{r.Title}</a><span class="muted small rmeta">{#if r.Detail}{r.Detail}{/if}{#if r.Detail && r.When}&nbsp;&middot;&nbsp;{/if}{#if r.When}{r.When}{/if}</span></li>
         {/each}
       </ul>

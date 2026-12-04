@@ -82,6 +82,8 @@ type Options struct {
 	// Hearth's sales side (deals, owners, types, tags, the timeline) off. The
 	// default is false: they stay in Postgres, and crmsync projects them.
 	CRMPartiesInEmberOPS bool
+	// Retry queues a copy EmberOPS did not take to be sent again; nil only reports it.
+	Retry Enqueuer
 	// Audit is where archives of records EmberOPS keeps (rules, views) are recorded.
 	Audit audit.Execer
 }
@@ -100,7 +102,7 @@ func EmberOPS(c *emberops.Client, p PG, o Options) Set {
 	set := Postgres(p)
 	b := Base{C: c, Loc: o.Loc}
 	dir := Directory{C: c}
-	set.Docs = &Docs{Store: p.Docs, Base: b, Dir: dir}
+	set.Docs = &Docs{Store: p.Docs, Base: b, Dir: dir, Retry: o.Retry}
 	if p.CRM != nil {
 		set.Docs.(*Docs).Suppliers = p.CRM
 	}

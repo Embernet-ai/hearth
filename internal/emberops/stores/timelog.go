@@ -1376,6 +1376,11 @@ func (s *TimeLog) EffortFor(ctx context.Context, orgID string, actor core.Subjec
 		return out, nil
 	}
 	doc, err := s.C.GetByHearthID(ctx, dt, docID)
+	if errors.Is(err, emberops.ErrNotFound) && s.Store != nil {
+		// EmberOPS has not been sent this document yet. What Hearth holds of its effort
+		// is still true, so answer from that rather than failing the page.
+		return s.Store.EffortFor(ctx, orgID, actor, docID)
+	}
 	if err != nil {
 		return nil, notFound(err, timelog.ErrNotFound)
 	}
