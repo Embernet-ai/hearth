@@ -2,6 +2,7 @@
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
   import Embedded from '../../components/Embedded.svelte';
+  import Loader from '../../components/Loader.svelte';
   import Directory from '../../components/Directory.svelte';
   // The quick view of a task, and the new panel: each is another page of the interface drawn inside a popover when its button is
   // pressed. n makes a second press on the same task fetch again.
@@ -322,7 +323,7 @@
 
   
   <div  id="taskpanel"  popover class="popover popover-xl">
-    <div  id="taskpanel-body">{#if peek}{#key peek.n}<Embedded url={peek.url} />{/key}{:else}Loading…{/if}</div>
+    <div  id="taskpanel-body">{#if peek}{#key peek.n}<Embedded url={peek.url} />{/key}{:else}<Loader />{/if}</div>
   </div>
 </section>
 {/snippet}

@@ -534,7 +534,11 @@ func run() error {
 			DeptReqNotify:        web.NewDeptRequestNotifier(notifySvc),
 			TimeNotify:           web.NewTimeNotifier(notifySvc),
 			Audit:                pools.Web,
+			Retry:                queue,
 		})
+		if d, ok := set.Docs.(*stores.Docs); ok {
+			worker.Handle(stores.PushKind, d.RetryPush)
+		}
 	}
 	// With EmberOPS holding the records, a person has to exist there before their first page works: their User, their
 	// Employee and the approver link. emberops-migrate made them once; this makes them for whoever signs in next.

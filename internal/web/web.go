@@ -2056,7 +2056,7 @@ func (s *Server) showDocument(w http.ResponseWriter, r *http.Request, docID stri
 		s.log.ErrorContext(r.Context(), "load contacts", "error", err)
 	}
 	effort, err := s.time.EffortFor(r.Context(), id.OrgID, id.Subjects, d.ID)
-	if err != nil {
+	if err != nil && !errors.Is(err, timelog.ErrNotFound) {
 		s.log.ErrorContext(r.Context(), "load effort", "error", err)
 	}
 	entries, err := s.time.Entries(r.Context(), id.OrgID, id.Subjects, d.ID)

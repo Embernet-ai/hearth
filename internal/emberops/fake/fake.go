@@ -636,6 +636,10 @@ func (f *Frappe) upsert(doctype, hid string, vals map[string]any, user string) (
 			return nil, invalid("Could not find Hearth Space: " + strings.TrimPrefix(ref, "hearth:"))
 		}
 	}
+	if ref, ok := vals["parent_task"].(string); ok && strings.HasPrefix(ref, "hearth:") && f.byHearthID("Task", strings.TrimPrefix(ref, "hearth:")) == nil {
+		// Live (2026-12-04): a Link to a Task EmberOPS does not hold is a 404, "Task with Hearth ID ... not found".
+		return nil, errors.New("Task with Hearth ID " + strings.TrimPrefix(ref, "hearth:") + " not found")
+	}
 	f.resolveRefs(vals)
 	vals["hearth_id"] = strings.ToLower(hid)
 	d := f.byHearthID(doctype, hid)

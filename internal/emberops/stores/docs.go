@@ -35,6 +35,9 @@ type Docs struct {
 	Base
 	Dir Directory
 	Log *slog.Logger
+	// Retry is where a copy EmberOPS did not take is queued to be sent again. Nil
+	// (the migration command, tests) leaves a failed copy to be reported to the caller.
+	Retry Enqueuer
 	// Suppliers reads a company's name, kind and tax id, so a purchase order for a company EmberOPS has no Supplier for yet can make it.
 	Suppliers interface {
 		SupplierOf(ctx context.Context, orgID, companyID string) (name, kind, taxID string, err error)
@@ -176,6 +179,12 @@ func (s *Docs) push(ctx context.Context, orgID string, actor *core.Subjects, d *
 		return err
 	}
 	dt, doc := s.payload(d, rec)
+	if actor == nil {
+		// No person means no checklist was read (it needs one). Leave the field out
+		// so EmberOPS keeps the checklist it has rather than being sent an empty one.
+		delete(doc, "hearth_checklist")
+		delete(doc, "checklist")
+	}
 	if d.Kind == docs.KindPurchaseOrder {
 		if sup, _ := rec["supplier_id"].(string); sup != "" {
 			if err := s.ensureSupplier(ctx, orgID, sup); err != nil {
@@ -184,6 +193,14 @@ func (s *Docs) push(ctx context.Context, orgID string, actor *core.Subjects, d *
 		}
 	}
 	res, err := s.C.Upsert(ctx, dt, d.ID, doc)
+	if err != nil && errors.Is(err, emberops.ErrNotFound) && d.ParentID != nil {
+		// EmberOPS does not hold the task this one sits inside (a ClickUp import, or an
+		// older save that never reached it). Send the parents first, root down, then retry.
+		if perr := s.pushParents(ctx, orgID, d); perr != nil {
+			return fmt.Errorf("emberops: save %s %s: %w", dt, d.ID, perr)
+		}
+		res, err = s.C.Upsert(ctx, dt, d.ID, doc)
+	}
 	if err != nil {
 		return fmt.Errorf("emberops: save %s %s: %w", dt, d.ID, err)
 	}
@@ -234,7 +251,8 @@ func (s *Docs) CreateAsSystem(ctx context.Context, orgID string, actor docs.Rule
 	if err != nil {
 		return nil, err
 	}
-	return d, s.push(ctx, orgID, nil, d)
+	s.pushSoft(ctx, orgID, nil, d)
+	return d, nil
 }
 
 // CreateAsRule is CreateAsSystem without the document.
@@ -251,9 +269,7 @@ func (s *Docs) Update(ctx context.Context, orgID string, actor core.Subjects, id
 	if err != nil {
 		return nil, err
 	}
-	if err := s.push(ctx, orgID, &actor, d); err != nil {
-		return d, err
-	}
+	s.pushSoft(ctx, orgID, &actor, d)
 	return d, s.pushClosed(ctx, orgID, closed.IDs)
 }
 
@@ -266,9 +282,7 @@ func (s *Docs) pushClosed(ctx context.Context, orgID string, ids []string) error
 		if err != nil {
 			return err
 		}
-		if err := s.push(ctx, orgID, nil, d); err != nil {
-			return err
-		}
+		s.pushSoft(ctx, orgID, nil, d)
 	}
 	return nil
 }
@@ -279,7 +293,8 @@ func (s *Docs) Restore(ctx context.Context, orgID string, actor core.Subjects, d
 	if err != nil {
 		return nil, err
 	}
-	return d, s.push(ctx, orgID, &actor, d)
+	s.pushSoft(ctx, orgID, &actor, d)
+	return d, nil
 }
 
 // Instantiate makes a document from a template.
@@ -288,7 +303,8 @@ func (s *Docs) Instantiate(ctx context.Context, orgID string, actor core.Subject
 	if err != nil {
 		return nil, err
 	}
-	return d, s.push(ctx, orgID, &actor, d)
+	s.pushSoft(ctx, orgID, &actor, d)
+	return d, nil
 }
 
 // Delete archives in both places. Nothing is removed from EmberOPS: the record is
@@ -339,9 +355,7 @@ func (s *Docs) SetField(ctx context.Context, orgID string, actor core.Subjects, 
 	if err := s.Store.SetField(ctx, orgID, actor, docID, field, value); err != nil {
 		return err
 	}
-	if err := s.pushByID(ctx, orgID, actor, docID); err != nil {
-		return err
-	}
+	s.pushByIDSoft(ctx, orgID, actor, docID)
 	return s.pushClosed(ctx, orgID, closed.IDs)
 }
 
@@ -350,7 +364,8 @@ func (s *Docs) Assign(ctx context.Context, orgID string, actor core.Subjects, do
 	if err := s.Store.Assign(ctx, orgID, actor, docID, assigneeIDs, primary); err != nil {
 		return err
 	}
-	return s.pushByID(ctx, orgID, actor, docID)
+	s.pushByIDSoft(ctx, orgID, actor, docID)
+	return nil
 }
 
 // SetParent files a task under another.
@@ -358,7 +373,8 @@ func (s *Docs) SetParent(ctx context.Context, orgID string, actor core.Subjects,
 	if err := s.Store.SetParent(ctx, orgID, actor, id, parentID); err != nil {
 		return err
 	}
-	return s.pushByID(ctx, orgID, actor, id)
+	s.pushByIDSoft(ctx, orgID, actor, id)
+	return nil
 }
 
 // AddChecklistItem adds an item and sends the checklist.
@@ -367,7 +383,8 @@ func (s *Docs) AddChecklistItem(ctx context.Context, orgID string, actor core.Su
 	if err != nil {
 		return nil, err
 	}
-	return it, s.pushByID(ctx, orgID, actor, docID)
+	s.pushByIDSoft(ctx, orgID, actor, docID)
+	return it, nil
 }
 
 // SetChecklistItemDone ticks or unticks an item and sends the checklist at
@@ -380,7 +397,8 @@ func (s *Docs) SetChecklistItemDone(ctx context.Context, orgID string, actor cor
 	if err := s.Store.SetChecklistItemDone(ctx, orgID, actor, itemID, done); err != nil {
 		return err
 	}
-	return s.pushByID(ctx, orgID, actor, docID)
+	s.pushByIDSoft(ctx, orgID, actor, docID)
+	return nil
 }
 
 // RemoveChecklistItem removes an item and sends the checklist at once.
@@ -392,7 +410,8 @@ func (s *Docs) RemoveChecklistItem(ctx context.Context, orgID string, actor core
 	if err := s.Store.RemoveChecklistItem(ctx, orgID, actor, itemID); err != nil {
 		return err
 	}
-	return s.pushByID(ctx, orgID, actor, docID)
+	s.pushByIDSoft(ctx, orgID, actor, docID)
+	return nil
 }
 
 // RestoreChecklistItem brings an archived item back and sends the checklist at once.
@@ -404,7 +423,8 @@ func (s *Docs) RestoreChecklistItem(ctx context.Context, orgID string, actor cor
 	if err != nil {
 		return err
 	}
-	return s.pushByID(ctx, orgID, actor, docID)
+	s.pushByIDSoft(ctx, orgID, actor, docID)
+	return nil
 }
 
 // ---- reads ----

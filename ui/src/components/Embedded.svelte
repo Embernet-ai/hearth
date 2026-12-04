@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loader from './Loader.svelte';
   import { onMount } from 'svelte';
   import type { Envelope } from '../lib/types';
   import { getPage, PageError } from '../lib/api';
@@ -58,6 +59,6 @@
   {:else if failure}
     <p class="err">{failure}</p>
   {:else}
-    <p class="muted">Loading</p>
+    <Loader />
   {/if}
 </div>

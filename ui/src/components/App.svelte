@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loader from './Loader.svelte';
   import type { Envelope } from '../lib/types';
   import { getPage, post, PageError } from '../lib/api';
   import { router, intercept } from '../lib/router.svelte';
@@ -112,5 +113,5 @@
     <Shell {env} {epoch} onEnv={setEnv} onSignOut={signOut} />
   {/if}
 {:else if loading}
-  <main class="centered-page"><p class="muted">Loading</p></main>
+  <main class="centered-page"><Loader /></main>
 {/if}

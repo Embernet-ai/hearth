@@ -10,6 +10,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/emberops/stores"
+	"github.com/Embernet-ai/hearth/internal/jobs"
 )
 
 // spine stands in for the Postgres docs service: it keeps the spine rows the
@@ -686,5 +687,66 @@ func TestDeletingATaskOrDocumentArchivesItInEmberOPS(t *testing.T) {
 		if r["deleted_at"] != nil && r["deleted_at"] != "" {
 			t.Errorf("a restored document is still marked deleted: %v", r)
 		}
+	}
+}
+
+// queue records what was asked to be sent again.
+type queue struct{ ids []string }
+
+func (q *queue) Enqueue(_ context.Context, s jobs.Spec) (int64, error) {
+	q.ids = append(q.ids, s.Kind+":"+s.UniqueKey)
+	return 1, nil
+}
+
+// Live 2026-12-04: marking a task done answered "could not update" because the task it sits under was
+// never sent to EmberOPS. The save is Hearth's and stands; the parent is sent first and the copy lands.
+func TestDocsUpdateSendsAMissingParentFirst(t *testing.T) {
+	e := newEnv(t)
+	pg := newSpine()
+	q := &queue{}
+	s := &stores.Docs{Store: pg, Base: e.base, Dir: e.dir, Retry: q}
+	ctx := e.as("ann-tok")
+
+	parent := &docs.Document{ID: "40d35c3a-073d-440c-91b2-fbdb1a112ea8", Kind: docs.KindTask, Title: "Shepherd boy dashboard", BodyFormat: "markdown", Version: 1,
+		Task: &docs.TaskFields{Status: docs.StatusTodo}}
+	pid := parent.ID
+	child := &docs.Document{ID: "1475f28c-1ae4-48c7-966d-fd6ae2bba706", Kind: docs.KindTask, Title: "Graphics layout", BodyFormat: "markdown", Version: 1,
+		ParentID: &pid, Task: &docs.TaskFields{Status: docs.StatusTodo}}
+	pg.rows[parent.ID], pg.rows[child.ID] = parent, child
+
+	done := docs.StatusDone
+	if _, err := s.Update(ctx, org, actor(ann), child.ID, docs.UpdateParams{Task: &docs.TaskPatch{Status: &done}}); err != nil {
+		t.Fatalf("a status change must save: %v", err)
+	}
+	if n := len(e.f.All("Task")); n != 2 {
+		t.Fatalf("EmberOPS holds %d tasks, want the parent and the child", n)
+	}
+	if len(q.ids) != 0 {
+		t.Fatalf("nothing should need a retry, queued %v", q.ids)
+	}
+}
+
+// A copy EmberOPS cannot take at all is queued and the save still stands.
+func TestDocsUpdateQueuesACopyEmberOPSRefuses(t *testing.T) {
+	e := newEnv(t)
+	pg := newSpine()
+	q := &queue{}
+	s := &stores.Docs{Store: pg, Base: e.base, Dir: e.dir, Retry: q}
+	ctx := e.as("ann-tok")
+
+	gone := "99999999-0000-0000-0000-000000000000" // a parent the spine cannot read either
+	child := &docs.Document{ID: "34fbaf79-3467-4017-a4ae-9f84b234d78b", Kind: docs.KindTask, Title: "Task 10", BodyFormat: "markdown", Version: 1,
+		ParentID: &gone, Task: &docs.TaskFields{Status: docs.StatusTodo}}
+	pg.rows[child.ID] = child
+
+	done := docs.StatusDone
+	if _, err := s.Update(ctx, org, actor(ann), child.ID, docs.UpdateParams{Task: &docs.TaskPatch{Status: &done}}); err != nil {
+		t.Fatalf("a status change must save: %v", err)
+	}
+	if pg.rows[child.ID].Task.Status != docs.StatusDone {
+		t.Fatal("the spine did not keep the change")
+	}
+	if len(q.ids) != 1 || q.ids[0] != "emberops.push:"+child.ID {
+		t.Fatalf("queued = %v", q.ids)
 	}
 }
