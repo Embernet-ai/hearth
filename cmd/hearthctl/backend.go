@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Embernet-ai/hearth/internal/authz"
+	"github.com/Embernet-ai/hearth/internal/calendar"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/emberops"
@@ -43,7 +44,7 @@ func backendStores(ctx context.Context, db *pgxpool.Pool, az *authz.Service) (ti
 // the pages use, the EmberOps copies go too, and the space structure is copied into EmberOps before the command ends.
 func backendSet(ctx context.Context, db *pgxpool.Pool, az *authz.Service) (stores.Set, error) {
 	pgDocs, pgTime, pgPlant := docs.New(db, az), timelog.New(db, az), plant.New(db, az)
-	pg := stores.PG{Docs: pgDocs, Time: pgTime, Plant: pgPlant}
+	pg := stores.PG{Docs: pgDocs, Time: pgTime, Plant: pgPlant, Calendar: calendar.New(db)}
 	if strings.ToLower(strings.TrimSpace(os.Getenv("HEARTH_BACKEND"))) != "emberops" {
 		return stores.Postgres(pg), nil
 	}
