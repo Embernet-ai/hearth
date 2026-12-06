@@ -478,6 +478,15 @@ garage:
     # removing it.
     commonLabels:
       embernet.ai/store-app: "false"
+    # Garage's metadata database is LMDB, and LMDB with fsync off is not safe against an unclean stop. On
+    # 2026-12-06 the volume was re-attached at 02:15 ET, the database came back with MDB_PAGE_NOTFOUND, Garage panicked
+    # at src/table/gc.rs:372 on every start, and Hearth was down about nine hours. metadata_fsync makes each write
+    # durable (the Garage reference manual, "metadata_fsync": it reduces the risk of metadata corruption on power failure,
+    # at a cost in write speed), and an hourly snapshot means a restore loses at most an hour of metadata, not six.
+    garage:
+      metadataAutoSnapshotInterval: "1h"
+      additionalTopLevelConfig: |-
+        metadata_fsync = true
 
 postgresql:
   enabled: true

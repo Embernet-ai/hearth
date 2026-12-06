@@ -13,6 +13,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -41,6 +42,8 @@ func runNightly(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("nightly", flag.ExitOnError)
 	dir := fs.String("dir", "", "the directory to write archives into")
 	keep := fs.Int("keep", 14, "how many archives to keep")
+	poolDir := fs.String("pool", "", "the object pool, default <dir>/pool: files are kept once there and an archive holds the database")
+	selfContained := fs.Bool("self-contained", false, "put every file in every archive, as before the pool (needs a volume of keep times the object store)")
 	_ = fs.Parse(args)
 	if *dir == "" {
 		return errors.New("nightly needs -dir")
@@ -57,7 +60,23 @@ func runNightly(ctx context.Context, args []string) error {
 
 	// Will the next archive fit? Found out now, in a second, and not after nine minutes of writing. When it will not,
 	// the run fails with that said and every existing archive stays.
-	needed, have, err := checkRoom(*dir, func() (int64, error) { return freeBytes(*dir) })
+	pool := ""
+	if !*selfContained {
+		pool = *poolDir
+		if pool == "" {
+			pool = filepath.Join(*dir, "pool")
+		}
+	}
+	var needed, have int64
+	if pool != "" {
+		newBytes, nerr := backup.NewBytes(ctx, store, pool)
+		if nerr != nil {
+			return nerr
+		}
+		needed, have, err = checkRoomPooled(*dir, newBytes, func() (int64, error) { return freeBytes(*dir) })
+	} else {
+		needed, have, err = checkRoom(*dir, func() (int64, error) { return freeBytes(*dir) })
+	}
 	if err != nil {
 		return err
 	}
@@ -77,7 +96,7 @@ func runNightly(ctx context.Context, args []string) error {
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
 
-	written, err := backup.Write(ctx, pools.Web, store, buildinfo.Get().Revision, tmp)
+	written, err := backup.WriteWith(ctx, pools.Web, store, buildinfo.Get().Revision, tmp, backup.Options{Pool: pool})
 	if err != nil {
 		return err
 	}
@@ -89,7 +108,7 @@ func runNightly(ctx context.Context, args []string) error {
 	// Read straight back, in the same run. A backup nobody has read is a file,
 	// and the cheapest moment to find out it is not an archive is now rather
 	// than on the morning it is needed.
-	checked, err := backup.Verify(ctx, tmp)
+	checked, err := backup.VerifyWith(ctx, tmp, backup.Options{Pool: pool})
 	if err != nil {
 		return err
 	}
@@ -101,6 +120,13 @@ func runNightly(ctx context.Context, args []string) error {
 	final := tmp.Name()
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close the archive: %w", err)
+	}
+	// The manifest goes beside a pooled archive first, so the archive is never in place without it: pruning reads these to know
+	// which pool files are still wanted.
+	if pool != "" {
+		if err := writeSidecar(filepath.Join(*dir, sidecarName(filepath.Base(name))), &written.Manifest); err != nil {
+			return err
+		}
 	}
 	if err := os.Rename(final, name); err != nil {
 		return fmt.Errorf("put the archive in place: %w", err)
@@ -114,7 +140,23 @@ func runNightly(ctx context.Context, args []string) error {
 	for _, gone := range removed {
 		fmt.Println("removed " + gone)
 	}
+	if pool != "" {
+		n, freed, err := sweepPool(*dir, pool)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			fmt.Printf("removed %d files from the pool that no kept archive needs (%s)\n", n, humanBytes(freed))
+		}
+	}
 	fmt.Printf("%d archives kept in %s\n", *keep, *dir)
+	// The archive is kept and the run still fails, so a dead object is never quiet and never costs the night's backup.
+	if n := len(written.Manifest.Unreadable); n > 0 {
+		for _, u := range written.Manifest.Unreadable {
+			fmt.Printf("UNREADABLE %s (%d bytes): %s\n", u.Key, u.Bytes, u.Error)
+		}
+		return fmt.Errorf("the archive is written and verified, but %d files in the object store could not be read and are not in it", n)
+	}
 	return nil
 }
 
@@ -148,7 +190,67 @@ func prune(dir string, keep int) ([]string, error) {
 		if err := os.Remove(filepath.Join(dir, name)); err != nil {
 			return removed, fmt.Errorf("remove %s: %w", name, err)
 		}
+		_ = os.Remove(filepath.Join(dir, sidecarName(name)))
 		removed = append(removed, name)
 	}
 	return removed, nil
+}
+
+// sidecarName is the manifest kept beside a pooled archive.
+func sidecarName(archive string) string {
+	return strings.TrimSuffix(archive, archiveSuffix) + ".manifest.json"
+}
+
+func writeSidecar(path string, m *backup.Manifest) error {
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o660)
+	if err != nil {
+		return fmt.Errorf("write the manifest beside the archive: %w", err)
+	}
+	if _, err := f.Write(b); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// sweepPool removes the pool files no kept archive names. An archive with no manifest beside it holds its own files and names
+// none, so it protects nothing; an unreadable manifest stops the sweep, because a file wrongly removed is a restore that
+// cannot finish.
+func sweepPool(dir, poolDir string) (int, int64, error) {
+	names, _, err := archiveSizes(dir)
+	if err != nil {
+		return 0, 0, err
+	}
+	keep := map[string]bool{}
+	for _, n := range names {
+		b, err := os.ReadFile(filepath.Join(dir, sidecarName(n)))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return 0, 0, fmt.Errorf("read the manifest beside %s: %w", n, err)
+		}
+		var m backup.Manifest
+		if err := json.Unmarshal(b, &m); err != nil {
+			return 0, 0, fmt.Errorf("the manifest beside %s is unreadable, so the pool was not swept: %w", n, err)
+		}
+		backup.Referenced(&m, keep)
+	}
+	p, err := backup.OpenPool(poolDir)
+	if err != nil {
+		return 0, 0, err
+	}
+	return p.Sweep(keep)
 }

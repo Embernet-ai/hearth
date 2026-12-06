@@ -14,6 +14,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -63,6 +64,37 @@ func checkRoom(dir string, free func() (int64, error)) (needed, have int64, err 
 		return needed, have, fmt.Errorf("the backup volume has %s free and the next archive needs about %s "+
 			"(the newest is %s): no archive was removed, grow backup.persistence.size",
 			humanBytes(have), humanBytes(needed), humanBytes(sizes[names[len(names)-1]]))
+	}
+	return needed, have, nil
+}
+
+// poolFloor is what a pooled archive is assumed to take when there is no pooled archive to measure yet: the database alone.
+const poolFloor = 1 << 30
+
+// checkRoomPooled is checkRoom for the pooled archive: the next archive is the database, about the size of the newest pooled
+// one, and the objects the pool does not hold yet (newBytes). The files already in the pool cost nothing, which is the point
+// of the pool. A pooled archive is one with a manifest beside it.
+func checkRoomPooled(dir string, newBytes int64, free func() (int64, error)) (needed, have int64, err error) {
+	names, sizes, err := archiveSizes(dir)
+	if err != nil {
+		return 0, 0, err
+	}
+	base := int64(poolFloor)
+	for i := len(names) - 1; i >= 0; i-- {
+		if _, serr := os.Stat(filepath.Join(dir, sidecarName(names[i]))); serr == nil {
+			base = sizes[names[i]]
+			break
+		}
+	}
+	needed = int64(float64(base)*roomMargin) + newBytes
+	have, err = free()
+	if err != nil {
+		return needed, 0, err
+	}
+	if have < needed {
+		return needed, have, fmt.Errorf("the backup volume has %s free and the next archive needs about %s "+
+			"(the database %s and %s of files the pool does not hold yet): no archive was removed, grow backup.persistence.size",
+			humanBytes(have), humanBytes(needed), humanBytes(base), humanBytes(newBytes))
 	}
 	return needed, have, nil
 }

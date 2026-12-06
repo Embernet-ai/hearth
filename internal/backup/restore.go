@@ -36,6 +36,11 @@ var ErrIncomplete = errors.New("backup: this archive has no manifest, so it is t
 // somebody edited. It reads the whole thing, which is the point: a verification
 // that only reads the manifest verifies the manifest.
 func Verify(ctx context.Context, r io.Reader) (*Result, error) {
+	return VerifyWith(ctx, r, Options{})
+}
+
+// VerifyWith is Verify for an archive whose objects may be in the pool.
+func VerifyWith(ctx context.Context, r io.Reader, opt Options) (*Result, error) {
 	started := time.Now()
 	seen := map[string]string{}
 	sizes := map[string]int64{}
@@ -102,7 +107,32 @@ func Verify(ctx context.Context, r io.Reader) (*Result, error) {
 		res.Bytes += t.Bytes
 		delete(seen, name)
 	}
+	var pool *Pool
 	for _, o := range manifest.Objects {
+		if o.Pooled {
+			if pool == nil {
+				if opt.Pool == "" {
+					return res, fmt.Errorf("backup: this archive keeps its files in an object pool, and no pool directory was given")
+				}
+				p, err := OpenPool(opt.Pool)
+				if err != nil {
+					return res, err
+				}
+				pool = p
+			}
+			switch {
+			case !pool.Has(o.SHA256, o.Bytes):
+				problems = append(problems, poolMissing(o))
+			case opt.Deep:
+				got, n, err := pool.hashFile(o.SHA256)
+				if err != nil || got != o.SHA256 || n != o.Bytes {
+					problems = append(problems, fmt.Sprintf("the pool object for %s does not match its digest", o.Key))
+				}
+			}
+			res.Objects++
+			res.Bytes += o.Bytes
+			continue
+		}
 		name := objectPrefix + o.Key
 		got, ok := seen[name]
 		switch {
@@ -142,6 +172,12 @@ func Verify(ctx context.Context, r io.Reader) (*Result, error) {
 // taken at. A restore is data, not structure, and a database at a different
 // version would take some tables and quietly fail others.
 func Restore(ctx context.Context, db *pgxpool.Pool, store *blob.Store, r io.Reader) (*Result, error) {
+	return RestoreWith(ctx, db, store, r, Options{})
+}
+
+// RestoreWith is Restore for an archive whose objects may be in the pool. Each pool object is hashed as it goes into the
+// store and refused if it is not the digest the manifest names.
+func RestoreWith(ctx context.Context, db *pgxpool.Pool, store *blob.Store, r io.Reader, opt Options) (*Result, error) {
 	started := time.Now()
 
 	// The archive is read twice: once to find the manifest, which is at the
@@ -270,8 +306,37 @@ func Restore(ctx context.Context, db *pgxpool.Pool, store *blob.Store, r io.Read
 		return nil, fmt.Errorf("backup: rewind archive: %w", err)
 	}
 	sizes := map[string]int64{}
+	var pool *Pool
 	for _, o := range manifest.Objects {
-		sizes[o.Key] = o.Bytes
+		if !o.Pooled {
+			sizes[o.Key] = o.Bytes
+			continue
+		}
+		if pool == nil {
+			if opt.Pool == "" {
+				return nil, errors.New("backup: this archive keeps its files in an object pool, and no pool directory was given")
+			}
+			p, err := OpenPool(opt.Pool)
+			if err != nil {
+				return nil, err
+			}
+			pool = p
+		}
+		f, err := pool.Open(o.SHA256)
+		if err != nil {
+			return nil, fmt.Errorf("backup: %s", poolMissing(o))
+		}
+		sum := sha256.New()
+		_, err = store.Put(ctx, o.Key, io.TeeReader(f, sum), o.Bytes, "application/octet-stream")
+		f.Close()
+		if err != nil {
+			return nil, fmt.Errorf("backup: put object %s: %w", o.Key, err)
+		}
+		if hex.EncodeToString(sum.Sum(nil)) != o.SHA256 {
+			return nil, fmt.Errorf("backup: the pool object for %s does not match its digest", o.Key)
+		}
+		res.Objects++
+		res.Bytes += o.Bytes
 	}
 	tr = tar.NewReader(seeker)
 	for {

@@ -18,8 +18,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -346,5 +348,85 @@ func TestTablesComeOutInAnOrderTheyCanGoBackIn(t *testing.T) {
 					"a COPY that supplies a generated column", table.Name)
 			}
 		}
+	}
+}
+
+// The pool keeps each file once. A second archive of an unchanged bucket adds nothing to the pool, an archive holds the
+// database and not the files, and what verify checks is the pool: take a file out of it and the archive no longer verifies.
+func TestPooledArchivesKeepEachFileOnceAndVerifyAgainstThePool(t *testing.T) {
+	f, ctx := setup(t), context.Background()
+	pool := t.TempDir()
+	opt := backup.Options{Pool: pool, Deep: true}
+
+	var first bytes.Buffer
+	res, err := backup.WriteWith(ctx, f.pools.Web, f.store, "testrev", &first, opt)
+	if err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if res.Objects != 3 {
+		t.Fatalf("%d files in the manifest, want the three in the bucket", res.Objects)
+	}
+	for _, o := range res.Manifest.Objects {
+		if !o.Pooled {
+			t.Errorf("%s is in the archive, not the pool", o.Key)
+		}
+	}
+	var full bytes.Buffer
+	if _, err := backup.Write(ctx, f.pools.Web, f.store, "testrev", &full); err != nil {
+		t.Fatalf("write full: %v", err)
+	}
+	if first.Len() >= full.Len() {
+		t.Errorf("the pooled archive is %d bytes and the self-contained one %d: the files are still in it", first.Len(), full.Len())
+	}
+	if _, err := backup.VerifyWith(ctx, bytes.NewReader(first.Bytes()), opt); err != nil {
+		t.Fatalf("a fresh pooled archive did not verify: %v", err)
+	}
+	if _, err := backup.VerifyWith(ctx, bytes.NewReader(first.Bytes()), backup.Options{}); err == nil {
+		t.Error("a pooled archive verified with no pool given")
+	}
+
+	count := func() int {
+		n := 0
+		_ = filepath.WalkDir(pool, func(p string, d fs.DirEntry, _ error) error {
+			if !d.IsDir() && len(d.Name()) == 64 {
+				n++
+			}
+			return nil
+		})
+		return n
+	}
+	if n := count(); n != 3 {
+		t.Errorf("the pool holds %d files, want 3", n)
+	}
+	var second bytes.Buffer
+	if _, err := backup.WriteWith(ctx, f.pools.Web, f.store, "testrev", &second, opt); err != nil {
+		t.Fatalf("second write: %v", err)
+	}
+	if n := count(); n != 3 {
+		t.Errorf("the pool holds %d files after a second archive of the same bucket, want 3", n)
+	}
+	need, err := backup.NewBytes(ctx, f.store, pool)
+	if err != nil || need != 0 {
+		t.Errorf("NewBytes = %d, %v after a full run, want 0", need, err)
+	}
+
+	// A file that is not referenced goes in a sweep, and one that is stays.
+	keep := map[string]bool{}
+	backup.Referenced(&res.Manifest, keep)
+	p, _ := backup.OpenPool(pool)
+	if n, _, err := p.Sweep(keep); err != nil || n != 0 {
+		t.Errorf("a sweep of a fully referenced pool removed %d files (%v)", n, err)
+	}
+	var one string
+	for sha := range keep {
+		one = sha
+		delete(keep, sha)
+		break
+	}
+	if n, _, err := p.Sweep(keep); err != nil || n != 1 {
+		t.Errorf("a sweep with one file unreferenced removed %d (%v), want 1", n, err)
+	}
+	if _, err := backup.VerifyWith(ctx, bytes.NewReader(first.Bytes()), opt); err == nil {
+		t.Errorf("an archive verified with %s gone from the pool", one[:12])
 	}
 }
