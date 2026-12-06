@@ -80,6 +80,10 @@ type Manifest struct {
 
 	Tables  []TableEntry  `json:"tables"`
 	Objects []ObjectEntry `json:"objects"`
+	// Unreadable are the keys the store listed and then could not give back whole (Garage answered with a missing block).
+	// A pooled archive carries on past one so a single dead object never costs the whole night's backup, says which they
+	// were, and the nightly exits with an error after keeping the archive, so it is never quiet.
+	Unreadable []UnreadableEntry `json:"unreadable,omitempty"`
 
 	// Totals, so a person reading the manifest can see the shape of the thing
 	// without adding up two hundred lines.
@@ -98,6 +102,13 @@ type TableEntry struct {
 	// that was written.
 	SHA256    string     `json:"sha256"`
 	Sequences []Sequence `json:"sequences,omitempty"`
+}
+
+// UnreadableEntry is one object the store could not read.
+type UnreadableEntry struct {
+	Key   string `json:"key"`
+	Bytes int64  `json:"bytes"`
+	Error string `json:"error"`
 }
 
 // ObjectEntry is one stored file.
@@ -207,11 +218,12 @@ func WriteWith(ctx context.Context, db *pgxpool.Pool, store *blob.Store, revisio
 		}
 	}
 
-	objects, err := writeObjects(ctx, store, tw, pool)
+	objects, unreadable, err := writeObjects(ctx, store, tw, pool)
 	if err != nil {
 		return nil, err
 	}
 	m.Objects = objects
+	m.Unreadable = unreadable
 	for _, o := range objects {
 		m.TotalBytes += o.Bytes
 	}
@@ -300,25 +312,26 @@ func writeTable(ctx context.Context, tx pgx.Tx, tw *tar.Writer, index int, table
 	return entry, nil
 }
 
-func writeObjects(ctx context.Context, store *blob.Store, tw *tar.Writer, pool *Pool) ([]ObjectEntry, error) {
+func writeObjects(ctx context.Context, store *blob.Store, tw *tar.Writer, pool *Pool) ([]ObjectEntry, []UnreadableEntry, error) {
 	var keys []blob.Object
 	if err := store.List(ctx, func(o blob.Object) error {
 		keys = append(keys, o)
 		return nil
 	}); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// Sorted, so two archives of the same bucket are the same archive.
 	sort.Slice(keys, func(i, j int) bool { return keys[i].Key < keys[j].Key })
 
 	out := make([]ObjectEntry, 0, len(keys))
 	var oldIdx, newIdx map[string]indexEntry
+	var unreadable []UnreadableEntry
 	if pool != nil {
 		oldIdx, newIdx = pool.loadIndex(), map[string]indexEntry{}
 	}
 	for _, o := range keys {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if pool != nil {
 			// An object is immutable, so the same key at the same size and ETag is the same bytes and need not be read again.
@@ -328,13 +341,18 @@ func writeObjects(ctx context.Context, store *blob.Store, tw *tar.Writer, pool *
 				continue
 			}
 			rc, err := store.Get(ctx, o.Key)
-			if err != nil {
-				return nil, fmt.Errorf("backup: read object %s: %w", o.Key, err)
+			var sha string
+			if err == nil {
+				sha, err = pool.Put(rc, o.Size)
+				rc.Close()
 			}
-			sha, err := pool.Put(rc, o.Size)
-			rc.Close()
 			if err != nil {
-				return nil, fmt.Errorf("backup: object %s: %w", o.Key, err)
+				if ctx.Err() != nil {
+					return nil, nil, ctx.Err()
+				}
+				// Not kept, not listed as a file: the manifest names it as unreadable and the run goes on.
+				unreadable = append(unreadable, UnreadableEntry{Key: o.Key, Bytes: o.Size, Error: err.Error()})
+				continue
 			}
 			newIdx[o.Key] = indexEntry{Bytes: o.Size, ETag: o.ETag, SHA256: sha}
 			out = append(out, ObjectEntry{Key: o.Key, Bytes: o.Size, SHA256: sha, Pooled: true})
@@ -342,7 +360,7 @@ func writeObjects(ctx context.Context, store *blob.Store, tw *tar.Writer, pool *
 		}
 		rc, err := store.Get(ctx, o.Key)
 		if err != nil {
-			return nil, fmt.Errorf("backup: read object %s: %w", o.Key, err)
+			return nil, nil, fmt.Errorf("backup: read object %s: %w", o.Key, err)
 		}
 		sum := sha256.New()
 		// Through the hash on the way past, so the digest is of the bytes that
@@ -351,7 +369,7 @@ func writeObjects(ctx context.Context, store *blob.Store, tw *tar.Writer, pool *
 		err = writeFile(tw, objectPrefix+o.Key, o.Size, io.TeeReader(rc, sum))
 		rc.Close()
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		out = append(out, ObjectEntry{
 			Key: o.Key, Bytes: o.Size, SHA256: hex.EncodeToString(sum.Sum(nil)),
@@ -359,10 +377,10 @@ func writeObjects(ctx context.Context, store *blob.Store, tw *tar.Writer, pool *
 	}
 	if pool != nil {
 		if err := pool.saveIndex(newIdx); err != nil {
-			return nil, fmt.Errorf("backup: pool index: %w", err)
+			return nil, nil, fmt.Errorf("backup: pool index: %w", err)
 		}
 	}
-	return out, nil
+	return out, unreadable, nil
 }
 
 func writeFile(tw *tar.Writer, name string, size int64, r io.Reader) error {

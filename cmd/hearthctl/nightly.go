@@ -150,6 +150,13 @@ func runNightly(ctx context.Context, args []string) error {
 		}
 	}
 	fmt.Printf("%d archives kept in %s\n", *keep, *dir)
+	// The archive is kept and the run still fails, so a dead object is never quiet and never costs the night's backup.
+	if n := len(written.Manifest.Unreadable); n > 0 {
+		for _, u := range written.Manifest.Unreadable {
+			fmt.Printf("UNREADABLE %s (%d bytes): %s\n", u.Key, u.Bytes, u.Error)
+		}
+		return fmt.Errorf("the archive is written and verified, but %d files in the object store could not be read and are not in it", n)
+	}
 	return nil
 }
 
