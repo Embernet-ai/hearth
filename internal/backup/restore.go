@@ -233,6 +233,12 @@ func RestoreWith(ctx context.Context, db *pgxpool.Pool, store *blob.Store, r io.
 		return nil, fmt.Errorf("backup: begin restore: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// The web pool cuts a statement at fifteen seconds and a restore is one COPY per table. The files table's copy crossed it on
+	// 2026-12-06, so the first restore drill of the pooled archive failed with "canceling statement due to statement timeout",
+	// the same limit that stopped the backup on 2026-12-03 (NoStatementTimeout).
+	if err := NoStatementTimeout(ctx, tx); err != nil {
+		return nil, err
+	}
 
 	// Constraints are deferred for the duration, so the archive's own ordering
 	// is a convenience rather than a requirement and a self-referencing row
