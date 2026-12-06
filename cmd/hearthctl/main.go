@@ -336,6 +336,7 @@ func runDrill(ctx context.Context, args []string) error {
 	dsn := fs.String("to", "", "a spare, empty, migrated database to restore into")
 	bucket := fs.String("bucket", "", "a spare, empty bucket to restore into")
 	keep := fs.String("keep", "", "write the archive here instead of a temporary file")
+	in := fs.String("in", "", "rehearse the restore of an archive already taken (the nightly's), with its pool beside it, instead of taking a new one")
 	_ = fs.Parse(args)
 	if *dsn == "" || *bucket == "" {
 		return errors.New("a drill needs -to and -bucket, pointing at a spare " +
@@ -352,40 +353,45 @@ func runDrill(ctx context.Context, args []string) error {
 	}
 	defer live.Close()
 
-	name := *keep
-	if name == "" {
-		tmp, err := os.CreateTemp("", "hearth-drill-*.tar")
+	var name string
+	var opt backup.Options
+	if *in != "" {
+		name, opt = *in, backup.Options{Pool: poolFor("", *in), Deep: true}
+	} else {
+		name = *keep
+		if name == "" {
+			tmp, err := os.CreateTemp("", "hearth-drill-*.tar")
+			if err != nil {
+				return err
+			}
+			name = tmp.Name()
+			_ = tmp.Close()
+			defer func() { _ = os.Remove(name) }()
+		}
+		// The drill rehearses the pooled backup the nightly takes: files into a pool beside the archive, read back deep, restored from it.
+		poolDir, err := os.MkdirTemp("", "hearth-drill-pool-*")
 		if err != nil {
 			return err
 		}
-		name = tmp.Name()
-		_ = tmp.Close()
-		defer func() { _ = os.Remove(name) }()
+		defer func() { _ = os.RemoveAll(poolDir) }()
+		opt = backup.Options{Pool: poolDir, Deep: true}
+
+		f, err := os.Create(name)
+		if err != nil {
+			return err
+		}
+		taken, err := backup.WriteWith(ctx, live.Web, liveStore, buildinfo.Get().Revision, f, opt)
+		if err != nil {
+			f.Close()
+			return err
+		}
+		if err := f.Close(); err != nil {
+			return err
+		}
+		report("backed up", taken)
 	}
 
-	// The drill rehearses the pooled backup the nightly takes: files into a pool beside the archive, read back deep, restored from it.
-	poolDir, err := os.MkdirTemp("", "hearth-drill-pool-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(poolDir) }()
-	opt := backup.Options{Pool: poolDir, Deep: true}
-
-	f, err := os.Create(name)
-	if err != nil {
-		return err
-	}
-	taken, err := backup.WriteWith(ctx, live.Web, liveStore, buildinfo.Get().Revision, f, opt)
-	if err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	report("backed up", taken)
-
-	f, err = os.Open(name)
+	f, err := os.Open(name)
 	if err != nil {
 		return err
 	}
