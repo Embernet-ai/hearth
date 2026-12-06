@@ -25,6 +25,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -253,6 +254,8 @@ func runBackup(ctx context.Context, args []string) error {
 func runVerify(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("verify", flag.ExitOnError)
 	in := fs.String("in", "", "the archive to check")
+	pool := fs.String("pool", "", "the object pool an archive of the nightly keeps its files in (default <archive folder>/pool)")
+	deep := fs.Bool("deep", false, "read and hash every pool file the archive names, not only check it is there")
 	_ = fs.Parse(args)
 	if *in == "" {
 		return errors.New("verify needs -in")
@@ -264,7 +267,7 @@ func runVerify(ctx context.Context, args []string) error {
 	}
 	defer f.Close()
 
-	res, err := backup.Verify(ctx, f)
+	res, err := backup.VerifyWith(ctx, f, backup.Options{Pool: poolFor(*pool, *in), Deep: *deep})
 	if err != nil {
 		return err
 	}
@@ -280,6 +283,7 @@ func runRestore(ctx context.Context, args []string) error {
 	in := fs.String("in", "", "the archive to restore")
 	dsn := fs.String("to", "", "the database to restore into, defaulting to the configured one")
 	bucket := fs.String("bucket", "", "the bucket to restore into, defaulting to the configured one")
+	pool := fs.String("pool", "", "the object pool an archive of the nightly keeps its files in (default <archive folder>/pool)")
 	_ = fs.Parse(args)
 	if *in == "" {
 		return errors.New("restore needs -in")
@@ -297,7 +301,7 @@ func runRestore(ctx context.Context, args []string) error {
 	}
 	defer pools.Close()
 
-	res, err := backup.Restore(ctx, pools.Web, store, f)
+	res, err := backup.RestoreWith(ctx, pools.Web, store, f, backup.Options{Pool: poolFor(*pool, *in)})
 	if err != nil {
 		return err
 	}
@@ -359,11 +363,19 @@ func runDrill(ctx context.Context, args []string) error {
 		defer func() { _ = os.Remove(name) }()
 	}
 
+	// The drill rehearses the pooled backup the nightly takes: files into a pool beside the archive, read back deep, restored from it.
+	poolDir, err := os.MkdirTemp("", "hearth-drill-pool-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(poolDir) }()
+	opt := backup.Options{Pool: poolDir, Deep: true}
+
 	f, err := os.Create(name)
 	if err != nil {
 		return err
 	}
-	taken, err := backup.Write(ctx, live.Web, liveStore, buildinfo.Get().Revision, f)
+	taken, err := backup.WriteWith(ctx, live.Web, liveStore, buildinfo.Get().Revision, f, opt)
 	if err != nil {
 		f.Close()
 		return err
@@ -379,7 +391,7 @@ func runDrill(ctx context.Context, args []string) error {
 	}
 	defer f.Close()
 
-	checked, err := backup.Verify(ctx, f)
+	checked, err := backup.VerifyWith(ctx, f, opt)
 	if err != nil {
 		return err
 	}
@@ -403,7 +415,7 @@ func runDrill(ctx context.Context, args []string) error {
 	if _, err := f.Seek(0, 0); err != nil {
 		return err
 	}
-	put, err := backup.Restore(ctx, spare.Web, spareStore, f)
+	put, err := backup.RestoreWith(ctx, spare.Web, spareStore, f, opt)
 	if err != nil {
 		return err
 	}
@@ -478,4 +490,16 @@ func dirOf(path string) string {
 		}
 	}
 	return "."
+}
+
+// poolFor is the pool an archive's files are in: the one named, else the pool folder beside the archive when there is one.
+func poolFor(named, archive string) string {
+	if named != "" {
+		return named
+	}
+	beside := filepath.Join(filepath.Dir(archive), "pool")
+	if st, err := os.Stat(beside); err == nil && st.IsDir() {
+		return beside
+	}
+	return ""
 }

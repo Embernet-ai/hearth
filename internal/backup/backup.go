@@ -105,6 +105,8 @@ type ObjectEntry struct {
 	Key    string `json:"key"`
 	Bytes  int64  `json:"bytes"`
 	SHA256 string `json:"sha256"`
+	// Pooled means the bytes are in the object pool under SHA256 and not in this archive.
+	Pooled bool `json:"pooled,omitempty"`
 }
 
 // Result is what a run of any of the three operations reports.
@@ -132,7 +134,21 @@ type Result struct {
 // because every object that existed when the snapshot was taken is still there
 // when the listing runs.
 func Write(ctx context.Context, db *pgxpool.Pool, store *blob.Store, revision string, w io.Writer) (*Result, error) {
+	return WriteWith(ctx, db, store, revision, w, Options{})
+}
+
+// WriteWith is Write with the object pool available: with Options.Pool set the archive holds the database and a manifest, and
+// the objects go to the pool (once each, however many nights they live through).
+func WriteWith(ctx context.Context, db *pgxpool.Pool, store *blob.Store, revision string, w io.Writer, opt Options) (*Result, error) {
 	started := time.Now()
+	var pool *Pool
+	if opt.Pool != "" {
+		p, err := OpenPool(opt.Pool)
+		if err != nil {
+			return nil, err
+		}
+		pool = p
+	}
 
 	tables, err := Discover(ctx, db)
 	if err != nil {
@@ -191,7 +207,7 @@ func Write(ctx context.Context, db *pgxpool.Pool, store *blob.Store, revision st
 		}
 	}
 
-	objects, err := writeObjects(ctx, store, tw)
+	objects, err := writeObjects(ctx, store, tw, pool)
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +300,7 @@ func writeTable(ctx context.Context, tx pgx.Tx, tw *tar.Writer, index int, table
 	return entry, nil
 }
 
-func writeObjects(ctx context.Context, store *blob.Store, tw *tar.Writer) ([]ObjectEntry, error) {
+func writeObjects(ctx context.Context, store *blob.Store, tw *tar.Writer, pool *Pool) ([]ObjectEntry, error) {
 	var keys []blob.Object
 	if err := store.List(ctx, func(o blob.Object) error {
 		keys = append(keys, o)
@@ -296,7 +312,34 @@ func writeObjects(ctx context.Context, store *blob.Store, tw *tar.Writer) ([]Obj
 	sort.Slice(keys, func(i, j int) bool { return keys[i].Key < keys[j].Key })
 
 	out := make([]ObjectEntry, 0, len(keys))
+	var oldIdx, newIdx map[string]indexEntry
+	if pool != nil {
+		oldIdx, newIdx = pool.loadIndex(), map[string]indexEntry{}
+	}
 	for _, o := range keys {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if pool != nil {
+			// An object is immutable, so the same key at the same size and ETag is the same bytes and need not be read again.
+			if e, ok := oldIdx[o.Key]; ok && o.ETag != "" && e.ETag == o.ETag && e.Bytes == o.Size && pool.Has(e.SHA256, o.Size) {
+				newIdx[o.Key] = e
+				out = append(out, ObjectEntry{Key: o.Key, Bytes: o.Size, SHA256: e.SHA256, Pooled: true})
+				continue
+			}
+			rc, err := store.Get(ctx, o.Key)
+			if err != nil {
+				return nil, fmt.Errorf("backup: read object %s: %w", o.Key, err)
+			}
+			sha, err := pool.Put(rc, o.Size)
+			rc.Close()
+			if err != nil {
+				return nil, fmt.Errorf("backup: object %s: %w", o.Key, err)
+			}
+			newIdx[o.Key] = indexEntry{Bytes: o.Size, ETag: o.ETag, SHA256: sha}
+			out = append(out, ObjectEntry{Key: o.Key, Bytes: o.Size, SHA256: sha, Pooled: true})
+			continue
+		}
 		rc, err := store.Get(ctx, o.Key)
 		if err != nil {
 			return nil, fmt.Errorf("backup: read object %s: %w", o.Key, err)
@@ -313,6 +356,11 @@ func writeObjects(ctx context.Context, store *blob.Store, tw *tar.Writer) ([]Obj
 		out = append(out, ObjectEntry{
 			Key: o.Key, Bytes: o.Size, SHA256: hex.EncodeToString(sum.Sum(nil)),
 		})
+	}
+	if pool != nil {
+		if err := pool.saveIndex(newIdx); err != nil {
+			return nil, fmt.Errorf("backup: pool index: %w", err)
+		}
 	}
 	return out, nil
 }
