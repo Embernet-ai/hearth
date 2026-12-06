@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Embernet-ai/hearth/internal/docs"
 )
 
 type numbersTile struct {
@@ -269,8 +271,14 @@ func (r *runner) dailyReportNumber(stamp string, before map[string]numbersTile, 
 		n, _ := strconv.Atoi(m["work/Daily reports filed"].Value)
 		return n
 	}
-	if after == nil || num(after) != num(before)+1 {
-		return fmt.Sprintf("daily reports filed = %d, want %d", num(after), num(before)+1)
+	// A report filed on a Saturday or Sunday is welcome and counts as extra, so the tile only moves on a working day
+	// (internal/web/statspanel.go). The run on Saturday 2026-12-05 read 0, want 1, because it expected a move every day.
+	want := num(before) + 1
+	if wd := time.Now().In(docs.OfficeZone()).Weekday(); wd == time.Saturday || wd == time.Sunday {
+		want = num(before)
+	}
+	if after == nil || num(after) != want {
+		return fmt.Sprintf("daily reports filed = %d, want %d", num(after), want)
 	}
 	list, err := r.client.Get(r.base + after["work/Daily reports filed"].Href)
 	if err != nil {
