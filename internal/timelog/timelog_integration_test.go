@@ -619,3 +619,63 @@ func TestRecordingTimeNeedsCommentNotEdit(t *testing.T) {
 		t.Error("comment access was enough to set the estimate")
 	}
 }
+
+// A due date is a date, stored as midnight UTC, and a week is an office week: Monday 00:00 in the office's zone, which is 05:00
+// UTC. Compared as instants, work due that Monday sat before its own week's window, so on every Monday the acceptance run read
+// "the open two hours are counted" as false (the failing run was Monday 2026-12-07 09:04Z) and a planner lost the day's work
+// from the week; and the Monday that closes the window counted in the week before. The window here is that week.
+func TestWorkloadCountsADueDateInTheOfficeWeekItFallsOn(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	alice := f.subj(t, f.alice)
+
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("no zone data: %v", err)
+	}
+	from := time.Date(2026, 12, 7, 0, 0, 0, 0, ny) // Monday
+	mk := func(title string, y int, m time.Month, d, estimate int) {
+		t.Helper()
+		due := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+		doc, err := f.docs.Create(ctx, f.org, alice, docs.CreateParams{
+			Kind: docs.KindWorkOrder, Title: title,
+			Task: &docs.TaskFields{Status: docs.StatusTodo, AssigneeID: &f.bob, DueAt: &due},
+		})
+		if err != nil {
+			t.Fatalf("create %s: %v", title, err)
+		}
+		if err := f.svc.SetEstimate(ctx, f.org, alice, doc.ID, &estimate); err != nil {
+			t.Fatalf("estimate %s: %v", title, err)
+		}
+	}
+	mk("Due the Sunday before", 2026, 12, 6, 1)
+	mk("Due the Monday", 2026, 12, 7, 120)
+	mk("Due the Sunday after", 2026, 12, 13, 30)
+	mk("Due the next Monday", 2026, 12, 14, 900)
+
+	if _, err := f.pools.Web.Exec(ctx,
+		`INSERT INTO capability_grants (org_id, principal_id, capability, granted_by)
+		 VALUES ($1,$2,'time_all',$2)`, f.org, f.alice); err != nil {
+		t.Fatalf("grant time_all: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM capability_grants WHERE org_id=$1`, f.org)
+	})
+
+	load, err := f.svc.Workload(ctx, f.org, f.alice, from, from.AddDate(0, 0, 7))
+	if err != nil {
+		t.Fatalf("workload: %v", err)
+	}
+	for _, l := range load {
+		if l.PrincipalID != f.bob {
+			continue
+		}
+		if l.Assigned != 150 || l.Open != 2 {
+			t.Errorf("bob carries %d minutes over %d jobs for the week of Monday 2026-12-07, want 150 over 2: "+
+				"the job due that Monday and the one due the Sunday after, and neither the Sunday before nor the next Monday",
+				l.Assigned, l.Open)
+		}
+		return
+	}
+	t.Fatal("bob is not in the workload at all")
+}

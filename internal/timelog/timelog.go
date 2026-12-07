@@ -699,6 +699,12 @@ func (s *Service) Workload(ctx context.Context, orgID, actorID string, from, to 
 	if to.Before(from) {
 		from, to = to, from
 	}
+	// A due date is a date, stored as midnight UTC. The window is an office week, Monday 00:00 to Monday 00:00 in the office's
+	// zone, which is 05:00 UTC: a task due that Monday sat before the window and dropped out of the week it is due in, and
+	// the Monday that ends the window counted in the week before it. Compared by date, the window's edges are the office dates
+	// as midnight UTC. Logged time is an instant and keeps the real edges.
+	dueFrom := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, time.UTC)
+	dueTo := time.Date(to.Year(), to.Month(), to.Day(), 0, 0, 0, 0, time.UTC)
 	rows, err := s.db.Query(ctx, `
 		SELECT p.id::text,
 		       COALESCE(NULLIF(p.display_name,''), p.id::text),
@@ -721,10 +727,10 @@ func (s *Service) Workload(ctx context.Context, orgID, actorID string, from, to 
 		LEFT JOIN task_fields t ON t.assignee_id = p.id
 		LEFT JOIN documents d
 		       ON d.id = t.document_id AND d.org_id = $1 AND d.deleted_at IS NULL
-		      AND (t.due_at IS NULL OR (t.due_at >= $2 AND t.due_at < $3))
+		      AND (t.due_at IS NULL OR (t.due_at >= $4 AND t.due_at < $5))
 		WHERE p.org_id = $1 AND p.kind = 'user' AND p.status = 'active'
 		GROUP BY p.id, p.display_name, cap.minutes_per_week, cap.rate_cents
-		ORDER BY 3 DESC, 2`, orgID, from, to)
+		ORDER BY 3 DESC, 2`, orgID, from, to, dueFrom, dueTo)
 	if err != nil {
 		return nil, fmt.Errorf("timelog: workload: %w", err)
 	}
