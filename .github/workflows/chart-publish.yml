@@ -44,6 +44,20 @@ jobs:
         run: |
           set -euo pipefail
           helm package deploy/charts/hearth -d .deploy
+          # A published version is never rewritten. helm package is not byte for byte repeatable, and the store signs a chart by the SHA-256 of its
+          # archive, so an archive shipped again has a new hash and no signature (the install answers "waiting for its signature" on the next sweep).
+          # Put the live bytes back over the new copy of anything the live index lists; a new version is not listed and ships as built.
+          if curl -fsSL "https://embernet-ai.github.io/hearth/index.yaml" -o "${RUNNER_TEMP:-/tmp}/live-index.yaml"; then
+            for f in .deploy/*.tgz; do
+              [ -e "$f" ] || continue
+              b=$(basename "$f")
+              if grep -q "/$b\$" "${RUNNER_TEMP:-/tmp}/live-index.yaml" && curl -fsSL "https://embernet-ai.github.io/hearth/$b" -o "$f.live"; then
+                mv "$f.live" "$f"
+                echo "already published, keeping the live bytes: $b"
+              fi
+              rm -f "$f.live"
+            done
+          fi
           # Merge into the published index so every version stays listed. A 404 means
           # nothing is published yet and a fresh index is right. Anything else fails,
           # because writing a one-entry index over a real one strands every install
