@@ -1012,8 +1012,7 @@ func (s *Service) MoveDeal(ctx context.Context, orgID string, actor core.Subject
 
 // DeleteDeal soft deletes a deal.
 func (s *Service) DeleteDeal(ctx context.Context, orgID string, actor core.Subjects, id string) error {
-	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDeal, ID: id},
-		core.AccessAdmin); err != nil {
+	if err := s.requireArchive(ctx, actor, core.Ref{Type: core.EntityDeal, ID: id}, core.AccessAdmin); err != nil {
 		return err
 	}
 	tx, err := s.db.Begin(ctx)

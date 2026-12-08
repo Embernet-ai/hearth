@@ -232,8 +232,7 @@ func (s *Service) UpdateCompany(ctx context.Context, orgID string, actor core.Su
 // the same reason a work order outlives the schedule that raised it: they are
 // a record of somebody who was on site.
 func (s *Service) DeleteCompany(ctx context.Context, orgID string, actor core.Subjects, id string) error {
-	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityCompany, ID: id},
-		core.AccessAdmin); err != nil {
+	if err := s.requireArchive(ctx, actor, core.Ref{Type: core.EntityCompany, ID: id}, core.AccessAdmin); err != nil {
 		return err
 	}
 	tx, err := s.db.Begin(ctx)
@@ -477,8 +476,7 @@ func (s *Service) UpdateContact(ctx context.Context, orgID string, actor core.Su
 
 // DeleteContact soft deletes a person.
 func (s *Service) DeleteContact(ctx context.Context, orgID string, actor core.Subjects, id string) error {
-	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityContact, ID: id},
-		core.AccessAdmin); err != nil {
+	if err := s.requireArchive(ctx, actor, core.Ref{Type: core.EntityContact, ID: id}, core.AccessAdmin); err != nil {
 		return err
 	}
 	tx, err := s.db.Begin(ctx)
@@ -737,4 +735,16 @@ func (s *Service) SupplierOf(ctx context.Context, orgID, companyID string) (name
 		return "", "", "", ErrNotFound
 	}
 	return name, kind, taxID, nil
+}
+
+// requireArchive is the gate for archiving and restoring a company, a contact or a deal. A super admin is let through: the
+// authz floor for a super admin is edit, so one who did not make a record, and holds no admin grant on it, was refused with
+// "requires admin" and could not clean up the CRM (Eric, 40 contacts, 2026-12-07). Archiving is not a delete: the row stays,
+// leaves the lists, and Restore brings it back (memory hearth-delete-means-archive), so the agent-work protection that keeps a
+// super admin at edit on documents does not apply to it. Everybody else still needs admin on the record.
+func (s *Service) requireArchive(ctx context.Context, actor core.Subjects, ref core.Ref, level core.AccessLevel) error {
+	if actor.Super() {
+		return nil
+	}
+	return s.authz.Require(ctx, actor, ref, level)
 }

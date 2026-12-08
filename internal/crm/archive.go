@@ -79,7 +79,7 @@ func (s *Service) Restore(ctx context.Context, orgID string, actor core.Subjects
 		return err
 	}
 	if gate.Type != "" {
-		if err := s.authz.Require(ctx, actor, gate, spec.level); err != nil {
+		if err := s.requireArchive(ctx, actor, gate, spec.level); err != nil {
 			return err
 		}
 	}
@@ -228,7 +228,7 @@ func (s *Service) Archived(ctx context.Context, orgID string, actor core.Subject
 		if err != nil {
 			continue
 		}
-		if gate.Type != "" && s.authz.Require(ctx, actor, gate, spec.level) != nil {
+		if gate.Type != "" && s.requireArchive(ctx, actor, gate, spec.level) != nil {
 			continue
 		}
 		if kind == EntityActivity && s.activityMay(ctx, orgID, actor, r.ID) != nil {

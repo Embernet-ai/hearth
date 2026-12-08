@@ -556,3 +556,49 @@ func TestPartsRollUpToTheAsset(t *testing.T) {
 	}
 	_ = time.Now
 }
+
+// A super admin archives and restores any company, contact or deal. The authz floor for a super admin is edit, so a record they
+// did not make, with no admin grant on it, answered "requires admin" and the CRM could not be cleaned up (Eric, 40 contacts,
+// 2026-12-07). Archiving keeps the row and Restore brings it back; anybody who is not a super admin still needs admin on it.
+func TestASuperAdminArchivesAndRestoresRecordsTheyDoNotOwn(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	alice, bob := f.subj(t, f.alice), f.subj(t, f.bob)
+	super := core.Subjects{{Kind: core.SubjectSuper}, {Kind: core.SubjectPrincipal, ID: f.bob}}
+
+	co, err := f.svc.CreateCompany(ctx, f.org, alice, crm.Company{Name: "Archive Test Co", Kind: crm.KindManufacturer})
+	if err != nil {
+		t.Fatalf("create company: %v", err)
+	}
+	person, err := f.svc.CreateContact(ctx, f.org, alice, crm.Contact{CompanyID: &co.ID, Name: "Pat Contact", Email: "pat@archive-test.example"})
+	if err != nil {
+		t.Fatalf("create contact: %v", err)
+	}
+
+	// Bob is neither the maker nor a super admin: refused, and the contact is still there.
+	if err := f.svc.DeleteContact(ctx, f.org, bob, person.ID); err == nil {
+		t.Fatal("somebody with no admin on a contact archived it")
+	}
+	if _, err := f.svc.GetContact(ctx, f.org, alice, person.ID); err != nil {
+		t.Fatalf("the refused archive removed the contact: %v", err)
+	}
+
+	// Bob as a super admin: archives it though he made nothing here, and restores it.
+	if err := f.svc.DeleteContact(ctx, f.org, super, person.ID); err != nil {
+		t.Fatalf("a super admin could not archive a contact they do not own: %v", err)
+	}
+	if _, err := f.svc.GetContact(ctx, f.org, alice, person.ID); err == nil {
+		t.Error("the archived contact still reads as live")
+	}
+	if err := f.svc.Restore(ctx, f.org, super, core.EntityContact, person.ID); err != nil {
+		t.Fatalf("a super admin could not restore it: %v", err)
+	}
+	if _, err := f.svc.GetContact(ctx, f.org, alice, person.ID); err != nil {
+		t.Errorf("the restored contact is gone: %v", err)
+	}
+
+	// The same for the company that holds it.
+	if err := f.svc.DeleteCompany(ctx, f.org, super, co.ID); err != nil {
+		t.Fatalf("a super admin could not archive a company they do not own: %v", err)
+	}
+}
