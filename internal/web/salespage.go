@@ -232,12 +232,13 @@ func (s *Server) contactsPage(w http.ResponseWriter, r *http.Request) bool {
 		c := c.Company
 		picker = append(picker, &c)
 	}
+	tagList, _ := s.sales.ContactTagsInUse(r.Context(), id.OrgID, id.Subjects)
 	var extras page
 	s.groupAndViews(r, id, "contacts", q, len(rows), func(i int, key string) string { return crm.ContactGroup(rows[i], key) }, &extras)
 	s.render(w, r, "contacts", page{
 		CRMGroup: extras.CRMGroup, CRMGroupOptions: extras.CRMGroupOptions, CRMRowGroups: extras.CRMRowGroups, CRMGroupCounts: extras.CRMGroupCounts,
 		CRMViews: extras.CRMViews, CRMViewsOn: extras.CRMViewsOn, ListFrom: extras.ListFrom, Me: extras.Me,
-		Title: "Contacts", SalesOn: true, ContactRows: rows, Companies: picker,
+		Title: "Contacts", SalesOn: true, ContactRows: rows, Companies: picker, TagSel: q.Tag, TagList: tagList,
 		SearchText: q.Search, Owners: s.owners(r), OwnerSel: q.Owner, Sort: q.Sort,
 		SortLinks: sortLinks(r, "name", "company", "title", "email", "owner", "updated"),
 		Pager:     pagerFor(r, q, len(rows), total), ExportURL: exportLink(r, "/contacts.csv"),
@@ -391,6 +392,17 @@ func (s *Server) saveContactDetails(w http.ResponseWriter, r *http.Request) {
 		s.crmFail(w, r, err, "you cannot change that contact")
 		return
 	}
+	// The tags ride the same form, and a marker says they were on the page, so a form from an older page cannot clear them.
+	if r.FormValue("labels") == "1" {
+		var tags []string
+		for _, t := range strings.FieldsFunc(r.FormValue("tags"), func(c rune) bool { return c == ',' || c == '\n' }) {
+			tags = append(tags, t)
+		}
+		if err := s.sales.SetContactTags(r.Context(), id.OrgID, id.Subjects, cid, tags); err != nil {
+			s.crmFail(w, r, err, "you cannot change that contact")
+			return
+		}
+	}
 	http.Redirect(w, r, "/contacts/"+cid, http.StatusSeeOther)
 }
 
@@ -420,6 +432,13 @@ func (s *Server) salesFor(r *http.Request, ref core.Ref, p *page) {
 		}
 		p.CompanyTypes, _ = s.sales.Types(r.Context(), id.OrgID, false)
 		p.TagList, _ = s.sales.TagsInUse(r.Context(), id.OrgID, id.Subjects)
+	} else {
+		tags, terr := s.sales.ContactTags(r.Context(), id.OrgID, id.Subjects, ref.ID)
+		if terr != nil {
+			s.log.WarnContext(r.Context(), "load contact tags", "error", terr)
+		}
+		p.Labels = &crm.Labels{Tags: tags}
+		p.TagList, _ = s.sales.ContactTagsInUse(r.Context(), id.OrgID, id.Subjects)
 	}
 	if p.Deals, err = s.sales.DealsFor(r.Context(), id.OrgID, id.Subjects, ref); err != nil {
 		s.log.WarnContext(r.Context(), "load deals", "error", err)

@@ -311,7 +311,8 @@ func repoint(ctx context.Context, tx pgx.Tx, t core.EntityType, survivor, loser 
 		stmts = append(stmts,
 			`UPDATE deals SET contact_id = $2::uuid, updated_at = now() WHERE $1 = 'contact' AND contact_id = $3::uuid`,
 			`UPDATE calls SET contact_id = $2::uuid WHERE $1 = 'contact' AND contact_id = $3::uuid`,
-			`UPDATE connector_mail SET contact_id = $2::uuid WHERE $1 = 'contact' AND contact_id = $3::uuid`)
+			`UPDATE connector_mail SET contact_id = $2::uuid WHERE $1 = 'contact' AND contact_id = $3::uuid`,
+			`INSERT INTO contact_tags (contact_id, tag) SELECT $2::uuid, tag FROM contact_tags WHERE $1 = 'contact' AND contact_id = $3::uuid ON CONFLICT DO NOTHING`)
 	case core.EntityCompany:
 		stmts = append(stmts,
 			`UPDATE deals SET company_id = $2::uuid, updated_at = now() WHERE $1 = 'company' AND company_id = $3::uuid`,

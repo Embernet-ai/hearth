@@ -135,7 +135,7 @@ func fillFixtures(end time.Time) map[string]page {
 	}
 	co := "co1"
 	rows := []*crm.ContactRow{
-		{Contact: crm.Contact{ID: "k1", Name: "Ada Lovelace", CompanyID: &co, CompanyName: "Acme Motors", Title: "Service manager", Email: "ada@acme.example.com", Phone: "555 0100"}, OwnerName: "Yara"},
+		{Contact: crm.Contact{ID: "k1", Name: "Ada Lovelace", CompanyID: &co, CompanyName: "Acme Motors", Title: "Service manager", Email: "ada@acme.example.com", Phone: "555 0100"}, OwnerName: "Yara", Tags: []string{"embernet-work-waitlist", "vip"}},
 		{Contact: crm.Contact{ID: "k2", Name: "Grace Hopper", CompanyID: &co, CompanyName: "Acme Motors", Title: "Plant engineer", Email: "grace@acme.example.com", Phone: "555 0101"}, OwnerName: "Gabriel"},
 		{Contact: crm.Contact{ID: "k3", Name: "Alan Turing", Title: "Electrician", Email: "alan@example.com", Phone: "555 0102"}},
 	}
@@ -152,7 +152,7 @@ func fillFixtures(end time.Time) map[string]page {
 			UnownedCounts: map[string]int{"company": 3, "contact": 7, "deal": 2}, Pager: &pager{From: 1, To: 3, Total: 3}},
 		"channels-full": {Title: "Channels", Channels: chans},
 		"contacts-full": {Title: "Contacts", SalesOn: true, ContactRows: rows, Owners: owners, SortLinks: links, ExportURL: "/contacts.csv", Pager: &pager{From: 1, To: 3, Total: 3},
-			Companies: []*crm.Company{{ID: "co1", Name: "Acme Motors"}}},
+			TagSel: "vip", TagList: []string{"vip", "embernet-work-waitlist"}, Companies: []*crm.Company{{ID: "co1", Name: "Acme Motors"}}},
 		"contacts-plain":      {Title: "Contacts", Contacts: plain, Companies: []*crm.Company{{ID: "co1", Name: "Acme Motors"}}},
 		"settings-everything": {Title: "Settings", IsAdmin: true, Can: authz.Held{authz.People: true, authz.Agents: true, authz.Audit: true, authz.Finance: true}},
 	}
