@@ -610,6 +610,8 @@ backup:
   # this looked like before last Tuesday.
   keep: 14
   historyLimit: 3
+  # The last three failed runs stay, each with its pod and log, so a failure can be read the morning after.
+  failedHistoryLimit: 3
   # Owns the backup volume, and the job cannot write without it.
   #
   # podSecurityContext runs as uid 65532 with runAsNonRoot, and a PVC arrives
@@ -631,7 +633,10 @@ backup:
     storageClass: ""
   resources:
     requests: { cpu: 100m, memory: 128Mi }
-    limits: { memory: 512Mi }
+    # The nightly archives the database and the object store together, and it grew from 2.5 minutes to 25 on the mothership's own Hearth
+    # (2026-12-03 to 12-04) before it started failing; 512Mi was set when an archive was a few hundred MB, and the run has not been
+    # read since a failed pod last kept its log. 2Gi leaves the headroom while the failure itself is read from the kept pod.
+    limits: { memory: 2Gi }
 
 service:
   type: ClusterIP
