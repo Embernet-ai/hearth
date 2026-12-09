@@ -1,7 +1,7 @@
 # Image is built from fireball-industries/EmberOPS deploy/Containerfile.
 image:
   repository: ghcr.io/fireball-industries/emberops
-  tag: pre-101b2a72
+  tag: pre-203b1cc3
   pullPolicy: IfNotPresent
 imagePullSecrets:
   - name: ghcr-secret
