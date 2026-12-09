@@ -390,3 +390,45 @@ func TestThePhoneLogsACallOnceAndKeepsAndRemovesAContact(t *testing.T) {
 		t.Errorf("a deleted contact still answers: %d", code)
 	}
 }
+
+func TestContactTagsOverTheAPI(t *testing.T) {
+	f := crmSetup(t)
+	alice := f.token(t, f.alice, "write")
+
+	code, made, _ := f.call(t, alice, "POST", "/v1/contacts", map[string]any{"name": "Waitlist Wendy", "email": "wendy@tags.example",
+		"tags": []string{"embernet-home-waitlist"}})
+	if code != http.StatusCreated || made["tags"].([]any)[0] != "embernet-home-waitlist" {
+		t.Fatalf("create with a tag = %d %v", code, made)
+	}
+	id := made["id"].(string)
+	// Adding by name keeps what is there.
+	code, tagged, _ := f.call(t, alice, "POST", "/v1/contacts/"+id+"/tags", map[string]any{"add": []string{"embernet-work-waitlist"}})
+	if code != http.StatusOK || len(tagged["tags"].([]any)) != 2 {
+		t.Fatalf("add a tag = %d %v", code, tagged)
+	}
+	// A PATCH about something else leaves the tags alone.
+	f.call(t, alice, "PATCH", "/v1/contacts/"+id, map[string]any{"title": "CFO"})
+	_, got, _ := f.call(t, alice, "GET", "/v1/contacts/"+id, nil)
+	if len(got["tags"].([]any)) != 2 {
+		t.Errorf("a patch about the title changed the tags: %v", got["tags"])
+	}
+	_, found, _ := f.call(t, alice, "GET", "/v1/contacts?tag=EMBERNET-WORK-WAITLIST", nil)
+	if found["total"].(float64) != 1 {
+		t.Errorf("filter by tag found %v", found["total"])
+	}
+	code, removed, _ := f.call(t, alice, "POST", "/v1/contacts/"+id+"/tags", map[string]any{"remove": []string{"embernet-home-waitlist"}})
+	if code != http.StatusOK || len(removed["tags"].([]any)) != 1 {
+		t.Errorf("remove a tag = %d %v", code, removed)
+	}
+	// PATCH with tags replaces the whole set.
+	_, replaced, _ := f.call(t, alice, "PATCH", "/v1/contacts/"+id, map[string]any{"tags": []string{"customer"}})
+	if len(replaced["tags"].([]any)) != 1 || replaced["tags"].([]any)[0] != "customer" {
+		t.Errorf("replace tags = %v", replaced["tags"])
+	}
+	if code, _, _ := f.call(t, alice, "POST", "/v1/contacts/"+id+"/tags", map[string]any{}); code != http.StatusBadRequest {
+		t.Errorf("an empty tag change = %d", code)
+	}
+	if code, _, _ := f.call(t, alice, "POST", "/v1/contacts/00000000-0000-0000-0000-000000000000/tags", map[string]any{"add": []string{"x"}}); code == http.StatusOK {
+		t.Errorf("tagged a contact that does not exist")
+	}
+}

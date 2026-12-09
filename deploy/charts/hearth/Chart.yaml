@@ -1,14 +1,14 @@
 apiVersion: v2
 name: hearth
-description: Hearth, a self-hosted all-in-one workspace. Work orders, assets, tasks, and documents on one entity spine.
+description: Hearth, the free workspace that does everything Google Workspace does on your own hardware, plus tasks, CRM, time, assets, and work orders.
 type: application
 # One number, and both fields carry it. These used to move independently, which is
 # defensible and which produced three chart versions stranded on appVersion 0.3.1
 # with no tag and no published image between them. A chart-only change now
 # republishes an identical image, and that is cheaper than the ambiguity was.
 # RELEASING.md has the rest.
-version: 2.36.16
-appVersion: "2.36.16"
+version: 2.37.0
+appVersion: "2.37.0"
 home: https://embernet.ai/hearth.html
 icon: https://embernet-ai.github.io/hearth/icon.png
 sources:

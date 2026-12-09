@@ -1,6 +1,9 @@
 # Hearth
 
-A self-hosted all-in-one workspace. Work orders, assets, tasks, and documents sit
+A self-hosted all-in-one workspace that does everything Google Workspace does,
+on your own hardware: business email on your own domain, calendars, team chat,
+video meetings, shared drives, documents, spreadsheets, presentations, forms,
+and an AI assistant. Work orders, assets, tasks, and documents sit
 on one entity spine, with attachments verified by digest, permissions through
 grants, live updates over SSE, local accounts, and generic OIDC single sign-on.
 

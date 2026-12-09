@@ -58,6 +58,7 @@ func (s *Service) crmRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/contacts", s.crm(s.createContact))
 	mux.HandleFunc("GET /v1/contacts/{id}", s.crm(s.getContact))
 	mux.HandleFunc("PATCH /v1/contacts/{id}", s.crm(s.patchContact))
+	mux.HandleFunc("POST /v1/contacts/{id}/tags", s.crm(s.tagContact))
 	mux.HandleFunc("DELETE /v1/contacts/{id}", s.crm(s.deleteContact))
 	mux.HandleFunc("GET /v1/contacts/{id}/activities", s.crm(s.activitiesOf(core.EntityContact)))
 
@@ -495,6 +496,8 @@ type contactBody struct {
 	ExtraEmails *[]string `json:"extra_emails"`
 	ExtraPhones *[]string `json:"extra_phones"`
 	OwnerID     *string   `json:"owner_id"`
+	// Tags replace the person's whole tag set when sent, and are left alone when not. POST /v1/contacts/{id}/tags adds and removes by name.
+	Tags *[]string `json:"tags"`
 	// MarketingOptOut true stops marketing email to this person. There is no false: an opt-out is never taken back here.
 	MarketingOptOut *bool `json:"marketing_opt_out"`
 	// Properties are custom fields by key; a null or empty value clears one.
@@ -533,8 +536,13 @@ func (s *Service) contactJSON(r *http.Request, c *Caller, ct *crm.Contact) (map[
 	if ct.CompanyID != nil {
 		company = *ct.CompanyID
 	}
+	tags, err := s.sales.ContactTags(r.Context(), c.OrgID, c.Subjects, ct.ID)
+	if err != nil {
+		return nil, err
+	}
 	return map[string]any{
-		"id": ct.ID, "name": ct.Name, "email": ct.Email, "phone": ct.Phone, "title": ct.Title,
+		"tags": nonNil(tags),
+		"id":   ct.ID, "name": ct.Name, "email": ct.Email, "phone": ct.Phone, "title": ct.Title,
 		"notes": ct.Notes, "company_id": company, "company_name": ct.CompanyName,
 		"linkedin_url": d.LinkedIn, "extra_emails": nonNil(d.ExtraEmails), "extra_phones": nonNil(d.ExtraPhones),
 		"owner_id": nilIfEmpty(d.OwnerID), "owner_name": d.OwnerName,
@@ -583,7 +591,7 @@ func (s *Service) listContacts(w http.ResponseWriter, r *http.Request) {
 		out = append(out, map[string]any{
 			"id": x.ID, "name": x.Name, "email": x.Email, "phone": x.Phone, "title": x.Title,
 			"company_id": company, "company_name": x.CompanyName, "linkedin_url": x.LinkedIn,
-			"owner_id": nilIfEmpty(x.OwnerID), "owner_name": x.OwnerName,
+			"owner_id": nilIfEmpty(x.OwnerID), "owner_name": x.OwnerName, "tags": nonNil(x.Tags),
 			"created_at": x.CreatedAt, "updated_at": x.UpdatedAt,
 		})
 	}
@@ -629,6 +637,11 @@ func (s *Service) createContact(w http.ResponseWriter, r *http.Request) {
 		if b.hasDetails() {
 			if err := s.sales.SetContactDetails(r.Context(), c.OrgID, c.Subjects, made.ID,
 				mergeContactDetails(crm.Details{}, b)); err != nil {
+				return made.ID, err
+			}
+		}
+		if b.Tags != nil {
+			if err := s.sales.SetContactTags(r.Context(), c.OrgID, c.Subjects, made.ID, *b.Tags); err != nil {
 				return made.ID, err
 			}
 		}
@@ -726,6 +739,12 @@ func (s *Service) patchContact(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if b.Tags != nil {
+		if err := s.sales.SetContactTags(r.Context(), c.OrgID, c.Subjects, id, *b.Tags); err != nil {
+			crmErr(w, err, "you cannot change that contact")
+			return
+		}
+	}
 	if err := s.setProps(r, c, core.Ref{Type: core.EntityContact, ID: id}, b.Properties); err != nil {
 		crmErr(w, err, "you cannot set those")
 		return
@@ -741,6 +760,40 @@ func (s *Service) patchContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.addProps(r, c, core.EntityContact, out)
+	writeJSON(w, http.StatusOK, out)
+}
+
+// tagContact adds and removes tags on a person by name and leaves the rest alone, so a flow can tag somebody without reading and
+// rewriting their whole set.
+func (s *Service) tagContact(w http.ResponseWriter, r *http.Request) {
+	c := from(r)
+	id := r.PathValue("id")
+	var b struct {
+		Add    []string `json:"add"`
+		Remove []string `json:"remove"`
+	}
+	if err := decode(r, &b); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if len(b.Add) == 0 && len(b.Remove) == 0 {
+		writeErr(w, http.StatusBadRequest, "send add or remove, each a list of tags")
+		return
+	}
+	if err := s.sales.TagContact(r.Context(), c.OrgID, c.Subjects, id, b.Add, b.Remove); err != nil {
+		crmErr(w, err, "you cannot change that contact")
+		return
+	}
+	ct, err := s.crmStore.GetContact(r.Context(), c.OrgID, c.Subjects, id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "no such contact")
+		return
+	}
+	out, err := s.contactJSON(r, c, ct)
+	if err != nil {
+		crmErr(w, err, "you cannot read that contact")
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

@@ -59,6 +59,10 @@
     <textarea  id="extra_emails"  name="extra_emails"  rows="2"  placeholder="one per line">{F.joinlines(dot?.Details?.ExtraEmails)}</textarea>
     <label  for="extra_phones">Other phones</label>
     <textarea  id="extra_phones"  name="extra_phones"  rows="2"  placeholder="one per line">{F.joinlines(dot?.Details?.ExtraPhones)}</textarea>
+    <input  type="hidden"  name="labels"  value="1">
+    <label  for="tags">Tags</label>
+    <input  id="tags"  name="tags"  value={S((F.t(dot?.Labels) ? (F.rng(dot?.Labels?.Tags).map(([k4, d4]) => { const v_i = k4; const v_t = d4; return ((F.t(v_i) ? (", ") : "") + S(v_t)); }).join('')) : ""))}  list="contact-tags"  placeholder="comma separated"  data-contact-tags>
+    <datalist  id="contact-tags">{#each F.rng(dot?.TagList) as [k5, d5]}<option  value={S(d5)}></option>{/each}</datalist>
     <div  class="row"><button  type="submit"  class="primary">Save sales details</button></div>
   </form>
 
