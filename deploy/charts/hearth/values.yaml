@@ -30,7 +30,7 @@ fullnameOverride: ""
 # probe reports healthy. That failure is completely silent and has happened once.
 image:
   repository: ghcr.io/embernet-ai/hearth-community
-  tag: "2.37.0"
+  tag: "2.37.1"
   pullPolicy: Always
   # Not needed for the default image, which is public. Set it only if you pull from a private mirror.
   pullSecrets: []
@@ -487,6 +487,14 @@ garage:
       metadataAutoSnapshotInterval: "1h"
       additionalTopLevelConfig: |-
         metadata_fsync = true
+    # The metadata volume holds the LMDB database and its snapshots: the database (553 MB on 2026-12-09 with 42,700 objects, and it
+    # only grows) plus the two newest snapshots, each a full copy, plus the copy being written, so about four times the database
+    # at the moment a snapshot runs. The chart's 2Gi filled on 2026-12-06 and the snapshot worker then failed 3,759 times in a
+    # row with "LMDB: No space left on device" while Hearth carried on, leaving a three day old snapshot as the only restore
+    # point. 10Gi is room for several times today's database; the volume grows online (garage-grow) and never shrinks.
+    persistence:
+      meta:
+        size: 10Gi
 
 postgresql:
   enabled: true

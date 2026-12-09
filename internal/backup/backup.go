@@ -340,22 +340,20 @@ func writeObjects(ctx context.Context, store *blob.Store, tw *tar.Writer, pool *
 				out = append(out, ObjectEntry{Key: o.Key, Bytes: o.Size, SHA256: e.SHA256, Pooled: true})
 				continue
 			}
-			rc, err := store.Get(ctx, o.Key)
-			var sha string
-			if err == nil {
-				sha, err = pool.Put(rc, o.Size)
-				rc.Close()
-			}
-			if err != nil {
-				if ctx.Err() != nil {
-					return nil, nil, ctx.Err()
-				}
-				// Not kept, not listed as a file: the manifest names it as unreadable and the run goes on.
+			cur, sha, gone, err := readIntoPool(ctx, store, pool, o)
+			switch {
+			case ctx.Err() != nil:
+				return nil, nil, ctx.Err()
+			case gone:
+				// Taken away by its writer while the backup ran (a store's own cleanup, a delete): nothing to back up, and
+				// not a failure. It was not in the database's view of the world at the instant the backup read it either.
+				continue
+			case err != nil:
 				unreadable = append(unreadable, UnreadableEntry{Key: o.Key, Bytes: o.Size, Error: err.Error()})
 				continue
 			}
-			newIdx[o.Key] = indexEntry{Bytes: o.Size, ETag: o.ETag, SHA256: sha}
-			out = append(out, ObjectEntry{Key: o.Key, Bytes: o.Size, SHA256: sha, Pooled: true})
+			newIdx[o.Key] = indexEntry{Bytes: cur.Size, ETag: cur.ETag, SHA256: sha}
+			out = append(out, ObjectEntry{Key: o.Key, Bytes: cur.Size, SHA256: sha, Pooled: true})
 			continue
 		}
 		rc, err := store.Get(ctx, o.Key)
@@ -381,6 +379,54 @@ func writeObjects(ctx context.Context, store *blob.Store, tw *tar.Writer, pool *
 		}
 	}
 	return out, unreadable, nil
+}
+
+// readTries and readBackoff are how a live writer is waited out. An object rewritten between the listing and the read has a new
+// size and a new ETag, so each try asks the store what the object is now and reads that, which is how a rewrite never counts as
+// a failure; a read cut short is tried again after a pause, because the store's own cleanup of an overwritten version can end a
+// stream that began a moment before. A variable so tests do not sleep.
+var (
+	readTries   = 4
+	readBackoff = 3 * time.Second
+)
+
+// readIntoPool keeps one object in the pool as the store holds it now. gone means the key no longer exists. The Object returned
+// is the version that was read, whose size and ETag are what the manifest and the index record.
+func readIntoPool(ctx context.Context, store *blob.Store, pool *Pool, listed blob.Object) (blob.Object, string, bool, error) {
+	var last error
+	for try := 0; try < readTries; try++ {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return listed, "", false, ctx.Err()
+			case <-time.After(readBackoff * time.Duration(try)):
+			}
+		}
+		cur, err := store.Stat(ctx, listed.Key)
+		if errors.Is(err, blob.ErrNotFound) {
+			return listed, "", true, nil
+		}
+		if err != nil {
+			last = err
+			continue
+		}
+		rc, err := store.Get(ctx, cur.Key)
+		if errors.Is(err, blob.ErrNotFound) {
+			return listed, "", true, nil
+		}
+		if err != nil {
+			last = err
+			continue
+		}
+		sha, err := pool.Put(rc, cur.Size)
+		rc.Close()
+		if err != nil {
+			last = err
+			continue
+		}
+		return cur, sha, false, nil
+	}
+	return listed, "", false, fmt.Errorf("unreadable after %d tries: %w", readTries, last)
 }
 
 func writeFile(tw *tar.Writer, name string, size int64, r io.Reader) error {
