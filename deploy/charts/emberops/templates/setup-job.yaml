@@ -1,0 +1,50 @@
+{{- /* A Job template is immutable, so the name moves with everything the Job reads: the image and the site settings. */}}
+{{- /* ... and the chart version, since the shared env (database and Redis names) lives in the chart: 0.1.7 changed the env under an unchanged name and Helm refused the patch. */}}
+{{- $tag := include "emberops.setuphash" . }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "emberops.fullname" . }}-setup-{{ $tag }}
+  labels: {{- include "emberops.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        {{- include "emberops.selector" . | nindent 8 }}
+        app: setup
+    spec:
+      restartPolicy: OnFailure
+      {{- include "emberops.pod" . | nindent 6 }}
+      containers:
+        - name: setup
+          image: {{ include "emberops.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [setup]
+          env:
+            {{- include "emberops.env" . | nindent 12 }}
+            - name: DB_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "emberops.fullname" . }}-credentials, key: db-root-password } }
+            - name: ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "emberops.fullname" . }}-credentials, key: admin-password } }
+            {{- if .Values.mailSecret }}
+            - name: MAIL_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ .Values.mailSecret }}, key: smtp-password } }
+            {{- end }}
+            {{- if .Values.vord.existingSecret }}
+            - name: VORD_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: {{ .Values.vord.existingSecret }}, key: client-secret } }
+            {{- end }}
+            {{- if .Values.vord.esignSecret }}
+            - name: ESIGN_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: {{ .Values.vord.esignSecret }}, key: client-secret } }
+            {{- end }}
+            - name: SERVICE_USERS_JSON
+              value: {{ .Values.serviceUsers | toJson | quote }}
+            - name: SITE_CONFIG_JSON
+              value: {{ include "emberops.siteConfig" . | quote }}
+          resources: {{ toYaml .Values.resources.worker | nindent 12 }}
+          volumeMounts: [{ name: sites, mountPath: /home/frappe/frappe-bench/sites }]
+      volumes:
+        - name: sites
+          persistentVolumeClaim: { claimName: {{ include "emberops.fullname" . }}-sites }

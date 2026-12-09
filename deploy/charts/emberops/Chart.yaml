@@ -1,0 +1,18 @@
+apiVersion: v2
+name: emberops
+description: EmberOps, the manufacturing suite (MES, WMS, EHS and add-ons) on Frappe and ERPNext v15, with its own MariaDB and Valkey.
+type: application
+version: 0.4.0
+appVersion: "15"
+icon: https://embernet-ai.github.io/hearth/icon.png
+home: https://embernet.ai/emberops
+annotations:
+  display-name: EmberOps
+  catalog.cattle.io/display-name: EmberOps
+
+# Garage is the object store for files, the same packaged chart Hearth vendors.
+dependencies:
+  - name: garage
+    version: 0.1.6
+    repository: https://embernet-ai.github.io/garage/
+    condition: garage.enabled
