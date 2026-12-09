@@ -23,6 +23,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Embernet-ai/hearth/internal/backup"
 	"github.com/Embernet-ai/hearth/internal/platform/buildinfo"
 )
@@ -150,12 +152,30 @@ func runNightly(ctx context.Context, args []string) error {
 		}
 	}
 	fmt.Printf("%d archives kept in %s\n", *keep, *dir)
-	// The archive is kept and the run still fails, so a dead object is never quiet and never costs the night's backup.
-	if n := len(written.Manifest.Unreadable); n > 0 {
+	// An object the store listed and could not give back, even after the retries. The archive is kept either way. The run fails
+	// when one of them is a file Hearth holds a row for, because that is user data this backup does not protect. One the database
+	// does not name (the raw ClickUp pull's task and manifest files are the case that stopped the nightly three nights running)
+	// cannot cost a restore anything: it is printed with its reason and written in the manifest, and the run goes on.
+	if len(written.Manifest.Unreadable) > 0 {
+		keys := make([]string, 0, len(written.Manifest.Unreadable))
 		for _, u := range written.Manifest.Unreadable {
-			fmt.Printf("UNREADABLE %s (%d bytes): %s\n", u.Key, u.Bytes, u.Error)
+			keys = append(keys, u.Key)
 		}
-		return fmt.Errorf("the archive is written and verified, but %d files in the object store could not be read and are not in it", n)
+		held, err := filesHeld(ctx, pools.Web, keys)
+		if err != nil {
+			return err
+		}
+		lost := 0
+		for _, u := range written.Manifest.Unreadable {
+			tag := "WARNING unreadable, no Hearth record names it"
+			if held[u.Key] {
+				tag, lost = "UNREADABLE, a Hearth file", lost+1
+			}
+			fmt.Printf("%s %s (%d bytes): %s\n", tag, u.Key, u.Bytes, u.Error)
+		}
+		if lost > 0 {
+			return fmt.Errorf("the archive is written and verified, but %d Hearth files could not be read and are not in it", lost)
+		}
 	}
 	return nil
 }
@@ -253,4 +273,22 @@ func sweepPool(dir, poolDir string) (int, int64, error) {
 		return 0, 0, err
 	}
 	return p.Sweep(keep)
+}
+
+// filesHeld is which of these object keys a live files row names.
+func filesHeld(ctx context.Context, db *pgxpool.Pool, keys []string) (map[string]bool, error) {
+	rows, err := db.Query(ctx, `SELECT storage_key FROM files WHERE storage_key = ANY($1) AND deleted_at IS NULL`, keys)
+	if err != nil {
+		return nil, fmt.Errorf("check which unreadable files Hearth holds: %w", err)
+	}
+	defer rows.Close()
+	held := map[string]bool{}
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		held[k] = true
+	}
+	return held, rows.Err()
 }
