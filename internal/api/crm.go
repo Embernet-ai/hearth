@@ -1106,7 +1106,8 @@ func (s *Service) crmStats(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"companies": st.Companies, "contacts": st.Contacts, "deals": st.Deals,
-		"open_deals": st.OpenDeals, "open_value_cents": st.OpenValueCents, "by_stage": by,
+		"open_deals": st.OpenDeals, "open_value_cents": st.OpenValueCents,
+		"on_hold_deals": st.OnHoldDeals, "on_hold_value_cents": st.OnHoldValueCents, "by_stage": by,
 	})
 }
 

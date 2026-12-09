@@ -1134,3 +1134,93 @@ func TestDealsFilterByExpectedCloseDate(t *testing.T) {
 		t.Errorf("an outsider's list = %d, want 0", c)
 	}
 }
+
+// A deal on hold is open and parked: not closed (closed_at stays unset), not in the active pipeline totals, its own bucket in
+// the report, the forecast and the stats, never overdue, and taking it off hold puts it back in the totals.
+func TestADealOnHoldIsOpenParkedAndCountedOnItsOwn(t *testing.T) {
+	f := setup(t)
+	f.deskCleanup(t)
+	f.salesTeam(t)
+	ctx := context.Background()
+	alice, bob := f.subj(t, f.alice), f.subj(t, f.bob)
+	ao := f.alice
+	past := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	live, err := f.svc.CreateDeal(ctx, f.org, alice, crm.Deal{Name: "Live", Stage: crm.StageMeeting, AmountCents: 40000, OwnerID: &ao})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parked, err := f.svc.CreateDeal(ctx, f.org, alice, crm.Deal{Name: "Parked", Stage: crm.StageProposal, AmountCents: 90000, OwnerID: &ao, CloseDate: &past})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !crm.ValidStage(crm.StageOnHold) || crm.StageLabel(crm.StageOnHold) != "On hold" {
+		t.Fatalf("on_hold is not a stage: valid=%v label=%q", crm.ValidStage(crm.StageOnHold), crm.StageLabel(crm.StageOnHold))
+	}
+	if err := f.svc.MoveDeal(ctx, f.org, alice, parked.ID, crm.StageOnHold, nil); err != nil {
+		t.Fatalf("a deal could not be put on hold (the stage check refuses it): %v", err)
+	}
+	got, _ := f.svc.GetDeal(ctx, f.org, bob, parked.ID)
+	if got.Stage != crm.StageOnHold || got.ClosedAt != nil {
+		t.Errorf("a deal on hold is stage %q closed_at %v: it must be open", got.Stage, got.ClosedAt)
+	}
+
+	day := time.Now()
+	rep, err := f.svc.SalesReport(ctx, f.org, bob, day.AddDate(0, 0, -1), day, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.OpenCount != 1 || len(rep.Open) != 1 || rep.Open[0].Cents != 40000 {
+		t.Errorf("active pipeline = %d deals %+v, want only the live 40000: a deal on hold is not in it", rep.OpenCount, rep.Open)
+	}
+	if rep.OnHoldCount != 1 || len(rep.OnHold) != 1 || rep.OnHold[0].Cents != 90000 {
+		t.Errorf("on hold bucket = %d deals %+v, want 1 deal of 90000", rep.OnHoldCount, rep.OnHold)
+	}
+	seen := false
+	for _, l := range rep.Pipeline {
+		seen = seen || l.Stage == crm.StageOnHold
+	}
+	if !seen {
+		t.Error("the report's pipeline has no On hold line")
+	}
+	if len(rep.Owners) != 1 || rep.Owners[0].OpenCount != 1 || rep.Owners[0].OnHoldCount != 1 {
+		t.Errorf("owners = %+v, want 1 open and 1 on hold", rep.Owners)
+	}
+
+	fc, err := f.svc.Forecast(ctx, f.org, bob, "", time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fc.Count != 1 || fc.OnHoldCount != 1 || len(fc.OnHold) != 1 || fc.OnHold[0].Cents != 90000 {
+		t.Errorf("forecast: %d active, %d on hold %+v; want 1 active and 1 on hold of 90000", fc.Count, fc.OnHoldCount, fc.OnHold)
+	}
+	st, err := f.svc.Stats(ctx, f.org, bob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.OpenDeals != 1 || st.OnHoldDeals != 1 || st.OnHoldValueCents != 90000 || st.ByStage[crm.StageOnHold].Count != 1 {
+		t.Errorf("stats = %+v", st)
+	}
+	ps, err := f.svc.PersonStats(ctx, f.org, bob, f.alice, day, day.AddDate(0, 0, -30), day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps.OpenCount != 1 || ps.Overdue != 0 {
+		t.Errorf("person stats: open %d overdue %d; a parked deal is neither", ps.OpenCount, ps.Overdue)
+	}
+	if _, total, err := f.svc.Deals(ctx, f.org, bob, crm.ListQuery{Overdue: true, Limit: 10}); err != nil || total != 0 {
+		t.Errorf("overdue list = %d (%v): a deal on hold is waiting on purpose", total, err)
+	}
+	if _, total, _ := f.svc.Deals(ctx, f.org, bob, crm.ListQuery{Stage: crm.StageOnHold, Limit: 10}); total != 1 {
+		t.Errorf("filtering by On hold finds %d, want 1", total)
+	}
+
+	// Off hold: back in play, and in the totals again.
+	if err := f.svc.MoveDeal(ctx, f.org, alice, parked.ID, crm.StageProposal, nil); err != nil {
+		t.Fatal(err)
+	}
+	rep, _ = f.svc.SalesReport(ctx, f.org, bob, day.AddDate(0, 0, -1), day, "")
+	if rep.OpenCount != 2 || rep.OnHoldCount != 0 {
+		t.Errorf("after taking it off hold: open %d, on hold %d, want 2 and 0", rep.OpenCount, rep.OnHoldCount)
+	}
+	_ = live
+}

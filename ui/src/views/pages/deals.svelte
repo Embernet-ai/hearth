@@ -134,7 +134,7 @@
                   {#if F.t(d5?.CompanyName)}<span  class="muted small">{d5?.CompanyName}</span>{/if}
                   {#if F.t(d5?.AmountCents)}<span  class="tag">{d5?.Amount}</span>{/if}
                   {#if F.t(d5?.OwnerName)}<span  class="muted small">{d5?.OwnerName}</span>{/if}
-                  {#if d5?.CloseDate}<span  class={"muted small" + (new Date(d5.CloseDate) < new Date() && !['won','lost','no_response'].includes(d5.Stage) ? " overdue" : "")}  data-close>closes {d5.CloseDate.slice(0, 10)}</span>{/if}
+                  {#if d5?.CloseDate}<span  class={"muted small" + (new Date(d5.CloseDate) < new Date() && !['won','lost','no_response','on_hold'].includes(d5.Stage) ? " overdue" : "")}  data-close>closes {d5.CloseDate.slice(0, 10)}</span>{/if}
                   {#if d5?.StageChangedAt}<span  class="muted small"  data-age>{Math.max(0, Math.floor((Date.now() - new Date(d5.StageChangedAt).getTime()) / 864e5))}d in stage</span>{/if}
                 </div>
                 <form  method="post"  action={"/deals/" + S(d5?.ID) + "/move"}  class="row"  style="margin-top:.35rem">

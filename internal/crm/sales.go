@@ -35,16 +35,19 @@ const (
 	StageWon        = "won"
 	StageLost       = "lost"
 	StageNoResponse = "no_response"
+	// StageOnHold is an open stage for a deal that is parked: it is not closed, it is not counted in the active pipeline
+	// totals (reports and the forecast show it as its own bucket), and taking it off hold puts it back in play.
+	StageOnHold = "on_hold"
 )
 
 // Stages in board order.
 var Stages = []string{StageNew, StageScreening, StageMeeting, StageProposal,
-	StageCustomer, StageWon, StageLost, StageNoResponse}
+	StageCustomer, StageOnHold, StageWon, StageLost, StageNoResponse}
 
 var stageLabels = map[string]string{
 	StageNew: "New", StageScreening: "Screening", StageMeeting: "Meeting",
 	StageProposal: "Proposal", StageCustomer: "Customer", StageWon: "Won",
-	StageLost: "Lost", StageNoResponse: "No response",
+	StageLost: "Lost", StageNoResponse: "No response", StageOnHold: "On hold",
 }
 
 // StageLabel is the stage as a person reads it.
@@ -1087,7 +1090,7 @@ func (s *Service) GetDeal(ctx context.Context, orgID string, actor core.Subjects
 }
 
 var dealSorts = map[string]string{
-	"name": "lower(d.name)", "stage": "array_position(ARRAY['new','screening','meeting','proposal','customer','won','lost','no_response'], d.stage)",
+	"name": "lower(d.name)", "stage": "array_position(ARRAY['new','screening','meeting','proposal','customer','on_hold','won','lost','no_response'], d.stage)",
 	"amount": "d.amount_cents", "close": "d.close_date", "company": "lower(coalesce(co.name,''))",
 	"owner": "lower(coalesce(op.display_name,''))", "created": "d.created_at",
 	"updated": "d.updated_at", "position": "d.position", "closed": "d.closed_at",
@@ -1118,6 +1121,10 @@ func dealFilter(orgID string, actor core.Subjects, q ListQuery) (string, []any) 
 	where += propFilter(core.EntityDeal, "d", q, &args)
 	if q.Open || q.Overdue {
 		where += " AND d.stage NOT IN ('won', 'lost', 'no_response')"
+	}
+	if q.Overdue {
+		// A deal parked On hold is not late: it is waiting on purpose.
+		where += " AND d.stage <> 'on_hold'"
 	}
 	if q.Overdue {
 		args = append(args, time.Now().Format("2006-01-02"))
@@ -1499,9 +1506,12 @@ type Stats struct {
 	Companies int
 	Contacts  int
 	Deals     int
-	// Open deals are the ones not yet Won, Lost, or No response.
-	OpenDeals      int
-	OpenValueCents int64
+	// Open deals are the ones not yet Won, Lost, or No response, and not On hold: a parked deal is its own count below and is
+	// left out of the active pipeline.
+	OpenDeals        int
+	OpenValueCents   int64
+	OnHoldDeals      int
+	OnHoldValueCents int64
 	// ByStage is the count and the value of the deals in each stage.
 	ByStage map[string]StageStat
 }
@@ -1540,7 +1550,10 @@ func (s *Service) Stats(ctx context.Context, orgID string, actor core.Subjects) 
 		}
 		out.ByStage[st] = StageStat{Count: n, ValueCents: v}
 		out.Deals += n
-		if st != StageWon && st != StageLost && st != StageNoResponse {
+		if st == StageOnHold {
+			out.OnHoldDeals += n
+			out.OnHoldValueCents += v
+		} else if st != StageWon && st != StageLost && st != StageNoResponse {
 			out.OpenDeals += n
 			out.OpenValueCents += v
 		}

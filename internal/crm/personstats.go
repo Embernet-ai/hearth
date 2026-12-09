@@ -42,7 +42,7 @@ type StageRow struct {
 
 // PersonStats is one person's deals.
 type PersonStats struct {
-	// Open is everything not won, lost, or no response, by currency.
+	// Open is everything not won, lost, no response or on hold, by currency. A deal on hold is the On hold row of Stages.
 	Open      []Sum
 	OpenCount int
 	// Overdue is open deals whose expected close date has passed.
@@ -83,6 +83,9 @@ func (s *Service) PersonStats(ctx context.Context, orgID string, actor core.Subj
 			return nil, fmt.Errorf("crm: scan open deals: %w", err)
 		}
 		byStage[st] = append(byStage[st], Sum{Currency: cur, Count: n, Cents: cents})
+		if st == StageOnHold {
+			continue // its own row in Stages, not part of the active pipeline total
+		}
 		o := open[cur]
 		if o == nil {
 			o = &Sum{Currency: cur}
@@ -112,7 +115,7 @@ func (s *Service) PersonStats(ctx context.Context, orgID string, actor core.Subj
 		SELECT count(*)::int FROM deals d
 		 WHERE d.org_id = $1 AND d.deleted_at IS NULL AND ($3 = '' OR d.owner_id::text = $3)
 		   AND `+visible("deal", "d", 2)+`
-		   AND d.stage NOT IN ('won', 'lost', 'no_response')
+		   AND d.stage NOT IN ('won', 'lost', 'no_response', 'on_hold')
 		   AND d.close_date IS NOT NULL AND d.close_date < $4::date`,
 		orgID, keys, owner, today).Scan(&out.Overdue); err != nil {
 		return nil, fmt.Errorf("crm: overdue deals: %w", err)

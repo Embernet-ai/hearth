@@ -29,9 +29,11 @@ type OwnerLine struct {
 	OpenCount int
 	Open      []Amt
 	Weighted  []Amt
-	WonCount  int
-	Won       []Amt
-	LostCount int
+	// OnHoldCount is the deals this person has parked; they are not in OpenCount, Open or Weighted.
+	OnHoldCount int
+	WonCount    int
+	Won         []Amt
+	LostCount   int
 }
 
 // ActivityLine is what one person logged in the period.
@@ -75,10 +77,13 @@ type SalesReport struct {
 	OpenCount int
 	Open      []Amt
 	Weighted  []Amt
-	WonCount  int
-	Won       []Amt
-	LostCount int
-	Lost      []Amt
+	// OnHoldCount and OnHold are the deals parked On hold, counted on their own: not in OpenCount, Open or Weighted.
+	OnHoldCount int
+	OnHold      []Amt
+	WonCount    int
+	Won         []Amt
+	LostCount   int
+	Lost        []Amt
 	// WinRate is won as a percent of everything that closed in the period, or -1 when nothing closed.
 	WinRate int
 	// AvgWon is the average won deal, per currency, and AvgCycleDays the average days from made to won.
@@ -114,7 +119,7 @@ func (s *Service) SalesReport(ctx context.Context, orgID string, actor core.Subj
 		v, w map[string]int64
 	}
 	stages := map[string]*acc{}
-	openV, openW := map[string]int64{}, map[string]int64{}
+	openV, openW, onHoldV := map[string]int64{}, map[string]int64{}, map[string]int64{}
 	for rows.Next() {
 		var st, cur string
 		var n int
@@ -131,11 +136,17 @@ func (s *Service) SalesReport(ctx context.Context, orgID string, actor core.Subj
 		a.n += n
 		addAmt(a.v, cur, c)
 		addAmt(a.w, cur, weighted(c, st))
+		if st == StageOnHold {
+			r.OnHoldCount += n
+			addAmt(onHoldV, cur, c)
+			continue
+		}
 		r.OpenCount += n
 		addAmt(openV, cur, c)
 		addAmt(openW, cur, weighted(c, st))
 	}
 	rows.Close()
+	r.OnHold = amts(onHoldV)
 	for _, st := range Stages {
 		if isClosed(st) {
 			continue
@@ -236,6 +247,8 @@ func (s *Service) SalesReport(ctx context.Context, orgID string, actor core.Subj
 			addAmt(o.v, cur, c)
 		case StageLost, StageNoResponse:
 			o.line.LostCount += n
+		case StageOnHold:
+			o.line.OnHoldCount += n
 		default:
 			o.line.OpenCount += n
 			addAmt(o.open, cur, c)

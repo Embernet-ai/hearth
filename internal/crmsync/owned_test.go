@@ -105,6 +105,8 @@ func TestTheStageMap(t *testing.T) {
 		"new": {"Open", "Prospecting"}, "screening": {"Open", "Qualification"}, "meeting": {"Open", "Needs Analysis"},
 		"proposal": {"Open", "Proposal/Price Quote"}, "customer": {"", ""}, "won": {"", ""},
 		"lost": {"Lost", ""}, "no_response": {"Closed", ""},
+		// EmberOps has no On Hold for an Opportunity, so a parked deal stays Open and keeps the Sales Stage it has.
+		"on_hold": {"Open", ""},
 	} {
 		st, ss := stageOf(stage)
 		if st != want[0] || ss != want[1] {
@@ -115,7 +117,7 @@ func TestTheStageMap(t *testing.T) {
 
 // EmberOps sets Converted from an Opportunity's Quotations and answers 417 to anyone else, so Hearth never sends it.
 func TestAWonDealNeverSendsAStatusEmberOpsOwns(t *testing.T) {
-	for _, stage := range []string{"new", "screening", "meeting", "proposal", "customer", "won", "lost", "no_response", "x"} {
+	for _, stage := range []string{"new", "screening", "meeting", "proposal", "customer", "on_hold", "won", "lost", "no_response", "x"} {
 		st, _ := stageOf(stage)
 		if opsStatuses[st] {
 			t.Errorf("stage %s sends %s, which EmberOps derives", stage, st)

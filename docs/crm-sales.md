@@ -7,9 +7,12 @@ holds the pipeline.
 ## What is there
 
 - **Deals** (`/deals`): a board with one column per stage (New, Screening, Meeting,
-  Proposal, Customer, Won, Lost, No response), or a sortable, filterable table.
+  Proposal, Customer, On hold, Won, Lost, No response), or a sortable, filterable table.
   Drag a card to change its stage. Every card also has a stage picker, so it works
-  without a mouse. Each column shows its count and its total.
+  without a mouse. Each column shows its count and its total. On hold is an open stage for a
+  deal a salesperson has parked: it is not closed, taking it off hold puts it back in play, and
+  its value is not in the active pipeline, forecast or open totals. The report, the forecast
+  and the stats show it as its own bucket.
 - **Owners.** Companies, contacts, and deals carry an optional owner. An owner is a
   label and a filter. It never decides who can see a record.
 - **Unassigned** (`/crm/unassigned`): everything nobody owns yet, by type, oldest

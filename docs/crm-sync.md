@@ -161,7 +161,10 @@ also sends Hearth's deals:
   Hearth leaves its Opportunity as it is, and the report says so.
 * Stages: new is Open at Prospecting, screening is Open at Qualification, meeting is
   Open at Needs Analysis, proposal is Open at Proposal/Price Quote, customer and won
-  are Converted, lost is Lost, no response is Closed. The sales stage names are
+  are Converted, lost is Lost, no response is Closed, and on hold is Open with the
+  Sales Stage it already has: EmberOps has no On Hold for an Opportunity or a Lead (its
+  Opportunity statuses are Open, Quotation, Converted, Lost, Replied and Closed, read from
+  the live site on 2026-12-09), so a parked deal stays Open there. The sales stage names are
   ERPNext's standard ones; EmberOps owns that list, so the map is checked against the
   real site before the first write (UNVERIFIED until then).
 * The deal stays Hearth's. A stage changed in EmberOps is not read back; the next run

@@ -26,7 +26,7 @@ not a quietly empty record.
 | `GET`, `PATCH /v1/contacts/{id}` | a contact reads back `tags` |
 | `POST /v1/contacts/{id}/tags` | `add` and `remove`, each a list of tags. Changes those and leaves the person's other tags alone, so a flow can tag somebody without rewriting the set. Returns the contact |
 | `GET /v1/deals` | `prop_key` and `prop_value` (a custom field, `*` for any value; the same on companies and contacts), `q`, `stage`, `owner`, `company_id`, `contact_id` (the deals a person is the point of contact on), `sort`, `limit`, `offset` |
-| `POST /v1/deals` | `name`, `stage` (new, screening, meeting, proposal, customer, won, lost, no_response), `amount_cents`, `currency`, `close_date` (YYYY-MM-DD), `company_id`, `contact_id`, `owner_id`, `notes` |
+| `POST /v1/deals` | `name`, `stage` (new, screening, meeting, proposal, customer, on_hold, won, lost, no_response), `amount_cents`, `currency`, `close_date` (YYYY-MM-DD), `company_id`, `contact_id`, `owner_id`, `notes` |
 | `GET`, `PATCH /v1/deals/{id}` | moving a deal is a PATCH of `stage`; `lost_reason` says why a deal was lost. A deal reads back `stage_changed_at`, `closed_at`, `probability_percent` and `weighted_cents` |
 | `POST /v1/activities` | `kind` (note, call, meeting or email), `title`, `body`, `occurred_at`, `direction` (inbound or outbound, for calls and emails), `disposition`, `duration_ms`, `targets` (a list of `{type: company, contact or deal, id}`) |
 | `PATCH /v1/activities/{id}` | `title`, `body`, `occurred_at`, `direction`, `disposition`, `duration_ms`. The kind and the records it is about do not change. For people who work sales; refused 404 to anybody else |
@@ -43,7 +43,7 @@ not a quietly empty record.
 | `POST /v1/crm/properties`, `PATCH`, `DELETE /v1/crm/properties/{id}` | `type`, `label`, `data_type` (text, number, currency, date, boolean, select, url, email, phone), `options` (for select), `key` (made from the label when empty). Only a super admin; a change keeps the key and the type; a delete removes every value (`?type=`) |
 | `GET /v1/crm/duplicates` | `type` (`contact`, or `company`). Groups of records that look like one, each with a reason |
 | `POST /v1/crm/merge` | `type`, `survivor_id`, `merge_ids` (at most 20). Folds them into the survivor; the caller needs edit on all of them. Answers `{merged, survivor_id}` |
-| `GET /v1/crm/stats` | companies, contacts, deals, open deals (not won, lost, or no response), open value in cents, and count and value by stage, over what the caller can see |
+| `GET /v1/crm/stats` | companies, contacts, deals, open deals (not won, lost, no response or on hold), open value in cents, on hold deals and their value, and count and value by stage, over what the caller can see |
 
 The follow-up, forecast, report and bulk routes are for people who work sales (the Sales team) and super admins. A token whose person
 does not is told 404 on all of them. A read token can list and read them and cannot write.

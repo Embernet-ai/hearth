@@ -59,6 +59,11 @@ func stageOf(stage string) (status, salesStage string) {
 		return "Lost", ""
 	case "no_response":
 		return "Closed", ""
+	case "on_hold":
+		// EmberOps has no On Hold for an Opportunity: its status options are Open, Quotation, Converted, Lost, Replied
+		// and Closed (read from the live site's Opportunity doctype on 2026-12-09), and Lead has none either. A deal on hold
+		// is still open, so it stays Open there, and the Sales Stage it already has is left alone (no stage is sent).
+		return "Open", ""
 	}
 	return "Open", ""
 }
