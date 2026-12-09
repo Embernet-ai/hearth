@@ -109,6 +109,8 @@ func main() {
 		err = runPersonSuspend(ctx, os.Args[2:])
 	case "person-merge":
 		err = runPersonMerge(ctx, os.Args[2:])
+	case "crm-archive":
+		err = runCRMArchive(ctx, os.Args[2:])
 	case "calendar-view":
 		err = runCalendarView(ctx, os.Args[2:])
 	case "channel-remove":
@@ -162,6 +164,7 @@ func usage() {
   time-approve -person EMAIL -reason WHY [-apply] [-limit N]  approve a salaried person's waiting time by their auto-approve, audited, dry run by default
   person-suspend -as ADMIN -email A,B -reason WHY [-apply]  suspend accounts (off their teams, sessions ended), audited, dry run by default
   person-merge -as ADMIN -from ID -into ID -reason WHY [-apply]  move everything one account holds onto another and suspend the emptied one, audited, dry run by default
+  crm-archive -as EMAIL -contact ID [-company ID] [-deal ID] [-restore] [-apply]  archive records with that person's own access, optionally restoring each after (dry run by default)
   calendar-view -as EMAIL [-from D] [-to D] [-kind event]  list what a person's Calendar page shows for a window, read only
   channel-remove -as ADMIN -channel ID -reason WHY [-apply]  archive a channel so it is in no list, audited, dry run by default
   groups-sync -config FILE [-apply]  make Google Workspace group members follow Hearth teams and departments (dry run by default)
