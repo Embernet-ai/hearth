@@ -1,0 +1,48 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "emberops.fullname" . }}-redis
+  labels: {{- include "emberops.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "emberops.selector" . | nindent 4 }}
+    app: redis
+  ports: [{ name: redis, port: 6379 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "emberops.fullname" . }}-redis
+  labels: {{- include "emberops.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "emberops.fullname" . }}-redis
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "emberops.selector" . | nindent 6 }}
+      app: redis
+  template:
+    metadata:
+      labels:
+        {{- include "emberops.selector" . | nindent 8 }}
+        app: redis
+    spec:
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image.repository }}:{{ .Values.redis.image.tag }}
+          args: [--appendonly, "yes", --dir, /data]
+          ports: [{ name: redis, containerPort: 6379 }]
+          readinessProbe: { exec: { command: [valkey-cli, ping] }, periodSeconds: 10 }
+          resources: {{ toYaml .Values.resources.redis | nindent 12 }}
+          volumeMounts: [{ name: data, mountPath: /data }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: {{ .Values.redis.size }} } }

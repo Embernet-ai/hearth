@@ -372,3 +372,7 @@ jobs:
         run: helm lint deploy/charts/hearth
       - name: render every way
         run: scripts/chart-test.sh
+      - name: helm lint (emberops)
+        run: helm lint deploy/charts/emberops
+      - name: chart render checks (emberops)
+        run: scripts/chart-test-emberops.sh

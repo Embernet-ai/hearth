@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "emberops.fullname" . }}-sites
+  labels: {{- include "emberops.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [{{ .Values.persistence.sites.accessMode }}]
+  {{- if .Values.persistence.sites.storageClass }}
+  storageClassName: {{ .Values.persistence.sites.storageClass | quote }}
+  {{- end }}
+  resources: { requests: { storage: {{ .Values.persistence.sites.size }} } }
