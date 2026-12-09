@@ -1,0 +1,108 @@
+# Image is built from fireball-industries/EmberOPS deploy/Containerfile.
+image:
+  repository: ghcr.io/fireball-industries/emberops
+  tag: pre-101b2a72
+  pullPolicy: IfNotPresent
+imagePullSecrets:
+  - name: ghcr-secret
+
+# The unified namespace the connector reads (AnvilMQ). The login is the Secret anvilmq-mqtt-credentials (mqtt-username, mqtt-password) that the
+# anvilmq release delivers to this namespace; the connector starts without it and the settings page says so. Empty brokerUrl turns the env off.
+uns:
+  brokerUrl: ""
+  tenant: ""
+  secret: anvilmq-mqtt-credentials
+
+# The one Frappe site. Extra hosts answer on the same site.
+siteName: ""
+hosts: []            # additional hostnames, e.g. erp.fireballz.ai
+# Hosts that get the customer front door (portal, customer sign-in, no desk, no staff sign-in).
+# They must also be in hosts. Everything else serves staff.
+customerHosts: []
+
+ingress:
+  enabled: true
+  className: traefik
+  # Empty: the certificate comes from Traefik's default TLSStore (cert-manager: *.fireballz.ai, and the host certificate for
+  # customer.embernet.ai), not from a Traefik resolver and not from a Secret this ingress names.
+  tlsSecretName: ""
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+
+# Non-secret site_config.json keys merged on every setup run (vord realm, blob storage, ...).
+siteConfig: {}
+
+# Frappe users API callers map to (the vord block's service_users), created by the setup Job:
+# {"hearth-service@fireballz.ai": ["Hearth Admin", "Projects User"]}
+serviceUsers: {}
+
+# Secret with key smtp-password: the house mail relay's password. Empty leaves outgoing mail off.
+mailSecret: ""
+
+vord:
+  # Secret holding key client-secret, made outside the chart. Empty leaves Vord login off.
+  existingSecret: ""
+  # Secret holding key client-secret: the secret of Vord's emberops-esign client, for electronic
+  # signature re-authentication (21 CFR Part 11 11.200). The setup Job writes it into the site's
+  # vord.esign_client_secret. Empty leaves e-sign re-authentication off.
+  esignSecret: ""
+
+# The Store stamps these (tenant, app id, who deployed it) on a release; every object carries them.
+tenantLabels: {}
+
+# The object store for files, from the Garage chart vendored as a subchart, with the bucket and the key EmberOps reads and writes it with.
+# Its key Secret is made by the chart, so nothing is made by hand. Turn it off and set blobSecret to use another S3 store.
+garage:
+  enabled: true
+  buckets:
+    - name: emberops-files
+  keys:
+    - name: emberops
+      buckets:
+        - name: emberops-files
+          read: true
+          write: true
+  bootstrap:
+    timeoutSeconds: 540
+
+# Secret made by the Garage chart's key (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, S3_ENDPOINT, S3_BUCKET, S3_REGION).
+# A Secret in this namespace holding the keyless Google delegation settings the Google Workspace connectors use (keys
+# GWORKSPACE_WIF_TOKEN_URL, GWORKSPACE_WIF_CLIENT_ID, GWORKSPACE_WIF_CLIENT_SECRET, GWORKSPACE_WIF_AUDIENCE, GWORKSPACE_WIF_SERVICE_ACCOUNT).
+# Empty leaves the connectors without credentials, which keeps them off.
+gworkspaceSecret: ""
+blobSecret: ""
+
+web:
+  replicas: 2
+  workers: 3
+worker:
+  replicas: 2
+socketio:
+  replicas: 1
+
+# Each pod keeps its site config, assets and logs on its own disk (copied from the shared volume at start) and only public and private files,
+# locks and the search index on the shared Longhorn ReadWriteMany volume. Over the share one stalled NFS call hung every request on every pod for
+# a minute or more. false puts the whole sites directory on the share again (the previous behavior): it is the recovery path.
+localSites:
+  enabled: true
+
+persistence:
+  sites: { size: 5Gi, storageClass: "", accessMode: ReadWriteMany }
+mariadb:
+  image: { repository: mariadb, tag: "10.11" }
+  size: 10Gi
+redis:
+  image: { repository: valkey/valkey, tag: 7.2-alpine }
+  size: 2Gi
+
+resources:
+  web: { requests: { cpu: 250m, memory: 1Gi }, limits: { cpu: "2", memory: 4Gi } }
+  worker: { requests: { cpu: 250m, memory: 512Mi }, limits: { cpu: "2", memory: 4Gi } }
+  small: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: "1", memory: 1Gi } }
+  # Redis holds Frappe's cache and queues: about 10 MB at rest, but a migrate or a burst of writes has taken it past 1 Gi (OOMKilled 2026-11-22 04:49).
+  redis: { requests: { cpu: 50m, memory: 256Mi }, limits: { cpu: "1", memory: 4Gi } }
+  mariadb: { requests: { cpu: 250m, memory: 1Gi }, limits: { cpu: "2", memory: 4Gi } }
+
+nodeSelector: {}
+tolerations: []

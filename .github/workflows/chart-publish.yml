@@ -39,11 +39,19 @@ jobs:
         run: |
           helm lint deploy/charts/hearth
           scripts/chart-test.sh
+          helm lint deploy/charts/emberops
+          scripts/chart-test-emberops.sh
 
       - name: package and merge into the published index
         run: |
           set -euo pipefail
           helm package deploy/charts/hearth -d .deploy
+          # EmberOps rides the same index (the Store reads one repo). Its version is its own; a version already published is never rewritten, below.
+          # Only once the chart says it installs whole: its Chart.yaml carries the annotation embernet.ai/publish: "true", added by the change that
+          # proves a tenant install, so a Hearth tag in between never puts an unproven EmberOps card in the Store.
+          if grep -q 'embernet.ai/publish: "true"' deploy/charts/emberops/Chart.yaml; then
+            helm package deploy/charts/emberops -d .deploy
+          fi
           # A published version is never rewritten. helm package is not byte for byte repeatable, and the store signs a chart by the SHA-256 of its
           # archive, so an archive shipped again has a new hash and no signature (the install answers "waiting for its signature" on the next sweep).
           # Put the live bytes back over the new copy of anything the live index lists; a new version is not listed and ships as built.

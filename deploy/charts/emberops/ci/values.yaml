@@ -1,0 +1,5 @@
+image:
+  tag: pre-6630db4b
+serviceUsers:
+  "hearth-service@fireballz.ai": ["Hearth Admin", "Projects User"]
+mailSecret: emberops-smtp

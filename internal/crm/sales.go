@@ -237,6 +237,7 @@ type ContactRow struct {
 	OwnerID   string
 	OwnerName string
 	LinkedIn  string
+	Tags      []string
 }
 
 // Sales is the Postgres-only surface of this package. *Service implements it.
@@ -248,6 +249,10 @@ type Sales interface {
 	SetCompanyLabels(ctx context.Context, orgID string, actor core.Subjects, companyID string, typeKeys *[]string, tags *[]string) error
 	CompanyLabels(ctx context.Context, orgID string, actor core.Subjects, companyID string) (*Labels, error)
 	TagsInUse(ctx context.Context, orgID string, actor core.Subjects) ([]string, error)
+	ContactTags(ctx context.Context, orgID string, actor core.Subjects, contactID string) ([]string, error)
+	SetContactTags(ctx context.Context, orgID string, actor core.Subjects, contactID string, tags []string) error
+	TagContact(ctx context.Context, orgID string, actor core.Subjects, contactID string, add, remove []string) error
+	ContactTagsInUse(ctx context.Context, orgID string, actor core.Subjects) ([]string, error)
 	CompanyDetails(ctx context.Context, orgID string, actor core.Subjects, id string) (*Details, error)
 	SetCompanyDetails(ctx context.Context, orgID string, actor core.Subjects, id string, d Details) error
 	ContactDetails(ctx context.Context, orgID string, actor core.Subjects, id string) (*Details, error)
@@ -456,6 +461,10 @@ func contactFilter(orgID string, actor core.Subjects, q ListQuery) (string, []an
 	}
 	where += ownerFilter("ct.owner_id", q.Owner, &args)
 	where += propFilter(core.EntityContact, "ct", q, &args)
+	if tg := strings.TrimSpace(q.Tag); tg != "" {
+		args = append(args, tg)
+		where += fmt.Sprintf(" AND EXISTS (SELECT 1 FROM contact_tags g WHERE g.contact_id = ct.id AND lower(g.tag) = lower($%d))", len(args))
+	}
 	return where, args
 }
 
@@ -485,7 +494,8 @@ func (s *Service) ContactsPage(ctx context.Context, orgID string, actor core.Sub
 	rows, err := s.db.Query(ctx, fmt.Sprintf(`
 		SELECT ct.id::text, ct.company_id::text, COALESCE(co.name, ''), ct.name,
 		       ct.email, ct.phone, ct.title, ct.notes, ct.created_at, ct.updated_at,
-		       coalesce(ct.owner_id::text,''), coalesce(op.display_name,''), ct.linkedin_url
+		       coalesce(ct.owner_id::text,''), coalesce(op.display_name,''), ct.linkedin_url,
+		       coalesce((SELECT array_agg(g.tag ORDER BY lower(g.tag)) FROM contact_tags g WHERE g.contact_id = ct.id), '{}')
 		FROM contacts ct
 		LEFT JOIN companies co ON co.id = ct.company_id AND co.deleted_at IS NULL
 		LEFT JOIN principals op ON op.id = ct.owner_id
@@ -502,7 +512,7 @@ func (s *Service) ContactsPage(ctx context.Context, orgID string, actor core.Sub
 		r.OrgID = orgID
 		if err := rows.Scan(&r.ID, &r.CompanyID, &r.CompanyName, &r.Name, &r.Email,
 			&r.Phone, &r.Title, &r.Notes, &r.CreatedAt, &r.UpdatedAt,
-			&r.OwnerID, &r.OwnerName, &r.LinkedIn); err != nil {
+			&r.OwnerID, &r.OwnerName, &r.LinkedIn, &r.Tags); err != nil {
 			return nil, 0, fmt.Errorf("crm: scan contact: %w", err)
 		}
 		out = append(out, r)

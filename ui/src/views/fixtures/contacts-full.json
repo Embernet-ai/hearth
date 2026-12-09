@@ -130,6 +130,10 @@
    "OwnerID": "",
    "OwnerName": "Yara",
    "Phone": "555 0100",
+   "Tags": [
+    "embernet-work-waitlist",
+    "vip"
+   ],
    "Title": "Service manager",
    "UpdatedAt": "0001-01-01T00:00:00Z"
   },
@@ -146,6 +150,7 @@
    "OwnerID": "",
    "OwnerName": "Gabriel",
    "Phone": "555 0101",
+   "Tags": null,
    "Title": "Plant engineer",
    "UpdatedAt": "0001-01-01T00:00:00Z"
   },
@@ -162,6 +167,7 @@
    "OwnerID": "",
    "OwnerName": "",
    "Phone": "555 0102",
+   "Tags": null,
    "Title": "Electrician",
    "UpdatedAt": "0001-01-01T00:00:00Z"
   }
@@ -465,8 +471,11 @@
  "SvcRecords": 0,
  "SvcShown": null,
  "Tabs": null,
- "TagList": null,
- "TagSel": "",
+ "TagList": [
+  "vip",
+  "embernet-work-waitlist"
+ ],
+ "TagSel": "vip",
  "Tags": null,
  "Team": null,
  "TeamMembers": null,

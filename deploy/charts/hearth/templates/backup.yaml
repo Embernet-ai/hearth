@@ -23,7 +23,7 @@ spec:
   # the same volume, and the second one is not more recent in any useful way.
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: {{ .Values.backup.historyLimit }}
-  failedJobsHistoryLimit: {{ .Values.backup.historyLimit }}
+  failedJobsHistoryLimit: {{ .Values.backup.failedHistoryLimit }}
   # A backup that starts eight hours late is still a backup. A backup that is
   # skipped because the node was busy at the appointed minute is not.
   startingDeadlineSeconds: 3600
@@ -35,7 +35,10 @@ spec:
           labels:
             {{- include "hearth.componentSelectorLabels" (dict "root" . "component" "backup") | nindent 12 }}
         spec:
-          restartPolicy: OnFailure
+          # Never, so a failed run leaves its pod and its log. With OnFailure the container restarted in place and, once the
+          # Job hit its backoff limit, the Job controller deleted the pod: the nightly failed on 2026-12-06, 07 and 08 and
+          # nothing was left to say why. backoffLimit still gives it its retries, each one a new pod that is kept.
+          restartPolicy: Never
           {{- with .Values.image.pullSecrets }}
           imagePullSecrets:
             {{- toYaml . | nindent 12 }}

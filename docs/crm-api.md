@@ -21,9 +21,10 @@ not a quietly empty record.
 | `POST /v1/companies` | `name`, `domain`, `kind`, `notes`, `website`, `linkedin_url`, `tax_id` (an EIN, optional), `address {street, city, state, postcode, country}`, `annual_revenue_cents`, `revenue_currency`, `owner_id`, `types` (keys from `/v1/company-types`), `tags` (free text) |
 | `GET /v1/company-types` | the type list: `key`, `label`, `erp_role` (customer, supplier, or empty) |
 | `GET`, `PATCH /v1/companies/{id}` | PATCH changes only the fields it names, address fields one by one |
-| `GET /v1/contacts` | the same filters, plus `email` for an exact, case-insensitive lookup, and `company_id` |
-| `POST /v1/contacts` | `name`, `email`, `phone`, `title`, `notes`, `company_id`, `linkedin_url`, `extra_emails`, `extra_phones`, `owner_id`, `marketing_opt_out` (only `true`: it stops marketing email to the person and is never taken back here; the answer shows `marketing_opt_out`, `marketing_opt_out_at` and `marketing_opt_out_reason`, see mautic-sync.md) |
-| `GET`, `PATCH /v1/contacts/{id}` | |
+| `GET /v1/contacts` | the same filters, plus `email` for an exact, case-insensitive lookup, `company_id`, and `tag` (a person's free tag, ignoring case) |
+| `POST /v1/contacts` | `name`, `email`, `phone`, `title`, `notes`, `company_id`, `linkedin_url`, `extra_emails`, `extra_phones`, `owner_id`, `tags` (free text; sent on a change they replace the person's whole set), `marketing_opt_out` (only `true`: it stops marketing email to the person and is never taken back here; the answer shows `marketing_opt_out`, `marketing_opt_out_at` and `marketing_opt_out_reason`, see mautic-sync.md) |
+| `GET`, `PATCH /v1/contacts/{id}` | a contact reads back `tags` |
+| `POST /v1/contacts/{id}/tags` | `add` and `remove`, each a list of tags. Changes those and leaves the person's other tags alone, so a flow can tag somebody without rewriting the set. Returns the contact |
 | `GET /v1/deals` | `prop_key` and `prop_value` (a custom field, `*` for any value; the same on companies and contacts), `q`, `stage`, `owner`, `company_id`, `contact_id` (the deals a person is the point of contact on), `sort`, `limit`, `offset` |
 | `POST /v1/deals` | `name`, `stage` (new, screening, meeting, proposal, customer, won, lost, no_response), `amount_cents`, `currency`, `close_date` (YYYY-MM-DD), `company_id`, `contact_id`, `owner_id`, `notes` |
 | `GET`, `PATCH /v1/deals/{id}` | moving a deal is a PATCH of `stage`; `lost_reason` says why a deal was lost. A deal reads back `stage_changed_at`, `closed_at`, `probability_percent` and `weighted_cents` |
