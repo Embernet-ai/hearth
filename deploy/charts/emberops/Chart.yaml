@@ -9,10 +9,8 @@ home: https://embernet.ai/emberops
 annotations:
   display-name: EmberOps
   catalog.cattle.io/display-name: EmberOps
-  # Published by chart-publish.yml. Staff-only in the Store until the throwaway Work tenant proof passes; the change that turns it on removes the
-  # visibility line (bead 32da54).
+  # chart-publish.yml packages this chart into the Store index only while this annotation is "true" (bead 32da54).
   embernet.ai/publish: "true"
-  embernet.ai/visibility: infra
 
 # Garage is the object store for files, the same packaged chart Hearth vendors.
 dependencies:
