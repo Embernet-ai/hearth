@@ -2,13 +2,15 @@ apiVersion: v2
 name: emberops
 description: EmberOps, the manufacturing suite (MES, WMS, EHS and add-ons) on Frappe and ERPNext v15, with its own MariaDB and Valkey.
 type: application
-version: 0.4.0
+version: 0.4.1
 appVersion: "15"
 icon: https://embernet-ai.github.io/hearth/icon.png
 home: https://embernet.ai/emberops
 annotations:
   display-name: EmberOps
   catalog.cattle.io/display-name: EmberOps
+  # chart-publish.yml packages this chart into the Store index only while this annotation is "true" (bead 32da54).
+  embernet.ai/publish: "true"
 
 # Garage is the object store for files, the same packaged chart Hearth vendors.
 dependencies:
