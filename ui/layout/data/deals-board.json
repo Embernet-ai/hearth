@@ -10,6 +10,7 @@
   "meeting",
   "proposal",
   "customer",
+  "on_hold",
   "won",
   "lost",
   "no_response"
@@ -495,6 +496,44 @@
      "CompanyName": "Expert Crane",
      "AmountCents": 2530000,
      "Amount": "$25,030",
+     "OwnerName": "Jeff Ryan",
+     "CloseDate": "2026-08-04T00:00:00Z",
+     "StageChangedAt": "2026-09-01T00:00:00Z",
+     "CompanyID": "c1",
+     "ContactID": "k1",
+     "ContactName": "Troy Eckard"
+    }
+   ]
+  },
+  {
+   "Stage": "on_hold",
+   "Label": "On hold",
+   "Count": 2,
+   "Total": 5051000,
+   "Probability": 0,
+   "Weighted": 0,
+   "Deals": [
+    {
+     "ID": "d25",
+     "Name": "Expert Crane - Pittsburgh lift beam Nexus BB powerline link (25)",
+     "Stage": "on_hold",
+     "CompanyName": "Expert Crane",
+     "AmountCents": 2525000,
+     "Amount": "$25,025",
+     "OwnerName": "Jeff Ryan",
+     "CloseDate": "2026-08-04T00:00:00Z",
+     "StageChangedAt": "2026-09-01T00:00:00Z",
+     "CompanyID": "c1",
+     "ContactID": "k1",
+     "ContactName": "Troy Eckard"
+    },
+    {
+     "ID": "d26",
+     "Name": "Expert Crane - Pittsburgh lift beam Nexus BB powerline link (26)",
+     "Stage": "on_hold",
+     "CompanyName": "Expert Crane",
+     "AmountCents": 2526000,
+     "Amount": "$25,026",
      "OwnerName": "Jeff Ryan",
      "CloseDate": "2026-08-04T00:00:00Z",
      "StageChangedAt": "2026-09-01T00:00:00Z",

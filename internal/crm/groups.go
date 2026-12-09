@@ -26,7 +26,7 @@ var contactGroups = []Group{
 }
 
 var dealGroups = []Group{
-	{Key: "stage", Label: "Stage", order: "array_position(ARRAY['new','screening','meeting','proposal','customer','won','lost','no_response'], d.stage)", name: "d.stage"},
+	{Key: "stage", Label: "Stage", order: "array_position(ARRAY['new','screening','meeting','proposal','customer','on_hold','won','lost','no_response'], d.stage)", name: "d.stage"},
 	{Key: "owner", Label: "Owner", order: "lower(coalesce(op.display_name,''))", name: "coalesce(nullif(op.display_name,''),'Nobody')"},
 	{Key: "company", Label: "Company", order: "lower(coalesce(co.name,''))", name: "coalesce(nullif(co.name,''),'No company')"},
 }

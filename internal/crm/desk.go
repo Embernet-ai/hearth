@@ -26,7 +26,7 @@ import (
 // being set up, so it is nearly there; Won is done, Lost and No response are not coming.
 var stageProbability = map[string]int{
 	StageNew: 10, StageScreening: 20, StageMeeting: 40, StageProposal: 60, StageCustomer: 90,
-	StageWon: 100, StageLost: 0, StageNoResponse: 0,
+	StageWon: 100, StageLost: 0, StageNoResponse: 0, StageOnHold: 0,
 }
 
 // Probability is the chance, in percent, that a deal in this stage closes.
@@ -538,6 +538,10 @@ type Forecast struct {
 	// WonCount and Won are the deals won since the first of this month.
 	WonCount int
 	Won      []Amt
+	// OnHoldCount and OnHold are the deals parked On hold. They are not in Count, Value or Weighted, which are the active
+	// pipeline, and they have no close-date bucket.
+	OnHoldCount int
+	OnHold      []Amt
 }
 
 func weighted(cents int64, stage string) int64 { return cents * int64(Probability(stage)) / 100 }
@@ -569,7 +573,13 @@ func (s *Service) Forecast(ctx context.Context, orgID string, actor core.Subject
 		v, w map[string]int64
 	}
 	owners := map[string]*own{}
+	onHoldV := map[string]int64{}
 	for _, d := range deals {
+		if d.Stage == StageOnHold {
+			f.OnHoldCount++
+			addAmt(onHoldV, d.Currency, d.AmountCents)
+			continue
+		}
 		var key, label string
 		switch {
 		case d.CloseDate == nil:
@@ -625,6 +635,7 @@ func (s *Service) Forecast(ctx context.Context, orgID string, actor core.Subject
 	}
 	sort.Slice(f.Owners, func(i, j int) bool { return f.Owners[i].Name < f.Owners[j].Name })
 	f.Value, f.Weighted = amts(totalV), amts(totalW)
+	f.OnHold = amts(onHoldV)
 
 	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 	wonV := map[string]int64{}

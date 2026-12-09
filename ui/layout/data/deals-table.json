@@ -10,6 +10,7 @@
   "meeting",
   "proposal",
   "customer",
+  "on_hold",
   "won",
   "lost",
   "no_response"

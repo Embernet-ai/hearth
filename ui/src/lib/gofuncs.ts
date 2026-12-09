@@ -298,7 +298,7 @@ export const F: Record<string, (...a: Any[]) => Any> = {
 };
 
 const STAGES: Record<string, string> = {
-  new: 'New', screening: 'Screening', meeting: 'Meeting', proposal: 'Proposal', customer: 'Customer', won: 'Won', lost: 'Lost', no_response: 'No response',
+  new: 'New', screening: 'Screening', meeting: 'Meeting', proposal: 'Proposal', customer: 'Customer', on_hold: 'On hold', won: 'Won', lost: 'Lost', no_response: 'No response',
 };
 const KINDS: Record<string, string> = {
   vacation: 'Vacation leave', sick: 'Sick leave', personal: 'Personal leave', medical: 'Medical leave', family: 'Family leave',
