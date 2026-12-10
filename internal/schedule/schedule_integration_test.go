@@ -1,0 +1,579 @@
+package schedule
+
+// Scheduling and the time clock against a real Postgres. The checks that matter are about who may decide, what is refused and
+// what is only warned, and that a punch keeps its evidence: every refusal is tested beside its permission, because a check that
+// always says yes passes every happy-path test.
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Embernet-ai/hearth/internal/authz"
+	"github.com/Embernet-ai/hearth/internal/platform/pg"
+	"github.com/Embernet-ai/hearth/internal/platform/pg/pgtest"
+	"github.com/Embernet-ai/hearth/internal/timelog"
+)
+
+type fixture struct {
+	svc                                          *Service
+	db                                           *pgxpool.Pool
+	org, ana, boss, hr, colleague, mgr, outsider string
+	site, pos                                    string
+	exec                                         func(q string, args ...any)
+	ctx                                          context.Context
+	t                                            *testing.T
+}
+
+func setup(t *testing.T) *fixture {
+	t.Helper()
+	dsn := pgtest.Database(t, "hearth_schedule_test")
+	ctx := context.Background()
+	pools, err := pg.Open(ctx, pg.DefaultOptions(dsn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pools.Close)
+	if err := pg.Migrate(ctx, pools, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))); err != nil {
+		t.Fatal(err)
+	}
+	db := pools.Web
+	f := &fixture{db: db, ctx: ctx, t: t, org: uuid.NewString(), ana: uuid.NewString(), boss: uuid.NewString(), hr: uuid.NewString(),
+		colleague: uuid.NewString(), mgr: uuid.NewString(), outsider: uuid.NewString(), site: uuid.NewString(), pos: uuid.NewString()}
+	f.exec = func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	f.exec(`INSERT INTO orgs (id, slug, name) VALUES ($1, $2, 'Schedule Co')`, f.org, "sc-"+f.org[:8])
+	for id, name := range map[string]string{f.ana: "Ana Alvarez", f.boss: "Boss Bell", f.hr: "Hilda Reyes", f.colleague: "Colin Cole", f.mgr: "Mara Moss", f.outsider: "Otto Out"} {
+		f.exec(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1, $2, 'user', $3)`, id, f.org, name)
+	}
+	f.exec(`UPDATE principals SET approver_id = $2 WHERE id IN ($1, $3)`, f.ana, f.boss, f.colleague)
+	f.exec(`INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1, $2, 'people', $2), ($1, $2, 'finance', $2)`, f.org, f.hr)
+	dept := uuid.NewString()
+	f.exec(`INSERT INTO spaces (id, org_id, kind, name, created_by) VALUES ($1, $2, 'folder', 'Plant', $3)`, dept, f.org, f.boss)
+	f.exec(`INSERT INTO space_managers (org_id, space_id, principal_id) VALUES ($1, $2, $3)`, f.org, dept, f.mgr)
+	f.exec(`INSERT INTO principal_departments (org_id, principal_id, space_id) VALUES ($1, $2, $3)`, f.org, f.colleague, dept)
+	company := uuid.NewString()
+	f.exec(`INSERT INTO companies (id, org_id, name, created_by) VALUES ($1, $2, 'Steel Co', $3)`, company, f.org, f.hr)
+	f.exec(`INSERT INTO company_sites (id, org_id, company_id, name, created_by) VALUES ($1, $2, $3, 'Plant One', $4)`, f.site, f.org, company, f.hr)
+	f.exec(`INSERT INTO positions (id, org_id, name) VALUES ($1, $2, 'Operator')`, f.pos, f.org)
+
+	az := authz.New(db)
+	f.svc = New(db, timelog.New(db, az), nil)
+	return f
+}
+
+func at(s string) time.Time {
+	t, err := time.Parse("2006-01-02 15:04", s)
+	if err != nil {
+		panic(err)
+	}
+	return t
+}
+
+func TestLocationRulesAreForManagersAndGeofenceNeedsACenter(t *testing.T) {
+	f := setup(t)
+	lat, lng := 41.0, -81.0
+	if _, err := f.svc.SetSite(f.ctx, f.org, f.ana, f.site, SiteUpdate{Lat: &lat, Lng: &lng}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("an employee changed a location's rules: %v", err)
+	}
+	on := true
+	if _, err := f.svc.SetSite(f.ctx, f.org, f.hr, f.site, SiteUpdate{Schedulable: &on}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("the geofence was turned on for a location with no center: %v", err)
+	}
+	x, err := f.svc.SetSite(f.ctx, f.org, f.hr, f.site, SiteUpdate{Lat: &lat, Lng: &lng, Schedulable: &on, Timezone: ptr("America/New_York")})
+	if err != nil || x.Rules.RadiusM != 150 || x.Rules.PassRule != "or" || x.Rules.OutsideAction != "flag" {
+		t.Fatalf("defaults are not the spec's: %+v %v", x, err)
+	}
+	var n int
+	if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM audit_log WHERE org_id = $1 AND action = $2`, f.org, ActionSiteRules).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("the rule change was not audit logged: %d %v", n, err)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestShiftsWarnOnOvertimeAndBlockExpiredCertificationUntilOverridden(t *testing.T) {
+	f := setup(t)
+	on := true
+	if _, err := f.svc.SetSite(f.ctx, f.org, f.hr, f.site, SiteUpdate{Schedulable: &on, GeofenceOn: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.svc.CreateShifts(f.ctx, f.org, f.ana, ShiftParams{SiteID: f.site, StartsAt: at("2030-03-04 08:00"), EndsAt: at("2030-03-04 16:00")}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("an employee built the schedule: %v", err)
+	}
+	// Five 9-hour shifts with an hour break are 40 hours; a sixth over 40.
+	made, warns, err := f.svc.CreateShifts(f.ctx, f.org, f.hr, ShiftParams{SiteID: f.site, PositionID: f.pos, PersonIDs: []string{f.ana},
+		StartsAt: at("2030-03-04 08:00"), EndsAt: at("2030-03-04 17:00"), BreakMinutes: 60, Repeat: "weekdays", RepeatUntil: at("2030-03-08 00:00")})
+	if err != nil || len(made) != 5 {
+		t.Fatalf("made %d shifts: %v", len(made), err)
+	}
+	if hasCode(warns, "overtime") {
+		t.Fatalf("40 hours warned of overtime: %v", warns)
+	}
+	_, warns, err = f.svc.CreateShifts(f.ctx, f.org, f.hr, ShiftParams{SiteID: f.site, PersonIDs: []string{f.ana}, StartsAt: at("2030-03-09 08:00"), EndsAt: at("2030-03-09 12:00")})
+	if err != nil || !hasCode(warns, "overtime") {
+		t.Fatalf("a sixth day did not warn of weekly overtime: %v %v", warns, err)
+	}
+	// Overlap is a conflict.
+	_, warns, _ = f.svc.CreateShifts(f.ctx, f.org, f.hr, ShiftParams{SiteID: f.site, PersonIDs: []string{f.ana}, StartsAt: at("2030-03-04 10:00"), EndsAt: at("2030-03-04 12:00")})
+	if !hasCode(warns, "conflict") {
+		t.Fatalf("an overlapping shift did not warn: %v", warns)
+	}
+
+	// A position that needs CPR, and a person whose CPR ran out.
+	f.exec(`UPDATE positions SET requires_document = 'CPR' WHERE id = $1`, f.pos)
+	exp := at("2030-02-01 00:00")
+	if _, err := f.svc.AddDocument(f.ctx, f.org, f.hr, f.colleague, Document{Name: "CPR", ExpiresOn: &exp}); err != nil {
+		t.Fatal(err)
+	}
+	p := ShiftParams{SiteID: f.site, PositionID: f.pos, PersonIDs: []string{f.colleague}, StartsAt: at("2030-03-12 08:00"), EndsAt: at("2030-03-12 16:00")}
+	if _, ws, err := f.svc.CreateShifts(f.ctx, f.org, f.hr, p); !errors.Is(err, ErrNeedsOverride) || !hasCode(ws, "certification") {
+		t.Fatalf("an expired certification did not stop the shift: %v %v", ws, err)
+	}
+	p.Override, p.OverrideNote = true, "covering a call-out"
+	made, _, err = f.svc.CreateShifts(f.ctx, f.org, f.hr, p)
+	if err != nil || len(made) != 1 {
+		t.Fatalf("the override did not schedule it: %v", err)
+	}
+	var n int
+	if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM audit_log WHERE org_id = $1 AND action = $2 AND actor_id = $3`, f.org, ActionCertOverride, f.hr).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("the override was not audit logged: %d %v", n, err)
+	}
+}
+
+func TestPublishPutsShiftsOnCalendarsAndSwapsNeedAManager(t *testing.T) {
+	f := setup(t)
+	on := true
+	if _, err := f.svc.SetSite(f.ctx, f.org, f.hr, f.site, SiteUpdate{Schedulable: &on, GeofenceOn: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	a, _, err := f.svc.CreateShifts(f.ctx, f.org, f.hr, ShiftParams{SiteID: f.site, PersonIDs: []string{f.ana}, StartsAt: at("2030-03-05 08:00"), EndsAt: at("2030-03-05 16:00")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := f.svc.CreateShifts(f.ctx, f.org, f.hr, ShiftParams{SiteID: f.site, PersonIDs: []string{f.colleague}, StartsAt: at("2030-03-06 08:00"), EndsAt: at("2030-03-06 16:00")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	open, _, err := f.svc.CreateShifts(f.ctx, f.org, f.hr, ShiftParams{SiteID: f.site, StartsAt: at("2030-03-07 08:00"), EndsAt: at("2030-03-07 16:00")})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Unpublished shifts are the manager's: the employee sees nothing yet.
+	week := ShiftFilter{From: at("2030-03-04 00:00"), To: at("2030-03-11 00:00")}
+	if l, _ := f.svc.Shifts(f.ctx, f.org, f.ana, week); len(l) != 0 {
+		t.Fatalf("an employee saw %d unpublished shifts", len(l))
+	}
+	n, err := f.svc.Publish(f.ctx, f.org, f.hr, week.From, week.To, "")
+	if err != nil || n != 3 {
+		t.Fatalf("published %d: %v", n, err)
+	}
+	var events int
+	if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM calendar_events WHERE org_id = $1 AND principal_id IN ($2, $3) AND deleted_at IS NULL`, f.org, f.ana, f.colleague).Scan(&events); err != nil || events != 2 {
+		t.Fatalf("publishing wrote %d calendar events, want one per assigned shift (2): %v", events, err)
+	}
+	if l, _ := f.svc.Shifts(f.ctx, f.org, f.ana, week); len(l) != 3 {
+		t.Fatalf("an employee sees %d published shifts, want all 3", len(l))
+	}
+
+	// A swap: Ana for Colin's shift. Nothing approves itself, and only a decider may decide.
+	req, err := f.svc.Ask(f.ctx, f.org, f.ana, RequestParams{Kind: "swap", ShiftID: a[0].ID, OtherShiftID: c[0].ID})
+	if err != nil || req.Status != "pending" {
+		t.Fatalf("swap: %+v %v", req, err)
+	}
+	if _, err := f.svc.Ask(f.ctx, f.org, f.ana, RequestParams{Kind: "swap", ShiftID: a[0].ID, OtherShiftID: c[0].ID}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a second request on the same shift was accepted: %v", err)
+	}
+	if _, _, err := f.svc.Decide(f.ctx, f.org, f.ana, req.ID, true, ""); !errors.Is(err, ErrDenied) {
+		t.Fatalf("the requester approved their own swap: %v", err)
+	}
+	if _, _, err := f.svc.Decide(f.ctx, f.org, f.outsider, req.ID, true, ""); !errors.Is(err, ErrDenied) {
+		t.Fatalf("somebody with no say approved a swap: %v", err)
+	}
+	if l, _ := f.svc.Requests(f.ctx, f.org, f.outsider, "decide"); len(l) != 0 {
+		t.Fatalf("an outsider sees %d requests to decide", len(l))
+	}
+	if l, _ := f.svc.Requests(f.ctx, f.org, f.boss, "decide"); len(l) != 1 {
+		t.Fatalf("the approver sees %d requests, want 1", len(l))
+	}
+	if _, _, err := f.svc.Decide(f.ctx, f.org, f.boss, req.ID, true, "fine"); err != nil {
+		t.Fatalf("the approver could not approve: %v", err)
+	}
+	now, _ := f.svc.shift(f.ctx, f.db, f.org, a[0].ID)
+	if now.PersonID != f.colleague {
+		t.Fatalf("the swap did not move the shift: %s", now.PersonID)
+	}
+	// Each now holds the other's shift, with its calendar event moved to them: one event each.
+	for _, who := range []string{f.colleague, f.ana} {
+		if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM calendar_events WHERE org_id = $1 AND principal_id = $2 AND deleted_at IS NULL`, f.org, who).Scan(&events); err != nil || events != 1 {
+			t.Fatalf("after the swap %s has %d events, want 1: %v", who, events, err)
+		}
+	}
+	if _, _, err := f.svc.Decide(f.ctx, f.org, f.boss, req.ID, false, ""); !errors.Is(err, ErrDenied) {
+		t.Fatalf("a decided request was decided again: %v", err)
+	}
+
+	// A drop makes the shift open and off the person's calendar; a claim takes an open one.
+	d, err := f.svc.Ask(f.ctx, f.org, f.ana, RequestParams{Kind: "drop", ShiftID: c[0].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.svc.Decide(f.ctx, f.org, f.boss, d.ID, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if sh, _ := f.svc.shift(f.ctx, f.db, f.org, c[0].ID); sh.PersonID != "" {
+		t.Fatal("a dropped shift is not open")
+	}
+	cl, err := f.svc.Ask(f.ctx, f.org, f.ana, RequestParams{Kind: "claim", ShiftID: open[0].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.svc.Decide(f.ctx, f.org, f.boss, cl.ID, false, "no"); err != nil {
+		t.Fatal(err)
+	}
+	if sh, _ := f.svc.shift(f.ctx, f.db, f.org, open[0].ID); sh.PersonID != "" {
+		t.Fatal("a denied claim assigned the shift")
+	}
+	var audits int
+	if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM audit_log WHERE org_id = $1 AND action = $2`, f.org, ActionRequestDecide).Scan(&audits); err != nil || audits != 3 {
+		t.Fatalf("%d decisions audit logged, want 3: %v", audits, err)
+	}
+
+	// Removing a shift takes its event off the calendar; restoring puts it back.
+	if err := f.svc.ArchiveShift(f.ctx, f.org, f.hr, a[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM calendar_events WHERE org_id = $1 AND principal_id = $2 AND deleted_at IS NULL`, f.org, f.colleague).Scan(&events); err != nil || events != 0 {
+		t.Fatalf("an archived shift left %d events: %v", events, err)
+	}
+	if err := f.svc.ArchiveShift(f.ctx, f.org, f.hr, a[0].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM calendar_events WHERE org_id = $1 AND principal_id = $2 AND deleted_at IS NULL`, f.org, f.colleague).Scan(&events); err != nil || events != 1 {
+		t.Fatalf("a restored shift has %d events, want 1: %v", events, err)
+	}
+}
+
+func TestAvailabilityWaitsForAManager(t *testing.T) {
+	f := setup(t)
+	wd := 2
+	a, err := f.svc.SetAvailability(f.ctx, f.org, f.ana, "", AvailabilityParams{Weekday: &wd, Available: false})
+	if err != nil || a.Status != "pending" {
+		t.Fatalf("own availability: %+v %v", a, err)
+	}
+	if err := f.svc.DecideAvailability(f.ctx, f.org, f.outsider, a.ID, true); !errors.Is(err, ErrDenied) {
+		t.Fatalf("an outsider approved availability: %v", err)
+	}
+	if l, _ := f.svc.Availabilities(f.ctx, f.org, f.boss, "", true); len(l) != 1 {
+		t.Fatalf("the approver sees %d pending changes", len(l))
+	}
+	if err := f.svc.DecideAvailability(f.ctx, f.org, f.boss, a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	// An approved "not available" Tuesday now warns when a Tuesday shift is scheduled.
+	on := true
+	if _, err := f.svc.SetSite(f.ctx, f.org, f.hr, f.site, SiteUpdate{Schedulable: &on, GeofenceOn: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	_, warns, err := f.svc.CreateShifts(f.ctx, f.org, f.hr, ShiftParams{SiteID: f.site, PersonIDs: []string{f.ana}, StartsAt: at("2030-03-05 08:00"), EndsAt: at("2030-03-05 16:00")})
+	if err != nil || !hasCode(warns, "unavailable") {
+		t.Fatalf("a Tuesday shift for somebody unavailable on Tuesdays gave no warning: %v %v", warns, err)
+	}
+	if _, err := f.svc.SetAvailability(f.ctx, f.org, f.boss, f.ana, AvailabilityParams{Weekday: &wd, Available: false}); err != nil {
+		t.Fatalf("a manager could not set somebody's availability: %v", err)
+	}
+	if _, err := f.svc.SetAvailability(f.ctx, f.org, f.outsider, f.ana, AvailabilityParams{Weekday: &wd, Available: false}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("an outsider set somebody's availability: %v", err)
+	}
+}
+
+func TestPunchKeepsItsEvidenceAndOutsideTheFenceIsFlaggedNotRefused(t *testing.T) {
+	f := setup(t)
+	lat, lng := 41.0, -81.0
+	on := true
+	if _, err := f.svc.SetSite(f.ctx, f.org, f.hr, f.site, SiteUpdate{Lat: &lat, Lng: &lng, Schedulable: &on, AllowedIPs: &[]string{"203.0.113.0/24"}}); err != nil {
+		t.Fatal(err)
+	}
+	near, far := 41.0003, 41.02
+	punch := func(person string, la float64, ip string) (*Punch, error) {
+		return f.svc.ClockIn(f.ctx, f.org, person, PunchParams{SiteID: f.site, Source: "phone", Fix: Fix{Lat: &la, Lng: &lng, AccuracyM: ptr(12.0), IP: ip}})
+	}
+	// Inside the fence passes with its distance kept.
+	p, err := punch(f.ana, near, "198.51.100.9")
+	if err != nil || p.Flagged || p.Pass == nil || !*p.Pass || p.DistanceM == nil {
+		t.Fatalf("a punch inside the fence: %+v %v", p, err)
+	}
+	if _, err := punch(f.ana, near, ""); !errors.Is(err, ErrAlreadyRunning) {
+		t.Fatalf("a second clock-in while clocked in: %v", err)
+	}
+	out, err := f.svc.ClockOut(f.ctx, f.org, f.ana, PunchParams{Fix: Fix{Lat: &near, Lng: &lng}})
+	if err != nil || out.Out == nil {
+		t.Fatalf("clock out: %+v %v", out, err)
+	}
+	// Outside the fence: allowed, flagged, in the approver's queue and nobody else's.
+	p, err = punch(f.colleague, far, "198.51.100.9")
+	if err != nil || !p.Flagged || *p.Pass || p.DistanceM == nil || *p.DistanceM < 1500 {
+		t.Fatalf("a punch outside the fence was not allowed and flagged: %+v %v", p, err)
+	}
+	if l, _ := f.svc.FlaggedPunches(f.ctx, f.org, f.boss); len(l) != 1 || l[0].EntryID != p.EntryID {
+		t.Fatalf("the approver's flagged queue: %v", l)
+	}
+	if l, _ := f.svc.FlaggedPunches(f.ctx, f.org, f.outsider); len(l) != 0 {
+		t.Fatalf("an outsider sees %d flagged punches", len(l))
+	}
+	if err := f.svc.ReviewPunch(f.ctx, f.org, f.outsider, p.EntryID); !errors.Is(err, ErrDenied) {
+		t.Fatalf("an outsider reviewed a punch: %v", err)
+	}
+	if err := f.svc.ReviewPunch(f.ctx, f.org, f.mgr, p.EntryID); err != nil {
+		t.Fatalf("the department manager could not review: %v", err)
+	}
+	var n int
+	if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM audit_log WHERE org_id = $1 AND action IN ($2, $3)`, f.org, ActionPunchFlagged, ActionPunchReview).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("%d flag and review audit rows, want 2: %v", n, err)
+	}
+	// An exempt person is never judged; a location set to block refuses.
+	f.exec(`INSERT INTO capacity (principal_id, org_id, geofence_exempt) VALUES ($1, $2, true) ON CONFLICT (principal_id) DO UPDATE SET geofence_exempt = true`, f.hr, f.org)
+	if _, err := f.svc.ClockOut(f.ctx, f.org, f.colleague, PunchParams{}); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = punch(f.hr, far, ""); err != nil || p.Flagged || p.Pass != nil {
+		t.Fatalf("an exempt person was judged: %+v %v", p, err)
+	}
+	if _, err := f.svc.ClockOut(f.ctx, f.org, f.hr, PunchParams{}); err != nil {
+		t.Fatal(err)
+	}
+	block := "block"
+	if _, err := f.svc.SetSite(f.ctx, f.org, f.hr, f.site, SiteUpdate{OutsideAction: &block}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := punch(f.colleague, far, ""); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("a block location let a punch through: %v", err)
+	}
+	var running int
+	if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM time_entries WHERE org_id = $1 AND ended_at IS NULL`, f.org).Scan(&running); err != nil || running != 0 {
+		t.Fatalf("a refused punch left %d timers running: %v", running, err)
+	}
+}
+
+func TestKioskNeedsThePINAndTheSiteNetwork(t *testing.T) {
+	f := setup(t)
+	on := true
+	if _, err := f.svc.SetSite(f.ctx, f.org, f.hr, f.site, SiteUpdate{Schedulable: &on, GeofenceOn: ptr(false), AllowedIPs: &[]string{"203.0.113.5"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SetKioskPIN(f.ctx, f.org, f.colleague, f.ana, "1234"); !errors.Is(err, ErrDenied) {
+		t.Fatalf("somebody set another person's PIN: %v", err)
+	}
+	if err := f.svc.SetKioskPIN(f.ctx, f.org, f.ana, f.ana, "12"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a two digit PIN was accepted: %v", err)
+	}
+	if err := f.svc.SetKioskPIN(f.ctx, f.org, f.ana, f.ana, "4821"); err != nil {
+		t.Fatal(err)
+	}
+	var hash string
+	if err := f.db.QueryRow(f.ctx, `SELECT kiosk_pin_hash FROM capacity WHERE principal_id = $1`, f.ana).Scan(&hash); err != nil || hash == "" || strings.Contains(hash, "4821") {
+		t.Fatalf("the PIN is not stored hashed: %q %v", hash, err)
+	}
+	kiosk := func(pin, ip string) (*Punch, error) {
+		return f.svc.KioskPunch(f.ctx, f.org, f.hr, f.ana, pin, PunchParams{SiteID: f.site, Fix: Fix{IP: ip}})
+	}
+	if _, err := kiosk("4821", "198.51.100.1"); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("a kiosk off the site's network punched: %v", err)
+	}
+	if _, err := kiosk("0000", "203.0.113.5"); !errors.Is(err, ErrBadPIN) {
+		t.Fatalf("a wrong PIN punched: %v", err)
+	}
+	p, err := kiosk("4821", "203.0.113.5")
+	if err != nil || p.Source != "kiosk" || p.Out != nil {
+		t.Fatalf("kiosk clock in: %+v %v", p, err)
+	}
+	p, err = kiosk("4821", "203.0.113.5")
+	if err != nil || p.Out == nil {
+		t.Fatalf("the second kiosk punch did not clock out: %+v %v", p, err)
+	}
+	for i := 0; i < 5; i++ {
+		_, _ = kiosk("1111", "203.0.113.5")
+	}
+	if _, err := kiosk("4821", "203.0.113.5"); !errors.Is(err, ErrBadPIN) {
+		t.Fatalf("five wrong PINs did not lock the kiosk: %v", err)
+	}
+}
+
+func TestGustoFileIsApprovedTimeWithWeeklyOvertime(t *testing.T) {
+	f := setup(t)
+	f.exec(`INSERT INTO user_identities (principal_id, issuer, subject, email) VALUES ($1, 'test', 'ana', 'ana@example.com')`, f.ana)
+	f.exec(`INSERT INTO capacity (principal_id, org_id, employee_number) VALUES ($1, $2, 'E-17') ON CONFLICT (principal_id) DO UPDATE SET employee_number = 'E-17'`, f.ana, f.org)
+	entry := func(person, start string, minutes int, approved bool) {
+		st := at(start)
+		if approved {
+			f.exec(`INSERT INTO time_entries (id, org_id, principal_id, started_at, ended_at, minutes, approved, decided_at, decided_by)
+				VALUES ($1, $2, $3, $4, $5, $6, true, now(), $7)`, uuid.NewString(), f.org, person, st, st.Add(time.Duration(minutes)*time.Minute), minutes, f.boss)
+			return
+		}
+		f.exec(`INSERT INTO time_entries (id, org_id, principal_id, started_at, ended_at, minutes) VALUES ($1, $2, $3, $4, $5, $6)`,
+			uuid.NewString(), f.org, person, st, st.Add(time.Duration(minutes)*time.Minute), minutes)
+	}
+	// Mon to Wed, 15 hours each: 45 hours in one week, 5 of them overtime. A pending entry and a second week stay out or stand alone.
+	entry(f.ana, "2030-03-04 08:00", 900, true)
+	entry(f.ana, "2030-03-05 08:00", 900, true)
+	entry(f.ana, "2030-03-06 08:00", 900, true)
+	entry(f.ana, "2030-03-07 08:00", 600, false)
+	entry(f.ana, "2030-03-11 08:00", 480, true)
+	entry(f.colleague, "2030-03-04 08:00", 120, true)
+
+	var rows [][]string
+	collect := func(r []string) error { rows = append(rows, r); return nil }
+	if err := f.svc.GustoCSV(f.ctx, f.org, f.ana, at("2030-03-04 00:00"), at("2030-03-18 00:00"), collect); err == nil {
+		t.Fatal("somebody without the time report's access exported payroll")
+	}
+	rows = nil
+	if err := f.svc.GustoCSV(f.ctx, f.org, f.hr, at("2030-03-04 00:00"), at("2030-03-18 00:00"), collect); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(rows[0], ",") != strings.Join(GustoHeaders, ",") {
+		t.Fatalf("headers: %v", rows[0])
+	}
+	var ana []string
+	for _, r := range rows[1:] {
+		if r[0] == "Ana" {
+			ana = r
+		}
+	}
+	// Week one: 45 h is 40 regular and 5 overtime. Week two: 8 regular. Total 48 regular, 5 overtime. The pending 10 h is not in it.
+	if ana == nil || ana[1] != "Alvarez" || ana[2] != "ana@example.com" || ana[3] != "E-17" || ana[4] != "48.00" || ana[5] != "5.00" || ana[6] != "0.00" {
+		t.Fatalf("Ana's row: %v (all: %v)", ana, rows)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("%d rows, want header plus two people: %v", len(rows), rows)
+	}
+}
+
+func TestProfileSeesAreScopedAndWagesArePrivate(t *testing.T) {
+	f := setup(t)
+	if _, err := f.svc.AddWage(f.ctx, f.org, f.boss, f.ana, Wage{RateCents: 2000, EffectiveFrom: at("2030-01-01 00:00")}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("a non-admin added a wage: %v", err)
+	}
+	if _, err := f.svc.AddWage(f.ctx, f.org, f.hr, f.ana, Wage{PositionID: f.pos, RateCents: 2250, EffectiveFrom: at("2030-01-01 00:00")}); err != nil {
+		t.Fatal(err)
+	}
+	own, err := f.svc.Profile(f.ctx, f.org, f.ana, f.ana)
+	if err != nil || len(own.Wages) != 1 {
+		t.Fatalf("a person's own profile: %+v %v", own, err)
+	}
+	if _, err := f.svc.Profile(f.ctx, f.org, f.colleague, f.ana); !errors.Is(err, ErrDenied) {
+		t.Fatalf("a colleague read somebody's profile: %v", err)
+	}
+	boss, err := f.svc.Profile(f.ctx, f.org, f.boss, f.ana)
+	if err != nil || len(boss.Wages) != 0 {
+		t.Fatalf("an approver saw wages: %+v %v", boss, err)
+	}
+	if err := f.svc.SetNotes(f.ctx, f.org, f.boss, f.ana, "late twice"); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := f.svc.Profile(f.ctx, f.org, f.ana, f.ana); p.Notes != "" {
+		t.Fatal("a person read the private notes about themselves")
+	}
+	if p, _ := f.svc.Profile(f.ctx, f.org, f.boss, f.ana); p.Notes != "late twice" {
+		t.Fatalf("the approver did not see the note: %q", p.Notes)
+	}
+	if err := f.svc.SetProfile(f.ctx, f.org, f.ana, f.ana, ProfileUpdate{PayType: ptr("salary")}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("a person changed their own pay type: %v", err)
+	}
+	if err := f.svc.SetProfile(f.ctx, f.org, f.ana, f.ana, ProfileUpdate{ShiftAlarmMinutes: ptr(30), ShiftAlarmChannel: ptr("push")}); err != nil {
+		t.Fatalf("a person could not set their own shift alarm: %v", err)
+	}
+	if err := f.svc.SetProfile(f.ctx, f.org, f.hr, f.ana, ProfileUpdate{PositionIDs: &[]string{f.pos}, SiteIDs: &[]string{f.site}, PayType: ptr("salary")}); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := f.svc.Profile(f.ctx, f.org, f.hr, f.ana)
+	if len(p.PositionIDs) != 1 || len(p.SiteIDs) != 1 || p.PayType != "salary" || p.ShiftAlarmMinutes != 30 || p.ShiftAlarmChannel != "push" {
+		t.Fatalf("profile after edits: %+v", p)
+	}
+}
+
+type alarmed struct {
+	person, channel string
+	n               int
+}
+
+func (a *alarmed) ShiftsPublished(context.Context, string, string, []string, int) {}
+func (a *alarmed) RequestMade(context.Context, string, *Request, []string)        {}
+func (a *alarmed) RequestDecided(context.Context, string, string, *Request)       {}
+func (a *alarmed) ShiftAlarm(_ context.Context, _, person string, _ Shift, channel string) {
+	a.person, a.channel = person, channel
+	a.n++
+}
+
+func TestShiftAlarmGoesOutOnceAtTheLeadTimeAndOffIsOff(t *testing.T) {
+	f := setup(t)
+	n := &alarmed{}
+	f.svc.notify = n
+	on := true
+	if _, err := f.svc.SetSite(f.ctx, f.org, f.hr, f.site, SiteUpdate{Schedulable: &on, GeofenceOn: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.svc.CreateShifts(f.ctx, f.org, f.hr, ShiftParams{SiteID: f.site, PersonIDs: []string{f.ana, f.colleague}, StartsAt: at("2030-03-05 13:00"), EndsAt: at("2030-03-05 21:00"), Publish: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SetProfile(f.ctx, f.org, f.colleague, f.colleague, ProfileUpdate{ShiftAlarmChannel: ptr("off")}); err != nil {
+		t.Fatal(err)
+	}
+	if sent, _ := f.svc.SendAlarms(f.ctx, at("2030-03-05 11:30")); sent != 0 {
+		t.Fatalf("an alarm went out 90 minutes ahead with a 60 minute lead: %d", sent)
+	}
+	if sent, _ := f.svc.SendAlarms(f.ctx, at("2030-03-05 12:15")); sent != 1 || n.person != f.ana || n.channel != "email" {
+		t.Fatalf("alarm at 45 minutes: sent %d to %s on %s (the colleague turned theirs off)", sent, n.person, n.channel)
+	}
+	if sent, _ := f.svc.SendAlarms(f.ctx, at("2030-03-05 12:30")); sent != 0 {
+		t.Fatalf("the alarm went out twice: %d", sent)
+	}
+	// Moving the shift sets it up to be announced again.
+	st := at("2030-03-05 15:00")
+	en := at("2030-03-05 21:00")
+	var id string
+	_ = f.db.QueryRow(f.ctx, `SELECT id::text FROM shifts WHERE principal_id = $1`, f.ana).Scan(&id)
+	if _, _, err := f.svc.ChangeShift(f.ctx, f.org, f.hr, id, ShiftChange{StartsAt: &st, EndsAt: &en}); err != nil {
+		t.Fatal(err)
+	}
+	if sent, _ := f.svc.SendAlarms(f.ctx, at("2030-03-05 14:30")); sent != 1 {
+		t.Fatalf("a moved shift was not announced again: %d", sent)
+	}
+}
+
+func TestCoverageCountsTheDay(t *testing.T) {
+	f := setup(t)
+	on := true
+	if _, err := f.svc.SetSite(f.ctx, f.org, f.hr, f.site, SiteUpdate{Schedulable: &on, GeofenceOn: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.svc.CreateShifts(f.ctx, f.org, f.hr, ShiftParams{SiteID: f.site, PersonIDs: []string{f.ana, f.colleague}, StartsAt: at("2030-03-05 08:00"), EndsAt: at("2030-03-05 16:00"), Publish: true, BreakMinutes: 60}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.svc.CreateShifts(f.ctx, f.org, f.hr, ShiftParams{SiteID: f.site, StartsAt: at("2030-03-05 08:00"), EndsAt: at("2030-03-05 16:00"), Publish: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Coverage(f.ctx, f.org, f.ana, at("2030-03-05 00:00")); !errors.Is(err, ErrDenied) {
+		t.Fatalf("an employee read the coverage: %v", err)
+	}
+	f.svc.now = func() time.Time { return at("2030-03-05 09:00") }
+	rows, err := f.svc.Coverage(f.ctx, f.org, f.hr, at("2030-03-05 00:00"))
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("coverage: %v %v", rows, err)
+	}
+	c := rows[0]
+	if c.Site != "Plant One" || c.Scheduled != 2 || c.Open != 1 || c.ClockedIn != 0 || c.Late != 2 || c.Hours != 14 {
+		t.Fatalf("coverage = %+v (two scheduled, one open, nobody punched, both late by 9:00, 7 h each)", c)
+	}
+}

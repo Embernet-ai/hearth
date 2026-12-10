@@ -46,6 +46,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/maint"
 	"github.com/Embernet-ai/hearth/internal/remotearchive"
+	"github.com/Embernet-ai/hearth/internal/schedule"
 	"github.com/Embernet-ai/hearth/internal/timelog"
 	"github.com/Embernet-ai/hearth/internal/timeoff"
 )
@@ -147,6 +148,8 @@ type Service struct {
 	time timelog.Store
 	// timeoff is the time off routes and tools (WithTimeOff). Nil leaves them 404.
 	timeoff timeoff.Store
+	// sched is the scheduling and time clock routes and tools (WithSchedule). Nil leaves them 404.
+	sched schedule.Store
 	// spaces is the space routes (WithSpaces). Nil leaves them 404.
 	spaces SpaceStore
 	// comments is the document comment thread (WithComments). Nil leaves those tools off.
@@ -340,6 +343,7 @@ func (s *Service) Routes() http.Handler {
 	s.crmRoutes(mux)
 	s.timeRoutes(mux)
 	s.timeOffRoutes(mux)
+	s.scheduleRoutes(mux)
 	s.spaceRoutes(mux)
 	return s.authenticated(mux)
 }

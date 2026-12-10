@@ -66,6 +66,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/push"
 	"github.com/Embernet-ai/hearth/internal/realtime"
 	"github.com/Embernet-ai/hearth/internal/rules"
+	"github.com/Embernet-ai/hearth/internal/schedule"
 	"github.com/Embernet-ai/hearth/internal/scim"
 	"github.com/Embernet-ai/hearth/internal/search"
 	"github.com/Embernet-ai/hearth/internal/social"
@@ -164,6 +165,7 @@ type Server struct {
 	search     *search.Service
 	playground *playground.Service
 	timeoff    timeoff.Store
+	schedule   schedule.Store
 	people     PersonSync
 	deptreq    deptreq.Store
 	queue      *jobs.Queue
@@ -264,6 +266,8 @@ type Deps struct {
 	Playground *playground.Service
 	// TimeOff is requesting and deciding days away.
 	TimeOff timeoff.Store
+	// Schedule is the schedule, swaps, availability and the time clock. Nil leaves the Schedule & Time pages answering 404.
+	Schedule schedule.Store
 	// People, with the EmberOPS back end, makes sure a person exists there (User, Employee, approver link). Nil in the
 	// default back end.
 	People PersonSync
@@ -298,7 +302,7 @@ type Deps struct {
 func New(d Deps) (*Server, error) {
 	s := &Server{
 		docs: d.Docs, files: d.Files, auth: d.Auth, views: d.Views,
-		channels: d.Channels, inbox: d.Notify, push: d.Push, search: d.Search, playground: d.Playground, timeoff: d.TimeOff, people: d.People, deptreq: d.DeptRequests,
+		channels: d.Channels, inbox: d.Notify, push: d.Push, search: d.Search, playground: d.Playground, timeoff: d.TimeOff, schedule: d.Schedule, people: d.People, deptreq: d.DeptRequests,
 		rules: d.Rules, engine: d.Engine, time: d.Time,
 		maint: d.Maint, pm: d.PM, plant: d.Plant, crm: d.CRM, sales: d.Sales, crmViews: d.CRMViews,
 		mail: d.Mail, blocks: d.Blocks, mailset: d.MailSettings, orgMail: d.OrgMailer, calls: d.Calls,
@@ -597,6 +601,18 @@ type page struct {
 	TimeOff         []*timeoff.Request
 	TimeOffToDecide []*timeoff.Request
 	TimeOffKinds    []timeoff.Kind
+	// SchedulePending is how many swaps, drops, claims and availability changes wait on this person, for the rail; Schedule and
+	// Scheduling fill /schedule and a person's Scheduling & time tab; FlaggedPunches are the punches outside the geofence
+	// waiting for review on Approvals.
+	SchedulePending int
+	// SchedulingOn is whether the Scheduling & time tab exists, for the link on a person's profile.
+	SchedulingOn bool
+	// Coverage is the schedule's day against its punches, a section of the daily report for the people who build the schedule.
+	Coverage       []schedule.CoverageRow
+	CoverageDay    string
+	Schedule       *SchedulePage
+	Scheduling     *SchedulingProfile
+	FlaggedPunches []SchedPunch
 	// Department requests: the ones waiting on this person (Approvals), the
 	// person's own latest, every department to choose from, and their current
 	// set. DeptPending is the count for the rail; NeedsDepartment shows the
@@ -1107,6 +1123,19 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 			p.TimeOffPending = n
 		}
 	}
+	p.SchedulingOn = s.schedule != nil
+	if p.Identity != nil && s.schedule != nil {
+		if reqs, err := s.schedule.Requests(r.Context(), p.Identity.OrgID, p.Identity.PrincipalID, "decide"); err == nil {
+			for _, x := range reqs {
+				if x.Status == "pending" {
+					p.SchedulePending++
+				}
+			}
+		}
+		if av, err := s.schedule.Availabilities(r.Context(), p.Identity.OrgID, p.Identity.PrincipalID, "", true); err == nil {
+			p.SchedulePending += len(av)
+		}
+	}
 	// Department requests waiting on this person, and whether this person is
 	// in no department and has not asked -- the banner that asks them.
 	if p.Identity != nil && s.deptreq != nil {
@@ -1582,6 +1611,30 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /time-off/{id}/cancel", s.postCancelTimeOff)
 	authed.HandleFunc("POST /time-off/{id}/change", s.postChangeTimeOff)
 	authed.HandleFunc("POST /time-off/{id}/cancel-for", s.postCancelForTimeOff)
+	authed.HandleFunc("GET /schedule", s.getSchedule)
+	authed.HandleFunc("GET /schedule/kiosk", s.getScheduleKiosk)
+	authed.HandleFunc("POST /schedule/kiosk", s.postScheduleKiosk)
+	authed.HandleFunc("GET /schedule/gusto.csv", s.getScheduleGusto)
+	authed.HandleFunc("POST /schedule/shifts", s.postScheduleShift)
+	authed.HandleFunc("POST /schedule/shifts/{id}/change", s.postScheduleShiftChange)
+	authed.HandleFunc("POST /schedule/shifts/{id}/archive", s.postScheduleShiftArchive)
+	authed.HandleFunc("POST /schedule/shifts/{id}/respond", s.postScheduleShiftRespond)
+	authed.HandleFunc("POST /schedule/publish", s.postSchedulePublish)
+	authed.HandleFunc("POST /schedule/copy-week", s.postScheduleCopyWeek)
+	authed.HandleFunc("POST /schedule/templates", s.postScheduleTemplate)
+	authed.HandleFunc("POST /schedule/requests", s.postScheduleAsk)
+	authed.HandleFunc("POST /schedule/requests/{id}/decide", s.postScheduleDecide)
+	authed.HandleFunc("POST /schedule/requests/{id}/cancel", s.postScheduleCancelRequest)
+	authed.HandleFunc("POST /schedule/availability", s.postScheduleAvailability)
+	authed.HandleFunc("POST /schedule/availability/{id}", s.postScheduleAvailabilityDecide)
+	authed.HandleFunc("POST /schedule/positions", s.postSchedulePosition)
+	authed.HandleFunc("POST /schedule/positions/{id}", s.postSchedulePosition)
+	authed.HandleFunc("POST /schedule/sites/{id}", s.postScheduleSite)
+	authed.HandleFunc("POST /schedule/settings", s.postScheduleSettings)
+	authed.HandleFunc("POST /schedule/clock", s.postScheduleClock)
+	authed.HandleFunc("POST /schedule/punches/{id}/review", s.postScheduleReviewPunch)
+	authed.HandleFunc("GET /people/{id}/scheduling", s.getPersonScheduling)
+	authed.HandleFunc("POST /people/{id}/scheduling", s.postPersonScheduling)
 	authed.HandleFunc("POST /tutorial/enter", s.postEnterPlayground)
 	authed.HandleFunc("POST /tutorial/leave", s.postLeavePlayground)
 	authed.HandleFunc("POST /tutorial/reset", s.postResetPlayground)

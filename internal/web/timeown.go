@@ -326,10 +326,23 @@ func (s *Server) getApprovals(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Punches outside the geofence (or off the network, or clocked out by the system) sit in the same queue as the hours
+	// they belong to, so the person approving sees where the time was punched before they sign it off.
+	var flagged []SchedPunch
+	if s.schedule != nil {
+		if fp, err := s.schedule.FlaggedPunches(r.Context(), id.OrgID, id.PrincipalID); err != nil {
+			s.log.ErrorContext(r.Context(), "flagged punches", "error", err)
+		} else {
+			for _, p := range fp {
+				flagged = append(flagged, schedPunch(p, time.UTC))
+			}
+		}
+	}
+
 	s.render(w, r, "approvals", page{
 		Title: "Approvals", Approvals: waiting, ApprovalGroups: view.People, Approval: view,
 		DecidedTime: decided, SeeAllTime: seeAll, Flash: flash,
-		DeptToDecide: deptAsks, AllDepartments: allDepts,
+		DeptToDecide: deptAsks, AllDepartments: allDepts, FlaggedPunches: flagged,
 	})
 }
 

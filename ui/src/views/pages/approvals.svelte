@@ -15,6 +15,22 @@
 
   {#if F.t(dot?.Flash)}<p  class="card small">{dot?.Flash}</p>{/if}
 
+  {#if F.t(dot?.FlaggedPunches)}
+    <h3  id="flagged-punches">Flagged punches</h3>
+    <p  class="muted small">These were punched outside the location's geofence or network, or clocked out by the system. The hours below still wait on you; this says where they were punched.</p>
+    <ul  class="plain">
+      {#each dot.FlaggedPunches as fp}
+        <li  class="card small">
+          <strong>{fp.Person}</strong> {fp.InLabel}{fp.Site ? ' at ' + fp.Site : ''}: {fp.FlagReason}{fp.Distance ? ' (' + fp.Distance + ')' : ''}
+          <form  method="post"  action={"/schedule/punches/" + fp.EntryID + "/review"}  class="inline">
+            <input  type="hidden"  name="back"  value="/time/approvals">
+            <button  type="submit"  class="ghost small">Mark reviewed</button>
+          </form>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
   
   {#if F.t(dot?.DeptToDecide)}
     <h3  id="departments">Department requests</h3>

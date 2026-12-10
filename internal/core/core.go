@@ -45,6 +45,10 @@ const (
 	// corrected and waiting again, which opens the manager's Approvals page.
 	EntityTimeEntry    EntityType = "time_entry"
 	EntityTimeApproval EntityType = "time_approval"
+	// EntityShift and EntityShiftRequest are a shift (internal/schedule) and a swap, drop or claim on one, so a
+	// notification about them can link to the schedule.
+	EntityShift        EntityType = "shift"
+	EntityShiftRequest EntityType = "shift_request"
 )
 
 // Ref points at one specific thing.

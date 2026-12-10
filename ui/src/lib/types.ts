@@ -23,6 +23,8 @@ export interface Page {
   ToApprove?: number;
   ApprovalsWaiting?: number;
   TimeOffPending?: number;
+  SchedulePending?: number;
+  SchedulingOn?: boolean;
   Org?: OrgNode[] | null;
   CanManageSpaces?: boolean;
   Can?: Record<string, boolean> | null;

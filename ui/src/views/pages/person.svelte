@@ -22,6 +22,12 @@
     {#if F.t(v_p?.Email)}{v_p?.Email}{:else}Signs in with single sign-on{/if} &middot;
     last seen {#if F.t(v_p?.LastLoginAt)}{F.ago(v_p?.LastLoginAt)}{:else}never{/if}
   </p>
+  {#if dot?.SchedulingOn}
+    <nav  class="tabs"  aria-label="Profile">
+      <a  href={"/people/" + S(v_id)}  class="on"  aria-current="page">Profile</a>
+      <a  href={"/people/" + S(v_id) + "/scheduling"}>Scheduling &amp; time</a>
+    </nav>
+  {/if}
 
   {#if F.t(dot?.CanMovePeople)}{#if F.t(dot?.AskDept)}{@const w1 = dot?.AskDept}{@const v_dept = w1}
     
