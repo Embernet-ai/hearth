@@ -38,6 +38,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -45,6 +46,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/core"
 )
 
@@ -264,7 +266,7 @@ func (s *Service) Create(ctx context.Context, orgID, actorID, name, handle strin
 // already in somebody's script: Authenticate checks the principal's status on
 // every call rather than caching it, so revoking an agent takes effect on its
 // next request rather than on its next restart.
-func (s *Service) SetStatus(ctx context.Context, orgID, id, status string) error {
+func (s *Service) SetStatus(ctx context.Context, orgID, actorID, id, status string) error {
 	if status != "active" && status != "suspended" {
 		return fmt.Errorf("%w: %q is not a status", ErrInvalid, status)
 	}
@@ -276,19 +278,45 @@ func (s *Service) SetStatus(ctx context.Context, orgID, id, status string) error
 		return fmt.Errorf("agents: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	ct, err := tx.Exec(ctx, `
-		UPDATE principals SET status=$3, updated_at=now()
-		 WHERE id=$1 AND org_id=$2 AND kind='agent'`, id, orgID, status)
-	if err != nil {
+	// What it was, read in the same transaction, so the audit row says what changed.
+	var was string
+	if err := tx.QueryRow(ctx, `SELECT status FROM principals WHERE id=$1 AND org_id=$2 AND kind='agent' FOR UPDATE`, id, orgID).Scan(&was); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return fmt.Errorf("agents: read status: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE principals SET status=$3, updated_at=now() WHERE id=$1 AND org_id=$2`, id, orgID, status); err != nil {
 		return fmt.Errorf("agents: set status: %w", err)
 	}
-	if ct.RowsAffected() == 0 {
-		return ErrNotFound
-	}
+	var offTeams []string
 	if status == "suspended" {
-		if _, err := tx.Exec(ctx, `DELETE FROM team_members WHERE principal_id = $1`, id); err != nil {
+		rows, err := tx.Query(ctx, `DELETE FROM team_members m USING teams t WHERE m.team_id = t.id AND m.principal_id = $1 AND t.org_id = $2 RETURNING t.name`, id, orgID)
+		if err != nil {
 			return fmt.Errorf("agents: take off teams: %w", err)
 		}
+		for rows.Next() {
+			var n string
+			if err := rows.Scan(&n); err != nil {
+				rows.Close()
+				return err
+			}
+			offTeams = append(offTeams, n)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("agents: take off teams: %w", err)
+		}
+		sort.Strings(offTeams)
+	}
+	// The same row a person's suspension writes (person.status), so the audit log reads one way for both.
+	after := map[string]any{"status": status, "kind": "agent"}
+	if len(offTeams) > 0 {
+		after["removed_from_teams"] = offTeams
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: actorID, Action: audit.ActionPersonStatus, EntityType: "principal", EntityID: id,
+		Before: map[string]any{"status": was, "kind": "agent"}, After: after}); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
 }

@@ -382,7 +382,7 @@ func TestSuspendingAnAgentStopsTheTokenItAlreadyIssued(t *testing.T) {
 		t.Fatalf("authenticate: %v", err)
 	}
 
-	if err := f.svc.SetStatus(ctx, f.org, a.ID, "suspended"); err != nil {
+	if err := f.svc.SetStatus(ctx, f.org, f.alice, a.ID, "suspended"); err != nil {
 		t.Fatalf("suspend: %v", err)
 	}
 	if _, err := f.svc.Authenticate(ctx, tok.Secret); !errors.Is(err, agents.ErrNoToken) {
@@ -391,7 +391,7 @@ func TestSuspendingAnAgentStopsTheTokenItAlreadyIssued(t *testing.T) {
 	}
 
 	// Restoring brings it back, or suspend is delete with extra steps.
-	if err := f.svc.SetStatus(ctx, f.org, a.ID, "active"); err != nil {
+	if err := f.svc.SetStatus(ctx, f.org, f.alice, a.ID, "active"); err != nil {
 		t.Fatalf("restore: %v", err)
 	}
 	if _, err := f.svc.Authenticate(ctx, tok.Secret); err != nil {
@@ -600,13 +600,13 @@ func TestSuspendingAnAgentTakesItOffItsTeams(t *testing.T) {
 		_ = f.pools.Web.QueryRow(ctx, `SELECT count(*) FROM team_members WHERE principal_id=$1`, a.ID).Scan(&n)
 		return
 	}
-	if err := f.svc.SetStatus(ctx, f.org, a.ID, "suspended"); err != nil {
+	if err := f.svc.SetStatus(ctx, f.org, f.alice, a.ID, "suspended"); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(); n != 0 {
 		t.Errorf("a suspended agent is still in %d teams", n)
 	}
-	if err := f.svc.SetStatus(ctx, f.org, a.ID, "active"); err != nil {
+	if err := f.svc.SetStatus(ctx, f.org, f.alice, a.ID, "active"); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(); n != 0 {
@@ -680,5 +680,43 @@ func TestCreateAndUpdateCoverWhatTheAppDoes(t *testing.T) {
 	}
 	if _, isErr := f.call(t, c, "create", map[string]any{"kind": "note", "title": "n", "priority": 2}); !isErr {
 		t.Error("a priority on a note was accepted")
+	}
+}
+
+// Suspending or restoring an agent writes the same person.status row a person's does, naming who did it and what changed.
+func TestSettingAnAgentsStatusIsAudited(t *testing.T) {
+	f := setup(t, false)
+	ctx := context.Background()
+	a, err := f.svc.Create(ctx, f.org, f.alice, "Audited Agent", "audited-agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SetStatus(ctx, f.org, f.alice, a.ID, "suspended"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SetStatus(ctx, f.org, f.alice, a.ID, "active"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SetStatus(ctx, f.org, f.alice, "00000000-0000-0000-0000-000000000000", "suspended"); err == nil {
+		t.Fatal("an unknown agent was accepted")
+	}
+	rows, err := f.pools.Web.Query(ctx, `SELECT actor_id::text, before->>'status', after->>'status' FROM audit_log WHERE org_id=$1 AND action='person.status' AND entity_id=$2 ORDER BY id`, f.org, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var actor, was, now string
+		if err := rows.Scan(&actor, &was, &now); err != nil {
+			t.Fatal(err)
+		}
+		if actor != f.alice {
+			t.Errorf("audit row by %s, want %s", actor, f.alice)
+		}
+		got = append(got, was+">"+now)
+	}
+	if strings.Join(got, ",") != "active>suspended,suspended>active" {
+		t.Fatalf("audit rows = %v", got)
 	}
 }

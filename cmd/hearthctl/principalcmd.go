@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Embernet-ai/hearth/internal/agents"
 	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/authz"
@@ -86,8 +87,8 @@ func splitList(v string) []string {
 
 // personByID is an account of this organisation by principal id, active or not
 // yet suspended, for an account whose sign-in identity has been deleted and which
-// personByEmail can no longer find. It must be a person: a bot or an agent is
-// never suspended from here.
+// personByEmail can no longer find, or an agent, which has no sign-in at all. A bot
+// is never suspended from here.
 func personByID(ctx context.Context, db *pgxpool.Pool, orgID, id string) (string, error) {
 	if _, err := uuid.Parse(id); err != nil {
 		return "", fmt.Errorf("%q is not a principal id", id)
@@ -95,7 +96,7 @@ func personByID(ctx context.Context, db *pgxpool.Pool, orgID, id string) (string
 	var found string
 	err := db.QueryRow(ctx, `
 		SELECT id::text FROM principals
-		 WHERE id = $1::uuid AND org_id = $2 AND kind = 'user' AND status = 'active'`, id, orgID).Scan(&found)
+		 WHERE id = $1::uuid AND org_id = $2 AND kind IN ('user', 'agent') AND status = 'active'`, id, orgID).Scan(&found)
 	if err != nil {
 		return "", fmt.Errorf("find principal %s: %w", id, err)
 	}
@@ -150,7 +151,7 @@ func suspendPeople(ctx context.Context, pools *pg.Pools, orgID, actor string, em
 		rows.Close()
 		verb := "would suspend"
 		if apply {
-			if err := svc.SetPersonStatus(ctx, orgID, actor, t.id, "suspended"); err != nil {
+			if err := suspendOne(ctx, pools, svc, orgID, actor, t.id); err != nil {
 				return 0, fmt.Errorf("%s: %w", t.label, err)
 			}
 			verb = "suspended"
@@ -158,6 +159,26 @@ func suspendPeople(ctx context.Context, pools *pg.Pools, orgID, actor string, em
 		fmt.Fprintf(w, "%-14s %s  %s  %s  teams: %s\n", verb, t.id, t.label, t.name, strings.Join(teams, ", "))
 	}
 	return len(targets), nil
+}
+
+// suspendOne suspends a person through the call the People page makes, and an agent through the call the Agents page makes. Both
+// need an admin, and both write the same person.status audit row naming who did it.
+func suspendOne(ctx context.Context, pools *pg.Pools, svc *auth.Service, orgID, actor, id string) error {
+	var kind string
+	if err := pools.Web.QueryRow(ctx, `SELECT kind FROM principals WHERE id = $1 AND org_id = $2`, id, orgID).Scan(&kind); err != nil {
+		return fmt.Errorf("find account %s: %w", id, err)
+	}
+	if kind != "agent" {
+		return svc.SetPersonStatus(ctx, orgID, actor, id, "suspended")
+	}
+	admin, err := svc.IsAdmin(ctx, orgID, actor)
+	if err != nil {
+		return err
+	}
+	if !admin {
+		return auth.ErrNotOwner
+	}
+	return agents.New(pools.Web, nil).SetStatus(ctx, orgID, actor, id, "suspended")
 }
 
 func runChannelRemove(ctx context.Context, args []string) error {

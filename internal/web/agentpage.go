@@ -100,7 +100,7 @@ func (s *Server) setAgentStatus(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusBadRequest, "malformed form")
 		return
 	}
-	if err := s.agents.SetStatus(r.Context(), id.OrgID, r.PathValue("id"),
+	if err := s.agents.SetStatus(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"),
 		r.FormValue("status")); err != nil {
 		s.agentFail(w, r, err, "could not change the agent")
 		return

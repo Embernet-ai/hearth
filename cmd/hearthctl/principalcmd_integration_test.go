@@ -171,3 +171,82 @@ func TestPersonSuspendFindsAnAccountByPrincipalID(t *testing.T) {
 		t.Error("suspended an account twice")
 	}
 }
+
+// person-suspend takes an agent out the way the Agents page does, with the same person.status audit row a person's suspension writes,
+// and only for an admin. The first live use of it on the seeding agent of the schedule proof was refused and ended as a hand edit in the
+// database.
+func TestPersonSuspendCanSuspendAnAgentWithTheSameAuditRow(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pools, err := pg.Open(ctx, pg.DefaultOptions(dsn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pools.Close)
+	if err := pg.Migrate(ctx, pools, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))); err != nil {
+		t.Fatal(err)
+	}
+	db := pools.Web
+	org, admin, plain, agent, team := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exec := func(q string, a ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, q, a...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO orgs (id, slug, name) VALUES ($1,$2,'Agent Suspend Test')`, org, "as-"+org[:8])
+	exec(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user','Admin'), ($3,$2,'user','Plain'), ($4,$2,'agent','seed-agent')`, admin, org, plain, agent)
+	exec(`INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,'super_admin',$2)`, org, admin)
+	exec(`INSERT INTO teams (id, org_id, name) VALUES ($1,$2,'Sales')`, team, org)
+	exec(`INSERT INTO team_members (team_id, principal_id) VALUES ($1,$2)`, team, agent)
+	t.Cleanup(func() {
+		for _, q := range []string{`SELECT audit_purge_org($1)`, `DELETE FROM team_members WHERE team_id=$1`, `DELETE FROM teams WHERE org_id=$1`, `DELETE FROM capability_grants WHERE org_id=$1`, `DELETE FROM principals WHERE org_id=$1`, `DELETE FROM orgs WHERE id=$1`} {
+			a := org
+			if strings.Contains(q, "team_id") {
+				a = team
+			}
+			_, _ = db.Exec(context.Background(), q, a)
+		}
+	})
+	status := func() string {
+		var s string
+		if err := db.QueryRow(ctx, `SELECT status FROM principals WHERE id=$1`, agent).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	var out bytes.Buffer
+	// A dry run names the agent and changes nothing.
+	if n, err := suspendPeople(ctx, pools, org, admin, nil, []string{agent}, false, &out); err != nil || n != 1 || status() != "active" {
+		t.Fatalf("dry run: %d %v, status %s", n, err, status())
+	}
+	if !strings.Contains(out.String(), "would suspend") || !strings.Contains(out.String(), "teams: Sales") {
+		t.Fatalf("dry run output: %q", out.String())
+	}
+	// Somebody who is not an admin cannot, and nothing changes.
+	if _, err := suspendPeople(ctx, pools, org, plain, nil, []string{agent}, true, io.Discard); err == nil || status() != "active" {
+		t.Fatalf("a non-admin suspended an agent: %v, status %s", err, status())
+	}
+	if n, err := suspendPeople(ctx, pools, org, admin, nil, []string{agent}, true, io.Discard); err != nil || n != 1 {
+		t.Fatalf("suspend: %d %v", n, err)
+	}
+	if status() != "suspended" {
+		t.Fatalf("the agent is %s", status())
+	}
+	var members, audits int
+	_ = db.QueryRow(ctx, `SELECT count(*) FROM team_members WHERE principal_id=$1`, agent).Scan(&members)
+	var actor, after string
+	if err := db.QueryRow(ctx, `SELECT count(*) OVER (), actor_id::text, after::text FROM audit_log WHERE org_id=$1 AND action='person.status' AND entity_id=$2`, org, agent).Scan(&audits, &actor, &after); err != nil {
+		t.Fatalf("no person.status audit row for the agent: %v", err)
+	}
+	if members != 0 || audits != 1 || actor != admin || !strings.Contains(after, "suspended") || !strings.Contains(after, "Sales") {
+		t.Fatalf("members %d, audit rows %d by %s, after %s", members, audits, actor, after)
+	}
+	// An agent that is already suspended is not an active account: the run stops and says so.
+	if _, err := suspendPeople(ctx, pools, org, admin, nil, []string{agent}, true, io.Discard); err == nil {
+		t.Fatal("suspending an agent twice was accepted")
+	}
+}
