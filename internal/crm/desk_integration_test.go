@@ -6,6 +6,7 @@ package crm_test
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -564,6 +565,13 @@ func TestDuplicateCompaniesAreMergedWithTheirPeopleAndDeals(t *testing.T) {
 	person, _ := f.svc.CreateContact(ctx, f.org, alice, crm.Contact{Name: "At Dupe", Email: "p@acme.example", CompanyID: &dupe.ID})
 	f.svc.Share(ctx, f.org, alice, person.Ref())
 	deal, _ := f.svc.CreateDeal(ctx, f.org, alice, crm.Deal{Name: "Rewind order", CompanyID: &dupe.ID})
+	// Sites go with the company: one the survivor has no twin of moves as it is, and one it does have keeps its name with the
+	// merged company's added, so nothing is dropped and the unique name index holds.
+	for _, s := range []crm.Site{{CompanyID: dupe.ID, Name: "Plant 1"}, {CompanyID: dupe.ID, Name: "Plant 2"}, {CompanyID: keep.ID, Name: "plant 2"}} {
+		if _, err := f.svc.SaveSite(ctx, f.org, alice, s); err != nil {
+			t.Fatalf("site %s: %v", s.Name, err)
+		}
+	}
 	// Alice starred both records; the merge must keep her star on the survivor and delete nothing.
 	for _, c := range []*crm.Company{keep, dupe} {
 		if err := f.svc.SetFavorite(ctx, f.org, alice, core.Ref{Type: core.EntityCompany, ID: c.ID}, true); err != nil {
@@ -599,6 +607,18 @@ func TestDuplicateCompaniesAreMergedWithTheirPeopleAndDeals(t *testing.T) {
 	}
 	if _, err := f.svc.GetCompany(ctx, f.org, bob, dupe.ID); err == nil {
 		t.Error("the merged company can still be opened")
+	}
+	sites, err := f.svc.Sites(ctx, f.org, bob, keep.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, s := range sites {
+		names = append(names, s.Name)
+	}
+	sort.Strings(names)
+	if got := strings.Join(names, "|"); got != "Plant 1|Plant 2 (ACME  Rewinds)|plant 2" {
+		t.Errorf("the survivor's sites = %q, want all three (the duplicate's Plant 1, Plant 2 renamed, and its own plant 2)", got)
 	}
 }
 

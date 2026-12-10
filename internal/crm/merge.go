@@ -318,6 +318,13 @@ func repoint(ctx context.Context, tx pgx.Tx, t core.EntityType, survivor, loser 
 			`UPDATE deals SET company_id = $2::uuid, updated_at = now() WHERE $1 = 'company' AND company_id = $3::uuid`,
 			`UPDATE contacts SET company_id = $2::uuid, updated_at = now() WHERE $1 = 'company' AND company_id = $3::uuid`,
 			`UPDATE parts SET supplier_id = $2::uuid WHERE $1 = 'company' AND supplier_id = $3::uuid`,
+			// A company's sites go with it. Two active sites of one name cannot share a company (company_sites_name_idx), so a
+			// site whose name the survivor already has keeps it with the merged company's name added; nothing is dropped.
+			`UPDATE company_sites s SET company_id = $2::uuid, updated_at = now(),
+			   name = CASE WHEN s.deleted_at IS NULL AND EXISTS (SELECT 1 FROM company_sites x WHERE x.company_id = $2::uuid AND x.deleted_at IS NULL
+			         AND lower(btrim(x.name)) = lower(btrim(s.name)))
+			     THEN s.name || ' (' || (SELECT name FROM companies WHERE id = $3::uuid) || ')' ELSE s.name END
+			 WHERE $1 = 'company' AND s.company_id = $3::uuid`,
 			`INSERT INTO company_tags (company_id, tag) SELECT $2::uuid, tag FROM company_tags WHERE $1 = 'company' AND company_id = $3::uuid ON CONFLICT DO NOTHING`,
 			`INSERT INTO company_type_links (company_id, type_id) SELECT $2::uuid, type_id FROM company_type_links WHERE $1 = 'company' AND company_id = $3::uuid ON CONFLICT DO NOTHING`)
 	}
