@@ -84,7 +84,7 @@ func ShiftDoc(sh Shift) map[string]any {
 }
 
 func RequestDoc(r Request) map[string]any {
-	return map[string]any{"kind": r.Kind, "requester": ref(r.RequesterID), "shift": r.ShiftID, "other_shift": r.OtherShiftID,
+	return map[string]any{"kind": r.Kind, "employee": ref(r.RequesterID), "shift": r.ShiftID, "other_shift": r.OtherShiftID,
 		"target": ref(r.TargetID), "comment": r.Comment, "status": r.Status, "decided_at": ts(r.DecidedAt), "decision_note": r.DecisionNote}
 }
 

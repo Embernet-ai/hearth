@@ -20,6 +20,9 @@
       }
       form.dataset.geoDone = "1";
       if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }
+      // The flag only lets this one submit through; the interface keeps the same form after the page redraws, and a clock-out
+      // must ask for the position again.
+      setTimeout(function () { delete form.dataset.geoDone; }, 0);
     };
     if (note) { note.textContent = "Finding your location..."; }
     navigator.geolocation.getCurrentPosition(send, function () { send(null); },
