@@ -43,7 +43,7 @@ func TestScheduleCopiesToEmberOPSAndPutsShiftsOnTheCalendar(t *testing.T) {
 	}
 
 	// The calendar: a Private Event owned by the person; removing it archives it.
-	id, err := s.Put(context.Background(), org, sh, "")
+	id, err := s.Put(context.Background(), org, sh, "", "")
 	if err != nil || id == "" {
 		t.Fatalf("put: %q %v", id, err)
 	}
@@ -51,13 +51,44 @@ func TestScheduleCopiesToEmberOPSAndPutsShiftsOnTheCalendar(t *testing.T) {
 	if len(ev) != 1 || ev[0]["hearth_id"] != id || ev[0]["owner"] != "ann@example.com" || ev[0]["subject"] != "Operator at Plant One" {
 		t.Fatalf("event = %v", ev)
 	}
-	if id2, err := s.Put(context.Background(), org, sh, id); err != nil || id2 != id || len(e.f.All("Event")) != 1 {
+	if id2, err := s.Put(context.Background(), org, sh, id, ann); err != nil || id2 != id || len(e.f.All("Event")) != 1 {
 		t.Fatalf("moving the shift made a second event: %q %v", id2, err)
 	}
-	if err := s.Remove(context.Background(), org, id); err != nil {
+	// When the shift changes hands, Ann's event is archived through her own calendar and Bob gets a new one.
+	bobs := sh
+	bobs.PersonID = bob
+	if id3, err := s.Put(context.Background(), org, bobs, id, ann); err != nil || id3 == id {
+		t.Fatalf("a hand-off kept the old event: %q %v", id3, err)
+	}
+	var mine, theirs int
+	for _, ev := range e.f.All("Event") {
+		archived := ev["hearth_deleted_at"] != nil && ev["hearth_deleted_at"] != ""
+		switch {
+		case ev["owner"] == "ann@example.com" && archived:
+			mine++
+		case ev["owner"] == "bob@example.com" && !archived:
+			theirs++
+		}
+	}
+	if mine != 1 || theirs != 1 {
+		t.Fatalf("after the hand-off Ann has %d archived events and Bob %d live ones, want 1 and 1: %v", mine, theirs, e.f.All("Event"))
+	}
+	// Removing an event that is already archived is not an error, and Bob's live event comes off the same way.
+	if err := s.Remove(context.Background(), org, ann, id); err != nil {
 		t.Fatal(err)
 	}
-	if ev = e.f.All("Event"); len(ev) != 1 || ev[0]["hearth_deleted_at"] == nil || ev[0]["hearth_deleted_at"] == "" {
-		t.Fatalf("a removed shift's event was not archived: %v", ev)
+	var bobEvent string
+	for _, ev := range e.f.All("Event") {
+		if ev["owner"] == "bob@example.com" {
+			bobEvent, _ = ev["hearth_id"].(string)
+		}
+	}
+	if err := s.Remove(context.Background(), org, bob, bobEvent); err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range e.f.All("Event") {
+		if ev["hearth_deleted_at"] == nil || ev["hearth_deleted_at"] == "" {
+			t.Fatalf("a removed shift's event was not archived: %v", ev)
+		}
 	}
 }

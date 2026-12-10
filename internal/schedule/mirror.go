@@ -28,8 +28,11 @@ type Mirror func(ctx context.Context, doctype, hearthID string, values map[strin
 // Events puts a published shift on the person's calendar. Nil in the Postgres back end, which writes
 // calendar_events in the same transaction; the EmberOPS back end sets it to write the Event there.
 type Events interface {
-	Put(ctx context.Context, orgID string, sh Shift, existingID string) (string, error)
-	Remove(ctx context.Context, orgID, eventID string) error
+	// Put makes or changes a shift's event for its person and returns the event's id. existingID and existingPerson are the event
+	// the shift had and whose calendar it was on, empty when it had none.
+	Put(ctx context.Context, orgID string, sh Shift, existingID, existingPerson string) (string, error)
+	// Remove takes an event off its person's calendar.
+	Remove(ctx context.Context, orgID, personID, eventID string) error
 }
 
 // WithMirror and WithEvents switch the EmberOPS copy on.

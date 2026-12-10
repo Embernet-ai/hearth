@@ -85,6 +85,8 @@ describe('the schedule panel for an employee', () => {
   test('clocks in with the phone location fields', () => {
     const f = d.querySelector('form[action="/schedule/clock"]')!;
     expect(f.getAttribute('data-geo')).toBe('1');
+    // A field named action would shadow the form's own action property and break the interface's submit.
+    expect(f.querySelector('[name=action]')).toBeNull();
     for (const n of ['lat', 'lng', 'accuracy_m']) expect(f.querySelector(`input[name=${n}]`)).not.toBeNull();
     expect(f.querySelector('button')?.textContent).toContain('Clock in');
   });

@@ -1,6 +1,7 @@
 /* Schedule & Time: the grid, the chips, the KPI strip and the right rail. Colors come from the house tokens; a position's own
    color reaches a chip through --chip. On a phone the grid shows one day and the rail becomes tabs. */
 
+.schedule select, .schedule textarea, .schedule input:not([type=checkbox]):not([type=radio]):not([type=color]) { max-width: 100%; box-sizing: border-box; }
 .schedule .sched-toolbar { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: end; margin-bottom: 1rem; }
 .schedule .sched-toolbar .row { gap: 0.5rem; align-items: end; flex-wrap: wrap; }
 .schedule .sched-range { min-width: 12rem; text-align: center; }
@@ -82,6 +83,8 @@
 
 /* A phone: one day at a time, the days as tabs, the rail's panels under the grid. */
 @media (max-width: 720px) {
+  .schedule .sched-toolbar form.row label { display: block; width: 100%; }
+  .schedule .sched-toolbar select, .sched-rail select, .sched-rail input:not([type=checkbox]):not([type=radio]):not([type=color]) { width: 100%; }
   .schedule .sched-range { min-width: 0; flex: 1; }
   .sched-daytabs { display: flex; flex-wrap: wrap; }
   .sched-grid { min-width: 0; }

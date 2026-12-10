@@ -646,13 +646,16 @@ func (s *Service) Respond(ctx context.Context, orgID, actorID, shiftID string, c
 
 // syncEvent keeps the shift's calendar event in step: one event for an assigned, published shift that stands, none otherwise.
 func (s *Service) syncEvent(ctx context.Context, tx pgx.Tx, orgID string, sh *Shift) error {
-	var existing *string
-	if err := tx.QueryRow(ctx, `SELECT calendar_event_id::text FROM shifts WHERE id = $1`, sh.ID).Scan(&existing); err != nil {
+	var existing, owner *string
+	if err := tx.QueryRow(ctx, `SELECT calendar_event_id::text, calendar_event_person::text FROM shifts WHERE id = $1`, sh.ID).Scan(&existing, &owner); err != nil {
 		return err
 	}
-	cur := ""
+	cur, curPerson := "", ""
 	if existing != nil {
 		cur = *existing
+	}
+	if owner != nil {
+		curPerson = *owner
 	}
 	want := sh.PersonID != "" && sh.PublishedAt != nil && !sh.Archived && sh.Status != "declined" && sh.Status != "cancelled" && sh.Template == ""
 	if !want {
@@ -660,13 +663,13 @@ func (s *Service) syncEvent(ctx context.Context, tx pgx.Tx, orgID string, sh *Sh
 			return nil
 		}
 		if s.events != nil {
-			if err := s.events.Remove(ctx, orgID, cur); err != nil {
+			if err := s.events.Remove(ctx, orgID, curPerson, cur); err != nil {
 				return fmt.Errorf("schedule: calendar: %w", err)
 			}
 		} else if _, err := tx.Exec(ctx, `UPDATE calendar_events SET deleted_at = now(), updated_at = now() WHERE id = $1 AND org_id = $2`, cur, orgID); err != nil {
 			return fmt.Errorf("schedule: calendar: %w", err)
 		}
-		_, err := tx.Exec(ctx, `UPDATE shifts SET calendar_event_id = NULL WHERE id = $1`, sh.ID)
+		_, err := tx.Exec(ctx, `UPDATE shifts SET calendar_event_id = NULL, calendar_event_person = NULL WHERE id = $1`, sh.ID)
 		return err
 	}
 	title := "Shift"
@@ -675,11 +678,11 @@ func (s *Service) syncEvent(ctx context.Context, tx pgx.Tx, orgID string, sh *Sh
 	}
 	title += " at " + sh.SiteName
 	if s.events != nil {
-		id, err := s.events.Put(ctx, orgID, *sh, cur)
+		id, err := s.events.Put(ctx, orgID, *sh, cur, curPerson)
 		if err != nil {
 			return fmt.Errorf("schedule: calendar: %w", err)
 		}
-		_, err = tx.Exec(ctx, `UPDATE shifts SET calendar_event_id = $2::uuid WHERE id = $1`, sh.ID, id)
+		_, err = tx.Exec(ctx, `UPDATE shifts SET calendar_event_id = $2::uuid, calendar_event_person = $3::uuid WHERE id = $1`, sh.ID, id, sh.PersonID)
 		return err
 	}
 	if cur != "" {
@@ -689,7 +692,8 @@ func (s *Service) syncEvent(ctx context.Context, tx pgx.Tx, orgID string, sh *Sh
 			return fmt.Errorf("schedule: calendar: %w", err)
 		}
 		if ct.RowsAffected() > 0 {
-			return nil
+			_, err = tx.Exec(ctx, `UPDATE shifts SET calendar_event_person = $2 WHERE id = $1`, sh.ID, sh.PersonID)
+			return err
 		}
 	}
 	id := uuid.NewString()
@@ -697,7 +701,7 @@ func (s *Service) syncEvent(ctx context.Context, tx pgx.Tx, orgID string, sh *Sh
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,false,$3)`, id, orgID, sh.PersonID, title, sh.Notes, sh.SiteName, sh.StartsAt, sh.EndsAt); err != nil {
 		return fmt.Errorf("schedule: calendar: %w", err)
 	}
-	_, err := tx.Exec(ctx, `UPDATE shifts SET calendar_event_id = $2 WHERE id = $1`, sh.ID, id)
+	_, err := tx.Exec(ctx, `UPDATE shifts SET calendar_event_id = $2, calendar_event_person = $3 WHERE id = $1`, sh.ID, id, sh.PersonID)
 	return err
 }
 

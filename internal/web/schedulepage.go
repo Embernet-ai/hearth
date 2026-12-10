@@ -1094,7 +1094,7 @@ func (s *Server) postScheduleClock(w http.ResponseWriter, r *http.Request) {
 		p.Source = "web"
 	}
 	var msg string
-	if r.FormValue("action") == "out" {
+	if r.FormValue("do") == "out" {
 		x, err := s.schedule.ClockOut(r.Context(), id.OrgID, id.PrincipalID, p)
 		if err != nil {
 			s.schedFail(w, r, err)
