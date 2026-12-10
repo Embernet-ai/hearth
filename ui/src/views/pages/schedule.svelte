@@ -347,7 +347,7 @@
       <section class="sched-panel" hidden={tab !== 'clock'} aria-label="Time clock">
         <h2>Time clock</h2>
         <form method="post" action="/schedule/clock" class="stack sched-clock" data-geo="1">
-          <input type="hidden" name="action" value={s?.ClockedIn ? 'out' : 'in'} />
+          <input type="hidden" name="do" value={s?.ClockedIn ? 'out' : 'in'} />
           <input type="hidden" name="lat" value="" />
           <input type="hidden" name="lng" value="" />
           <input type="hidden" name="accuracy_m" value="" />

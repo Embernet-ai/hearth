@@ -89,12 +89,13 @@ func (s Security) Headers(next http.Handler) http.Handler {
 		// A page opened from here cannot reach back through window.opener.
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 
+		// Geolocation is allowed for this site because the time clock sends the phone's position with a punch.
 		// Camera is allowed because /scan is a barcode reader somebody uses
 		// standing at a machine, and microphone because calls are the next
 		// thing that will want it. The rest are denied outright: none of them
 		// is used and each is a capability worth not having.
 		h.Set("Permissions-Policy",
-			"camera=(self), microphone=(self), geolocation=(), "+
+			"camera=(self), microphone=(self), geolocation=(self), "+
 				"payment=(), usb=(), magnetometer=(), gyroscope=()")
 
 		h.Set("Content-Security-Policy", csp)

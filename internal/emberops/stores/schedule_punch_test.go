@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Embernet-ai/hearth/internal/emberops/stores"
 	"github.com/Embernet-ai/hearth/internal/platform/pg"
 	"github.com/Embernet-ai/hearth/internal/platform/pg/pgtest"
 	"github.com/Embernet-ai/hearth/internal/schedule"
@@ -89,5 +90,70 @@ func TestPunchInEmberOPSKeepsItsEvidenceAcrossTheTimerAndTheEntry(t *testing.T) 
 	}
 	if now, err := svc.ClockNow(e.as("ann-tok"), org, ann); err != nil || len(now.ClockedIn) != 0 {
 		t.Fatalf("still clocked in after clock out: %+v %v", now, err)
+	}
+}
+
+// A published shift is a Private Event in EmberOPS that only the person's own calendar calls can change, so dropping or swapping a
+// shift has to take the event off through them. Approving a drop returned a 500 on the live site when it went through the service
+// account's own upsert.
+func TestDroppingAPublishedShiftInEmberOPSTakesItsEventOffThePersonsCalendar(t *testing.T) {
+	dsn := pgtest.Database(t, "hearth_schedule_ops_drop_test")
+	ctx := context.Background()
+	pools, err := pg.Open(ctx, pg.DefaultOptions(dsn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pools.Close)
+	if err := pg.Migrate(ctx, pools, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))); err != nil {
+		t.Fatal(err)
+	}
+	db := pools.Web
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	const site, company = "66666666-6666-6666-6666-666666666666", "77777777-7777-7777-7777-777777777777"
+	exec(`INSERT INTO orgs (id, slug, name) VALUES ($1, 'ops-drop', 'Ops Drop')`, org)
+	exec(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1, $2, 'user', 'Ann'), ($3, $2, 'user', 'Bob')`, ann, org, bob)
+	exec(`UPDATE principals SET approver_id = $2 WHERE id = $1`, ann, bob)
+	exec(`INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1, $2, 'people', $2)`, org, bob)
+	exec(`INSERT INTO companies (id, org_id, name, created_by) VALUES ($1, $2, 'Steel Co', $3)`, company, org, bob)
+	exec(`INSERT INTO company_sites (id, org_id, company_id, name, created_by, schedulable, geofence_on) VALUES ($1, $2, $3, 'Plant One', $4, true, false)`, site, org, company, bob)
+
+	e := newTimeEnv(t)
+	sync := &stores.ScheduleSync{Base: e.base, Dir: e.dir}
+	svc := schedule.New(db, e.s, nil).WithEvents(sync).WithMirror(sync.Write).WithoutBackgroundStop()
+	start := time.Now().UTC().Add(48 * time.Hour)
+	made, _, err := svc.CreateShifts(e.as("svc-tok"), org, bob, schedule.ShiftParams{SiteID: site, PersonIDs: []string{ann}, StartsAt: start, EndsAt: start.Add(8 * time.Hour), Publish: true})
+	if err != nil || len(made) != 1 {
+		t.Fatalf("create: %v", err)
+	}
+	live := func() int {
+		n := 0
+		for _, ev := range e.f.All("Event") {
+			if ev["hearth_deleted_at"] == nil || ev["hearth_deleted_at"] == "" {
+				n++
+			}
+		}
+		return n
+	}
+	if live() != 1 {
+		t.Fatalf("publishing made %d live events, want 1: %v", live(), e.f.All("Event"))
+	}
+	req, err := svc.Ask(e.as("svc-tok"), org, ann, schedule.RequestParams{Kind: "drop", ShiftID: made[0].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.Decide(e.as("svc-tok"), org, bob, req.ID, true, ""); err != nil {
+		t.Fatalf("approving a drop failed: %v", err)
+	}
+	if live() != 0 {
+		t.Fatalf("the dropped shift left %d live events: %v", live(), e.f.All("Event"))
+	}
+	var person *string
+	if err := db.QueryRow(ctx, `SELECT calendar_event_person::text FROM shifts WHERE id = $1`, made[0].ID).Scan(&person); err != nil || person != nil {
+		t.Fatalf("an open shift still names an event owner: %v %v", person, err)
 	}
 }

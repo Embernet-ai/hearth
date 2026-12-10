@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,17 +35,40 @@ func (s *ScheduleSync) Write(ctx context.Context, doctype, hearthID string, vals
 	}
 }
 
-// Put writes a shift's calendar Event: Private and owned by the person, as every personal event is.
-func (s *ScheduleSync) Put(ctx context.Context, orgID string, sh schedule.Shift, existing string) (string, error) {
-	id := existing
-	if id == "" {
-		id = uuid.NewString()
-	}
+// Put writes a shift's calendar Event: Private and owned by the person, as every personal event is. Frappe hides a Private Event
+// from everybody but its owner, the service account too, so a change to one that exists goes through the addon's own person
+// calls; when the shift is now somebody else's, the old person's event is archived and a new one is made for the new person.
+func (s *ScheduleSync) Put(ctx context.Context, orgID string, sh schedule.Shift, existingID, existingPerson string) (string, error) {
 	title := "Shift"
 	if sh.PositionName != "" {
 		title = sh.PositionName
 	}
 	title += " at " + sh.SiteName
+	if existingID != "" && existingPerson == sh.PersonID {
+		doc := mapping.TZ{Loc: s.loc()}.EventDoc(mapping.Rec{"id": existingID, "title": title, "notes": sh.Notes, "location": sh.SiteName, "principal_id": sh.PersonID,
+			"starts_at": sh.StartsAt.UTC().Format(time.RFC3339), "ends_at": sh.EndsAt.UTC().Format(time.RFC3339), "all_day": false})
+		vals := map[string]any{}
+		for _, k := range []string{"subject", "description", "hearth_location", "starts_on", "ends_on", "all_day"} {
+			if v, ok := doc[k]; ok {
+				vals[k] = v
+			}
+		}
+		if email, err := s.email(ctx, existingPerson); err != nil {
+			return "", err
+		} else if email != "" {
+			if found, err := s.C.PersonEventUpdate(ctx, email, existingID, vals); err != nil {
+				return "", fmt.Errorf("event: %w", err)
+			} else if found {
+				return existingID, nil
+			}
+		}
+	}
+	if existingID != "" {
+		if err := s.Remove(ctx, orgID, existingPerson, existingID); err != nil {
+			return "", err
+		}
+	}
+	id := uuid.NewString()
 	rec := mapping.Rec{"id": id, "title": title, "notes": sh.Notes, "location": sh.SiteName, "principal_id": sh.PersonID,
 		"starts_at": sh.StartsAt.UTC().Format(time.RFC3339), "ends_at": sh.EndsAt.UTC().Format(time.RFC3339), "all_day": false}
 	doc := mapping.TZ{Loc: s.loc()}.EventDoc(rec)
@@ -67,14 +89,27 @@ func (s *ScheduleSync) Put(ctx context.Context, orgID string, sh schedule.Shift,
 	return id, nil
 }
 
-// Remove takes a shift's Event off the calendar the way every calendar removal does: it is archived, not deleted.
-func (s *ScheduleSync) Remove(ctx context.Context, orgID, eventID string) error {
-	now := time.Now().UTC()
-	_, err := s.C.Upsert(emberops.WithUser(ctx, nil), "Event", eventID, map[string]any{"hearth_deleted_at": s.ts(&now)})
-	if err != nil && strings.Contains(err.Error(), "not found") {
-		return nil
+// Remove takes a shift's Event off the person's calendar the way every calendar removal does: it is archived, not deleted, through
+// the addon's call for that person.
+func (s *ScheduleSync) Remove(ctx context.Context, orgID, personID, eventID string) error {
+	email, err := s.email(ctx, personID)
+	if err != nil || email == "" {
+		return err
 	}
+	_, _, err = s.C.PersonEventArchive(ctx, email, eventID, true)
 	return err
+}
+
+// email is the EmberOPS user a person's calendar belongs to: the addon's person calls name a calendar by its owner's address.
+func (s *ScheduleSync) email(ctx context.Context, personID string) (string, error) {
+	if personID == "" {
+		return "", nil
+	}
+	emails, err := s.Dir.Emails(ctx)
+	if err != nil {
+		return "", err
+	}
+	return emails[personID], nil
 }
 
 // ResyncLoop copies everything at start and every five minutes until ctx ends.

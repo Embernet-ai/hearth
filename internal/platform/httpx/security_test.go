@@ -238,3 +238,17 @@ func TestFormActionAllowsTheConsentRedirectAndNothingElse(t *testing.T) {
 		t.Errorf("form-action is %q, want %q: the connect posts redirect to the provider's consent page and the browser blocks a hop this does not name", got, want)
 	}
 }
+
+// The time clock sends the phone's position with a punch, so the site may ask for it and nobody else may. An empty list
+// blocked it in the browser and every punch from a phone went in with no location.
+func TestGeolocationIsAllowedForTheSiteItselfAndForNoOtherOrigin(t *testing.T) {
+	rec := httptest.NewRecorder()
+	testGuard().Headers(http.HandlerFunc(ok)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	pp := rec.Header().Get("Permissions-Policy")
+	if !strings.Contains(pp, "geolocation=(self)") {
+		t.Fatalf("Permissions-Policy = %q, want geolocation allowed for the site itself", pp)
+	}
+	if strings.Contains(pp, "geolocation=*") {
+		t.Fatalf("Permissions-Policy = %q lets another origin ask for the position", pp)
+	}
+}
