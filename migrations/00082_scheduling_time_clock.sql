@@ -49,7 +49,10 @@ ALTER TABLE notification_prefs
     ADD CONSTRAINT notification_prefs_alarm_channel CHECK (shift_alarm_channel IN ('email', 'push', 'both', 'off'));
 
 CREATE TABLE time_punches (
+    -- The key the punch has from the moment it starts. In EmberOPS the running timer and the finished entry have different
+    -- ids, so the entry the punch ended as is kept apart, in time_entry_id.
     entry_id      uuid             PRIMARY KEY,
+    time_entry_id uuid,
     org_id        uuid             NOT NULL REFERENCES orgs (id) ON DELETE CASCADE,
     principal_id  uuid             NOT NULL REFERENCES principals (id) ON DELETE CASCADE,
     shift_id      uuid             REFERENCES shifts (id) ON DELETE SET NULL,

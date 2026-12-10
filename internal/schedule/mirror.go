@@ -36,6 +36,9 @@ type Events interface {
 func (s *Service) WithMirror(m Mirror) *Service { s.mirror = m; return s }
 func (s *Service) WithEvents(e Events) *Service { s.events = e; return s }
 
+// WithoutBackgroundStop is for a back end whose timers only their own person can stop.
+func (s *Service) WithoutBackgroundStop() *Service { s.noBackgroundStop = true; return s }
+
 func ts(t *time.Time) any {
 	if t == nil {
 		return nil

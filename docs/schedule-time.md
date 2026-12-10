@@ -46,7 +46,9 @@ clock-in (15 minutes before the shift) and the automatic clock-out (60 minutes a
 Outside the fence a punch is allowed and flagged. Its distance, the device position and accuracy, the network address and whether it passed are kept (`time_punches`),
 and flagged punches show on Approvals above the hours. A location can be set to refuse a punch outside the fence instead. People marked exempt are never judged. A kiosk
 punch skips GPS and relies on the location's IP list: the tablet picks a person, they type their PIN (stored hashed; five wrong PINs lock that person's kiosk for five
-minutes) and the tablet has to be on an allowed network. The evidence is in `time_punches`, keyed by the time entry, so it works the same with the entry in Postgres or in EmberOPS.
+minutes) and the tablet has to be on an allowed network. The evidence is in `time_punches`, with a key of its own and the time entry it ended as (`time_entry_id`; in EmberOPS the running timer and the finished entry have different ids), so it works the same with the entry in Postgres or in EmberOPS.
+
+The automatic clock-out stops the person's timer once the location's window after the shift has passed and flags the punch for the approver. In EmberOPS only a person can stop their own timer, so there it flags the punch ("still clocked in after the shift ended") and leaves the timer for the person or their approver.
 
 A break is the break on the shift, taken off the hours; it is not a second punch.
 

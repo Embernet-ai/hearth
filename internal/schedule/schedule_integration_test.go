@@ -577,3 +577,69 @@ func TestCoverageCountsTheDay(t *testing.T) {
 		t.Fatalf("coverage = %+v (two scheduled, one open, nobody punched, both late by 9:00, 7 h each)", c)
 	}
 }
+
+func TestAutoClockOutStopsTheTimerAfterTheWindowAndFlagsIt(t *testing.T) {
+	f := setup(t)
+	on := true
+	if _, err := f.svc.SetSite(f.ctx, f.org, f.hr, f.site, SiteUpdate{Schedulable: &on, GeofenceOn: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.svc.CreateShifts(f.ctx, f.org, f.hr, ShiftParams{SiteID: f.site, PersonIDs: []string{f.ana, f.colleague}, StartsAt: at("2030-03-05 08:00"), EndsAt: at("2030-03-05 16:00"), Publish: true}); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.now = func() time.Time { return at("2030-03-05 08:00") }
+	for _, p := range []string{f.ana, f.colleague} {
+		if _, err := f.svc.ClockIn(f.ctx, f.org, p, PunchParams{SiteID: f.site}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Inside the window (the shift ended at 16:00 and the location waits 60 minutes) nothing is touched.
+	if n, err := f.svc.AutoClockOut(f.ctx, at("2030-03-05 16:59")); err != nil || n != 0 {
+		t.Fatalf("clocked out %d before the window: %v", n, err)
+	}
+	if n, err := f.svc.AutoClockOut(f.ctx, at("2030-03-05 17:01")); err != nil || n != 2 {
+		t.Fatalf("clocked out %d after the window, want 2: %v", n, err)
+	}
+	var running, flagged, closed int
+	if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM time_entries WHERE org_id = $1 AND ended_at IS NULL`, f.org).Scan(&running); err != nil || running != 0 {
+		t.Fatalf("%d timers still running: %v", running, err)
+	}
+	if err := f.db.QueryRow(f.ctx, `SELECT count(*) FILTER (WHERE flagged AND flag_reason = $2), count(*) FILTER (WHERE punched_out_at IS NOT NULL AND time_entry_id IS NOT NULL) FROM time_punches WHERE org_id = $1`,
+		f.org, autoOut).Scan(&flagged, &closed); err != nil || flagged != 2 || closed != 2 {
+		t.Fatalf("flagged %d, closed %d, want 2 and 2: %v", flagged, closed, err)
+	}
+	if l, _ := f.svc.FlaggedPunches(f.ctx, f.org, f.boss); len(l) != 2 {
+		t.Fatalf("the approver sees %d automatic clock-outs, want both people's", len(l))
+	}
+	if n, _ := f.svc.AutoClockOut(f.ctx, at("2030-03-05 18:00")); n != 0 {
+		t.Fatalf("clocked out again: %d", n)
+	}
+}
+
+func TestAutoClockOutOnlyFlagsWhereATimerCannotBeStoppedForSomebodyElse(t *testing.T) {
+	f := setup(t)
+	f.svc.WithoutBackgroundStop()
+	on := true
+	if _, err := f.svc.SetSite(f.ctx, f.org, f.hr, f.site, SiteUpdate{Schedulable: &on, GeofenceOn: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.svc.CreateShifts(f.ctx, f.org, f.hr, ShiftParams{SiteID: f.site, PersonIDs: []string{f.ana}, StartsAt: at("2030-03-05 08:00"), EndsAt: at("2030-03-05 16:00"), Publish: true}); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.now = func() time.Time { return at("2030-03-05 08:00") }
+	if _, err := f.svc.ClockIn(f.ctx, f.org, f.ana, PunchParams{SiteID: f.site}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.svc.AutoClockOut(f.ctx, at("2030-03-05 17:30")); err != nil || n != 1 {
+		t.Fatalf("flagged %d: %v", n, err)
+	}
+	if n, _ := f.svc.AutoClockOut(f.ctx, at("2030-03-05 17:40")); n != 0 {
+		t.Fatalf("flagged twice: %d", n)
+	}
+	var running, flagged int
+	_ = f.db.QueryRow(f.ctx, `SELECT count(*) FROM time_entries WHERE org_id = $1 AND ended_at IS NULL`, f.org).Scan(&running)
+	_ = f.db.QueryRow(f.ctx, `SELECT count(*) FROM time_punches WHERE org_id = $1 AND flagged AND flag_reason = $2 AND punched_out_at IS NULL`, f.org, ranLong).Scan(&flagged)
+	if running != 1 || flagged != 1 {
+		t.Fatalf("the timer was stopped (%d running) or the punch not flagged (%d)", running, flagged)
+	}
+}

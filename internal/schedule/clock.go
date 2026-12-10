@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
 
@@ -15,6 +15,14 @@ import (
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/timelog"
 )
+
+// nullUUID is a value for a nullable uuid column: nil unless id is one.
+func nullUUID(id string) any {
+	if _, err := uuid.Parse(id); err != nil {
+		return nil
+	}
+	return id
+}
 
 // ErrAlreadyRunning is the time log's, so a caller maps one error for both.
 var ErrAlreadyRunning = timelog.ErrAlreadyRunning
@@ -84,7 +92,8 @@ func (s *Service) punchIn(ctx context.Context, orgID, personID string, p PunchPa
 	if err != nil {
 		return nil, err
 	}
-	out := &Punch{EntryID: e.ID, PersonID: personID, SiteID: siteID, Site: site.Name, Source: p.Source, In: e.StartedAt,
+	// The punch has its own id: in EmberOPS the running timer's id is a Frappe name, not a uuid, and the entry it ends as is another.
+	out := &Punch{EntryID: uuid.NewString(), PersonID: personID, SiteID: siteID, Site: site.Name, Source: p.Source, In: e.StartedAt,
 		DistanceM: v.DistanceM, Pass: v.Pass, Flagged: v.Flagged, FlagReason: v.Reason}
 	if sh != nil {
 		out.ShiftID = sh.ID
@@ -94,10 +103,10 @@ func (s *Service) punchIn(ctx context.Context, orgID, personID string, p PunchPa
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `INSERT INTO time_punches (entry_id, org_id, principal_id, shift_id, site_id, source, punched_in_at, lat, lng, accuracy_m,
-		distance_m, ip, geofence_pass, flagged, flag_reason) VALUES ($1,$2,$3,NULLIF($4,'')::uuid,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+	if _, err := tx.Exec(ctx, `INSERT INTO time_punches (entry_id, time_entry_id, org_id, principal_id, shift_id, site_id, source, punched_in_at, lat, lng, accuracy_m,
+		distance_m, ip, geofence_pass, flagged, flag_reason) VALUES ($1,$16::uuid,$2,$3,NULLIF($4,'')::uuid,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
 		out.EntryID, orgID, personID, out.ShiftID, siteID, p.Source, out.In, p.Fix.Lat, p.Fix.Lng, p.Fix.AccuracyM, v.DistanceM,
-		p.Fix.IP, v.Pass, v.Flagged, v.Reason); err != nil {
+		p.Fix.IP, v.Pass, v.Flagged, v.Reason, nullUUID(e.ID)); err != nil {
 		// The entry is running and the evidence did not land: stop it, so the person is not left with an
 		// open timer and no record of where it began.
 		_, _ = s.timer.Stop(ctx, orgID, personID)
@@ -134,12 +143,15 @@ func (s *Service) punchOut(ctx context.Context, orgID, personID string, p PunchP
 	if run == nil {
 		return nil, fmt.Errorf("%w: you are not clocked in", ErrInvalid)
 	}
-	var siteID, source string
+	// The punch is found by the person, not by the timer's id: in EmberOPS the running timer and the finished entry have
+	// different ids.
+	var punchID, siteID, source string
 	var shiftID *string
 	var inAt time.Time
 	havePunch := true
-	err = s.db.QueryRow(ctx, `SELECT COALESCE(site_id::text, ''), shift_id::text, source, punched_in_at FROM time_punches WHERE entry_id = $1 AND org_id = $2`, run.ID, orgID).
-		Scan(&siteID, &shiftID, &source, &inAt)
+	err = s.db.QueryRow(ctx, `SELECT entry_id::text, COALESCE(site_id::text, ''), shift_id::text, source, punched_in_at FROM time_punches
+		WHERE principal_id = $1 AND org_id = $2 AND punched_out_at IS NULL ORDER BY punched_in_at DESC LIMIT 1`, personID, orgID).
+		Scan(&punchID, &siteID, &shiftID, &source, &inAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		havePunch = false
 	} else if err != nil {
@@ -157,10 +169,14 @@ func (s *Service) punchOut(ctx context.Context, orgID, personID string, p PunchP
 			}
 		}
 	}
-	if _, err := s.timer.Stop(ctx, orgID, personID); err != nil {
+	stopped, err := s.timer.Stop(ctx, orgID, personID)
+	if err != nil {
 		return nil, err
 	}
 	out := &Punch{EntryID: run.ID, PersonID: personID, SiteID: siteID, Source: source, In: run.StartedAt}
+	if havePunch {
+		out.EntryID = punchID
+	}
 	if shiftID != nil {
 		out.ShiftID = *shiftID
 	}
@@ -168,16 +184,16 @@ func (s *Service) punchOut(ctx context.Context, orgID, personID string, p PunchP
 	out.Out = &now
 	if havePunch {
 		if _, err := s.db.Exec(ctx, `UPDATE time_punches SET punched_out_at = $3, out_lat = $4, out_lng = $5, out_distance_m = $6, out_geofence_pass = $7,
-			flagged = flagged OR $8, flag_reason = CASE WHEN $8 AND flag_reason = '' THEN $9 ELSE flag_reason END
-			WHERE entry_id = $1 AND org_id = $2`, run.ID, orgID, now, p.Fix.Lat, p.Fix.Lng, v.DistanceM, v.Pass, v.Flagged, v.Reason); err != nil {
+			flagged = flagged OR $8, flag_reason = CASE WHEN $8 AND flag_reason = '' THEN $9 ELSE flag_reason END, time_entry_id = $10::uuid
+			WHERE entry_id = $1 AND org_id = $2`, punchID, orgID, now, p.Fix.Lat, p.Fix.Lng, v.DistanceM, v.Pass, v.Flagged, v.Reason, nullUUID(stopped.ID)); err != nil {
 			return nil, fmt.Errorf("schedule: punch out: %w", err)
 		}
 		if v.Flagged {
-			_ = s.Record(ctx, audit.Entry{OrgID: orgID, ActorID: personID, Action: ActionPunchFlagged, EntityType: "time_punch", EntityID: run.ID,
+			_ = s.Record(ctx, audit.Entry{OrgID: orgID, ActorID: personID, Action: ActionPunchFlagged, EntityType: "time_punch", EntityID: punchID,
 				After: map[string]any{"reason": v.Reason, "distance_m": v.DistanceM, "clock_out": true}})
 		}
-		if full, err := s.punchByEntry(ctx, orgID, run.ID); err == nil {
-			s.mirrorTo(ctx, DocPunch, run.ID, PunchDoc(*full))
+		if full, err := s.punchByEntry(ctx, orgID, punchID); err == nil {
+			s.mirrorTo(ctx, DocPunch, punchID, PunchDoc(*full))
 			return full, nil
 		}
 	}
@@ -361,17 +377,20 @@ func (s *Service) ClockNow(ctx context.Context, orgID, actorID string) (*Now, er
 // AutoClockOut stops the timers of people still clocked in once their shift's auto clock-out has passed (the location's
 // "minutes after shift end"). The punch is flagged so the person's approver looks at the hours. It returns how many it stopped.
 func (s *Service) AutoClockOut(ctx context.Context, now time.Time) (int, error) {
-	rows, err := s.db.Query(ctx, `SELECT tp.entry_id::text, tp.org_id::text, tp.principal_id::text
+	rows, err := s.db.Query(ctx, `SELECT tp.entry_id::text, tp.org_id::text, tp.principal_id::text, tp.flagged
 		FROM time_punches tp JOIN shifts sh ON sh.id = tp.shift_id JOIN company_sites cs ON cs.id = tp.site_id
 		WHERE tp.punched_out_at IS NULL AND cs.auto_out_minutes > 0 AND sh.ends_at + (cs.auto_out_minutes * interval '1 minute') <= $1`, now)
 	if err != nil {
 		return 0, err
 	}
-	type row struct{ entry, org, person string }
+	type row struct {
+		entry, org, person string
+		told               bool
+	}
 	var todo []row
 	for rows.Next() {
 		var r row
-		if err := rows.Scan(&r.entry, &r.org, &r.person); err != nil {
+		if err := rows.Scan(&r.entry, &r.org, &r.person, &r.told); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -382,13 +401,21 @@ func (s *Service) AutoClockOut(ctx context.Context, now time.Time) (int, error) 
 	var firstErr error
 	for _, r := range todo {
 		run, err := s.timer.Running(ctx, r.org, r.person)
-		if err == nil && (run == nil || run.ID != r.entry) {
+		switch {
+		case err != nil:
+		case run == nil:
 			// The timer was stopped some other way; close the punch to match.
 			_, err = s.db.Exec(ctx, `UPDATE time_punches SET punched_out_at = $2 WHERE entry_id = $1 AND punched_out_at IS NULL`, r.entry, now)
-		} else if err == nil {
-			if _, err = s.timer.Stop(ctx, r.org, r.person); err == nil {
-				_, err = s.db.Exec(ctx, `UPDATE time_punches SET punched_out_at = $2, flagged = true,
-					flag_reason = CASE WHEN flag_reason = '' THEN 'clocked out automatically after the shift' ELSE flag_reason END WHERE entry_id = $1`, r.entry, now)
+		case s.noBackgroundStop:
+			// Only the person can stop their timer here. Flag the punch once so the approver sees it ran long.
+			if !r.told {
+				_, err = s.db.Exec(ctx, `UPDATE time_punches SET flagged = true, flag_reason = $2 WHERE entry_id = $1`, r.entry, ranLong)
+			}
+		default:
+			var stopped *timelog.Entry
+			if stopped, err = s.timer.Stop(ctx, r.org, r.person); err == nil {
+				_, err = s.db.Exec(ctx, `UPDATE time_punches SET punched_out_at = $2, flagged = true, time_entry_id = $3::uuid,
+					flag_reason = CASE WHEN flag_reason = '' THEN $4 ELSE flag_reason END WHERE entry_id = $1`, r.entry, now, nullUUID(stopped.ID), autoOut)
 			}
 		}
 		if err != nil {
@@ -397,7 +424,9 @@ func (s *Service) AutoClockOut(ctx context.Context, now time.Time) (int, error) 
 			}
 			continue
 		}
-		n++
+		if !(s.noBackgroundStop && run != nil && r.told) {
+			n++
+		}
 		if p, err := s.punchByEntry(ctx, r.org, r.entry); err == nil {
 			s.mirrorTo(ctx, DocPunch, r.entry, PunchDoc(*p))
 		}
@@ -405,7 +434,10 @@ func (s *Service) AutoClockOut(ctx context.Context, now time.Time) (int, error) 
 	return n, firstErr
 }
 
-var _ = strings.TrimSpace
+const (
+	autoOut = "clocked out automatically after the shift"
+	ranLong = "still clocked in after the shift ended"
+)
 
 // SendAlarms tells people about the published shifts that start within their shift alarm lead time (60 minutes unless they set
 // another), on the channel they chose, once each. A person who set the alarm off is never told. It returns how many it sent.

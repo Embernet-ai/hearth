@@ -547,7 +547,7 @@ func run() error {
 	var schedSync *stores.ScheduleSync
 	if ops != nil {
 		schedSync = &stores.ScheduleSync{Base: stores.Base{C: ops, Loc: cfg.EmberOPSTimezone}, Dir: stores.Directory{C: ops}, Log: log}
-		schedSvc.WithMirror(schedSync.Write).WithEvents(schedSync)
+		schedSvc.WithMirror(schedSync.Write).WithEvents(schedSync).WithoutBackgroundStop()
 	}
 	// With EmberOPS holding the records, a person has to exist there before their first page works: their User, their
 	// Employee and the approver link. emberops-migrate made them once; this makes them for whoever signs in next.
