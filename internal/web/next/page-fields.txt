@@ -126,6 +126,13 @@ TimeOffPending
 TimeOff
 TimeOffToDecide
 TimeOffKinds
+SchedulePending
+SchedulingOn
+Coverage
+CoverageDay
+Schedule
+Scheduling
+FlaggedPunches
 DeptToDecide
 MyDeptRequest
 AllDepartments

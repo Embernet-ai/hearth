@@ -16,6 +16,21 @@
     {/if}
   </h1>
 
+  {#if dot?.Coverage?.length}
+    <div  class="card"  id="coverage">
+      <h3>Schedule coverage, {dot?.CoverageDay}</h3>
+      <table  class="list">
+        <thead><tr><th>Location</th><th>Scheduled</th><th>Open</th><th>Punched in</th><th>Late</th><th>Flagged</th><th>Hours</th></tr></thead>
+        <tbody>
+          {#each dot.Coverage as c}
+            <tr><td>{c.Site}</td><td>{c.Scheduled}</td><td>{c.Open}</td><td>{c.ClockedIn}</td><td>{c.Late}</td><td>{c.Flagged}</td><td>{c.Hours?.toFixed?.(1)}</td></tr>
+          {/each}
+        </tbody>
+      </table>
+      <p  class="small"><a  href="/schedule">Open the schedule</a></p>
+    </div>
+  {/if}
+
   <form  method="get"  action="/reports/daily"  class="row card">
     <label  for="rr-space"  class="muted small">Department</label>
     <select  id="rr-space"  name="space">

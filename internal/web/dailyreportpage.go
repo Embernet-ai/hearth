@@ -303,6 +303,17 @@ func (s *Server) getDailyReports(w http.ResponseWriter, r *http.Request) {
 		q.Set("person", f.PersonID)
 	}
 	p.RepPDFHref = template.URL("/reports/daily.pdf?" + q.Encode())
+	// The day's coverage, from the schedule, for the people who build it: a section of the same page.
+	if s.schedule != nil {
+		day := time.Now()
+		if d, err := time.Parse("2006-01-02", f.To); err == nil {
+			day = d
+		}
+		if cov, err := s.schedule.Coverage(r.Context(), id.OrgID, id.PrincipalID, day); err == nil {
+			p.CoverageDay = day.Format("2 January 2006")
+			p.Coverage = cov
+		}
+	}
 	s.render(w, r, "dailyreports", p)
 }
 

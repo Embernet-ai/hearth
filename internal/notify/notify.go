@@ -80,6 +80,10 @@ func hrefOf(entityType, entityID string) string {
 		return "/time?sentback=1"
 	case core.EntityTimeApproval:
 		return "/time/approvals"
+	case core.EntityShift:
+		return "/schedule#s-" + entityID
+	case core.EntityShiftRequest:
+		return "/schedule#q-" + entityID
 	case core.EntityDeal:
 		return "/deals/" + entityID
 	case core.EntityCompany:
@@ -135,7 +139,8 @@ func (s *Service) SetPusher(p Pusher) { s.pusher = p }
 // (time off, departments) and the answers to them are approvals; the rest keep the reason the inbox gave.
 func pushKind(reason string, entityType core.EntityType) string {
 	if entityType == core.EntityTimeOff || entityType == core.EntityDepartmentRequest ||
-		entityType == core.EntityTimeEntry || entityType == core.EntityTimeApproval {
+		entityType == core.EntityTimeEntry || entityType == core.EntityTimeApproval ||
+		entityType == core.EntityShiftRequest {
 		return push.KindApprovals
 	}
 	switch reason {

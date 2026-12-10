@@ -547,6 +547,13 @@ TimeOff
 TimeOffKinds
 TimeOffPending
 TimeOffToDecide
+SchedulePending
+SchedulingOn
+Coverage
+CoverageDay
+Schedule
+Scheduling
+FlaggedPunches
 TimelineFrom
 TimelineTo
 Timer

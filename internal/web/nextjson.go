@@ -48,7 +48,7 @@ type nextAssets struct {
 // The behavior scripts, in the order they load. theme.js is left out: the interface
 // chooses its palette itself, under the same key. pwa.js registers the service worker and runs the
 // outbox, which has to keep working wherever somebody is.
-var nextScripts = []string{"ui.js", "editor.js", "live.js", "board.js", "spaces.js", "canvas.js", "pwa.js", "scan.js"}
+var nextScripts = []string{"ui.js", "editor.js", "live.js", "board.js", "spaces.js", "canvas.js", "pwa.js", "scan.js", "schedule.js"}
 
 func currentAssets() nextAssets {
 	a := nextAssets{CSS: []string{"/static/" + assetVersion() + "/hearth.css"}}

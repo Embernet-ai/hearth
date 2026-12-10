@@ -14,3 +14,10 @@ the address (`hearth.example.com`, with `https://` added for you, or a full addr
 
 The check is made by the phone itself, so it proves the phone can reach the server, not only that the server exists. The connect page
 holds nothing of any installation, needs no sign-in, and is the one page whose policy lets the browser reach another address to ask this.
+
+## Clocking in from the phone
+
+**Schedule & Time, Time clock** has a Clock in button. The phone sends where it is with the punch (the browser's location, which it asks you to allow
+the first time), and the punch is checked against the location's geofence. A punch outside the fence is still counted: it is flagged and goes to
+your approver beside the hours. If you do not allow the location, the punch is flagged for the same reason and still counted. Your shifts, and
+your swaps, give-aways and availability, are on the same page. [schedule-time.md](schedule-time.md) has the rest.

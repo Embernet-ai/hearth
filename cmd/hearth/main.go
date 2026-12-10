@@ -66,6 +66,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/push"
 	"github.com/Embernet-ai/hearth/internal/realtime"
 	"github.com/Embernet-ai/hearth/internal/rules"
+	"github.com/Embernet-ai/hearth/internal/schedule"
 	"github.com/Embernet-ai/hearth/internal/scim"
 	"github.com/Embernet-ai/hearth/internal/search"
 	"github.com/Embernet-ai/hearth/internal/social"
@@ -540,6 +541,14 @@ func run() error {
 			worker.Handle(stores.PushKind, d.RetryPush)
 		}
 	}
+	// Scheduling and the time clock: shifts, swaps, availability, wages, and the geofenced punch. A punch starts a time entry
+	// in whichever back end holds time, so the timer is the Set's. With EmberOPS each change is also copied there.
+	schedSvc := schedule.New(pools.Web, set.Time, web.NewScheduleNotifier(notifySvc))
+	var schedSync *stores.ScheduleSync
+	if ops != nil {
+		schedSync = &stores.ScheduleSync{Base: stores.Base{C: ops, Loc: cfg.EmberOPSTimezone}, Dir: stores.Directory{C: ops}, Log: log}
+		schedSvc.WithMirror(schedSync.Write).WithEvents(schedSync).WithoutBackgroundStop()
+	}
 	// With EmberOPS holding the records, a person has to exist there before their first page works: their User, their
 	// Employee and the approver link. emberops-migrate made them once; this makes them for whoever signs in next.
 	var peopleSync web.PersonSync
@@ -563,6 +572,8 @@ func run() error {
 	// same store as the page so it reaches EmberOps on that back end.
 	apiSvc.WithTimeOff(set.TimeOff)
 	mcpSrv.Add(apiSvc.TimeOffTools())
+	apiSvc.WithSchedule(schedSvc)
+	mcpSrv.Add(apiSvc.ScheduleTools())
 	// Archive and restore, comments, time, assigning and sites: the rest of what the app does.
 	apiSvc.WithComments(channelsSvc)
 	apiSvc.WithCalendar(set.Calendar)
@@ -598,6 +609,7 @@ func run() error {
 		Offline: offlineSvc, Search: searchSvc,
 		Playground:   playground.New(pools.Web, azSvc, set.Plant, set.Docs, channelsSvc, set.Time, set.TimeOff),
 		TimeOff:      set.TimeOff,
+		Schedule:     schedSvc,
 		People:       peopleSync,
 		DeptRequests: set.DeptReqs,
 		Teams:        set.Teams, Audit: auditSvc, SCIM: scimSvc, Authz: azSvc,
@@ -783,6 +795,14 @@ func run() error {
 		}
 		go connectSvc.Run(ctx, every)
 		log.Info("connectors scheduled", "every", every.String())
+	}
+
+	// The time clock's auto clock-out, and the EmberOPS copy of the schedule. Both are idempotent, so every replica may run them.
+	if cfg.WorkerEnabled {
+		go keepClockTidy(ctx, schedSvc, log)
+		if schedSync != nil {
+			go schedSync.ResyncLoop(ctx, schedSvc)
+		}
 	}
 
 	// Schedule the recurring work: the due-soon sweep and everybody's digest.
@@ -983,6 +1003,27 @@ func keepSpacesInSync(ctx context.Context, db *pgxpool.Pool, sync *stores.SpaceS
 			return
 		case <-t.C:
 			run()
+		}
+	}
+}
+
+// keepClockTidy clocks out people still clocked in once their shift's auto clock-out has passed, and sends the shift alarms, every minute.
+func keepClockTidy(ctx context.Context, svc *schedule.Service, log *slog.Logger) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			c, cancel := context.WithTimeout(ctx, 50*time.Second)
+			if n, err := svc.AutoClockOut(c, time.Now()); err != nil {
+				log.WarnContext(ctx, "auto clock-out", "stopped", n, "error", err)
+			}
+			if n, err := svc.SendAlarms(c, time.Now()); err != nil {
+				log.WarnContext(ctx, "shift alarms", "sent", n, "error", err)
+			}
+			cancel()
 		}
 	}
 }
