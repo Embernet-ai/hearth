@@ -177,3 +177,20 @@ describe('the daily report', () => {
     expect(text(draw('dailyreports', page({})))).not.toContain('Schedule coverage');
   });
 });
+
+describe('the schedule as the server sends it when nothing is scheduled', () => {
+  // Go sends an empty list as null. The first release drew a blank page for everybody because a swap list read a null cell.
+  const nulls = (over: Record<string, unknown> = {}) => schedule({
+    Sites: null, Positions: null, People: null, Templates: null, TimeOffToDecide: null, Requests: null, Availability: null, NowIn: null, NowLate: null,
+    Flagged: null, Mine: null, Open: null, MyRequest: null, Foot: null,
+    Rows: [{ Key: 'open', Name: 'Open shifts', Hours: '0.0', Open: true, Cells: [{ Date: '2026-12-08', Hours: 0, Shifts: null }] }, { Key: 'e:u1', Name: 'Ana', Hours: '0.0', Open: false, Cells: null }],
+    ...over,
+  });
+  test('draws the page instead of failing on a null list, for a manager and an employee', () => {
+    for (const caps of [{ Manage: true, Admin: true }, { Manage: false, Admin: false }]) {
+      const d = draw('schedule', pageOf(nulls({ Caps: caps })));
+      expect(text(d)).toContain('Schedule & Time');
+      expect(text(d)).toContain('Nothing is waiting on you.');
+    }
+  });
+});
