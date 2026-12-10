@@ -142,10 +142,10 @@
             {#if s?.View !== 'month'}
               <div class="sched-who"><strong>{row.Name}</strong><span class="muted small">{row.Hours} h</span></div>
             {/if}
-            {#each row.Cells as cell}
+            {#each row.Cells ?? [] as cell}
               <div class={'sched-cell' + (cell.Date === s?.SelectedDay ? ' sel' : '')} data-date={cell.Date} data-row={row.Key}>
                 {#if s?.View === 'month'}<span class="sched-dnum">{cell.Date.slice(8)}</span>{/if}
-                {#each cell.Shifts as sh}
+                {#each cell.Shifts ?? [] as sh}
                   <details class={'sched-chip' + (sh.Draft ? ' draft' : '') + (sh.Mine ? ' mine' : '')} id={'s-' + sh.ID} data-shift={sh.ID} draggable={manage ? 'true' : 'false'}
                     style={'--chip:' + sh.PositionColor}>
                     <summary>
@@ -445,7 +445,7 @@
           </label>
           <label>For this shift of theirs
             <select name="other_shift_id" required>
-              {#each (s?.Rows ?? []).flatMap((r) => r.Cells.flatMap((c) => c.Shifts)).filter((x) => !x.Mine && !x.Open && !x.Draft) as x}
+              {#each (s?.Rows ?? []).flatMap((r) => (r.Cells ?? []).flatMap((c) => c.Shifts ?? [])).filter((x) => !x.Mine && !x.Open && !x.Draft) as x}
                 <option value={x.ID}>{x.PersonName}: {x.DayLabel}, {x.Label}</option>
               {/each}
             </select>
