@@ -1,5 +1,5 @@
-/* Schedule & Time: the grid, the chips, the KPI strip and the right rail. Colors come from the house tokens; a position's own
-   color reaches a chip through --chip. On a phone the grid shows one day and the rail becomes tabs. */
+/* Schedule & Time: the sub-navigation, the grid, the chips, the KPI strip and a block for each screen. Colors come from the house
+   tokens; a position's own color reaches a chip through --chip. On a phone the grid shows one day. */
 
 .schedule select, .schedule textarea, .schedule input:not([type=checkbox]):not([type=radio]):not([type=color]) { max-width: 100%; box-sizing: border-box; }
 .schedule .sched-toolbar { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: end; margin-bottom: 1rem; }
@@ -15,7 +15,6 @@
 .sched-kpis strong { font-size: var(--en-fs-lg, 1.25rem); color: var(--en-ink, #101828); }
 .sched-kpis li:has(> span) { padding: 0.5rem 0.75rem; }
 
-.sched-layout { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 1rem; align-items: start; }
 .sched-main { min-width: 0; overflow-x: auto; }
 
 .sched-daytabs { display: none; gap: 0.25rem; margin-bottom: 0.5rem; }
@@ -60,10 +59,17 @@
 .sched-actions .sched-pop { position: relative; }
 .sched-actions .sched-pop > form { position: absolute; z-index: 5; padding: 0.75rem; border: 1px solid var(--en-border, #eaecf0); border-radius: 0.5rem; background: var(--en-card, #fff); min-width: 15rem; box-shadow: 0 6px 20px rgba(16, 24, 40, 0.12); }
 
-.sched-rail { border: 1px solid var(--en-border, #eaecf0); border-radius: 0.5rem; padding: 0.75rem; min-width: 0; }
-.sched-railtabs { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 0.5rem; }
-.sched-railtabs button { padding: 0.3rem 0.6rem; border: 1px solid var(--en-border, #eaecf0); border-radius: 0.4rem; background: transparent; color: inherit; cursor: pointer; }
-.sched-railtabs button.on { background: var(--en-teal-tint, #ecfeff); border-color: var(--en-teal-600, #0e7490); font-weight: 600; }
+/* The tool's own sub-navigation and the person picker, above every screen. */
+.sched-picker { margin: 0 0 0.75rem; align-items: end; gap: 0.5rem; flex-wrap: wrap; }
+.sched-subnav { flex-wrap: wrap; gap: 0.25rem 0.5rem; margin: 0.25rem 0 1rem; border-bottom: 1px solid var(--en-border, #eaecf0); }
+.sched-subnav a { white-space: nowrap; }
+.sched-subnav .ncount { margin-left: 0.35rem; }
+/* A screen is a stack of blocks that use the width they are given; a form never stretches past a readable line. */
+.sched-block { margin: 0 0 1.25rem; min-width: 0; }
+.sched-block form.stack { max-width: 44rem; }
+.sched-inline { padding: 0.5rem 0; max-width: 44rem; }
+.sched-line > summary { cursor: pointer; }
+.sched-line.draft > summary { font-style: italic; }
 .sched-item { padding: 0.5rem 0; border-top: 1px solid var(--en-border, #eaecf0); }
 .sched-item:first-child { border-top: 0; }
 .sched-fence { width: 8rem; height: 8rem; display: block; margin: 0.25rem 0 0.5rem; }
@@ -77,14 +83,10 @@
 .tabs a { padding: 0.3rem 0.7rem; border-bottom: 2px solid transparent; text-decoration: none; color: inherit; }
 .tabs a.on { border-bottom-color: var(--en-ember, #d92d20); font-weight: 600; }
 
-@media (max-width: 900px) {
-  .sched-layout { grid-template-columns: minmax(0, 1fr); }
-}
-
-/* A phone: one day at a time, the days as tabs, the rail's panels under the grid. */
+/* A phone: one day at a time, the days as tabs. */
 @media (max-width: 720px) {
   .schedule .sched-toolbar form.row label { display: block; width: 100%; }
-  .schedule .sched-toolbar select, .sched-rail select, .sched-rail input:not([type=checkbox]):not([type=radio]):not([type=color]) { width: 100%; }
+  .schedule .sched-toolbar select, .sched-block select, .sched-block input:not([type=checkbox]):not([type=radio]):not([type=color]) { width: 100%; }
   .schedule .sched-range { min-width: 0; flex: 1; }
   .sched-daytabs { display: flex; flex-wrap: wrap; }
   .sched-grid { min-width: 0; }

@@ -81,9 +81,10 @@ func hrefOf(entityType, entityID string) string {
 	case core.EntityTimeApproval:
 		return "/time/approvals"
 	case core.EntityShift:
-		return "/schedule#s-" + entityID
+		return "/schedule?person=all#s-" + entityID
 	case core.EntityShiftRequest:
-		return "/schedule#q-" + entityID
+		// The swap, give-away or claim, on the screen that lists them; a manager sees the whole team there.
+		return "/schedule/requests?person=all#q-" + entityID
 	case core.EntityDeal:
 		return "/deals/" + entityID
 	case core.EntityCompany:

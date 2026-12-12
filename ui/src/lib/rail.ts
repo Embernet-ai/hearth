@@ -35,6 +35,7 @@ export const mine: RailGroup = {
   items: [
     { label: 'Dashboard', href: '/' },
     { label: 'Tools', href: '/tools', show: (pg) => !!pg.ToolsOn },
+    { label: 'Schedule & Time', href: '/schedule', badge: (pg) => pg.SchedulePending, on: pre('/schedule') },
     { label: 'Inbox', href: '/inbox', badge: (pg) => pg.Unread },
     { label: 'Outbox', href: '/outbox', badge: (pg) => pg.Undecided },
   ],
@@ -84,7 +85,6 @@ export const groups: RailGroup[] = [
       { label: 'Workload', href: '/workload', show: can('time_all') },
       { label: 'Time report', href: '/reports/time', show: can('finance') },
       { label: 'Time off', href: '/time-off', badge: (pg) => pg.TimeOffPending },
-      { label: 'Schedule & Time', href: '/schedule', badge: (pg) => pg.SchedulePending, on: pre('/schedule') },
       {
         label: 'Approvals',
         href: '/time/approvals',
