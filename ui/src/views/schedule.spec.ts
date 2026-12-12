@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { draw, page, text } from './testing/draw';
-import { groups, visibleItems } from '../lib/rail';
+import { groups, mine, visibleItems, isOn } from '../lib/rail';
 
 const shift = (over: Record<string, unknown> = {}) => ({
   ID: 's1', SiteID: 'site1', SiteName: 'Plant One', PositionID: 'p1', PositionName: 'Operator', PositionColor: '#2563eb', PersonID: 'u1', PersonName: 'Ana Alvarez',
@@ -9,6 +9,8 @@ const shift = (over: Record<string, unknown> = {}) => ({
 });
 
 const schedule = (over: Record<string, unknown> = {}) => ({
+  Section: 'schedule', Me: 'me', PersonID: 'me', PersonName: 'Yessid', Everyone: false, Narrowed: false,
+  Picker: [{ ID: 'me', Name: 'Yessid' }, { ID: 'u1', Name: 'Ana Alvarez' }, { ID: 'u2', Name: 'Colin Cole' }],
   Caps: { Manage: true, Admin: true }, Settings: { WeekStarts: 1, OvertimeHours: 40, ShiftAcceptance: false, AllowDrops: true, AllowSwaps: true },
   Sites: [{ ID: 'site1', Name: 'Plant One', Schedulable: true, Timezone: 'America/New_York', Location: 'Warren, OH',
     Rules: { GeofenceOn: true, RadiusM: 150, PassRule: 'or', AppliesTo: 'in', OutsideAction: 'flag', EarlyMinutes: 15, AutoOutMins: 60, AllowedIPs: ['203.0.113.0/24'], Lat: 41.2, Lng: -80.8 } }],
@@ -23,16 +25,18 @@ const schedule = (over: Record<string, unknown> = {}) => ({
   ],
   Foot: [{ Date: '2026-12-07', Hours: '0.0', Heads: 0 }, { Date: '2026-12-08', Hours: '15.0', Heads: 1 }],
   KPI: { Shifts: 3, OpenShifts: 1, PendingReqs: 1, ClockedIn: 1, Unpublished: 1, LaborUnknown: false }, KPIHours: '15.0', KPIOvertime: '0.0', KPILabor: '300.00', Unpublished: 1,
-  Templates: ['Usual week'], TimeOffToDecide: [], Requests: [], Availability: [], NowIn: [], NowLate: [], Flagged: [], Mine: [], Open: [], MyRequest: [], ...over,
+  Templates: ['Usual week'], TimeOffToDecide: [], Requests: [], Availability: [], NowIn: [], NowLate: [], Flagged: [], Mine: [], Open: [], MyRequest: [], Upcoming: [], Swappable: [], PersonAvail: [], ...over,
 });
 
-const pageOf = (s: Record<string, unknown>) => page({ Schedule: s });
+const pageOf = (s: Record<string, unknown>) => page({ Schedule: s, Identity: { PrincipalID: 'me', OrgID: 'o', DisplayName: 'Yessid', Subjects: [], MustChangePassword: false } });
+const on = (section: string, over: Record<string, unknown> = {}) => draw('schedule', pageOf(schedule({ Section: section, ...over })));
+const employee = { Caps: { Manage: false, Admin: false }, KPI: null, People: [], Picker: [], Templates: [] };
 
-describe('the schedule panel for a manager', () => {
-  const d = draw('schedule', pageOf(schedule()));
-  test('has the toolbar, the KPI strip, the grid and the rail', () => {
+describe('the schedule screen for a manager', () => {
+  const d = on('schedule');
+  test('has the toolbar, the KPI strip and the grid', () => {
     const t = text(d);
-    for (const want of ['Schedule & Time', 'Templates', 'Copy week', 'Publish 1 change', 'Scheduled hours', 'Est. labor', 'Open shifts', 'Unpublished', 'Needs approval', 'Time clock', 'Day', 'Week', 'Month']) {
+    for (const want of ['Schedule & Time', 'Templates', 'Copy week', 'Publish 1 change', 'Scheduled hours', 'Est. labor', 'Open shifts', 'Unpublished', 'Day', 'Week', 'Month']) {
       expect(t, want).toContain(want);
     }
     expect(d.querySelector('select[name=group] option[value=position]')).not.toBeNull();
@@ -45,44 +49,150 @@ describe('the schedule panel for a manager', () => {
   test('a chip edits and removes its shift, and a cell adds one', () => {
     expect(d.querySelector('form[action="/schedule/shifts/s1/change"] input[name=date]')).not.toBeNull();
     expect(d.querySelector('form[action="/schedule/shifts/s1/archive"]')).not.toBeNull();
-    expect(d.querySelector('form[action="/schedule/shifts"] input[name=repeat_until]')).not.toBeNull();
-    expect(d.querySelector('form[action="/schedule/shifts"] select[name=person_id][multiple]')).not.toBeNull();
+    expect(d.querySelector('form[method=post][action="/schedule/shifts"] input[name=repeat_until]')).not.toBeNull();
+    expect(d.querySelector('form[method=post][action="/schedule/shifts"] select[name=person_id][multiple]')).not.toBeNull();
   });
   test('shows the daily hours and headcount footer', () => {
     expect(text(d)).toContain('15.0 h · 1 person');
-  });
-  test('an admin sees labor and the payroll download', () => {
-    expect(text(d)).toContain('$300.00');
-    expect(d.querySelector('form[action="/schedule/gusto.csv"]')).not.toBeNull();
   });
   test('the day tabs give a phone one day at a time', () => {
     expect(d.querySelectorAll('.sched-daytabs a').length).toBe(2);
     expect(d.querySelectorAll('.sched-cell.sel').length).toBeGreaterThan(0);
   });
+  test('every form on it comes back to the same screen and person', () => {
+    const f = d.querySelector('form[action="/schedule/shifts/s1/change"]')!;
+    expect(f.querySelector('input[name=keep_section]')?.getAttribute('value')).toBe('schedule');
+    expect(f.querySelector('input[name=keep_person]')?.getAttribute('value')).toBe('');
+  });
 });
 
-describe('the schedule panel for an employee', () => {
-  const d = draw('schedule', pageOf(schedule({
-    Caps: { Manage: false, Admin: false }, KPI: null, People: [], Templates: [],
-    Rows: [{ Key: 'e:u1', Name: 'Ana Alvarez', Hours: '7.5', Open: false, Cells: [{ Date: '2026-12-08', Shifts: [shift({ Mine: true })] }] },
-      { Key: 'open', Name: 'Open shifts', Hours: '0', Open: true, Cells: [{ Date: '2026-12-08', Shifts: [shift({ ID: 's9', PersonID: '', Open: true, PersonName: '' })] }] }],
-    Mine: [shift({ Mine: true })],
-  })));
-  test('cannot build the schedule or reach wages and settings', () => {
-    expect(d.querySelector('form[action="/schedule/shifts"]')).toBeNull();
-    expect(d.querySelector('form[action="/schedule/publish"]')).toBeNull();
-    expect(d.querySelector('form[action="/schedule/settings"]')).toBeNull();
-    expect(d.querySelector('form[action="/schedule/gusto.csv"]')).toBeNull();
-    expect(text(d)).not.toContain('Est. labor');
+describe('the sub-navigation', () => {
+  test('gives every part its own address, and an admin all of them', () => {
+    const d = on('shifts');
+    const hrefs = [...d.querySelectorAll('.sched-subnav a')].map((a) => (a.getAttribute('href') ?? '').split('?')[0]);
+    expect(hrefs).toEqual(['/schedule', '/schedule/shifts', '/schedule/requests', '/schedule/availability', '/schedule/clock', '/schedule/approvals',
+      '/schedule/positions', '/schedule/locations', '/schedule/settings', '/schedule/payroll']);
+    expect(d.querySelector('.sched-subnav a.on')?.getAttribute('href')).toContain('/schedule/shifts');
   });
-  test('can give away their own shift, ask for an open one, swap, and set availability', () => {
+  test('keeps the picked person on every link', () => {
+    const d = on('clock', { PersonID: 'u1' });
+    for (const a of d.querySelectorAll('.sched-subnav a')) expect(a.getAttribute('href')).toContain('person=u1');
+  });
+  test('an employee gets the parts they can use and no manager or admin screens', () => {
+    const hrefs = [...on('schedule', employee).querySelectorAll('.sched-subnav a')].map((a) => (a.getAttribute('href') ?? '').split('?')[0]);
+    expect(hrefs).toEqual(['/schedule', '/schedule/shifts', '/schedule/requests', '/schedule/availability', '/schedule/clock', '/schedule/approvals']);
+  });
+  test('a manager who is not an admin gets positions and locations but not settings or payroll', () => {
+    const hrefs = [...on('schedule', { Caps: { Manage: true, Admin: false } }).querySelectorAll('.sched-subnav a')].map((a) => (a.getAttribute('href') ?? '').split('?')[0]);
+    expect(hrefs).toContain('/schedule/positions');
+    expect(hrefs).not.toContain('/schedule/settings');
+    expect(hrefs).not.toContain('/schedule/payroll');
+  });
+});
+
+describe('the person picker', () => {
+  test('lets a manager pick anybody they manage or the whole team, starting on themselves', () => {
+    const d = on('schedule');
+    const sel = d.querySelector('form[data-picker] select[name=person]')!;
+    expect([...sel.querySelectorAll('option')].map((o) => o.getAttribute('value'))).toEqual(['me', 'u1', 'u2', 'all']);
+    expect(sel.querySelector('option[selected]')?.getAttribute('value')).toBe('me');
+    expect(sel.querySelector('option[value=me]')?.textContent).toContain('(me)');
+  });
+  test('sits above the sub-navigation', () => {
+    const d = on('schedule');
+    const picker = d.querySelector('[data-picker]')!;
+    const nav = d.querySelector('.sched-subnav')!;
+    expect(picker.compareDocumentPosition(nav) & 4).toBeTruthy();
+  });
+  test('shows the picked person on a screen and keeps them in the links', () => {
+    const d = on('availability', { PersonID: 'u1', PersonName: 'Ana Alvarez', PersonAvail: [{ ID: 'a2', Person: 'Ana Alvarez', Text: 'Every Monday: Available, all day', Status: 'approved' }] });
+    expect(d.querySelector('form[data-picker] option[selected]')?.getAttribute('value')).toBe('u1');
+    expect(text(d)).toContain('Every Monday');
+    expect(d.querySelector('form[action="/schedule/availability"] input[name=person_id]')?.getAttribute('value')).toBe('u1');
+    expect(d.querySelector('form[action="/schedule/availability"] input[name=keep_person]')?.getAttribute('value')).toBe('u1');
+  });
+  test('the whole team is one choice away', () => {
+    const d = on('schedule', { Everyone: true, PersonID: '' });
+    expect(d.querySelector('form[data-picker] option[selected]')?.getAttribute('value')).toBe('all');
+    expect(d.querySelector('input[name=keep_person]')?.getAttribute('value')).toBe('all');
+  });
+  test('somebody who is not a manager gets no choice, only themselves', () => {
+    const d = on('schedule', employee);
+    expect(d.querySelector('select[name=person]')).toBeNull();
+    expect(text(d)).toContain('Showing: Yessid');
+  });
+});
+
+describe('shifts and open shifts', () => {
+  const d = on('shifts', { Open: [shift({ ID: 's9', PersonID: '', PersonName: '', Open: true, Mine: false })], Upcoming: [shift()] });
+  test('lists the range and the open shifts, and a manager adds one with every field', () => {
+    const t = text(d);
+    for (const want of ['Add a shift', 'Shifts, 7 Dec to 13 Dec 2026', 'Open shifts', 'The next three weeks', 'Templates', 'Copy week']) expect(t, want).toContain(want);
+    const f = d.querySelector('form[method=post][action="/schedule/shifts"]')!;
+    expect(f.querySelector('input[name=date][type=date]')).not.toBeNull();
+    expect(f.querySelector('input[name=repeat_until]')).not.toBeNull();
+    expect(d.querySelector('form[action="/schedule/shifts/s9/change"] select[name=person_id]')).not.toBeNull();
+  });
+  test('an employee asks to take an open shift and cannot build the schedule', () => {
+    const e = on('shifts', { ...employee, Open: [shift({ ID: 's9', PersonID: '', PersonName: '', Open: true, Mine: false })] });
+    expect(e.querySelector('form[action="/schedule/requests"] input[name=kind][value=claim]')).not.toBeNull();
+    expect(e.querySelector('form[method=post][action="/schedule/shifts"]')).toBeNull();
+    expect(e.querySelector('form[method=post][action="/schedule/publish"]')).toBeNull();
+  });
+});
+
+describe('positions, locations, settings and payroll', () => {
+  test('positions edit, archive and add', () => {
+    const d = on('positions');
+    expect(d.querySelector('form[action="/schedule/positions/p1"] button[name=archive]')).not.toBeNull();
+    expect(d.querySelector('form[action="/schedule/positions"] input[name=requires_document]')).not.toBeNull();
+  });
+  test('locations carry the whole geofence form', () => {
+    const site = schedule().Sites[0];
+    const d = on('locations', { Site: site });
+    const f = d.querySelector('form[action="/schedule/sites/site1"]')!;
+    for (const n of ['schedulable', 'geofence_on', 'lat', 'lng', 'radius_m', 'timezone', 'allowed_ips', 'pass_rule', 'applies_to', 'outside_action', 'early_minutes', 'auto_out_minutes']) {
+      expect(f.querySelector(`[name=${n}]`), n).not.toBeNull();
+    }
+    expect(d.querySelector('svg.sched-fence')).not.toBeNull();
+  });
+  test('settings and the payroll file are for an admin', () => {
+    expect(on('settings').querySelector('form[action="/schedule/settings"] input[name=allow_swaps]')).not.toBeNull();
+    expect(on('payroll').querySelector('form[action="/schedule/gusto.csv"] input[name=from]')).not.toBeNull();
+    expect(on('schedule').querySelector('form[action="/schedule/gusto.csv"]')).toBeNull();
+  });
+  test('an admin sees labor on the schedule and an employee does not', () => {
+    expect(text(on('schedule'))).toContain('$300.00');
+    expect(text(on('schedule', employee))).not.toContain('Est. labor');
+  });
+});
+
+describe('swaps and drops, and availability, for an employee', () => {
+  const e = (section: string, over: Record<string, unknown> = {}) => on(section, { ...employee, Mine: [shift({ Mine: true })], Swappable: [shift({ ID: 'o1', Mine: false })], ...over });
+  test('can give away their own shift, ask for an open one and swap', () => {
+    const d = e('requests', { Open: [shift({ ID: 's9', PersonID: '', Open: true, PersonName: '', Mine: false })] });
     expect(d.querySelector('form[action="/schedule/requests"] input[name=kind][value=drop]')).not.toBeNull();
     expect(d.querySelector('form[action="/schedule/requests"] input[name=kind][value=claim]')).not.toBeNull();
     expect(d.querySelector('form[action="/schedule/requests"] input[name=kind][value=swap]')).not.toBeNull();
-    expect(d.querySelector('form[action="/schedule/availability"]')).not.toBeNull();
     expect(text(d)).toContain('Your manager decides every swap, give-away and claim.');
   });
+  test('sets availability', () => {
+    expect(e('availability').querySelector('form[action="/schedule/availability"] select[name=weekday]')).not.toBeNull();
+  });
+  test('withdraws a pending request of their own', () => {
+    const d = e('requests', { MyRequest: [{ ID: 'q9', Kind: 'swap', KindLabel: 'Swap', Requester: 'Yessid', Status: 'pending', Summary: 'x', Mine: true, WarnText: [] }] });
+    expect(d.querySelector('form[action="/schedule/requests/q9/cancel"]')).not.toBeNull();
+  });
+  test('a manager looking at somebody else does not get forms that act as themselves', () => {
+    const d = on('requests', { PersonID: 'u1', Mine: [shift()] });
+    expect(d.querySelector('form[method=post][action="/schedule/requests"]')).toBeNull();
+    expect(text(d)).toContain('asked for by the person themselves');
+  });
+});
+
+describe('the time clock', () => {
   test('clocks in with the phone location fields', () => {
+    const d = on('clock', employee);
     const f = d.querySelector('form[action="/schedule/clock"]')!;
     expect(f.getAttribute('data-geo')).toBe('1');
     // A field named action would shadow the form's own action property and break the interface's submit.
@@ -90,34 +200,54 @@ describe('the schedule panel for an employee', () => {
     for (const n of ['lat', 'lng', 'accuracy_m']) expect(f.querySelector(`input[name=${n}]`)).not.toBeNull();
     expect(f.querySelector('button')?.textContent).toContain('Clock in');
   });
+  test('lists who is in, who is late, the flagged punches and the kiosk', () => {
+    const d = on('clock', {
+      NowIn: [{ EntryID: 'e0', Person: 'Ana Alvarez', Site: 'Plant One', InLabel: 'Tue 8 Dec, 8:02am', Flagged: false }],
+      NowLate: [{ ID: 'l1', PersonName: 'Colin Cole', Label: '8am', SiteName: 'Plant One' }],
+      Flagged: [{ EntryID: 'e1', Person: 'Ana Alvarez', InLabel: 'Tue 8 Dec, 8:02am', FlagReason: 'outside the location\'s geofence', Distance: '1850 m from the center' }],
+    });
+    const t = text(d);
+    for (const want of ['Clocked in now', 'Ana Alvarez', 'Late', 'Colin Cole was due', 'Flagged punches', '1850 m from the center']) expect(t, want).toContain(want);
+    expect(d.querySelector('form[action="/schedule/punches/e1/review"]')).not.toBeNull();
+    expect(d.querySelector('a[href="/schedule/kiosk"]')).not.toBeNull();
+  });
 });
 
-describe('the approvals rail', () => {
-  const d = draw('schedule', pageOf(schedule({
-    Requests: [{ ID: 'q1', Kind: 'swap', KindLabel: 'Swap', Requester: 'Ana Alvarez', Status: 'pending', Summary: 'Tue 8 Dec, 8am to 4pm at Plant One', Other: 'Colin Cole: Wed 9 Dec', WarnText: ['Colin Cole would be scheduled 44.0 hours this week, 4.0 over 40.'] }],
-    Availability: [{ ID: 'a1', Person: 'Colin Cole', Text: 'Every Tuesday: Not available, all day', Status: 'pending', Pending: true }],
+describe('approvals', () => {
+  const d = on('approvals', {
+    Requests: [{ ID: 'q1', Kind: 'swap', KindLabel: 'Swap', Requester: 'Ana Alvarez', Status: 'pending', Summary: 'Tue 8 Dec, 8am to 4pm at Plant One', Other: 'Colin Cole: Wed 9 Dec', WarnText: ['Colin Cole would be scheduled 44.0 hours this week, 4.0 over 40.'], Decide: true }],
+    Availability: [{ ID: 'a1', Person: 'Colin Cole', Text: 'Every Tuesday: Not available, all day', Status: 'pending', Pending: true, Decide: true }],
     Flagged: [{ EntryID: 'e1', Person: 'Ana Alvarez', InLabel: 'Tue 8 Dec, 8:02am', FlagReason: 'outside the location\'s geofence', Distance: '1850 m from the center' }],
-  })));
+    TimeOffToDecide: [{ ID: 't1', RequesterName: 'Ana Alvarez', Days: 2, StartsOn: '2026-12-10T00:00:00Z', EndsOn: '2026-12-11T00:00:00Z' }],
+  });
   test('lists a swap with its automatic check and Approve and Deny', () => {
     const f = d.querySelector('form[action="/schedule/requests/q1/decide"]')!;
     expect(f.querySelector('button[name=approve][value="1"]')).not.toBeNull();
     expect(f.querySelector('button[name=approve][value="0"]')).not.toBeNull();
     expect(text(d)).toContain('would be scheduled 44.0 hours this week');
   });
-  test('lists an availability change and a flagged punch to review', () => {
+  test('lists time off, an availability change and a flagged punch to review', () => {
+    expect(d.querySelector('a[href="/time-off#r-t1"]')).not.toBeNull();
     expect(d.querySelector('form[action="/schedule/availability/a1"] button[name=approve]')).not.toBeNull();
     expect(d.querySelector('form[action="/schedule/punches/e1/review"]')).not.toBeNull();
     expect(text(d)).toContain('1850 m from the center');
   });
+  test('says so when it is narrowed to one person, and when nothing waits', () => {
+    expect(text(on('approvals', { Narrowed: true, PersonID: 'u1', PersonName: 'Ana Alvarez' }))).toContain('Only what Ana Alvarez asked for');
+    expect(text(on('approvals'))).toContain('Nothing is waiting on you.');
+  });
 });
 
 describe('the rail', () => {
-  test('offers Schedule & Time next to Time off', () => {
-    const items = groups.flatMap((g) => g.items);
-    const i = items.findIndex((x) => x.href === '/schedule');
-    expect(i).toBeGreaterThan(0);
-    expect(items[i - 1].href).toBe('/time-off');
-    expect(visibleItems([items[i]], page({ SchedulePending: 3 })).length).toBe(1);
+  test('offers Schedule & Time directly below Tools', () => {
+    const items = groups.flatMap((g) => g.items).concat(mine.items);
+    expect(mine.items.map((x) => x.href).slice(0, 3)).toEqual(['/', '/tools', '/schedule']);
+    expect(items.filter((x) => x.href === '/schedule').length).toBe(1);
+    expect(visibleItems([mine.items[2]], page({ SchedulePending: 3 })).length).toBe(1);
+  });
+  test('stays lit on every subscreen', () => {
+    const item = mine.items[2];
+    for (const p of ['/schedule', '/schedule/shifts', '/schedule/payroll']) expect(isOn(item, p)).toBe(true);
   });
 });
 
@@ -188,11 +318,13 @@ describe('the schedule as the server sends it when nothing is scheduled', () => 
     Rows: [{ Key: 'open', Name: 'Open shifts', Hours: '0.0', Open: true, Cells: [{ Date: '2026-12-08', Hours: 0, Shifts: null }] }, { Key: 'e:u1', Name: 'Ana', Hours: '0.0', Open: false, Cells: null }],
     ...over,
   });
-  test('draws the page instead of failing on a null list, for a manager and an employee', () => {
+  test('draws every screen instead of failing on a null list, for a manager and an employee', () => {
     for (const caps of [{ Manage: true, Admin: true }, { Manage: false, Admin: false }]) {
-      const d = draw('schedule', pageOf(nulls({ Caps: caps })));
-      expect(text(d)).toContain('Schedule & Time');
-      expect(text(d)).toContain('Nothing is waiting on you.');
+      for (const section of ['schedule', 'shifts', 'positions', 'requests', 'availability', 'clock', 'approvals', 'locations', 'settings', 'payroll']) {
+        const d = draw('schedule', pageOf(nulls({ Caps: caps, Section: section, Upcoming: null, Swappable: null, PersonAvail: null, Picker: null })));
+        expect(text(d), section).toContain('Schedule & Time');
+      }
+      expect(text(draw('schedule', pageOf(nulls({ Caps: caps, Section: 'approvals' }))))).toContain('Nothing is waiting on you.');
     }
   });
 });

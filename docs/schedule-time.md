@@ -8,11 +8,16 @@ It is on by default in both back ends and has no switch.
 
 ## The page
 
-`/schedule`, in the rail under Time off. A toolbar (location, week navigation, Day, Week or Month, group by employee, position or location, Templates, Copy
-week, Publish N changes), a strip of numbers (scheduled hours, shifts, estimated labor for admins, overtime hours, open shifts, pending requests, clocked in
-now, unpublished) that each open the list behind them, the grid, and a right rail: Needs approval (time off, swaps, drops, claims, availability), Time clock,
-Mine, and the location's geofence with positions and the company's settings. On a phone the grid shows one day at a time, with the days as tabs and the rail
-as tabs under it.
+Schedule & Time sits in the left pane directly below Tools, and each part of it is its own screen with its own address, chosen from the tool's own
+navigation: the schedule (`/schedule`: a toolbar with location, week navigation, Day, Week or Month, group by employee, position or location, Templates, Copy
+week and Publish N changes, a strip of numbers that each open the list behind them, and the grid), shifts and open shifts (`/schedule/shifts`), swaps and
+drops (`/schedule/requests`), availability (`/schedule/availability`), the time clock and punches (`/schedule/clock`), approvals (`/schedule/approvals`:
+time off, swaps, drops, claims, availability and flagged punches), positions (`/schedule/positions`), locations and geofence (`/schedule/locations`), rules
+and settings (`/schedule/settings`) and the payroll export (`/schedule/payroll`). Positions and locations are for managers; settings and payroll are for admins.
+
+At the top of every screen, a manager picks whose schedule and time it shows: themselves (the start), anybody they manage, or everyone they manage. Anybody
+who is not a manager only ever sees themselves. Approvals lists the whole queue until one person is picked, then only what that person asked for. On a phone
+the grid shows one day at a time, with the days as tabs.
 
 The grid has an open shifts row, chips colored by position (dashed while unpublished), and a footer of hours and headcount for each day. Click an empty cell to
 add a shift, click a chip to change or remove it, or drag a chip to another day or person. The shift form has the date, start, end, a break of none to 60

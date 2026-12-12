@@ -73,6 +73,26 @@ type SchedulePage struct {
 	Unpublishable      int
 	PayFrom, PayTo     string
 	CanPayroll         bool
+
+	// Section is the subscreen being drawn: schedule, shifts, positions, requests, availability, clock, approvals,
+	// locations, settings or payroll. Each has its own address under /schedule.
+	Section string
+	// PersonID is whose schedule and time every subscreen shows; empty with Everyone set is the whole team. It is the
+	// signed-in person unless a manager picked somebody else, and anybody who is not a manager only ever gets themselves.
+	PersonID   string
+	PersonName string
+	Me         string
+	Everyone   bool
+	// Narrowed is a manager who picked one other person: the approvals queue then holds only what that person asked for.
+	Narrowed bool
+	// Picker is who a manager may pick, the signed-in person first. Empty for everybody else.
+	Picker []schedule.PersonRef
+	// Upcoming is the shown person's shifts in the next three weeks (everybody's when the whole team is shown).
+	Upcoming []SchedShift
+	// Swappable is the other people's published shifts the signed-in person could ask to swap for.
+	Swappable []SchedShift
+	// PersonAvail is the shown person's availability and time unavailable.
+	PersonAvail []SchedAvail
 }
 
 type SchedDay struct {
@@ -141,6 +161,8 @@ type SchedRequest struct {
 	Other       string
 	WarnText    []string
 	Mine        bool
+	// Decide is a pending request the signed-in person may approve or deny.
+	Decide bool
 }
 
 type SchedPunch struct {
@@ -199,12 +221,17 @@ func (s *Server) schedFail(w http.ResponseWriter, r *http.Request, err error) {
 
 func (s *Server) schedBack(w http.ResponseWriter, r *http.Request, msg string) {
 	q := url.Values{"done": {msg}}
-	for _, k := range []string{"site", "view", "group", "d", "filter"} {
+	for _, k := range []string{"site", "view", "group", "d", "filter", "person"} {
 		if v := r.FormValue("keep_" + k); v != "" {
 			q.Set(k, v)
 		}
 	}
-	http.Redirect(w, r, "/schedule?"+q.Encode(), http.StatusSeeOther)
+	// A form on a subscreen comes back to that subscreen, with the same person picked.
+	path := "/schedule"
+	if sec := r.FormValue("keep_section"); sec != "" && sec != "schedule" && schedSections[sec] {
+		path += "/" + sec
+	}
+	http.Redirect(w, r, path+"?"+q.Encode(), http.StatusSeeOther)
 }
 
 func warnText(ws []schedule.Warning) string {
@@ -215,9 +242,22 @@ func warnText(ws []schedule.Warning) string {
 	return strings.Join(parts, " ")
 }
 
-// getSchedule draws the panel.
+// schedSections are the subscreens of the tool, each at /schedule/<name> (the schedule itself is /schedule). A section
+// that only a manager or an admin may open says so here; the page and the navigation read the same table.
+var schedSections = map[string]bool{"schedule": true, "shifts": true, "positions": true, "requests": true, "availability": true,
+	"clock": true, "approvals": true, "locations": true, "settings": true, "payroll": true}
+
+// getSchedule draws the tool: the subscreen the address names, for the person the picker names.
 func (s *Server) getSchedule(w http.ResponseWriter, r *http.Request) {
 	if !s.wantSchedule(w, r) {
+		return
+	}
+	section := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/schedule"), "/")
+	if section == "" {
+		section = "schedule"
+	}
+	if !schedSections[section] {
+		s.fail(w, r, http.StatusNotFound, "That part of Schedule & Time does not exist.")
 		return
 	}
 	id := auth.From(r.Context())
@@ -233,7 +273,11 @@ func (s *Server) getSchedule(w http.ResponseWriter, r *http.Request) {
 		s.schedFail(w, r, err)
 		return
 	}
-	pg := &SchedulePage{Caps: caps, Settings: set, Message: q.Get("done"), CanPayroll: caps.Admin}
+	if (section == "positions" || section == "locations") && !caps.Manage || (section == "settings" || section == "payroll") && !caps.Admin {
+		s.schedFail(w, r, schedule.ErrDenied)
+		return
+	}
+	pg := &SchedulePage{Caps: caps, Settings: set, Message: q.Get("done"), CanPayroll: caps.Admin, Section: section, Me: id.PrincipalID, PersonID: id.PrincipalID}
 	if pg.Sites, err = s.schedule.Sites(ctx, id.OrgID, id.PrincipalID); err != nil {
 		s.schedFail(w, r, err)
 		return
@@ -303,16 +347,47 @@ func (s *Server) getSchedule(w http.ResponseWriter, r *http.Request) {
 			Today: d.Format("2006-01-02") == now.Format("2006-01-02"), Selected: d.Format("2006-01-02") == pg.SelectedDay})
 	}
 
-	shifts, err := s.schedule.Shifts(ctx, id.OrgID, id.PrincipalID, schedule.ShiftFilter{From: start, To: end, SiteID: pg.SiteID, Unpublished: caps.Manage})
-	if err != nil {
-		s.schedFail(w, r, err)
-		return
-	}
 	if caps.Manage {
 		if pg.People, err = s.schedule.People(ctx, id.OrgID, id.PrincipalID); err != nil {
 			s.schedFail(w, r, err)
 			return
 		}
+		// The picker: the signed-in manager first, then everybody they manage. A person who is not on the list is not pickable.
+		pg.Picker = []schedule.PersonRef{{ID: id.PrincipalID}}
+		known := map[string]bool{id.PrincipalID: true}
+		for _, p := range pg.People {
+			if p.ID == id.PrincipalID {
+				pg.Picker[0] = p
+				continue
+			}
+			known[p.ID] = true
+			pg.Picker = append(pg.Picker, p)
+		}
+		switch pick := q.Get("person"); {
+		case pick == "all":
+			pg.PersonID, pg.Everyone = "", true
+		case pick != "" && known[pick]:
+			pg.PersonID = pick
+			pg.Narrowed = pick != id.PrincipalID
+		}
+		for _, p := range pg.Picker {
+			if p.ID == pg.PersonID {
+				pg.PersonName = p.Name
+			}
+		}
+	}
+	// A manager's grid is the person they picked. Everybody else keeps the grid their organization's settings give them
+	// (their own shifts, or everybody's published ones when employees see all), so nothing they could see is taken away.
+	gridPerson := ""
+	if caps.Manage {
+		gridPerson = pg.PersonID
+	}
+	shifts, err := s.schedule.Shifts(ctx, id.OrgID, id.PrincipalID, schedule.ShiftFilter{From: start, To: end, SiteID: pg.SiteID, PersonID: gridPerson, Unpublished: caps.Manage})
+	if err != nil {
+		s.schedFail(w, r, err)
+		return
+	}
+	if caps.Manage {
 		pg.Templates, _ = s.schedule.Templates(ctx, id.OrgID, id.PrincipalID)
 		if pg.KPI, err = s.schedule.Summary(ctx, id.OrgID, id.PrincipalID, start, end); err == nil {
 			pg.KPIHours = fmt.Sprintf("%.1f", pg.KPI.ScheduledHours)
@@ -337,44 +412,139 @@ func (s *Server) getSchedule(w http.ResponseWriter, r *http.Request) {
 		}
 		pg.TimeOffToDecide = pend
 	}
+	// Requests: the pending ones the signed-in person decides (the queue), and the ones that belong to the person shown.
+	decide := map[string]bool{}
+	var queue []schedule.Request
 	if reqs, err := s.schedule.Requests(ctx, id.OrgID, id.PrincipalID, "decide"); err == nil {
+		queue = reqs
 		for _, x := range reqs {
-			pg.Requests = append(pg.Requests, schedRequest(x, loc, id.PrincipalID))
+			if x.Status == "pending" {
+				decide[x.ID] = true
+			}
+			if x.Status == "pending" && pg.Section == "approvals" {
+				sr := schedRequest(x, loc, id.PrincipalID)
+				sr.Decide = true
+				pg.Requests = append(pg.Requests, sr)
+			}
 		}
 	}
-	if mine, err := s.schedule.Requests(ctx, id.OrgID, id.PrincipalID, "mine"); err == nil {
+	seen := map[string]bool{}
+	add := func(x schedule.Request) {
+		if seen[x.ID] {
+			return
+		}
+		seen[x.ID] = true
+		sr := schedRequest(x, loc, id.PrincipalID)
+		sr.Decide = decide[x.ID]
+		pg.MyRequest = append(pg.MyRequest, sr)
+	}
+	if mine, err := s.schedule.Requests(ctx, id.OrgID, id.PrincipalID, "mine"); err == nil && (pg.Everyone || pg.PersonID == id.PrincipalID) {
 		for _, x := range mine {
-			pg.MyRequest = append(pg.MyRequest, schedRequest(x, loc, id.PrincipalID))
+			add(x)
+		}
+	}
+	for _, x := range queue {
+		if pg.Everyone || x.RequesterID == pg.PersonID || (pg.PersonID != id.PrincipalID && x.TargetID == pg.PersonID) {
+			add(x)
 		}
 	}
 	days := []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
+	pendingAvail := map[string]bool{}
 	if av, err := s.schedule.Availabilities(ctx, id.OrgID, id.PrincipalID, "", true); err == nil {
 		for _, a := range av {
-			pg.Availability = append(pg.Availability, SchedAvail{ID: a.ID, Person: a.Person, Text: availText(a, days), Status: a.Status, Pending: true})
+			pendingAvail[a.ID] = true
+			pg.Availability = append(pg.Availability, SchedAvail{ID: a.ID, PersonID: a.PersonID, Person: a.Person, Text: availText(a, days), Status: a.Status, Pending: true, Decide: true})
+		}
+	}
+	// The shown person's availability. For the whole team it is every manageable person's.
+	if pg.Section == "availability" {
+		who := []string{pg.PersonID}
+		if pg.Everyone {
+			who = who[:0]
+			for _, p := range pg.Picker {
+				who = append(who, p.ID)
+			}
+		}
+		for _, pid := range who {
+			av, err := s.schedule.Availabilities(ctx, id.OrgID, id.PrincipalID, pid, false)
+			if err != nil {
+				continue
+			}
+			for _, a := range av {
+				pg.PersonAvail = append(pg.PersonAvail, SchedAvail{ID: a.ID, PersonID: a.PersonID, Person: a.Person, Text: availText(a, days), Status: a.Status, Pending: a.Status == "pending", Decide: pendingAvail[a.ID]})
+			}
 		}
 	}
 	if now, err := s.schedule.ClockNow(ctx, id.OrgID, id.PrincipalID); err == nil {
 		for _, p := range now.ClockedIn {
-			pg.NowIn = append(pg.NowIn, schedPunch(p, loc))
 			if p.PersonID == id.PrincipalID {
 				pg.ClockedIn = true
 			}
+			if pg.Everyone || p.PersonID == pg.PersonID || !caps.Manage {
+				pg.NowIn = append(pg.NowIn, schedPunch(p, loc))
+			}
 		}
 		for _, p := range now.Flagged {
-			pg.Flagged = append(pg.Flagged, schedPunch(p, loc))
+			if pg.Everyone || pg.Section == "approvals" || p.PersonID == pg.PersonID || !caps.Manage {
+				pg.Flagged = append(pg.Flagged, schedPunch(p, loc))
+			}
 		}
 		for _, sh := range now.Late {
-			pg.NowLate = append(pg.NowLate, schedShift(sh, id.PrincipalID, loc))
+			if pg.Everyone || sh.PersonID == pg.PersonID {
+				pg.NowLate = append(pg.NowLate, schedShift(sh, id.PrincipalID, loc))
+			}
 		}
 	}
-	// The caller's own next shifts, and the open ones they could take.
-	upcoming, err := s.schedule.Shifts(ctx, id.OrgID, id.PrincipalID, schedule.ShiftFilter{From: time.Now(), To: time.Now().AddDate(0, 0, 21)})
+	if pg.Narrowed {
+		keep := pg.TimeOffToDecide[:0:0]
+		for _, t := range pg.TimeOffToDecide {
+			if t.RequesterID == pg.PersonID {
+				keep = append(keep, t)
+			}
+		}
+		pg.TimeOffToDecide = keep
+		reqs := pg.Requests[:0:0]
+		for _, x := range pg.Requests {
+			if x.RequesterID == pg.PersonID {
+				reqs = append(reqs, x)
+			}
+		}
+		pg.Requests = reqs
+		av := pg.Availability[:0:0]
+		for _, x := range pg.Availability {
+			if x.PersonID == pg.PersonID {
+				av = append(av, x)
+			}
+		}
+		pg.Availability = av
+		fl := pg.Flagged[:0:0]
+		for _, x := range pg.Flagged {
+			if x.PersonID == pg.PersonID {
+				fl = append(fl, x)
+			}
+		}
+		pg.Flagged = fl
+	}
+	// The next three weeks: the signed-in person's own shifts (for giving away and swapping), the shown person's, the open
+	// ones anybody could claim, and the others' published shifts a swap could ask for.
+	upcoming, err := s.schedule.Shifts(ctx, id.OrgID, id.PrincipalID, schedule.ShiftFilter{From: time.Now(), To: time.Now().AddDate(0, 0, 21), Unpublished: caps.Manage})
 	if err == nil {
 		for _, sh := range upcoming {
-			if sh.PersonID == id.PrincipalID {
-				pg.Mine = append(pg.Mine, schedShift(sh, id.PrincipalID, loc))
-			} else if sh.Open() {
-				pg.Open = append(pg.Open, schedShift(sh, id.PrincipalID, loc))
+			x := schedShift(sh, id.PrincipalID, loc)
+			switch {
+			case sh.Open():
+				if sh.PublishedAt != nil || caps.Manage {
+					pg.Open = append(pg.Open, x)
+				}
+			default:
+				if sh.PersonID == id.PrincipalID {
+					pg.Mine = append(pg.Mine, x)
+				} else if sh.PublishedAt != nil {
+					pg.Swappable = append(pg.Swappable, x)
+				}
+			}
+			if !sh.Open() && (pg.Everyone || sh.PersonID == pg.PersonID) {
+				pg.Upcoming = append(pg.Upcoming, x)
 			}
 		}
 	}
@@ -1243,11 +1413,14 @@ type SchedDoc struct {
 }
 
 type SchedAvail struct {
-	ID      string
-	Person  string
-	Text    string
-	Status  string
-	Pending bool
+	ID       string
+	PersonID string
+	Person   string
+	Text     string
+	Status   string
+	Pending  bool
+	// Decide is a pending change the signed-in person may approve or deny.
+	Decide bool
 }
 
 func (s *Server) getPersonScheduling(w http.ResponseWriter, r *http.Request) {
