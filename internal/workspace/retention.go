@@ -196,6 +196,14 @@ func (s *Service) Sweep(ctx context.Context, orgID string) (map[string]int, erro
 	return out, nil
 }
 
+// SweepNow is Sweep for an admin who asked for it. A person who is not an admin is refused.
+func (s *Service) SweepNow(ctx context.Context, orgID, actor string) (map[string]int, error) {
+	if err := s.admin(ctx, orgID, actor); err != nil {
+		return nil, err
+	}
+	return s.Sweep(ctx, orgID)
+}
+
 // SweepAll sweeps every organisation. It is what the daily job runs.
 func (s *Service) SweepAll(ctx context.Context) (int, error) {
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT org_id::text FROM retention_policies WHERE enabled AND archived_at IS NULL`)

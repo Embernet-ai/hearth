@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Embernet-ai/hearth/internal/blocklist"
+	"github.com/Embernet-ai/hearth/internal/workspace"
 	"github.com/Embernet-ai/hearth/internal/remotearchive"
 	"html/template"
 	"io"
@@ -116,6 +117,8 @@ type Server struct {
 	mail     *mailint.Service
 	// blocks is the block list of people and companies nobody contacts. Nil switches the page and the banners off.
 	blocks *blocklist.Service
+	// ws is the workspace suite: retention, eDiscovery, usage, devices, rooms, booking pages and the wiki. Nil switches the pages off.
+	ws *workspace.Service
 	// mailset is each org's own outbound relay settings; orgMail sends a test
 	// through them. Both nil-safe: a deployment can run with neither.
 	mailset *mailsettings.Service
@@ -229,6 +232,8 @@ type Deps struct {
 	Mail     *mailint.Service
 	// Blocks is the block list. May be nil.
 	Blocks *blocklist.Service
+	// Workspace is the workspace suite. May be nil.
+	Workspace *workspace.Service
 	// MailSettings is each org's own outbound relay; OrgMailer sends test mail
 	// through it. Both may be nil.
 	MailSettings *mailsettings.Service
@@ -305,7 +310,7 @@ func New(d Deps) (*Server, error) {
 		channels: d.Channels, inbox: d.Notify, push: d.Push, search: d.Search, playground: d.Playground, timeoff: d.TimeOff, schedule: d.Schedule, people: d.People, deptreq: d.DeptRequests,
 		rules: d.Rules, engine: d.Engine, time: d.Time,
 		maint: d.Maint, pm: d.PM, plant: d.Plant, crm: d.CRM, sales: d.Sales, crmViews: d.CRMViews,
-		mail: d.Mail, blocks: d.Blocks, mailset: d.MailSettings, orgMail: d.OrgMailer, calls: d.Calls,
+		mail: d.Mail, blocks: d.Blocks, ws: d.Workspace, mailset: d.MailSettings, orgMail: d.OrgMailer, calls: d.Calls,
 		agents: d.Agents, mcp: d.Connector, canvas: d.Canvas, api: d.API,
 		offline:    d.Offline,
 		teams:      d.Teams,
@@ -893,6 +898,8 @@ type page struct {
 	Blocklist          []blockRow
 	BlocklistRemoved   []blockRow
 	CanManageBlocklist bool
+	// WS is the data of the workspace pages.
+	WS *WSPage
 	UnownedType        string
 	UnownedCounts      map[string]int
 	// Desk is the data of the follow-up, forecast and report pages, and of the follow-ups on a record.
@@ -1242,6 +1249,13 @@ func (s *Server) Routes() http.Handler {
 	// credential, the feed is read only, and it covers only what that one
 	// person can already see.
 	mux.HandleFunc("GET /calendar/feed/{token}", s.getCalendarFeed)
+	// A booking page and a published wiki page are for people with no session. The slug, the cancel token and the page id are
+	// the only credential, and each shows what its link was made to show.
+	mux.HandleFunc("GET /book/cancel/{token}", s.getBookCancel)
+	mux.HandleFunc("POST /book/cancel/{token}", s.postBookCancel)
+	mux.HandleFunc("GET /book/{slug}", s.getBook)
+	mux.HandleFunc("POST /book/{slug}", s.postBook)
+	mux.HandleFunc("GET /w/{id}", s.getPublicWiki)
 
 	mux.HandleFunc("GET /login/sso", s.startSSO)
 	mux.HandleFunc("GET /auth/callback", s.ssoCallback)
@@ -1378,6 +1392,34 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /settings/blocklist", s.getBlocklist)
 	authed.HandleFunc("POST /settings/blocklist", s.postBlocklistAdd)
 	authed.HandleFunc("POST /settings/blocklist/{id}/remove", s.postBlocklistRemove)
+	authed.HandleFunc("GET /settings/retention", s.getRetention)
+	authed.HandleFunc("POST /settings/retention/policy", s.postRetentionPolicy)
+	authed.HandleFunc("POST /settings/retention/policy/{id}/remove", s.postRetentionPolicyRemove)
+	authed.HandleFunc("POST /settings/retention/sweep", s.postRetentionSweep)
+	authed.HandleFunc("POST /settings/retention/restore", s.postRetentionRestore)
+	authed.HandleFunc("POST /settings/retention/hold", s.postHold)
+	authed.HandleFunc("POST /settings/retention/hold/{id}/release", s.postHoldRelease)
+	authed.HandleFunc("GET /settings/ediscovery", s.getDiscovery)
+	authed.HandleFunc("GET /settings/ediscovery.csv", s.getDiscoveryCSV)
+	authed.HandleFunc("GET /settings/usage", s.getUsage)
+	authed.HandleFunc("GET /settings/usage.csv", s.getUsageCSV)
+	authed.HandleFunc("GET /settings/devices", s.getDevices)
+	authed.HandleFunc("POST /settings/devices/revoke", s.postDeviceRevoke)
+	authed.HandleFunc("GET /rooms", s.getRooms)
+	authed.HandleFunc("POST /rooms", s.postRoomAdd)
+	authed.HandleFunc("POST /rooms/{id}/{verb}", s.postRoomArchive)
+	authed.HandleFunc("POST /rooms/{id}/book", s.postRoomBook)
+	authed.HandleFunc("POST /bookings/{id}/cancel", s.postBookingCancel)
+	authed.HandleFunc("GET /settings/booking", s.getBookingPages)
+	authed.HandleFunc("POST /settings/booking", s.postBookingPage)
+	authed.HandleFunc("POST /settings/booking/{id}/{verb}", s.postBookingPageArchive)
+	authed.HandleFunc("GET /wiki", s.getWiki)
+	authed.HandleFunc("GET /wiki/new", s.getWikiNew)
+	authed.HandleFunc("POST /wiki", s.postWikiCreate)
+	authed.HandleFunc("GET /wiki/{slug}", s.getWikiSlug)
+	authed.HandleFunc("GET /wiki/{slug}/history", s.getWikiHistory)
+	authed.HandleFunc("POST /wiki/{slug}", s.postWikiSave)
+	authed.HandleFunc("POST /wiki/{slug}/{verb}", s.postWikiArchive)
 	authed.HandleFunc("GET /settings/mail", s.getMailSettings)
 	authed.HandleFunc("POST /settings/mail", s.saveInboundAddress)
 	authed.HandleFunc("POST /settings/mail/outbound", s.saveOutbound)

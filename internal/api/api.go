@@ -167,6 +167,8 @@ type Service struct {
 	marketingApp MarketingClient
 	// blocks is the block list tools (WithBlocklist). Nil leaves them off.
 	blocks BlockStore
+	// ws is the workspace tools (WithWorkspace). Nil leaves them off.
+	ws WorkspaceStore
 	// admin and archiveKinds are the settings kinds the archive tools take (WithAdmin, WithArchive).
 	admin        AdminChecker
 	archiveKinds map[string]ArchiveKind

@@ -35,5 +35,8 @@ back exactly that state. A post that is already published cannot be archived, be
 | `marketing_emails`, `marketing_email_save`, `marketing_campaigns`, `marketing_campaign_save`, `marketing_segments`, `marketing_segment_save`, `marketing_contacts`, `marketing_contact_save` | The Marketing page: emails, campaigns, segments and the people on them. |
 | `service_report` | The service report of a department between two dates, as the page's CSV. |
 | `blocklist_list`, `blocklist_check`, `blocklist_add`, `blocklist_remove` | The block list of people (name and email) and companies (name and email domain) nobody contacts: list it, check an address, add an entry with a reason, take one off. Admins change it, every change is audited, and every way Hearth contacts somebody refuses a blocked target. See `docs/blocklist.md`. |
+| `retention_status`, `retention_set`, `retention_remove`, `retention_run`, `retention_restore`, `legalhold_place`, `legalhold_release`, `ediscovery_search`, `usage_report` | Retention policies, legal holds, eDiscovery search and the usage report. Admins change them; every change is audited and every archive restores (see workspace.md). |
+| `devices_list`, `device_revoke`, `rooms_list`, `room_add`, `room_archive`, `room_book`, `room_cancel` | Signed-in devices, and rooms and their bookings. |
+| `wiki_list`, `wiki_read`, `wiki_write`, `wiki_archive` | The team wiki: read, write a new version, archive and restore a page. |
 
 Archiving a marketing person marks them do not contact, tags them `archived` and takes them out of their segments, and records what they held; restoring puts the same do-not-contact state, tags and segments back.

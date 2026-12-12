@@ -76,6 +76,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/tools"
 	"github.com/Embernet-ai/hearth/internal/views"
 	"github.com/Embernet-ai/hearth/internal/web"
+	"github.com/Embernet-ai/hearth/internal/workspace"
 )
 
 func main() {
@@ -225,6 +226,8 @@ func run() error {
 	authSvc := auth.New(pools.Web, azSvc, cfg.PublicBaseURL.Scheme == "https")
 	// The block list: people and companies nobody contacts. Every mail send, every marketing send and the Mautic sync asks it.
 	blockSvc := blocklist.New(pools.Web, authSvc)
+	// The workspace suite: retention and legal hold, eDiscovery, usage, devices, rooms, booking pages and the wiki.
+	wsSvc := workspace.New(pools.Web, authSvc, blockSvc)
 	if marketingClient != nil {
 		marketingClient.SetBlocks(blockSvc)
 	}
@@ -591,6 +594,7 @@ func run() error {
 	apiSvc.WithMaint(set.Maint)
 	apiSvc.WithAdmin(authSvc)
 	apiSvc.WithBlocklist(blockSvc)
+	apiSvc.WithWorkspace(wsSvc)
 	archivekinds.Register(archivekinds.Deps{API: apiSvc, Plant: set.Plant, Teams: set.Teams, Rules: set.Rules, Views: set.Views,
 		CRMViews: crmviews.New(pools.Web), Canvas: set.Canvas, Docs: set.Docs, CRM: crmSvc})
 	mcpSrv.Add(apiSvc.AppTools())
@@ -604,7 +608,7 @@ func run() error {
 		engine.UseStore(set.Rules, rs)
 	}
 	site, err := web.New(web.Deps{
-		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc,
+		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, Workspace: wsSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc,
 		Agents: agentsSvc, Connector: mcpSrv, Canvas: set.Canvas, API: apiSvc,
 		Offline: offlineSvc, Search: searchSvc,
 		Playground:   playground.New(pools.Web, azSvc, set.Plant, set.Docs, channelsSvc, set.Time, set.TimeOff),
@@ -800,6 +804,7 @@ func run() error {
 	// The time clock's auto clock-out, and the EmberOPS copy of the schedule. Both are idempotent, so every replica may run them.
 	if cfg.WorkerEnabled {
 		go keepClockTidy(ctx, schedSvc, log)
+		go keepRetention(ctx, wsSvc, log)
 		if schedSync != nil {
 			go schedSync.ResyncLoop(ctx, schedSvc)
 		}
@@ -1024,6 +1029,28 @@ func keepClockTidy(ctx context.Context, svc *schedule.Service, log *slog.Logger)
 				log.WarnContext(ctx, "shift alarms", "sent", n, "error", err)
 			}
 			cancel()
+		}
+	}
+}
+
+// keepRetention applies every organisation's retention policies a few minutes after start and then every six hours. A sweep only
+// archives what is past its policy and not under a legal hold, and archiving is idempotent, so every replica may run it.
+func keepRetention(ctx context.Context, svc *workspace.Service, log *slog.Logger) {
+	t := time.NewTimer(3 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			c, cancel := context.WithTimeout(ctx, 5*time.Minute)
+			if n, err := svc.SweepAll(c); err != nil {
+				log.WarnContext(ctx, "retention sweep", "archived", n, "error", err)
+			} else if n > 0 {
+				log.InfoContext(ctx, "retention sweep", "archived", n)
+			}
+			cancel()
+			t.Reset(6 * time.Hour)
 		}
 	}
 }

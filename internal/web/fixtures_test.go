@@ -40,6 +40,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/timelog"
 	"github.com/Embernet-ai/hearth/internal/timeoff"
 	"github.com/Embernet-ai/hearth/internal/tools"
+	"github.com/Embernet-ai/hearth/internal/workspace"
 )
 
 var updateFixtures = flag.Bool("update-fixtures", false, "write ui/src/views/fixtures")
@@ -162,6 +163,8 @@ func fixtures() map[string]page {
 	cancelled := leave("c1", "cancelled", false)
 	cancelled.DecisionNote = "Cancelled by Yessid: the trip moved"
 
+	released := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	owners := []auth.Person{{PrincipalID: "u1", DisplayName: "Ada Lovelace"}, {PrincipalID: "u2", DisplayName: "Alan Turing"}}
 	all := map[string]page{
 		"timeoff-decide": {Title: "Time off", TimeOffKinds: timeoff.Kinds,
 			TimeOffToDecide: []*timeoff.Request{leave("t1", "pending", false), leave("t2", "approved", true), cancelled}},
@@ -460,6 +463,34 @@ func fixtures() map[string]page {
 			BlocklistRemoved: []blockRow{{ID: "b3", Kind: "person", Name: "Lee Old", Email: "lee@old.example", Reason: "asked to come off", By: "Eric", When: "2026-11-01", RemovedBy: "Eric", RemovedAt: "2026-11-20"}}},
 		"blocklist-reader": {Title: "Block list", Blocklist: []blockRow{{ID: "b1", Kind: "company", Name: "TS Controls", Domain: "ts-controls.com", By: "Eric", When: "2026-12-03"}}},
 		"blocklist-empty":  {Title: "Block list", CanManageBlocklist: true},
+		"retention-full": {Title: "Retention and legal hold", WS: &WSPage{Admin: true, Scopes: workspace.Scopes, Ran: "2 messages",
+			Policies: []workspace.Policy{{ID: "p1", Scope: "messages", Days: 365, Enabled: true}},
+			Swept:    map[string]int{"messages": 2},
+			Holds: []workspace.Hold{{ID: "h1", Name: "Forecast matter", Matter: "Acme v. Us", CustodianNames: []string{"Ada Lovelace"}, CreatedBy: "Yara"},
+				{ID: "h2", Name: "Old hold", ReleasedBy: "Yara", ReleasedAt: &released}},
+			People: owners}},
+		"ediscovery-results": {Title: "eDiscovery", WS: &WSPage{Admin: true, Term: "forecast", Searched: true, CSVURL: "/settings/ediscovery.csv?term=forecast", People: owners,
+			Hits: []workspace.Hit{{Kind: "message", ID: "m1", Author: "Ada Lovelace", Title: "general", Excerpt: "quarterly forecast notes", Archived: true},
+				{Kind: "document", ID: "d1", Author: "Grace Hopper", Title: "Forecast model"}}}},
+		"usage-full": {Title: "Usage report", WS: &WSPage{Admin: true, From: "2026-11-12", To: "2026-12-12", Bytes: "3.2 MB", CSVURL: "/settings/usage.csv",
+			Totals: workspace.UsageTotals{People: 3, ActivePeople: 2, Messages: 40, Documents: 5, Files: 7},
+			Usage:  []workspace.UsageRow{{PrincipalID: "u1", Name: "Ada Lovelace", Messages: 30, Documents: 3, Files: 7, Bookings: 1, Devices: 2}, {PrincipalID: "u2", Name: "Alan Turing"}}}},
+		"devices-admin": {Title: "Devices", WS: &WSPage{Admin: true, Devices: []workspace.Device{
+			{ID: "s-aa", Kind: "session", Person: "Ada Lovelace", Label: "Firefox on Linux", IP: "10.0.0.5"},
+			{ID: "p-bb", Kind: "push", Person: "Alan Turing", Label: "Android phone"}}}},
+		"rooms-full": {Title: "Rooms", WS: &WSPage{Admin: true, Day: "2026-12-14",
+			Rooms:    []workspace.Resource{{ID: "r1", Name: "Board room", Kind: "room", Capacity: 12, Location: "Second floor"}},
+			Bookings: []workspace.Booking{{ID: "b1", Resource: "Board room", Title: "Planning", Host: "Ada Lovelace"}}}},
+		"bookingpages-full": {Title: "Booking pages", WS: &WSPage{BookBase: "https://hearth.example/book/",
+			Pages: []workspace.BookingPage{{ID: "bp1", Slug: "ada-intro", Title: "Talk to Ada", Minutes: 30}},
+			Rooms: []workspace.Resource{{ID: "r1", Name: "Board room"}}}},
+		"wiki-page": {Title: "Handbook", WS: &WSPage{PublicURL: "https://hearth.example/w/w1",
+			Tree: []wikiRow{{WikiPage: workspace.WikiPage{ID: "w1", Slug: "handbook", Title: "Handbook", Published: true}}, {WikiPage: workspace.WikiPage{ID: "w2", Slug: "leave", Title: "Leave policy"}, Depth: 1}},
+			Wiki: &workspace.WikiPage{ID: "w1", Slug: "handbook", Title: "Handbook", Version: 2, Published: true, UpdatedBy: "Ada Lovelace"}, WikiMD: "<p>Welcome to the team.</p>"}},
+		"wiki-edit": {Title: "Handbook", WS: &WSPage{Editing: true, Tree: []wikiRow{{WikiPage: workspace.WikiPage{ID: "w1", Slug: "handbook", Title: "Handbook"}}},
+			Parents: []workspace.WikiPage{{ID: "w1", Title: "Handbook"}}, Wiki: &workspace.WikiPage{ID: "w1", Slug: "handbook", Title: "Handbook", Version: 2, Body: "# Welcome"}}},
+		"wiki-history": {Title: "Handbook: history", WS: &WSPage{Wiki: &workspace.WikiPage{Slug: "handbook", Title: "Handbook"},
+			History: []workspace.WikiRevision{{Version: 2, Body: "# Welcome\nNew", EditedBy: "Ada Lovelace"}, {Version: 1, Body: "# Welcome", EditedBy: "Ada Lovelace"}}}},
 		"contact-blocked": {Title: "Tom Sisk", SalesOn: true, Contact: &crm.Contact{ID: "k1", Name: "Tom Sisk", Email: "tom@ts-controls.com"}, Details: &crm.Details{},
 			Blocked: &blockBanner{Message: "Blocked: TS Controls (ts-controls.com) is on the block list, added by Eric on 2026-12-03 (per Eric 2026-12-03). Nobody contacts them.",
 				Covers: "TS Controls (ts-controls.com)", By: "Eric", Reason: "per Eric 2026-12-03", When: "2026-12-03"}},
