@@ -38,6 +38,11 @@
       <a  class="settinglink"  href={("/settings/blocklist")}><span  class="sl-title">People and companies nobody contacts</span><span  class="sl-note">Every email, campaign and send in Hearth refuses them. An admin adds and removes.</span></a>
     </div>
     <div  class="card">
+      <h3>Booking and devices</h3>
+      <a  class="settinglink"  href={("/settings/booking")}><span  class="sl-title">Booking pages</span><span  class="sl-note">A public link where anybody picks a time with you, no account needed.</span></a>
+      <a  class="settinglink"  href={("/settings/devices")}><span  class="sl-title">Devices</span><span  class="sl-note">The browsers and phones signed in as you. Sign out any you do not use.</span></a>
+    </div>
+    <div  class="card">
       <h3>Archive</h3>
       <a  class="settinglink"  href={("/archive")}><span  class="sl-title">Archived work and records</span><span  class="sl-note">Everything removed is kept. See who removed it and when, and restore it.</span></a>
     </div>
@@ -77,6 +82,16 @@
           <h3>Oversight</h3>
           <a  class="settinglink"  href={("/audit")}><span  class="sl-title">Audit</span><span  class="sl-note">Permission changes, deletions and exports, with who did them.</span></a>
           <a  class="settinglink"  href={("/ops/jobs")}><span  class="sl-title">Ops</span><span  class="sl-note">Background work, and where it stands.</span></a>
+        </div>
+      {/if}
+
+      {#if F.t(dot?.IsAdmin)}
+        <div  class="card">
+          <h3>Compliance and usage</h3>
+          <a  class="settinglink"  href={("/settings/retention")}><span  class="sl-title">Retention and legal hold</span><span  class="sl-note">How long messages, files and documents are kept, and holds that stop archiving.</span></a>
+          <a  class="settinglink"  href={("/settings/ediscovery")}><span  class="sl-title">eDiscovery</span><span  class="sl-note">Search everything, archived included, and download the result.</span></a>
+          <a  class="settinglink"  href={("/settings/usage")}><span  class="sl-title">Usage report</span><span  class="sl-note">How each person uses the workspace, and what it stores.</span></a>
+          <a  class="settinglink"  href={("/rooms")}><span  class="sl-title">Rooms</span><span  class="sl-note">Add the rooms and equipment people can book.</span></a>
         </div>
       {/if}
 

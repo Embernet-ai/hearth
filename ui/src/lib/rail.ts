@@ -81,6 +81,8 @@ export const groups: RailGroup[] = [
       { label: 'Service history', href: '/reports/service' },
       { label: 'Tags', href: '/tags' },
       { label: 'Calendar', href: '/calendar' },
+      { label: 'Rooms', href: '/rooms' },
+      { label: 'Wiki', href: '/wiki', on: pre('/wiki') },
       { label: 'GitHub', href: '/github' },
       { label: 'Workload', href: '/workload', show: can('time_all') },
       { label: 'Time report', href: '/reports/time', show: can('finance') },
@@ -119,7 +121,7 @@ export const groups: RailGroup[] = [
 ];
 
 const settingsPaths = ['/settings', '/account', '/people', '/teams', '/rules', '/agents', '/settings/mail', '/integrations',
-  '/audit', '/ops/jobs', '/time/imported', '/settings/tutorial', '/departments/request', '/archive'];
+  '/audit', '/ops/jobs', '/settings/retention', '/settings/ediscovery', '/settings/usage', '/settings/devices', '/settings/booking', '/time/imported', '/settings/tutorial', '/departments/request', '/archive'];
 
 export const tail: RailItem[] = [
   { label: 'Settings', href: '/settings', on: (p) => settingsPaths.includes(p) },

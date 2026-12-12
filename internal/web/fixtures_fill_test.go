@@ -153,6 +153,7 @@ func fillFixtures(end time.Time) map[string]page {
 		"channels-full": {Title: "Channels", Channels: chans},
 		"contacts-full": {Title: "Contacts", SalesOn: true, ContactRows: rows, Owners: owners, SortLinks: links, ExportURL: "/contacts.csv", Pager: &pager{From: 1, To: 3, Total: 3},
 			TagSel: "vip", TagList: []string{"vip", "embernet-work-waitlist"}, Companies: []*crm.Company{{ID: "co1", Name: "Acme Motors"}}},
+
 		"contacts-plain":      {Title: "Contacts", Contacts: plain, Companies: []*crm.Company{{ID: "co1", Name: "Acme Motors"}}},
 		"settings-everything": {Title: "Settings", IsAdmin: true, Can: authz.Held{authz.People: true, authz.Agents: true, authz.Audit: true, authz.Finance: true}},
 	}
