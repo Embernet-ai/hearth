@@ -16,8 +16,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Embernet-ai/hearth/internal/blocklist"
-	"github.com/Embernet-ai/hearth/internal/workspace"
 	"github.com/Embernet-ai/hearth/internal/remotearchive"
+	"github.com/Embernet-ai/hearth/internal/workspace"
 	"html/template"
 	"io"
 	"log/slog"
@@ -899,9 +899,9 @@ type page struct {
 	BlocklistRemoved   []blockRow
 	CanManageBlocklist bool
 	// WS is the data of the workspace pages.
-	WS *WSPage
-	UnownedType        string
-	UnownedCounts      map[string]int
+	WS            *WSPage
+	UnownedType   string
+	UnownedCounts map[string]int
 	// Desk is the data of the follow-up, forecast and report pages, and of the follow-ups on a record.
 	Desk       *deskData
 	Deals      []*crm.Deal
