@@ -199,6 +199,9 @@ func TestPersonSuspendCanSuspendAnAgentWithTheSameAuditRow(t *testing.T) {
 	}
 	exec(`INSERT INTO orgs (id, slug, name) VALUES ($1,$2,'Agent Suspend Test')`, org, "as-"+org[:8])
 	exec(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user','Admin'), ($3,$2,'user','Plain'), ($4,$2,'agent','seed-agent')`, admin, org, plain, agent)
+	// The owner is the oldest principal, and one INSERT stamps every row with the same time, so which of the three was the owner
+	// came down to the order of random ids and the non-admin was the owner one run in three. The admin is made older.
+	exec(`UPDATE principals SET created_at = now() - interval '1 day' WHERE id = $1`, admin)
 	exec(`INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,'super_admin',$2)`, org, admin)
 	exec(`INSERT INTO teams (id, org_id, name) VALUES ($1,$2,'Sales')`, team, org)
 	exec(`INSERT INTO team_members (team_id, principal_id) VALUES ($1,$2)`, team, agent)
