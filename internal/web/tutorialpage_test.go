@@ -42,6 +42,7 @@ func TestThePlaygroundGuardCoversEveryRouteThatReachesOutside(t *testing.T) {
 	// be blocked, or be listed in judgedSafe with the reason it is.
 	risky := regexp.MustCompile(`(?i)token|webhook|mail|google|import|password|provision|scim|invite|reply|capabilit|feed|agent|sync|export|smtp|sms|send`)
 	judgedSafe := map[string]string{
+		"/book/cancel/{token}": "a guest's cancel link: it ends one booking by its own token and sends nothing outside Hearth",
 		"/inbound/mail":          "the MTA delivering mail in, on a machine key with no session; a playground cannot own an inbound address (/settings/mail is blocked)",
 		"/time/imported/apply":   "moves imported hours between people inside the same organisation",
 		"/time/imported/{entry}": "moves one imported entry inside the same organisation",

@@ -22,6 +22,10 @@ func newWorkspaceFx(t *testing.T) *deskFx {
 	f.srv.auth = auth.New(f.pool, f.az, false)
 	f.srv.ws = workspace.New(f.pool, f.srv.auth, nil)
 	f.srv.baseURL = "https://hearth.example"
+	// The owner is whoever signed up first, so the member is made the last person in the organisation.
+	if _, err := f.pool.Exec(context.Background(), `UPDATE principals SET created_at = now() + interval '1 hour' WHERE id=$1`, f.member); err != nil {
+		t.Fatal(err)
+	}
 	for _, r := range []struct {
 		pat string
 		h   http.HandlerFunc
