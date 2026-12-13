@@ -151,7 +151,7 @@ spec:
                 - { name: NS, value: {{ $ns | quote }} }
                 - { name: RELEASE, value: {{ .Release.Name | quote }} }
                 - { name: CHART, value: {{ .Chart.Name | quote }} }
-                - { name: SERVICE, value: {{ include "emberops.fullname" . | quote }} }
+                - { name: SERVICE, value: {{ printf "%s-web" (include "emberops.fullname" .) | quote }} }
                 - { name: REPO_URL, value: {{ .Values.autoupgrade.repoURL | quote }} }
                 - { name: RANGE, value: {{ .Values.autoupgrade.range | quote }} }
                 - { name: IMAGE_REPO, value: {{ .Values.image.repository | quote }} }
