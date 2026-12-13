@@ -103,6 +103,8 @@ jobs:
           esac
           rm -f .deploy/existing-index.yaml
           cp internal/web/static/icon-192.png .deploy/icon.png
+          # Artifact Hub reads this next to index.yaml to mark the repository as ours.
+          cp artifacthub-repo.yml .deploy/artifacthub-repo.yml
 
       - name: deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4

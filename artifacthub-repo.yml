@@ -1,0 +1,5 @@
+# Artifact Hub verified publisher file for the Hearth Helm repository (https://embernet-ai.github.io/hearth/).
+repositoryID: ba6e3adc-2cba-42f2-924a-00244308aea8
+owners:
+  - name: Fireball Industries
+    email: account+artifacthub@fireballz.ai
