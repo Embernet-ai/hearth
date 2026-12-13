@@ -1,7 +1,7 @@
 # Image is built from fireball-industries/EmberOPS deploy/Containerfile.
 image:
   repository: ghcr.io/fireball-industries/emberops
-  tag: pre-e531f05f
+  tag: v1.6.2
   pullPolicy: IfNotPresent
 imagePullSecrets:
   - name: ghcr-secret
@@ -47,6 +47,10 @@ vord:
   # signature re-authentication (21 CFR Part 11 11.200). The setup Job writes it into the site's
   # vord.esign_client_secret. Empty leaves e-sign re-authentication off.
   esignSecret: ""
+
+# The company the setup wizard makes on a fresh site: its name, abbreviation (up to five letters), first staff account, country, currency and time
+# zone. Empty keeps the install script's own defaults. The Store fills name, abbr and the admin for a tenant's install.
+company: { name: "", abbr: "", adminEmail: "", adminName: "", country: "", currency: "", timezone: "" }
 
 # The Store stamps these (tenant, app id, who deployed it) on a release; every object carries them.
 tenantLabels: {}
