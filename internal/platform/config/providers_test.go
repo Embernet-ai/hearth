@@ -79,3 +79,31 @@ func TestTheRoleMapAndTheConnectorsIntervalAreChecked(t *testing.T) {
 		t.Error("an interval of seconds was accepted: the providers would be hammered")
 	}
 }
+
+func TestTheRequiredOrganizationNeedsSSOAndTheBootstrapOwnerNeedsBothHalves(t *testing.T) {
+	validEnv(t)
+	t.Setenv("HEARTH_OIDC_REQUIRED_ORG", "acme")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "HEARTH_OIDC_REQUIRED_ORG needs single sign-on") {
+		t.Fatalf("an organization with no sign-in: %v", err)
+	}
+	t.Setenv("HEARTH_OIDC_ISSUER", "https://vord.example/realms/embernet")
+	t.Setenv("HEARTH_OIDC_CLIENT_ID", "hearth-acme")
+	t.Setenv("HEARTH_OIDC_CLIENT_SECRET", "s")
+	cfg, err := Load()
+	if err != nil || cfg.OIDCRequiredOrg != "acme" {
+		t.Fatalf("with sign-in: %v %q", err, cfg.OIDCRequiredOrg)
+	}
+	t.Setenv("HEARTH_BOOTSTRAP_OWNER_EMAIL", "Boss@Acme.Example")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "HEARTH_BOOTSTRAP_ORG") {
+		t.Fatalf("an owner with no organization name: %v", err)
+	}
+	t.Setenv("HEARTH_BOOTSTRAP_ORG", "Acme Co")
+	cfg, err = Load()
+	if err != nil || cfg.BootstrapOwnerEmail != "boss@acme.example" || cfg.BootstrapOrg != "Acme Co" {
+		t.Fatalf("both halves: %v %q %q", err, cfg.BootstrapOwnerEmail, cfg.BootstrapOrg)
+	}
+	t.Setenv("HEARTH_BOOTSTRAP_OWNER_EMAIL", "not-an-address")
+	if _, err := Load(); err == nil {
+		t.Fatal("an owner address with no @ was accepted")
+	}
+}

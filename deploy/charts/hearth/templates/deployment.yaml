@@ -85,6 +85,14 @@ spec:
                   key: {{ .Values.secretKeys.smtpPassword }}
             {{- end }}
             {{- end }}
+            {{- if .Values.bootstrap.ownerEmail }}
+            - name: HEARTH_BOOTSTRAP_ORG
+              value: {{ required "bootstrap.org is required when bootstrap.ownerEmail is set" .Values.bootstrap.org | quote }}
+            - name: HEARTH_BOOTSTRAP_OWNER_EMAIL
+              value: {{ .Values.bootstrap.ownerEmail | quote }}
+            - name: HEARTH_BOOTSTRAP_OWNER_NAME
+              value: {{ .Values.bootstrap.ownerName | default "" | quote }}
+            {{- end }}
             {{- if .Values.encryption.enabled }}
             # Seals values that must be read back rather than hashed. Absent, the
             # features that need one stay off rather than storing a long-lived
@@ -244,6 +252,10 @@ spec:
               value: {{ .Values.oidc.allowedDomains | quote }}
             - name: HEARTH_OIDC_REQUIRED_ROLES
               value: {{ .Values.oidc.requiredRoles | default "" | quote }}
+            {{- if .Values.oidc.requiredOrganization }}
+            - name: HEARTH_OIDC_REQUIRED_ORG
+              value: {{ .Values.oidc.requiredOrganization | quote }}
+            {{- end }}
             - name: HEARTH_OIDC_GUEST_ROLES
               value: {{ .Values.oidc.guestRoles | default "" | quote }}
             - name: HEARTH_OIDC_GUEST_DOMAINS

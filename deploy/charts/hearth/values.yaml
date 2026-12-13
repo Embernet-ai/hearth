@@ -30,7 +30,7 @@ fullnameOverride: ""
 # probe reports healthy. That failure is completely silent and has happened once.
 image:
   repository: ghcr.io/embernet-ai/hearth-community
-  tag: "2.40.2"
+  tag: "2.40.3"
   pullPolicy: Always
   # Not needed for the default image, which is public. Set it only if you pull from a private mirror.
   pullSecrets: []
@@ -104,6 +104,11 @@ oidc:
   # door. An install whose only way in is the provider sets false and the page is the one button. It changes the page,
   # not the accounts: a local account that exists still signs in, and false needs the provider above.
   localLoginForm: true
+
+  # The alias of the one Vord Organization whose members may sign in. The sign-in asks for the scope organization:<alias> (Keycloak refuses it
+  # for a person who is not a member) and a token whose organization claim does not name it is refused. For a Hearth on a realm shared by
+  # several companies (EmberNet Work gives each tenant its own). Empty: no organization is required.
+  requiredOrganization: ""
 
   # A business identity provider as a preset on this same sign-in, for a self-hosted Hearth that runs on a
   # Microsoft 365 tenant or a Google Workspace domain: "microsoft" (Entra ID) or "google" (Workspace). Empty is the
@@ -287,6 +292,15 @@ gcs:
 #
 # Redelivery is safe. Message-ID is the idempotency key and carries a unique
 # index, so a message that arrives twice is filed once.
+# ─── Bootstrap owner ───────────────────────────────────────────────────────────
+# Makes the organisation and its owner at start when there are no users, so a fresh install is never left on the open /setup page for whoever
+# finds it first. The owner holds super admin and has no usable local password: their first single sign-on sign-in with this address adopts
+# the account. Empty (the default) leaves first-run setup as it is.
+bootstrap:
+  org: ""
+  ownerEmail: ""
+  ownerName: ""
+
 # ─── Encryption ────────────────────────────────────────────────────────────────
 # Seals the few values that have to be read back rather than hashed: a Google
 # refresh token, which Google needs verbatim months after it was issued, and an

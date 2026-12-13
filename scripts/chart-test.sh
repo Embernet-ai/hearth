@@ -34,6 +34,16 @@ out=$(render --set postgresql.enabled=false --set externalDatabase.dsnKey=DATABA
 expect "a DSN is read from the secret" "$out" 'key: DATABASE_DSN'
 reject "a DSN means no wait on a made-up host" "$out" 'nc -z'
 
+out=$(render --set oidc.enabled=true --set oidc.issuer=https://vord.example/realms/embernet --set oidc.requiredOrganization=acme --set bootstrap.org="Acme Co" --set bootstrap.ownerEmail=boss@acme.example)
+expect "a required Organization reaches the pod" "$out" 'HEARTH_OIDC_REQUIRED_ORG'
+expect "a bootstrap owner reaches the pod" "$out" 'HEARTH_BOOTSTRAP_OWNER_EMAIL'
+reject "no Organization and no bootstrap owner by default" "$(render)" 'HEARTH_OIDC_REQUIRED_ORG|HEARTH_BOOTSTRAP'
+if render --set bootstrap.ownerEmail=boss@acme.example >/dev/null 2>&1; then
+  echo "FAIL: an owner with no organization name should not render"; fail=1
+else
+  echo "ok: an owner with no organization name refuses to render"
+fi
+
 if render --set postgresql.enabled=false >/dev/null 2>&1; then
   echo "FAIL: turning off postgres without saying where it is should not render"; fail=1
 else
