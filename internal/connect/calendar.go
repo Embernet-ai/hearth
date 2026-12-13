@@ -164,6 +164,7 @@ func (s *Service) settingFor(ctx context.Context, orgID string, p Provider, k Ki
 		SELECT enabled, meet_links FROM connector_settings WHERE org_id=$1 AND provider=$2 AND connector=$3`,
 		orgID, string(p), string(k)).Scan(&st.Enabled, &st.MeetLinks)
 	if errors.Is(err, pgx.ErrNoRows) {
+		st.Enabled, st.MeetLinks = s.readyByDefault(ctx, orgID, p, k), meetByDefault(k)
 		return st, nil
 	}
 	return st, err

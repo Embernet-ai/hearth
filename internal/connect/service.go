@@ -174,13 +174,30 @@ func (s *Service) ConnectTenant(ctx context.Context, orgID, actorID string, p Pr
 	return nil
 }
 
-// Settings lists every connector's switch for an organisation, off where nothing was ever set.
+// readyByDefault is whether a connector is on when an administrator has never touched its switch. A finished connector ships
+// on: it is on as soon as the deployment has the provider's client set up and a tenant or domain is connected, which is the
+// first moment it has anything to talk to, and an administrator who does not want it turns it off. A connector this
+// installation cannot run (UnavailableReason) is never on.
+func (s *Service) readyByDefault(ctx context.Context, orgID string, p Provider, k Kind) bool {
+	if s.UnavailableReason(k) != "" || s.Backend(p) == nil {
+		return false
+	}
+	t, err := s.TenantFor(ctx, orgID, p)
+	return err == nil && t != ""
+}
+
+// meetByDefault is whether a calendar adds a Meet or Teams link to the events Hearth creates when nobody has said otherwise. It
+// does: the link is a finished feature, and a feature ships on.
+func meetByDefault(k Kind) bool { return k == Calendar }
+
+// Settings lists every connector's switch for an organisation. A switch nobody has set is on when the connector is ready to
+// work (see readyByDefault) and off when it has nothing to talk to yet.
 func (s *Service) Settings(ctx context.Context, orgID string) (map[Provider]map[Kind]Setting, error) {
 	out := map[Provider]map[Kind]Setting{}
 	for _, p := range Providers {
 		out[p] = map[Kind]Setting{}
 		for _, k := range Kinds {
-			out[p][k] = Setting{Provider: p, Kind: k}
+			out[p][k] = Setting{Provider: p, Kind: k, Enabled: s.readyByDefault(ctx, orgID, p, k), MeetLinks: meetByDefault(k)}
 		}
 	}
 	rows, err := s.db.Query(ctx, `
@@ -204,14 +221,14 @@ func (s *Service) Settings(ctx context.Context, orgID string) (map[Provider]map[
 	return out, rows.Err()
 }
 
-// Enabled reports whether a connector is on.
+// Enabled reports whether a connector is on: what an administrator set, or, when nobody has set it, on as soon as it can work.
 func (s *Service) Enabled(ctx context.Context, orgID string, p Provider, k Kind) (bool, error) {
 	var on bool
 	err := s.db.QueryRow(ctx, `
 		SELECT enabled FROM connector_settings WHERE org_id=$1 AND provider=$2 AND connector=$3`,
 		orgID, string(p), string(k)).Scan(&on)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		return s.readyByDefault(ctx, orgID, p, k), nil
 	}
 	return on, err
 }

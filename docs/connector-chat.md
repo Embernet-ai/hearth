@@ -1,6 +1,6 @@
 # Chat notifications
 
-Copies a person's Hearth notifications into a Google Chat space or a Microsoft Teams chat they choose. Available for Google Workspace and Microsoft 365. Off until an administrator turns it on. Unlike the other connectors it asks the provider for no permissions, because it uses an incoming webhook.
+Copies a person's Hearth notifications into a Google Chat space or a Microsoft Teams chat they choose. Available for Google Workspace and Microsoft 365. On as soon as a domain or tenant is connected; an administrator can turn it off. Unlike the other connectors it asks the provider for no permissions, because it uses an incoming webhook.
 
 ## Set it up
 

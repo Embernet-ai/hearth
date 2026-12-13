@@ -1,6 +1,6 @@
 # Mail connector
 
-A person's Gmail or Outlook mailbox inside Hearth, read and write, as that person. Available for Google Workspace and Microsoft 365. Off until an administrator turns it on.
+A person's Gmail or Outlook mailbox inside Hearth, read and write, as that person. Available for Google Workspace and Microsoft 365. On as soon as a domain or tenant is connected; an administrator can turn it off.
 
 ## The mailbox
 

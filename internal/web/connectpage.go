@@ -255,7 +255,15 @@ func (s *Server) postConnectorToggle(w http.ResponseWriter, r *http.Request) {
 	}
 	id := auth.From(r.Context())
 	on := r.FormValue("enabled") == "on"
-	if err := s.connect.SetEnabled(r.Context(), id.OrgID, id.PrincipalID, p, k, on, r.FormValue("meet") == "on"); err != nil {
+	// Only the calendar's own form carries the Meet and Teams box. Turning the connector on or off from the other forms keeps
+	// the link setting as it was, instead of reading a box that was never on the form as unticked.
+	meet := r.FormValue("meet") == "on"
+	if r.FormValue("meet_form") == "" {
+		if all, err := s.connect.Settings(r.Context(), id.OrgID); err == nil {
+			meet = all[p][k].MeetLinks
+		}
+	}
+	if err := s.connect.SetEnabled(r.Context(), id.OrgID, id.PrincipalID, p, k, on, meet); err != nil {
 		s.connectorsBack(w, r, err.Error())
 		return
 	}

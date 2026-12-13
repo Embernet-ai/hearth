@@ -1,6 +1,6 @@
 # Microsoft 365
 
-Hearth can use a Microsoft 365 business tenant for sign-in and for four connectors, all of them read and write: calendar, contacts, mail and files, plus chat notifications into Teams. It is meant for a self-hosted Hearth. Every connector is off until an administrator turns it on, and every connection is one person's own, made with delegated permissions: Hearth works in a person's mailbox, calendar, address book and drive as that person, and never holds an application permission that reaches a whole tenant.
+Hearth can use a Microsoft 365 business tenant for sign-in and for four connectors, all of them read and write: calendar, contacts, mail and files, plus chat notifications into Teams. It is meant for a self-hosted Hearth. Every connector is on as soon as the tenant or domain is connected, an administrator can turn each one off, and every connection is one person's own, made with delegated permissions: Hearth works in a person's mailbox, calendar, address book and drive as that person, and never holds an application permission that reaches a whole tenant.
 
 ## Register the app in Microsoft Entra
 

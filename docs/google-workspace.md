@@ -1,6 +1,6 @@
 # Google Workspace
 
-Hearth can use a Google Workspace domain for sign-in and for four connectors, all of them read and write: calendar, contacts, mail and files, plus chat notifications into Google Chat. It is meant for a self-hosted Hearth. Every connector is off until an administrator turns it on, and every connection is one person's own: Hearth works in a person's mailbox, calendar, address book and drive as that person, and never uses a service account that reaches the whole domain.
+Hearth can use a Google Workspace domain for sign-in and for four connectors, all of them read and write: calendar, contacts, mail and files, plus chat notifications into Google Chat. It is meant for a self-hosted Hearth. Every connector is on as soon as the tenant or domain is connected, an administrator can turn each one off, and every connection is one person's own: Hearth works in a person's mailbox, calendar, address book and drive as that person, and never uses a service account that reaches the whole domain.
 
 ## Create the OAuth client
 
