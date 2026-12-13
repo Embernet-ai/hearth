@@ -374,6 +374,8 @@ jobs:
         run: scripts/chart-test.sh
       - name: render Hearth with Private AI
         run: scripts/chart-test-private-ai.sh
+      - name: the publish verifies the index and heals a Pages timeout
+        run: scripts/test-verify-chart-index.sh
       - name: helm lint (emberops)
         run: helm lint deploy/charts/emberops
       - name: chart render checks (emberops)
