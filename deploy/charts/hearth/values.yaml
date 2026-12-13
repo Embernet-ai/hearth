@@ -30,7 +30,7 @@ fullnameOverride: ""
 # probe reports healthy. That failure is completely silent and has happened once.
 image:
   repository: ghcr.io/embernet-ai/hearth-community
-  tag: "2.41.0"
+  tag: "2.43.0"
   pullPolicy: Always
   # Not needed for the default image, which is public. Set it only if you pull from a private mirror.
   pullSecrets: []
@@ -151,13 +151,6 @@ mcp:
   requiredRole: ""
   # Where clients are told the resource lives. Empty means publicBaseUrl.
   publicUrl: ""
-  # The Fireball Hub as a third way in: it signs a person in at its own door and calls /mcp as them with its own
-  # signed assertion. This is the Hub core's key set (its internal listener); empty leaves the Hub out. A Fireball
-  # install sets http://fbcore.fireball-mcp.svc.cluster.local:8081/.well-known/fb-assert-jwks.json. Needs oidc set up,
-  # because the Hub's subjects are Vord subjects.
-  hubJwksUrl: ""
-  # The name Hearth has in the Hub, the aud of every assertion it sends here.
-  hubAudience: hearth
 
 # ─── Secrets, referenced and never created ─────────────────────────────────────
 existingSecret: hearth

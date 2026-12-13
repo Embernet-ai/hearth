@@ -411,6 +411,7 @@
   "Day": "",
   "Devices": null,
   "Editing": false,
+  "Folders": null,
   "From": "",
   "History": null,
   "Hits": [
@@ -434,6 +435,8 @@
    }
   ],
   "Holds": null,
+  "Matter": null,
+  "Matters": null,
   "Pages": null,
   "Parents": null,
   "People": [

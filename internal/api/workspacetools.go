@@ -25,6 +25,12 @@ type WorkspaceStore interface {
 	PlaceHold(ctx context.Context, orgID, actor string, in workspace.HoldInput) (*workspace.Hold, error)
 	ReleaseHold(ctx context.Context, orgID, actor, id string) error
 	Discover(ctx context.Context, orgID, actor string, q workspace.DiscoveryQuery) ([]workspace.Hit, error)
+	IsAdmin(ctx context.Context, orgID, actor string) bool
+	Matters(ctx context.Context, orgID string, withClosed bool) ([]workspace.Matter, error)
+	CreateMatter(ctx context.Context, orgID, actor string, in workspace.MatterInput) (*workspace.Matter, error)
+	UpdateMatter(ctx context.Context, orgID, actor, id string, in workspace.MatterInput) (*workspace.Matter, error)
+	CloseMatter(ctx context.Context, orgID, actor, id string, closed bool) error
+	MatterSearch(ctx context.Context, orgID, actor, id, term string, limit int) ([]workspace.Hit, error)
 	Usage(ctx context.Context, orgID, actor string, from, to time.Time) ([]workspace.UsageRow, workspace.UsageTotals, error)
 	Devices(ctx context.Context, orgID, actor string) ([]workspace.Device, error)
 	RevokeDevice(ctx context.Context, orgID, actor, id string) error
@@ -148,6 +154,79 @@ func (s *Service) workspaceTools() []appTool {
 				}
 				hits, err := s.ws.Discover(ctx, c.OrgID, c.AgentID, workspace.DiscoveryQuery{Term: argStr(a, "term"), Custodians: argStrs(a, "custodians"),
 					From: day(a, "from", false), To: day(a, "to", true), Limit: limit})
+				if err != nil {
+					return "", err
+				}
+				var b strings.Builder
+				for _, h := range hits {
+					fmt.Fprintf(&b, "- %s %s by %s %q archived=%v id=%s\n", h.Kind, h.When.Format("2006-01-02"), h.Author, h.Title, h.Archived, h.ID)
+				}
+				if b.Len() == 0 {
+					return "Nothing found.", nil
+				}
+				return b.String(), nil
+			}},
+		{name: "matter_list", desc: "List the matters (a client matter's folders, people, words, dates and retention period). Closed ones are included when asked for. An admin only.",
+			props: map[string]any{"include_closed": p("boolean", "Also list closed matters.")},
+			run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
+				if !s.ws.IsAdmin(ctx, c.OrgID, c.AgentID) {
+					return "", workspace.ErrNotAdmin
+				}
+				ms, err := s.ws.Matters(ctx, c.OrgID, argBool(a, "include_closed"))
+				if err != nil {
+					return "", err
+				}
+				var b strings.Builder
+				for _, m := range ms {
+					ret := "organisation policy"
+					if m.RetentionDays != nil {
+						ret = fmt.Sprintf("%d days", *m.RetentionDays)
+					}
+					fmt.Fprintf(&b, "- %s client=%q ref=%q retention=%s open=%v folders=%d people=%d words=%d id=%s\n", m.Name, m.Client, m.Reference, ret, m.Open(), len(m.Spaces), len(m.Custodians), len(m.Terms), m.ID)
+				}
+				if b.Len() == 0 {
+					return "No matters.", nil
+				}
+				return b.String(), nil
+			}},
+		{name: "matter_save", write: true, desc: "Open a matter, or change one when an id is given. A matter takes in everything in its folders (and below), and anything with one of its words that belongs to one of its people, inside its dates. Retention days, when set, archive what the matter holds after that long instead of the organisation's policy. An admin only.",
+			props: map[string]any{"id": p("string", "Leave empty to open a new matter."), "name": p("string", "The matter's name."), "client": p("string", "The client."), "reference": p("string", "A matter number."),
+				"folders": strArr("Folder (space) ids."), "people": strArr("Person ids."), "words": strArr("Words that find the matter's content, like a client name."),
+				"from": p("string", "Optional YYYY-MM-DD."), "to": p("string", "Optional YYYY-MM-DD."), "retention_days": p("integer", "Optional. Empty follows the organisation's policy.")}, required: []string{"name"},
+			run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
+				in := workspace.MatterInput{Name: argStr(a, "name"), Client: argStr(a, "client"), Reference: argStr(a, "reference"), Spaces: argStrs(a, "folders"),
+					Custodians: argStrs(a, "people"), Terms: argStrs(a, "words"), From: day(a, "from", false), To: day(a, "to", true)}
+				if d, ok := argInt(a, "retention_days"); ok && d > 0 {
+					in.RetentionDays = &d
+				}
+				var m *workspace.Matter
+				var err error
+				if id := argStr(a, "id"); id != "" {
+					m, err = s.ws.UpdateMatter(ctx, c.OrgID, c.AgentID, id, in)
+				} else {
+					m, err = s.ws.CreateMatter(ctx, c.OrgID, c.AgentID, in)
+				}
+				if err != nil {
+					return "", err
+				}
+				return "Saved. id=" + m.ID, nil
+			}},
+		{name: "matter_close", write: true, desc: "Close a matter, or reopen it. A closed matter keeps its retention rule and stays searchable. An admin only.",
+			props: map[string]any{"id": p("string", "The matter id."), "reopen": p("boolean", "Reopen instead of close.")}, required: []string{"id"},
+			run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
+				if err := s.ws.CloseMatter(ctx, c.OrgID, c.AgentID, argStr(a, "id"), !argBool(a, "reopen")); err != nil {
+					return "", err
+				}
+				return "Done.", nil
+			}},
+		{name: "matter_search", desc: "Everything a matter takes in: every message, document, file and stored email, archived ones included, optionally narrowed by a word. The search is written to the audit log. An admin only.",
+			props: map[string]any{"id": p("string", "The matter id."), "term": p("string", "Optional word to narrow by."), "limit": p("integer", "Up to 200. Default 50.")}, required: []string{"id"},
+			run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
+				limit, _ := argInt(a, "limit")
+				if limit <= 0 || limit > 200 {
+					limit = 50
+				}
+				hits, err := s.ws.MatterSearch(ctx, c.OrgID, c.AgentID, argStr(a, "id"), argStr(a, "term"), limit)
 				if err != nil {
 					return "", err
 				}
@@ -340,4 +419,9 @@ func (s *Service) workspaceTools() []appTool {
 				return "Done.", nil
 			}},
 	}
+}
+
+func argBool(a map[string]any, k string) bool {
+	b, _ := a[k].(bool)
+	return b
 }

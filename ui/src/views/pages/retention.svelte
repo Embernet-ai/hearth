@@ -7,7 +7,7 @@
 
 {#snippet content(dot: any)}
 <section>
-  <div  class="row spread"><h1>Retention and legal hold</h1><span><a  class="chip"  href={("/settings/ediscovery")}>eDiscovery</a> <a  class="chip"  href={("/settings")}>Settings</a></span></div>
+  <div  class="row spread"><h1>Retention and legal hold</h1><span><a  class="chip"  href={("/settings/ediscovery")}>eDiscovery</a> <a  class="chip"  href={("/settings/matters")}>Matters</a> <a  class="chip"  href={("/settings")}>Settings</a></span></div>
   <p  class="muted small">Retention archives what is older than its policy: messages, files and documents. Nothing is deleted. Archived items are kept, searchable by eDiscovery, and restorable here. A legal hold keeps its custodians' content out of every sweep until it is released. Retention runs on its own every six hours.</p>
   {#if F.t(dot?.WS?.Ran)}<p  class="ok"  role="status"  data-ran>Archived: {dot?.WS?.Ran}</p>{/if}
 

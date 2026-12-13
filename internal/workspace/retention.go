@@ -159,6 +159,7 @@ func (s *Service) Sweep(ctx context.Context, orgID string) (map[string]int, erro
 		err := s.tx(ctx, func(tx pgx.Tx) error {
 			rows, err := tx.Query(ctx, `UPDATE `+sc.table+` m SET deleted_at = now()
 				WHERE m.org_id=$1 AND `+sc.live+` AND m.`+sc.created+` < $2 AND NOT `+protectedSQL("m", sc.author, sc.created)+`
+				AND NOT `+inRetainedMatter(p.Scope, "m")+`
 				RETURNING m.id::text`, orgID, cutoff)
 			if err != nil {
 				return err
@@ -193,6 +194,10 @@ func (s *Service) Sweep(ctx context.Context, orgID string) (map[string]int, erro
 		}
 		out[p.Scope] = n
 	}
+	// What a matter with its own retention period holds follows that period, not the organisation's.
+	if err := s.sweepMatters(ctx, orgID, out); err != nil {
+		return out, err
+	}
 	return out, nil
 }
 
@@ -206,7 +211,8 @@ func (s *Service) SweepNow(ctx context.Context, orgID, actor string) (map[string
 
 // SweepAll sweeps every organisation. It is what the daily job runs.
 func (s *Service) SweepAll(ctx context.Context) (int, error) {
-	rows, err := s.db.Query(ctx, `SELECT DISTINCT org_id::text FROM retention_policies WHERE enabled AND archived_at IS NULL`)
+	rows, err := s.db.Query(ctx, `SELECT org_id::text FROM retention_policies WHERE enabled AND archived_at IS NULL
+		UNION SELECT org_id::text FROM matters WHERE retention_days IS NOT NULL`)
 	if err != nil {
 		return 0, err
 	}

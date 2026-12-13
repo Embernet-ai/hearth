@@ -17,7 +17,7 @@ func TestTheWorkspaceToolsRetentionRoomsAndWiki(t *testing.T) {
 	alice, bob := f.caller(f.alice), f.caller(f.bob)
 	t.Cleanup(func() {
 		for _, q := range []string{`DELETE FROM bookings WHERE org_id=$1`, `DELETE FROM calendar_events WHERE org_id=$1`, `DELETE FROM booking_resources WHERE org_id=$1`,
-			`DELETE FROM wiki_pages WHERE org_id=$1`, `DELETE FROM retention_archived WHERE org_id=$1`, `DELETE FROM retention_policies WHERE org_id=$1`, `DELETE FROM legal_holds WHERE org_id=$1`} {
+			`DELETE FROM wiki_pages WHERE org_id=$1`, `DELETE FROM retention_archived WHERE org_id=$1`, `DELETE FROM retention_policies WHERE org_id=$1`, `DELETE FROM legal_holds WHERE org_id=$1`, `DELETE FROM matters WHERE org_id=$1`} {
 			_, _ = f.pools.Web.Exec(context.Background(), q, f.org)
 		}
 	})
@@ -45,6 +45,30 @@ func TestTheWorkspaceToolsRetentionRoomsAndWiki(t *testing.T) {
 	}
 	if out := f.ok(alice, "usage_report", map[string]any{}); !strings.Contains(out, "people") {
 		t.Errorf("usage: %s", out)
+	}
+
+	// Matters: an admin opens one, searches it and closes it; anybody else is refused, and a reader is not offered the changes.
+	if offered["matter_save"] || offered["matter_close"] {
+		t.Errorf("a reader was offered the matter changes: %v", offered)
+	}
+	for _, name := range []string{"matter_list", "matter_save", "matter_search"} {
+		if out := f.refused(bob, name, map[string]any{"name": "x", "words": []any{"x"}, "id": "x"}); !strings.Contains(out, "only an admin") {
+			t.Errorf("%s as a non-admin: %s", name, out)
+		}
+	}
+	saved := f.ok(alice, "matter_save", map[string]any{"name": "Doe v Acme", "client": "Acme", "words": []any{"Doe v Acme"}, "retention_days": 365})
+	if !strings.Contains(saved, "Saved. id=") {
+		t.Fatalf("matter_save: %s", saved)
+	}
+	mid := strings.TrimPrefix(saved, "Saved. id=")
+	if out := f.ok(alice, "matter_list", map[string]any{}); !strings.Contains(out, "Doe v Acme") || !strings.Contains(out, "retention=365 days") {
+		t.Errorf("matter_list: %s", out)
+	}
+	if out := f.ok(alice, "matter_search", map[string]any{"id": mid}); !strings.Contains(out, "Nothing found") {
+		t.Errorf("matter_search: %s", out)
+	}
+	if out := f.ok(alice, "matter_close", map[string]any{"id": mid}); !strings.Contains(out, "Done") {
+		t.Errorf("matter_close: %s", out)
 	}
 
 	// A room, a booking that cannot be taken twice, and cancel.

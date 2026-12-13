@@ -90,6 +90,7 @@
           <h3>Compliance and usage</h3>
           <a  class="settinglink"  href={("/settings/retention")}><span  class="sl-title">Retention and legal hold</span><span  class="sl-note">How long messages, files and documents are kept, and holds that stop archiving.</span></a>
           <a  class="settinglink"  href={("/settings/ediscovery")}><span  class="sl-title">eDiscovery</span><span  class="sl-note">Search everything, archived included, and download the result.</span></a>
+          <a  class="settinglink"  href={("/settings/matters")}><span  class="sl-title">Matters</span><span  class="sl-note">One search and one retention period for a whole client matter: folders, people, words and dates.</span></a>
           <a  class="settinglink"  href={("/settings/usage")}><span  class="sl-title">Usage report</span><span  class="sl-note">How each person uses the workspace, and what it stores.</span></a>
           <a  class="settinglink"  href={("/rooms")}><span  class="sl-title">Rooms</span><span  class="sl-note">Add the rooms and equipment people can book.</span></a>
         </div>
