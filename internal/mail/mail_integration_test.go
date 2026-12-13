@@ -142,6 +142,22 @@ func TestMailAgainstARealServer(t *testing.T) {
 	if err != nil || !strings.Contains(msg.Text, "Second line.") || !msg.Seen {
 		t.Fatalf("read: %+v %v", msg, err)
 	}
+	// Import and search: a message filed through the service is found by its text.
+	needle := "zebra-" + uuid.NewString()[:8]
+	imp := "From: Old Boss <boss@old.example>\r\nTo: you@test.example\r\nSubject: imported\r\nDate: Mon, 01 Jan 2024 09:00:00 +0000\r\nMessage-ID: <" + needle + "@old.example>\r\n\r\nThe " + needle + " contract.\r\n"
+	if err := svc.Append(ctx, org, sam, "Imported", []byte(imp), time.Date(2024, 1, 1, 9, 0, 0, 0, time.UTC), true); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+	hits, err := svc.Search(ctx, org, sam, "Imported", needle, time.Time{}, time.Time{}, 10)
+	if err != nil || len(hits) != 1 || hits[0].Subject != "imported" || !hits[0].Seen {
+		t.Fatalf("search: %+v %v", hits, err)
+	}
+	if none, err := svc.Search(ctx, org, sam, "Imported", "no-such-word-"+needle, time.Time{}, time.Time{}, 10); err != nil || len(none) != 0 {
+		t.Fatalf("search for nothing: %+v %v", none, err)
+	}
+	if none, err := svc.Search(ctx, org, sam, "Imported", needle, time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC), time.Time{}, 10); err != nil || len(none) != 0 {
+		t.Fatalf("a date range that excludes it still found it: %+v %v", none, err)
+	}
 	if err := svc.Archive(ctx, org, sam, "Inbox", got.UID); err != nil {
 		t.Fatal(err)
 	}

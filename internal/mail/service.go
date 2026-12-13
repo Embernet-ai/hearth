@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -254,4 +255,29 @@ func (s *Service) Send(ctx context.Context, org, principal string, o Outgoing) e
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// Append files a raw RFC 822 message in the person's mailbox, in the folder named, as received at when. It is how an
+// import from another suite lands, and the person sees it the way they see any mail.
+func (s *Service) Append(ctx context.Context, org, principal, folder string, raw []byte, when time.Time, seen bool) error {
+	srv, a, p, err := s.creds(ctx, org, principal)
+	if err != nil {
+		return err
+	}
+	if folder == "" {
+		folder = "Inbox"
+	}
+	return srv.Append(a, p, folder, raw, when, seen)
+}
+
+// Search finds mail in the person's mailbox by text and date, newest first.
+func (s *Service) Search(ctx context.Context, org, principal, folder, text string, from, to time.Time, limit int) ([]Summary, error) {
+	srv, a, p, err := s.creds(ctx, org, principal)
+	if err != nil {
+		return nil, err
+	}
+	if folder == "" {
+		folder = "Inbox"
+	}
+	return srv.Search(a, p, folder, text, from, to, limit)
 }

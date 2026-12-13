@@ -415,3 +415,73 @@ func (a plainAuth) Start(*smtp.ServerInfo) (string, []byte, error) {
 	return "PLAIN", []byte("\x00" + a.user + "\x00" + a.pass), nil
 }
 func (a plainAuth) Next([]byte, bool) ([]byte, error) { return nil, nil }
+
+// Append files a raw message in a folder, making the folder first. It is how an import puts mail in a mailbox.
+func (s Server) Append(user, pass, folder string, raw []byte, when time.Time, seen bool) error {
+	if len(raw) == 0 {
+		return errors.New("mail: there is no message to file")
+	}
+	return s.session(user, pass, func(c *imapclient.Client) error {
+		_ = c.Create(folder, nil).Wait() // already there is fine
+		o := &imap.AppendOptions{Time: when}
+		if seen {
+			o.Flags = []imap.Flag{imap.FlagSeen}
+		}
+		ap := c.Append(folder, int64(len(raw)), o)
+		if _, err := ap.Write(raw); err != nil {
+			return err
+		}
+		if err := ap.Close(); err != nil {
+			return err
+		}
+		_, err := ap.Wait()
+		return err
+	})
+}
+
+// Search finds messages in a folder whose header or body holds the text, within an optional date range, newest first.
+func (s Server) Search(user, pass, folder, text string, from, to time.Time, limit int) ([]Summary, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	var out []Summary
+	err := s.session(user, pass, func(c *imapclient.Client) error {
+		if _, err := c.Select(folder, &imap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
+			return ErrNoFolder
+		}
+		crit := &imap.SearchCriteria{Since: from, Before: to}
+		if text != "" {
+			crit.Text = []string{text}
+		}
+		res, err := c.UIDSearch(crit, nil).Wait()
+		if err != nil {
+			return err
+		}
+		uids := res.AllUIDs()
+		if len(uids) == 0 {
+			return nil
+		}
+		if len(uids) > limit {
+			uids = uids[len(uids)-limit:]
+		}
+		msgs, err := c.Fetch(imap.UIDSetNum(uids...), &imap.FetchOptions{UID: true, Flags: true, Envelope: true}).Collect()
+		if err != nil {
+			return err
+		}
+		for i := len(msgs) - 1; i >= 0; i-- {
+			m := msgs[i]
+			sm := Summary{UID: uint32(m.UID)}
+			if m.Envelope != nil {
+				sm.From, sm.Subject, sm.Date = addrText(m.Envelope.From), m.Envelope.Subject, m.Envelope.Date
+			}
+			for _, f := range m.Flags {
+				if f == imap.FlagSeen {
+					sm.Seen = true
+				}
+			}
+			out = append(out, sm)
+		}
+		return nil
+	})
+	return out, err
+}
