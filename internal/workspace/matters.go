@@ -48,11 +48,17 @@ func inSubtree(spaceExpr string) string {
 // matterTest is true when an item belongs to the matter mt. The caller's FROM must bind mt (a row of matters) and the item as alias.
 //
 //	text      the SQL expression that is searched for the matter's words
+//	tsv       the column holding a stored full-text index of the item, or "" when the text is short enough to search as it is
 //	author    the column that says whose it is, or "" for an item with no person (stored email)
 //	created   the column the matter's dates are checked against
 //	inSpace   the SQL that is true when the item sits in the matter's folders
-func matterTest(text, author, created, inSpace string) string {
+func matterTest(text, tsv, author, created, inSpace string) string {
+	// Files and documents carry a stored full-text index, and reading every file's whole extracted text for a pattern took a minute
+	// on a real installation, so they are matched on the index (a phrase, as the words are written). A short text is matched as is.
 	words := `EXISTS (SELECT 1 FROM unnest(mt.terms) tm WHERE (` + text + `) ILIKE ` + likeTerm + ` ESCAPE '\')`
+	if tsv != "" {
+		words = `EXISTS (SELECT 1 FROM unnest(mt.terms) tm WHERE ` + tsv + ` @@ phraseto_tsquery('english', tm))`
+	}
 	byRules := `(cardinality(mt.terms) > 0 OR cardinality(mt.custodian_ids) > 0) AND (cardinality(mt.terms) = 0 OR ` + words + `)`
 	if author != "" {
 		byRules += ` AND (cardinality(mt.custodian_ids) = 0 OR ` + author + ` = ANY(mt.custodian_ids))`
@@ -67,15 +73,15 @@ func matterTest(text, author, created, inSpace string) string {
 func matterKind(kind, a string) string {
 	switch kind {
 	case ScopeMessages:
-		return matterTest(a+`.body`, a+`.author_id`, a+`.created_at`,
+		return matterTest(a+`.body`, "", a+`.author_id`, a+`.created_at`,
 			`(`+a+`.entity_type = 'document' AND `+inSubtree(`(SELECT dd.space_id FROM documents dd WHERE dd.id = `+a+`.entity_id)`)+`)`)
 	case ScopeFiles:
-		return matterTest(a+`.filename || ' ' || coalesce(`+a+`.extracted_text, '')`, a+`.uploaded_by`, a+`.created_at`,
+		return matterTest("", a+`.search_tsv`, a+`.uploaded_by`, a+`.created_at`,
 			`EXISTS (SELECT 1 FROM entity_links l JOIN documents dd ON dd.id = l.from_id WHERE l.from_type = 'document' AND l.to_type = 'file' AND l.kind = 'attachment' AND l.to_id = `+a+`.id AND `+inSubtree(`dd.space_id`)+`)`)
 	case ScopeDocuments:
-		return matterTest(`coalesce(`+a+`.title, '') || ' ' || coalesce(`+a+`.body, '')`, a+`.owner_id`, a+`.created_at`, inSubtree(a+`.space_id`))
+		return matterTest("", a+`.search_tsv`, a+`.owner_id`, a+`.created_at`, inSubtree(a+`.space_id`))
 	default: // email
-		return matterTest(a+`.from_addr || ' ' || `+a+`.to_addr || ' ' || `+a+`.subject`, "", a+`.received_at`,
+		return matterTest(a+`.from_addr || ' ' || `+a+`.to_addr || ' ' || `+a+`.subject`, "", "", a+`.received_at`,
 			`(`+a+`.entity_type = 'document' AND `+inSubtree(`(SELECT dd.space_id FROM documents dd WHERE dd.id = `+a+`.entity_id)`)+`)`)
 	}
 }
@@ -285,16 +291,16 @@ func (s *Service) MatterSearch(ctx context.Context, orgID, actor, id, term strin
 		  UNION ALL
 		  SELECT 'document', d.id::text, p.display_name, d.updated_at, d.title, left(d.body, 400), d.deleted_at IS NOT NULL
 		    FROM matters mt, documents d JOIN principals p ON p.id = d.owner_id
-		   WHERE mt.id=$1 AND d.org_id=mt.org_id AND (`+matterKind(ScopeDocuments, "d")+`) AND ($2 = '%%' OR d.title ILIKE $2 ESCAPE '\' OR d.body ILIKE $2 ESCAPE '\')
+		   WHERE mt.id=$1 AND d.org_id=mt.org_id AND (`+matterKind(ScopeDocuments, "d")+`) AND ($2 = '%%' OR d.search_tsv @@ plainto_tsquery('english', $4))
 		  UNION ALL
 		  SELECT 'file', f.id::text, p.display_name, f.created_at, f.filename, f.content_type || ', ' || f.size_bytes || ' bytes', f.deleted_at IS NOT NULL
 		    FROM matters mt, files f JOIN principals p ON p.id = f.uploaded_by
-		   WHERE mt.id=$1 AND f.org_id=mt.org_id AND (`+matterKind(ScopeFiles, "f")+`) AND ($2 = '%%' OR f.filename ILIKE $2 ESCAPE '\' OR coalesce(f.extracted_text,'') ILIKE $2 ESCAPE '\')
+		   WHERE mt.id=$1 AND f.org_id=mt.org_id AND (`+matterKind(ScopeFiles, "f")+`) AND ($2 = '%%' OR f.filename ILIKE $2 ESCAPE '\' OR f.search_tsv @@ plainto_tsquery('english', $4))
 		  UNION ALL
 		  SELECT 'email', e.id::text, e.from_addr, e.received_at, e.subject, 'to ' || e.to_addr || ', ' || e.direction, false
 		    FROM matters mt, email_messages e
 		   WHERE mt.id=$1 AND e.org_id=mt.org_id AND (`+matterKind("email", "e")+`) AND ($2 = '%%' OR e.subject ILIKE $2 ESCAPE '\' OR e.from_addr ILIKE $2 ESCAPE '\' OR e.to_addr ILIKE $2 ESCAPE '\')
-		) x ORDER BY at DESC LIMIT $3`, m.ID, like, limit)
+		) x ORDER BY at DESC LIMIT $3`, m.ID, like, limit, clean(term))
 	if err != nil {
 		return nil, fmt.Errorf("workspace: matter search: %w", err)
 	}

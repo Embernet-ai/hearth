@@ -220,3 +220,36 @@ func TestAMatterCanBeChangedClosedAndReopened(t *testing.T) {
 		}
 	}
 }
+
+// A file's words are searched on its stored full-text index: reading every file's whole extracted text for a pattern took a
+// minute on a real installation. The index is what finds a file whose text, not its name, has the matter's words.
+func TestAMatterFindsAFileByTheWordsInsideIt(t *testing.T) {
+	f := setup(t)
+	m := f.seedMatter(t)
+	ctx := context.Background()
+	f.exec(t, `UPDATE files SET extracted_text = 'The retainer for Doe v Acme was signed in March.' WHERE id=$1`, m.fileOther)
+	mt, err := f.svc.CreateMatter(ctx, f.org, f.eric, workspace.MatterInput{Name: "Doe v Acme", Terms: []string{"Doe v Acme"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hits, err := f.svc.MatterSearch(ctx, f.org, f.eric, mt.ID, "retainer", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || hits[0].ID != m.fileOther || hits[0].Kind != "file" {
+		t.Fatalf("narrowed by a word inside the file = %v", kinds(hits))
+	}
+	all, _ := f.svc.MatterSearch(ctx, f.org, f.eric, mt.ID, "", 0)
+	found := false
+	for _, h := range all {
+		if h.ID == m.fileOther {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the file whose text has the matter's words was not the matter's: %v", kinds(all))
+	}
+	if n := len(all); n < 3 {
+		t.Fatalf("matter took in %d items", n)
+	}
+}
