@@ -35,10 +35,10 @@ export const mine: RailGroup = {
   items: [
     { label: 'Dashboard', href: '/' },
     { label: 'Tools', href: '/tools', show: (pg) => !!pg.ToolsOn },
-    { label: 'Assistant', href: '/assistant' },
     { label: 'Schedule & Time', href: '/schedule', badge: (pg) => pg.SchedulePending, on: pre('/schedule') },
     { label: 'Inbox', href: '/inbox', badge: (pg) => pg.Unread },
     { label: 'Outbox', href: '/outbox', badge: (pg) => pg.Undecided },
+    { label: 'Assistant', href: '/assistant' },
   ],
 };
 
