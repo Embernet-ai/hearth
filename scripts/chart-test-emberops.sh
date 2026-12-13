@@ -44,6 +44,8 @@ expect "the sender name reaches the site config" "$out" 'email_sender_name'
 out=$(render --set siteName=ops-acme.example.net)
 expect "an upgrade CronJob is rendered by default" "$out" 'kind: CronJob'
 expect "it reads the private image with the namespace's pull credential" "$out" 'secretName: "ghcr-secret"'
+web=$(grep -E '^kind: Service$' -B1 -A3 <<<"$out" | grep -o 'name: acme-web' | head -1)
+[ -n "$web" ] && expect "the health check asks the web Service this chart makes ($web)" "$out" 'name: SERVICE, value: "acme-web"' || { echo "FAIL: no web Service named acme-web in the render"; fail=1; }
 expect "it asks the site by its own name" "$out" 'name: SITE, value: "ops-acme.example.net"'
 expect "it stays in this chart's own version range" "$out" 'name: RANGE, value: "<1.0.0"'
 reject "it never grants itself cluster-admin" "$out" 'name: cluster-admin'

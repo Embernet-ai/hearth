@@ -2,7 +2,7 @@ apiVersion: v2
 name: emberops
 description: EmberOps, the manufacturing suite (MES, WMS, EHS and add-ons) on Frappe and ERPNext v15, with its own MariaDB and Valkey.
 type: application
-version: 0.4.5
+version: 0.4.6
 appVersion: "15"
 icon: https://embernet-ai.github.io/hearth/icon.png
 home: https://embernet.ai/emberops
