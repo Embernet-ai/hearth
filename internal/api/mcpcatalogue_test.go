@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"regexp"
 	"sort"
 	"testing"
 
@@ -33,6 +34,18 @@ func schemaOf(props map[string]any, required []string) map[string]any {
 	return s
 }
 
+// appToolSets is every group AppTools() can add, by the name AppTools() uses for it. TestEveryAppToolGroupIsInTheCatalogue
+// reads apptools.go and fails when AppTools() adds a group that is not here, so a new group cannot leave the catalogue
+// (and the Hub, which is built from it) behind. Workspace tools went missing that way in 2.40.0.
+func appToolSets() map[string][]appTool {
+	s := &Service{}
+	return map[string][]appTool{
+		"archiveTools": archiveTools, "workTools": workTools, "commentTools": commentTools, "timeTools": timeTools,
+		"calendarTools": calendarTools, "siteTools": siteTools, "formsTools": s.formsTools(), "socialTools": s.socialTools(),
+		"marketingTools": s.marketingTools(), "blocklistTools": s.blocklistTools(), "workspaceTools": s.workspaceTools(),
+	}
+}
+
 func buildCatalogue() []catalogueEntry {
 	var out []catalogueEntry
 	// The connector's own tools: a person's writes land directly, so create and update are offered.
@@ -46,10 +59,8 @@ func buildCatalogue() []catalogueEntry {
 			out = append(out, catalogueEntry{Name: x.name, Write: x.write, Description: x.desc, InputSchema: schemaOf(x.props, x.required)})
 		}
 	}
-	s := &Service{}
 	var app []appTool
-	for _, set := range [][]appTool{archiveTools, workTools, commentTools, timeTools, calendarTools, siteTools,
-		s.formsTools(), s.socialTools(), s.marketingTools(), s.blocklistTools()} {
+	for _, set := range appToolSets() {
 		app = append(app, set...)
 	}
 	for _, x := range app {
@@ -88,5 +99,23 @@ func TestMCPCatalogueIsCurrent(t *testing.T) {
 	have, err := os.ReadFile(cataloguePath)
 	if err != nil || !bytes.Equal(have, buf.Bytes()) {
 		t.Fatalf("docs/mcp-catalogue.json is out of date with the tools in the code: run HEARTH_UPDATE_CATALOGUE=1 go test ./internal/api -run MCPCatalogue (read error: %v)", err)
+	}
+}
+
+func TestEveryAppToolGroupIsInTheCatalogue(t *testing.T) {
+	src, err := os.ReadFile("apptools.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := appToolSets()
+	found := 0
+	for _, m := range regexp.MustCompile(`append\(t\.tools, (?:s\.)?(\w+)(?:\(\))?\.\.\.\)`).FindAllStringSubmatch(string(src), -1) {
+		found++
+		if _, ok := have[m[1]]; !ok {
+			t.Errorf("AppTools() adds %s, which the catalogue does not list: add it to appToolSets in mcpcatalogue_test.go and regenerate docs/mcp-catalogue.json", m[1])
+		}
+	}
+	if found < len(have)-1 {
+		t.Errorf("read only %d groups out of AppTools(), want about %d: the pattern no longer matches the code", found, len(have))
 	}
 }
