@@ -40,6 +40,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/agents"
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/core"
+	"github.com/Embernet-ai/hearth/internal/hubassert"
 	"github.com/Embernet-ai/hearth/internal/platform/buildinfo"
 	"github.com/Embernet-ai/hearth/internal/platform/httpx"
 	"github.com/Embernet-ai/hearth/internal/platform/tokens"
@@ -90,6 +91,10 @@ type Options struct {
 	// RequiredRole gates admission on a Vord realm role (fireball-staff). Not
 	// an authorisation input: what a caller may do comes from their grants.
 	RequiredRole string
+
+	// Assertion verifies the Fireball Hub's assertion, the third way in: the Hub signs a person in at its own
+	// door and calls this endpoint as that person (internal/hubassert). Nil turns it off.
+	Assertion *hubassert.Verifier
 
 	Agents   *agents.Service
 	Tools    *agents.Connector
@@ -209,7 +214,13 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 
 		var c *agents.Caller
 		client := ""
-		if strings.HasPrefix(raw, agentTokenPrefix) {
+		if s.o.Assertion != nil && hubassert.Looks(raw) {
+			hc, hclient, ok := s.fromHub(w, r, raw)
+			if !ok {
+				return
+			}
+			c, client = hc, hclient
+		} else if strings.HasPrefix(raw, agentTokenPrefix) {
 			c, err = s.o.Agents.Authenticate(r.Context(), raw)
 			if err != nil && !errors.Is(err, agents.ErrNoToken) {
 				// The store failed, which says nothing about the token: a client
@@ -284,6 +295,56 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		ctx = context.WithValue(ctx, clientKey{}, client)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// fromHub turns the Hub's assertion into the person it names, or answers the refusal itself. The Hub already
+// verified the person's Vord token and applied its policy; what is left to Hearth is what Hearth always decides:
+// is this a person with a Hearth account, and what do they hold here. The subject is the Vord subject, so the
+// lookup is the one a Vord access token goes through.
+func (s *Server) fromHub(w http.ResponseWriter, r *http.Request, raw string) (*agents.Caller, string, bool) {
+	claims, err := s.o.Assertion.Verify(r.Context(), raw)
+	if errors.Is(err, hubassert.ErrUnavailable) {
+		s.o.Log.ErrorContext(r.Context(), "mcp hub assertion could not be checked", "error", err)
+		w.Header().Set("Retry-After", "2")
+		writeError(w, http.StatusServiceUnavailable, "try again", "the assertion could not be checked just now")
+		return nil, "", false
+	}
+	if err != nil {
+		s.o.Log.WarnContext(r.Context(), "mcp hub assertion refused", "error", err)
+		s.challenge(w, "invalid_token", "that token was not accepted")
+		return nil, "", false
+	}
+	if s.o.RequiredRole != "" && !claims.HasRole(s.o.RequiredRole) {
+		s.o.Log.WarnContext(r.Context(), "mcp hub caller lacks the required role",
+			"subject", claims.Subject, "required_role", s.o.RequiredRole)
+		writeError(w, http.StatusForbidden, "not permitted",
+			fmt.Sprintf("this endpoint requires the %q role", s.o.RequiredRole))
+		return nil, "", false
+	}
+	principal, org, name, err := s.o.People.ResolveFederated(r.Context(), s.o.Issuer, claims.Subject)
+	if err != nil && !errors.Is(err, auth.ErrNotBound) {
+		s.o.Log.ErrorContext(r.Context(), "mcp account lookup failed", "error", err)
+		w.Header().Set("Retry-After", "2")
+		writeError(w, http.StatusServiceUnavailable, "try again", "the account could not be checked just now")
+		return nil, "", false
+	}
+	if err != nil {
+		s.o.Log.WarnContext(r.Context(), "mcp hub subject has no Hearth account", "subject", claims.Subject)
+		writeError(w, http.StatusForbidden, "not provisioned",
+			"this Vord account has no Hearth account yet: sign in to Hearth in a browser once, then connect again")
+		return nil, "", false
+	}
+	subjects, err := s.o.Subjects.SubjectsFor(r.Context(), org, principal)
+	if err != nil {
+		s.o.Log.ErrorContext(r.Context(), "mcp subjects", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal error", "the request could not be completed")
+		return nil, "", false
+	}
+	return &agents.Caller{
+		OrgID: org, AgentID: principal, AgentName: name, Person: true,
+		Scopes:   []string{agents.ScopeRead, agents.ScopeSuggest, agents.ScopeWrite},
+		Subjects: subjects,
+	}, "fireball-hub", true
 }
 
 // challenge answers 401 with the header that bootstraps discovery: without

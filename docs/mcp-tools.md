@@ -40,3 +40,16 @@ back exactly that state. A post that is already published cannot be archived, be
 | `wiki_list`, `wiki_read`, `wiki_write`, `wiki_archive` | The team wiki: read, write a new version, archive and restore a page. |
 
 Archiving a marketing person marks them do not contact, tags them `archived` and takes them out of their segments, and records what they held; restoring puts the same do-not-contact state, tags and segments back.
+
+## Through the Fireball Hub
+
+The Fireball Hub (hub.fireballz.ai/mcp) reaches this same endpoint for a person who signed in at the Hub. The Hub checks the
+person's Vord token and its own policy, then calls `/mcp` with a signed assertion as the bearer: typ `fb-assert+jwt`, issuer
+`fireball-hub`, audience `hearth`, ML-DSA-87 (EdDSA as the fallback), valid for 60 seconds. Hearth verifies it against the Hub
+core's key set (`HEARTH_HUB_JWKS_URL`, chart value `mcp.hubJwksUrl`), looks the person up by their Vord subject exactly as it does for
+a Vord access token, and applies the same required role and the same rights. Nothing about what a person may do changes: the
+tools, their names, arguments and answers are these. A person with no Hearth account is refused, not provisioned.
+
+`docs/mcp-catalogue.json` lists every tool with its arguments and whether it writes. It is the superset a deployment with every
+app switched on offers, and a test keeps it equal to the code, so the Hub's Hearth module (generated from it) cannot fall behind.
+After adding or changing a tool: `HEARTH_UPDATE_CATALOGUE=1 go test ./internal/api -run MCPCatalogue`.
