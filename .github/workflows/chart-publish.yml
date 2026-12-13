@@ -120,3 +120,12 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: .deploy
           keep_files: true
+
+      # A publish is only a publish when the public index serves it. Pages sometimes times out syncing a push (v2.46.0, 2026-12-13); the files
+      # are in gh-pages when it does. This waits a bounded time, asks for a Pages rebuild if the version is still not served, reads again, and
+      # fails the run if it still is not there. scripts/test-verify-chart-index.sh shows the three outcomes.
+      - name: the public index serves this version
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: scripts/verify-chart-index.sh "$TAG"
