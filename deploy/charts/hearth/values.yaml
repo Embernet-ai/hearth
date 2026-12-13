@@ -463,6 +463,11 @@ garage:
     # The Garage chart's own advice for a first install with a slow pull: raise
     # this together with Helm's --timeout.
     timeoutSeconds: 540
+    # Garage's bootstrap Job is a release object that Fleet tracks. The subchart removes a finished Job after this many seconds (default one
+    # hour), and a Fleet-managed Hearth then reads Modified, "job.batch hearth/hearth-garage-bootstrap-r<revision> missing", and never Ready.
+    # Ten years keeps the Job until the next upgrade, which Helm replaces with the next revision's Job and removes this one, so there is
+    # nothing to tidy and nothing missing (KnarrTek on Fleet, 2026-12-13).
+    failedJobTTLSeconds: 315360000
 
   # The Garage chart's own egress policies, which it renders unless told not to. Off, so a
   # default render of this chart has no NetworkPolicy at all.
