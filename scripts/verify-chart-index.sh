@@ -2,7 +2,7 @@
 # verify-chart-index.sh VERSION
 #
 # Reads the public chart repository after a publish and fails the run unless the new version is really served: both packages
-# (hearth and hearth-private-ai) answer 200 and index.yaml lists the version. Anything that follows the index picks a chart up the
+# (hearth and hearth-private-ai) and the Store signature beside each answer 200, and index.yaml lists the version. Anything that follows the index picks a chart up the
 # moment it is listed, so a publish that GitHub Pages did not finish is not a publish.
 #
 # GitHub Pages sometimes times out syncing a push ("Page build failed", 2026-12-13, v2.46.0), and the files are already in the
@@ -28,6 +28,8 @@ served() {
   for c in "${charts[@]}"; do
     code=$(curl -s -o /dev/null -w '%{http_code}' "$base/$c-$version.tgz?cb=$RANDOM$RANDOM" || true)
     [ "$code" = 200 ] || { echo "not yet: $c-$version.tgz answers $code"; return 1; }
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$base/$c-$version.tgz.sig?cb=$RANDOM$RANDOM" || true)
+    [ "$code" = 200 ] || { echo "not yet: $c-$version.tgz.sig answers $code"; return 1; }
   done
   # one entry per chart in the index, each naming this version
   local n
