@@ -39,4 +39,19 @@ out=$(render --set 'siteConfig.mail_reply_to=admin@acme.example' --set 'siteConf
 expect "the reply address reaches the site config" "$out" 'mail_reply_to'
 expect "the sender name reaches the site config" "$out" 'email_sender_name'
 
+# The tenant's own upgrade: on by default, with the namespace's pull credential, the site's name for the health check, and a script that parses and reads an
+# image tag out of a chart's values the way the chart ships them.
+out=$(render --set siteName=ops-acme.example.net)
+expect "an upgrade CronJob is rendered by default" "$out" 'kind: CronJob'
+expect "it reads the private image with the namespace's pull credential" "$out" 'secretName: "ghcr-secret"'
+expect "it asks the site by its own name" "$out" 'name: SITE, value: "ops-acme.example.net"'
+expect "it stays in this chart's own version range" "$out" 'name: RANGE, value: "<1.0.0"'
+reject "it never grants itself cluster-admin" "$out" 'name: cluster-admin'
+reject "no upgrade objects when switched off" "$(render --set autoupgrade.enabled=false)" 'acme-autoupgrade'
+if bash -n "$chart/files/autoupgrade.sh"; then echo "ok: the upgrade script parses"; else echo "FAIL: the upgrade script has a syntax error"; fail=1; fi
+tag=$(printf 'image:\n  repository: ghcr.io/x/emberops\n  tag: "pre-abc12345"   # note\n  pullPolicy: IfNotPresent\nother:\n  tag: no\n' | bash -c "source $chart/files/autoupgrade.sh --source-only; image_tag_of")
+[ "$tag" = "pre-abc12345" ] && echo "ok: the image tag is read from a chart's values" || { echo "FAIL: image tag read as '$tag'"; fail=1; }
+cur=$(sed -n 's/^  tag: *//p' "$chart/values.yaml" | head -n1)
+[ -n "$cur" ] && echo "ok: this chart names an image tag ($cur)" || { echo "FAIL: this chart names no image tag"; fail=1; }
+
 [ "$fail" = 0 ] && echo "all ok" || exit 1
