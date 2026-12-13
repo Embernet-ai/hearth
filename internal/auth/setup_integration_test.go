@@ -17,6 +17,7 @@ package auth_test
 
 import (
 	"context"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -108,5 +109,47 @@ func TestSetupRefusesASecondTime(t *testing.T) {
 	_ = db.QueryRow(ctx, `SELECT count(*) FROM principals WHERE kind='user'`).Scan(&people)
 	if orgs != 1 || people != 1 {
 		t.Errorf("the refused setup left %d orgs and %d people behind", orgs, people)
+	}
+}
+
+// BootstrapOwner is Setup without a person at the page: the organisation and its owner exist before anything listens, the owner holds
+// super admin, nobody can sign in to the account with a password, and the first single sign-on sign-in with the address adopts it.
+func TestTheBootstrapOwnerIsMadeOnceAndHoldsTheInstallation(t *testing.T) {
+	db := freshInstall(t)
+	ctx := context.Background()
+	svc := auth.New(db, authz.New(db), false)
+
+	made, err := svc.BootstrapOwner(ctx, "Acme Co", "", "Boss@Acme.Example")
+	if err != nil || !made {
+		t.Fatalf("first run: made %v err %v", made, err)
+	}
+	again, err := svc.BootstrapOwner(ctx, "Acme Co", "", "boss@acme.example")
+	if err != nil || again {
+		t.Fatalf("second run: made %v err %v", again, err)
+	}
+	if needs, err := svc.NeedsSetup(ctx); err != nil || needs {
+		t.Fatalf("the open setup page is still there: needs %v err %v", needs, err)
+	}
+	if _, err := svc.Setup(ctx, "Intruder", "Eve", "eve@example.com", "a-long-enough-password"); err == nil {
+		t.Fatal("somebody claimed the install after the bootstrap")
+	}
+
+	var orgID, principalID, name string
+	if err := db.QueryRow(ctx, `SELECT lc.org_id::text, lc.principal_id::text, p.display_name FROM local_credentials lc JOIN principals p ON p.id = lc.principal_id WHERE lc.email = 'boss@acme.example'`).Scan(&orgID, &principalID, &name); err != nil {
+		t.Fatalf("the owner's credential: %v", err)
+	}
+	if name != "boss" {
+		t.Errorf("display name %q, want the address's name part", name)
+	}
+	held, err := authz.New(db).Capabilities(ctx, orgID, principalID)
+	if err != nil || !held.IsSuperAdmin() {
+		t.Fatalf("the owner is not a super admin: %v", err)
+	}
+	// Nobody knows the password, and a guess is refused like any wrong one.
+	if err := svc.LoginLocal(ctx, httptest.NewRecorder(), httptest.NewRequest("POST", "/login", nil), "boss@acme.example", "password1234567"); err == nil {
+		t.Fatal("the owner signed in with a guessed password")
+	}
+	if _, err := svc.BootstrapOwner(ctx, "", "", "x@y.example"); err == nil {
+		t.Fatal("an empty organisation name was accepted")
 	}
 }

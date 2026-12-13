@@ -151,6 +151,16 @@ type Config struct {
 	// belong in this application, and on a shared identity provider those are
 	// not the same question.
 	OIDCRequiredRoles []string
+	// OIDCRequiredOrg is the one Vord Organization whose members may sign in (EmberNet Work gives each tenant its own Hearth on a realm shared
+	// by every tenant). The sign-in asks the provider for the scope organization:<alias>, which Keycloak refuses for a non-member, and a token
+	// whose organization claim does not name it is refused here too. Empty: no organization is required.
+	OIDCRequiredOrg string
+	// BootstrapOrg, BootstrapOwnerEmail and BootstrapOwnerName make the organisation and its owner at start when there are no users, so a
+	// fresh install is never left on the open /setup page for whoever finds it first. The owner has no usable local password: their first
+	// single sign-on sign-in with that address adopts the account. All empty (the default) leaves first-run setup as it was.
+	BootstrapOrg        string
+	BootstrapOwnerEmail string
+	BootstrapOwnerName  string
 	// OIDCGuestRoles and OIDCGuestDomains admit somebody from outside the company as a guest: an identity that does
 	// not pass the checks above, holds one of these roles, and has an address at one of these domains. A guest
 	// reaches only what was shared with it. Both must be set; either empty means no guests.
@@ -401,6 +411,10 @@ func Load() (*Config, error) {
 	cfg.OIDCScopes = splitList(os.Getenv("HEARTH_OIDC_SCOPES"))
 	cfg.OIDCAllowedDomains = splitList(os.Getenv("HEARTH_OIDC_ALLOWED_DOMAINS"))
 	cfg.OIDCRequiredRoles = splitList(os.Getenv("HEARTH_OIDC_REQUIRED_ROLES"))
+	cfg.OIDCRequiredOrg = strings.TrimSpace(os.Getenv("HEARTH_OIDC_REQUIRED_ORG"))
+	cfg.BootstrapOrg = strings.TrimSpace(os.Getenv("HEARTH_BOOTSTRAP_ORG"))
+	cfg.BootstrapOwnerEmail = strings.ToLower(strings.TrimSpace(os.Getenv("HEARTH_BOOTSTRAP_OWNER_EMAIL")))
+	cfg.BootstrapOwnerName = strings.TrimSpace(os.Getenv("HEARTH_BOOTSTRAP_OWNER_NAME"))
 	cfg.OIDCGuestRoles = splitList(os.Getenv("HEARTH_OIDC_GUEST_ROLES"))
 	cfg.OIDCGuestDomains = splitList(os.Getenv("HEARTH_OIDC_GUEST_DOMAINS"))
 	cfg.OIDCProvider = strings.ToLower(strings.TrimSpace(os.Getenv("HEARTH_OIDC_PROVIDER")))
@@ -500,6 +514,14 @@ func Load() (*Config, error) {
 	if !cfg.LocalLoginForm && !cfg.SSOEnabled() {
 		// A door with no form and no button is a locked door.
 		fail("HEARTH_LOCAL_LOGIN_FORM=false needs single sign-on (HEARTH_OIDC_*): the sign-in page would have nothing on it")
+	}
+	if cfg.OIDCRequiredOrg != "" && !cfg.SSOEnabled() {
+		fail("HEARTH_OIDC_REQUIRED_ORG needs single sign-on (HEARTH_OIDC_*): there is no sign-in to check it on")
+	}
+	if cfg.BootstrapOwnerEmail != "" || cfg.BootstrapOrg != "" {
+		if cfg.BootstrapOrg == "" || !strings.Contains(cfg.BootstrapOwnerEmail, "@") {
+			fail("HEARTH_BOOTSTRAP_ORG and HEARTH_BOOTSTRAP_OWNER_EMAIL (an address) must be set together, or neither")
+		}
 	}
 	cfg.TrustedProxies = splitList(os.Getenv("HEARTH_TRUSTED_PROXIES"))
 	cfg.MCPAudience = strings.TrimSpace(os.Getenv("HEARTH_MCP_AUDIENCE"))

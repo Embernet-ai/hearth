@@ -58,6 +58,10 @@ type OIDCConfig struct {
 	// roles. All are accepted, any one match is enough.
 	RequiredRoles []string
 
+	// RequiredOrg is the alias of the one Organization whose members may sign in. The sign-in asks for the scope organization:<alias>
+	// (Keycloak refuses it for a person who is not a member) and the token's organization claim has to name it. Empty disables the check.
+	RequiredOrg string
+
 	// GuestRoles and GuestDomains let somebody from outside the company in as a guest: an identity that does not
 	// pass the staff checks above, carries one of GuestRoles, and has an address at one of GuestDomains. A guest is
 	// a contractor account that holds no org-wide access, so it reaches only what was shared with it. An identity
@@ -197,6 +201,9 @@ func NewOIDC(ctx context.Context, svc *Service, cfg OIDCConfig, secure bool) (*O
 	if len(scopes) == 0 {
 		scopes = []string{oidc.ScopeOpenID, "profile", "email"}
 	}
+	if cfg.RequiredOrg != "" {
+		scopes = append(append([]string{}, scopes...), "organization:"+cfg.RequiredOrg)
+	}
 
 	return &OIDC{
 		cfg:      cfg,
@@ -326,6 +333,8 @@ func (o *OIDC) Callback(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		} `json:"_claim_names"`
 		// Google: the Workspace domain, set only for a Workspace account.
 		HostedDomain string `json:"hd"`
+		// Keycloak organizations: {"<alias>": {...}}, or a list of aliases.
+		Organization json.RawMessage `json:"organization"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
 		return fmt.Errorf("auth: read claims: %w", err)
@@ -339,6 +348,9 @@ func (o *OIDC) Callback(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return errors.New("auth: identity provider returned no stable subject")
 	}
 
+	if err := checkOrganization(o.cfg.RequiredOrg, claims.Organization); err != nil {
+		return err
+	}
 	email := strings.ToLower(strings.TrimSpace(claims.Email))
 	if email == "" && o.cfg.Provider == "microsoft" {
 		email = strings.ToLower(strings.TrimSpace(claims.Username))
@@ -402,6 +414,29 @@ func (o *OIDC) Callback(ctx context.Context, w http.ResponseWriter, r *http.Requ
 // OAuth is the client the sign-in uses, for refreshing a person's tokens as
 // that same client.
 func (o *OIDC) OAuth() *oauth2.Config { return &o.oauth }
+
+// checkOrganization enforces the required Organization: the token's organization claim has to name it. Keycloak writes the claim as an object
+// keyed by alias, and some setups as a list of aliases; both are read. No required Organization, no check. Vague to the person, as the others are.
+func checkOrganization(required string, claim json.RawMessage) error {
+	if required == "" {
+		return nil
+	}
+	var byAlias map[string]json.RawMessage
+	if json.Unmarshal(claim, &byAlias) == nil {
+		if _, ok := byAlias[required]; ok {
+			return nil
+		}
+	}
+	var list []string
+	if json.Unmarshal(claim, &list) == nil {
+		for _, a := range list {
+			if a == required {
+				return nil
+			}
+		}
+	}
+	return errors.New("auth: this account is not permitted to sign in")
+}
 
 // checkDomain enforces the allowed-domain list.
 func (o *OIDC) checkDomain(email string) error {

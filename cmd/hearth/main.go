@@ -257,6 +257,17 @@ func run() error {
 				strings.Join(auth.MappableCapabilities, ", "))
 		}
 	}
+	if cfg.BootstrapOwnerEmail != "" {
+		// A fresh install is never left on the open /setup page: the owner is made here, before anything listens, and signs in through
+		// single sign-on (their first sign-in with this address adopts the account).
+		made, err := authSvc.BootstrapOwner(ctx0, cfg.BootstrapOrg, cfg.BootstrapOwnerName, cfg.BootstrapOwnerEmail)
+		if err != nil {
+			return fmt.Errorf("bootstrap owner: %w", err)
+		}
+		if made {
+			log.Info("bootstrap owner made", "org", cfg.BootstrapOrg)
+		}
+	}
 	if cfg.SSOEnabled() {
 		oidcRP, err = auth.NewOIDC(ctx0, authSvc, auth.OIDCConfig{
 			Issuer:         cfg.OIDCIssuer,
@@ -266,6 +277,7 @@ func run() error {
 			Scopes:         oidcScopes(cfg),
 			AllowedDomains: cfg.OIDCAllowedDomains,
 			RequiredRoles:  cfg.OIDCRequiredRoles,
+			RequiredOrg:    cfg.OIDCRequiredOrg,
 			GuestRoles:     cfg.OIDCGuestRoles, GuestDomains: cfg.OIDCGuestDomains,
 			Provider: cfg.OIDCProvider, Tenant: cfg.MicrosoftTenant, AllowedTenants: cfg.MicrosoftAllowedTenants,
 			HostedDomain: cfg.GoogleHostedDomain, RoleMap: cfg.OIDCRoleMap,
@@ -277,7 +289,7 @@ func run() error {
 			"issuer", cfg.OIDCIssuer,
 			"redirect", cfg.PublicBaseURL.String()+"/auth/callback",
 			"allowed_domains", cfg.OIDCAllowedDomains)
-		if len(cfg.OIDCAllowedDomains) == 0 {
+		if len(cfg.OIDCAllowedDomains) == 0 && cfg.OIDCRequiredOrg == "" {
 			// Loud, because the default accepts anyone the provider vouches
 			// for, including guests invited for unrelated reasons.
 			log.Warn("single sign-on accepts ANY identity the provider vouches for; " +

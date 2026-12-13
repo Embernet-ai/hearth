@@ -2,6 +2,8 @@ package auth
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -114,6 +116,73 @@ func (s *Service) Setup(ctx context.Context, orgName, displayName, email, passwo
 		return "", fmt.Errorf("auth: commit: %w", err)
 	}
 	return principalID, nil
+}
+
+// BootstrapOwner makes the organisation and its owner when there are no users yet, for an install that is claimed by configuration and not by
+// whoever opens /setup first (EmberNet Work makes one Hearth per tenant and the tenant's Admin is its owner). It returns whether it made them.
+//
+// The owner is what Setup makes (the organisation, the person, the super admin grant) with a local credential nobody can use: the password is
+// random and thrown away. The credential row is what the first single sign-on sign-in with the same address adopts, so the owner signs in once
+// through the identity provider and the account is theirs. Running it again, or on an install that already has users, changes nothing. An
+// advisory lock makes two replicas starting together make one owner, not two.
+func (s *Service) BootstrapOwner(ctx context.Context, orgName, displayName, email string) (bool, error) {
+	email = strings.TrimSpace(strings.ToLower(email))
+	if email == "" || !strings.Contains(email, "@") {
+		return false, errors.New("auth: a valid owner email address is required")
+	}
+	orgName = strings.TrimSpace(orgName)
+	if orgName == "" {
+		return false, errors.New("auth: an organisation name is required")
+	}
+	displayName = strings.TrimSpace(displayName)
+	if displayName == "" {
+		displayName = email[:strings.Index(email, "@")]
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return false, fmt.Errorf("auth: generate an unusable password: %w", err)
+	}
+	hash, err := HashPassword(hex.EncodeToString(raw))
+	if err != nil {
+		return false, err
+	}
+
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("auth: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('hearth-bootstrap-owner'))`); err != nil {
+		return false, fmt.Errorf("auth: lock: %w", err)
+	}
+	var existing int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM principals WHERE kind = 'user'`).Scan(&existing); err != nil {
+		return false, fmt.Errorf("auth: count users: %w", err)
+	}
+	if existing > 0 {
+		return false, nil
+	}
+	orgID, principalID := uuid.NewString(), uuid.NewString()
+	slug := slugify(orgName)
+	if slug == "" {
+		slug = "hearth"
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO orgs (id, slug, name) VALUES ($1,$2,$3)`, orgID, slug, orgName); err != nil {
+		return false, fmt.Errorf("auth: create org: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user',$3)`, principalID, orgID, displayName); err != nil {
+		return false, fmt.Errorf("auth: create principal: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO local_credentials (principal_id, org_id, email, password_hash) VALUES ($1,$2,$3,$4)`, principalID, orgID, email, hash); err != nil {
+		return false, fmt.Errorf("auth: create credential: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,'super_admin',$2)`, orgID, principalID); err != nil {
+		return false, fmt.Errorf("auth: grant the owner super admin: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("auth: commit: %w", err)
+	}
+	return true, nil
 }
 
 // LoginLocal verifies an email and password and starts a session.
