@@ -34,7 +34,9 @@ type Config struct {
 }
 
 // Enabled reports whether the assistant has somewhere to go.
-func (c Config) Enabled() bool { return strings.TrimSpace(c.BaseURL) != "" && strings.TrimSpace(c.Model) != "" }
+func (c Config) Enabled() bool {
+	return strings.TrimSpace(c.BaseURL) != "" && strings.TrimSpace(c.Model) != ""
+}
 
 // Validate refuses an endpoint that is not an http or https address.
 func (c Config) Validate() error {
