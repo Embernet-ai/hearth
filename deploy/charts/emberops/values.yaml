@@ -1,7 +1,7 @@
 # Image is built from fireball-industries/EmberOPS deploy/Containerfile.
 image:
   repository: ghcr.io/fireball-industries/emberops
-  tag: pre-203b1cc3
+  tag: pre-e531f05f
   pullPolicy: IfNotPresent
 imagePullSecrets:
   - name: ghcr-secret
@@ -106,3 +106,15 @@ resources:
 
 nodeSelector: {}
 tolerations: []
+
+# Moves this EmberOps to the newest chart by itself (templates/autoupgrade.yaml): every 15 minutes, only to a chart whose image is already on the
+# registry, then a health check on the site. On by default; suspend stops it and a person's release stays a person's. The image is a private package, so
+# the namespace's pull credential (ghcr-secret) is what reads its manifest.
+autoupgrade:
+  enabled: true
+  suspend: false
+  schedule: "*/15 * * * *"
+  repoURL: https://embernet-ai.github.io/hearth
+  range: "<1.0.0"
+  runnerImage: docker.io/dtzar/helm-kubectl:3.16.2
+  pullSecret: ghcr-secret
