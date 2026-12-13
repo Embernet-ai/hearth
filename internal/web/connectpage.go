@@ -528,3 +528,42 @@ func (s *Server) googleDomain(ctx context.Context, org string) string {
 	d, _ := s.connect.TenantFor(ctx, org, connect.Google)
 	return d
 }
+
+// ---- moving an account over ----
+
+// WorkspaceImportPage is what the import page draws.
+type WorkspaceImportPage struct {
+	Choices []connect.ImportChoice
+	Imports []connect.Import
+	Notice  string
+}
+
+func (s *Server) getWorkspaceImport(w http.ResponseWriter, r *http.Request) {
+	if !s.connectorsOn() {
+		s.fail(w, r, http.StatusNotFound, "the Microsoft 365 and Google Workspace connectors are not set up on this installation")
+		return
+	}
+	id := auth.From(r.Context())
+	list, err := s.connect.Imports(r.Context(), id.PrincipalID)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "imports", "error", err)
+		s.fail(w, r, http.StatusInternalServerError, "could not load your imports")
+		return
+	}
+	s.render(w, r, "workspaceimport", page{Title: "Import from Google Workspace or Microsoft 365",
+		WSImport: &WorkspaceImportPage{Choices: s.connect.ImportChoices(r.Context(), id.OrgID, id.PrincipalID), Imports: list, Notice: r.URL.Query().Get("notice")}})
+}
+
+func (s *Server) postWorkspaceImport(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.formProvider(w, r)
+	if !ok {
+		return
+	}
+	id := auth.From(r.Context())
+	kind := r.FormValue("kind")
+	if _, err := s.connect.StartImport(r.Context(), id.OrgID, id.PrincipalID, p, kind, "", strings.TrimSpace(r.FormValue("folder"))); err != nil {
+		http.Redirect(w, r, "/settings/import-workspace?notice="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/settings/import-workspace?notice="+url.QueryEscape("Started. It runs in the background: reload this page to watch it."), http.StatusSeeOther)
+}

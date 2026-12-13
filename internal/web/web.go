@@ -899,7 +899,9 @@ type page struct {
 	BlocklistRemoved   []blockRow
 	CanManageBlocklist bool
 	// WS is the data of the workspace pages.
-	WS            *WSPage
+	WS *WSPage
+	// WSImport is the page that moves a Google Workspace or Microsoft 365 account over.
+	WSImport      *WorkspaceImportPage
 	UnownedType   string
 	UnownedCounts map[string]int
 	// Desk is the data of the follow-up, forecast and report pages, and of the follow-ups on a record.
@@ -1406,6 +1408,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /settings/retention/restore", s.postRetentionRestore)
 	authed.HandleFunc("POST /settings/retention/hold", s.postHold)
 	authed.HandleFunc("POST /settings/retention/hold/{id}/release", s.postHoldRelease)
+	authed.HandleFunc("GET /settings/import-workspace", s.getWorkspaceImport)
+	authed.HandleFunc("POST /settings/import-workspace", s.postWorkspaceImport)
 	authed.HandleFunc("GET /settings/matters", s.getMatters)
 	authed.HandleFunc("POST /settings/matters", s.postMatter)
 	authed.HandleFunc("POST /settings/matters/{id}", s.postMatter)

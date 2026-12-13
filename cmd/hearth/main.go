@@ -30,6 +30,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/canvas"
 	"github.com/Embernet-ai/hearth/internal/channels"
 	"github.com/Embernet-ai/hearth/internal/connect"
+	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/crm/crmviews"
 	"github.com/Embernet-ai/hearth/internal/crmforms"
@@ -458,6 +459,10 @@ func run() error {
 			backends = append(backends, msSvc)
 		}
 		deps := connect.Deps{DB: pools.Web, Authz: azSvc, CRM: crmSvc, Docs: docsSvc, Files: filesSvc, Log: log, Blocks: blockSvc}
+		if ops == nil {
+			// Hearth holds the documents, so an imported drive can be laid out as folders here.
+			deps.Folders = plantFolders{plantSvc}
+		}
 		if ops != nil {
 			deps.Events = &stores.ConnectEvents{EventStore: connect.NewPGEvents(pools.Web), Base: stores.Base{C: ops, Loc: cfg.EmberOPSTimezone}, Dir: stores.Directory{C: ops}}
 			deps.Unavailable = map[connect.Kind]string{
@@ -1126,4 +1131,15 @@ func crmFormsFor(c *forms.Client) *crmforms.Service {
 		return nil
 	}
 	return crmforms.New(c)
+}
+
+// plantFolders lets the connectors make folders in Hearth's own plant tree, for an imported drive.
+type plantFolders struct{ p *plant.Service }
+
+func (f plantFolders) CreateFolder(ctx context.Context, orgID string, actor core.Subjects, name string, parentID *string) (string, error) {
+	sp, err := f.p.CreateSpace(ctx, orgID, actor, name, plant.KindFolder, parentID)
+	if err != nil {
+		return "", err
+	}
+	return sp.ID, nil
 }

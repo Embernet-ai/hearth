@@ -8,6 +8,7 @@
 {#snippet content(dot: any)}
 <section>
   <h1>Connectors</h1>
+  <p class="small"><a href="/settings/import-workspace">Moving over from Google Workspace or Microsoft 365? Import your drive and your calendar's history.</a></p>
   <p  class="muted small">
     Connect Hearth to a Microsoft 365 business tenant or a Google Workspace domain. Each connector is off until an
     administrator turns it on, and each person connects their own account, so Hearth only ever sees what that person

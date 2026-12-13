@@ -431,6 +431,7 @@
  "ViewKind": "",
  "ViewMode": "",
  "WS": null,
+ "WSImport": null,
  "Watching": false,
  "WeekFrom": "2026-11-16T09:30:00Z",
  "WeekTo": "2026-12-16T09:30:00Z",

@@ -53,6 +53,16 @@ Google's sign-in token carries no groups, so there is no group-to-role mapping f
 3. Turn on the connectors you want: [calendar](connector-calendar.md), [contacts](connector-contacts.md), [mail](connector-mail.md), [files](connector-files.md) and [chat notifications](connector-chat.md).
 4. Each person opens the same page, chooses Connect my Google Workspace account, and ticks what they want.
 
+## Moving an account over
+
+Settings, Connectors, then Import your drive and your calendar's history (`/settings/import-workspace`). Once a person has connected their account and ticked Files or Calendar, they can copy what is already there into Hearth, in the background, and watch each run on the same page.
+
+Copy my drive into Hearth makes a folder named for where it came from, a folder for each folder in the drive, and for each file a document in the matching folder with the file attached. Each document is dated as the file was, so nothing claims to have been made on the day of the move. A Google document, sheet or slide comes over as Word, Excel or PowerPoint. A file over 50 MB is left where it is and named in the run's notes. Making the top folder is an administrator's, as everywhere else in Hearth, so an administrator runs this import or makes the person a manager of a folder first.
+
+Bring in my whole calendar history reads the calendar's events from up to ten years back through the same two-way sync the connector uses, so the rules and the links are the same.
+
+Running an import again skips what is already in Hearth, and a run that was stopped carries on where it stopped.
+
 ## Check it on your own domain
 
 1. Sign in with a Workspace account. Expect to be signed in. Try a personal Gmail address and expect it to be refused.
