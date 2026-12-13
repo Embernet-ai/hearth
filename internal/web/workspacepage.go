@@ -8,6 +8,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +27,10 @@ type WSPage struct {
 	Swept    map[string]int
 	Ran      string
 	People   []auth.Person
+
+	Matters []workspace.Matter
+	Matter  *workspace.Matter
+	Folders []workspace.Folder
 
 	Term, Custodian, From, To string
 	Hits                      []workspace.Hit
@@ -650,4 +655,112 @@ func (s *Server) getWikiHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "wikihistory", page{Title: pg.Title + ": history", WS: &WSPage{Wiki: pg, History: h}})
+}
+
+// ---- matters ----
+
+func matterInput(r *http.Request) workspace.MatterInput {
+	in := workspace.MatterInput{Name: r.FormValue("name"), Client: r.FormValue("client"), Reference: r.FormValue("reference"),
+		Custodians: r.Form["custodian"], Spaces: r.Form["space"]}
+	for _, t := range strings.FieldsFunc(r.FormValue("terms"), func(c rune) bool { return c == '\n' || c == ',' || c == ';' }) {
+		in.Terms = append(in.Terms, t)
+	}
+	if t, ok := wsDay(r.FormValue("from")); ok {
+		in.From = &t
+	}
+	if t, ok := wsDay(r.FormValue("to")); ok {
+		t = t.Add(24*time.Hour - time.Second)
+		in.To = &t
+	}
+	if d, err := strconv.Atoi(strings.TrimSpace(r.FormValue("retention_days"))); err == nil {
+		in.RetentionDays = &d
+	}
+	return in
+}
+
+func (s *Server) getMatters(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.wsAdmin(w, r)
+	if !ok {
+		return
+	}
+	ms, err := s.ws.Matters(r.Context(), id.OrgID, true)
+	if err != nil {
+		s.wsErr(w, r, err)
+		return
+	}
+	folders, _ := s.ws.Folders(r.Context(), id.OrgID)
+	p := &WSPage{Admin: true, Matters: ms, Folders: folders, People: s.owners(r), Ran: r.URL.Query().Get("done")}
+	if mid := r.URL.Query().Get("matter"); mid != "" {
+		m, err := s.ws.Matter(r.Context(), id.OrgID, mid)
+		if err != nil {
+			s.wsErr(w, r, err)
+			return
+		}
+		p.Matter, p.Term = m, r.URL.Query().Get("term")
+		if r.URL.Query().Get("search") != "" {
+			hits, err := s.ws.MatterSearch(r.Context(), id.OrgID, id.PrincipalID, mid, p.Term, 0)
+			if err != nil {
+				s.wsErr(w, r, err)
+				return
+			}
+			p.Hits, p.Searched = hits, true
+			p.CSVURL = "/settings/matters/" + mid + "/search.csv?term=" + url.QueryEscape(p.Term)
+		}
+	}
+	s.render(w, r, "matters", page{Title: "Matters", WS: p})
+}
+
+func (s *Server) postMatter(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.wsAdmin(w, r)
+	if !ok {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	var m *workspace.Matter
+	var err error
+	if mid := r.PathValue("id"); mid != "" {
+		m, err = s.ws.UpdateMatter(r.Context(), id.OrgID, id.PrincipalID, mid, matterInput(r))
+	} else {
+		m, err = s.ws.CreateMatter(r.Context(), id.OrgID, id.PrincipalID, matterInput(r))
+	}
+	if err != nil {
+		s.wsErr(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/settings/matters?matter="+m.ID+"&done=Saved", http.StatusSeeOther)
+}
+
+func (s *Server) postMatterClose(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.wsAdmin(w, r)
+	if !ok {
+		return
+	}
+	closed := r.PathValue("verb") == "close"
+	if !closed && r.PathValue("verb") != "reopen" {
+		s.fail(w, r, http.StatusNotFound, "not found")
+		return
+	}
+	if err := s.ws.CloseMatter(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), closed); err != nil {
+		s.wsErr(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/settings/matters", http.StatusSeeOther)
+}
+
+func (s *Server) getMatterCSV(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.wsAdmin(w, r)
+	if !ok {
+		return
+	}
+	hits, err := s.ws.MatterSearch(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), r.URL.Query().Get("term"), 0)
+	if err != nil {
+		s.wsErr(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="matter.csv"`)
+	_ = workspace.WriteDiscoveryCSV(w, hits)
 }

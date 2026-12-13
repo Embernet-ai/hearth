@@ -1,4 +1,4 @@
-# Retention, legal hold, rooms, booking pages and the wiki
+# Retention, legal hold, matters, rooms, booking pages and the wiki
 
 These pages are on in every Hearth. Nothing to turn on.
 
@@ -13,6 +13,14 @@ Every policy, sweep, restore, hold and release is written to the audit log. Only
 ## eDiscovery
 
 Settings, eDiscovery. Search messages, documents and file names for a word, by person and date range, archived items included. Download the result as CSV. Every search is written to the audit log.
+
+## Matters
+
+Settings, Matters. A matter is one client matter: you name its folders, its people, its words and its dates, and Hearth treats everything that belongs to it as one body of content. An item is the matter's when it sits in one of the matter's folders or below them, or when it has one of the matter's words and belongs to one of its people (to anybody, when no person is named), inside the dates. Messages, documents, files and email Hearth has stored are all tested the same way, and a file is the matter's when it is attached to a document in the matter's folders.
+
+Find everything for this matter returns all of it in one list, archived items included, optionally narrowed by a word, and the list downloads as CSV. Every search is written to the audit log.
+
+A matter can have a retention period of its own. After that many days what the matter holds is archived (never deleted) instead of following the organisation's policy, and a legal hold still keeps it. The same test decides what a search returns and what the matter's retention governs, so the two never disagree. Leave the period empty and the matter follows the organisation's policies. Closing a matter keeps its retention rule and its search; Reopen brings it back to the open list. Only an admin sees these pages.
 
 ## Usage report and devices
 
@@ -34,4 +42,4 @@ Wiki holds the team's handbook: pages in a tree, written in Markdown, with a rev
 
 ## For an assistant
 
-The same features are tools in the assistant connector: `retention_status`, `retention_set`, `retention_remove`, `retention_run`, `retention_restore`, `legalhold_place`, `legalhold_release`, `ediscovery_search`, `usage_report`, `devices_list`, `device_revoke`, `rooms_list`, `room_add`, `room_archive`, `room_book`, `room_cancel`, `wiki_list`, `wiki_read`, `wiki_write` and `wiki_archive`. A tool does what the person it acts for may do on the website.
+The same features are tools in the assistant connector: `retention_status`, `retention_set`, `retention_remove`, `retention_run`, `retention_restore`, `legalhold_place`, `legalhold_release`, `ediscovery_search`, `matter_list`, `matter_save`, `matter_close`, `matter_search`, `usage_report`, `devices_list`, `device_revoke`, `rooms_list`, `room_add`, `room_archive`, `room_book`, `room_cancel`, `wiki_list`, `wiki_read`, `wiki_write` and `wiki_archive`. A tool does what the person it acts for may do on the website.

@@ -7,7 +7,7 @@
 
 {#snippet content(dot: any)}
 <section>
-  <div  class="row spread"><h1>eDiscovery</h1><span><a  class="chip"  href={("/settings/retention")}>Retention and holds</a> <a  class="chip"  href={("/settings")}>Settings</a></span></div>
+  <div  class="row spread"><h1>eDiscovery</h1><span><a  class="chip"  href={("/settings/retention")}>Retention and holds</a> <a  class="chip"  href={("/settings/matters")}>Matters</a> <a  class="chip"  href={("/settings")}>Settings</a></span></div>
   <p  class="muted small">Search messages, documents and file names, archived ones included. Every search is written to the audit log. Download the result as CSV.</p>
   <form  method="get"  action="/settings/ediscovery"  class="row wrap"  data-discovery>
     <input  name="term"  value={S(dot?.WS?.Term)}  placeholder="words to find"  aria-label="Search term">

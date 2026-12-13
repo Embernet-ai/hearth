@@ -411,10 +411,13 @@
   "Day": "",
   "Devices": null,
   "Editing": false,
+  "Folders": null,
   "From": "",
   "History": null,
   "Hits": null,
   "Holds": null,
+  "Matter": null,
+  "Matters": null,
   "Pages": [
    {
     "Archived": false,

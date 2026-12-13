@@ -121,7 +121,7 @@ export const groups: RailGroup[] = [
 ];
 
 const settingsPaths = ['/settings', '/account', '/people', '/teams', '/rules', '/agents', '/settings/mail', '/integrations',
-  '/audit', '/ops/jobs', '/settings/retention', '/settings/ediscovery', '/settings/usage', '/settings/devices', '/settings/booking', '/time/imported', '/settings/tutorial', '/departments/request', '/archive'];
+  '/audit', '/ops/jobs', '/settings/retention', '/settings/ediscovery', '/settings/matters', '/settings/usage', '/settings/devices', '/settings/booking', '/time/imported', '/settings/tutorial', '/departments/request', '/archive'];
 
 export const tail: RailItem[] = [
   { label: 'Settings', href: '/settings', on: (p) => settingsPaths.includes(p) },

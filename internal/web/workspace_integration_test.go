@@ -31,6 +31,8 @@ func newWorkspaceFx(t *testing.T) *deskFx {
 		h   http.HandlerFunc
 	}{
 		{"GET /settings/retention", f.srv.getRetention}, {"POST /settings/retention/policy", f.srv.postRetentionPolicy},
+		{"GET /settings/matters", f.srv.getMatters}, {"POST /settings/matters", f.srv.postMatter}, {"POST /settings/matters/{id}", f.srv.postMatter},
+		{"POST /settings/matters/{id}/{verb}", f.srv.postMatterClose}, {"GET /settings/matters/{id}/search.csv", f.srv.getMatterCSV},
 		{"GET /settings/ediscovery", f.srv.getDiscovery}, {"GET /settings/ediscovery.csv", f.srv.getDiscoveryCSV},
 		{"GET /settings/usage", f.srv.getUsage}, {"GET /settings/usage.csv", f.srv.getUsageCSV},
 		{"GET /settings/devices", f.srv.getDevices}, {"GET /rooms", f.srv.getRooms}, {"POST /rooms", f.srv.postRoomAdd},
@@ -44,7 +46,7 @@ func newWorkspaceFx(t *testing.T) *deskFx {
 	t.Cleanup(func() {
 		c := context.Background()
 		for _, q := range []string{`DELETE FROM bookings WHERE org_id=$1`, `DELETE FROM calendar_events WHERE org_id=$1`, `DELETE FROM booking_pages WHERE org_id=$1`,
-			`DELETE FROM booking_resources WHERE org_id=$1`, `DELETE FROM wiki_pages WHERE org_id=$1`, `DELETE FROM retention_policies WHERE org_id=$1`} {
+			`DELETE FROM booking_resources WHERE org_id=$1`, `DELETE FROM wiki_pages WHERE org_id=$1`, `DELETE FROM matters WHERE org_id=$1`, `DELETE FROM retention_policies WHERE org_id=$1`} {
 			_, _ = f.pool.Exec(c, q, f.org)
 		}
 	})
@@ -177,5 +179,45 @@ func TestThePublicWikiShowsOnlyWhatWasPublished(t *testing.T) {
 	}
 	if w := f.do(f.member, "POST", "/wiki/about-us/explode", nil); w.Code != http.StatusNotFound {
 		t.Errorf("an unknown verb = %d", w.Code)
+	}
+}
+
+func TestMattersAreForAdminsAndSearchesComeBackAsCSV(t *testing.T) {
+	f := newWorkspaceFx(t)
+	form := url.Values{"name": {"Doe v Acme"}, "client": {"Acme"}, "terms": {"Doe v Acme\nfiling"}, "retention_days": {"365"}}
+	if w := f.do(f.member, "POST", "/settings/matters", form); w.Code != http.StatusForbidden {
+		t.Fatalf("a member opened a matter: %d", w.Code)
+	}
+	if w := f.do(f.member, "GET", "/settings/matters", nil); w.Code != http.StatusForbidden {
+		t.Fatalf("a member read the matters: %d", w.Code)
+	}
+	w := f.do(f.admin, "POST", "/settings/matters", form)
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "/settings/matters?matter=") {
+		t.Fatalf("opening a matter: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	loc := w.Header().Get("Location")
+	id := strings.TrimSuffix(strings.TrimPrefix(loc, "/settings/matters?matter="), "&done=Saved")
+	if w := f.do(f.admin, "POST", "/settings/matters", url.Values{"name": {"No reach"}}); w.Code != http.StatusBadRequest {
+		t.Fatalf("a matter that gathers nothing = %d", w.Code)
+	}
+	if w := f.do(f.admin, "POST", "/settings/matters", form); w.Code != http.StatusConflict {
+		t.Fatalf("a second matter with the same name = %d", w.Code)
+	}
+	g := f.do(f.admin, "GET", "/settings/matters?matter="+id+"&search=1&term=x", nil)
+	if g.Code != http.StatusOK || !strings.Contains(g.Body.String(), "Doe v Acme") {
+		t.Fatalf("the matter page: %d %s", g.Code, g.Body.String()[:200])
+	}
+	c := f.do(f.admin, "GET", "/settings/matters/"+id+"/search.csv?term=x", nil)
+	if c.Code != http.StatusOK || !strings.HasPrefix(c.Header().Get("Content-Type"), "text/csv") {
+		t.Fatalf("the matter csv: %d %s", c.Code, c.Header().Get("Content-Type"))
+	}
+	if w := f.do(f.member, "GET", "/settings/matters/"+id+"/search.csv", nil); w.Code != http.StatusForbidden {
+		t.Fatalf("a member downloaded a matter's csv: %d", w.Code)
+	}
+	if w := f.do(f.admin, "POST", "/settings/matters/"+id+"/close", nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("close: %d", w.Code)
+	}
+	if w := f.do(f.admin, "POST", "/settings/matters/"+id+"/archive", nil); w.Code != http.StatusNotFound {
+		t.Fatalf("an unknown verb: %d", w.Code)
 	}
 }

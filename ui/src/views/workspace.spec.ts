@@ -20,6 +20,31 @@ describe('the workspace suite pages', () => {
     expect(d.querySelector('form[data-restore]')).not.toBeNull();
   });
 
+  it('matters list each matter, edit one with its folders, people, words and retention, and search it', () => {
+    const d = draw('matters', fixture('matters-full'));
+    expect([...d.querySelectorAll('table[data-matters] tbody tr')].map((r) => words(r.children[0]) + ' | ' + words(r.children[3]) + ' | ' + words(r.children[4]))).toEqual([
+      'Doe v Acme | 2555 days | Open',
+      'Old case | Organisation\'s policy | Closed 2026-12-01',
+    ]);
+    expect(d.querySelector('tr[data-matter="mt1"] form[action="/settings/matters/mt1/close"]')).not.toBeNull();
+    expect(d.querySelector('tr[data-matter="mt2"] form[action="/settings/matters/mt2/reopen"]')).not.toBeNull();
+    const f = d.querySelector('form[data-matter-form]')!;
+    expect(f.getAttribute('action')).toBe('/settings/matters/mt1');
+    expect(f.querySelector('select[name=space] option[selected]')?.getAttribute('value')).toBe('f1');
+    expect(f.querySelectorAll('select[name=space] option')).toHaveLength(2);
+    expect(f.querySelector('textarea[name=terms]')?.textContent).toBe('Doe v Acme');
+    expect(f.querySelector('input[name=retention_days]')?.getAttribute('value')).toBe('2555');
+    expect(d.querySelector('form[data-matter-search] input[name=matter]')?.getAttribute('value')).toBe('mt1');
+    expect([...d.querySelectorAll('table[data-hits] tbody tr')].map((r) => words(r.children[0]) + ' ' + words(r.children[5]))).toEqual(['email Live', 'document Archived']);
+    expect(d.querySelector('a[href="/settings/matters/mt1/search.csv?term=filing"]')).not.toBeNull();
+  });
+
+  it('opening a matter starts from an empty form', () => {
+    const d = draw('matters', fixture('retention-full'));
+    expect(d.querySelector('form[data-matter-form]')?.getAttribute('action')).toBe('/settings/matters');
+    expect(d.querySelector('form[data-matter-search]')).toBeNull();
+  });
+
   it('eDiscovery lists what it found, archived or live, and offers the CSV', () => {
     const d = draw('ediscovery', fixture('ediscovery-results'));
     expect([...d.querySelectorAll('table[data-hits] tbody tr')].map((r) => cells(r).replace(/\s*\d+ \w+ \d{4}\s*/, ' '))).toEqual([

@@ -72,9 +72,9 @@ func setup(t *testing.T) *fx {
 		for _, q := range []string{
 			`DELETE FROM bookings WHERE org_id=$1`, `DELETE FROM calendar_events WHERE org_id=$1`, `DELETE FROM booking_pages WHERE org_id=$1`,
 			`DELETE FROM booking_resources WHERE org_id=$1`, `DELETE FROM wiki_pages WHERE org_id=$1`,
-			`DELETE FROM retention_archived WHERE org_id=$1`, `DELETE FROM retention_policies WHERE org_id=$1`, `DELETE FROM legal_holds WHERE org_id=$1`,
+			`DELETE FROM retention_archived WHERE org_id=$1`, `DELETE FROM matters WHERE org_id=$1`, `DELETE FROM email_messages WHERE org_id=$1`, `DELETE FROM entity_links WHERE org_id=$1`, `DELETE FROM retention_policies WHERE org_id=$1`, `DELETE FROM legal_holds WHERE org_id=$1`,
 			`DELETE FROM messages WHERE org_id=$1`, `DELETE FROM channels WHERE org_id=$1`, `DELETE FROM files WHERE org_id=$1`,
-			`DELETE FROM documents WHERE org_id=$1`, `DELETE FROM sessions WHERE org_id=$1`, `DELETE FROM push_subscriptions WHERE org_id=$1`,
+			`DELETE FROM documents WHERE org_id=$1`, `DELETE FROM spaces WHERE org_id=$1`, `DELETE FROM sessions WHERE org_id=$1`, `DELETE FROM push_subscriptions WHERE org_id=$1`,
 			`SELECT audit_purge_org($1)`, `DELETE FROM principals WHERE org_id=$1`, `DELETE FROM orgs WHERE id=$1`,
 		} {
 			_, _ = pools.Web.Exec(context.Background(), q, f.org)
