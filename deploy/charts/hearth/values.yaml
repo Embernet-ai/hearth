@@ -30,7 +30,7 @@ fullnameOverride: ""
 # probe reports healthy. That failure is completely silent and has happened once.
 image:
   repository: ghcr.io/embernet-ai/hearth-community
-  tag: "2.46.0"
+  tag: "2.48.0"
   pullPolicy: Always
   # Not needed for the default image, which is public. Set it only if you pull from a private mirror.
   pullSecrets: []
@@ -174,8 +174,13 @@ assistant:
     port: 11434
     model: llama3.1:8b
 
-# ─── Secrets, referenced and never created ─────────────────────────────────────
+# ─── Secrets ───────────────────────────────────────────────────────────────────
+# The Secret Hearth reads. An install that brings its own names it here and the chart never touches it. An install with none (a Store
+# install, a first helm install) gets one made, with the database password, the sealing key and the inbound key generated once and kept.
 existingSecret: hearth
+secret:
+  # -- Make existingSecret when it does not exist. A Secret that is already there is never touched.
+  create: true
 # -- A separate Secret that holds only the Postgres password (key secretKeys.postgresPassword), for an install that
 # makes that one credential from code and keeps the rest in existingSecret. Empty reads it from existingSecret, as before.
 # The app and every job read it from here. The bundled Postgres reads POSTGRES_PASSWORD only when it first creates its data
