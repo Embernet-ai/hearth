@@ -62,17 +62,38 @@ app.kubernetes.io/component: {{ .component }}
 {{- end }}
 
 {{/*
-Names for the two stateful components.
+The name of the bundled Postgres Service and StatefulSet.
 
-These default to bare "postgres" and "minio" rather than a release-prefixed name,
-and that is deliberate. A StatefulSet's name decides its PVC names, and a PVC name
-cannot be changed. Renaming these to hearth-postgres would not migrate anything,
-it would silently provision empty volumes beside the full ones and come up as a
-brand new database. The namespace belongs to this one release, so there is nothing
-to collide with.
+A StatefulSet's name decides its PVC names, and a PVC name cannot be changed. So an install that already has its database under the bare name
+"postgres" keeps that name for good: renaming it would not migrate anything, it would provision an empty volume beside the full one. That is
+why the name was bare, and why a second Hearth in the same namespace used to fail deep in Fleet ("Service postgres exists and cannot be
+imported into the current release").
+
+A new install is named after its release (<release>-postgres), so any number of installs share a namespace. The rule, in order:
+  1. postgresql.fullnameOverride, when set, is the name.
+  2. This release already owns a Service <release>-postgres: that name.
+  3. This release already owns the Service "postgres": that name, so an upgrade of an existing install never moves its data.
+  4. An upgrade that cannot read the cluster (a render with no lookup) keeps "postgres": an upgrade never renames.
+  5. A fresh install: <release>-postgres.
+"Owns" is the Helm ownership annotation meta.helm.sh/release-name, which Helm itself checks before it will import an object.
 */}}
+{{- define "hearth.postgres.owned" -}}
+{{- $svc := lookup "v1" "Service" .ns .name -}}
+{{- if and $svc (eq (index ($svc.metadata.annotations | default dict) "meta.helm.sh/release-name" | default "") .release) -}}yes{{- end -}}
+{{- end }}
 {{- define "hearth.postgres.fullname" -}}
-{{- default "postgres" .Values.postgresql.fullnameOverride }}
+{{- $scoped := printf "%s-postgres" .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- if .Values.postgresql.fullnameOverride -}}
+{{- .Values.postgresql.fullnameOverride -}}
+{{- else if eq (include "hearth.postgres.owned" (dict "ns" .Release.Namespace "name" $scoped "release" .Release.Name)) "yes" -}}
+{{- $scoped -}}
+{{- else if eq (include "hearth.postgres.owned" (dict "ns" .Release.Namespace "name" "postgres" "release" .Release.Name)) "yes" -}}
+postgres
+{{- else if .Release.IsUpgrade -}}
+postgres
+{{- else -}}
+{{- $scoped -}}
+{{- end -}}
 {{- end }}
 
 {{/*

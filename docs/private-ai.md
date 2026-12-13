@@ -55,3 +55,9 @@ answer from a model that is loading onto a GPU can take a minute or two.
 Install the Private AI model app from the Store into the same namespace, then upgrade Hearth with `assistant.privateAi.enabled=true`.
 The chart finds the model server in the namespace by its label, and uses the key Secret the model app made. Turn the setting off to
 stop using it.
+
+## More than one Hearth in a namespace
+
+A new Hearth install names its bundled Postgres after its release (`<release>-postgres`), so two installs can share a namespace. An install
+made before that keeps its Postgres under the plain name `postgres` for good, because a database volume cannot be renamed: upgrading it
+changes nothing about where its data lives. The chart works out which applies from what is already in the namespace.

@@ -142,4 +142,20 @@ out=$(render --set 'nodeSelector.kubernetes\.io/hostname=node-012')
 expect "the node pin reaches the bundled Postgres" "$(awk 'BEGIN{RS="\n---\n"} /kind: StatefulSet/ && /component: postgres/' <<<"$out")" 'kubernetes.io/hostname: node-012'
 reject "no pin by default" "$(awk 'BEGIN{RS="\n---\n"} /kind: StatefulSet/ && /component: postgres/' <<<"$(render)")" 'nodeSelector'
 
+# The bundled Postgres: a fresh install is named after its release, so two Hearths share a namespace; an upgrade keeps the bare name so no data moves.
+out=$(helm template alpha "$chart" -n shared 2>&1)
+expect "a fresh install names its Postgres Service after the release" "$out" 'name: alpha-postgres'
+expect "and the StatefulSet's serviceName" "$out" 'serviceName: alpha-postgres'
+expect "and the app reaches it by that name" "$out" '@alpha-postgres:5432'
+reject "a fresh install does not take the bare name" "$out" '^  name: postgres$|@postgres:5432|serviceName: postgres$'
+other=$(helm template beta "$chart" -n shared 2>&1)
+expect "a second release in the namespace names its own" "$other" 'name: beta-postgres'
+reject "two fresh releases never share a Postgres name" "$(comm -12 <(grep -E '^  name: .*postgres' <<<"$out" | sort -u) <(grep -E '^  name: .*postgres' <<<"$other" | sort -u))" 'postgres'
+up=$(helm template alpha "$chart" -n shared --is-upgrade 2>&1)
+expect "an upgrade keeps the bare Service name, so its volume is found" "$up" '^  name: postgres$'
+expect "and the bare serviceName" "$up" 'serviceName: postgres$'
+expect "and the app still reaches it as postgres" "$up" '@postgres:5432'
+reject "an upgrade never renames to the release" "$up" 'alpha-postgres'
+expect "an explicit fullnameOverride still wins" "$(helm template alpha "$chart" -n shared --set postgresql.fullnameOverride=custom-db 2>&1)" 'name: custom-db'
+
 exit $fail
