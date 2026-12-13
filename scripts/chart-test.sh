@@ -129,5 +129,17 @@ expect "and uses the key Secret the model app made" "$out" 'name: "embernet-priv
 expect "and its default model" "$out" 'value: "llama3.1:8b"'
 reject "no cloud address is anywhere in the assistant's settings" "$out" 'openai\.com|anthropic|api\.groq|googleapis'
 expect "Private AI with no model app to find says what to do" "$(render --set assistant.privateAi.enabled=true 2>&1 || true)" 'needs the Private AI model app'
+# The Secret Hearth reads is made for an install that has none (a Store install), and only when asked, with the three keys the pod needs.
+hsecret() { awk 'BEGIN{RS="\n---\n"} /kind: Secret/ && /Source: hearth\/templates\/secret.yaml/' <<<"$1"; }
+out=$(render)
+expect "a Secret for Hearth is made by default" "$(hsecret "$out")" 'name: hearth'
+for k in POSTGRES_PASSWORD ENCRYPTION_KEY INBOUND_KEY; do expect "it has $k" "$(hsecret "$out")" "$k"; done
+expect "it is kept when the release is removed" "$(hsecret "$out")" 'helm.sh/resource-policy: keep'
+reject "no Secret is made when told not to" "$(hsecret "$(render --set secret.create=false)")" 'kind: Secret'
+expect "a Secret named for another install is made under that name" "$(hsecret "$(render --set existingSecret=acme-hearth)")" 'name: acme-hearth'
+# The pin a Store install gives reaches the bundled Postgres too, so the database sits on the node it was asked for.
+out=$(render --set 'nodeSelector.kubernetes\.io/hostname=node-012')
+expect "the node pin reaches the bundled Postgres" "$(awk 'BEGIN{RS="\n---\n"} /kind: StatefulSet/ && /component: postgres/' <<<"$out")" 'kubernetes.io/hostname: node-012'
+reject "no pin by default" "$(awk 'BEGIN{RS="\n---\n"} /kind: StatefulSet/ && /component: postgres/' <<<"$(render)")" 'nodeSelector'
 
 exit $fail

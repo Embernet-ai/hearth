@@ -174,8 +174,13 @@ assistant:
     port: 11434
     model: llama3.1:8b
 
-# ─── Secrets, referenced and never created ─────────────────────────────────────
+# ─── Secrets ───────────────────────────────────────────────────────────────────
+# The Secret Hearth reads. An install that brings its own names it here and the chart never touches it. An install with none (a Store
+# install, a first helm install) gets one made, with the database password, the sealing key and the inbound key generated once and kept.
 existingSecret: hearth
+secret:
+  # -- Make existingSecret when it does not exist. A Secret that is already there is never touched.
+  create: true
 # -- A separate Secret that holds only the Postgres password (key secretKeys.postgresPassword), for an install that
 # makes that one credential from code and keeps the rest in existingSecret. Empty reads it from existingSecret, as before.
 # The app and every job read it from here. The bundled Postgres reads POSTGRES_PASSWORD only when it first creates its data
