@@ -1,6 +1,6 @@
 # Calendar connector
 
-Keeps a person's Hearth calendar and their Google Calendar or Outlook calendar the same, in both directions. Available for Google Workspace and Microsoft 365. Off until an administrator turns it on.
+Keeps a person's Hearth calendar and their Google Calendar or Outlook calendar the same, in both directions. Available for Google Workspace and Microsoft 365. On as soon as a domain or tenant is connected; an administrator can turn it off.
 
 ## What syncs
 

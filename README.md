@@ -183,7 +183,7 @@ Owning your data doesn't mean living in a cave. Hearth talks to the world. It ju
 - **📬 Microsoft 365 and Google Workspace, read AND write.** Sign in with your tenant or your domain, then work in your
   own mailbox (the whole thing: open, send, reply, forward, archive, label), your calendar (both ways, with Meet and
   Teams links), your contacts (both ways, deletes included), and your files in OneDrive, SharePoint and Drive (upload,
-  replace, rename, move, delete) without leaving Hearth. Every switch is off until an admin flips it, every token is
+  replace, rename, move, delete) without leaving Hearth. Every connector is on once the domain is connected and an admin can flip each off, every token is
   sealed, and every call is made as *you*, so nobody reads a colleague's mailbox through somebody else's login. It's a
   company tool, not a surveillance tool. [`docs/microsoft-365.md`](docs/microsoft-365.md),
   [`docs/google-workspace.md`](docs/google-workspace.md)

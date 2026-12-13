@@ -6,7 +6,7 @@
 // Written once against the small interfaces below, it is tested with fakes and with recorded API responses, and a
 // provider only has to answer the interfaces.
 //
-// Every connector is off until an administrator enables it, every credential is one person's own, and a provider
+// Every connector is on once a tenant or domain is connected and an administrator can turn each off, every credential is one person's own, and a provider
 // is only ever asked for the scopes of the connectors that are on.
 package connect
 

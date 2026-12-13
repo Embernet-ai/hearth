@@ -458,10 +458,11 @@ func (f *fx) at(days int, hour int) time.Time {
 
 // ---- settings -------------------------------------------------------------
 
-func TestEverythingIsOffUntilAnAdministratorTurnsItOn(t *testing.T) {
+func TestEveryConnectorIsOnOnceATenantIsConnectedAndAnAdministratorCanTurnEachOff(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 
+	// With no tenant or domain connected there is nothing to talk to, so nothing is on.
 	all, err := f.svc.Settings(ctx, f.org)
 	if err != nil {
 		t.Fatal(err)
@@ -469,22 +470,46 @@ func TestEverythingIsOffUntilAnAdministratorTurnsItOn(t *testing.T) {
 	for _, p := range Providers {
 		for _, k := range Kinds {
 			if all[p][k].Enabled {
-				t.Errorf("%s %s is on in a fresh installation", p, k)
+				t.Errorf("%s %s is on with no tenant connected", p, k)
 			}
 		}
 	}
 	if _, err := f.svc.SyncCalendar(ctx, f.org, f.dana, Google); !errors.Is(err, ErrDisabled) {
-		t.Fatalf("a calendar sync with the connector off gave %v, want ErrDisabled", err)
+		t.Fatalf("a calendar sync with nothing connected gave %v, want ErrDisabled", err)
 	}
 	if err := f.svc.SetEnabled(ctx, f.org, f.dana, Google, Calendar, true, false); err == nil {
 		t.Fatal("a connector was turned on with no tenant or domain connected")
 	}
-	f.turnOn(Calendar)
-	if on, _ := f.svc.Enabled(ctx, f.org, Google, Calendar); !on {
-		t.Fatal("not on after the administrator turned it on")
+
+	// The moment a domain is connected, every connector is on: nothing ships switched off.
+	if err := f.svc.ConnectTenant(ctx, f.org, f.dana, Google, "example.com"); err != nil {
+		t.Fatal(err)
+	}
+	all, _ = f.svc.Settings(ctx, f.org)
+	for _, k := range Kinds {
+		if on, _ := f.svc.Enabled(ctx, f.org, Google, k); !on || !all[Google][k].Enabled {
+			t.Errorf("google %s is off after the domain was connected", k)
+		}
+	}
+	// A provider with no tenant stays off, and so does one this installation cannot run.
+	if on, _ := f.svc.Enabled(ctx, f.org, Microsoft, Calendar); on {
+		t.Error("microsoft calendar is on with no tenant")
+	}
+
+	// An administrator can switch one off, and it stays off.
+	if err := f.svc.SetEnabled(ctx, f.org, f.dana, Google, Mail, false, false); err != nil {
+		t.Fatal(err)
 	}
 	if on, _ := f.svc.Enabled(ctx, f.org, Google, Mail); on {
-		t.Fatal("turning the calendar on turned mail on")
+		t.Fatal("mail is on after the administrator turned it off")
+	}
+	if on, _ := f.svc.Enabled(ctx, f.org, Google, Files); !on {
+		t.Fatal("turning mail off turned files off")
+	}
+	// A connector this installation cannot run is never on, whatever the default.
+	f.svc.off = map[Kind]string{Contacts: "the CRM lives in EmberOps"}
+	if on, _ := f.svc.Enabled(ctx, f.org, Google, Contacts); on {
+		t.Fatal("an unavailable connector is on")
 	}
 }
 
@@ -950,6 +975,12 @@ func TestAScheduledPassSyncsEveryoneAndRecordsWhatHappened(t *testing.T) {
 	f := setup(t)
 	f.turnOn(Calendar)
 	ctx := context.Background()
+	// Everything is on once a domain is connected; this test is about the calendar, so the rest are switched off.
+	for _, k := range []Kind{Contacts, Mail, Files, Chat} {
+		if err := f.svc.SetEnabled(ctx, f.org, f.dana, Google, k, false, false); err != nil {
+			t.Fatal(err)
+		}
+	}
 	f.fake.people = []Conn{{OrgID: f.org, PrincipalID: f.dana}, {OrgID: f.org, PrincipalID: f.omar, Revoked: true}}
 	f.fake.put("primary", Event{ID: "A", Title: "Standup", Start: f.at(1, 9), End: f.at(1, 10)})
 	f.svc.RunAll(ctx)
@@ -1281,7 +1312,14 @@ func TestAnImportNeedsItsConnectorAndOneRunAtATime(t *testing.T) {
 	if _, err := f.svc.StartImport(ctx, f.org, f.dana, Google, ImportCalendar, "", ""); err == nil || !strings.Contains(err.Error(), "already running") {
 		t.Fatalf("a second import at once: %v", err)
 	}
-	if cs := f.svc.ImportChoices(ctx, f.org, f.dana); len(cs) != 1 || !cs[0].Calendar || cs[0].Files {
+	if cs := f.svc.ImportChoices(ctx, f.org, f.dana); len(cs) != 1 || !cs[0].Calendar || !cs[0].Files {
 		t.Fatalf("choices = %+v", cs)
+	}
+	// An administrator who switched Files off takes the drive import away.
+	if err := f.svc.SetEnabled(ctx, f.org, f.dana, Google, Files, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if cs := f.svc.ImportChoices(ctx, f.org, f.dana); len(cs) != 1 || !cs[0].Calendar || cs[0].Files {
+		t.Fatalf("choices with files off = %+v", cs)
 	}
 }
