@@ -39,6 +39,7 @@ export const mine: RailGroup = {
     { label: 'Inbox', href: '/inbox', badge: (pg) => pg.Unread },
     { label: 'Outbox', href: '/outbox', badge: (pg) => pg.Undecided },
     { label: 'Assistant', href: '/assistant' },
+    { label: 'Mail', href: '/mail', on: (p) => p === '/mail' || p.startsWith('/mail/') },
   ],
 };
 
@@ -122,7 +123,7 @@ export const groups: RailGroup[] = [
 ];
 
 const settingsPaths = ['/settings', '/account', '/people', '/teams', '/rules', '/agents', '/settings/mail', '/integrations',
-  '/audit', '/ops/jobs', '/settings/retention', '/settings/ediscovery', '/settings/matters', '/settings/usage', '/settings/devices', '/settings/assistant', '/settings/booking', '/time/imported', '/settings/tutorial', '/departments/request', '/archive'];
+  '/audit', '/ops/jobs', '/settings/retention', '/settings/ediscovery', '/settings/matters', '/settings/usage', '/settings/devices', '/settings/assistant', '/settings/mailserver', '/settings/booking', '/time/imported', '/settings/tutorial', '/departments/request', '/archive'];
 
 export const tail: RailItem[] = [
   { label: 'Settings', href: '/settings', on: (p) => settingsPaths.includes(p) },

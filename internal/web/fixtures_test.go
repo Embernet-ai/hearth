@@ -33,6 +33,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/deptreq"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/forms"
+	"github.com/Embernet-ai/hearth/internal/mail"
 	"github.com/Embernet-ai/hearth/internal/mautic"
 	"github.com/Embernet-ai/hearth/internal/plant"
 	"github.com/Embernet-ai/hearth/internal/social"
@@ -485,7 +486,16 @@ func fixtures() map[string]page {
 		"usage-full": {Title: "Usage report", WS: &WSPage{Admin: true, From: "2026-11-12", To: "2026-12-12", Bytes: "3.2 MB", CSVURL: "/settings/usage.csv",
 			Totals: workspace.UsageTotals{People: 3, ActivePeople: 2, Messages: 40, Documents: 5, Files: 7},
 			Usage:  []workspace.UsageRow{{PrincipalID: "u1", Name: "Ada Lovelace", Messages: 30, Documents: 3, Files: 7, Bookings: 1, Devices: 2}, {PrincipalID: "u2", Name: "Alan Turing"}}}},
-		"assistant-off": {Title: "Assistant", AI: &AIPage{History: "[]"}},
+		"mail-notset":  {Title: "Mail", MX: &MXPage{Admin: true}},
+		"mail-connect": {Title: "Mail", MX: &MXPage{Configured: true, Folder: "Inbox"}},
+		"mail-list": {Title: "Mail", MX: &MXPage{Configured: true, Connected: true, Address: "sam@example.com", Folder: "Inbox", Total: 2,
+			Folders:  []mail.Folder{{Name: "Inbox", Unseen: 1, Total: 2}, {Name: "Archive"}},
+			Messages: []mail.Summary{{UID: 2, From: "Ada <ada@example.com>", Subject: "Slab pour on Friday", Date: time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)}, {UID: 1, From: "Alan <alan@example.com>", Subject: "Parts order", Seen: true, Date: time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)}}}},
+		"mail-message": {Title: "Mail", MX: &MXPage{Configured: true, Connected: true, Address: "sam@example.com", Folder: "Inbox",
+			Message: &mail.Message{Summary: mail.Summary{UID: 2, From: "Ada <ada@example.com>", Subject: "Slab pour on Friday"}, To: []string{"sam@example.com"}, Text: "The pour is booked for 07:00.", Attachments: []string{"plan.pdf"}}}},
+		"mail-write":      {Title: "Write mail", MX: &MXPage{Configured: true, Connected: true, Address: "sam@example.com", Compose: true, To: "ada@example.com", Subject: "Re: Slab pour on Friday"}},
+		"mailserver-form": {Title: "Mail server", MX: &MXPage{Admin: true, Configured: true, Server: mail.Server{IMAPHost: "mail.example.com", IMAPPort: 993, IMAPSecurity: "tls", SMTPHost: "mail.example.com", SMTPPort: 465, SMTPSecurity: "tls"}}},
+		"assistant-off":   {Title: "Assistant", AI: &AIPage{History: "[]"}},
 		"assistant-chat": {Title: "Assistant", AI: &AIPage{On: true, Admin: true, Model: "llama3.1:8b", History: `[{"r":"user","t":"What is open on the slab job?"},{"r":"assistant","t":"Task 42: pour the slab."}]`,
 			Turns: []AITurn{{Role: "user", Text: "What is open on the slab job?"}, {Role: "assistant", Text: "Task 42: pour the slab."}}}},
 		"assistantsettings-ok": {Title: "Assistant settings", AI: &AIPage{On: true, Admin: true, Endpoint: "http://model.ns.svc.cluster.local:11434/v1", Model: "llama3.1:8b", KeySet: true,

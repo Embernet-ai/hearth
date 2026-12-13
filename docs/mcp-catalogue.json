@@ -1574,6 +1574,144 @@
   }
  },
  {
+  "name": "mail_archive",
+  "write": true,
+  "description": "Move a message to the Archive folder by uid. Nothing is deleted.",
+  "input_schema": {
+   "properties": {
+    "folder": {
+     "description": "The folder, for example Inbox or Archive. Default Inbox.",
+     "type": "string"
+    },
+    "uid": {
+     "description": "The uid from mail_list.",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "uid"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "mail_folders",
+  "write": false,
+  "description": "The folders of your mailbox on the company mail server, with how many messages are unread in each.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "mail_list",
+  "write": false,
+  "description": "One page of a folder of your mailbox, newest first. A star marks a message you have not read. Use the uid with mail_read.",
+  "input_schema": {
+   "properties": {
+    "folder": {
+     "description": "The folder, for example Inbox or Archive. Default Inbox.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Page size, up to 100. Default 25.",
+     "type": "integer"
+    },
+    "offset": {
+     "description": "How many of the newest to skip.",
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "mail_read",
+  "write": false,
+  "description": "Read one message of your mailbox by uid, and mark it read.",
+  "input_schema": {
+   "properties": {
+    "folder": {
+     "description": "The folder, for example Inbox or Archive. Default Inbox.",
+     "type": "string"
+    },
+    "uid": {
+     "description": "The uid from mail_list.",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "uid"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "mail_search",
+  "write": false,
+  "description": "Search a folder of your mailbox for words in the subject, the sender or the body, newest first.",
+  "input_schema": {
+   "properties": {
+    "folder": {
+     "description": "The folder, for example Inbox or Archive. Default Inbox.",
+     "type": "string"
+    },
+    "from": {
+     "description": "Earliest date, YYYY-MM-DD.",
+     "type": "string"
+    },
+    "text": {
+     "description": "The words to find.",
+     "type": "string"
+    },
+    "to": {
+     "description": "Latest date, YYYY-MM-DD.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "mail_send",
+  "write": true,
+  "description": "Send a message from your own address on the company mail server. It is written to the audit log by address and subject.",
+  "input_schema": {
+   "properties": {
+    "body": {
+     "description": "The message, plain text.",
+     "type": "string"
+    },
+    "cc": {
+     "description": "Addresses to copy.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "subject": {
+     "description": "The subject.",
+     "type": "string"
+    },
+    "to": {
+     "description": "Addresses to send to.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "to",
+    "body"
+   ],
+   "type": "object"
+  }
+ },
+ {
   "name": "marketing_campaign_save",
   "write": true,
   "description": "Make a campaign (no id) or change one (id): one email sent to everybody in its segments, some days after they join.",

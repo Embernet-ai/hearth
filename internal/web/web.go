@@ -56,6 +56,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/importer/clickup"
 	"github.com/Embernet-ai/hearth/internal/jobs"
 	"github.com/Embernet-ai/hearth/internal/m365"
+	"github.com/Embernet-ai/hearth/internal/mail"
 	"github.com/Embernet-ai/hearth/internal/mailint"
 	"github.com/Embernet-ai/hearth/internal/mailsettings"
 	"github.com/Embernet-ai/hearth/internal/maint"
@@ -120,6 +121,7 @@ type Server struct {
 	blocks *blocklist.Service
 	// ws is the workspace suite: retention, eDiscovery, usage, devices, rooms, booking pages and the wiki. Nil switches the pages off.
 	ws       *workspace.Service
+	mbx      *mail.Service
 	ai       *assistant.Service
 	aiKeySet bool
 	aiAudit  assistant.AuditFunc
@@ -238,6 +240,8 @@ type Deps struct {
 	Blocks *blocklist.Service
 	// Workspace is the workspace suite. May be nil.
 	Workspace *workspace.Service
+	// Mailbox is mail on the company's own mail server. Nil leaves its pages out.
+	Mailbox *mail.Service
 	// Assistant is the assistant inside Hearth. Nil leaves its pages out. AssistantKeySet says whether the model server needs a key, for
 	// the admin page; the key itself never reaches a page. AssistantAudit writes the admin's test to the audit log.
 	Assistant       *assistant.Service
@@ -319,7 +323,7 @@ func New(d Deps) (*Server, error) {
 		channels: d.Channels, inbox: d.Notify, push: d.Push, search: d.Search, playground: d.Playground, timeoff: d.TimeOff, schedule: d.Schedule, people: d.People, deptreq: d.DeptRequests,
 		rules: d.Rules, engine: d.Engine, time: d.Time,
 		maint: d.Maint, pm: d.PM, plant: d.Plant, crm: d.CRM, sales: d.Sales, crmViews: d.CRMViews,
-		mail: d.Mail, blocks: d.Blocks, ws: d.Workspace, ai: d.Assistant, aiKeySet: d.AssistantKeySet, aiAudit: d.AssistantAudit, mailset: d.MailSettings, orgMail: d.OrgMailer, calls: d.Calls,
+		mail: d.Mail, blocks: d.Blocks, ws: d.Workspace, mbx: d.Mailbox, ai: d.Assistant, aiKeySet: d.AssistantKeySet, aiAudit: d.AssistantAudit, mailset: d.MailSettings, orgMail: d.OrgMailer, calls: d.Calls,
 		agents: d.Agents, mcp: d.Connector, canvas: d.Canvas, api: d.API,
 		offline:    d.Offline,
 		teams:      d.Teams,
@@ -907,6 +911,8 @@ type page struct {
 	Blocklist          []blockRow
 	BlocklistRemoved   []blockRow
 	CanManageBlocklist bool
+	// MX is the data of the mail pages.
+	MX *MXPage
 	// AI is the data of the assistant pages.
 	AI *AIPage
 	// WS is the data of the workspace pages.
@@ -1412,6 +1418,15 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /settings/blocklist", s.getBlocklist)
 	authed.HandleFunc("POST /settings/blocklist", s.postBlocklistAdd)
 	authed.HandleFunc("POST /settings/blocklist/{id}/remove", s.postBlocklistRemove)
+	authed.HandleFunc("GET /mail", s.getMail)
+	authed.HandleFunc("GET /mail/message", s.getMailMessage)
+	authed.HandleFunc("GET /mail/write", s.getMailCompose)
+	authed.HandleFunc("POST /mail/send", s.postMailSendMX)
+	authed.HandleFunc("POST /mail/archive", s.postMailArchiveMX)
+	authed.HandleFunc("POST /mail/connect", s.postMailConnect)
+	authed.HandleFunc("POST /mail/disconnect", s.postMailDisconnect)
+	authed.HandleFunc("GET /settings/mailserver", s.getMailServer)
+	authed.HandleFunc("POST /settings/mailserver", s.postMailServer)
 	authed.HandleFunc("GET /assistant", s.getAssistant)
 	authed.HandleFunc("POST /assistant", s.postAssistant)
 	authed.HandleFunc("GET /settings/assistant", s.getAssistantSettings)

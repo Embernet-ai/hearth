@@ -206,6 +206,7 @@
  "ListFrom": "",
  "Load": null,
  "MCPURL": "",
+ "MX": null,
  "MailReady": false,
  "MailThread": null,
  "Mailbox": null,
