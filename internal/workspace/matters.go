@@ -316,6 +316,13 @@ func (s *Service) MatterSearch(ctx context.Context, orgID, actor, id, term strin
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	rows.Close()
+	mailHits, err := s.matterMail(ctx, orgID, m, term, limit)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, mailHits...)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].When.After(out[j].When) })
 	err = s.tx(ctx, func(tx pgx.Tx) error {
 		return record(ctx, tx, orgID, actor, "ediscovery.matter_search", "matter", m.ID, map[string]any{"matter": m.Name, "term": clean(term), "hits": len(out)})
 	})
@@ -414,5 +421,63 @@ func (s *Service) Folders(ctx context.Context, orgID string) ([]Folder, error) {
 		out = append(out, Folder{ID: id, Path: path})
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Path) < strings.ToLower(out[j].Path) })
+	return out, nil
+}
+
+// matterMail finds the matter's email in the mailboxes on the company's mail server: for each person on the matter (everybody
+// when it names no one), the messages that have one of the matter's words, inside its dates. With no words, a person named on the
+// matter has all their mail in the dates. A narrowing word must be in the message too.
+func (s *Service) matterMail(ctx context.Context, orgID string, m *Matter, narrow string, limit int) ([]Hit, error) {
+	if s.mail == nil || (len(m.Terms) == 0 && len(m.Custodians) == 0) {
+		return nil, nil
+	}
+	people := m.Custodians
+	if len(people) == 0 {
+		rows, err := s.db.Query(ctx, `SELECT id::text FROM principals WHERE org_id=$1 AND kind='user' AND status='active'`, orgID)
+		if err != nil {
+			return nil, fmt.Errorf("workspace: people for mail: %w", err)
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			people = append(people, id)
+		}
+		rows.Close()
+	}
+	words := m.Terms
+	if len(words) == 0 {
+		words = []string{""}
+	}
+	var from, to time.Time
+	if m.From != nil {
+		from = *m.From
+	}
+	if m.To != nil {
+		to = *m.To
+	}
+	seen := map[string]bool{}
+	var out []Hit
+	for _, person := range people {
+		for _, w := range words {
+			found, err := s.mail.SearchMail(ctx, orgID, person, w, from, to, limit)
+			if err != nil {
+				return nil, fmt.Errorf("workspace: search a mailbox: %w", err)
+			}
+			for _, h := range found {
+				key := person + "|" + h.ID
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
+				if n := clean(narrow); n != "" && !strings.Contains(strings.ToLower(h.Subject+" "+h.From), strings.ToLower(n)) {
+					continue
+				}
+				out = append(out, Hit{Kind: "email", ID: key, Author: h.From, When: h.When, Title: h.Subject, Excerpt: "in a mailbox on the company's mail server"})
+			}
+		}
+	}
 	return out, nil
 }

@@ -253,3 +253,81 @@ func TestAMatterFindsAFileByTheWordsInsideIt(t *testing.T) {
 		t.Fatalf("matter took in %d items", n)
 	}
 }
+
+// fakeMail answers a mailbox search the way the company's mail server would: by person and word, inside the dates.
+type fakeMail struct {
+	box    map[string][]workspace.MailHit
+	called []string
+	from   time.Time
+}
+
+func (f *fakeMail) SearchMail(_ context.Context, _, person, text string, from, _ time.Time, _ int) ([]workspace.MailHit, error) {
+	f.called = append(f.called, person+"|"+text)
+	f.from = from
+	var out []workspace.MailHit
+	for _, h := range f.box[person] {
+		if text == "" || strings.Contains(strings.ToLower(h.Subject), strings.ToLower(text)) {
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+
+func TestAMatterSearchReachesTheMailOnTheCompanysMailServer(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	fm := &fakeMail{box: map[string][]workspace.MailHit{
+		f.lee: {{ID: "m1", From: "client@acme.example", Subject: "Doe v Acme: filing deadline", When: time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)},
+			{ID: "m2", From: "spam@x.example", Subject: "cheap watches", When: time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)}},
+		f.sam: {{ID: "m9", From: "other@x.example", Subject: "Doe v Acme in Sam's box", When: time.Date(2026, 3, 3, 9, 0, 0, 0, time.UTC)}},
+	}}
+	f.svc.WithMail(fm)
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mt, err := f.svc.CreateMatter(ctx, f.org, f.eric, workspace.MatterInput{Name: "Doe v Acme", Terms: []string{"Doe v Acme"}, Custodians: []string{f.lee}, From: &start})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hits, err := f.svc.MatterSearch(ctx, f.org, f.eric, mt.ID, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mail []string
+	for _, h := range hits {
+		if h.Kind == "email" {
+			mail = append(mail, h.Title)
+		}
+	}
+	if len(mail) != 1 || mail[0] != "Doe v Acme: filing deadline" {
+		t.Fatalf("the matter's mail = %v", mail)
+	}
+	if len(fm.called) != 1 || fm.called[0] != f.lee+"|Doe v Acme" || !fm.from.Equal(start) {
+		t.Fatalf("mailboxes searched = %v, from %v: only the person on the matter, with the matter's word and dates", fm.called, fm.from)
+	}
+	// A matter that names nobody searches every mailbox.
+	all, err := f.svc.CreateMatter(ctx, f.org, f.eric, workspace.MatterInput{Name: "Everyone's mail", Terms: []string{"Doe v Acme"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fm.called = nil
+	hits, _ = f.svc.MatterSearch(ctx, f.org, f.eric, all.ID, "", 0)
+	n := 0
+	for _, h := range hits {
+		if h.Kind == "email" {
+			n++
+		}
+	}
+	if n != 2 || len(fm.called) < 3 {
+		t.Fatalf("a matter with no people found %d messages from %d mailbox searches, want 2 across every mailbox", n, len(fm.called))
+	}
+	// A narrowing word must be in the message.
+	hits, _ = f.svc.MatterSearch(ctx, f.org, f.eric, all.ID, "Sam's box", 0)
+	n = 0
+	for _, h := range hits {
+		if h.Kind == "email" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("narrowed to one message, got %d", n)
+	}
+}
