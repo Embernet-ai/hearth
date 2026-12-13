@@ -7,7 +7,7 @@ entries:
       embernet.ai/publish: "true"
     apiVersion: v2
     appVersion: "15"
-    created: "2026-12-13T17:54:17.862167317Z"
+    created: "2026-12-13T19:49:38.792553884Z"
     dependencies:
     - condition: garage.enabled
       name: garage
@@ -68,6 +68,42 @@ entries:
     - https://embernet-ai.github.io/hearth/emberops-0.4.1.tgz
     version: 0.4.1
   hearth:
+  - annotations:
+      artifacthub.io/category: integration-delivery
+      artifacthub.io/images: |
+        - name: hearth
+          image: ghcr.io/embernet-ai/hearth-community:2.46.0
+      artifacthub.io/license: AGPL-3.0
+      artifacthub.io/links: |
+        - name: Hearth
+          url: https://embernet.ai/hearth.html
+        - name: Source
+          url: https://github.com/Embernet-ai/hearth
+      catalog.cattle.io/display-name: Hearth
+      catalog.cattle.io/type: cluster-template
+    apiVersion: v2
+    appVersion: 2.46.0
+    created: "2026-12-13T19:49:38.796654077Z"
+    dependencies:
+    - condition: garage.enabled
+      name: garage
+      repository: https://embernet-ai.github.io/garage/
+      version: 0.1.6
+    description: Hearth, the free workspace that does everything Google Workspace
+      does on your own hardware, plus tasks, CRM, time, assets, and work orders.
+    digest: ac476f5e1ef5bc1df7357d40669fdfd598bf082e68ace4f0a2495f4901f5cea6
+    home: https://embernet.ai/hearth.html
+    icon: https://embernet-ai.github.io/hearth/icon.png
+    maintainers:
+    - email: patrick@fireballz.ai
+      name: Patrick Ryan
+    name: hearth
+    sources:
+    - https://github.com/Embernet-ai/hearth
+    type: application
+    urls:
+    - https://embernet-ai.github.io/hearth/hearth-2.46.0.tgz
+    version: 2.46.0
   - annotations:
       catalog.cattle.io/display-name: Hearth
       catalog.cattle.io/type: cluster-template
@@ -1940,4 +1976,54 @@ entries:
     urls:
     - https://embernet-ai.github.io/hearth/hearth-2.22.1.tgz
     version: 2.22.1
-generated: "2026-12-13T17:54:17.8595051Z"
+  hearth-private-ai:
+  - annotations:
+      artifacthub.io/category: ai-machine-learning
+      artifacthub.io/images: |
+        - name: hearth
+          image: ghcr.io/embernet-ai/hearth-community:2.46.0
+      artifacthub.io/license: AGPL-3.0
+      artifacthub.io/links: |
+        - name: Hearth
+          url: https://embernet.ai/hearth.html
+        - name: Source
+          url: https://github.com/Embernet-ai/hearth
+      catalog.cattle.io/display-name: Hearth with Private AI
+      catalog.cattle.io/type: cluster-template
+      embernet.ai/category: AI
+      embernet.ai/publisher: EmberNet
+    apiVersion: v2
+    appVersion: 2.46.0
+    created: "2026-12-13T19:49:38.80091053Z"
+    dependencies:
+    - name: hearth
+      repository: file://../hearth
+      version: 2.46.0
+    - name: embernet-private-model
+      repository: https://embernet-ai.github.io/flux-helm-charts/
+      version: '>=0.2.3'
+    description: Hearth with Private AI. The same Hearth workspace, plus a language
+      model that runs on your own GPU, installed together and wired to each other.
+      Your assistant answers from your own tasks, documents and chat, and nothing
+      leaves your building.
+    digest: d2db3ade39be3ecf1502acfadaeb6bb4b8ccc1ddf6c42e9537c0d5c77c7d96ad
+    home: https://embernet.ai/hearth.html
+    icon: https://embernet-ai.github.io/hearth/icon.png
+    keywords:
+    - hearth
+    - workspace
+    - ai
+    - private ai
+    - gpu
+    - self-hosted
+    maintainers:
+    - email: patrick@fireballz.ai
+      name: Patrick Ryan
+    name: hearth-private-ai
+    sources:
+    - https://github.com/Embernet-ai/hearth
+    type: application
+    urls:
+    - https://embernet-ai.github.io/hearth/hearth-private-ai-2.46.0.tgz
+    version: 2.46.0
+generated: "2026-12-13T19:49:38.789982084Z"
