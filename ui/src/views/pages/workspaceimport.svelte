@@ -16,7 +16,7 @@
   {#each w?.Choices ?? [] as c}
     <div class="card" data-choice={c.Provider}>
       <h3>{c.Label}</h3>
-      <div class="row wrap">
+      <div class="stack">
         {#if c.Files}
           <form method="post" action="/settings/import-workspace"><input type="hidden" name="provider" value={c.Provider}><input type="hidden" name="kind" value="files"><button type="submit" class="primary">Copy my drive into Hearth</button></form>
         {/if}
@@ -31,6 +31,7 @@
 
   <h2>Your imports</h2>
   <p class="small"><a href="/settings/import-workspace">Reload</a> to see how a running import is doing.</p>
+  <div class="table-scroll">
   <table class="list" data-imports>
     <thead><tr><th>Started</th><th>What</th><th>State</th><th>Folders</th><th>Files</th><th>Events</th><th>Left</th><th>Failed</th></tr></thead>
     <tbody>
@@ -49,4 +50,5 @@
       {/each}
     </tbody>
   </table>
+  </div>
 </section>
