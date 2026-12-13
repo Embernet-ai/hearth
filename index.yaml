@@ -7,6 +7,28 @@ entries:
       embernet.ai/publish: "true"
     apiVersion: v2
     appVersion: "15"
+    created: "2026-12-13T21:03:33.424427568Z"
+    dependencies:
+    - condition: garage.enabled
+      name: garage
+      repository: https://embernet-ai.github.io/garage/
+      version: 0.1.6
+    description: EmberOps, the manufacturing suite (MES, WMS, EHS and add-ons) on
+      Frappe and ERPNext v15, with its own MariaDB and Valkey.
+    digest: 478f75b2654bbe963052ac33766d883a10ca46c36e0eac4d1e88fdeabcea1f40
+    home: https://embernet.ai/emberops
+    icon: https://embernet-ai.github.io/hearth/icon.png
+    name: emberops
+    type: application
+    urls:
+    - https://embernet-ai.github.io/hearth/emberops-0.4.6.tgz
+    version: 0.4.6
+  - annotations:
+      catalog.cattle.io/display-name: EmberOps
+      display-name: EmberOps
+      embernet.ai/publish: "true"
+    apiVersion: v2
+    appVersion: "15"
     created: "2026-12-13T20:36:36.878426449Z"
     dependencies:
     - condition: garage.enabled
@@ -2133,4 +2155,4 @@ entries:
     urls:
     - https://embernet-ai.github.io/hearth/hearth-private-ai-2.46.0.tgz
     version: 2.46.0
-generated: "2026-12-13T20:36:36.875350808Z"
+generated: "2026-12-13T21:03:33.421689354Z"
