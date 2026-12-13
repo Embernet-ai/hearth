@@ -59,6 +59,10 @@ jobs:
           have=$(sed -n 's/^version: *//p' deploy/charts/hearth/Chart.yaml | head -n1)
           app=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' deploy/charts/hearth/Chart.yaml | head -n1)
           [ "$want" = "$have" ] && [ "$want" = "$app" ] || { echo "::error::tag $want, chart version $have, appVersion $app must all match"; exit 1; }
+          # Hearth with Private AI is the same release: its version and appVersion are the tag too.
+          pv=$(sed -n 's/^version: *//p' deploy/charts/hearth-private-ai/Chart.yaml | head -n1)
+          pa=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' deploy/charts/hearth-private-ai/Chart.yaml | head -n1)
+          [ "$want" = "$pv" ] && [ "$want" = "$pa" ] || { echo "::error::tag $want, Hearth with Private AI version $pv, appVersion $pa must all match"; exit 1; }
 
       - name: lint and render
         run: |
@@ -66,11 +70,15 @@ jobs:
           scripts/chart-test.sh
           helm lint deploy/charts/emberops
           scripts/chart-test-emberops.sh
+          scripts/chart-test-private-ai.sh
 
       - name: package and merge into the published index
         run: |
           set -euo pipefail
           helm package deploy/charts/hearth -d .deploy
+          # Hearth with Private AI, its own card in the same index. The test above ran `helm dependency build`, which put the Hearth chart and the
+          # Private AI model chart inside it, so the package carries both.
+          helm package deploy/charts/hearth-private-ai -d .deploy
           # EmberOps rides the same index (the Store reads one repo). Its version is its own; a version already published is never rewritten, below.
           # Only once the chart says it installs whole: its Chart.yaml carries the annotation embernet.ai/publish: "true", added by the change that
           # proves a tenant install, so a Hearth tag in between never puts an unproven EmberOps card in the Store.

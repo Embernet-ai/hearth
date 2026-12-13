@@ -1,0 +1,19 @@
+# Hearth with Private AI: everything in the Hearth chart's values goes under hearth:, and everything in the Private AI model chart's
+# values goes under model:. Only what differs from installing the two by hand is set here.
+
+hearth:
+  assistant:
+    privateAi:
+      # Find the model server below and use its API key Secret. The model's Service has a fixed name (model.fullnameOverride) so Hearth
+      # can point at it before the install has made it.
+      enabled: true
+      service: private-model
+      port: 11434
+      model: llama3.1:8b
+  # The model server is part of this install, so Hearth is not left waiting on anything else.
+
+embernet-private-model:
+  fullnameOverride: private-model
+  # One GPU from the node's GPU scheduling app. Set gpu.enabled false to run on the CPU of a node with no GPU (slow, and fine to try).
+  gpu:
+    enabled: true
