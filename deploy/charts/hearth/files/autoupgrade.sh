@@ -13,7 +13,12 @@ if [ "$(jq length <<<"$rel")" != 1 ]; then
 fi
 status=$(jq -r '.[0].status' <<<"$rel")
 cur=$(jq -r '.[0].chart' <<<"$rel"); cur=${cur#"$CHART"-}
-if [ "$status" != deployed ]; then
+# A release that failed is upgraded from, like a deployed one: the failure was an upgrade that did not finish (a hook, a roll that did not come
+# up), and the next chart is the fix forward. On 2026-12-09 the KnarrTek release failed on a volume-grow hook and sat "failed" for three days,
+# every run exiting 1 and Hearth stuck on 2.37.0. Anything else (pending, uninstalling, unknown) is mid-operation or damaged and is left alone.
+if [ "$status" = failed ]; then
+  log "$RELEASE is failed at $cur. Upgrading forward from it."
+elif [ "$status" != deployed ]; then
   log "$RELEASE is $status at $cur. Hands off until a person sorts it out."; exit 1
 fi
 
