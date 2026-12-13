@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -669,6 +670,15 @@ func (c *Client) TeamID(ctx context.Context) (string, error) {
 	}
 	if err := c.get(ctx, "/team", &teams); err != nil {
 		return "", err
+	}
+	// A token that sees more than one workspace says which to read with CLICKUP_TEAM_ID. It must be one of them.
+	if want := strings.TrimSpace(os.Getenv("CLICKUP_TEAM_ID")); want != "" {
+		for _, t := range teams.Teams {
+			if t.ID == want {
+				return t.ID, nil
+			}
+		}
+		return "", fmt.Errorf("clickup: CLICKUP_TEAM_ID %s is not a workspace this token can see", want)
 	}
 	switch len(teams.Teams) {
 	case 0:

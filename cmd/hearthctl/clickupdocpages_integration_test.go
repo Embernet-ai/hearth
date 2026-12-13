@@ -129,7 +129,15 @@ func TestDocPagesPassBringsInTheMissingPagesOnce(t *testing.T) {
 	img := "https://t1.p.clickup-attachments.com/t1/abc/diagram.png"
 	full := "## Manual\n\nroot text\n\n## Chapter 1\n\nchapter one ![d](" + img + ")\n\n### Section 1.1\n\nsection text"
 	partial := mk("Manual", "root text", "M1")
-	edited := mk("Edited", "somebody rewrote this in Hearth", "E1")
+	edited := mk("Edited", "original clickup text", "E1")
+	// Somebody saved it here: that is an edit, and it is left alone.
+	rewrote := "somebody rewrote this in Hearth"
+	if _, err := svc.Update(ctx, org, actor, edited, docs.UpdateParams{Body: &rewrote, ExpectedVersion: 1}); err != nil {
+		t.Fatal(err)
+	}
+	// Nobody saved it here, but its first page was imported with other spacing: the pages after it are what is missing.
+	reflowed := mk("Reflowed", "root   text,  imported with other spacing", "R1")
+	exec(`UPDATE documents SET updated_at = '2026-08-27 14:33:00+00' WHERE id = $1`, reflowed)
 	whole := mk("Whole", "just this", "W1")
 	firstImport := mkFirst("First import", "first page", "F1")
 	img2 := "https://t1.p.clickup-attachments.com/t1/xyz/photo.png"
@@ -143,6 +151,7 @@ func TestDocPagesPassBringsInTheMissingPagesOnce(t *testing.T) {
 	src := &fakeDocSource{docs: []clickup.Doc{
 		{ID: "M1", Name: "Manual", Content: full, Pages: 3, PageTitles: []string{"Manual", "Chapter 1", "Section 1.1"}},
 		{ID: "E1", Name: "Edited", Content: "## Edited\n\noriginal clickup text\n\n## Part 2\n\nmore", Pages: 2, PageTitles: []string{"Edited", "Part 2"}},
+		{ID: "R1", Name: "Reflowed", Content: "## Reflowed\n\nroot text, as ClickUp has it\n\n## Part 2\n\nthe page that was missing", Pages: 2, PageTitles: []string{"Reflowed", "Part 2"}},
 		{ID: "W1", Name: "Whole", Content: "just this", Pages: 1, PageTitles: []string{"Whole"}},
 		{ID: "F1", Name: "First import", Content: "## First import\n\nfirst page\n\n## Second\n\nsecond page", Pages: 2, PageTitles: []string{"First import", "Second"}},
 		{ID: "S1", Name: "Sample", Content: "a sample ![s](" + foreign + ")", Pages: 1, PageTitles: []string{"Sample"}},
@@ -190,8 +199,13 @@ func TestDocPagesPassBringsInTheMissingPagesOnce(t *testing.T) {
 	}
 	_ = sample
 	_ = broken
-	if rep.Replaced != 3 || rep.Complete != 3 || rep.ImagesFailed != 2 || rep.Skipped != 1 || rep.NotInHearth != 1 || rep.Unreadable != 1 || rep.Images != 4 || rep.Mismatch != 0 {
+	if rep.Replaced != 4 || rep.Complete != 3 || rep.ImagesFailed != 2 || rep.Skipped != 1 || rep.NotInHearth != 1 || rep.Unreadable != 1 || rep.Images != 4 || rep.Mismatch != 0 {
 		t.Fatalf("report: %+v\n%s", rep, rep)
+	}
+	var rf string
+	_ = db.QueryRow(ctx, `SELECT body FROM documents WHERE id=$1`, reflowed).Scan(&rf)
+	if !strings.Contains(rf, "the page that was missing") {
+		t.Fatalf("a never-edited first page with other spacing was not filled with its pages: %q", rf)
 	}
 	var ed string
 	_ = db.QueryRow(ctx, `SELECT body FROM documents WHERE id=$1`, edited).Scan(&ed)
@@ -222,7 +236,7 @@ func TestDocPagesPassBringsInTheMissingPagesOnce(t *testing.T) {
 	var docs, refs int
 	_ = db.QueryRow(ctx, `SELECT count(*) FROM documents WHERE org_id=$1`, org).Scan(&docs)
 	_ = db.QueryRow(ctx, `SELECT count(*) FROM external_refs WHERE org_id=$1 AND entity_type='document'`, org).Scan(&refs)
-	if docs != 7 || refs != 7 {
+	if docs != 8 || refs != 8 {
 		t.Fatalf("duplicates: %d docs, %d refs", docs, refs)
 	}
 }

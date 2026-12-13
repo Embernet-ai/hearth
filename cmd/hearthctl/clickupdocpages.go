@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -104,7 +105,8 @@ func docPagesPass(ctx context.Context, db *pgxpool.Pool, org, uploader string, a
 		}
 		var cur string
 		var version int64
-		if err := db.QueryRow(ctx, `SELECT body, version FROM documents WHERE id = $1`, hid).Scan(&cur, &version); err != nil {
+		var savedAt time.Time
+		if err := db.QueryRow(ctx, `SELECT body, version, updated_at FROM documents WHERE id = $1`, hid).Scan(&cur, &version, &savedAt); err != nil {
 			return rep, err
 		}
 		// Images first, so the text that goes in already points at Hearth's files.
@@ -128,8 +130,9 @@ func docPagesPass(ctx context.Context, db *pgxpool.Pool, org, uploader string, a
 		}
 		rep.Images += attached
 		// Is this a copy to bring up to date? It is when it is ClickUp's text as it was read before any image was pointed at
-		// Hearth, or a part of it (the first import kept only the first page). A copy that is neither has been edited here
-		// and is left alone.
+		// Hearth, or a part of it (the first import kept only the first page), or when nobody has saved it here since the
+		// first import finished (the same line clickup-gap draws): then its first page differs from ClickUp's only by how
+		// the import wrote it, and the pages after it are what is missing. A copy saved after that is an edit and is left alone.
 		plain := strings.TrimSpace(d.Content)
 		have := strings.TrimSpace(cur)
 		switch {
@@ -137,7 +140,7 @@ func docPagesPass(ctx context.Context, db *pgxpool.Pool, org, uploader string, a
 			rep.Complete++
 			rep.add("WHOLE       %s  %q: %d pages, %d chars, already the same in Hearth", d.ID, d.Name, d.Pages, len(body))
 			continue
-		case have != "" && have != plain && !strings.Contains(plain, have):
+		case have != "" && have != plain && !strings.Contains(plain, have) && savedAt.After(gapEditedAfter):
 			rep.Skipped++
 			rep.add("LEFT ALONE  %s  %q: Hearth holds %d chars that are not part of ClickUp's %d (edited here, or a different text); not touched", d.ID, d.Name, len(cur), len(plain))
 			continue
