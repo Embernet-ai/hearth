@@ -7,7 +7,7 @@ entries:
       embernet.ai/publish: "true"
     apiVersion: v2
     appVersion: "15"
-    created: "2026-12-13T15:57:53.956746532Z"
+    created: "2026-12-13T15:58:41.361508823Z"
     dependencies:
     - condition: garage.enabled
       name: garage
@@ -73,7 +73,7 @@ entries:
       catalog.cattle.io/type: cluster-template
     apiVersion: v2
     appVersion: 2.43.0
-    created: "2026-12-13T15:57:53.959947653Z"
+    created: "2026-12-13T15:58:41.364665743Z"
     dependencies:
     - condition: garage.enabled
       name: garage
@@ -1888,4 +1888,4 @@ entries:
     urls:
     - https://embernet-ai.github.io/hearth/hearth-2.22.1.tgz
     version: 2.22.1
-generated: "2026-12-13T15:57:53.954659282Z"
+generated: "2026-12-13T15:58:41.359430777Z"
