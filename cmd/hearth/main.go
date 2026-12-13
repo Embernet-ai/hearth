@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -614,6 +615,8 @@ func run() error {
 	apiSvc.WithAdmin(authSvc)
 	apiSvc.WithBlocklist(blockSvc)
 	mailboxSvc := hmail.New(pools.Web, authSvc, box)
+	// A matter's search reaches the mailboxes on the company's mail server, not only the mail Hearth keeps in its own tables.
+	wsSvc.WithMail(matterMail{mailboxSvc})
 	apiSvc.WithWorkspace(wsSvc)
 	apiSvc.WithMailbox(mailboxSvc)
 	archivekinds.Register(archivekinds.Deps{API: apiSvc, Plant: set.Plant, Teams: set.Teams, Rules: set.Rules, Views: set.Views,
@@ -1161,4 +1164,27 @@ func (f plantFolders) CreateFolder(ctx context.Context, orgID string, actor core
 
 func (f plantFolders) ShareFolder(ctx context.Context, orgID string, actor core.Subjects, folderID, personID, level string) error {
 	return f.p.Delegate(ctx, orgID, actor, folderID, personID, core.AccessLevel(level), nil)
+}
+
+// matterMail lets a matter's search ask a person's mailbox on the company's mail server for the messages with its words. A person
+// with no mailbox, or an install with no mail server yet, has no mail to find, which is an empty answer and not an error.
+type matterMail struct{ m *hmail.Service }
+
+func (a matterMail) SearchMail(ctx context.Context, orgID, principalID, text string, from, to time.Time, limit int) ([]workspace.MailHit, error) {
+	var out []workspace.MailHit
+	for _, folder := range []string{"Inbox", "Sent"} {
+		found, err := a.m.Search(ctx, orgID, principalID, folder, text, from, to, limit)
+		switch {
+		case errors.Is(err, hmail.ErrNoMailbox), errors.Is(err, hmail.ErrNotConfigured):
+			return nil, nil
+		case errors.Is(err, hmail.ErrNoFolder):
+			continue
+		case err != nil:
+			return nil, err
+		}
+		for _, f := range found {
+			out = append(out, workspace.MailHit{ID: folder + "/" + strconv.FormatUint(uint64(f.UID), 10), From: f.From, Subject: f.Subject, When: f.Date})
+		}
+	}
+	return out, nil
 }

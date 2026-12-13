@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -43,7 +44,25 @@ type Service struct {
 	db     *pgxpool.Pool
 	az     Authorizer
 	blocks Blocker
+	mail   MailSearcher
 }
+
+// MailSearcher searches one person's mailbox on the company's own mail server. A matter's search uses it to reach mail that is not
+// stored in Hearth's own tables, so the search returns every email and not only the copies Hearth keeps. Nil leaves mail out.
+type MailSearcher interface {
+	SearchMail(ctx context.Context, orgID, principalID, text string, from, to time.Time, limit int) ([]MailHit, error)
+}
+
+// MailHit is one message a mailbox search found.
+type MailHit struct {
+	ID      string
+	From    string
+	Subject string
+	When    time.Time
+}
+
+// WithMail lets a matter's search reach the mailboxes on the company's mail server.
+func (s *Service) WithMail(m MailSearcher) *Service { s.mail = m; return s }
 
 // New builds the service. Blocks may be nil.
 func New(db *pgxpool.Pool, az Authorizer, blocks Blocker) *Service {
