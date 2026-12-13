@@ -19,7 +19,7 @@ Work that has a due date, maintenance schedules and logged hours are not copied:
 
 ## Meet and Teams links
 
-An administrator can turn on a link for events Hearth creates. Google Workspace gets a Google Meet link and Microsoft 365 gets a Teams meeting. It is added once, when the event is created in Hearth, and is not added to all-day events. A link already on an event made elsewhere is shown as its place when the event has none.
+Links are on by default: an event Hearth creates gets one, and an administrator can turn them off. Google Workspace gets a Google Meet link and Microsoft 365 gets a Teams meeting. It is added once, when the event is created in Hearth, and is not added to all-day events. A link already on an event made elsewhere is shown as its place when the event has none.
 
 ## Shared calendars and departments
 

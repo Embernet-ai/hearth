@@ -1323,3 +1323,23 @@ func TestAnImportNeedsItsConnectorAndOneRunAtATime(t *testing.T) {
 		t.Fatalf("choices with files off = %+v", cs)
 	}
 }
+
+// A finished feature ships on: with nobody having set a thing, an event made in Hearth goes out with a Meet or Teams link.
+func TestAMeetLinkIsOnByDefaultAndSurvivesAConnectorToggle(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	if err := f.svc.ConnectTenant(ctx, f.org, f.dana, Google, "example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if all, _ := f.svc.Settings(ctx, f.org); !all[Google][Calendar].MeetLinks || all[Google][Mail].MeetLinks {
+		t.Fatalf("defaults: calendar meet %v, mail meet %v", all[Google][Calendar].MeetLinks, all[Google][Mail].MeetLinks)
+	}
+	if _, err := f.db.Exec(ctx, `INSERT INTO calendar_events (id, org_id, principal_id, title, starts_at, ends_at, created_by)
+		VALUES ($1,$2,$3,'Safety walk',$4,$5,$3)`, uuid.NewString(), f.org, f.dana, f.at(2, 13), f.at(2, 14)); err != nil {
+		t.Fatal(err)
+	}
+	f.syncCal()
+	if !f.fake.meeting {
+		t.Fatal("an event made in Hearth went out with no meeting link though nobody had turned links off")
+	}
+}

@@ -186,6 +186,10 @@ func (s *Service) readyByDefault(ctx context.Context, orgID string, p Provider, 
 	return err == nil && t != ""
 }
 
+// meetByDefault is whether a calendar adds a Meet or Teams link to the events Hearth creates when nobody has said otherwise. It
+// does: the link is a finished feature, and a feature ships on.
+func meetByDefault(k Kind) bool { return k == Calendar }
+
 // Settings lists every connector's switch for an organisation. A switch nobody has set is on when the connector is ready to
 // work (see readyByDefault) and off when it has nothing to talk to yet.
 func (s *Service) Settings(ctx context.Context, orgID string) (map[Provider]map[Kind]Setting, error) {
@@ -193,7 +197,7 @@ func (s *Service) Settings(ctx context.Context, orgID string) (map[Provider]map[
 	for _, p := range Providers {
 		out[p] = map[Kind]Setting{}
 		for _, k := range Kinds {
-			out[p][k] = Setting{Provider: p, Kind: k, Enabled: s.readyByDefault(ctx, orgID, p, k)}
+			out[p][k] = Setting{Provider: p, Kind: k, Enabled: s.readyByDefault(ctx, orgID, p, k), MeetLinks: meetByDefault(k)}
 		}
 	}
 	rows, err := s.db.Query(ctx, `

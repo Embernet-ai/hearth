@@ -53,6 +53,7 @@
                         <input  type="hidden"  name="provider"  value={p.Key}>
                         <input  type="hidden"  name="connector"  value={c.Key}>
                         <input  type="hidden"  name="enabled"  value="on">
+                        <input  type="hidden"  name="meet_form"  value="1">
                         <label  class="small"><input  type="checkbox"  name="meet"  checked={c.MeetLinks}>
                           Add a {p.Key === 'google' ? 'Meet' : 'Teams'} link to events Hearth creates</label>
                         <button  type="submit"  class="ghost small">Save</button>
