@@ -66,6 +66,8 @@ type fakeProvider struct {
 
 	// file actions
 	fileLog []string
+	// who each item is shared with
+	shares map[string][]Share
 }
 
 func newFake(p Provider) *fakeProvider {
@@ -221,6 +223,9 @@ func (m fakeMail) Delete(_ context.Context, id string) error {
 type fakeFiles struct{ f *fakeProvider }
 
 func (x fakeFiles) Drives(ctx context.Context) ([]Drive, error) { return x.f.Drives(ctx) }
+func (x fakeFiles) Sharing(_ context.Context, _, id string) ([]Share, error) {
+	return x.f.shares[id], nil
+}
 func (x fakeFiles) List(ctx context.Context, d, fo string) ([]FileItem, error) {
 	return x.f.List(ctx, d, fo)
 }
@@ -1186,6 +1191,10 @@ func TestOneEventThatCannotBeRemovedDoesNotStopTheRest(t *testing.T) {
 
 type testFolders struct{ p *plant.Service }
 
+func (t testFolders) ShareFolder(ctx context.Context, orgID string, actor core.Subjects, folderID, personID, level string) error {
+	return t.p.Delegate(ctx, orgID, actor, folderID, personID, core.AccessLevel(level), nil)
+}
+
 func (t testFolders) CreateFolder(ctx context.Context, orgID string, actor core.Subjects, name string, parent *string) (string, error) {
 	sp, err := t.p.CreateSpace(ctx, orgID, actor, name, plant.KindFolder, parent)
 	if err != nil {
@@ -1341,5 +1350,69 @@ func TestAMeetLinkIsOnByDefaultAndSurvivesAConnectorToggle(t *testing.T) {
 	f.syncCal()
 	if !f.fake.meeting {
 		t.Fatal("an event made in Hearth went out with no meeting link though nobody had turned links off")
+	}
+}
+
+// recordingDocs stands in for the store set's documents (with EmberOps behind Hearth, the EmberOps store): it answers like the
+// Postgres service and writes down what was created through it.
+type recordingDocs struct {
+	*docs.Service
+	created []string
+}
+
+func (r *recordingDocs) Create(ctx context.Context, orgID string, actor core.Subjects, p docs.CreateParams) (*docs.Document, error) {
+	r.created = append(r.created, p.Title)
+	return r.Service.Create(ctx, orgID, actor, p)
+}
+
+func TestAnImportGoesThroughTheInstallationsStoresAndMapsWhoTheDriveWasSharedWith(t *testing.T) {
+	if os.Getenv("TEST_MINIO_ENDPOINT") == "" {
+		t.Skip("TEST_MINIO_ENDPOINT not set")
+	}
+	f := setup(t)
+	f.turnOn(Files)
+	ctx := context.Background()
+	rec := &recordingDocs{Service: f.docs}
+	f.svc.WithStores(rec, testFolders{plant.New(f.db, f.az)})
+	f.svc.syncImports = true
+	if _, err := f.db.Exec(ctx, `INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,'super_admin',$2)`, f.org, f.dana); err != nil {
+		t.Fatal(err)
+	}
+	// Omar is in Hearth under the address the drive shares with; the other two addresses are not Hearth people.
+	if _, err := f.db.Exec(ctx, `INSERT INTO user_identities (principal_id, issuer, subject, email) VALUES ($1,'test',$2,'omar@example.com')`, f.omar, f.omar); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.db.Exec(context.Background(), `DELETE FROM user_identities WHERE principal_id=$1`, f.omar)
+	})
+	f.fake.drives = []Drive{{ID: "d1", Name: "My Drive", Kind: "personal"}}
+	f.fake.items["d1/"] = []FileItem{{ID: "dir1", DriveID: "d1", Name: "Clients", Folder: true}}
+	f.fake.items["d1/dir1"] = []FileItem{{ID: "f1", DriveID: "d1", Name: "retainer.txt", MIME: "text/plain", Size: 2}}
+	f.fake.body["f1"] = "ok"
+	f.fake.shares = map[string][]Share{"dir1": {{Email: "Omar@example.com", Role: "view"}, {Email: "stranger@elsewhere.example", Role: "edit"}, {Email: "dana@example.com", Role: "edit"}}}
+
+	im, err := f.svc.StartImport(ctx, f.org, f.dana, Google, ImportFiles, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	im, _ = f.svc.GetImport(ctx, f.dana, im.ID)
+	if im.Status != "done" || im.Files != 1 {
+		t.Fatalf("import = %+v", im)
+	}
+	if len(rec.created) != 1 || rec.created[0] != "retainer.txt" {
+		t.Fatalf("documents made through the installation's store: %v", rec.created)
+	}
+	var level string
+	if err := f.db.QueryRow(ctx, `SELECT g.level FROM grants g JOIN spaces s ON s.id=g.entity_id WHERE g.entity_type='space' AND s.name='Clients' AND g.subject_key='principal:'||$1::text`, f.omar).Scan(&level); err != nil || level != "view" {
+		t.Fatalf("Omar's access to the folder = %q (%v), want view", level, err)
+	}
+	var n int
+	_ = f.db.QueryRow(ctx, `SELECT count(*) FROM grants g JOIN spaces s ON s.id=g.entity_id WHERE g.entity_type='space' AND s.name='Clients' AND g.subject_key LIKE 'principal:%' AND g.subject_key <> 'principal:'||$1::text`, f.dana).Scan(&n)
+	if n != 1 {
+		t.Fatalf("grants on the folder = %d, want only Omar's", n)
+	}
+	joined := strings.Join(im.Notes, " / ")
+	if !strings.Contains(joined, "1 grants made") || !strings.Contains(joined, "not in Hearth") {
+		t.Fatalf("notes = %q", joined)
 	}
 }

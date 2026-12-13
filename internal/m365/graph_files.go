@@ -109,6 +109,36 @@ func (x filesAdapter) Item(ctx context.Context, driveID, itemID string) (connect
 	return itemFrom(driveID, it), nil
 }
 
+// Sharing lists the people an item is shared with: Graph's read role is a viewer, and write or owner an editor. Sharing links
+// and groups have no single person's address and are left out.
+func (x filesAdapter) Sharing(ctx context.Context, driveID, itemID string) ([]connect.Share, error) {
+	resp, err := x.client.Drives().ByDriveId(driveID).Items().ByDriveItemId(itemID).Permissions().Get(ctx, nil)
+	if err != nil {
+		return nil, x.fail(ctx, err)
+	}
+	var out []connect.Share
+	for _, p := range resp.GetValue() {
+		role := "view"
+		for _, r := range p.GetRoles() {
+			if r == "write" || r == "owner" {
+				role = "edit"
+			}
+		}
+		var emails []string
+		if g := p.GetGrantedToV2(); g != nil && g.GetUser() != nil {
+			if v, ok := g.GetUser().GetAdditionalData()["email"]; ok {
+				if e, ok := v.(*string); ok && e != nil {
+					emails = append(emails, *e)
+				}
+			}
+		}
+		for _, e := range emails {
+			out = append(out, connect.Share{Email: e, Role: role})
+		}
+	}
+	return out, nil
+}
+
 func (x filesAdapter) Open(ctx context.Context, driveID, itemID string, maxBytes int64) (connect.FileItem, io.ReadCloser, error) {
 	meta, err := x.Item(ctx, driveID, itemID)
 	if err != nil {

@@ -936,6 +936,30 @@ func (x filesAdapter) List(ctx context.Context, driveID, folderID string) ([]con
 
 var errStop = errors.New("stop")
 
+// Sharing lists the people an item is shared with: Drive's reader, commenter and writer, and an organizer or owner counts as
+// an editor. A link, a group or the whole domain has no person's address and is left out.
+func (x filesAdapter) Sharing(ctx context.Context, driveID, itemID string) ([]connect.Share, error) {
+	var out []connect.Share
+	err := x.dr.Permissions.List(itemID).Fields("nextPageToken, permissions(type,role,emailAddress)").PageSize(100).SupportsAllDrives(true).
+		Pages(ctx, func(r *drive.PermissionList) error {
+			for _, p := range r.Permissions {
+				if p.Type != "user" || p.EmailAddress == "" {
+					continue
+				}
+				role := "edit"
+				switch p.Role {
+				case "reader":
+					role = "view"
+				case "commenter":
+					role = "comment"
+				}
+				out = append(out, connect.Share{Email: p.EmailAddress, Role: role})
+			}
+			return nil
+		})
+	return out, x.fail(ctx, err)
+}
+
 func (x filesAdapter) Item(ctx context.Context, driveID, itemID string) (connect.FileItem, error) {
 	f, err := x.dr.Files.Get(itemID).Fields(fileFields).SupportsAllDrives(true).Context(ctx).Do()
 	if err != nil {

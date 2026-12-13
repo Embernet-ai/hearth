@@ -23,7 +23,7 @@ type Service struct {
 	db       *pgxpool.Pool
 	authz    *authz.Service
 	crm      crm.Store
-	docs     *docs.Service
+	docs     docs.Store
 	files    *files.Service
 	events   EventStore
 	blocks   Blocks
@@ -46,7 +46,7 @@ type Deps struct {
 	DB    *pgxpool.Pool
 	Authz *authz.Service
 	CRM   crm.Store
-	Docs  *docs.Service
+	Docs  docs.Store
 	Files *files.Service
 	Log   *slog.Logger
 	// Events is where the calendar sync keeps Hearth's events. Empty means Hearth's own calendar_events table.
@@ -59,6 +59,16 @@ type Deps struct {
 	Unavailable map[Kind]string
 	// Folders lays out the folders of an imported drive. Nil means this installation cannot import a drive.
 	Folders Folders
+}
+
+// WithStores gives the service the documents and folders the installation's pages use, so what an import makes goes through the same
+// stores as a person's own work: with EmberOps behind Hearth that is the EmberOps record, the spine and the space copy.
+func (s *Service) WithStores(d docs.Store, f Folders) *Service {
+	if d != nil {
+		s.docs = d
+	}
+	s.folders = f
+	return s
 }
 
 func New(d Deps, backends ...Backend) *Service {

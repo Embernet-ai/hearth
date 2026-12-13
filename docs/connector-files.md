@@ -1,6 +1,6 @@
 # Files connector
 
-OneDrive, SharePoint and Google Drive inside Hearth, read and write, as the person. Available for Google Workspace and Microsoft 365. On as soon as a domain or tenant is connected; an administrator can turn it off.
+OneDrive, SharePoint and Google Drive inside Hearth, read and write, as the person. Available for Google Workspace and Microsoft 365, with Hearth's own documents or with EmberOps behind it. On as soon as a domain or tenant is connected; an administrator can turn it off.
 
 ## Open and change files
 

@@ -35,6 +35,8 @@ const (
 // would have made them by hand.
 type Folders interface {
 	CreateFolder(ctx context.Context, orgID string, actor core.Subjects, name string, parentID *string) (string, error)
+	// ShareFolder gives a person access to a folder: level is view, comment or edit.
+	ShareFolder(ctx context.Context, orgID string, actor core.Subjects, folderID, personID, level string) error
 }
 
 // calendarHistory is how far back a calendar import reads.
@@ -210,6 +212,8 @@ func (s *Service) importDrive(ctx context.Context, id, orgID, principalID string
 	}
 	type pending struct{ remote, local string }
 	queue := []pending{{from, root}}
+	var sh shareTally
+	defer func() { s.noteShares(ctx, id, sh) }()
 	for len(queue) > 0 {
 		cur := queue[0]
 		queue = queue[1:]
@@ -228,6 +232,7 @@ func (s *Service) importDrive(ctx context.Context, id, orgID, principalID string
 					s.bump(ctx, id, "failed")
 					continue
 				}
+				s.mapSharing(ctx, orgID, principalID, actor, api, driveID, it.ID, local, &sh)
 				queue = append(queue, pending{it.ID, local})
 				continue
 			}
@@ -354,4 +359,64 @@ func (s *Service) ImportChoices(ctx context.Context, orgID, principalID string) 
 		}
 	}
 	return out
+}
+
+// shareTally counts what mapping a drive's sharing to Hearth's people did, for the one line the run's notes carry.
+type shareTally struct {
+	folders, grants, missing int
+	absent                   map[string]bool
+}
+
+// mapSharing gives the people a Drive folder is shared with the same access to the Hearth folder it became, matching them by
+// email address: a viewer to view, a commenter to comment, an editor to edit. Nobody gets more than the Drive gave them, a person
+// Hearth does not know is counted and left, and the person running the import already has the folder they made.
+func (s *Service) mapSharing(ctx context.Context, orgID, principalID string, actor core.Subjects, api FilesAPI, driveID, itemID, folder string, t *shareTally) {
+	shares, err := api.Sharing(ctx, driveID, itemID)
+	if err != nil || len(shares) == 0 {
+		return
+	}
+	t.folders++
+	for _, sh := range shares {
+		who := s.personByEmail(ctx, orgID, sh.Email)
+		if who == "" {
+			if t.absent == nil {
+				t.absent = map[string]bool{}
+			}
+			t.absent[strings.ToLower(sh.Email)] = true
+			continue
+		}
+		if who == principalID {
+			continue
+		}
+		if err := s.folders.ShareFolder(ctx, orgID, actor, folder, who, sh.Role); err != nil {
+			t.missing++
+			continue
+		}
+		t.grants++
+	}
+}
+
+func (s *Service) noteShares(ctx context.Context, id string, t shareTally) {
+	if t.folders == 0 {
+		return
+	}
+	line := fmt.Sprintf("access: %d shared folders mapped, %d grants made", t.folders, t.grants)
+	if n := len(t.absent); n > 0 {
+		line += fmt.Sprintf(", %d people the drive shares with are not in Hearth and were left out", n)
+	}
+	if t.missing > 0 {
+		line += fmt.Sprintf(", %d grants could not be made", t.missing)
+	}
+	s.note(ctx, id, line)
+}
+
+// personByEmail is the Hearth person with an address, or "" when there is none.
+func (s *Service) personByEmail(ctx context.Context, orgID, email string) string {
+	var id string
+	err := s.db.QueryRow(ctx, `SELECT p.id::text FROM user_identities ui JOIN principals p ON p.id = ui.principal_id
+		WHERE p.org_id = $1 AND p.status = 'active' AND ui.email = $2::citext LIMIT 1`, orgID, strings.TrimSpace(email)).Scan(&id)
+	if err != nil {
+		return ""
+	}
+	return id
 }

@@ -461,16 +461,10 @@ func run() error {
 			backends = append(backends, msSvc)
 		}
 		deps := connect.Deps{DB: pools.Web, Authz: azSvc, CRM: crmSvc, Docs: docsSvc, Files: filesSvc, Log: log, Blocks: blockSvc}
-		if ops == nil {
-			// Hearth holds the documents, so an imported drive can be laid out as folders here.
-			deps.Folders = plantFolders{plantSvc}
-		}
 		if ops != nil {
 			deps.Events = &stores.ConnectEvents{EventStore: connect.NewPGEvents(pools.Web), Base: stores.Base{C: ops, Loc: cfg.EmberOPSTimezone}, Dir: stores.Directory{C: ops}}
-			deps.Unavailable = map[connect.Kind]string{
-				connect.Files: "On this installation documents are kept in EmberOps, so there is nothing in Hearth to attach cloud files to.",
-			}
 			if cfg.EmberOPSCRMParties == "emberops" {
+				deps.Unavailable = map[connect.Kind]string{}
 				deps.Unavailable[connect.Contacts] = "On this installation customers, suppliers and contacts are kept in EmberOps, not in Hearth."
 			}
 		}
@@ -563,6 +557,11 @@ func run() error {
 		if d, ok := set.Docs.(*stores.Docs); ok {
 			worker.Handle(stores.PushKind, d.RetryPush)
 		}
+	}
+	if connectSvc != nil {
+		// What a person imports from a drive is made by the same stores their own work is, so with EmberOps behind Hearth it lands in
+		// EmberOps (the record, the spine and the space copy) and not only in Postgres.
+		connectSvc.WithStores(set.Docs, plantFolders{set.Plant})
 	}
 	// Scheduling and the time clock: shifts, swaps, availability, wages, and the geofenced punch. A punch starts a time entry
 	// in whichever back end holds time, so the timer is the Set's. With EmberOPS each change is also copied there.
@@ -1148,8 +1147,9 @@ func crmFormsFor(c *forms.Client) *crmforms.Service {
 	return crmforms.New(c)
 }
 
-// plantFolders lets the connectors make folders in Hearth's own plant tree, for an imported drive.
-type plantFolders struct{ p *plant.Service }
+// plantFolders lets the connectors make folders in Hearth's plant tree and share them, for an imported drive. It takes the store
+// set's plant store, so with EmberOps behind Hearth the folders and their access are copied to EmberOps as the pages' are.
+type plantFolders struct{ p plant.Store }
 
 func (f plantFolders) CreateFolder(ctx context.Context, orgID string, actor core.Subjects, name string, parentID *string) (string, error) {
 	sp, err := f.p.CreateSpace(ctx, orgID, actor, name, plant.KindFolder, parentID)
@@ -1157,4 +1157,8 @@ func (f plantFolders) CreateFolder(ctx context.Context, orgID string, actor core
 		return "", err
 	}
 	return sp.ID, nil
+}
+
+func (f plantFolders) ShareFolder(ctx context.Context, orgID string, actor core.Subjects, folderID, personID, level string) error {
+	return f.p.Delegate(ctx, orgID, actor, folderID, personID, core.AccessLevel(level), nil)
 }
