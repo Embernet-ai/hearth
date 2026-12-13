@@ -1185,13 +1185,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	}
 }
 
-func (s *Server) fail(w http.ResponseWriter, r *http.Request, status int, msg string) {
-	// The same sentence, in a header, for the one caller that is a machine: the
-	// offline replay has to tell a conflict from a refusal and must not do it
-	// by reading prose out of a rendered page.
-	w.Header().Set("X-Hearth-Reason", headerSafe(msg))
-	// The status line goes out before render runs, and headers set after it are ignored. A page
-	// that is asking for its data (the rebuilt interface) has to be told it is getting JSON now.
+// pageHeaders sets what a page needs said before its status line goes out: JSON for the interface asking for its data, the shell's
+// own headers for a browser. Headers set after WriteHeader are ignored, so a handler that writes a status itself and then renders
+// a page calls this first; without it the interface was handed HTML where it asked for data.
+func (s *Server) pageHeaders(w http.ResponseWriter, r *http.Request) {
 	if wantsJSON(r) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
@@ -1200,6 +1197,16 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, status int, msg st
 	} else {
 		shellHeaders(w)
 	}
+}
+
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	// The same sentence, in a header, for the one caller that is a machine: the
+	// offline replay has to tell a conflict from a refusal and must not do it
+	// by reading prose out of a rendered page.
+	w.Header().Set("X-Hearth-Reason", headerSafe(msg))
+	// The status line goes out before render runs, and headers set after it are ignored. A page
+	// that is asking for its data (the rebuilt interface) has to be told it is getting JSON now.
+	s.pageHeaders(w, r)
 	w.WriteHeader(status)
 	s.render(w, r, "error", page{
 		Title: http.StatusText(status), Status: status, Message: msg,
@@ -2888,6 +2895,7 @@ func (s *Server) ssoCallback(w http.ResponseWriter, r *http.Request) {
 		// domains are permitted, or that their address exists, is a disclosure
 		// with no upside.
 		s.log.WarnContext(r.Context(), "sso sign-in failed", "error", err)
+		s.pageHeaders(w, r)
 		w.WriteHeader(http.StatusUnauthorized)
 		s.render(w, r, "login", page{Title: "Sign in",
 			Message: "Single sign-in did not complete. Try again, or use a local account."})
