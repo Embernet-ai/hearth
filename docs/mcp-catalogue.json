@@ -1147,6 +1147,65 @@
   }
  },
  {
+  "name": "device_revoke",
+  "write": true,
+  "description": "Sign a device out. Your own, or anybody's for an admin. The audit log records who did it.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The device id from devices_list.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "devices_list",
+  "write": false,
+  "description": "The browsers and phones signed in to Hearth: your own, or everybody's for an admin.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "ediscovery_search",
+  "write": false,
+  "description": "Search messages, documents and file names, archived ones included, for a term, optionally by custodian and date range. The search is written to the audit log. An admin only.",
+  "input_schema": {
+   "properties": {
+    "custodians": {
+     "description": "Person ids.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "from": {
+     "description": "Optional YYYY-MM-DD.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Up to 200. Default 50.",
+     "type": "integer"
+    },
+    "term": {
+     "description": "Words to find.",
+     "type": "string"
+    },
+    "to": {
+     "description": "Optional YYYY-MM-DD.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
   "name": "edit_comment",
   "write": true,
   "description": "Change the text of a comment you wrote.",
@@ -1303,6 +1362,59 @@
     },
     "status": {
      "description": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "legalhold_place",
+  "write": true,
+  "description": "Place a legal hold: the content of the custodians (everybody if none are named), optionally inside a date range, is kept out of every retention sweep until the hold is released. An admin only.",
+  "input_schema": {
+   "properties": {
+    "custodians": {
+     "description": "Person ids. None means everybody.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "from": {
+     "description": "Optional YYYY-MM-DD.",
+     "type": "string"
+    },
+    "matter": {
+     "description": "The matter or case.",
+     "type": "string"
+    },
+    "name": {
+     "description": "The hold's name.",
+     "type": "string"
+    },
+    "to": {
+     "description": "Optional YYYY-MM-DD.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "legalhold_release",
+  "write": true,
+  "description": "Release a legal hold. The hold stays in the history with who released it. An admin only.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The hold id from retention_status.",
      "type": "string"
     }
    },
@@ -1665,6 +1777,128 @@
   }
  },
  {
+  "name": "matter_close",
+  "write": true,
+  "description": "Close a matter, or reopen it. A closed matter keeps its retention rule and stays searchable. An admin only.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The matter id.",
+     "type": "string"
+    },
+    "reopen": {
+     "description": "Reopen instead of close.",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "matter_list",
+  "write": false,
+  "description": "List the matters (a client matter's folders, people, words, dates and retention period). Closed ones are included when asked for. An admin only.",
+  "input_schema": {
+   "properties": {
+    "include_closed": {
+     "description": "Also list closed matters.",
+     "type": "boolean"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "matter_save",
+  "write": true,
+  "description": "Open a matter, or change one when an id is given. A matter takes in everything in its folders (and below), and anything with one of its words that belongs to one of its people, inside its dates. Retention days, when set, archive what the matter holds after that long instead of the organisation's policy. An admin only.",
+  "input_schema": {
+   "properties": {
+    "client": {
+     "description": "The client.",
+     "type": "string"
+    },
+    "folders": {
+     "description": "Folder (space) ids.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "from": {
+     "description": "Optional YYYY-MM-DD.",
+     "type": "string"
+    },
+    "id": {
+     "description": "Leave empty to open a new matter.",
+     "type": "string"
+    },
+    "name": {
+     "description": "The matter's name.",
+     "type": "string"
+    },
+    "people": {
+     "description": "Person ids.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "reference": {
+     "description": "A matter number.",
+     "type": "string"
+    },
+    "retention_days": {
+     "description": "Optional. Empty follows the organisation's policy.",
+     "type": "integer"
+    },
+    "to": {
+     "description": "Optional YYYY-MM-DD.",
+     "type": "string"
+    },
+    "words": {
+     "description": "Words that find the matter's content, like a client name.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "matter_search",
+  "write": false,
+  "description": "Everything a matter takes in: every message, document, file and stored email, archived ones included, optionally narrowed by a word. The search is written to the audit log. An admin only.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The matter id.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Up to 200. Default 50.",
+     "type": "integer"
+    },
+    "term": {
+     "description": "Optional word to narrow by.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
   "name": "payroll_gusto_csv",
   "write": false,
   "description": "Approved time for a pay period as a CSV for Gusto's hours import (first name, last name, email, employee ID, regular, overtime and double overtime hours; weekly overtime over the limit). Needs the time report's access.",
@@ -1738,6 +1972,192 @@
     "type",
     "id"
    ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "retention_remove",
+  "write": true,
+  "description": "Archive a retention policy by id. What it already archived stays archived until retention_restore. An admin only.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The policy id from retention_status.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "retention_restore",
+  "write": true,
+  "description": "Restore everything retention archived in one kind (messages, files or documents) that is still archived. An admin only.",
+  "input_schema": {
+   "properties": {
+    "scope": {
+     "description": "messages, files or documents.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "scope"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "retention_run",
+  "write": true,
+  "description": "Apply the retention policies now. Returns how many items were archived per kind. An admin only.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "retention_set",
+  "write": true,
+  "description": "Set how long a kind of content is kept before retention archives it: messages, files or documents, in days. Archived items are restorable and a legal hold keeps its custodians' content out of every sweep. An admin only.",
+  "input_schema": {
+   "properties": {
+    "days": {
+     "description": "Archive what is older than this many days.",
+     "type": "integer"
+    },
+    "enabled": {
+     "description": "Default true.",
+     "type": "boolean"
+    },
+    "scope": {
+     "description": "messages, files or documents.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "scope",
+    "days"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "retention_status",
+  "write": false,
+  "description": "The retention policies (how long messages, files and documents are kept before they are archived), the legal holds, and how many items retention has archived and not yet restored.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "room_add",
+  "write": true,
+  "description": "Add a room or piece of equipment people can book. An admin only.",
+  "input_schema": {
+   "properties": {
+    "capacity": {
+     "description": "",
+     "type": "integer"
+    },
+    "kind": {
+     "description": "room, equipment, vehicle or desk. Default room.",
+     "type": "string"
+    },
+    "location": {
+     "description": "",
+     "type": "string"
+    },
+    "name": {
+     "description": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "room_archive",
+  "write": true,
+  "description": "Archive a room (it takes no new bookings) or restore it. An admin only.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "",
+     "type": "string"
+    },
+    "restore": {
+     "description": "True to restore.",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "room_book",
+  "write": true,
+  "description": "Book a room for a time. Refused if the room is taken then. The booking lands on your calendar.",
+  "input_schema": {
+   "properties": {
+    "ends": {
+     "description": "YYYY-MM-DDTHH:MM.",
+     "type": "string"
+    },
+    "room_id": {
+     "description": "",
+     "type": "string"
+    },
+    "starts": {
+     "description": "YYYY-MM-DDTHH:MM, server local time.",
+     "type": "string"
+    },
+    "title": {
+     "description": "What it is for.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "room_id",
+    "title",
+    "starts",
+    "ends"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "room_cancel",
+  "write": true,
+  "description": "Cancel a booking. The person who booked it or an admin. The booking stays in the history, marked cancelled.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The booking id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "rooms_list",
+  "write": false,
+  "description": "The rooms and equipment people can book, and what is booked in the next seven days.",
+  "input_schema": {
+   "properties": {},
    "type": "object"
   }
  },
@@ -2911,6 +3331,109 @@
    },
    "required": [
     "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "usage_report",
+  "write": false,
+  "description": "How each person used the workspace between two dates (default the last 30 days): messages, documents, files, bookings, devices and when they were last seen. An admin only.",
+  "input_schema": {
+   "properties": {
+    "from": {
+     "description": "YYYY-MM-DD.",
+     "type": "string"
+    },
+    "to": {
+     "description": "YYYY-MM-DD.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "wiki_archive",
+  "write": true,
+  "description": "Archive a wiki page (it leaves the tree and its public address stops answering) or restore it. History is kept.",
+  "input_schema": {
+   "properties": {
+    "restore": {
+     "description": "True to restore.",
+     "type": "boolean"
+    },
+    "slug": {
+     "description": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "slug"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "wiki_list",
+  "write": false,
+  "description": "The pages of the team wiki.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "wiki_read",
+  "write": false,
+  "description": "Read a wiki page by its slug. Markdown.",
+  "input_schema": {
+   "properties": {
+    "slug": {
+     "description": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "slug"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "wiki_write",
+  "write": true,
+  "description": "Create a wiki page, or save a new version of an existing one by slug. Every save is kept as a revision. A page with published true is on the public team site.",
+  "input_schema": {
+   "properties": {
+    "body": {
+     "description": "Markdown.",
+     "type": "string"
+    },
+    "parent_slug": {
+     "description": "Optional parent page.",
+     "type": "string"
+    },
+    "published": {
+     "description": "",
+     "type": "boolean"
+    },
+    "slug": {
+     "description": "Address. Made from the title when new.",
+     "type": "string"
+    },
+    "title": {
+     "description": "",
+     "type": "string"
+    },
+    "version": {
+     "description": "When changing a page: the version you read. A stale one is refused.",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "title",
+    "body"
    ],
    "type": "object"
   }
