@@ -2,11 +2,18 @@
 #   helm repo add hearth https://embernet-ai.github.io/hearth/
 # always lists every version. The tag has to match the chart's own version, so a
 # release cannot publish a chart that says something else.
+#
+# It runs when the Image build for the tag has finished and passed, never beside it. The chart's default image is the
+# one that run publishes, and anything that follows the index (a Fleet HelmOp on a version range, a self-hoster's
+# `helm upgrade`) takes a new chart the moment it is listed. Listed before the image was on the registry, 2.41.0 sent
+# every follower to a pull that failed until the image landed. The image run's last step reads the tag back with no
+# credentials, so a green run means the image is there.
 name: Publish Helm chart
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_run:
+    workflows: ["Image build"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -19,18 +26,36 @@ concurrency:
 
 jobs:
   publish:
+    # A manual run, or a passed Image build of a pushed release tag. Not a pull request, not a push to main.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || (startsWith(github.ref, 'refs/tags/v') && github.ref_name || '') }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: that run was a release tag
+        if: github.event_name == 'workflow_run'
+        run: |
+          set -euo pipefail
+          # head_branch can be a pull request's branch called v-something; only a real tag at that commit counts.
+          [ "$(git rev-parse "refs/tags/$TAG^{commit}" 2>/dev/null)" = "${{ github.event.workflow_run.head_sha }}" ] || { echo "::error::$TAG is not a release tag at this commit"; exit 1; }
 
       - uses: azure/setup-helm@v4
         with: { version: v3.16.2 }
 
       - name: the tag matches the chart
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.TAG != ''
         run: |
           set -euo pipefail
-          want="${GITHUB_REF_NAME#v}"
+          want="${TAG#v}"
           have=$(sed -n 's/^version: *//p' deploy/charts/hearth/Chart.yaml | head -n1)
           app=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' deploy/charts/hearth/Chart.yaml | head -n1)
           [ "$want" = "$have" ] && [ "$want" = "$app" ] || { echo "::error::tag $want, chart version $have, appVersion $app must all match"; exit 1; }
