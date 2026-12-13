@@ -109,4 +109,12 @@ reject "no Google key is mounted or named" "$out" 'GOOGLE_GROUPS_KEY_FILE|privat
 out=$(render --set groupsSync.enabled=true --set groupsSync.apply=false)
 reject "apply false is a dry run" "$out" '- -apply'
 
+# The Garage bootstrap Job tidy: on by default with the bundled Garage, off with it, and it can only list and delete Jobs.
+out=$(render)
+expect "the Garage Job tidy is on by default" "$out" 'name: hearth-garage-job-tidy'
+expect "it can list and delete Jobs and nothing else" "$(awk 'BEGIN{RS="\n---\n"} /kind: Role\n/ && /garage-job-tidy/' <<<"$out")" 'resources: \["jobs"\]'
+reject "it never reads a Secret" "$(awk 'BEGIN{RS="\n---\n"} /garage-job-tidy/' <<<"$out")" 'secrets'
+reject "no Garage means no tidy" "$(render --set garage.enabled=false)" 'garage-job-tidy'
+reject "it can be switched off" "$(render --set garageJobTidy.enabled=false)" 'garage-job-tidy'
+
 exit $fail
