@@ -328,3 +328,38 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/component: autoupgrade
 {{- end }}
+
+{{/* The Private AI model app's Service name: the one named, else the one in this namespace labelled as the model app. Fails with the
+reason when there is none, so an install of Hearth with Private AI before its model app says what to do. */}}
+{{- define "hearth.privateAi.service" -}}
+{{- $pa := .Values.assistant.privateAi -}}
+{{- if $pa.service -}}
+{{- $pa.service -}}
+{{- else -}}
+{{- $found := "" -}}
+{{- range (lookup "v1" "Service" .Release.Namespace "").items -}}
+{{- if eq (index (.metadata.labels | default dict) "embernet.ai/app-name") "embernet-private-model" -}}
+{{- $found = .metadata.name -}}
+{{- end -}}
+{{- end -}}
+{{- if not $found -}}
+{{- fail "Hearth with Private AI needs the Private AI model app in this namespace first: install embernet-private-model, or set assistant.privateAi.service to its Service name" -}}
+{{- end -}}
+{{- $found -}}
+{{- end -}}
+{{- end }}
+
+{{/* The assistant's endpoint, model and key Secret: the Private AI app's when privateAi.enabled, else what was set. */}}
+{{- define "hearth.assistant.baseUrl" -}}
+{{- if .Values.assistant.privateAi.enabled -}}
+{{- printf "http://%s.%s.svc.cluster.local:%d/v1" (include "hearth.privateAi.service" .) .Release.Namespace (int .Values.assistant.privateAi.port) -}}
+{{- else -}}
+{{- .Values.assistant.baseUrl -}}
+{{- end -}}
+{{- end }}
+{{- define "hearth.assistant.model" -}}
+{{- if .Values.assistant.privateAi.enabled -}}{{ .Values.assistant.privateAi.model }}{{- else -}}{{ .Values.assistant.model }}{{- end -}}
+{{- end }}
+{{- define "hearth.assistant.keySecret" -}}
+{{- if .Values.assistant.privateAi.enabled -}}{{ printf "%s-key" (include "hearth.privateAi.service" .) }}{{- else -}}{{ .Values.assistant.apiKeySecret }}{{- end -}}
+{{- end }}

@@ -213,6 +213,11 @@ type Config struct {
 	MCPAudience     string
 	MCPPublicURL    *url.URL
 	MCPRequiredRole string
+	// The assistant inside Hearth talks to a model the customer runs, over the OpenAI-compatible API. Empty AssistantBaseURL
+	// turns it off and the page says so: there is no default and never a cloud one. AssistantAPIKey is optional.
+	AssistantBaseURL string
+	AssistantModel   string
+	AssistantAPIKey  string
 	// The Fireball Hub is the third way in to that endpoint: it signs a person in at its own door and calls
 	// /mcp as them with its own assertion (internal/hubassert). HubJWKSURL is the Hub core's key set
 	// (HEARTH_HUB_JWKS_URL); empty turns it off. HubAudience is the name Hearth has in the Hub, hearth by default.
@@ -531,6 +536,17 @@ func Load() (*Config, error) {
 	cfg.TrustedProxies = splitList(os.Getenv("HEARTH_TRUSTED_PROXIES"))
 	cfg.MCPAudience = strings.TrimSpace(os.Getenv("HEARTH_MCP_AUDIENCE"))
 	cfg.MCPRequiredRole = strings.TrimSpace(os.Getenv("HEARTH_MCP_REQUIRED_ROLE"))
+	cfg.AssistantBaseURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_BASE_URL")), "/")
+	cfg.AssistantModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_MODEL"))
+	cfg.AssistantAPIKey = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_API_KEY"))
+	if cfg.AssistantBaseURL != "" {
+		if u, err := url.Parse(cfg.AssistantBaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			fail("HEARTH_ASSISTANT_BASE_URL must be an http or https address, got %q", cfg.AssistantBaseURL)
+		}
+		if cfg.AssistantModel == "" {
+			fail("HEARTH_ASSISTANT_BASE_URL is set but HEARTH_ASSISTANT_MODEL is not: name the model the server runs")
+		}
+	}
 	cfg.HubJWKSURL = strings.TrimSpace(os.Getenv("HEARTH_HUB_JWKS_URL"))
 	cfg.HubAudience = strings.TrimSpace(os.Getenv("HEARTH_HUB_AUDIENCE"))
 	if cfg.HubJWKSURL != "" {

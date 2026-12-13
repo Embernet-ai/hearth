@@ -117,4 +117,17 @@ reject "it never reads a Secret" "$(awk 'BEGIN{RS="\n---\n"} /garage-job-tidy/' 
 reject "no Garage means no tidy" "$(render --set garage.enabled=false)" 'garage-job-tidy'
 reject "it can be switched off" "$(render --set garageJobTidy.enabled=false)" 'garage-job-tidy'
 
+# The assistant: off with nothing set, your own endpoint when set, and the Private AI app's when that is on.
+reject "the assistant is off by default and no endpoint is set" "$(render)" 'HEARTH_ASSISTANT'
+out=$(render --set assistant.baseUrl=http://model.example:11434/v1 --set assistant.model=llama3.1:8b --set assistant.apiKeySecret=ai-key)
+expect "your own endpoint reaches the pod" "$out" 'HEARTH_ASSISTANT_BASE_URL'
+expect "and its model" "$out" 'value: "llama3.1:8b"'
+expect "the API key comes from the Secret you named" "$out" 'name: "ai-key"'
+out=$(render --set assistant.privateAi.enabled=true --set assistant.privateAi.service=embernet-private-model-node-011-model)
+expect "Hearth with Private AI points at the model app's Service in its own namespace" "$out" 'http://embernet-private-model-node-011-model.hearth.svc.cluster.local:11434/v1'
+expect "and uses the key Secret the model app made" "$out" 'name: "embernet-private-model-node-011-model-key"'
+expect "and its default model" "$out" 'value: "llama3.1:8b"'
+reject "no cloud address is anywhere in the assistant's settings" "$out" 'openai\.com|anthropic|api\.groq|googleapis'
+expect "Private AI with no model app to find says what to do" "$(render --set assistant.privateAi.enabled=true 2>&1 || true)" 'needs the Private AI model app'
+
 exit $fail

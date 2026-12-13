@@ -88,6 +88,7 @@
       {#if F.t(dot?.IsAdmin)}
         <div  class="card">
           <h3>Compliance and usage</h3>
+          <a  class="settinglink"  href={("/settings/assistant")}><span  class="sl-title">Assistant model</span><span  class="sl-note">Where the assistant gets its answers, and a button to test it.</span></a>
           <a  class="settinglink"  href={("/settings/retention")}><span  class="sl-title">Retention and legal hold</span><span  class="sl-note">How long messages, files and documents are kept, and holds that stop archiving.</span></a>
           <a  class="settinglink"  href={("/settings/ediscovery")}><span  class="sl-title">eDiscovery</span><span  class="sl-note">Search everything, archived included, and download the result.</span></a>
           <a  class="settinglink"  href={("/settings/matters")}><span  class="sl-title">Matters</span><span  class="sl-note">One search and one retention period for a whole client matter: folders, people, words and dates.</span></a>
