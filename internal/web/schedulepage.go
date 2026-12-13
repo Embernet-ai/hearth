@@ -93,6 +93,38 @@ type SchedulePage struct {
 	Swappable []SchedShift
 	// PersonAvail is the shown person's availability and time unavailable.
 	PersonAvail []SchedAvail
+	// Add is an add-a-shift form that was refused, with what was typed in it, so the screen draws it again with the reason and
+	// nothing has to be picked a second time.
+	Add *SchedAdd
+}
+
+// SchedAdd is the add-a-shift form as it was sent, and why it was refused.
+type SchedAdd struct {
+	Error                                                         string
+	Date, Start, End, Break, Site, Position, Repeat, Every, Until string
+	Notes                                                         string
+	People                                                        []string
+	Publish, Override                                             bool
+}
+
+// addFormFields are the add-a-shift form's own fields, carried to the screen that draws the form again.
+var addFormFields = []string{"date", "start", "end", "break_minutes", "site_id", "position_id", "person_id", "repeat", "every_weeks", "repeat_until", "notes", "publish", "override"}
+
+// shiftRefused sends a refused add-a-shift form back to the Shifts screen, where the form is always in view, with the reason and
+// everything that was typed or picked. Showing only an error page lost the form, and the assignee with it.
+func (s *Server) shiftRefused(w http.ResponseWriter, r *http.Request, msg string) {
+	q := url.Values{"add_error": {msg}}
+	for _, k := range []string{"site", "view", "group", "d", "filter", "person"} {
+		if v := r.FormValue("keep_" + k); v != "" {
+			q.Set(k, v)
+		}
+	}
+	for _, k := range addFormFields {
+		for _, v := range r.Form[k] {
+			q.Add("add_"+k, v)
+		}
+	}
+	http.Redirect(w, r, "/schedule/shifts?"+q.Encode(), http.StatusSeeOther)
 }
 
 type SchedDay struct {
@@ -336,6 +368,11 @@ func (s *Server) getSchedule(w http.ResponseWriter, r *http.Request) {
 	default:
 		pg.Prev, pg.Next = start.AddDate(0, 0, -7).Format("2006-01-02"), start.AddDate(0, 0, 7).Format("2006-01-02")
 		pg.RangeLabel = start.Format("2 Jan") + " to " + end.AddDate(0, 0, -1).Format("2 Jan 2006")
+	}
+	if msg := q.Get("add_error"); msg != "" && caps.Manage {
+		pg.Add = &SchedAdd{Error: msg, Date: q.Get("add_date"), Start: q.Get("add_start"), End: q.Get("add_end"), Break: q.Get("add_break_minutes"),
+			Site: q.Get("add_site_id"), Position: q.Get("add_position_id"), Repeat: q.Get("add_repeat"), Every: q.Get("add_every_weeks"),
+			Until: q.Get("add_repeat_until"), Notes: q.Get("add_notes"), People: q["add_person_id"], Publish: q.Get("add_publish") != "", Override: q.Get("add_override") != ""}
 	}
 	pg.WeekISO = WeekStartISO(anchor, set.WeekStarts, loc)
 	pg.RangeFrom, pg.RangeTo = start.Format("2006-01-02"), end.Format("2006-01-02")
@@ -796,7 +833,7 @@ func (s *Server) postScheduleShift(w http.ResponseWriter, r *http.Request) {
 	st, err1 := parseLocal(r.FormValue("date"), r.FormValue("start"), loc)
 	en, err2 := parseLocal(r.FormValue("date"), r.FormValue("end"), loc)
 	if err1 != nil || err2 != nil {
-		s.fail(w, r, http.StatusBadRequest, "Give the date and the start and end times.")
+		s.shiftRefused(w, r, "Give the date and the start and end times.")
 		return
 	}
 	if !en.After(st) {
@@ -811,11 +848,14 @@ func (s *Server) postScheduleShift(w http.ResponseWriter, r *http.Request) {
 		Template: r.FormValue("template")}
 	made, warns, err := s.schedule.CreateShifts(r.Context(), id.OrgID, id.PrincipalID, p)
 	if err != nil {
-		if errors.Is(err, schedule.ErrNeedsOverride) && len(warns) > 0 {
-			s.fail(w, r, http.StatusConflict, warnText(warns)+" Tick the override box to schedule it anyway; the override is logged.")
-			return
+		switch {
+		case errors.Is(err, schedule.ErrNeedsOverride) && len(warns) > 0:
+			s.shiftRefused(w, r, warnText(warns)+" Tick the override box to schedule it anyway; the override is logged.")
+		case errors.Is(err, schedule.ErrInvalid):
+			s.shiftRefused(w, r, strings.TrimPrefix(err.Error(), "schedule: invalid request: "))
+		default:
+			s.schedFail(w, r, err)
 		}
-		s.schedFail(w, r, err)
 		return
 	}
 	msg := fmt.Sprintf("%d shift%s added.", len(made), sPlural(len(made)))

@@ -141,6 +141,36 @@ describe('shifts and open shifts', () => {
   });
 });
 
+describe('the add-a-shift form and its assignee', () => {
+  const picked = (d: Document) => [...d.querySelectorAll('form[method=post][action="/schedule/shifts"] select[name=person_id] option')].filter((o) => o.hasAttribute('selected')).map((o) => o.getAttribute('value'));
+  test('starts on the person picked at the top', () => {
+    expect(picked(on('shifts', { PersonID: 'u1' }))).toEqual(['u1']);
+  });
+  test('starts on nobody for the whole team, and on the signed-in manager by default', () => {
+    expect(picked(on('shifts', { Everyone: true, PersonID: '' }))).toEqual([]);
+    expect(picked(on('shifts', { People: [{ ID: 'me', Name: 'Yessid' }, { ID: 'u1', Name: 'Ana Alvarez' }] }))).toEqual(['me']);
+  });
+  test('in the grid, the open row and a position row still start on the picked person', () => {
+    const d = on('schedule', { PersonID: 'u1' });
+    const opts = [...d.querySelectorAll('details.sched-add select[name=person_id] option[selected]')].map((o) => o.getAttribute('value'));
+    expect(opts.length).toBeGreaterThan(0);
+    expect(new Set(opts)).toEqual(new Set(['u1']));
+  });
+  test('a refused form comes back with the reason and everything in it, assignee included', () => {
+    const d = on('shifts', { PersonID: 'me', Add: { Error: 'a repeating shift needs an end date after its first day', Date: '2026-12-14', Start: '09:00', End: '17:30', Break: '30',
+      Site: 'site1', Position: 'p1', Repeat: 'weekdays', Every: '1', Until: '', Notes: 'cover', People: ['u1', 'u2'], Publish: true, Override: false } });
+    expect(d.querySelector('[data-add-error]')?.textContent).toContain('needs an end date');
+    const f = d.querySelector('form[method=post][action="/schedule/shifts"]')!;
+    expect(picked(d)).toEqual(['u1', 'u2']);
+    expect(f.querySelector('input[name=start]')?.getAttribute('value')).toBe('09:00');
+    expect(f.querySelector('input[name=date]')?.getAttribute('value')).toBe('2026-12-14');
+    expect(f.querySelector('select[name=break_minutes] option[selected]')?.getAttribute('value')).toBe('30');
+    expect(f.querySelector('select[name=position_id] option[selected]')?.getAttribute('value')).toBe('p1');
+    expect(f.querySelector('textarea[name=notes]')?.textContent).toBe('cover');
+    expect(f.querySelector('input[name=publish]')?.hasAttribute('checked')).toBe(true);
+  });
+});
+
 describe('positions, locations, settings and payroll', () => {
   test('positions edit, archive and add', () => {
     const d = on('positions');
