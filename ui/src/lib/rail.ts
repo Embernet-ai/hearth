@@ -35,6 +35,7 @@ export const mine: RailGroup = {
   items: [
     { label: 'Dashboard', href: '/' },
     { label: 'Tools', href: '/tools', show: (pg) => !!pg.ToolsOn },
+    { label: 'Assistant', href: '/assistant' },
     { label: 'Schedule & Time', href: '/schedule', badge: (pg) => pg.SchedulePending, on: pre('/schedule') },
     { label: 'Inbox', href: '/inbox', badge: (pg) => pg.Unread },
     { label: 'Outbox', href: '/outbox', badge: (pg) => pg.Undecided },
@@ -121,7 +122,7 @@ export const groups: RailGroup[] = [
 ];
 
 const settingsPaths = ['/settings', '/account', '/people', '/teams', '/rules', '/agents', '/settings/mail', '/integrations',
-  '/audit', '/ops/jobs', '/settings/retention', '/settings/ediscovery', '/settings/matters', '/settings/usage', '/settings/devices', '/settings/booking', '/time/imported', '/settings/tutorial', '/departments/request', '/archive'];
+  '/audit', '/ops/jobs', '/settings/retention', '/settings/ediscovery', '/settings/matters', '/settings/usage', '/settings/devices', '/settings/assistant', '/settings/booking', '/time/imported', '/settings/tutorial', '/departments/request', '/archive'];
 
 export const tail: RailItem[] = [
   { label: 'Settings', href: '/settings', on: (p) => settingsPaths.includes(p) },

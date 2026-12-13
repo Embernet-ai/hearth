@@ -485,6 +485,13 @@ func fixtures() map[string]page {
 		"usage-full": {Title: "Usage report", WS: &WSPage{Admin: true, From: "2026-11-12", To: "2026-12-12", Bytes: "3.2 MB", CSVURL: "/settings/usage.csv",
 			Totals: workspace.UsageTotals{People: 3, ActivePeople: 2, Messages: 40, Documents: 5, Files: 7},
 			Usage:  []workspace.UsageRow{{PrincipalID: "u1", Name: "Ada Lovelace", Messages: 30, Documents: 3, Files: 7, Bookings: 1, Devices: 2}, {PrincipalID: "u2", Name: "Alan Turing"}}}},
+		"assistant-off": {Title: "Assistant", AI: &AIPage{History: "[]"}},
+		"assistant-chat": {Title: "Assistant", AI: &AIPage{On: true, Admin: true, Model: "llama3.1:8b", History: `[{"r":"user","t":"What is open on the slab job?"},{"r":"assistant","t":"Task 42: pour the slab."}]`,
+			Turns: []AITurn{{Role: "user", Text: "What is open on the slab job?"}, {Role: "assistant", Text: "Task 42: pour the slab."}}}},
+		"assistantsettings-ok": {Title: "Assistant settings", AI: &AIPage{On: true, Admin: true, Endpoint: "http://model.ns.svc.cluster.local:11434/v1", Model: "llama3.1:8b", KeySet: true,
+			Test: &AITest{OK: true, Model: "llama3.1:8b", Models: []string{"llama3.1:8b", "gemma3:4b"}, Reply: "ready", Latency: "1.2s"}}},
+		"assistantsettings-failed": {Title: "Assistant settings", AI: &AIPage{On: true, Admin: true, Endpoint: "http://model.ns.svc.cluster.local:11434/v1", Model: "llama3.1:8b",
+			Test: &AITest{Model: "llama3.1:8b", Error: "assistant: the model server refused the API key"}}},
 		"devices-admin": {Title: "Devices", WS: &WSPage{Admin: true, Devices: []workspace.Device{
 			{ID: "s-aa", Kind: "session", Person: "Ada Lovelace", Label: "Firefox on Linux", IP: "10.0.0.5"},
 			{ID: "p-bb", Kind: "push", Person: "Alan Turing", Label: "Android phone"}}}},

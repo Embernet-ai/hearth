@@ -152,6 +152,28 @@ mcp:
   # Where clients are told the resource lives. Empty means publicBaseUrl.
   publicUrl: ""
 
+# ─── The assistant inside Hearth ────────────────────────────────────────────────
+# Talks to a model you run, over the OpenAI-compatible API, and answers with Hearth's own tools as the signed-in person. Empty baseUrl
+# means it is off and the page says so. There is no default endpoint and never a cloud one: nothing leaves your network unless you point
+# it somewhere. Hearth with Private AI (the Store's second card) sets privateAi.enabled and everything below is found for you.
+assistant:
+  # The model server's OpenAI-compatible root, for example http://model.ns.svc.cluster.local:11434/v1. Your own endpoint goes here.
+  baseUrl: ""
+  # The model name the server knows.
+  model: ""
+  # An optional Secret holding the server's API key, under apiKeySecretKey.
+  apiKeySecret: ""
+  apiKeySecretKey: key
+  privateAi:
+    # Hearth with Private AI: wire the assistant to the EmberNet Private AI model app (embernet-private-model, a GPU model server)
+    # installed in this namespace. The chart finds its Service by the label embernet.ai/app-name=embernet-private-model and uses the
+    # Secret <service>-key the model app made for its API key.
+    enabled: false
+    # The model app's Service, when there is more than one or the label is not there. Empty finds it.
+    service: ""
+    port: 11434
+    model: llama3.1:8b
+
 # ─── Secrets, referenced and never created ─────────────────────────────────────
 existingSecret: hearth
 # -- A separate Secret that holds only the Postgres password (key secretKeys.postgresPassword), for an install that

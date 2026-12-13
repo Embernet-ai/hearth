@@ -420,3 +420,25 @@ func TestLocalLoginFormOffNeedsAProvider(t *testing.T) {
 		t.Fatalf("err = %v, want the form setting named", err)
 	}
 }
+
+func TestTheAssistantIsOffByDefaultAndNeedsAModelAndAnHTTPAddress(t *testing.T) {
+	validEnv(t)
+	cfg, err := Load()
+	if err != nil || cfg.AssistantBaseURL != "" || cfg.AssistantModel != "" {
+		t.Fatalf("default: %v %+v", err, cfg)
+	}
+	t.Setenv("HEARTH_ASSISTANT_BASE_URL", "http://model.ns.svc.cluster.local:11434/v1/")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "HEARTH_ASSISTANT_MODEL") {
+		t.Fatalf("a base URL with no model: %v", err)
+	}
+	t.Setenv("HEARTH_ASSISTANT_MODEL", "llama3.1:8b")
+	t.Setenv("HEARTH_ASSISTANT_API_KEY", "k")
+	cfg, err = Load()
+	if err != nil || cfg.AssistantBaseURL != "http://model.ns.svc.cluster.local:11434/v1" || cfg.AssistantModel != "llama3.1:8b" || cfg.AssistantAPIKey != "k" {
+		t.Fatalf("set: %v %+v", err, cfg)
+	}
+	t.Setenv("HEARTH_ASSISTANT_BASE_URL", "ftp://x")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "http or https") {
+		t.Fatalf("a non-http address: %v", err)
+	}
+}

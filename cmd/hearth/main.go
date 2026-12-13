@@ -21,6 +21,7 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/api"
 	"github.com/Embernet-ai/hearth/internal/archivekinds"
+	"github.com/Embernet-ai/hearth/internal/assistant"
 	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/authz"
@@ -625,7 +626,18 @@ func run() error {
 		// here on Hearth's events, reads and writes them there.
 		engine.UseStore(set.Rules, rs)
 	}
+	// The assistant: a model the customer runs, answering with the same tools the connector serves, as the signed-in person. With no
+	// endpoint set it is built but off, and its pages say so.
+	aiClient := assistant.New(assistant.Config{BaseURL: cfg.AssistantBaseURL, Model: cfg.AssistantModel, APIKey: cfg.AssistantAPIKey})
+	aiAudit := func(ctx context.Context, orgID, actorID, action string, details map[string]any) error {
+		return audit.Record(ctx, pools.Web, audit.Entry{OrgID: orgID, ActorID: actorID, Action: action, EntityType: "assistant", EntityID: orgID, After: details})
+	}
+	aiSvc, err := assistant.NewService(aiClient, mcpSrv, aiAudit)
+	if err != nil {
+		return fmt.Errorf("assistant: %w", err)
+	}
 	site, err := web.New(web.Deps{
+		Assistant: aiSvc, AssistantKeySet: cfg.AssistantAPIKey != "", AssistantAudit: aiAudit,
 		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, Workspace: wsSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc,
 		Agents: agentsSvc, Connector: mcpSrv, Canvas: set.Canvas, API: apiSvc,
 		Offline: offlineSvc, Search: searchSvc,

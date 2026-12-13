@@ -214,6 +214,21 @@ spec:
             - name: HEARTH_ASSERTION_AUDIENCE
               value: {{ required "dashboardIntegration.assertion.audience is required with a public key" .Values.dashboardIntegration.assertion.audience | quote }}
             {{- end }}
+            {{- $aiURL := include "hearth.assistant.baseUrl" . }}
+            {{- if $aiURL }}
+            - name: HEARTH_ASSISTANT_BASE_URL
+              value: {{ $aiURL | quote }}
+            - name: HEARTH_ASSISTANT_MODEL
+              value: {{ include "hearth.assistant.model" . | quote }}
+            {{- $aiKey := include "hearth.assistant.keySecret" . }}
+            {{- if $aiKey }}
+            - name: HEARTH_ASSISTANT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $aiKey | quote }}
+                  key: {{ .Values.assistant.apiKeySecretKey | quote }}
+            {{- end }}
+            {{- end }}
             {{- if .Values.oidc.enabled }}
             {{- if .Values.opensearch.enabled }}
             - name: HEARTH_OPENSEARCH_URL
