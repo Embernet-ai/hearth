@@ -1,0 +1,92 @@
+{{- if and .Values.garage.enabled .Values.garageJobTidy.enabled }}
+# Keeps one Garage bootstrap Job instead of one per upgrade. See files/garage-job-tidy.sh for why they pile up. It is in the chart so the
+# fix is carried by the release that ships it and works the same under Helm, Fleet and the Store: it needs no hook, which a deployer
+# may not run. It only lists and deletes Jobs in this namespace that carry the bootstrap label for this release.
+{{- $name := printf "%s-garage-job-tidy" (include "hearth.fullname" .) }}
+{{- $ns := .Release.Namespace }}
+{{- $labels := include "hearth.garageJobTidy.labels" . }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $ns }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+data:
+  tidy.sh: |
+    {{- .Files.Get "files/garage-job-tidy.sh" | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  schedule: {{ .Values.garageJobTidy.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      ttlSecondsAfterFinished: 3600
+      template:
+        spec:
+          serviceAccountName: {{ $name }}
+          restartPolicy: Never
+          containers:
+            - name: tidy
+              image: {{ .Values.garageJobTidy.image | quote }}
+              command: ["sh", "/script/tidy.sh"]
+              env:
+                - { name: NS, value: {{ $ns | quote }} }
+                - { name: RELEASE, value: {{ .Release.Name | quote }} }
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 128Mi }
+              volumeMounts:
+                - { name: script, mountPath: /script, readOnly: true }
+          volumes:
+            - name: script
+              configMap: { name: {{ $name }}, defaultMode: 0555 }
+{{- end }}
