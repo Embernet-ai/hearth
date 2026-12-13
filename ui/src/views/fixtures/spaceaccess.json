@@ -445,6 +445,7 @@
  "ViewKind": "",
  "ViewMode": "",
  "WS": null,
+ "WSImport": null,
  "Watching": false,
  "WeekFrom": "0001-01-01T00:00:00Z",
  "WeekTo": "0001-01-01T00:00:00Z",

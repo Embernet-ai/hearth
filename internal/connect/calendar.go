@@ -173,7 +173,14 @@ func (s *Service) syncOneCalendar(ctx context.Context, orgID, principalID string
 	api CalendarAPI, t calendarTarget, meeting bool) (int, error) {
 
 	now := s.now().UTC()
-	from, to := now.Add(-windowBack), now.Add(windowForward)
+	return s.syncWindow(ctx, orgID, principalID, p, api, t, meeting, now.Add(-windowBack), now.Add(windowForward))
+}
+
+// syncWindow is one calendar's sync over a window of time. The sync keeps to a week back and ninety days ahead; an import
+// of a whole account asks for years.
+func (s *Service) syncWindow(ctx context.Context, orgID, principalID string, p Provider,
+	api CalendarAPI, t calendarTarget, meeting bool, from, to time.Time) (int, error) {
+
 	remote, err := api.Events(ctx, t.id, from, to)
 	if err != nil {
 		return 0, err

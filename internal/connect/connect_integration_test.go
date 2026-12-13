@@ -23,9 +23,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Embernet-ai/hearth/internal/authz"
+	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/files"
+	"github.com/Embernet-ai/hearth/internal/plant"
 	"github.com/Embernet-ai/hearth/internal/platform/blob"
 	"github.com/Embernet-ai/hearth/internal/platform/pg"
 	"github.com/Embernet-ai/hearth/internal/platform/pg/pgtest"
@@ -382,6 +384,8 @@ func setup(t *testing.T) *fx {
 	t.Cleanup(func() {
 		ctx := context.Background()
 		for _, q := range []string{
+			`DELETE FROM capability_grants WHERE org_id=$1`, `DELETE FROM workspace_imports WHERE org_id=$1`, `DELETE FROM workspace_import_items WHERE principal_id IN (SELECT id FROM principals WHERE org_id=$1)`,
+			`DELETE FROM entity_links WHERE org_id=$1`, `DELETE FROM documents WHERE org_id=$1`, `DELETE FROM spaces WHERE org_id=$1`,
 			`DELETE FROM connector_mail WHERE org_id=$1`, `DELETE FROM connector_file_links WHERE org_id=$1`,
 			`DELETE FROM connector_links WHERE org_id=$1`, `DELETE FROM connector_status WHERE org_id=$1`,
 			`DELETE FROM connector_calendars WHERE org_id=$1`, `DELETE FROM connector_chat_hooks WHERE org_id=$1`,
@@ -1144,5 +1148,140 @@ func TestOneEventThatCannotBeRemovedDoesNotStopTheRest(t *testing.T) {
 	f.syncCal()
 	if left := f.localEvents(f.dana); len(left) != 0 {
 		t.Fatalf("the stuck event was not removed on the next run: %v", left)
+	}
+}
+
+// ---- moving an account over ------------------------------------------------
+
+type testFolders struct{ p *plant.Service }
+
+func (t testFolders) CreateFolder(ctx context.Context, orgID string, actor core.Subjects, name string, parent *string) (string, error) {
+	sp, err := t.p.CreateSpace(ctx, orgID, actor, name, plant.KindFolder, parent)
+	if err != nil {
+		return "", err
+	}
+	return sp.ID, nil
+}
+
+func (f *fx) importer() {
+	f.svc.folders = testFolders{plant.New(f.db, f.az)}
+	f.svc.syncImports = true
+}
+
+func TestImportingADriveMakesFoldersAndDatedDocumentsAndSkipsWhatIsHere(t *testing.T) {
+	if os.Getenv("TEST_MINIO_ENDPOINT") == "" {
+		t.Skip("TEST_MINIO_ENDPOINT not set")
+	}
+	f := setup(t)
+	f.turnOn(Files)
+	f.importer()
+	ctx := context.Background()
+	// Making the top folder is an administrator's, as it is everywhere else in Hearth.
+	if _, err := f.db.Exec(ctx, `INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,'super_admin',$2)`, f.org, f.dana); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Date(2019, 3, 4, 9, 0, 0, 0, time.UTC)
+	f.fake.drives = []Drive{{ID: "d1", Name: "My Drive", Kind: "personal"}}
+	f.fake.items["d1/"] = []FileItem{
+		{ID: "dir1", DriveID: "d1", Name: "Contracts", Folder: true},
+		{ID: "f1", DriveID: "d1", Name: "handbook.txt", MIME: "text/plain", Size: 5, Modified: old, WebURL: "https://files.example/f1"},
+		{ID: "huge", DriveID: "d1", Name: "video.mov", MIME: "video/quicktime", Size: MaxImport + 1},
+	}
+	f.fake.items["d1/dir1"] = []FileItem{{ID: "f2", DriveID: "d1", Name: "msa.txt", MIME: "text/plain", Size: 3, Modified: old}}
+	f.fake.body["f1"], f.fake.body["f2"] = "hello", "msa"
+
+	im, err := f.svc.StartImport(ctx, f.org, f.dana, Google, ImportFiles, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	im, err = f.svc.GetImport(ctx, f.dana, im.ID)
+	if err != nil || im.Status != "done" || im.Folders != 2 || im.Files != 2 || im.Skipped != 1 || im.Failed != 0 {
+		t.Fatalf("import = %+v %v", im, err)
+	}
+	if len(im.Notes) != 1 || !strings.Contains(im.Notes[0], "video.mov") {
+		t.Fatalf("notes = %v", im.Notes)
+	}
+	// A document for each file, in the folder that mirrors where it was, dated as the file was, with the file attached.
+	var title, space, parentName string
+	var created time.Time
+	if err := f.db.QueryRow(ctx, `SELECT d.title, s.name, coalesce(p.name,''), d.created_at FROM documents d JOIN spaces s ON s.id=d.space_id LEFT JOIN spaces p ON p.id=s.parent_id
+		WHERE d.org_id=$1 AND d.title='msa.txt'`, f.org).Scan(&title, &space, &parentName, &created); err != nil {
+		t.Fatal(err)
+	}
+	if space != "Contracts" || parentName != "Imported from Google Workspace" || !created.Equal(old) {
+		t.Fatalf("msa.txt is in %q under %q, created %v", space, parentName, created)
+	}
+	var attached int
+	_ = f.db.QueryRow(ctx, `SELECT count(*) FROM entity_links l JOIN documents d ON d.id=l.from_id WHERE d.org_id=$1 AND l.kind='attachment'`, f.org).Scan(&attached)
+	if attached != 2 {
+		t.Fatalf("attached files = %d, want 2", attached)
+	}
+	// Run it again: nothing is made twice.
+	im2, err := f.svc.StartImport(ctx, f.org, f.dana, Google, ImportFiles, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	im2, _ = f.svc.GetImport(ctx, f.dana, im2.ID)
+	if im2.Files != 0 || im2.Folders != 0 || im2.Skipped < 2 {
+		t.Fatalf("second run = %+v", im2)
+	}
+	var docsN int
+	_ = f.db.QueryRow(ctx, `SELECT count(*) FROM documents WHERE org_id=$1 AND title IN ('handbook.txt','msa.txt')`, f.org).Scan(&docsN)
+	if docsN != 2 {
+		t.Fatalf("documents after two runs = %d", docsN)
+	}
+	if l, _ := f.svc.Imports(ctx, f.dana); len(l) != 2 {
+		t.Fatalf("imports = %d", len(l))
+	}
+}
+
+func TestImportingACalendarReadsItsWholeHistory(t *testing.T) {
+	f := setup(t)
+	f.turnOn(Calendar)
+	f.importer()
+	ctx := context.Background()
+	// A meeting from four years ago is outside the sync's window and inside an import's.
+	f.fake.put("primary", Event{Title: "Kickoff 2022", Start: f.at(-1400, 10), End: f.at(-1400, 11)})
+	f.fake.put("primary", Event{Title: "Next week", Start: f.at(5, 10), End: f.at(5, 11)})
+	f.syncCal()
+	for _, e := range f.localEvents(f.dana) {
+		if e.Title == "Kickoff 2022" {
+			t.Fatal("the sync's window reached four years back")
+		}
+	}
+	im, err := f.svc.StartImport(ctx, f.org, f.dana, Google, ImportCalendar, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	im, _ = f.svc.GetImport(ctx, f.dana, im.ID)
+	if im.Status != "done" || im.Events < 1 {
+		t.Fatalf("import = %+v", im)
+	}
+	got := map[string]bool{}
+	for _, e := range f.localEvents(f.dana) {
+		got[e.Title] = true
+	}
+	if !got["Kickoff 2022"] || !got["Next week"] {
+		t.Fatalf("local events after the import: %v", got)
+	}
+}
+
+func TestAnImportNeedsItsConnectorAndOneRunAtATime(t *testing.T) {
+	f := setup(t)
+	f.importer()
+	ctx := context.Background()
+	if _, err := f.svc.StartImport(ctx, f.org, f.dana, Google, ImportCalendar, "", ""); err == nil {
+		t.Fatal("an import started with the connector off")
+	}
+	if _, err := f.svc.StartImport(ctx, f.org, f.dana, Google, "mail", "", ""); err == nil {
+		t.Fatal("an unknown kind was accepted")
+	}
+	f.turnOn(Calendar)
+	f.db.Exec(ctx, `INSERT INTO workspace_imports (id, org_id, principal_id, provider, kind) VALUES ($1,$2,$3,'google','calendar')`, uuid.NewString(), f.org, f.dana)
+	if _, err := f.svc.StartImport(ctx, f.org, f.dana, Google, ImportCalendar, "", ""); err == nil || !strings.Contains(err.Error(), "already running") {
+		t.Fatalf("a second import at once: %v", err)
+	}
+	if cs := f.svc.ImportChoices(ctx, f.org, f.dana); len(cs) != 1 || !cs[0].Calendar || cs[0].Files {
+		t.Fatalf("choices = %+v", cs)
 	}
 }

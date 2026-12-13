@@ -45,6 +45,20 @@ describe('the workspace suite pages', () => {
     expect(d.querySelector('form[data-matter-search]')).toBeNull();
   });
 
+  it('the import page offers what each connected account covers and lists every run', () => {
+    const d = draw('workspaceimport', fixture('workspaceimport-full'));
+    expect(words(d.querySelector('[data-choice="google"] h3')!)).toBe('Google Workspace');
+    expect(d.querySelector('[data-choice="google"] form input[name=kind][value=files]')).not.toBeNull();
+    expect(d.querySelector('[data-choice="google"] form input[name=kind][value=calendar]')).not.toBeNull();
+    expect([...d.querySelectorAll('table[data-imports] tr[data-import]')].map((r) => words(r).replace(/^\S+ \S+ /, ''))).toEqual(['google files Running 312000', 'google calendar Done 0084010']);
+    expect(words(d.querySelector('table[data-imports]')!)).toContain('over 50 MB');
+  });
+
+  it('the import page says so when nothing is connected', () => {
+    const d = draw('workspaceimport', { ...fixture('workspaceimport-full'), WSImport: { Choices: null, Imports: null, Notice: '' } });
+    expect(d.querySelector('[data-none]')).not.toBeNull();
+  });
+
   it('eDiscovery lists what it found, archived or live, and offers the CSV', () => {
     const d = draw('ediscovery', fixture('ediscovery-results'));
     expect([...d.querySelectorAll('table[data-hits] tbody tr')].map((r) => cells(r).replace(/\s*\d+ \w+ \d{4}\s*/, ' '))).toEqual([

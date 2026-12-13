@@ -31,6 +31,9 @@ type Service struct {
 	log      *slog.Logger
 	backends map[Provider]Backend
 	now      func() time.Time
+	folders  Folders
+	// syncImports runs an import in the caller's goroutine, for a test that needs it finished when the call returns.
+	syncImports bool
 }
 
 // Blocks is the block list as the mail paths use it: a message to somebody on it is refused with an error that says so.
@@ -54,10 +57,12 @@ type Deps struct {
 	// Unavailable names the connectors this installation cannot run and why, for example Files when the documents live in
 	// EmberOPS. They show on the page with the reason, cannot be switched on, and are never synced.
 	Unavailable map[Kind]string
+	// Folders lays out the folders of an imported drive. Nil means this installation cannot import a drive.
+	Folders Folders
 }
 
 func New(d Deps, backends ...Backend) *Service {
-	s := &Service{db: d.DB, authz: d.Authz, crm: d.CRM, docs: d.Docs, files: d.Files, log: d.Log, events: d.Events, blocks: d.Blocks, off: d.Unavailable,
+	s := &Service{db: d.DB, authz: d.Authz, crm: d.CRM, docs: d.Docs, files: d.Files, log: d.Log, events: d.Events, blocks: d.Blocks, off: d.Unavailable, folders: d.Folders,
 		backends: map[Provider]Backend{}, now: time.Now}
 	if s.events == nil {
 		s.events = NewPGEvents(d.DB)
