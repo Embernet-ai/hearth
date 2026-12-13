@@ -75,10 +75,19 @@ jobs:
       - name: package and merge into the published index
         run: |
           set -euo pipefail
-          helm package deploy/charts/hearth -d .deploy
-          # Hearth with Private AI, its own card in the same index. The test above ran `helm dependency build`, which put the Hearth chart and the
-          # Private AI model chart inside it, so the package carries both.
-          helm package deploy/charts/hearth-private-ai -d .deploy
+          # A Hearth chart is listed only when its image is on the registry. A dispatched run (EmberOps' chart, say) packaged hearth 2.47.0 and
+          # hearth-private-ai 2.47.0 before any v2.47.0 tag or image existed (2026-12-13), and anything that follows the index would have pulled an
+          # image that was not there. The chart's default image is its appVersion. Without the image the Hearth charts are skipped with a line
+          # saying so, and EmberOps still publishes.
+          app=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' deploy/charts/hearth/Chart.yaml | head -n1)
+          if scripts/chart-image-exists.sh "$app"; then
+            helm package deploy/charts/hearth -d .deploy
+            # Hearth with Private AI, its own card in the same index. The test above ran `helm dependency build`, which put the Hearth chart and the
+            # Private AI model chart inside it, so the package carries both.
+            helm package deploy/charts/hearth-private-ai -d .deploy
+          else
+            echo "::warning::hearth and hearth-private-ai $app are not published: the image ghcr.io/embernet-ai/hearth-community:$app is not on the registry. Tag v$app (the Image build publishes it), then this run lists them."
+          fi
           # EmberOps rides the same index (the Store reads one repo). Its version is its own; a version already published is never rewritten, below.
           # Only once the chart says it installs whole: its Chart.yaml carries the annotation embernet.ai/publish: "true", added by the change that
           # proves a tenant install, so a Hearth tag in between never puts an unproven EmberOps card in the Store.
