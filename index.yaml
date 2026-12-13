@@ -7,7 +7,7 @@ entries:
       embernet.ai/publish: "true"
     apiVersion: v2
     appVersion: "15"
-    created: "2026-12-13T07:54:43.905605917Z"
+    created: "2026-12-13T15:37:33.880049792Z"
     dependencies:
     - condition: garage.enabled
       name: garage
@@ -68,6 +68,32 @@ entries:
     - https://embernet-ai.github.io/hearth/emberops-0.4.1.tgz
     version: 0.4.1
   hearth:
+  - annotations:
+      catalog.cattle.io/display-name: Hearth
+      catalog.cattle.io/type: cluster-template
+    apiVersion: v2
+    appVersion: 2.41.0
+    created: "2026-12-13T15:37:33.882707931Z"
+    dependencies:
+    - condition: garage.enabled
+      name: garage
+      repository: https://embernet-ai.github.io/garage/
+      version: 0.1.6
+    description: Hearth, the free workspace that does everything Google Workspace
+      does on your own hardware, plus tasks, CRM, time, assets, and work orders.
+    digest: 9dfda30e2c8c26cf861117858738cb2cf46bcd361634fe50e036757f5c2acaf9
+    home: https://embernet.ai/hearth.html
+    icon: https://embernet-ai.github.io/hearth/icon.png
+    maintainers:
+    - email: patrick@fireballz.ai
+      name: Patrick Ryan
+    name: hearth
+    sources:
+    - https://github.com/Embernet-ai/hearth
+    type: application
+    urls:
+    - https://embernet-ai.github.io/hearth/hearth-2.41.0.tgz
+    version: 2.41.0
   - annotations:
       catalog.cattle.io/display-name: Hearth
       catalog.cattle.io/type: cluster-template
@@ -1836,4 +1862,4 @@ entries:
     urls:
     - https://embernet-ai.github.io/hearth/hearth-2.22.1.tgz
     version: 2.22.1
-generated: "2026-12-13T07:54:43.902574125Z"
+generated: "2026-12-13T15:37:33.877945989Z"
