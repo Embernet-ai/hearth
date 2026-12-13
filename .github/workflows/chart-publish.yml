@@ -8,11 +8,6 @@
 # `helm upgrade`) takes a new chart the moment it is listed. Listed before the image was on the registry, 2.41.0 sent
 # every follower to a pull that failed until the image landed. The image run's last step reads the tag back with no
 # credentials, so a green run means the image is there.
-#
-# Our own clusters and KnarrTek run the private image, ghcr.io/embernet-ai/hearth, which relay.yml in Embernet-ai/hearth-original
-# builds. A chart listed before that image exists fails the same way, so this run asks the relay for the tag and waits for it to
-# pass before it lists the chart. The token is RELAY_TOKEN, a fine-grained token with Actions read and write on hearth-original
-# only; nobody dispatches the relay by hand any more.
 name: Publish Helm chart
 
 on:
@@ -64,12 +59,6 @@ jobs:
           have=$(sed -n 's/^version: *//p' deploy/charts/hearth/Chart.yaml | head -n1)
           app=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' deploy/charts/hearth/Chart.yaml | head -n1)
           [ "$want" = "$have" ] && [ "$want" = "$app" ] || { echo "::error::tag $want, chart version $have, appVersion $app must all match"; exit 1; }
-
-      - name: the private image for this tag is built by the relay
-        if: env.TAG != ''
-        env:
-          GH_TOKEN: ${{ secrets.RELAY_TOKEN }}
-        run: scripts/relay-image.sh "$TAG"
 
       - name: lint and render
         run: |
