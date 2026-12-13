@@ -9,10 +9,10 @@
 <section>
   <div  class="row spread"><h1>Assistant model</h1><a  class="chip"  href={("/settings")}>Settings</a></div>
   <p  class="muted small">Where Hearth's assistant gets its answers. It is a model your company runs; Hearth with Private AI finds the Private AI model app for you. Nothing here is sent to a cloud.</p>
-  <table  class="list"  data-assistant-endpoint>
+  <table  class="list"  data-assistant-endpoint  style="width:100%;table-layout:fixed">
     <tbody>
       <tr><th>State</th><td>{#if F.t(dot?.AI?.On)}On{:else}Off: no endpoint is set{/if}</td></tr>
-      <tr><th>Endpoint</th><td>{#if F.t(dot?.AI?.Endpoint)}{dot?.AI?.Endpoint}{:else}<span  class="muted">none</span>{/if}</td></tr>
+      <tr><th>Endpoint</th><td  style="overflow-wrap:anywhere">{#if F.t(dot?.AI?.Endpoint)}{dot?.AI?.Endpoint}{:else}<span  class="muted">none</span>{/if}</td></tr>
       <tr><th>Model</th><td>{#if F.t(dot?.AI?.Model)}{dot?.AI?.Model}{:else}<span  class="muted">none</span>{/if}</td></tr>
       <tr><th>API key</th><td>{#if F.t(dot?.AI?.KeySet)}set{:else}none{/if}</td></tr>
     </tbody>
