@@ -16,7 +16,7 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
 fi
 
 out=$(render)
-expect "the credentials Secret the database and setup Job read is rendered" "$out" 'name: acme-credentials'
+expect "the credentials Secret the database and setup Job read is rendered" "$out" '^  name: acme-credentials$'
 expect "a bare install renders" "$out" 'kind: StatefulSet'
 expect "the object store key Secret is the one the chart's own Garage makes" "$out" 'name: acme-garage-key-emberops'
 expect "every pod reads the blob key from it" "$out" 'EMBEROPS_BLOB_BUCKET'
