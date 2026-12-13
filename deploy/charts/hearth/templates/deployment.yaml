@@ -302,6 +302,12 @@ spec:
             - name: HEARTH_MCP_PUBLIC_URL
               value: {{ .publicUrl | quote }}
             {{- end }}
+            {{- if .hubJwksUrl }}
+            - name: HEARTH_HUB_JWKS_URL
+              value: {{ .hubJwksUrl | quote }}
+            - name: HEARTH_HUB_AUDIENCE
+              value: {{ .hubAudience | default "hearth" | quote }}
+            {{- end }}
             {{- end }}
             {{- end }}
             {{- end }}

@@ -43,6 +43,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/forms"
 	"github.com/Embernet-ai/hearth/internal/github"
 	"github.com/Embernet-ai/hearth/internal/google"
+	"github.com/Embernet-ai/hearth/internal/hubassert"
 	"github.com/Embernet-ai/hearth/internal/jobs"
 	"github.com/Embernet-ai/hearth/internal/m365"
 	"github.com/Embernet-ai/hearth/internal/mailint"
@@ -747,8 +748,16 @@ func run() error {
 		}
 		mcpVerifier = v
 	}
+	var hubVerifier *hubassert.Verifier
+	if cfg.HubJWKSURL != "" {
+		v, err := hubassert.New(hubassert.Options{JWKSURL: cfg.HubJWKSURL, Audience: cfg.HubAudience})
+		if err != nil {
+			return fmt.Errorf("mcp hub: %w", err)
+		}
+		hubVerifier = v
+	}
 	mcpHandlers := mcpserver.New(mcpserver.Options{
-		Log: log.With("surface", "mcp"), Verifier: mcpVerifier, PublicURL: cfg.MCPPublicURL,
+		Log: log.With("surface", "mcp"), Verifier: mcpVerifier, Assertion: hubVerifier, PublicURL: cfg.MCPPublicURL,
 		Issuer: strings.TrimSuffix(cfg.OIDCIssuer, "/"), RequiredRole: cfg.MCPRequiredRole,
 		Agents: agentsSvc, Tools: mcpSrv, People: authSvc, Subjects: azSvc,
 	}).Handlers()

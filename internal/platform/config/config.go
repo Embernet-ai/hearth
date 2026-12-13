@@ -213,6 +213,11 @@ type Config struct {
 	MCPAudience     string
 	MCPPublicURL    *url.URL
 	MCPRequiredRole string
+	// The Fireball Hub is the third way in to that endpoint: it signs a person in at its own door and calls
+	// /mcp as them with its own assertion (internal/hubassert). HubJWKSURL is the Hub core's key set
+	// (HEARTH_HUB_JWKS_URL); empty turns it off. HubAudience is the name Hearth has in the Hub, hearth by default.
+	HubJWKSURL  string
+	HubAudience string
 
 	// TrustedProxies are the addresses and ranges of the ingress or load balancer
 	// in front of Hearth (HEARTH_TRUSTED_PROXIES). The rate limits key on the
@@ -526,6 +531,19 @@ func Load() (*Config, error) {
 	cfg.TrustedProxies = splitList(os.Getenv("HEARTH_TRUSTED_PROXIES"))
 	cfg.MCPAudience = strings.TrimSpace(os.Getenv("HEARTH_MCP_AUDIENCE"))
 	cfg.MCPRequiredRole = strings.TrimSpace(os.Getenv("HEARTH_MCP_REQUIRED_ROLE"))
+	cfg.HubJWKSURL = strings.TrimSpace(os.Getenv("HEARTH_HUB_JWKS_URL"))
+	cfg.HubAudience = strings.TrimSpace(os.Getenv("HEARTH_HUB_AUDIENCE"))
+	if cfg.HubJWKSURL != "" {
+		if u, err := url.Parse(cfg.HubJWKSURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			fail("HEARTH_HUB_JWKS_URL must be an absolute http or https URL, got %q", cfg.HubJWKSURL)
+		}
+		if cfg.HubAudience == "" {
+			cfg.HubAudience = "hearth"
+		}
+		if cfg.OIDCIssuer == "" {
+			fail("HEARTH_HUB_JWKS_URL needs HEARTH_OIDC_ISSUER: the Hub's subjects are looked up under that issuer")
+		}
+	}
 	cfg.MCPPublicURL = cfg.PublicBaseURL
 	if v := strings.TrimSpace(os.Getenv("HEARTH_MCP_PUBLIC_URL")); v != "" {
 		u, err := url.Parse(strings.TrimSuffix(v, "/"))

@@ -1,0 +1,2918 @@
+[
+ {
+  "name": "add_comment",
+  "write": true,
+  "description": "Comment on a document or work order, as the signed-in person or agent. Mentions notify the people named. Give parent_id to reply to a comment.",
+  "input_schema": {
+   "properties": {
+    "body": {
+     "description": "The comment.",
+     "type": "string"
+    },
+    "id": {
+     "description": "The document id.",
+     "type": "string"
+    },
+    "parent_id": {
+     "description": "Optional. A comment to reply to.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "body"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "archive",
+  "write": true,
+  "description": "Archive one record. Nothing is lost: it stays in Hearth with its history, leaves the normal lists and search, and restore brings it back exactly as it was. It records who archived it and needs the same rights as the Delete button on the page (a person who may not delete it gets a refusal). Types: document (any work order, task, doc, wiki page, note, asset or purchase order), event (a calendar event), schedule (a maintenance schedule: restored paused on EmberOps), call (a logged call), form, post (a social post), email, campaign, segment, marketing_contact (a person in Marketing; archiving marks it do not contact, tags it archived and takes it out of its segments, restore reverses that) (the last six live in other apps: archiving pauses or unpublishes the item there and records its state, restore puts that state back), company, contact, deal, activity (a note or call on a timeline), site (needs company_id), followup, part, time_entry, comment (a message on a document), attachment (needs document_id). Archiving a company leaves its people with no company until it is restored, and restoring it puts them back.",
+  "input_schema": {
+   "properties": {
+    "canvas_id": {
+     "description": "For a canvas_node or canvas_edge: the canvas it is on.",
+     "type": "string"
+    },
+    "company_id": {
+     "description": "For a site: the company it belongs to.",
+     "type": "string"
+    },
+    "document_id": {
+     "description": "For an attachment: the document it is on.",
+     "type": "string"
+    },
+    "id": {
+     "description": "The record's id.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "For a property or favorite: company, contact or deal.",
+     "type": "string"
+    },
+    "type": {
+     "description": "What kind of record: document (any work order, task, doc, wiki page, note, asset or purchase order), event (a calendar event), schedule (a maintenance schedule: restored paused on EmberOps), call (a logged call), form, post (a social post), email, campaign, segment, marketing_contact (a person in Marketing; archiving marks it do not contact, tags it archived and takes it out of its segments, restore reverses that) (the last six live in other apps: archiving pauses or unpublishes the item there and records its state, restore puts that state back), company, contact, deal, activity (a note or call on a timeline), site (needs company_id), followup, part, time_entry, comment (a message on a document), attachment (needs document_id).",
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "assign",
+  "write": true,
+  "description": "Set exactly who a work order or task is assigned to: the people listed, the first one primary. An empty list unassigns everybody. Each new assignee gains edit on it and is notified. Needs the same rights as assigning on the page (the owner, a department manager, or an admin).",
+  "input_schema": {
+   "properties": {
+    "assignees": {
+     "description": "Person ids, primary first. Empty to unassign everyone.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "id": {
+     "description": "The work order or task id.",
+     "type": "string"
+    },
+    "primary": {
+     "description": "Optional. Which assignee is the primary; defaults to the first.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "blocklist_add",
+  "write": true,
+  "description": "Put a person (name and email address) or a company (name and email domain) on the block list. Every contact, company and address that matches it is blocked, the ones made later too, and every way Hearth contacts somebody refuses them. An admin only.",
+  "input_schema": {
+   "properties": {
+    "domain": {
+     "description": "A company's email domain, like example.com.",
+     "type": "string"
+    },
+    "email": {
+     "description": "A person's email address.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "person or company.",
+     "type": "string"
+    },
+    "name": {
+     "description": "The person's or the company's name.",
+     "type": "string"
+    },
+    "reason": {
+     "description": "Why. Shown with the block.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind",
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "blocklist_check",
+  "write": false,
+  "description": "Whether an email address is on the block list, and who put it there.",
+  "input_schema": {
+   "properties": {
+    "email": {
+     "description": "The address.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "email"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "blocklist_list",
+  "write": false,
+  "description": "The block list: the people and companies nobody contacts. Every email, campaign and send in Hearth refuses them.",
+  "input_schema": {
+   "properties": {
+    "removed": {
+     "description": "Optional. Also list the entries that were taken off.",
+     "type": "boolean"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "blocklist_remove",
+  "write": true,
+  "description": "Take an entry off the block list. The entry stays in the history with who removed it, and the removal is audited. An admin only.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The entry id, from blocklist_list.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "calendar_create",
+  "write": true,
+  "description": "Add a calendar event: yours, or a department's when department_id is given. Archive it with type event if it was a mistake; nothing is deleted.",
+  "input_schema": {
+   "properties": {
+    "all_day": {
+     "description": "Optional.",
+     "type": "boolean"
+    },
+    "department_id": {
+     "description": "Optional. A department (space) id, to make it the department's event.",
+     "type": "string"
+    },
+    "ends": {
+     "description": "Optional. Default one hour after it starts.",
+     "type": "string"
+    },
+    "location": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "notes": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "starts": {
+     "description": "RFC 3339, YYYY-MM-DDTHH:MM, or YYYY-MM-DD for an all-day event.",
+     "type": "string"
+    },
+    "title": {
+     "description": "The event's title.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "title",
+    "starts"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "calendar_list",
+  "write": false,
+  "description": "What is on your calendar between two dates (default the next 14 days): your own events, your departments' events, and work due, with event ids.",
+  "input_schema": {
+   "properties": {
+    "from": {
+     "description": "Optional. YYYY-MM-DD.",
+     "type": "string"
+    },
+    "to": {
+     "description": "Optional. YYYY-MM-DD.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "create",
+  "write": true,
+  "description": "Create a new work order, task, note, doc, wiki page, asset or purchase order.",
+  "input_schema": {
+   "properties": {
+    "assignee": {
+     "description": "Optional. A person id to assign a work order or task to.",
+     "type": "string"
+    },
+    "body": {
+     "description": "Optional detail (markdown).",
+     "type": "string"
+    },
+    "department": {
+     "description": "Optional. A department or other space, by name, to file it under.",
+     "type": "string"
+    },
+    "due_date": {
+     "description": "Optional. YYYY-MM-DD, for a work order or task.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "work_order, task, note, doc, wiki, asset, or purchase_order.",
+     "type": "string"
+    },
+    "parent_id": {
+     "description": "Optional. Make this a subtask of that task.",
+     "type": "string"
+    },
+    "priority": {
+     "description": "Optional. Priority for a work order or task.",
+     "type": "integer"
+    },
+    "title": {
+     "description": "A short title.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind",
+    "title"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "create_purchase_order",
+  "write": true,
+  "description": "Make a purchase order for a supplier. The supplier is a company in the CRM, given by its name or id (a company that is not a customer: a vendor, partner or other). An unknown name is refused and the valid choices are named. Archive it with archive if it was a mistake; nothing is deleted.",
+  "input_schema": {
+   "properties": {
+    "body": {
+     "description": "Optional detail.",
+     "type": "string"
+    },
+    "due_date": {
+     "description": "Optional. YYYY-MM-DD, when it is required.",
+     "type": "string"
+    },
+    "supplier": {
+     "description": "The supplier's name or company id.",
+     "type": "string"
+    },
+    "title": {
+     "description": "A short title.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "title",
+    "supplier"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_add_activity",
+  "write": true,
+  "description": "Put a note or a call on the timeline of one or more companies, contacts or deals.",
+  "input_schema": {
+   "properties": {
+    "body": {
+     "description": "The text.",
+     "type": "string"
+    },
+    "direction": {
+     "description": "For a call: inbound or outbound.",
+     "type": "string"
+    },
+    "disposition": {
+     "description": "For a call: the outcome.",
+     "type": "string"
+    },
+    "duration_ms": {
+     "description": "For a call.",
+     "type": "integer"
+    },
+    "external_id": {
+     "description": "Optional. The id this came from (a chat, a survey response, a campaign event). Sending the same external_id and source again changes nothing and returns the record that exists.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "note or call.",
+     "type": "string"
+    },
+    "occurred_at": {
+     "description": "RFC 3339 time. Default now.",
+     "type": "string"
+    },
+    "source": {
+     "description": "Optional. What external_id belongs to, such as chatwoot. Defaults to api.",
+     "type": "string"
+    },
+    "targets": {
+     "description": "What it is about: a list of {type, id} with type company, contact or deal.",
+     "items": {
+      "properties": {
+       "id": {
+        "description": "The record id.",
+        "type": "string"
+       },
+       "type": {
+        "description": "company, contact or deal.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "title": {
+     "description": "A short title.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind",
+    "targets"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_create_company",
+  "write": true,
+  "description": "Add a company.",
+  "input_schema": {
+   "properties": {
+    "address": {
+     "description": "street, city, state, postcode, country.",
+     "properties": {
+      "city": {
+       "description": "",
+       "type": "string"
+      },
+      "country": {
+       "description": "",
+       "type": "string"
+      },
+      "postcode": {
+       "description": "",
+       "type": "string"
+      },
+      "state": {
+       "description": "",
+       "type": "string"
+      },
+      "street": {
+       "description": "",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "annual_revenue_cents": {
+     "description": "",
+     "type": "integer"
+    },
+    "domain": {
+     "description": "Web domain.",
+     "type": "string"
+    },
+    "external_id": {
+     "description": "Optional. The id this came from (a chat, a survey response, a campaign event). Sending the same external_id and source again changes nothing and returns the record that exists.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "prospect, customer, partner, vendor or other.",
+     "type": "string"
+    },
+    "linkedin_url": {
+     "description": "",
+     "type": "string"
+    },
+    "name": {
+     "description": "The company's name.",
+     "type": "string"
+    },
+    "notes": {
+     "description": "",
+     "type": "string"
+    },
+    "owner_id": {
+     "description": "A person id.",
+     "type": "string"
+    },
+    "revenue_currency": {
+     "description": "",
+     "type": "string"
+    },
+    "source": {
+     "description": "Optional. What external_id belongs to, such as chatwoot. Defaults to api.",
+     "type": "string"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "tax_id": {
+     "description": "The company's tax id (an EIN). EmberOps needs one before it will make the company a supplier, so a purchase order for it.",
+     "type": "string"
+    },
+    "types": {
+     "description": "Company type keys; a type with the supplier role makes the company a Supplier in EmberOps.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "website": {
+     "description": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_create_contact",
+  "write": true,
+  "description": "Add a person. An email somebody already holds is refused and names the existing contact (existing_id), so look first with crm_find_contacts.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "description": "The company they are at.",
+     "type": "string"
+    },
+    "email": {
+     "description": "Email.",
+     "type": "string"
+    },
+    "external_id": {
+     "description": "Optional. The id this came from (a chat, a survey response, a campaign event). Sending the same external_id and source again changes nothing and returns the record that exists.",
+     "type": "string"
+    },
+    "name": {
+     "description": "Their name.",
+     "type": "string"
+    },
+    "notes": {
+     "description": "Notes.",
+     "type": "string"
+    },
+    "owner_id": {
+     "description": "A person id.",
+     "type": "string"
+    },
+    "phone": {
+     "description": "Phone.",
+     "type": "string"
+    },
+    "source": {
+     "description": "Optional. What external_id belongs to, such as chatwoot. Defaults to api.",
+     "type": "string"
+    },
+    "tags": {
+     "description": "Tags. Sent on a change, they replace the whole set; use crm_tag_contact to add or remove a few.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "title": {
+     "description": "Job title.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_create_deal",
+  "write": true,
+  "description": "Open a deal. It starts in stage new unless a stage is given.",
+  "input_schema": {
+   "properties": {
+    "amount_cents": {
+     "description": "Amount in cents.",
+     "type": "integer"
+    },
+    "close_date": {
+     "description": "YYYY-MM-DD.",
+     "type": "string"
+    },
+    "company_id": {
+     "description": "",
+     "type": "string"
+    },
+    "contact_id": {
+     "description": "The point of contact.",
+     "type": "string"
+    },
+    "currency": {
+     "description": "Default USD.",
+     "type": "string"
+    },
+    "external_id": {
+     "description": "Optional. The id this came from (a chat, a survey response, a campaign event). Sending the same external_id and source again changes nothing and returns the record that exists.",
+     "type": "string"
+    },
+    "name": {
+     "description": "The deal's name.",
+     "type": "string"
+    },
+    "notes": {
+     "description": "",
+     "type": "string"
+    },
+    "owner_id": {
+     "description": "",
+     "type": "string"
+    },
+    "source": {
+     "description": "Optional. What external_id belongs to, such as chatwoot. Defaults to api.",
+     "type": "string"
+    },
+    "stage": {
+     "description": "new, screening, meeting, proposal, customer, on_hold, won, lost or no_response. on_hold parks a deal without closing it; setting another stage takes it off hold.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_create_site",
+  "write": true,
+  "description": "Add a site to a company. A second site of the same name on the company is refused.",
+  "input_schema": {
+   "properties": {
+    "city": {
+     "description": "",
+     "type": "string"
+    },
+    "company_id": {
+     "description": "The company id.",
+     "type": "string"
+    },
+    "country": {
+     "description": "",
+     "type": "string"
+    },
+    "equipment_notes": {
+     "description": "What is installed there.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "site, plant, project or office.",
+     "type": "string"
+    },
+    "location": {
+     "description": "The address as one line.",
+     "type": "string"
+    },
+    "name": {
+     "description": "The site's name.",
+     "type": "string"
+    },
+    "notes": {
+     "description": "",
+     "type": "string"
+    },
+    "postcode": {
+     "description": "",
+     "type": "string"
+    },
+    "state": {
+     "description": "",
+     "type": "string"
+    },
+    "street": {
+     "description": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "company_id",
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_find_contacts",
+  "write": false,
+  "description": "List people in the CRM, or find one by email. Use email to answer \"do we know this person\". Visibility is the caller's, so an empty answer means none you can see.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "description": "Optional. Only the people at this company.",
+     "type": "string"
+    },
+    "email": {
+     "description": "Optional. An exact, case-insensitive email address.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Up to 200. Default 50.",
+     "type": "integer"
+    },
+    "offset": {
+     "description": "Optional.",
+     "type": "integer"
+    },
+    "owner": {
+     "description": "Optional. A person id, or none for unowned.",
+     "type": "string"
+    },
+    "q": {
+     "description": "Optional. Search by name, email or phone.",
+     "type": "string"
+    },
+    "tag": {
+     "description": "Optional. Only the people with this tag.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_get_company",
+  "write": false,
+  "description": "Read one company in full.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The company id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_get_contact",
+  "write": false,
+  "description": "Read one person in full.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The contact id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_get_deal",
+  "write": false,
+  "description": "Read one deal in full.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The deal id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_list_companies",
+  "write": false,
+  "description": "List companies, with how many contacts and deals each has.",
+  "input_schema": {
+   "properties": {
+    "kind": {
+     "description": "Optional. prospect, customer, partner, vendor or other.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Up to 200. Default 50.",
+     "type": "integer"
+    },
+    "offset": {
+     "description": "Optional.",
+     "type": "integer"
+    },
+    "owner": {
+     "description": "Optional. A person id, or none.",
+     "type": "string"
+    },
+    "q": {
+     "description": "Optional. Search by name or domain.",
+     "type": "string"
+    },
+    "tag": {
+     "description": "Optional. A tag.",
+     "type": "string"
+    },
+    "type": {
+     "description": "Optional. A company type key, or none.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_list_deals",
+  "write": false,
+  "description": "List deals with stage and amount. Stages are new, screening, meeting, proposal, customer, on_hold, won, lost and no_response. on_hold is an open stage for a parked deal; it is left out of the active pipeline totals.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "contact_id": {
+     "description": "Optional. Deals a person is the point of contact on.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Up to 200. Default 50.",
+     "type": "integer"
+    },
+    "offset": {
+     "description": "Optional.",
+     "type": "integer"
+    },
+    "owner": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "q": {
+     "description": "Optional. Search by name.",
+     "type": "string"
+    },
+    "stage": {
+     "description": "Optional. One stage.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_list_sites",
+  "write": false,
+  "description": "List a company's sites (the places it is worked at), by name, with their ids.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "description": "The company id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "company_id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_stats",
+  "write": false,
+  "description": "Counts for the CRM: companies, contacts, deals, open deals and their value in cents, and the count and value per stage.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_tag_contact",
+  "write": true,
+  "description": "Add and remove tags on a person by name, leaving their other tags alone. Adding a tag they already have is fine.",
+  "input_schema": {
+   "properties": {
+    "add": {
+     "description": "Tags to add.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "id": {
+     "description": "The contact id.",
+     "type": "string"
+    },
+    "remove": {
+     "description": "Tags to remove.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_timeline",
+  "write": false,
+  "description": "The notes and calls on a company, contact or deal, newest first.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The record id.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "companies, contacts or deals.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind",
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_update_company",
+  "write": true,
+  "description": "Change only the fields named on a company.",
+  "input_schema": {
+   "properties": {
+    "address": {
+     "description": "street, city, state, postcode, country.",
+     "properties": {
+      "city": {
+       "description": "",
+       "type": "string"
+      },
+      "country": {
+       "description": "",
+       "type": "string"
+      },
+      "postcode": {
+       "description": "",
+       "type": "string"
+      },
+      "state": {
+       "description": "",
+       "type": "string"
+      },
+      "street": {
+       "description": "",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "annual_revenue_cents": {
+     "description": "",
+     "type": "integer"
+    },
+    "domain": {
+     "description": "",
+     "type": "string"
+    },
+    "id": {
+     "description": "The company id.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "",
+     "type": "string"
+    },
+    "linkedin_url": {
+     "description": "",
+     "type": "string"
+    },
+    "name": {
+     "description": "",
+     "type": "string"
+    },
+    "notes": {
+     "description": "",
+     "type": "string"
+    },
+    "owner_id": {
+     "description": "",
+     "type": "string"
+    },
+    "revenue_currency": {
+     "description": "",
+     "type": "string"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "tax_id": {
+     "description": "The company's tax id (an EIN).",
+     "type": "string"
+    },
+    "types": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "website": {
+     "description": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_update_contact",
+  "write": true,
+  "description": "Change only the fields named on a person.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "description": "",
+     "type": "string"
+    },
+    "email": {
+     "description": "",
+     "type": "string"
+    },
+    "id": {
+     "description": "The contact id.",
+     "type": "string"
+    },
+    "name": {
+     "description": "",
+     "type": "string"
+    },
+    "notes": {
+     "description": "",
+     "type": "string"
+    },
+    "owner_id": {
+     "description": "",
+     "type": "string"
+    },
+    "phone": {
+     "description": "",
+     "type": "string"
+    },
+    "tags": {
+     "description": "Tags. Sent on a change, they replace the whole set; use crm_tag_contact to add or remove a few.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "title": {
+     "description": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_update_deal",
+  "write": true,
+  "description": "Change only the fields named on a deal. Moving a deal is a change of stage.",
+  "input_schema": {
+   "properties": {
+    "amount_cents": {
+     "description": "",
+     "type": "integer"
+    },
+    "close_date": {
+     "description": "",
+     "type": "string"
+    },
+    "company_id": {
+     "description": "",
+     "type": "string"
+    },
+    "contact_id": {
+     "description": "",
+     "type": "string"
+    },
+    "id": {
+     "description": "The deal id.",
+     "type": "string"
+    },
+    "name": {
+     "description": "",
+     "type": "string"
+    },
+    "notes": {
+     "description": "",
+     "type": "string"
+    },
+    "owner_id": {
+     "description": "",
+     "type": "string"
+    },
+    "stage": {
+     "description": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_update_site",
+  "write": true,
+  "description": "Change only the fields named on a site.",
+  "input_schema": {
+   "properties": {
+    "city": {
+     "description": "",
+     "type": "string"
+    },
+    "company_id": {
+     "description": "The company id.",
+     "type": "string"
+    },
+    "country": {
+     "description": "",
+     "type": "string"
+    },
+    "equipment_notes": {
+     "description": "What is installed there.",
+     "type": "string"
+    },
+    "id": {
+     "description": "The site id.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "site, plant, project or office.",
+     "type": "string"
+    },
+    "location": {
+     "description": "The address as one line.",
+     "type": "string"
+    },
+    "name": {
+     "description": "The site's name.",
+     "type": "string"
+    },
+    "notes": {
+     "description": "",
+     "type": "string"
+    },
+    "postcode": {
+     "description": "",
+     "type": "string"
+    },
+    "state": {
+     "description": "",
+     "type": "string"
+    },
+    "street": {
+     "description": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "company_id",
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "edit_comment",
+  "write": true,
+  "description": "Change the text of a comment you wrote.",
+  "input_schema": {
+   "properties": {
+    "body": {
+     "description": "The new text.",
+     "type": "string"
+    },
+    "id": {
+     "description": "The comment id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "body"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "forms_create",
+  "write": true,
+  "description": "Make a form with its questions. It starts as a draft unless status says otherwise (draft or inProgress).",
+  "input_schema": {
+   "properties": {
+    "close_on": {
+     "description": "Optional. YYYY-MM-DD to close.",
+     "type": "string"
+    },
+    "name": {
+     "description": "The form's name.",
+     "type": "string"
+    },
+    "publish_on": {
+     "description": "Optional. YYYY-MM-DD to go live.",
+     "type": "string"
+    },
+    "questions": {
+     "description": "Questions, in order.",
+     "items": {
+      "properties": {
+       "choices": {
+        "description": "For the multiple choice types.",
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "headline": {
+        "description": "The question.",
+        "type": "string"
+       },
+       "required": {
+        "description": "",
+        "type": "boolean"
+       },
+       "type": {
+        "description": "openText (default), multipleChoiceSingle, multipleChoiceMulti, rating or nps.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "status": {
+     "description": "Optional. draft (default) or inProgress.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "forms_list",
+  "write": false,
+  "description": "List the forms (surveys) with their state. Archived forms are left out; list_archived shows them.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "forms_responses",
+  "write": false,
+  "description": "How many people answered a form, and their most recent answers (up to 200).",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The form id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "forms_update",
+  "write": true,
+  "description": "Change only what is named on a form: its name, questions (the whole list), state (draft, inProgress, paused, completed) or dates. To take a form away use archive; nothing is deleted.",
+  "input_schema": {
+   "properties": {
+    "close_on": {
+     "description": "",
+     "type": "string"
+    },
+    "id": {
+     "description": "The form id.",
+     "type": "string"
+    },
+    "name": {
+     "description": "",
+     "type": "string"
+    },
+    "publish_on": {
+     "description": "",
+     "type": "string"
+    },
+    "questions": {
+     "description": "Questions, in order.",
+     "items": {
+      "properties": {
+       "choices": {
+        "description": "For the multiple choice types.",
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "headline": {
+        "description": "The question.",
+        "type": "string"
+       },
+       "required": {
+        "description": "",
+        "type": "boolean"
+       },
+       "type": {
+        "description": "openText (default), multipleChoiceSingle, multipleChoiceMulti, rating or nps.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "status": {
+     "description": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "list",
+  "write": false,
+  "description": "List entities, most recently updated first, narrowed by kind, assignee, status, and department. Open work only unless a status is given. Use this for \"what is on my plate\" or \"what is open in Engineering\"; use search when looking for something by name.",
+  "input_schema": {
+   "properties": {
+    "assigned_to_me": {
+     "description": "Optional. Only what is assigned to the caller.",
+     "type": "boolean"
+    },
+    "department": {
+     "description": "Optional. A department or other space, by name. Includes everything filed under it.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "Optional. work_order, asset, task, doc, wiki, note, or purchase_order. Empty lists every kind.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "How many, up to 100. Default 20.",
+     "type": "integer"
+    },
+    "status": {
+     "description": "Optional. open (the default: anything not done or cancelled), all, todo, in_progress, blocked, done, or cancelled.",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ {
+  "name": "list_archived",
+  "write": false,
+  "description": "List what is archived and that you could restore, newest first. Types: document (any work order, task, doc, wiki page, note, asset or purchase order), event (a calendar event), schedule (a maintenance schedule: restored paused on EmberOps), call (a logged call), form, post (a social post), email, campaign, segment, marketing_contact (a person in Marketing; archiving marks it do not contact, tags it archived and takes it out of its segments, restore reverses that) (the last six live in other apps: archiving pauses or unpublishes the item there and records its state, restore puts that state back), company, contact, deal, activity (a note or call on a timeline), site (needs company_id), followup, part, time_entry, comment (a message on a document), attachment (needs document_id). For an attachment give document_id; for a time_entry it lists your own.",
+  "input_schema": {
+   "properties": {
+    "canvas_id": {
+     "description": "For canvas_node or canvas_edge: the canvas.",
+     "type": "string"
+    },
+    "document_id": {
+     "description": "For attachments, downtime (the asset) and checklist_item: the document.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "For a property: company, contact or deal.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Up to 100. Default 50.",
+     "type": "integer"
+    },
+    "type": {
+     "description": "What kind of record.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "list_attachments",
+  "write": false,
+  "description": "List the files attached to a document or work order.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The document id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "list_comments",
+  "write": false,
+  "description": "Read the comment thread on a document or work order, oldest first, with each comment's id.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The document id.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Up to 200. Default 50.",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "list_time",
+  "write": false,
+  "description": "List your own logged time between two dates (default the last 7 days), with each entry's id.",
+  "input_schema": {
+   "properties": {
+    "from": {
+     "description": "Optional. YYYY-MM-DD.",
+     "type": "string"
+    },
+    "to": {
+     "description": "Optional. YYYY-MM-DD.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "log_time",
+  "write": true,
+  "description": "Log time worked, as yourself (the signed-in person, or the agent), on a work order or task, or on nothing for general time. Goes through the same approval as the Time page.",
+  "input_schema": {
+   "properties": {
+    "date": {
+     "description": "Optional. YYYY-MM-DD, the day it was worked. Default today.",
+     "type": "string"
+    },
+    "id": {
+     "description": "Optional. The work order or task the time was spent on.",
+     "type": "string"
+    },
+    "minutes": {
+     "description": "How long, in minutes.",
+     "type": "integer"
+    },
+    "note": {
+     "description": "Optional. What was done.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "minutes"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "marketing_campaign_save",
+  "write": true,
+  "description": "Make a campaign (no id) or change one (id): one email sent to everybody in its segments, some days after they join.",
+  "input_schema": {
+   "properties": {
+    "delay_days": {
+     "description": "Days after joining.",
+     "type": "integer"
+    },
+    "description": {
+     "description": "",
+     "type": "string"
+    },
+    "email_id": {
+     "description": "The email it sends.",
+     "type": "integer"
+    },
+    "id": {
+     "description": "Optional.",
+     "type": "integer"
+    },
+    "name": {
+     "description": "",
+     "type": "string"
+    },
+    "published": {
+     "description": "",
+     "type": "boolean"
+    },
+    "segments": {
+     "description": "Segment ids.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "marketing_campaigns",
+  "write": false,
+  "description": "List campaigns with their state and ids. Archived ones are left out.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "marketing_contact_save",
+  "write": true,
+  "description": "Add a person (no id) or change one (id).",
+  "input_schema": {
+   "properties": {
+    "company": {
+     "description": "",
+     "type": "string"
+    },
+    "email": {
+     "description": "",
+     "type": "string"
+    },
+    "first": {
+     "description": "",
+     "type": "string"
+    },
+    "id": {
+     "description": "Optional.",
+     "type": "integer"
+    },
+    "last": {
+     "description": "",
+     "type": "string"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "marketing_contacts",
+  "write": false,
+  "description": "Find the people the marketing emails go to: by name, address, or tag:vip. Archived people are left out.",
+  "input_schema": {
+   "properties": {
+    "search": {
+     "description": "Optional.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "marketing_email_save",
+  "write": true,
+  "description": "Make a marketing email (no id) or change one (id). Sending is not here: this saves it, published or not.",
+  "input_schema": {
+   "properties": {
+    "html": {
+     "description": "The body.",
+     "type": "string"
+    },
+    "id": {
+     "description": "Optional. Omit to make a new one.",
+     "type": "integer"
+    },
+    "name": {
+     "description": "",
+     "type": "string"
+    },
+    "published": {
+     "description": "",
+     "type": "boolean"
+    },
+    "segments": {
+     "description": "Segment ids, for a list email.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "subject": {
+     "description": "",
+     "type": "string"
+    },
+    "type": {
+     "description": "template (sent by a campaign) or list (sent to segments).",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "marketing_emails",
+  "write": false,
+  "description": "List marketing emails with their state and ids. Archived ones are left out.",
+  "input_schema": {
+   "properties": {
+    "search": {
+     "description": "Optional.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "marketing_segment_save",
+  "write": true,
+  "description": "Make a segment (no id) or change its name, description and published flag.",
+  "input_schema": {
+   "properties": {
+    "alias": {
+     "description": "For a new one.",
+     "type": "string"
+    },
+    "description": {
+     "description": "",
+     "type": "string"
+    },
+    "id": {
+     "description": "Optional.",
+     "type": "integer"
+    },
+    "name": {
+     "description": "",
+     "type": "string"
+    },
+    "published": {
+     "description": "",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "marketing_segments",
+  "write": false,
+  "description": "List segments with how many people are in each and their ids. Archived ones are left out.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "payroll_gusto_csv",
+  "write": false,
+  "description": "Approved time for a pay period as a CSV for Gusto's hours import (first name, last name, email, employee ID, regular, overtime and double overtime hours; weekly overtime over the limit). Needs the time report's access.",
+  "input_schema": {
+   "properties": {
+    "from": {
+     "description": "First day of the pay period, YYYY-MM-DD.",
+     "type": "string"
+    },
+    "to": {
+     "description": "Last day of the pay period, YYYY-MM-DD.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "from",
+    "to"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "read",
+  "write": false,
+  "description": "Read one entity in full by its id, including its body and task fields.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The entity id, as returned by search.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "restore",
+  "write": true,
+  "description": "Restore an archived record, as it was. Needs the same rights as archiving it, and records who did it. Find archived records with list_archived. Types: document (any work order, task, doc, wiki page, note, asset or purchase order), event (a calendar event), schedule (a maintenance schedule: restored paused on EmberOps), call (a logged call), form, post (a social post), email, campaign, segment, marketing_contact (a person in Marketing; archiving marks it do not contact, tags it archived and takes it out of its segments, restore reverses that) (the last six live in other apps: archiving pauses or unpublishes the item there and records its state, restore puts that state back), company, contact, deal, activity (a note or call on a timeline), site (needs company_id), followup, part, time_entry, comment (a message on a document), attachment (needs document_id).",
+  "input_schema": {
+   "properties": {
+    "canvas_id": {
+     "description": "For a canvas_node or canvas_edge: the canvas it is on.",
+     "type": "string"
+    },
+    "company_id": {
+     "description": "For a site: the company it belongs to.",
+     "type": "string"
+    },
+    "document_id": {
+     "description": "For an attachment: the document it is on.",
+     "type": "string"
+    },
+    "id": {
+     "description": "The record's id.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "For a property or favorite: company, contact or deal.",
+     "type": "string"
+    },
+    "type": {
+     "description": "What kind of record: document (any work order, task, doc, wiki page, note, asset or purchase order), event (a calendar event), schedule (a maintenance schedule: restored paused on EmberOps), call (a logged call), form, post (a social post), email, campaign, segment, marketing_contact (a person in Marketing; archiving marks it do not contact, tags it archived and takes it out of its segments, restore reverses that) (the last six live in other apps: archiving pauses or unpublishes the item there and records its state, restore puts that state back), company, contact, deal, activity (a note or call on a timeline), site (needs company_id), followup, part, time_entry, comment (a message on a document), attachment (needs document_id).",
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_add_document",
+  "write": true,
+  "description": "File a document on a person (managers), such as a CPR certification, with its expiry date. Scheduling warns when a position needs a certification that has expired.",
+  "input_schema": {
+   "properties": {
+    "description": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "expires_on": {
+     "description": "Optional. YYYY-MM-DD.",
+     "type": "string"
+    },
+    "file_key": {
+     "description": "Optional. The stored file's id.",
+     "type": "string"
+    },
+    "name": {
+     "description": "The document.",
+     "type": "string"
+    },
+    "person_id": {
+     "description": "The person.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "person_id",
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_add_wage",
+  "write": true,
+  "description": "Add a wage for a person (admins): a rate per position with the date it takes effect. The rate on the person stays the default.",
+  "input_schema": {
+   "properties": {
+    "effective_from": {
+     "description": "YYYY-MM-DD.",
+     "type": "string"
+    },
+    "person_id": {
+     "description": "The person.",
+     "type": "string"
+    },
+    "position_id": {
+     "description": "Optional. Empty is any position.",
+     "type": "string"
+    },
+    "rate_cents": {
+     "description": "Per hour.",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "person_id",
+    "rate_cents",
+    "effective_from"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_apply_template",
+  "write": true,
+  "description": "Lay a saved template on the week starting at week_start, unpublished (managers).",
+  "input_schema": {
+   "properties": {
+    "name": {
+     "description": "The template name.",
+     "type": "string"
+    },
+    "week_start": {
+     "description": "First day of the week.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "week_start"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_archive_position",
+  "write": true,
+  "description": "Archive a position, or archive false to restore it (managers).",
+  "input_schema": {
+   "properties": {
+    "archive": {
+     "description": "Optional. Default true.",
+     "type": "boolean"
+    },
+    "id": {
+     "description": "The position id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_archive_shift",
+  "write": true,
+  "description": "Take a shift off the schedule and the calendar (managers), or archive false to restore it. Nothing is deleted.",
+  "input_schema": {
+   "properties": {
+    "archive": {
+     "description": "Optional. Default true; false restores.",
+     "type": "boolean"
+    },
+    "id": {
+     "description": "The shift id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_ask",
+  "write": true,
+  "description": "Ask to swap a shift (kind swap, with other_shift_id), give one away (drop) or take an open one (claim). The manager always decides; nothing approves itself.",
+  "input_schema": {
+   "properties": {
+    "comment": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "swap, drop or claim.",
+     "type": "string"
+    },
+    "other_shift_id": {
+     "description": "For a swap, the other person's shift.",
+     "type": "string"
+    },
+    "shift_id": {
+     "description": "The shift.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind",
+    "shift_id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_cancel_request",
+  "write": true,
+  "description": "Withdraw your own pending request.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The request id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_change_shift",
+  "write": true,
+  "description": "Change only the fields named on a shift (managers): location, position, person (empty makes it open), times, break, notes. Returns the checks as for a new shift.",
+  "input_schema": {
+   "properties": {
+    "break_minutes": {
+     "description": "Optional.",
+     "type": "integer"
+    },
+    "ends_at": {
+     "description": "Optional. RFC 3339.",
+     "type": "string"
+    },
+    "id": {
+     "description": "The shift id.",
+     "type": "string"
+    },
+    "notes": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "override": {
+     "description": "Optional.",
+     "type": "boolean"
+    },
+    "override_note": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "person_id": {
+     "description": "Optional. Empty opens the shift.",
+     "type": "string"
+    },
+    "position_id": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "site_id": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "starts_at": {
+     "description": "Optional. RFC 3339.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_copy_week",
+  "write": true,
+  "description": "Copy the week starting at from onto the week starting at to, unpublished (managers).",
+  "input_schema": {
+   "properties": {
+    "from": {
+     "description": "First day of the week to copy.",
+     "type": "string"
+    },
+    "site_id": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "to": {
+     "description": "First day of the week to copy onto.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "from",
+    "to"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_create_shift",
+  "write": true,
+  "description": "Add a shift (managers). No person_ids makes an open shift; several make one each. Repeat weeks (every_weeks 1 to 8) or weekdays until repeat_until. Warnings come back for overtime over the weekly limit, clashes, unavailability, time off and position or location mismatches. An expired certification for the position refuses the shift with needs_override until a manager sets override true, which is audit logged. publish true puts it on the people's calendars.",
+  "input_schema": {
+   "properties": {
+    "break_minutes": {
+     "description": "0 to 480.",
+     "type": "integer"
+    },
+    "ends_at": {
+     "description": "RFC 3339.",
+     "type": "string"
+    },
+    "every_weeks": {
+     "description": "With weeks.",
+     "type": "integer"
+    },
+    "notes": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "override": {
+     "description": "Optional. Schedule despite an expired certification.",
+     "type": "boolean"
+    },
+    "override_note": {
+     "description": "Optional. Why.",
+     "type": "string"
+    },
+    "person_ids": {
+     "description": "Optional. Who works it; none is an open shift.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "position_id": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "publish": {
+     "description": "Optional.",
+     "type": "boolean"
+    },
+    "repeat": {
+     "description": "Optional. weeks or weekdays.",
+     "type": "string"
+    },
+    "repeat_until": {
+     "description": "YYYY-MM-DD, with repeat.",
+     "type": "string"
+    },
+    "site_id": {
+     "description": "The location.",
+     "type": "string"
+    },
+    "starts_at": {
+     "description": "RFC 3339.",
+     "type": "string"
+    },
+    "template": {
+     "description": "Optional. Save as a named template instead.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "site_id",
+    "starts_at",
+    "ends_at"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_decide_availability",
+  "write": true,
+  "description": "Approve or deny an availability change.",
+  "input_schema": {
+   "properties": {
+    "approve": {
+     "description": "True approves.",
+     "type": "boolean"
+    },
+    "id": {
+     "description": "The availability id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "approve"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_decide_request",
+  "write": true,
+  "description": "Approve or deny a request, for the people who may decide the requester's time off. Approving carries it out and returns the checks as they stand, such as weekly overtime for a swap.",
+  "input_schema": {
+   "properties": {
+    "approve": {
+     "description": "True approves.",
+     "type": "boolean"
+    },
+    "id": {
+     "description": "The request id.",
+     "type": "string"
+    },
+    "note": {
+     "description": "Optional.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "approve"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_get_profile",
+  "write": false,
+  "description": "A person's Scheduling & time profile: positions, locations, pay type, preferred hours, hire date, employee number, hidden-from-schedule and geofence-exempt flags, wages (admins and the person), documents with expiry, availability, shift alarm and attendance counts.",
+  "input_schema": {
+   "properties": {
+    "person_id": {
+     "description": "Optional. Default the caller.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_get_settings",
+  "write": false,
+  "description": "Read the company's scheduling settings: week start, overtime limit, rest gap, visibility, shift acceptance and the exchange rules.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_list_availability",
+  "write": false,
+  "description": "A person's weekly availability and time unavailable; with no person_id and pending true, the changes waiting on the caller.",
+  "input_schema": {
+   "properties": {
+    "pending": {
+     "description": "Optional.",
+     "type": "boolean"
+    },
+    "person_id": {
+     "description": "Optional.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_list_positions",
+  "write": false,
+  "description": "List positions (a job on the schedule, with its color and any certification it needs).",
+  "input_schema": {
+   "properties": {
+    "archived": {
+     "description": "Optional. Include archived ones.",
+     "type": "boolean"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_list_requests",
+  "write": false,
+  "description": "List swap, drop and open-shift claim requests: by default the ones the caller may decide, with the automatic checks (overtime, eligibility, conflicts); scope mine lists the caller's own.",
+  "input_schema": {
+   "properties": {
+    "scope": {
+     "description": "Optional. decide (default) or mine.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_list_shifts",
+  "write": false,
+  "description": "List the schedule for a window: shifts with location, position, person (empty for an open shift), times, break and whether published. Everybody sees the published schedule; managers can ask for unpublished shifts too.",
+  "input_schema": {
+   "properties": {
+    "from": {
+     "description": "Start, a date or an RFC 3339 time.",
+     "type": "string"
+    },
+    "person_id": {
+     "description": "Optional. One person.",
+     "type": "string"
+    },
+    "site_id": {
+     "description": "Optional. One location.",
+     "type": "string"
+    },
+    "to": {
+     "description": "End, after from.",
+     "type": "string"
+    },
+    "unpublished": {
+     "description": "Optional. Managers only: include shifts not yet published.",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "from",
+    "to"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_list_sites",
+  "write": false,
+  "description": "List the locations that can be scheduled, with coordinates and clock-in rules (geofence radius, allowed IPs, pass rule, outside action, earliest clock-in, auto clock-out).",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_patch_profile",
+  "write": true,
+  "description": "Change only the profile fields named. Managers set positions and locations; admins set pay type, rate, hire date, employee number and the two flags; the person sets their preferred hours and shift alarm.",
+  "input_schema": {
+   "properties": {
+    "employee_number": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "geofence_exempt": {
+     "description": "Optional.",
+     "type": "boolean"
+    },
+    "hidden_from_schedule": {
+     "description": "Optional.",
+     "type": "boolean"
+    },
+    "hire_date": {
+     "description": "Optional. YYYY-MM-DD.",
+     "type": "string"
+    },
+    "minutes_per_week": {
+     "description": "Optional. Preferred hours as minutes.",
+     "type": "integer"
+    },
+    "pay_type": {
+     "description": "Optional. hourly or salary.",
+     "type": "string"
+    },
+    "person_id": {
+     "description": "Optional. Default the caller.",
+     "type": "string"
+    },
+    "position_ids": {
+     "description": "Optional.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "rate_cents": {
+     "description": "Optional. The default hourly rate.",
+     "type": "integer"
+    },
+    "shift_alarm_channel": {
+     "description": "Optional. email, push, both or off.",
+     "type": "string"
+    },
+    "shift_alarm_minutes": {
+     "description": "Optional.",
+     "type": "integer"
+    },
+    "site_ids": {
+     "description": "Optional.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_publish",
+  "write": true,
+  "description": "Publish the unpublished shifts in a window (managers): they become visible and each assigned one goes on its person's calendar and the person is told.",
+  "input_schema": {
+   "properties": {
+    "from": {
+     "description": "Start.",
+     "type": "string"
+    },
+    "site_id": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "to": {
+     "description": "End.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "from",
+    "to"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_put_settings",
+  "write": true,
+  "description": "Change the scheduling settings named (admins).",
+  "input_schema": {
+   "properties": {
+    "allow_drops": {
+     "description": "Give away shifts.",
+     "type": "boolean"
+    },
+    "allow_swaps": {
+     "description": "Swap shifts.",
+     "type": "boolean"
+    },
+    "clopening_rest_hours": {
+     "description": "Rest gap between shifts.",
+     "type": "integer"
+    },
+    "employees_see_all": {
+     "description": "Employees see everybody's published shifts.",
+     "type": "boolean"
+    },
+    "overtime_hours": {
+     "description": "Weekly hours before overtime.",
+     "type": "integer"
+    },
+    "restrict_to_match": {
+     "description": "Offers and swaps need the same location and position.",
+     "type": "boolean"
+    },
+    "shift_acceptance": {
+     "description": "Employees confirm or decline shifts.",
+     "type": "boolean"
+    },
+    "week_starts": {
+     "description": "0 Sunday to 6.",
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_respond_shift",
+  "write": true,
+  "description": "Confirm or decline a shift you were given.",
+  "input_schema": {
+   "properties": {
+    "confirm": {
+     "description": "True accepts, false declines.",
+     "type": "boolean"
+    },
+    "id": {
+     "description": "The shift id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "confirm"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_save_position",
+  "write": true,
+  "description": "Add a position (managers).",
+  "input_schema": {
+   "properties": {
+    "color": {
+     "description": "Optional. Hex such as #3b82f6.",
+     "type": "string"
+    },
+    "name": {
+     "description": "The position.",
+     "type": "string"
+    },
+    "requires_document": {
+     "description": "Optional. The name of a certification a person must hold, such as CPR.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_save_template",
+  "write": true,
+  "description": "Save the week starting at week_start as a named template (managers).",
+  "input_schema": {
+   "properties": {
+    "name": {
+     "description": "The template name.",
+     "type": "string"
+    },
+    "site_id": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "week_start": {
+     "description": "First day of the week.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "week_start"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_set_availability",
+  "write": true,
+  "description": "Set weekly availability (weekday 0 Sunday to 6) or a one-off unavailability (starts_on and ends_on), with an optional start and end in minutes past midnight. A person's own change waits for their manager.",
+  "input_schema": {
+   "properties": {
+    "available": {
+     "description": "True is available, false unavailable.",
+     "type": "boolean"
+    },
+    "ends_min": {
+     "description": "Optional.",
+     "type": "integer"
+    },
+    "ends_on": {
+     "description": "Optional. YYYY-MM-DD.",
+     "type": "string"
+    },
+    "person_id": {
+     "description": "Optional. Default the caller.",
+     "type": "string"
+    },
+    "starts_min": {
+     "description": "Optional.",
+     "type": "integer"
+    },
+    "starts_on": {
+     "description": "Optional. YYYY-MM-DD.",
+     "type": "string"
+    },
+    "weekday": {
+     "description": "Optional.",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "available"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_set_site",
+  "write": true,
+  "description": "Set a location's coordinates, timezone, whether it is schedulable, and its clock-in rules. Only the fields named change; the change is audit logged.",
+  "input_schema": {
+   "properties": {
+    "allowed_ips": {
+     "description": "Optional. Addresses or CIDR ranges.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "applies_to": {
+     "description": "Optional. in (clock in only) or both.",
+     "type": "string"
+    },
+    "auto_out_minutes": {
+     "description": "Optional.",
+     "type": "integer"
+    },
+    "early_minutes": {
+     "description": "Optional.",
+     "type": "integer"
+    },
+    "geofence_on": {
+     "description": "Optional.",
+     "type": "boolean"
+    },
+    "id": {
+     "description": "The location (company site) id.",
+     "type": "string"
+    },
+    "lat": {
+     "description": "Optional.",
+     "type": "number"
+    },
+    "lng": {
+     "description": "Optional.",
+     "type": "number"
+    },
+    "outside_action": {
+     "description": "Optional. flag (allow and flag) or block.",
+     "type": "string"
+    },
+    "pass_rule": {
+     "description": "Optional. or or and.",
+     "type": "string"
+    },
+    "radius_m": {
+     "description": "Optional. 25 to 1000.",
+     "type": "integer"
+    },
+    "schedulable": {
+     "description": "Optional.",
+     "type": "boolean"
+    },
+    "timezone": {
+     "description": "Optional. IANA name.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_summary",
+  "write": false,
+  "description": "The KPI strip for a window (managers): scheduled hours, shifts, estimated labor (admins), overtime hours, open shifts, requests waiting, who is clocked in, unpublished shifts.",
+  "input_schema": {
+   "properties": {
+    "from": {
+     "description": "Start.",
+     "type": "string"
+    },
+    "to": {
+     "description": "End.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "from",
+    "to"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_templates",
+  "write": false,
+  "description": "List saved week templates (managers).",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "search",
+  "write": false,
+  "description": "Search work orders, assets, documents, contacts, and attachments. Returns only what this agent has been granted.",
+  "input_schema": {
+   "properties": {
+    "kind": {
+     "description": "Optional. Restrict to one kind: work_order, asset, task, doc, wiki, note, purchase_order.",
+     "type": "string"
+    },
+    "query": {
+     "description": "What to look for.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "service_report",
+  "write": false,
+  "description": "The service report the Reports page makes: every work order and task in one department and what happened on it between two dates (opened, comments, time logged, completed), as the same CSV the page exports. Only what you may see.",
+  "input_schema": {
+   "properties": {
+    "department_id": {
+     "description": "The department or folder (space) id.",
+     "type": "string"
+    },
+    "from": {
+     "description": "YYYY-MM-DD.",
+     "type": "string"
+    },
+    "to": {
+     "description": "YYYY-MM-DD.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "department_id",
+    "from",
+    "to"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "social_channels",
+  "write": false,
+  "description": "The connected social accounts, with their ids.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "social_create",
+  "write": true,
+  "description": "Make a post on one or more channels: as a draft (save), scheduled (when), or published now (now). Publishing now is public and cannot be taken back by archive.",
+  "input_schema": {
+   "properties": {
+    "channel_ids": {
+     "description": "Channel ids from social_channels.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "content": {
+     "description": "The words.",
+     "type": "string"
+    },
+    "now": {
+     "description": "Publish immediately.",
+     "type": "boolean"
+    },
+    "save": {
+     "description": "Keep as a draft.",
+     "type": "boolean"
+    },
+    "when": {
+     "description": "ISO 8601 time to publish.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "content",
+    "channel_ids"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "social_posts",
+  "write": false,
+  "description": "Social posts from 30 days back to 90 days ahead, with their state. Archived posts are left out.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "time_clock_flagged",
+  "write": false,
+  "description": "Flagged punches (outside the geofence, no location, off the network, clocked out automatically) waiting for review, for the people the caller approves hours for.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "time_clock_in",
+  "write": true,
+  "description": "Clock in: starts a time entry with the punch's evidence (position, accuracy, distance from the location's center). A punch outside the geofence is allowed and flagged for the approver.",
+  "input_schema": {
+   "properties": {
+    "accuracy_m": {
+     "description": "Optional.",
+     "type": "number"
+    },
+    "lat": {
+     "description": "Optional.",
+     "type": "number"
+    },
+    "lng": {
+     "description": "Optional.",
+     "type": "number"
+    },
+    "note": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "shift_id": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "site_id": {
+     "description": "The location, when it cannot be told from a shift.",
+     "type": "string"
+    },
+    "source": {
+     "description": "Optional. phone or web.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "time_clock_now",
+  "write": false,
+  "description": "The time clock now: who is clocked in, who is late for a shift, and flagged punches. Managers see everybody; others see their own.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "time_clock_out",
+  "write": true,
+  "description": "Clock out: stops the running time entry.",
+  "input_schema": {
+   "properties": {
+    "accuracy_m": {
+     "description": "Optional.",
+     "type": "number"
+    },
+    "lat": {
+     "description": "Optional.",
+     "type": "number"
+    },
+    "lng": {
+     "description": "Optional.",
+     "type": "number"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "time_clock_review",
+  "write": true,
+  "description": "Mark a flagged punch reviewed. The punch keeps its evidence; the hours are approved or sent back in the time approvals as before.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The punch's time entry id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "time_off_cancel",
+  "write": true,
+  "description": "Cancel somebody else's pending or approved time off request, off the calendar. The person is told and an audit row is kept. Only the person's approver and admins may.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The request id.",
+     "type": "string"
+    },
+    "note": {
+     "description": "Why it was cancelled. Sent to the person and kept in the audit log.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "time_off_change",
+  "write": true,
+  "description": "Change only the fields named on somebody else's pending or approved time off request: dates, type, half day, reason, comments. The person is told and an audit row is kept. Only the person's approver and admins may; an approved request keeps its calendar entry in step.",
+  "input_schema": {
+   "properties": {
+    "comments": {
+     "description": "Optional. The note on the request.",
+     "type": "string"
+    },
+    "ends_on": {
+     "description": "YYYY-MM-DD.",
+     "type": "string"
+    },
+    "half_day": {
+     "description": "True when the first day counts as half a day.",
+     "type": "boolean"
+    },
+    "id": {
+     "description": "The request id.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "vacation, sick, personal, medical, family, bereavement, jury_duty or other.",
+     "type": "string"
+    },
+    "note": {
+     "description": "Why it was changed. Sent to the person and kept in the audit log.",
+     "type": "string"
+    },
+    "reason": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "starts_on": {
+     "description": "YYYY-MM-DD.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "time_off_get",
+  "write": false,
+  "description": "Read one time off request.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The request id.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "time_off_list",
+  "write": false,
+  "description": "List time off requests: by default the ones the caller may change or cancel (the people they approve for, or everybody for an admin): pending, approved ones still to come, and recent decisions. scope mine lists the caller's own.",
+  "input_schema": {
+   "properties": {
+    "scope": {
+     "description": "Optional. decide (default) or mine.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "update",
+  "write": true,
+  "description": "Create a change to an existing entity: its status, title, body, assignee, due date or priority. Archive it with archive when it should go away; nothing is deleted.",
+  "input_schema": {
+   "properties": {
+    "assignee": {
+     "description": "Optional. A person id to assign to, or none to unassign.",
+     "type": "string"
+    },
+    "body": {
+     "description": "Optional. Replace the body (markdown).",
+     "type": "string"
+    },
+    "due_date": {
+     "description": "Optional. YYYY-MM-DD, or none to clear the due date.",
+     "type": "string"
+    },
+    "id": {
+     "description": "The entity id.",
+     "type": "string"
+    },
+    "priority": {
+     "description": "Optional. Priority.",
+     "type": "integer"
+    },
+    "reason": {
+     "description": "Why this change is being proposed.",
+     "type": "string"
+    },
+    "status": {
+     "description": "Optional. todo, in_progress, blocked, done, or cancelled.",
+     "type": "string"
+    },
+    "title": {
+     "description": "Optional. A new title.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ }
+]
