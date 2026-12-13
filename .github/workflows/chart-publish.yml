@@ -75,10 +75,19 @@ jobs:
       - name: package and merge into the published index
         run: |
           set -euo pipefail
-          helm package deploy/charts/hearth -d .deploy
-          # Hearth with Private AI, its own card in the same index. The test above ran `helm dependency build`, which put the Hearth chart and the
-          # Private AI model chart inside it, so the package carries both.
-          helm package deploy/charts/hearth-private-ai -d .deploy
+          # A Hearth chart is listed only when its image is on the registry. A dispatched run (EmberOps' chart, say) packaged hearth 2.47.0 and
+          # hearth-private-ai 2.47.0 before any v2.47.0 tag or image existed (2026-12-13), and anything that follows the index would have pulled an
+          # image that was not there. The chart's default image is its appVersion. Without the image the Hearth charts are skipped with a line
+          # saying so, and EmberOps still publishes.
+          app=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' deploy/charts/hearth/Chart.yaml | head -n1)
+          if scripts/chart-image-exists.sh "$app"; then
+            helm package deploy/charts/hearth -d .deploy
+            # Hearth with Private AI, its own card in the same index. The test above ran `helm dependency build`, which put the Hearth chart and the
+            # Private AI model chart inside it, so the package carries both.
+            helm package deploy/charts/hearth-private-ai -d .deploy
+          else
+            echo "::warning::hearth and hearth-private-ai $app are not published: the image ghcr.io/embernet-ai/hearth-community:$app is not on the registry. Tag v$app (the Image build publishes it), then this run lists them."
+          fi
           # EmberOps rides the same index (the Store reads one repo). Its version is its own; a version already published is never rewritten, below.
           # Only once the chart says it installs whole: its Chart.yaml carries the annotation embernet.ai/publish: "true", added by the change that
           # proves a tenant install, so a Hearth tag in between never puts an unproven EmberOps card in the Store.
@@ -113,6 +122,31 @@ jobs:
           cp internal/web/static/icon-192.png .deploy/icon.png
           # Artifact Hub reads this next to index.yaml to mark the repository as ours.
           cp artifacthub-repo.yml .deploy/artifacthub-repo.yml
+
+      # The App Store installs a chart only with a signature from its trusted key, and looks for it beside the archive. Signing here, in the same
+      # push as the archive, means a new release installs the moment it is listed: the cron signer used to lag the publish by 7 to 17 minutes and
+      # the Store answered "waiting for its signature" (v2.46.0, 2026-12-13). tools/storesign is flux-helm-charts' signer (a79c998), Go 1.27.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - name: sign the charts for the Store
+        env:
+          STORE_SIGNING_KEY: ${{ secrets.STORE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$STORE_SIGNING_KEY" ] || { echo "::error::STORE_SIGNING_KEY is not set, so the charts cannot be signed for the Store"; exit 1; }
+          (cd tools/storesign && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/storesign" .)
+          for f in .deploy/*.tgz; do
+            [ -e "$f" ] || continue
+            b=$(basename "$f"); n=${b%.tgz}; name=${n%-*}; version=${n##*-}
+            # a version already published keeps its live bytes and its live signature
+            if curl -fsSL "https://embernet-ai.github.io/hearth/$b.sig" -o "$f.sig.live"; then mv "$f.sig.live" "$f.sig"; echo "already signed: $b"; continue; fi
+            rm -f "$f.sig.live"
+            "$RUNNER_TEMP/storesign" sign -name "$name" -version "$version" -archive "$f"
+            echo "signed: $b"
+          done
 
       - name: deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
