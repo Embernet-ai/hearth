@@ -47,6 +47,13 @@ and in bursts while a release rolled), and the absolute name did not remove ever
   value: redis://$({{ $rd }}_SERVICE_HOST):6379/1
 - name: REDIS_SOCKETIO
   value: redis://$({{ $rd }}_SERVICE_HOST):6379/2
+{{- /* The company the setup wizard makes on a fresh site. Empty leaves the script's own defaults (Fireball's), so the house install is unchanged. */}}
+{{- range $k, $v := dict "COMPANY_NAME" .Values.company.name "COMPANY_ABBR" .Values.company.abbr "ADMIN_EMAIL" .Values.company.adminEmail "ADMIN_FULL_NAME" .Values.company.adminName "COUNTRY" .Values.company.country "CURRENCY" .Values.company.currency "TIMEZONE" .Values.company.timezone }}
+{{- if $v }}
+- name: {{ $k }}
+  value: {{ $v | quote }}
+{{- end }}
+{{- end }}
 {{- if .Values.gworkspaceSecret }}
 {{- range $k := list "GWORKSPACE_WIF_TOKEN_URL" "GWORKSPACE_WIF_CLIENT_ID" "GWORKSPACE_WIF_CLIENT_SECRET" "GWORKSPACE_WIF_AUDIENCE" "GWORKSPACE_WIF_SERVICE_ACCOUNT" }}
 - name: {{ $k }}

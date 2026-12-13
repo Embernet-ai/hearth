@@ -51,6 +51,13 @@ reject "no upgrade objects when switched off" "$(render --set autoupgrade.enable
 if bash -n "$chart/files/autoupgrade.sh"; then echo "ok: the upgrade script parses"; else echo "FAIL: the upgrade script has a syntax error"; fail=1; fi
 tag=$(printf 'image:\n  repository: ghcr.io/x/emberops\n  tag: "pre-abc12345"   # note\n  pullPolicy: IfNotPresent\nother:\n  tag: no\n' | bash -c "source $chart/files/autoupgrade.sh --source-only; image_tag_of")
 [ "$tag" = "pre-abc12345" ] && echo "ok: the image tag is read from a chart's values" || { echo "FAIL: image tag read as '$tag'"; fail=1; }
+co=$(render --set company.name="Acme Co" --set company.abbr=ACM --set company.adminEmail=boss@acme.example --set company.adminName="Pat Boss")
+expect "the setup Job makes the tenant's own company" "$co" 'name: COMPANY_NAME'
+expect "it names the company" "$co" 'value: "Acme Co"'
+expect "it gives the company's abbreviation" "$co" 'value: "ACM"'
+expect "its first staff account is the tenant admin" "$co" 'value: "boss@acme.example"'
+reject "a chart with no company keeps the install script's own defaults" "$out" 'COMPANY_NAME'
+
 cur=$(sed -n 's/^  tag: *//p' "$chart/values.yaml" | head -n1)
 [ -n "$cur" ] && echo "ok: this chart names an image tag ($cur)" || { echo "FAIL: this chart names no image tag"; fail=1; }
 
