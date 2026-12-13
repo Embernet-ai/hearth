@@ -240,8 +240,17 @@ type FileItem struct {
 	Modified time.Time
 }
 
+// Share is one person a file or folder is shared with, and what they may do: view, comment or edit.
+type Share struct {
+	Email string
+	Role  string
+}
+
 type FilesAPI interface {
 	Drives(ctx context.Context) ([]Drive, error)
+	// Sharing lists the people an item is shared with by their address, and what each may do. Links, groups and the whole
+	// domain are not people and are left out.
+	Sharing(ctx context.Context, driveID, itemID string) ([]Share, error)
 	// List returns a folder's children. folderID "" is the drive's root.
 	List(ctx context.Context, driveID, folderID string) ([]FileItem, error)
 	Item(ctx context.Context, driveID, itemID string) (FileItem, error)
