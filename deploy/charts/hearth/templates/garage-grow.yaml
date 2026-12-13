@@ -106,7 +106,17 @@ data:
           have=$(kubectl -n "$NS" get pvc "$pvc" -o jsonpath='{.spec.resources.requests.storage}' 2>/dev/null || true)
           if [ -n "$have" ] && [ "$(bytes "$have")" -lt "$wantb" ]; then
             echo "$pvc: $have -> $want"
-            kubectl -n "$NS" patch pvc "$pvc" --type merge -p "{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"$want\"}}}}"
+            # A claim on a storage class that cannot expand (local-path on a tenant edge or OT cluster, which runs without Cinder on purpose) is
+            # refused with "only dynamically provisioned pvc can be resized". That is not a failed upgrade: the claim keeps its size, local-path
+            # does not enforce it, and the StatefulSet template below still moves to the new size. Any other refusal stops the hook.
+            if ! out=$(kubectl -n "$NS" patch pvc "$pvc" --type merge -p "{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"$want\"}}}}" 2>&1); then
+              case "$out" in
+                *"can be resized"*) echo "$pvc: its storage class cannot expand a claim, leaving it at $have" ;;
+                *) echo "$out"; exit 1 ;;
+              esac
+            else
+              echo "$out"
+            fi
           fi
           i=$((i+1))
         done
