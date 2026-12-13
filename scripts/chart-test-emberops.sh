@@ -8,7 +8,15 @@ render() { helm template acme "$chart" -n tenant-acme "$@" 2>&1; }
 expect() { if grep -q -E -- "$3" <<<"$2"; then echo "ok: $1"; else echo "FAIL: $1 (wanted /$3/)"; fail=1; fi; }
 reject() { if grep -q -E -- "$3" <<<"$2"; then echo "FAIL: $1 (did not want /$3/)"; fail=1; else echo "ok: $1"; fi; }
 
+# Every chart file is in git. A .gitignore rule once swallowed templates/secrets.yaml, a local render passed on the file left on disk, and the
+# published 0.4.1 had no credentials Secret (2026-12-13, live Work proof). A fresh checkout is what CI and the published chart see.
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  stray=$(git ls-files --others --ignored --exclude-standard -- "$chart" | grep -v '/charts/.*\.tgz$' || true)
+  if [ -n "$stray" ]; then echo "FAIL: ignored files sit in the chart and would be left out of the package: $stray"; fail=1; else echo "ok: no chart file is hidden from git"; fi
+fi
+
 out=$(render)
+expect "the credentials Secret the database and setup Job read is rendered" "$out" 'name: acme-credentials'
 expect "a bare install renders" "$out" 'kind: StatefulSet'
 expect "the object store key Secret is the one the chart's own Garage makes" "$out" 'name: acme-garage-key-emberops'
 expect "every pod reads the blob key from it" "$out" 'EMBEROPS_BLOB_BUCKET'
