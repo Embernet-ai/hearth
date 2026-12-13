@@ -225,6 +225,9 @@ func (s *Service) Read(ctx context.Context, org, principal, folder string, uid u
 	if err != nil {
 		return Message{}, err
 	}
+	if folder == "" {
+		folder = "Inbox"
+	}
 	return srv.Read(a, p, folder, uid)
 }
 
@@ -233,6 +236,9 @@ func (s *Service) Archive(ctx context.Context, org, principal, folder string, ui
 	srv, a, p, err := s.creds(ctx, org, principal)
 	if err != nil {
 		return err
+	}
+	if folder == "" {
+		folder = "Inbox"
 	}
 	return srv.Archive(a, p, folder, uid)
 }

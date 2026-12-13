@@ -48,6 +48,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/hubassert"
 	"github.com/Embernet-ai/hearth/internal/jobs"
 	"github.com/Embernet-ai/hearth/internal/m365"
+	hmail "github.com/Embernet-ai/hearth/internal/mail"
 	"github.com/Embernet-ai/hearth/internal/mailint"
 	"github.com/Embernet-ai/hearth/internal/mailsettings"
 	"github.com/Embernet-ai/hearth/internal/maint"
@@ -613,7 +614,9 @@ func run() error {
 	apiSvc.WithMaint(set.Maint)
 	apiSvc.WithAdmin(authSvc)
 	apiSvc.WithBlocklist(blockSvc)
+	mailboxSvc := hmail.New(pools.Web, authSvc, box)
 	apiSvc.WithWorkspace(wsSvc)
+	apiSvc.WithMailbox(mailboxSvc)
 	archivekinds.Register(archivekinds.Deps{API: apiSvc, Plant: set.Plant, Teams: set.Teams, Rules: set.Rules, Views: set.Views,
 		CRMViews: crmviews.New(pools.Web), Canvas: set.Canvas, Docs: set.Docs, CRM: crmSvc})
 	mcpSrv.Add(apiSvc.AppTools())
@@ -637,7 +640,7 @@ func run() error {
 		return fmt.Errorf("assistant: %w", err)
 	}
 	site, err := web.New(web.Deps{
-		Assistant: aiSvc, AssistantKeySet: cfg.AssistantAPIKey != "", AssistantAudit: aiAudit,
+		Mailbox: mailboxSvc, Assistant: aiSvc, AssistantKeySet: cfg.AssistantAPIKey != "", AssistantAudit: aiAudit,
 		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, Workspace: wsSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc,
 		Agents: agentsSvc, Connector: mcpSrv, Canvas: set.Canvas, API: apiSvc,
 		Offline: offlineSvc, Search: searchSvc,

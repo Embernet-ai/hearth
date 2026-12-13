@@ -169,6 +169,8 @@ type Service struct {
 	blocks BlockStore
 	// ws is the workspace tools (WithWorkspace). Nil leaves them off.
 	ws WorkspaceStore
+	// mbx is the mail tools (WithMailbox). Nil leaves them off.
+	mbx MailStore
 	// admin and archiveKinds are the settings kinds the archive tools take (WithAdmin, WithArchive).
 	admin        AdminChecker
 	archiveKinds map[string]ArchiveKind

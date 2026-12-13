@@ -105,6 +105,9 @@ func (s Server) Folders(user, pass string) ([]Folder, error) {
 		}
 		for _, m := range list {
 			f := Folder{Name: m.Mailbox}
+			if strings.EqualFold(f.Name, "INBOX") {
+				f.Name = "Inbox" // IMAP spells it INBOX and treats it without regard to case; people read Inbox
+			}
 			if m.Status != nil {
 				if m.Status.NumMessages != nil {
 					f.Total = int(*m.Status.NumMessages)

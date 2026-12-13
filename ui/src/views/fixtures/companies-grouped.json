@@ -319,6 +319,7 @@
  "ListFrom": "/companies?group=kind",
  "Load": null,
  "MCPURL": "",
+ "MX": null,
  "MailReady": false,
  "MailThread": null,
  "Mailbox": null,
