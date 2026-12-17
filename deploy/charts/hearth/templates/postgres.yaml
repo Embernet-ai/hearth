@@ -2,7 +2,7 @@
 {{- /*
   An install that already has its Postgres volume stays on the node the volume is on. A local-path volume lives on one node, and a node pin
   added to the chart after the volume was made (2.47.0) sent the pod to a node that does not have it: hearth-node-012 sat Pending for days on
-  "didn't match PersistentVolume's node affinity". With a bound claim the pin is the node the volume's own node affinity names, which Helm's
+  "didn't match PersistentVolume's node affinity". With a bound claim the pin is the node the claim's selected-node annotation names, which Helm's
   three-way merge writes over a stale pin an earlier failed upgrade left on the live StatefulSet (leaving the pin out would not remove it).
   When the volume's node cannot be read the pin is left out, because a bound claim places the pod by itself. A volume that does not exist yet
   gets the pin from values, which picks the node it is made on. (lookup answers nothing under helm template, which keeps the pin from values.)
@@ -11,16 +11,12 @@
 {{- $bound := and $pvc $pvc.spec (hasKey $pvc.spec "volumeName") (ne (default "" $pvc.spec.volumeName) "") -}}
 {{- $sel := deepCopy (default (dict) .Values.nodeSelector) -}}
 {{- if $bound -}}
+{{- /* The node comes from the claim's own selected-node annotation, which the scheduler writes on a local-path claim when it places the volume.
+       2.49.1 read the PersistentVolume instead, a cluster-scoped object the autoupgrade's namespaced role may not read, so every upgrade from
+       2.49.0 failed in lookup ("persistentvolumes ... is forbidden") and Hearth stayed on 2.49.0. A claim is in the release's namespace and readable. */ -}}
 {{- $volNode := "" -}}
-{{- $pv := lookup "v1" "PersistentVolume" "" $pvc.spec.volumeName -}}
-{{- if and $pv $pv.spec $pv.spec.nodeAffinity $pv.spec.nodeAffinity.required -}}
-{{- range $pv.spec.nodeAffinity.required.nodeSelectorTerms -}}
-{{- range .matchExpressions -}}
-{{- if and (eq .key "kubernetes.io/hostname") (eq .operator "In") (eq (len .values) 1) -}}
-{{- $volNode = index .values 0 -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
+{{- if and $pvc.metadata $pvc.metadata.annotations -}}
+{{- $volNode = default "" (index $pvc.metadata.annotations "volume.kubernetes.io/selected-node") -}}
 {{- end -}}
 {{- if $volNode -}}
 {{- $_ := set $sel "kubernetes.io/hostname" $volNode -}}
