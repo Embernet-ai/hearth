@@ -12,7 +12,14 @@ if [ "$(jq length <<<"$rel")" != 1 ]; then
   log "no release $RELEASE in $NS. Not installing anything, that is a person's job."; exit 1
 fi
 status=$(jq -r '.[0].status' <<<"$rel")
-cur=$(jq -r '.[0].chart' <<<"$rel"); cur=${cur#"$CHART"-}
+# The release's own chart: "hearth" for the Hearth card, "hearth-private-ai" for the Hearth with Private AI card, which installs this chart as its
+# dependency, so $CHART (this chart's name) is "hearth" in both. Search and upgrade the package the release runs, never the dependency, and
+# nest the image values under hearth: for the umbrella. A release read as "hearth" used to turn hearth-private-ai-2.49.3 into the constraint
+# ">private-ai-2.49.3" and fail every run (found 2026-12-17 installing the card from the Store).
+relchart=$(jq -r '.[0].chart' <<<"$rel")
+pkg=$(sed -E 's/-[0-9]+\.[0-9]+\.[0-9]+.*$//' <<<"$relchart")
+cur=${relchart#"$pkg"-}
+vp=""; [ "$pkg" != "$CHART" ] && vp="$CHART."
 # A release that failed is upgraded from, like a deployed one: the failure was an upgrade that did not finish (a hook, a roll that did not come
 # up), and the next chart is the fix forward. On 2026-12-09 the KnarrTek release failed on a volume-grow hook and sat "failed" for three days,
 # every run exiting 1 and Hearth stuck on 2.37.0. Anything else (pending, uninstalling, unknown) is mid-operation or damaged and is left alone.
@@ -25,7 +32,7 @@ fi
 if ! retry helm repo add src "$REPO_URL" --force-update >/dev/null; then
   log "could not read the chart repo $REPO_URL. $RELEASE stays at $cur. Trying again next run."; exit 0
 fi
-want=$(helm search repo "src/$CHART" --version ">$cur, $RANGE" -o json | jq -r '.[0].version // empty')
+want=$(helm search repo "src/$pkg" --version ">$cur, $RANGE" -o json | jq -r '.[0].version // empty')
 if [ -z "$want" ]; then
   log "$RELEASE at $cur, nothing newer in $RANGE"; exit 0
 fi
@@ -78,8 +85,8 @@ health() {
 }
 
 log "upgrading $RELEASE $cur -> $want"
-helm upgrade "$RELEASE" "src/$CHART" --version "$want" -n "$NS" \
-  --reset-then-reuse-values --set image.repository="$IMAGE_REPO" --set image.tag="$want" --wait --timeout 10m
+helm upgrade "$RELEASE" "src/$pkg" --version "$want" -n "$NS" \
+  --reset-then-reuse-values --set "${vp}image.repository=$IMAGE_REPO" --set "${vp}image.tag=$want" --wait --timeout 10m
 kubectl -n "$NS" get pod -l app.kubernetes.io/name="$CHART",app.kubernetes.io/component=app \
   -o jsonpath='{range .items[*]}{.spec.containers[0].image} {.status.phase} restarts={.status.containerStatuses[0].restartCount}{"\n"}{end}'
 log "done: $RELEASE at $want"
