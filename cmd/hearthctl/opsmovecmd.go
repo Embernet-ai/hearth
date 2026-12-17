@@ -92,18 +92,46 @@ func runOpsMove(ctx context.Context, args []string) error {
 		return opsVerify(ctx, client, pools)
 	}
 
-	// Every work order must exist on EmberOps before its history can follow it. The migration is idempotent; a restart reads
-	// the whole set again, which is how the ones an earlier run's cursor passed are found.
+	// Every work order must exist on EmberOps before its history can follow it. Only the ones it lacks are sent: a record it already
+	// holds is never written again, so nothing edited there is overwritten, and no migration progress is kept in Hearth.
 	if !*dry && !*skipMigrate {
-		opts := migrate.Options{Restart: true, BatchSize: 200, Loc: cfg.EmberOPSTimezone, Only: []string{"work orders"},
-			CRMParties: cfg.EmberOPSCRMParties == "emberops", CurrencyUnit: 0.01, Log: log}
-		rep, err := migrate.NewRunner(pools.Web, client).Run(ctx, opts)
-		rep.Write(os.Stdout)
+		rows, err := client.ListAll(ctx, emberops.ListQuery{Doctype: "Maintenance Work Order", Fields: []string{"hearth_id"},
+			Filters: []emberops.Filter{{Field: "hearth_id", Op: "is", Value: "set"}}}, 0)
+		if err != nil {
+			return fmt.Errorf("read the work orders EmberOps holds: %w", err)
+		}
+		held := map[string]bool{}
+		for _, r := range rows {
+			held[r.S("hearth_id")] = true
+		}
+		missing := map[string]bool{}
+		mrows, err := pools.Web.Query(ctx, `SELECT id::text FROM documents WHERE kind = 'work_order'`)
 		if err != nil {
 			return err
 		}
-		if !rep.Ok() {
-			return errors.New("some work orders were not accepted by EmberOps")
+		for mrows.Next() {
+			var id string
+			if err := mrows.Scan(&id); err != nil {
+				mrows.Close()
+				return err
+			}
+			if !held[id] {
+				missing[id] = true
+			}
+		}
+		mrows.Close()
+		log.Info("work orders EmberOps lacks", "count", len(missing))
+		if len(missing) > 0 {
+			opts := migrate.Options{OnlyIDs: missing, BatchSize: 200, Loc: cfg.EmberOPSTimezone, Only: []string{"work orders"},
+				CRMParties: cfg.EmberOPSCRMParties == "emberops", CurrencyUnit: 0.01, Log: log}
+			rep, err := migrate.NewRunner(pools.Web, client).Run(ctx, opts)
+			rep.Write(os.Stdout)
+			if err != nil {
+				return err
+			}
+			if !rep.Ok() {
+				return errors.New("some work orders were not accepted by EmberOps")
+			}
 		}
 	}
 
