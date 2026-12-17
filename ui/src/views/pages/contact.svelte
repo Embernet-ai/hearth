@@ -84,6 +84,15 @@
 
   {@render mauticpanel(dot)}
   {@render formspanel(dot)}
+  {#if F.t(dot?.KBURL) && F.t(dot?.ServiceSpaces)}
+  <h3>Service history</h3>
+  <ul  class="files"  data-service-history>
+    {#each F.rng(dot?.ServiceSpaces) as [kh, dh]}
+      <li><a  href={S(dot?.KBURL) + "/app/service-history?space=" + S(dh?.ID)}>Service history in EmberOps: {dh?.Name}</a> <span  class="muted small">{dh?.Path}</span></li>
+    {/each}
+  </ul>
+  {/if}
+
   {@render fieldspanel(dot)}
   {@render emberopspanel(dot)}
   {@render followupspanel(dot)}

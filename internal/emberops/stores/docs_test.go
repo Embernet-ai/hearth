@@ -263,7 +263,8 @@ func TestDocsUpdateAndDeleteReachEmberOPS(t *testing.T) {
 	s := &stores.Docs{Store: pg, Base: e.base, Dir: e.dir}
 	ctx := e.as("ann-tok")
 
-	d, _ := s.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindWorkOrder, Title: "PM belt"})
+	// A work order made before the plant moved still has its spine row, and still updates and deletes through it.
+	d, _ := pg.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindWorkOrder, Title: "PM belt"})
 	done := docs.StatusDone
 	if _, err := s.Update(ctx, org, actor(ann), d.ID, docs.UpdateParams{Task: &docs.TaskPatch{Status: &done}}); err != nil {
 		t.Fatal(err)
@@ -457,7 +458,7 @@ func TestPropertyValuesTravelWithTheDocumentAndDefinitionsAreCopiedOnce(t *testi
 	pg := newSpine()
 	s := &stores.Docs{Store: pg, Base: e.base, Dir: e.dir}
 	ctx := e.as("ann-tok")
-	d, _ := s.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindAsset, Title: "Press"})
+	d, _ := pg.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindAsset, Title: "Press"})
 	if err := s.SetProperties(ctx, org, actor(ann), d.ID, map[string]string{"criticality": "A"}); err != nil {
 		t.Fatal(err)
 	}
@@ -490,8 +491,8 @@ func TestLinksAreCopiedWithADerivedIdAndRemoved(t *testing.T) {
 	pg := newSpine()
 	s := &stores.Docs{Store: pg, Base: e.base, Dir: e.dir}
 	ctx := e.as("ann-tok")
-	wo, _ := s.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindWorkOrder, Title: "PM"})
-	as, _ := s.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindAsset, Title: "Press"})
+	wo, _ := pg.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindWorkOrder, Title: "PM"})
+	as, _ := pg.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindAsset, Title: "Press"})
 	from, to := core.Ref{Type: core.EntityDocument, ID: wo.ID}, core.Ref{Type: core.EntityDocument, ID: as.ID}
 	for i := 0; i < 2; i++ { // linking twice is one link
 		if err := s.Link(ctx, org, actor(ann), from, to, docs.LinkConcerns); err != nil {
@@ -748,5 +749,52 @@ func TestDocsUpdateQueuesACopyEmberOPSRefuses(t *testing.T) {
 	}
 	if len(q.ids) != 1 || q.ids[0] != "emberops.push:"+child.ID {
 		t.Fatalf("queued = %v", q.ids)
+	}
+}
+
+func TestPlantRecordsAreMadeInEmberOPSAndLeaveNoHearthRow(t *testing.T) {
+	e := newEnv(t)
+	pg := newSpine()
+	s := &stores.Docs{Store: pg, Base: e.base, Dir: e.dir}
+	ctx := e.as("ann-tok")
+
+	wo, err := s.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindWorkOrder, Title: "Replace mixer seal"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset, err := s.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindAsset, Title: "Mixer 2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pg.rows) != 0 {
+		t.Fatalf("a plant record landed in Hearth: %v", pg.rows)
+	}
+	got := e.f.All("Maintenance Work Order")
+	if len(got) != 1 || got[0]["hearth_id"] != wo.ID || got[0]["title"] != "Replace mixer seal" {
+		t.Fatalf("work order in EmberOPS = %v", got)
+	}
+	if as := e.f.All("Asset"); len(as) != 1 || as[0]["hearth_id"] != asset.ID || as[0]["asset_name"] != "Mixer 2" {
+		t.Fatalf("asset in EmberOPS = %v", as)
+	}
+	// A rule's work order, with no kind named, is made there too.
+	if _, err := s.CreateAsSystem(ctx, org, docs.RuleActor{PrincipalID: ann}, docs.CreateParams{Title: "Rule raised"}, core.Ref{Type: core.EntityDocument, ID: "src"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.f.All("Maintenance Work Order")) != 2 || len(pg.rows) != 0 {
+		t.Fatalf("rule work order: %v rows=%v", e.f.All("Maintenance Work Order"), pg.rows)
+	}
+	// The same sync key lands on the same record: the id is given, so a repeat updates rather than duplicates.
+	id := "11111111-1111-1111-1111-111111111111"
+	for i := 0; i < 2; i++ {
+		if _, err := s.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindWorkOrder, Title: "Synced", PlantID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(e.f.All("Maintenance Work Order")); n != 3 {
+		t.Fatalf("a repeated sync made %d work orders, want 3 in all", n)
+	}
+	// A task still goes through the spine.
+	if _, err := s.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindTask, Title: "Fix belt"}); err != nil || len(pg.rows) != 1 {
+		t.Fatalf("task: %v rows=%v", err, pg.rows)
 	}
 }

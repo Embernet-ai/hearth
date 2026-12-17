@@ -53,7 +53,7 @@ type opsFile struct {
 }
 
 // opsKinds maps a Hearth document kind to the EmberOps doctype that holds it.
-var opsKinds = map[string]string{"work_order": "Maintenance Work Order", "asset": "Asset"}
+var opsKinds = map[string]string{"work_order": "Maintenance Work Order", "asset": "Asset", "purchase_order": "Purchase Order"}
 
 func runOpsMove(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("ops-move", flag.ExitOnError)
@@ -118,7 +118,7 @@ func runOpsMove(ctx context.Context, args []string) error {
 	fsvc := files.New(pools.Web, store)
 
 	rows, err := pools.Web.Query(ctx, `SELECT d.id::text, d.kind, d.org_id::text FROM documents d
-		WHERE d.kind IN ('work_order','asset') ORDER BY d.kind, d.created_at`)
+		WHERE d.kind IN ('work_order','asset','purchase_order') ORDER BY d.kind, d.created_at`)
 	if err != nil {
 		return err
 	}
@@ -199,7 +199,7 @@ func runOpsMove(ctx context.Context, args []string) error {
 	if *dry {
 		mode = "would move"
 	}
-	fmt.Printf("ops-move: %s %d of %d work orders and assets (%d failed); this run wrote %d comments, %d files, %d versions\n",
+	fmt.Printf("ops-move: %s %d of %d work orders, assets and purchase orders (%d failed); this run wrote %d comments, %d files, %d versions\n",
 		mode, done, len(all), failed, nc, nf, nv)
 	if failed > 0 {
 		return errors.New("some records were not accepted by EmberOps")
@@ -292,12 +292,13 @@ func opsFiles(ctx context.Context, pools *pg.Pools, fsvc *files.Service, log *sl
 // recorded for its redirect.
 func opsVerify(ctx context.Context, client *emberops.Client, pools *pg.Pools) error {
 	var c struct {
-		WorkOrders int               `json:"work_orders"`
-		Comments   int               `json:"comments"`
-		Files      int               `json:"files"`
-		IDs        []string          `json:"ids"`
-		Assets     [][]string        `json:"assets"`
-		Names      map[string]string `json:"names"`
+		WorkOrders     int               `json:"work_orders"`
+		Comments       int               `json:"comments"`
+		Files          int               `json:"files"`
+		IDs            []string          `json:"ids"`
+		Assets         [][]string        `json:"assets"`
+		PurchaseOrders []string          `json:"purchase_orders"`
+		Names          map[string]string `json:"names"`
 	}
 	if err := client.CallGet(ctx, "emberops_hearth.ops_move.work_order_counts", nil, &c); err != nil {
 		return err
@@ -309,7 +310,10 @@ func opsVerify(ctx context.Context, client *emberops.Client, pools *pg.Pools) er
 	for _, a := range c.Assets {
 		have[a[0]] = true
 	}
-	rows, err := pools.Web.Query(ctx, `SELECT id::text, kind FROM documents WHERE kind IN ('work_order','asset') AND deleted_at IS NULL`)
+	for _, id := range c.PurchaseOrders {
+		have[id] = true
+	}
+	rows, err := pools.Web.Query(ctx, `SELECT id::text, kind FROM documents WHERE kind IN ('work_order','asset','purchase_order') AND deleted_at IS NULL`)
 	if err != nil {
 		return err
 	}
@@ -329,9 +333,9 @@ func opsVerify(ctx context.Context, client *emberops.Client, pools *pg.Pools) er
 	var recorded, msgs int
 	_ = pools.Web.QueryRow(ctx, `SELECT count(*) FROM ops_moves`).Scan(&recorded)
 	_ = pools.Web.QueryRow(ctx, `SELECT count(*) FROM messages m JOIN documents d ON d.id::text = m.entity_id::text
-		WHERE m.entity_type = 'document' AND d.kind IN ('work_order','asset') AND m.deleted_at IS NULL`).Scan(&msgs)
+		WHERE m.entity_type = 'document' AND d.kind IN ('work_order','asset','purchase_order') AND m.deleted_at IS NULL`).Scan(&msgs)
 	sort.Strings(missing)
-	fmt.Printf("hearth live work orders and assets: %d\nmissing on emberops: %d\nrecorded as moved (redirects): %d\nhearth comments on them: %d\nemberops moved comments: %d\nemberops files on them: %d\n",
+	fmt.Printf("hearth live work orders, assets and purchase orders: %d\nmissing on emberops: %d\nrecorded as moved (redirects): %d\nhearth comments on them: %d\nemberops moved comments: %d\nemberops files on them: %d\n",
 		len(live), len(missing), recorded, msgs, c.Comments, c.Files)
 	for _, m := range missing {
 		fmt.Println("  missing:", m)

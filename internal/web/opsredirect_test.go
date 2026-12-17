@@ -44,3 +44,22 @@ func TestPlantAddressesOpenEmberOpsWhereItIs(t *testing.T) {
 		t.Error("tasks stay in Hearth")
 	}
 }
+
+func TestNewPlantRecordsAndPurchaseOrdersOpenEmberOps(t *testing.T) {
+	s := &Server{kbBase: "https://ops.example"}
+	for kind, want := range map[string]string{
+		"work_order": "https://ops.example/app/maintenance-work-order/new", "asset": "https://ops.example/app/asset/new",
+		"purchase_order": "https://ops.example/app/purchase-order/new"} {
+		rec := httptest.NewRecorder()
+		if !s.opsNewRedirect(rec, httptest.NewRequest("GET", "/documents/new?kind="+kind, nil), kind) || rec.Header().Get("Location") != want {
+			t.Errorf("%s: %q, want %q", kind, rec.Header().Get("Location"), want)
+		}
+	}
+	if s.opsNewRedirect(httptest.NewRecorder(), httptest.NewRequest("GET", "/documents/new?kind=task", nil), "task") {
+		t.Error("a task form stays in Hearth")
+	}
+	rec := httptest.NewRecorder()
+	if !s.opsListRedirect(rec, httptest.NewRequest("GET", "/purchase-orders", nil), "purchase_order") || rec.Header().Get("Location") != "https://ops.example/app/purchase-order" {
+		t.Errorf("purchase order list: %q", rec.Header().Get("Location"))
+	}
+}

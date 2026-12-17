@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
+
 	"github.com/Embernet-ai/hearth/internal/emberops"
 	"log/slog"
 	"strings"
@@ -173,6 +175,11 @@ func (s *Docs) payload(d *docs.Document, rec mapping.Rec) (string, mapping.Doc) 
 
 // push projects a document into EmberOPS.
 func (s *Docs) push(ctx context.Context, orgID string, actor *core.Subjects, d *docs.Document) error {
+	return s.pushWith(ctx, orgID, actor, d, nil)
+}
+
+// pushWith is push with extra fields for the row the mapping reads (the supplier of a purchase order that has no spine to link it).
+func (s *Docs) pushWith(ctx context.Context, orgID string, actor *core.Subjects, d *docs.Document, extra mapping.Rec) error {
 	dt := doctypeFor(d.Kind)
 	if dt == "" {
 		return nil
@@ -180,6 +187,9 @@ func (s *Docs) push(ctx context.Context, orgID string, actor *core.Subjects, d *
 	rec, err := s.record(ctx, orgID, actor, d)
 	if err != nil {
 		return err
+	}
+	for k, v := range extra {
+		rec[k] = v
 	}
 	dt, doc := s.payload(d, rec)
 	if actor == nil {
@@ -229,6 +239,9 @@ func (s *Docs) pushByID(ctx context.Context, orgID string, actor core.Subjects, 
 // Create writes the spine, then the EmberOPS record. If EmberOPS refuses, the
 // spine row is removed again so the two do not disagree about whether it exists.
 func (s *Docs) Create(ctx context.Context, orgID string, actor core.Subjects, p docs.CreateParams) (*docs.Document, error) {
+	if docs.IsPlantKind(p.Kind) {
+		return s.createPlant(ctx, orgID, &actor, actor.Principal(), p)
+	}
 	d, err := s.Store.Create(ctx, orgID, actor, p)
 	if err != nil {
 		return nil, err
@@ -242,6 +255,46 @@ func (s *Docs) Create(ctx context.Context, orgID string, actor core.Subjects, p 
 	return d, nil
 }
 
+// createPlant makes a work order, an asset or a purchase order. They are operations work, so the record is made in EmberOps and no
+// Hearth row is written: the id is a new Hearth id the EmberOps record carries in hearth_id, which is what an old link resolves by.
+func (s *Docs) createPlant(ctx context.Context, orgID string, actor *core.Subjects, principal string, p docs.CreateParams) (*docs.Document, error) {
+	if strings.TrimSpace(p.Title) == "" && p.Kind != docs.KindAsset {
+		return nil, errors.New("a title is required")
+	}
+	now := time.Now().UTC()
+	created, updated := now, now
+	if p.CreatedAt != nil {
+		created = *p.CreatedAt
+	}
+	if p.UpdatedAt != nil {
+		updated = *p.UpdatedAt
+	}
+	bf := p.BodyFormat
+	if bf == "" {
+		bf = "markdown"
+	}
+	id := p.PlantID
+	if id == "" {
+		id = uuid.NewString()
+	}
+	d := &docs.Document{ID: id, OrgID: orgID, Kind: p.Kind, Title: p.Title, Body: p.Body, BodyFormat: bf,
+		SpaceID: p.SpaceID, ChannelID: p.ChannelID, OwnerID: principal, Version: 1, CreatedAt: created, UpdatedAt: updated, Task: p.Task}
+	if docs.HasTaskFields(d.Kind) && d.Task == nil {
+		d.Task = &docs.TaskFields{Status: "todo", Priority: 2}
+	}
+	var extra mapping.Rec
+	if p.Kind == docs.KindPurchaseOrder {
+		if p.SupplierID == "" {
+			return nil, fmt.Errorf("%w: a purchase order needs a Supplier", docs.ErrSupplier)
+		}
+		extra = mapping.Rec{"supplier_id": p.SupplierID}
+	}
+	if err := s.pushWith(ctx, orgID, actor, d, extra); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
 // CreateAsAgent is Create for an agent.
 func (s *Docs) CreateAsAgent(ctx context.Context, orgID string, actor core.Subjects, p docs.CreateParams) (*docs.Document, error) {
 	return s.Create(ctx, orgID, actor, p)
@@ -250,6 +303,12 @@ func (s *Docs) CreateAsAgent(ctx context.Context, orgID string, actor core.Subje
 // CreateAsSystem is Create for a rule; it has no person, so EmberOPS is called
 // as the service client and the checklist (which needs a person) is left out.
 func (s *Docs) CreateAsSystem(ctx context.Context, orgID string, actor docs.RuleActor, p docs.CreateParams, linkTo core.Ref) (*docs.Document, error) {
+	if p.Kind == "" {
+		p.Kind = docs.KindWorkOrder
+	}
+	if docs.IsPlantKind(p.Kind) {
+		return s.createPlant(ctx, orgID, nil, actor.PrincipalID, p)
+	}
 	d, err := s.Store.CreateAsSystem(ctx, orgID, actor, p, linkTo)
 	if err != nil {
 		return nil, err

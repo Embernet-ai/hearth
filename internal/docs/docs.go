@@ -33,6 +33,8 @@ var (
 	// check silently discards the other person's work.
 	ErrConflict = errors.New("document was modified by someone else")
 	ErrKind     = errors.New("unknown document kind")
+	// ErrPlantMoved is what making a work order, an asset or a purchase order here answers: they are operations work and live in EmberOps.
+	ErrPlantMoved = errors.New("work orders, assets and purchase orders are made in EmberOps, not in Hearth")
 	// ErrField means a view tried to write a field that is not writable, or a
 	// value the column will not take.
 	ErrField = errors.New("field cannot take that value")
@@ -159,6 +161,11 @@ type TaskFields struct {
 
 func (d *Document) Ref() core.Ref { return core.Ref{Type: core.EntityDocument, ID: d.ID} }
 
+// IsPlantKind is true for the kinds that moved to EmberOps: no new one is made in Hearth.
+func IsPlantKind(kind string) bool {
+	return kind == KindWorkOrder || kind == KindAsset || kind == KindPurchaseOrder
+}
+
 // HasTaskFields reports whether this kind carries a task lifecycle.
 func HasTaskFields(kind string) bool {
 	return kind == KindTask || kind == KindWorkOrder
@@ -196,9 +203,12 @@ func New(db *pgxpool.Pool, az Authorizer) *Service {
 
 // CreateParams describes a new document.
 type CreateParams struct {
-	Kind  string
-	Title string
-	Body  string
+	// PlantID is the Hearth id a work order, asset or purchase order made in EmberOps carries there. Empty means a new one; a sync that
+	// must land on the same record twice sets it.
+	PlantID string
+	Kind    string
+	Title   string
+	Body    string
 	// BodyFormat is markdown unless something says otherwise. An importer
 	// bringing in text from a system with no formatting sets plain, so that
 	// asterisks in a machine-generated body do not become emphasis.

@@ -429,7 +429,7 @@ func fixtures() map[string]page {
 			Company: &crm.Company{ID: "c1", Name: "Baldor Electric", Kind: "vendor"}, CompanyKinds: crm.Kinds, Details: &crm.Details{}},
 		"company-plain": {Title: "Acme Motors", SalesOn: true, FavoriteType: "company",
 			Company: &crm.Company{ID: "c2", Name: "Acme Motors", Kind: "vendor"}, CompanyKinds: crm.Kinds, Details: &crm.Details{}},
-		"company-with-sites": {Title: "Cast Nylons", SalesOn: true, FavoriteType: "company",
+		"company-with-sites": {Title: "Cast Nylons", SalesOn: true, KBURL: "https://ops.example", FavoriteType: "company",
 			Company: &crm.Company{ID: "c3", Name: "Cast Nylons", Kind: "customer"}, CompanyKinds: crm.Kinds, Details: &crm.Details{},
 			Sites: []*crm.Site{
 				{ID: "s1", CompanyID: "c3", Name: "CNY0500 Line Retrofit", Kind: "project", Location: "4300 Hamann Parkway, Willoughby, Ohio 44094",

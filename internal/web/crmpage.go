@@ -218,6 +218,11 @@ func (s *Server) getContact(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.salesFor(r, c.Ref(), &pg)
+	if c.CompanyID != nil && s.sales != nil {
+		if pg.ServiceSpaces, err = s.sales.ServiceSpaces(r.Context(), id.OrgID, id.Subjects, *c.CompanyID); err != nil {
+			s.log.WarnContext(r.Context(), "load service spaces", "error", err)
+		}
+	}
 	s.blockedFor(r, "contact", contactID, &pg)
 	s.render(w, r, "contact", pg)
 }

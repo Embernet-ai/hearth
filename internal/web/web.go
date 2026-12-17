@@ -1335,7 +1335,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /work-orders", s.getList)
 	authed.HandleFunc("GET /assets", s.getList)
 	authed.HandleFunc("GET /tasks", s.getList)
-	authed.HandleFunc("GET /purchase-orders", s.getList)
+	authed.HandleFunc("GET /purchase-orders", s.toOps(opsFixed(opsPaths["/purchase-orders"])))
 
 	// A saved view is an address. That is the whole feature: a filtered list
 	// somebody cannot send to a colleague is half a feature.
@@ -1938,6 +1938,9 @@ func (s *Server) newDocument(w http.ResponseWriter, r *http.Request) {
 	// the form offers a choice -- Task first, because that is what people make
 	// most. It used to fall back to Doc silently, with no way to pick.
 	kind := r.URL.Query().Get("kind")
+	if s.opsNewRedirect(w, r, kind) {
+		return
+	}
 	choose := kind == ""
 	if choose {
 		kind = docs.KindTask
@@ -1980,6 +1983,9 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 	kind := r.FormValue("kind")
 	if kind == "" {
 		kind = docs.KindDoc
+	}
+	if s.opsNewRedirect(w, r, kind) {
+		return
 	}
 
 	p := docs.CreateParams{
