@@ -212,7 +212,7 @@
                     <span class="us-title">{@html marked(it.title)}</span>
                     {#if it.snippet}<span class="us-snip">{@html marked(it.snippet)}</span>{/if}
                   </span>
-                  {#if it.meta}<span class="us-meta">{it.meta}</span>{/if}
+                  <span class="us-meta">{it.meta ?? ''}</span>
                   <a class="us-open" href={it.href} target="_blank" rel="noopener noreferrer" tabindex="-1" onclick={(e) => e.stopPropagation()}>
                     Open in EmberOps
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html iconPaths('external')}</svg>

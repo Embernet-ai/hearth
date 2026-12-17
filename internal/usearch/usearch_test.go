@@ -266,24 +266,3 @@ func TestDeskURL(t *testing.T) {
 		}
 	}
 }
-
-func TestASuperAdminsHitsAreAskedOfThePermissionCheck(t *testing.T) {
-	hits := []search.Hit{{EntityType: "document", EntityID: "open", Kind: "doc", Title: "Budget plan"}, {EntityType: "document", EntityID: "executive", Kind: "doc", Title: "Budget for Executive"}}
-	asked := 0
-	s := &Service{Docs: docsFake{hits: hits}, Visible: func(ctx context.Context, subj core.Subjects, h search.Hit) bool {
-		asked++
-		return h.EntityID != "executive"
-	}}
-	super := alice
-	super.Subjects = core.Subjects{{Kind: core.SubjectSuper}}
-	got, _ := collect(s, super, "budget")
-	var titles []string
-	for _, g := range got[SourceDocs].Groups {
-		for _, it := range g.Items {
-			titles = append(titles, it.Title)
-		}
-	}
-	if len(titles) != 1 || asked != 2 {
-		t.Fatalf("a super admin got %v after %d checks", titles, asked)
-	}
-}

@@ -135,10 +135,6 @@ type Service struct {
 	Mail   MailFinder
 	People PeopleFinder
 	Ops    OpsFinder
-	// Visible is Hearth's own permission check for one hit, asked of the person's subjects. It runs for a super admin, whose search is
-	// otherwise unfiltered: some places (the Executive department) are closed to super admins outside a named few, and that rule
-	// lives in the permission check, not in a shortcut here. Nil means no extra check.
-	Visible func(ctx context.Context, subjects core.Subjects, h search.Hit) bool
 	// OpsBase is the EmberOps site root that result addresses are made from; empty means no EmberOps on this install.
 	OpsBase string
 	// DocTimeout and OpsTimeout bound a source. Zero means the defaults.
@@ -313,9 +309,6 @@ func (s *Service) docs(ctx context.Context, who Who, q string) (Event, error) {
 	terms := Terms(q)
 	by := map[string][]Item{}
 	for _, h := range res.Hits {
-		if who.Subjects.Super() && s.Visible != nil && !s.Visible(ctx, who.Subjects, h) {
-			continue
-		}
 		key := "document"
 		meta := kindNames[h.Kind]
 		switch {

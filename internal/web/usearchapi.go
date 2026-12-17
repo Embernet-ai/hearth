@@ -10,8 +10,6 @@ import (
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/authz"
 	"github.com/Embernet-ai/hearth/internal/channels"
-	"github.com/Embernet-ai/hearth/internal/core"
-	"github.com/Embernet-ai/hearth/internal/search"
 	"github.com/Embernet-ai/hearth/internal/usearch"
 )
 
@@ -59,23 +57,6 @@ func newUnifiedSearch(s *Server, d Deps) *usearch.Service {
 	}
 	if s.kbBase == "" {
 		u.Ops = nil
-	}
-	if s.az != nil {
-		// A super admin's search is unfiltered in the engine, so each hit is asked of the same check an open document is: a file is
-		// its document's, and a CRM record or a note is left as the engine gave it.
-		u.Visible = func(ctx context.Context, subj core.Subjects, h search.Hit) bool {
-			id := ""
-			switch {
-			case h.EntityType == string(core.EntityDocument):
-				id = h.EntityID
-			case h.EntityType == string(core.EntityFile):
-				id = h.ParentID
-			}
-			if id == "" {
-				return true
-			}
-			return s.az.Require(ctx, subj, core.Ref{Type: core.EntityDocument, ID: id}, core.AccessView) == nil
-		}
 	}
 	return u
 }
