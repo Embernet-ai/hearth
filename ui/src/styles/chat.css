@@ -1,6 +1,7 @@
 /* The channel: rail, conversation, thread. Uses the house palette variables, so light and dark both work. */
 .chat { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 0; height: max(480px, calc(100dvh - 200px)); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; position: relative; }
-.chat:has(.chat-side) { grid-template-columns: 240px minmax(0, 1fr) 300px; }
+.chat:has(.chat-side:not([hidden])) { grid-template-columns: 240px minmax(0, 1fr) 300px; }
+.chat-side[hidden] { display: none; }
 .chat.dragging::after { content: 'Drop to attach'; position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--accent-dim) 18%, transparent); border: 2px dashed var(--accent-dim); font-weight: 700; z-index: 5; }
 .chat-rail { border-right: 1px solid var(--line); background: var(--rail); display: flex; flex-direction: column; min-width: 0; overflow-y: auto; }
 .chat-search { padding: 10px; }
@@ -100,7 +101,7 @@ button.media { padding: 0; background: none; border: 0; cursor: zoom-in; }
 .lightbox a { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); color: #fff; }
 .lightbox button { position: absolute; top: 12px; right: 16px; font-size: 28px; background: none; border: 0; color: #fff; }
 @media (max-width: 800px) {
-  .chat, .chat:has(.chat-side) { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 96px); border-radius: 0; border-left: 0; border-right: 0; }
+  .chat, .chat:has(.chat-side:not([hidden])) { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 96px); border-radius: 0; border-left: 0; border-right: 0; }
   .chat-rail { display: none; }
   .chat-title .back { display: block; }
   .chat-side { position: absolute; inset: 0; z-index: 6; }
@@ -123,7 +124,7 @@ button.media { padding: 0; background: none; border: 0; cursor: zoom-in; }
 .ic { display: inline-grid; place-items: center; color: var(--muted); border-radius: 8px; }
 .ic:hover { background: var(--hover); color: var(--fg); }
 @media (max-width: 800px) {
-  .chat, .chat:has(.chat-side) { position: fixed; inset: 56px 0 0 0; height: auto; z-index: 3; background: var(--panel); }
+  .chat, .chat:has(.chat-side:not([hidden])) { position: fixed; inset: 56px 0 0 0; height: auto; z-index: 3; background: var(--panel); }
   .actions { display: none; }
   .msg.sel .actions { display: flex; }
   .msg.sel { background: var(--hover); }

@@ -86,6 +86,7 @@
 
   onMount(async () => {
     window.addEventListener('hearth:refresh', onRefresh);
+    if (window.innerWidth >= 1200) panel = true;
     railList = (dot?.Channels ?? []).map((c: any) => ({ id: c.ID, name: c.Name, topic: c.Topic, private: c.Visibility === 'private', member: c.Member, unread: c.Unread }));
     try { settings = await j('/chat/api/settings'); gifsOn = settings.gifEnabled; } catch { /* defaults */ }
     try { people = (await j('/chat/api/people')).people; } catch { /* no picker */ }
@@ -404,8 +405,7 @@
     {/if}
   </section>
 
-  {#if panel}
-    <aside class="chat-side" aria-label={thread ? 'Thread' : 'People'}>
+  <aside class="chat-side" hidden={!panel} aria-label={thread ? 'Thread' : 'People'}>
       <button type="button" class="ghost small close" onclick={() => { panel = false; thread = null; }} aria-label="Close panel">×</button>
       {#if thread}
         <h3>Thread</h3>
@@ -424,8 +424,7 @@
         {#if dot?.AttachedDocs?.length}<ul class="plain">{#each dot.AttachedDocs as d}<li><a href={'/documents/' + d.ID}>{d.Title || 'Untitled'}</a> <span class="tag">{d.Kind}</span></li>{/each}</ul>
         {:else}<p class="muted small">Nothing attached yet. Attach a document from its own page and everybody in here can see it.</p>{/if}
       {/if}
-    </aside>
-  {/if}
+  </aside>
 </div>
 
 {#if lightbox}
