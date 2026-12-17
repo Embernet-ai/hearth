@@ -264,11 +264,11 @@ type Config struct {
 	// EmberOps site the platform runs on, UniversityClientID and UniversityClientSecret are a Vord service client allowed to enroll
 	// people there, and UniversityWebhookSecret signs the message the platform sends when someone finishes a course.
 	// UniversityAssigners are the emails that may always assign training. Empty means the University page is not served.
-	UniversityURL           *url.URL
-	UniversityClientID      string
-	UniversityClientSecret  string
+	UniversityURL          *url.URL
+	UniversityClientID     string
+	UniversityClientSecret string
 	// UniversityTokenURL is the token endpoint the service client signs in at. Empty means the single sign-on provider's.
-	UniversityTokenURL string
+	UniversityTokenURL      string
 	UniversityWebhookSecret string
 	UniversityAssigners     []string
 	// UniversityPublicURL is where people open the courses, e.g. https://university.example.com.
