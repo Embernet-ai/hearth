@@ -64,7 +64,7 @@
   let mRun = $state('08:00');
   let mOn = $state(true);
   let mTz = $state('America/New_York');
-  async function openMachine() { mPanel = !mPanel; mMsg = ''; if (mPanel) { try { await loadMachine(); } catch (e: any) { err = e.message; mPanel = false; } } }
+  async function openMachine(e?: Event) { (e?.currentTarget as HTMLElement | null)?.closest('details')?.removeAttribute('open'); mPanel = !mPanel; mMsg = ''; if (mPanel) { try { await loadMachine(); } catch (e: any) { err = e.message; mPanel = false; } } }
   async function saveMachine() {
     mMsg = '';
     try {
@@ -154,7 +154,7 @@
     t = t.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?]|$)/g, '$1<em>$2</em>').replace(/`([^`\n]+)`/g, '<code>$1</code>');
     return t;
   }
-  const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   function dayLabel(iso: string) {
     const d = new Date(iso), n = new Date();
     const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
@@ -424,7 +424,7 @@
         <details class="toolmore">
           <summary class="ib" aria-label="More">⋯</summary>
           <div class="pop">
-            {#if locked && settings.admin}<button type="button" class="ghost" onclick={openMachine}>Schedule and holidays</button>{/if}
+            {#if locked && settings.admin}<button type="button" class="ghost" onclick={(e) => openMachine(e)}>Schedule and holidays</button>{/if}
             {#if settings.admin && !locked}<button type="button" class="ghost" onclick={openSettings}>Chat settings</button>{/if}
             {#if ch.Member && !isDM && ch.Kind !== 'department' && !locked}
               <form method="post" action={'/chat/' + chId + '/leave'} class="inline" data-confirm={'Leave ' + ch.Name + '? You lose access to everything attached to it.'}><button class="ghost" type="submit">Leave</button></form>
@@ -437,20 +437,18 @@
       </header>
 
       {#if mPanel && mach}
-        <div class="chat-settings machpanel">
-          <label>Daily report check runs at <input type="time" bind:value={mRun} /></label>
-          <fieldset class="days"><legend>On these days</legend>
-            {#each DAYS as d, i}<label class="inline"><input type="checkbox" bind:checked={mDays[i]} /> {d}</label>{/each}
-          </fieldset>
-          <label>Time zone <input bind:value={mTz} placeholder="America/New_York" /></label>
-          <label class="inline"><input type="checkbox" bind:checked={mOn} /> Name who has not filed</label>
-          <button type="button" class="primary" onclick={saveMachine}>Save</button>
-          <fieldset class="hols"><legend>Company holidays, nobody is chased on these</legend>
-            <ul>{#each mach.holidays as h (h.day)}<li><span>{new Date(h.day + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}{#if h.name} · {h.name}{/if}</span><button type="button" class="ghost small" aria-label={'Remove ' + h.day} onclick={() => holiday(true, h.day)}>Remove</button></li>{:else}<li class="muted">None set.</li>{/each}</ul>
-            <div class="holadd"><input type="date" bind:value={mHol.day} aria-label="Day" /><input bind:value={mHol.name} placeholder="Name" aria-label="Name" /><button type="button" class="ghost" disabled={!mHol.day} onclick={() => holiday(false, mHol.day, mHol.name)}>Add</button></div>
-          </fieldset>
-          {#if mMsg}<p class="small muted" role="status">{mMsg}</p>{/if}
-        </div>
+        <form class="machpanel" onsubmit={(e) => { e.preventDefault(); saveMachine(); }} aria-label="The Machine's schedule">
+          <h3>Daily report check</h3>
+          <div class="mrow"><label for="m-run">Runs at</label><input id="m-run" type="text" inputmode="numeric" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" placeholder="08:00" maxlength="5" bind:value={mRun} /><span class="muted small">24-hour</span></div>
+          <div class="mrow"><span class="lab">On</span><div class="days">{#each DAYS as d, i}<label class="inline"><input type="checkbox" bind:checked={mDays[i]} /> {d}</label>{/each}</div></div>
+          <div class="mrow"><label for="m-tz">Time zone</label><input id="m-tz" bind:value={mTz} placeholder="America/New_York" /></div>
+          <div class="mrow"><span class="lab"></span><label class="inline"><input type="checkbox" bind:checked={mOn} /> Name who has not filed</label></div>
+          <h3>Company holidays</h3>
+          <p class="muted small">Nobody is chased for a report on these days.</p>
+          <ul class="hols">{#each mach.holidays as h (h.day)}<li><span>{h.day}{#if h.name} · {h.name}{/if}</span><button type="button" class="ghost small" aria-label={'Remove ' + h.day} onclick={() => holiday(true, h.day)}>Remove</button></li>{:else}<li class="muted">None set.</li>{/each}</ul>
+          <div class="holadd"><input type="text" inputmode="numeric" placeholder="YYYY-MM-DD" maxlength="10" bind:value={mHol.day} aria-label="Day" /><input bind:value={mHol.name} placeholder="Name" aria-label="Name" /><button type="button" class="ghost" disabled={!mHol.day} onclick={() => holiday(false, mHol.day, mHol.name)}>Add</button></div>
+          <div class="mfoot">{#if mMsg}<span class="small muted" role="status">{mMsg}</span>{/if}<button type="button" class="ghost" onclick={() => (mPanel = false)}>Close</button><button type="submit" class="primary">Save</button></div>
+        </form>
       {/if}
 
       {#if showSettings}

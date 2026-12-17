@@ -250,11 +250,18 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
   .cvhead .mstack .count { padding: 0 10px; }
 }
 
-.machpanel { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-.machpanel fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
-.machpanel legend { padding: 0; margin-bottom: 6px; font-size: 13px; }
-.machpanel .hols { grid-column: 1 / -1; display: block; }
-.machpanel .hols ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+.machpanel { margin: 10px 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
+.machpanel h3 { margin: 4px 0 0; font-size: 15px; }
+.machpanel p { margin: 0; }
+.machpanel .mrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.machpanel .mrow > label:not(.inline), .machpanel .mrow .lab { width: 90px; flex: none; font-size: 14px; }
+.machpanel .mrow input[type=text], .machpanel .mrow input:not([type]) { flex: 1 1 160px; max-width: 260px; }
+.machpanel .mrow #m-run { flex: 0 0 90px; }
+.machpanel label.inline { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; }
+.machpanel .days { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.machpanel .hols { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .machpanel .hols li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
 .machpanel .holadd { display: flex; gap: 8px; flex-wrap: wrap; }
 .machpanel .holadd input { flex: 1 1 140px; }
+.machpanel .mfoot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 4px; }
+.machpanel .mfoot .small { margin-right: auto; }
