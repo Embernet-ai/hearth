@@ -43,9 +43,12 @@ type result struct {
 }
 
 type runner struct {
-	base    string
-	client  *http.Client
-	results []result
+	// madeChannels are the channels this run created, archived when it ends whether it passed or failed, so a run against a real
+	// deployment leaves nothing in anybody's Chat.
+	madeChannels []string
+	base         string
+	client       *http.Client
+	results      []result
 	// The owner's credentials, kept so a check can open a second, completely
 	// fresh browser as the same person.
 	ownerEmail    string
@@ -142,6 +145,7 @@ func main() {
 	r.ownerEmail, r.ownerPassword = *email, *password
 	r.inboundKey = *inboundKey
 	r.run(*org, *name, *email, *password)
+	r.archiveChannels()
 	os.Exit(r.report())
 }
 
@@ -831,6 +835,7 @@ func (r *runner) conversation() {
 	channelID := ""
 	if m := channelIDRe.FindStringSubmatch(resp.Request.URL.Path); len(m) == 2 {
 		channelID = m[1]
+		r.madeChannels = append(r.madeChannels, channelID)
 	}
 	r.check("create a channel", channelID != "", "id="+channelID)
 	if channelID == "" {
@@ -2457,6 +2462,7 @@ func (r *runner) agentsAndCanvas() {
 		resp.Body.Close()
 		if m := channelIDRe.FindStringSubmatch(resp.Request.URL.Path); len(m) == 2 {
 			channelID = m[1]
+			r.madeChannels = append(r.madeChannels, channelID)
 		}
 	}
 
@@ -4251,4 +4257,21 @@ func (r *runner) aRefusedTimeEntryStaysOnTheDocument() {
 		resp != nil && resp.StatusCode == http.StatusOK && strings.Contains(page, "Estimated 3h 15m"), "3h 15m")
 	post("/documents/"+docID+"/estimate", url.Values{"estimate_hours": {""}, "estimate_mins": {""}})
 	r.check("blank hours and minutes clear the estimate", !strings.Contains(r.get("/documents/"+docID), "Estimated 3h 15m"), "cleared")
+}
+
+// archiveChannels archives every channel the run made. It runs after the run whether it passed or failed, signs in again because the run
+// signs out near its end, and an archived channel is out of everyone's Chat list but is never deleted.
+func (r *runner) archiveChannels() {
+	if r.keep || len(r.madeChannels) == 0 {
+		return
+	}
+	if !r.signIn(r.ownerEmail, r.ownerPassword) {
+		fmt.Println("could not sign in again to archive the channels this run made")
+		return
+	}
+	for _, id := range r.madeChannels {
+		if resp, err := r.client.PostForm(r.base+"/chat/"+id+"/archive", url.Values{}); err == nil {
+			resp.Body.Close()
+		}
+	}
 }
