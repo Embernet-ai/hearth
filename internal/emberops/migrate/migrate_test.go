@@ -420,7 +420,7 @@ func TestATaskWithAnAssigneeEmberOpsLacksCopiesWithoutThem(t *testing.T) {
 func TestOnlyIDsSendsJustThoseAndKeepsNoProgress(t *testing.T) {
 	m, c, f := fixture(t)
 	rep, err := (&Runner{Src: m, C: c}).Run(context.Background(),
-		Options{BatchSize: 2, Only: []string{"tasks"}, OnlyIDs: map[string]bool{"t2": true}})
+		Options{BatchSize: 2, Only: []string{"spaces", "tasks"}, OnlyIDs: map[string]bool{"s1": true, "t2": true}})
 	if err != nil || !rep.Ok() {
 		t.Fatalf("run: %v %+v", err, rep)
 	}
