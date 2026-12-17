@@ -104,6 +104,7 @@ for (const [label, vp] of [['desktop', { width: 1440, height: 900 }], ['phone', 
     await shot(p, `search-${tag}-3-both`);
     check(/EmberOps\s*\d+/.test(await p.locator('.us-scope').innerText()) && await p.locator('.us-chip', { hasText: 'EmberOps' }).isVisible(), `${tag}: the EmberOps tab with its count is on screen without scrolling`);
     await p.locator('.us-chip', { hasText: 'EmberOps' }).click();
+    { const xs = await p.evaluate(() => [...document.querySelectorAll('.us-open')].map((e) => Math.round(e.getBoundingClientRect().left))); if (vp.width > 700) check(new Set(xs).size === 1, `${tag}: every Open in EmberOps button lines up ${xs}`); }
     check(await p.locator('.us-row:not(.ops)').count() === 0 && await p.locator('.us-row.ops').count() >= 5, `${tag}: the EmberOps tab holds only EmberOps results`);
     await shot(p, `search-${tag}-3b-emberops-tab`);
     await p.locator('.us-chip', { hasText: 'All' }).click();
