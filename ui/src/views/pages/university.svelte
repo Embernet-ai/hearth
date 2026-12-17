@@ -24,8 +24,8 @@
           <td class="small">{r.StatusLabel}{#if r.CompletedOn}, {r.CompletedOn}{/if}</td>
           <td class="muted small">{r.AssignedBy}</td>
           <td class="small">
-            {#if r.Status !== 'completed' && u?.OpenURL}<a href={u.OpenURL + '/lms/courses/' + r.Course} target="_blank" rel="noopener">Open</a>{/if}
-            {#if r.TaskHref}<a href={r.TaskHref}>Task</a>{/if}
+            {#if r.Status !== 'completed' && u?.OpenURL}<a class="chip small" href={u.OpenURL + '/lms/courses/' + r.Course} target="_blank" rel="noopener">Open</a>{/if}
+            {#if r.TaskHref}<a class="chip small" href={r.TaskHref}>Task</a>{/if}
           </td>
         </tr>
       {:else}
