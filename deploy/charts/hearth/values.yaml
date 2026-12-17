@@ -30,7 +30,7 @@ fullnameOverride: ""
 # probe reports healthy. That failure is completely silent and has happened once.
 image:
   repository: ghcr.io/embernet-ai/hearth-community
-  tag: "2.49.5"
+  tag: "2.50.0"
   pullPolicy: Always
   # Not needed for the default image, which is public. Set it only if you pull from a private mirror.
   pullSecrets: []
@@ -151,6 +151,15 @@ mcp:
   requiredRole: ""
   # Where clients are told the resource lives. Empty means publicBaseUrl.
   publicUrl: ""
+
+# ─── Chat ───────────────────────────────────────────────────────────────────────
+# The GIF picker searches GIPHY from the server, so the key never reaches a browser and people's searches go through Hearth. Put
+# a GIPHY API key (developers.giphy.com) in a Secret under apiKeySecretKey and name the Secret here. The picker is on for the workspace
+# with the filter at GIPHY's widest rating (r); a workspace admin tightens it under Chat settings. No key, no picker.
+chat:
+  gifs:
+    apiKeySecret: ""
+    apiKeySecretKey: "giphy-api-key"
 
 # ─── The assistant inside Hearth ────────────────────────────────────────────────
 # Talks to a model you run, over the OpenAI-compatible API, and answers with Hearth's own tools as the signed-in person. Empty baseUrl

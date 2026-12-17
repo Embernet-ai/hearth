@@ -11,6 +11,8 @@ export interface RailItem {
   /** Pages under this path keep the item lit. Defaults to the href itself. */
   on?: (p: string) => boolean;
   show?: (pg: Page) => boolean;
+  /** An address outside Hearth (the EmberOps knowledge base); the item links there instead of its href. */
+  external?: (pg: Page) => string;
   badge?: (pg: Page) => number | undefined;
 }
 
@@ -85,6 +87,7 @@ export const groups: RailGroup[] = [
       { label: 'Calendar', href: '/calendar' },
       { label: 'Rooms', href: '/rooms' },
       { label: 'Wiki', href: '/wiki', on: pre('/wiki') },
+      { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/kb' : ''), show: (pg) => !!pg.KBURL },
       { label: 'GitHub', href: '/github' },
       { label: 'Workload', href: '/workload', show: can('time_all') },
       { label: 'Time report', href: '/reports/time', show: can('finance') },

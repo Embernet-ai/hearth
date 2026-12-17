@@ -259,6 +259,10 @@ func TestClickUpCRMApplyAgainstPostgres(t *testing.T) {
 	if n := count(`SELECT count(*) FROM messages WHERE org_id=$1 AND channel_id IS NOT NULL`, org); n != 3 {
 		t.Errorf("%d messages, want 3", n)
 	}
+	// Every chat brought from ClickUp lands archived: marked as from ClickUp, out of the list, nothing deleted.
+	if n := count(`SELECT count(*) FROM channels WHERE org_id=$1 AND source='clickup' AND archived_at IS NOT NULL`, org); n != 2 {
+		t.Errorf("%d chats are marked clickup and archived, want both of them", n)
+	}
 	// Imported Contacts: one contact for the two tasks that share an email (matched case-insensitively), the existing
 	// Sensata contact matched and not made again, one with no email still made, the comment carried as a note, no task made.
 	if n := count(`SELECT count(*) FROM contacts WHERE org_id=$1 AND lower(email)='sphillips@thesearchlite.com' AND deleted_at IS NULL`, org); n != 1 {

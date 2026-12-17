@@ -918,8 +918,9 @@ func (a *crmApply) chat(ctx context.Context, plan *clickup.CRMPlan) {
 			if cp.CreatedAt != nil {
 				_, _ = a.db.Exec(ctx, `UPDATE channels SET created_at = $2 WHERE id = $1`, id, *cp.CreatedAt)
 			}
-			if cp.Archived {
-				_, _ = a.db.Exec(ctx, `UPDATE channels SET archived_at = now() WHERE id = $1`, id)
+			// A chat brought from ClickUp lands archived: out of the channel list and the default views, kept whole, found by search.
+			if _, err := a.db.Exec(ctx, `UPDATE channels SET source = 'clickup', archived_at = COALESCE(archived_at, now()) WHERE id = $1`, id); err != nil {
+				a.fail("archive channel %s: %v", cp.Name, err)
 			}
 			a.ref(ctx, "channel:"+cp.Key, "channel", id)
 			made++

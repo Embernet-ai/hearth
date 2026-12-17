@@ -183,6 +183,10 @@ func (s *Service) authorisePost(ctx context.Context, actor core.Subjects, p Post
 		if !member {
 			return core.Ref{}, ErrNotMember
 		}
+		var archived bool
+		if err := s.db.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM channels WHERE id = $1`, p.ChannelID).Scan(&archived); err == nil && archived {
+			return core.Ref{}, ErrArchived
+		}
 		return core.Ref{Type: core.EntityChannel, ID: p.ChannelID}, nil
 
 	case p.Entity.ID != "":
@@ -204,7 +208,18 @@ func (s *Service) ChannelTimeline(ctx context.Context, orgID, principalID, chann
 	if _, err := s.Get(ctx, orgID, principalID, channelID); err != nil {
 		return nil, err
 	}
-	return s.messages(ctx, orgID, `m.channel_id = $2`, []any{channelID}, limit)
+	return s.ChannelPage(ctx, orgID, channelID, time.Time{}, limit)
+}
+
+// ChannelPage is one page of a channel, the newest `limit` messages older than `before` (zero means the newest of all), in
+// reading order. A channel that has thousands of messages used to show its oldest 200 and never the latest.
+func (s *Service) ChannelPage(ctx context.Context, orgID, channelID string, before time.Time, limit int) ([]*Message, error) {
+	where, args := `m.channel_id = $2`, []any{channelID}
+	if !before.IsZero() {
+		where += ` AND m.created_at < $3`
+		args = append(args, before)
+	}
+	return s.messagesOrdered(ctx, orgID, where, args, limit, true)
 }
 
 // Comments returns the conversation on one entity, if the caller may view it.
@@ -222,12 +237,21 @@ func (s *Service) Comments(ctx context.Context, orgID string, actor core.Subject
 // The caller supplies the WHERE fragment and its bind values, numbered from $2
 // because $1 is always the org.
 func (s *Service) messages(ctx context.Context, orgID, where string, filter []any, limit int) ([]*Message, error) {
+	return s.messagesOrdered(ctx, orgID, where, filter, limit, false)
+}
+
+// messagesOrdered reads a page; newest takes the latest `limit` and puts them back in reading order.
+func (s *Service) messagesOrdered(ctx context.Context, orgID, where string, filter []any, limit int, newest bool) ([]*Message, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
 	args := append([]any{orgID}, filter...)
 	args = append(args, limit)
 
+	order := ""
+	if newest {
+		order = "DESC"
+	}
 	sql := fmt.Sprintf(`
 		SELECT m.id::text, m.org_id::text, m.channel_id::text,
 		       m.entity_type, m.entity_id::text, m.parent_id::text,
@@ -240,8 +264,8 @@ func (s *Service) messages(ctx context.Context, orgID, where string, filter []an
 		JOIN principals p ON p.id = m.author_id
 		WHERE m.org_id = $1 AND m.deleted_at IS NULL AND %s
 		  AND m.parent_id IS NULL
-		ORDER BY m.created_at
-		LIMIT $%d`, where, len(args))
+		ORDER BY m.created_at %s
+		LIMIT $%d`, where, order, len(args))
 
 	rows, err := s.db.Query(ctx, sql, args...)
 	if err != nil {
@@ -264,7 +288,15 @@ func (s *Service) messages(ctx context.Context, orgID, where string, filter []an
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	if newest {
+		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+			out[i], out[j] = out[j], out[i]
+		}
+	}
 	if err := s.loadMentions(ctx, orgID, out, ids); err != nil {
+		return nil, err
+	}
+	if err := s.loadChatExtras(ctx, out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -299,7 +331,13 @@ func (s *Service) Replies(ctx context.Context, orgID, parentID string, limit int
 		}
 		out = append(out, m)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := s.loadChatExtras(ctx, out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // messageOwner loads who wrote a message, what it is attached to (if

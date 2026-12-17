@@ -199,6 +199,8 @@ type Server struct {
 	// A pool rather than the queue's, because the notification is not part of
 	// any transaction and must not wait behind one.
 	notifyDB *pgxpool.Pool
+	// kbBase is EmberOps' address when Hearth runs on it; the knowledge base lives at kbBase/kb and moved pages redirect there.
+	kbBase string
 	// inboundKey and mailReady are configuration the pages need to answer for.
 	inboundKey string
 	mailReady  bool
@@ -217,6 +219,8 @@ type Server struct {
 // parameters, because the eighth and ninth were already interchangeable by
 // type and a transposed pair compiles fine and fails at runtime.
 type Deps struct {
+	// KBBase is the EmberOps site root; empty switches the knowledge base entry and the old-link redirects off.
+	KBBase   string
 	Docs     docs.Store
 	Files    *files.Service
 	Auth     *auth.Service
@@ -319,7 +323,7 @@ type Deps struct {
 
 func New(d Deps) (*Server, error) {
 	s := &Server{
-		docs: d.Docs, files: d.Files, auth: d.Auth, views: d.Views,
+		kbBase: strings.TrimSuffix(d.KBBase, "/"), docs: d.Docs, files: d.Files, auth: d.Auth, views: d.Views,
 		channels: d.Channels, inbox: d.Notify, push: d.Push, search: d.Search, playground: d.Playground, timeoff: d.TimeOff, schedule: d.Schedule, people: d.People, deptreq: d.DeptRequests,
 		rules: d.Rules, engine: d.Engine, time: d.Time,
 		maint: d.Maint, pm: d.PM, plant: d.Plant, crm: d.CRM, sales: d.Sales, crmViews: d.CRMViews,
@@ -774,7 +778,9 @@ type page struct {
 	Me string
 
 	// --- conversation --------------------------------------------------------
-	Channels       []*channels.Channel
+	Channels []*channels.Channel
+	// ArchivedView is the channels page showing the archived channels, the ClickUp chats among them.
+	ArchivedView   bool
 	Channel        *channels.Channel
 	Messages       []*channels.Message
 	Comments       []*channels.Message
@@ -896,7 +902,9 @@ type page struct {
 	SalesOn bool
 	// SalesNav shows the Deals entry in the rail. Set on every render, so any
 	// page can carry it.
-	SalesNav       bool
+	SalesNav bool
+	// KBURL is the knowledge base: EmberOps' /kb pages, when this install has EmberOps. The rail's Knowledge base entry opens it.
+	KBURL          string
 	Unowned        []*crm.Unowned
 	CompanyTypes   []crm.CompanyType
 	TypeSel        string
@@ -1050,6 +1058,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.Path = r.URL.Path
 	p.Version = s.version
 	p.SalesNav = s.salesNav(r)
+	p.KBURL = s.kbBase
 	p.ToolsOn = len(s.tools) > 0
 	p.Today = time.Now().Format("2006-01-02")
 	// The list page drives its space filter entirely from this query param and
@@ -1647,6 +1656,25 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /channels/{id}/join", s.joinChannel)
 	authed.HandleFunc("POST /channels/{id}/leave", s.leaveChannel)
 	authed.HandleFunc("POST /channels/{id}/invite", s.inviteToChannel)
+	authed.HandleFunc("POST /channels/{id}/archive", s.archiveChannel)
+	authed.HandleFunc("POST /channels/{id}/unarchive", s.unarchiveChannel)
+	authed.HandleFunc("GET /chat/api/channels/{id}/messages", s.chatMessages)
+	authed.HandleFunc("POST /chat/api/channels/{id}/messages", s.chatPostMessage)
+	authed.HandleFunc("GET /chat/api/messages/{id}/replies", s.chatReplies)
+	authed.HandleFunc("POST /chat/api/messages/{id}/reactions", s.chatReact)
+	authed.HandleFunc("GET /chat/api/search", s.chatSearch)
+	authed.HandleFunc("GET /chat/api/channels", s.chatChannels)
+	authed.HandleFunc("POST /chat/api/messages/{id}/edit", s.chatEdit)
+	authed.HandleFunc("POST /chat/api/messages/{id}/delete", s.chatDelete)
+	authed.HandleFunc("POST /chat/api/messages/{id}/restore", s.chatRestore)
+	authed.HandleFunc("GET /chat/api/unread", s.chatUnread)
+	authed.HandleFunc("GET /chat/api/people", s.chatPeople)
+	authed.HandleFunc("GET /chat/api/settings", s.chatSettingsGet)
+	authed.HandleFunc("POST /chat/api/settings", s.chatSettingsSave)
+	authed.HandleFunc("POST /chat/api/media", s.chatUpload)
+	authed.HandleFunc("GET /chat/api/gifs", s.chatGifs)
+	authed.HandleFunc("GET /chat/media/{fid}", s.chatMedia)
+	authed.HandleFunc("GET /chat/gif", s.chatGifImage)
 	authed.HandleFunc("POST /messages/{id}/delete", s.deleteMessage)
 	authed.HandleFunc("POST /messages/{id}", s.editMessage)
 	authed.HandleFunc("POST /messages/{id}/restore", s.restoreMessage)
@@ -2038,6 +2066,9 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getDocument(w http.ResponseWriter, r *http.Request) {
+	if s.kbRedirect(w, r, r.PathValue("id")) {
+		return
+	}
 	s.showDocument(w, r, r.PathValue("id"), nil)
 }
 
