@@ -36,13 +36,12 @@ export const mine: RailGroup = {
   dot: 'work',
   items: [
     { label: 'Dashboard', href: '/' },
-    { label: 'Channels', href: '/channels', on: pre('/channels') },
+    { label: 'Chat', href: '/channels', on: pre('/channels') },
     { label: 'Tools', href: '/tools', show: (pg) => !!pg.ToolsOn },
     { label: 'Schedule & Time', href: '/schedule', badge: (pg) => pg.SchedulePending, on: pre('/schedule') },
-    { label: 'Inbox', href: '/inbox', badge: (pg) => pg.Unread },
-    { label: 'Outbox', href: '/outbox', badge: (pg) => pg.Undecided },
     { label: 'Assistant', href: '/assistant' },
-    { label: 'Mail', href: '/mail', on: (p) => p === '/mail' || p.startsWith('/mail/') },
+    // Mail is the one email place: its folders include Sent and the Outbox (what is still waiting to send), and the count of what is waiting shows here.
+    { label: 'Mail', href: '/mail', badge: (pg) => pg.Undecided, on: (p) => p === '/mail' || p.startsWith('/mail/') || p === '/outbox' },
   ],
 };
 

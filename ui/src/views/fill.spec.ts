@@ -40,13 +40,13 @@ describe('screens that fill the width keep everything', () => {
     expect(d.querySelector('input[name="q"]')).not.toBeNull();
     expect(text(d)).toMatch(/Companies \(3\).*People \(7\).*Deals \(2\)/);
   });
-  test('channels: every channel with join or leave, and the new channel form', () => {
+  test('channels: every channel with join or leave, and no form to set one up', () => {
     const d = draw('channels', fixture('channels-full'));
     expect(d.querySelectorAll('tbody tr').length).toBe(4);
     expect(d.querySelectorAll('form[action$="/leave"]').length).toBe(3);
     expect(d.querySelectorAll('form[action$="/join"]').length).toBe(1);
-    expect(d.querySelector('form[action="/channels"] input[name="name"]')).not.toBeNull();
-    expect(d.querySelector('form[action="/channels"] select[name="visibility"]')).not.toBeNull();
+    // departments are the channels, so there is no form to make one
+    expect(d.querySelector('form[action="/channels"]')).toBeNull();
     // the five headings stay on the page for every width; that they are drawn in words at 1280, 1440, 1920, 2560 and 390 is ui/layout/fill.mjs
     expect([...d.querySelectorAll('thead th')].map((t) => t.textContent?.trim())).toEqual(['Channel', 'Topic', 'People', 'Grants', 'Unread', '']);
     expect([...d.querySelectorAll('tbody tr')].every((r) => r.children.length === 6)).toBe(true); // every field is there, so every one gets its label

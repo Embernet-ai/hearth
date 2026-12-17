@@ -33,7 +33,16 @@ func (s *Server) listChannels(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusInternalServerError, "could not load the channels")
 		return
 	}
-	title := "Channels"
+	// Chat opens on the person's own department channel. The list is only the way to the archived ones, and for somebody in no channel.
+	if !archived && r.URL.Query().Get("all") != "1" {
+		for _, c := range list {
+			if c.Member {
+				http.Redirect(w, r, "/channels/"+c.ID, http.StatusSeeOther)
+				return
+			}
+		}
+	}
+	title := "Chat"
 	if archived {
 		title = "Archived channels"
 	}

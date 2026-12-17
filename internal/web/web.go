@@ -1650,6 +1650,7 @@ func (s *Server) Routes() http.Handler {
 	// Conversation. A comment is a message on an entity rather than a second
 	// system, so both go through the same service and the same permissions.
 	authed.HandleFunc("GET /channels", s.listChannels)
+	// There is no page for it any more (departments are the channels); the route stays for a client that makes a channel.
 	authed.HandleFunc("POST /channels", s.createChannel)
 	authed.HandleFunc("GET /channels/{id}", s.getChannel)
 	authed.HandleFunc("POST /channels/{id}/messages", s.postChannelMessage)

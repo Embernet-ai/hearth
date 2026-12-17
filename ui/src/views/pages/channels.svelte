@@ -7,12 +7,11 @@
 
 {#snippet content(dot: any)}
 <section>
-  <h1>{#if F.t(dot?.ArchivedView)}Archived channels{:else}Channels{/if}</h1>
+  <h1>{#if F.t(dot?.ArchivedView)}Archived channels{:else}Chat{/if}</h1>
   <p  class="small">{#if F.t(dot?.ArchivedView)}<a  href="/channels">Back to channels</a> · These are out of the list and read only. Search still finds what was said in them.{:else}<a  href="/channels?archived=1">Archived channels</a>, the chats brought from ClickUp among them{/if}</p>
   <p  class="muted small">
-    Joining a channel gives you everything attached to it. Leaving takes it
-    away again. That is the whole permission model, and there is no request to
-    approve in the middle of it.
+    Every department has its own channel, and the people in a department are in it. There is nothing to set up. Joining a channel gives you
+    everything attached to it, and leaving takes it away again.
   </p>
   {#if F.t(dot?.Message)}<p  class="err">{dot?.Message}</p>{/if}
 
@@ -55,23 +54,6 @@
   {/if}
   </div>
 
-  {#if !F.t(dot?.ArchivedView)}
-  <aside  class="chnew card">
-  <h3>New channel</h3>
-  <form  method="post"  action="/channels"  class="stack">
-    <label  for="name">Name</label>
-    <input  id="name"  name="name"  required placeholder="Line 3 maintenance">
-    <label  for="topic">Topic</label>
-    <input  id="topic"  name="topic"  placeholder="What this channel is for">
-    <label  for="visibility">Who can see it</label>
-    <select  id="visibility"  name="visibility">
-      <option  value="private">Private, members only</option>
-      <option  value="public">Public, anybody here can join</option>
-    </select>
-    <div  class="row"><button  type="submit"  class="primary">Create</button></div>
-  </form>
-  </aside>
-  {/if}
   </div>
 </section>
 {/snippet}

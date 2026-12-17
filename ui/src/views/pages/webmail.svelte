@@ -45,6 +45,7 @@
     {#each F.rng(dot?.MX?.Folders) as [k3, d3]}
     <a  class="chip"  href={"/mail?folder=" + S(d3?.Name)}>{d3?.Name}{#if F.t(d3?.Unseen)} ({d3?.Unseen}){/if}</a>
     {/each}
+    <a  class="chip"  href="/outbox"  class:on={F.t(F.eq(dot?.Path, "/outbox"))}>Outbox{#if F.t(dot?.Undecided)} ({dot?.Undecided}){/if}</a>
   </div>
   <table  class="list"  data-mail-list>
     <thead><tr><th>From</th><th>Subject</th><th>Date</th></tr></thead>
