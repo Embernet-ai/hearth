@@ -40,6 +40,9 @@ var (
 	// before editing it. Same rule timelog uses for a deleted time entry: an
 	// edit on something marked gone is a real conflict, not a stale click.
 	ErrDeleted = errors.New("channels: that message has been removed")
+
+	// ErrArchived means the channel is archived: it can be read and searched, and nobody posts in it until it is restored.
+	ErrArchived = errors.New("channels: that channel is archived")
 )
 
 // Visibility values.
@@ -72,6 +75,8 @@ type Channel struct {
 	Unread int
 	// Attached is how many documents this channel grants.
 	Attached int
+	// Source is where the channel came from: hearth, or clickup for a chat brought across, which is archived.
+	Source string
 }
 
 // Message is one thing somebody said.
@@ -92,6 +97,10 @@ type Message struct {
 	Replies int
 	// Mentions are the entities this message pointed at, resolved for display.
 	Mentions []Mention
+	// Reactions, Attachments and Embeds are what the chat rework added to a message.
+	Reactions   []Reaction
+	Attachments []Attachment
+	Embeds      []Embed
 }
 
 // Mention is one thing a message referred to.
@@ -175,6 +184,15 @@ func (s *Service) Create(ctx context.Context, orgID, principalID, name, topic, v
 // A private channel they are not in does not appear at all. Listing it with a
 // lock icon tells them it exists, which is the thing "private" is for.
 func (s *Service) List(ctx context.Context, orgID, principalID string) ([]*Channel, error) {
+	return s.list(ctx, orgID, principalID, false)
+}
+
+// ListArchived is the channels that were archived, the ClickUp chats among them, with the same rule about who may see one.
+func (s *Service) ListArchived(ctx context.Context, orgID, principalID string) ([]*Channel, error) {
+	return s.list(ctx, orgID, principalID, true)
+}
+
+func (s *Service) list(ctx context.Context, orgID, principalID string, archived bool) ([]*Channel, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT c.id::text, c.org_id::text, c.slug::text, c.name, COALESCE(c.topic,''),
 		       c.visibility, c.created_by::text, c.created_at,
@@ -186,12 +204,13 @@ func (s *Service) List(ctx context.Context, orgID, principalID string) ([]*Chann
 		           AND msg.author_id <> $2),
 		       (SELECT count(*) FROM grants g
 		         WHERE g.entity_type = 'document'
-		           AND g.subject_key = 'channel:' || c.id::text)
+		           AND g.subject_key = 'channel:' || c.id::text),
+		       c.archived_at, c.source
 		FROM channels c
 		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $2
-		WHERE c.org_id = $1 AND c.archived_at IS NULL
+		WHERE c.org_id = $1 AND (c.archived_at IS NOT NULL) = $3
 		  AND (c.visibility = 'public' OR me.principal_id IS NOT NULL)
-		ORDER BY member DESC, c.name`, orgID, principalID)
+		ORDER BY member DESC, c.name`, orgID, principalID, archived)
 	if err != nil {
 		return nil, fmt.Errorf("channels: list: %w", err)
 	}
@@ -202,7 +221,7 @@ func (s *Service) List(ctx context.Context, orgID, principalID string) ([]*Chann
 		c := &Channel{}
 		if err := rows.Scan(&c.ID, &c.OrgID, &c.Slug, &c.Name, &c.Topic,
 			&c.Visibility, &c.CreatedBy, &c.CreatedAt,
-			&c.Member, &c.Members, &c.Unread, &c.Attached); err != nil {
+			&c.Member, &c.Members, &c.Unread, &c.Attached, &c.ArchivedAt, &c.Source); err != nil {
 			return nil, fmt.Errorf("channels: scan: %w", err)
 		}
 		out = append(out, c)
@@ -221,14 +240,16 @@ func (s *Service) Get(ctx context.Context, orgID, principalID, id string) (*Chan
 		       0,
 		       (SELECT count(*) FROM grants g
 		         WHERE g.entity_type = 'document'
-		           AND g.subject_key = 'channel:' || c.id::text)
+		           AND g.subject_key = 'channel:' || c.id::text),
+		       c.archived_at, c.source
 		FROM channels c
 		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $3
-		WHERE c.id = $1 AND c.org_id = $2 AND c.archived_at IS NULL
+		WHERE c.id = $1 AND c.org_id = $2
 		  AND (c.visibility = 'public' OR me.principal_id IS NOT NULL)`,
 		id, orgID, principalID).
 		Scan(&c.ID, &c.OrgID, &c.Slug, &c.Name, &c.Topic, &c.Visibility,
-			&c.CreatedBy, &c.CreatedAt, &c.Member, &c.Members, &c.Unread, &c.Attached)
+			&c.CreatedBy, &c.CreatedAt, &c.Member, &c.Members, &c.Unread, &c.Attached,
+			&c.ArchivedAt, &c.Source)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, ErrNotFound

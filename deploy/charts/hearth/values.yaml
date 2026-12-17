@@ -152,6 +152,15 @@ mcp:
   # Where clients are told the resource lives. Empty means publicBaseUrl.
   publicUrl: ""
 
+# ─── Chat ───────────────────────────────────────────────────────────────────────
+# The GIF picker searches GIPHY from the server, so the key never reaches a browser and people's searches go through Hearth. Put
+# a GIPHY API key (developers.giphy.com) in a Secret under apiKeySecretKey and name the Secret here. The picker is on for the workspace
+# with the filter at GIPHY's widest rating (r); a workspace admin tightens it under Chat settings. No key, no picker.
+chat:
+  gifs:
+    apiKeySecret: ""
+    apiKeySecretKey: "giphy-api-key"
+
 # ─── The assistant inside Hearth ────────────────────────────────────────────────
 # Talks to a model you run, over the OpenAI-compatible API, and answers with Hearth's own tools as the signed-in person. Empty baseUrl
 # means it is off and the page says so. There is no default endpoint and never a cloud one: nothing leaves your network unless you point

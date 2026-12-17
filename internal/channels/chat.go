@@ -1,0 +1,389 @@
+package channels
+
+// Reactions, media, embeds, search and settings: what the chat rework added on top of messages.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Reaction is one emoji on a message and who put it there.
+type Reaction struct {
+	Emoji   string
+	Count   int
+	People  []string // display names
+	Mine    bool
+	Members []string // principal ids, for the client to mark its own
+}
+
+// Attachment is a photo, a video, a voice message or a file on a message.
+type Attachment struct {
+	FileID     string
+	Kind       string // file, image, video, voice
+	Filename   string
+	Type       string // content type
+	Size       int64
+	DurationMS int
+	Waveform   []int
+}
+
+// Embed is a GIF or a link preview the server resolved when the message was posted.
+type Embed struct {
+	Type        string `json:"type"` // gif, link
+	URL         string `json:"url"`
+	Preview     string `json:"preview,omitempty"`
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+	Image       string `json:"image,omitempty"`
+	Width       int    `json:"width,omitempty"`
+	Height      int    `json:"height,omitempty"`
+}
+
+// Settings is what the workspace admin chooses for chat.
+type Settings struct {
+	GifEnabled   bool
+	GifRating    string
+	MaxImageMB   int
+	MaxVideoMB   int
+	MaxVoiceSecs int
+}
+
+// DefaultSettings ships on, and as open as the GIF provider allows.
+func DefaultSettings() Settings {
+	return Settings{GifEnabled: true, GifRating: "r", MaxImageMB: 25, MaxVideoMB: 500, MaxVoiceSecs: 600}
+}
+
+var ratings = map[string]bool{"g": true, "pg": true, "pg-13": true, "r": true}
+
+// GetSettings reads the workspace's chat settings; a workspace that never set any has the defaults.
+func (s *Service) GetSettings(ctx context.Context, orgID string) (Settings, error) {
+	st := DefaultSettings()
+	err := s.db.QueryRow(ctx, `SELECT gif_enabled, gif_rating, max_image_mb, max_video_mb, max_voice_secs
+		FROM chat_settings WHERE org_id = $1`, orgID).
+		Scan(&st.GifEnabled, &st.GifRating, &st.MaxImageMB, &st.MaxVideoMB, &st.MaxVoiceSecs)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return st, nil
+	}
+	if err != nil {
+		return st, fmt.Errorf("channels: settings: %w", err)
+	}
+	return st, nil
+}
+
+// SaveSettings stores them. The caller has already checked that this person is a workspace admin.
+func (s *Service) SaveSettings(ctx context.Context, orgID string, st Settings) error {
+	if !ratings[st.GifRating] {
+		return errors.New("channels: the GIF rating is g, pg, pg-13 or r")
+	}
+	if st.MaxImageMB < 1 || st.MaxVideoMB < 1 || st.MaxVoiceSecs < 5 {
+		return errors.New("channels: the media limits need real numbers")
+	}
+	_, err := s.db.Exec(ctx, `
+		INSERT INTO chat_settings (org_id, gif_enabled, gif_rating, max_image_mb, max_video_mb, max_voice_secs)
+		VALUES ($1,$2,$3,$4,$5,$6)
+		ON CONFLICT (org_id) DO UPDATE SET gif_enabled=$2, gif_rating=$3, max_image_mb=$4, max_video_mb=$5,
+		    max_voice_secs=$6, updated_at=now()`,
+		orgID, st.GifEnabled, st.GifRating, st.MaxImageMB, st.MaxVideoMB, st.MaxVoiceSecs)
+	return err
+}
+
+// canRead reports whether this person may read the channel a message is in: a member, or anybody for a public one.
+func (s *Service) canRead(ctx context.Context, orgID, principalID, messageID string) (channelID string, err error) {
+	err = s.db.QueryRow(ctx, `
+		SELECT m.channel_id::text FROM messages m
+		JOIN channels c ON c.id = m.channel_id
+		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $3
+		WHERE m.id = $2 AND m.org_id = $1 AND m.deleted_at IS NULL
+		  AND (c.visibility = 'public' OR me.principal_id IS NOT NULL)`,
+		orgID, messageID, principalID).Scan(&channelID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return channelID, err
+}
+
+// CanReadMessage is the channel a message is in, if this person may read it.
+func (s *Service) CanReadMessage(ctx context.Context, orgID, principalID, messageID string) (string, error) {
+	return s.canRead(ctx, orgID, principalID, messageID)
+}
+
+// ToggleReaction puts the emoji on a message, or takes this person's one off. It returns the channel, for the live event.
+func (s *Service) ToggleReaction(ctx context.Context, orgID, principalID, messageID, emoji string) (string, error) {
+	emoji = strings.TrimSpace(emoji)
+	if emoji == "" || utf8.RuneCountInString(emoji) > 16 {
+		return "", errors.New("channels: that is not an emoji")
+	}
+	ch, err := s.canRead(ctx, orgID, principalID, messageID)
+	if err != nil {
+		return "", err
+	}
+	tag, err := s.db.Exec(ctx, `DELETE FROM message_reactions WHERE message_id=$1 AND principal_id=$2 AND emoji=$3`,
+		messageID, principalID, emoji)
+	if err != nil {
+		return "", fmt.Errorf("channels: react: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		if _, err := s.db.Exec(ctx, `INSERT INTO message_reactions (message_id, principal_id, emoji) VALUES ($1,$2,$3)`,
+			messageID, principalID, emoji); err != nil {
+			return "", fmt.Errorf("channels: react: %w", err)
+		}
+	}
+	return ch, nil
+}
+
+// AttachParams is a file on a message.
+type AttachParams struct {
+	FileID     string
+	Kind       string
+	DurationMS int
+	Waveform   []int
+}
+
+// AttachMedia ties uploaded files to a message its author just posted.
+func (s *Service) AttachMedia(ctxOrg context.Context, orgID, authorID, messageID string, files []AttachParams) error {
+	var owner string
+	if err := s.db.QueryRow(ctxOrg, `SELECT author_id::text FROM messages WHERE id=$1 AND org_id=$2`, messageID, orgID).Scan(&owner); err != nil {
+		return ErrNotFound
+	}
+	if owner != authorID {
+		return errors.New("channels: only the author attaches to a message")
+	}
+	for i, f := range files {
+		kind := f.Kind
+		switch kind {
+		case "file", "image", "video", "voice":
+		default:
+			kind = "file"
+		}
+		var wave any
+		if len(f.Waveform) > 0 {
+			b, _ := json.Marshal(f.Waveform)
+			wave = string(b)
+		}
+		if _, err := s.db.Exec(ctxOrg, `
+			INSERT INTO message_attachments (message_id, file_id, kind, duration_ms, waveform, position)
+			SELECT $1, f.id, $3, NULLIF($4,0), $5::jsonb, $6 FROM files f WHERE f.id=$2 AND f.org_id=$7
+			ON CONFLICT DO NOTHING`, messageID, f.FileID, kind, f.DurationMS, wave, i, orgID); err != nil {
+			return fmt.Errorf("channels: attach: %w", err)
+		}
+	}
+	return nil
+}
+
+// SetEmbeds records the GIF or link previews a message carries.
+func (s *Service) SetEmbeds(ctx context.Context, orgID, messageID string, e []Embed) error {
+	b, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, `UPDATE messages SET embeds = $3::jsonb WHERE id=$1 AND org_id=$2`, messageID, orgID, string(b))
+	return err
+}
+
+// AttachmentReadable reports whether this person may open a file because a message in a channel they can read carries it.
+func (s *Service) AttachmentReadable(ctx context.Context, orgID, principalID, fileID string) (bool, error) {
+	var ok bool
+	err := s.db.QueryRow(ctx, `
+		SELECT EXISTS (
+		  SELECT 1 FROM message_attachments a
+		  JOIN messages m ON m.id = a.message_id AND m.deleted_at IS NULL AND m.org_id = $1
+		  JOIN channels c ON c.id = m.channel_id
+		  LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $3
+		  WHERE a.file_id = $2 AND (c.visibility = 'public' OR me.principal_id IS NOT NULL))`,
+		orgID, fileID, principalID).Scan(&ok)
+	return ok, err
+}
+
+// loadChatExtras fills in reactions, attachments and embeds for a page of messages, three queries however long the page is.
+func (s *Service) loadChatExtras(ctx context.Context, msgs []*Message) error {
+	if len(msgs) == 0 {
+		return nil
+	}
+	ids := make([]string, len(msgs))
+	by := map[string]*Message{}
+	for i, m := range msgs {
+		ids[i] = m.ID
+		by[m.ID] = m
+	}
+
+	rows, err := s.db.Query(ctx, `
+		SELECT r.message_id::text, r.emoji, r.principal_id::text, COALESCE(NULLIF(p.display_name,''), r.principal_id::text)
+		FROM message_reactions r JOIN principals p ON p.id = r.principal_id
+		WHERE r.message_id = ANY($1::uuid[]) ORDER BY r.created_at`, ids)
+	if err != nil {
+		return fmt.Errorf("channels: reactions: %w", err)
+	}
+	for rows.Next() {
+		var mid, emoji, pid, name string
+		if err := rows.Scan(&mid, &emoji, &pid, &name); err != nil {
+			rows.Close()
+			return err
+		}
+		m := by[mid]
+		var rx *Reaction
+		for i := range m.Reactions {
+			if m.Reactions[i].Emoji == emoji {
+				rx = &m.Reactions[i]
+			}
+		}
+		if rx == nil {
+			m.Reactions = append(m.Reactions, Reaction{Emoji: emoji})
+			rx = &m.Reactions[len(m.Reactions)-1]
+		}
+		rx.Count++
+		rx.People = append(rx.People, name)
+		rx.Members = append(rx.Members, pid)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	arows, err := s.db.Query(ctx, `
+		SELECT a.message_id::text, a.file_id::text, a.kind, f.filename, f.content_type, f.size_bytes,
+		       COALESCE(a.duration_ms,0), COALESCE(a.waveform::text,'[]')
+		FROM message_attachments a JOIN files f ON f.id = a.file_id
+		WHERE a.message_id = ANY($1::uuid[]) ORDER BY a.position`, ids)
+	if err != nil {
+		return fmt.Errorf("channels: attachments: %w", err)
+	}
+	for arows.Next() {
+		var mid, wave string
+		a := Attachment{}
+		if err := arows.Scan(&mid, &a.FileID, &a.Kind, &a.Filename, &a.Type, &a.Size, &a.DurationMS, &wave); err != nil {
+			arows.Close()
+			return err
+		}
+		_ = json.Unmarshal([]byte(wave), &a.Waveform)
+		by[mid].Attachments = append(by[mid].Attachments, a)
+	}
+	arows.Close()
+	if err := arows.Err(); err != nil {
+		return err
+	}
+
+	erows, err := s.db.Query(ctx, `SELECT id::text, embeds::text FROM messages WHERE id = ANY($1::uuid[]) AND embeds <> '[]'::jsonb`, ids)
+	if err != nil {
+		return fmt.Errorf("channels: embeds: %w", err)
+	}
+	defer erows.Close()
+	for erows.Next() {
+		var id, raw string
+		if err := erows.Scan(&id, &raw); err != nil {
+			return err
+		}
+		_ = json.Unmarshal([]byte(raw), &by[id].Embeds)
+	}
+	return erows.Err()
+}
+
+// SearchHit is one message a search found.
+type SearchHit struct {
+	MessageID   string
+	ChannelID   string
+	ChannelName string
+	Archived    bool
+	AuthorName  string
+	Excerpt     string
+	CreatedAt   time.Time
+}
+
+// SearchMessages finds messages by what they say and by the names of the files they carry, in every channel this person may
+// read, archived ones included: an archived channel is out of the list, not out of reach.
+func (s *Service) SearchMessages(ctx context.Context, orgID, principalID, q string, limit int) ([]SearchHit, error) {
+	q = strings.TrimSpace(q)
+	if q == "" {
+		return nil, nil
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 30
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT m.id::text, c.id::text, c.name, c.archived_at IS NOT NULL,
+		       COALESCE(NULLIF(p.display_name,''), m.author_id::text),
+		       ts_headline('simple', m.body, plainto_tsquery('simple', $3), 'MaxFragments=1,MaxWords=24,MinWords=8'),
+		       m.created_at
+		FROM messages m
+		JOIN channels c ON c.id = m.channel_id
+		JOIN principals p ON p.id = m.author_id
+		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $2
+		WHERE m.org_id = $1 AND m.deleted_at IS NULL
+		  AND (c.visibility = 'public' OR me.principal_id IS NOT NULL)
+		  AND (m.body_tsv @@ plainto_tsquery('simple', $3)
+		       OR EXISTS (SELECT 1 FROM message_attachments a JOIN files f ON f.id = a.file_id
+		                  WHERE a.message_id = m.id AND f.filename ILIKE '%' || $3 || '%'))
+		ORDER BY m.created_at DESC LIMIT $4`, orgID, principalID, q, limit)
+	if err != nil {
+		return nil, fmt.Errorf("channels: search: %w", err)
+	}
+	defer rows.Close()
+	var out []SearchHit
+	for rows.Next() {
+		var h SearchHit
+		if err := rows.Scan(&h.MessageID, &h.ChannelID, &h.ChannelName, &h.Archived, &h.AuthorName, &h.Excerpt, &h.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// UnreadTotal is what has arrived across every channel this person is in, for the badge in the rail. Archived channels never count.
+func (s *Service) UnreadTotal(ctx context.Context, orgID, principalID string) (int, error) {
+	var n int
+	err := s.db.QueryRow(ctx, `
+		SELECT count(*) FROM messages m
+		JOIN channels c ON c.id = m.channel_id AND c.archived_at IS NULL
+		JOIN channel_members cm ON cm.channel_id = c.id AND cm.principal_id = $2
+		WHERE m.org_id = $1 AND m.deleted_at IS NULL AND m.author_id <> $2
+		  AND (cm.last_read_at IS NULL OR m.created_at > cm.last_read_at)`, orgID, principalID).Scan(&n)
+	return n, err
+}
+
+// SetArchived archives a channel or brings it back. Nothing is deleted either way.
+func (s *Service) SetArchived(ctx context.Context, orgID, principalID, channelID string, archived bool) error {
+	tag, err := s.db.Exec(ctx, `
+		UPDATE channels c SET archived_at = CASE WHEN $4 THEN now() ELSE NULL END, updated_at = now()
+		WHERE c.id = $1 AND c.org_id = $2
+		  AND EXISTS (SELECT 1 FROM channel_members m WHERE m.channel_id = c.id AND m.principal_id = $3 AND m.role = 'admin')`,
+		channelID, orgID, principalID, archived)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotMember
+	}
+	return nil
+}
+
+// Person is somebody a message can mention.
+type Person struct{ ID, Name, Handle string }
+
+// People lists who can be mentioned by handle, for the @ picker. A contractor's mentions are still narrowed when the message is
+// posted, so this list shows nothing a mention would act on.
+func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT id::text, COALESCE(NULLIF(display_name,''), handle::text), handle::text
+		FROM principals WHERE org_id = $1 AND status = 'active' AND handle IS NOT NULL
+		  AND kind = 'user' ORDER BY 2 LIMIT 2000`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("channels: people: %w", err)
+	}
+	defer rows.Close()
+	var out []Person
+	for rows.Next() {
+		var p Person
+		if err := rows.Scan(&p.ID, &p.Name, &p.Handle); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}

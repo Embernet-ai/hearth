@@ -83,6 +83,7 @@ func setup(t *testing.T) *fx {
 			`DELETE FROM task_fields WHERE document_id IN (SELECT id FROM documents WHERE org_id=$1)`,
 			`DELETE FROM documents WHERE org_id=$1`,
 			`DELETE FROM channel_members WHERE channel_id IN (SELECT id FROM channels WHERE org_id=$1)`,
+			`DELETE FROM chat_settings WHERE org_id=$1`,
 			`DELETE FROM channels WHERE org_id=$1`,
 			`DELETE FROM principals WHERE org_id=$1`,
 			`DELETE FROM orgs WHERE id=$1`,

@@ -192,6 +192,7 @@ Channel
 Messages
 Comments
 ChannelMembers
+ArchivedView
 AttachedDocs
 MentionedIn
 CommentRemoved
@@ -260,6 +261,7 @@ CompanyKinds
 Parties
 SalesOn
 SalesNav
+KBURL
 Unowned
 CompanyTypes
 TypeSel

@@ -34,6 +34,7 @@
  "Approvals": null,
  "ApprovalsWaiting": 0,
  "ArchiveGroups": null,
+ "ArchivedView": false,
  "AskDept": {
   "Depth": 0,
   "Documents": 0,
@@ -262,6 +263,7 @@
  "IsAdmin": false,
  "IsFavorite": false,
  "JustRemoved": "",
+ "KBURL": "",
  "Kind": "",
  "KindChoice": false,
  "KindLabel": "",

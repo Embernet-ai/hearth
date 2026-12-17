@@ -229,6 +229,13 @@ spec:
                   key: {{ .Values.assistant.apiKeySecretKey | quote }}
             {{- end }}
             {{- end }}
+            {{- if .Values.chat.gifs.apiKeySecret }}
+            - name: HEARTH_GIPHY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.chat.gifs.apiKeySecret | quote }}
+                  key: {{ .Values.chat.gifs.apiKeySecretKey | quote }}
+            {{- end }}
             {{- if .Values.oidc.enabled }}
             {{- if .Values.opensearch.enabled }}
             - name: HEARTH_OPENSEARCH_URL

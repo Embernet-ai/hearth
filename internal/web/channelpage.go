@@ -20,13 +20,24 @@ import (
 
 func (s *Server) listChannels(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
-	list, err := s.channels.List(r.Context(), id.OrgID, id.PrincipalID)
+	archived := r.URL.Query().Get("archived") == "1"
+	var list []*channels.Channel
+	var err error
+	if archived {
+		list, err = s.channels.ListArchived(r.Context(), id.OrgID, id.PrincipalID)
+	} else {
+		list, err = s.channels.List(r.Context(), id.OrgID, id.PrincipalID)
+	}
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "list channels", "error", err)
 		s.fail(w, r, http.StatusInternalServerError, "could not load the channels")
 		return
 	}
-	s.render(w, r, "channels", page{Title: "Channels", Channels: list})
+	title := "Channels"
+	if archived {
+		title = "Archived channels"
+	}
+	s.render(w, r, "channels", page{Title: title, Channels: list, ArchivedView: archived})
 }
 
 func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) {
@@ -64,7 +75,7 @@ func (s *Server) getChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	timeline, err := s.channels.ChannelTimeline(r.Context(), id.OrgID, id.PrincipalID, channelID, 200)
+	timeline, err := s.channels.ChannelTimeline(r.Context(), id.OrgID, id.PrincipalID, channelID, 50)
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "channel timeline", "error", err)
 		s.fail(w, r, http.StatusInternalServerError, "could not load the messages")
@@ -92,8 +103,13 @@ func (s *Server) getChannel(w http.ResponseWriter, r *http.Request) {
 		s.log.ErrorContext(r.Context(), "load people", "error", err)
 	}
 
+	// The channels rail beside the conversation.
+	rail, err := s.channels.List(r.Context(), id.OrgID, id.PrincipalID)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "channel rail", "error", err)
+	}
 	s.render(w, r, "channel", page{
-		Title: c.Name, Channel: c, Messages: timeline,
+		Title: c.Name, Channel: c, Messages: timeline, Channels: rail,
 		ChannelMembers: members, AttachedDocs: attached, People: people,
 	})
 }
@@ -114,6 +130,9 @@ func (s *Server) postChannelMessage(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, channels.ErrEmpty):
 		http.Redirect(w, r, "/channels/"+channelID, http.StatusSeeOther)
+		return
+	case errors.Is(err, channels.ErrArchived):
+		s.fail(w, r, http.StatusForbidden, "that channel is archived, so it is read only until it is restored")
 		return
 	case errors.Is(err, channels.ErrNotMember):
 		s.fail(w, r, http.StatusForbidden, "join the channel before posting in it")
@@ -300,4 +319,24 @@ func (s *Server) restoreMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+// archiveChannel takes a channel out of the list and the default views. Nothing in it is deleted, and it stays searchable.
+func (s *Server) archiveChannel(w http.ResponseWriter, r *http.Request) {
+	s.setChannelArchived(w, r, true)
+}
+
+// unarchiveChannel puts an archived channel back.
+func (s *Server) unarchiveChannel(w http.ResponseWriter, r *http.Request) {
+	s.setChannelArchived(w, r, false)
+}
+
+func (s *Server) setChannelArchived(w http.ResponseWriter, r *http.Request, archived bool) {
+	id := auth.From(r.Context())
+	channelID := r.PathValue("id")
+	if err := s.channels.SetArchived(r.Context(), id.OrgID, id.PrincipalID, channelID, archived); err != nil {
+		s.fail(w, r, http.StatusForbidden, "only an admin of the channel archives or restores it")
+		return
+	}
+	http.Redirect(w, r, "/channels/"+channelID, http.StatusSeeOther)
 }
