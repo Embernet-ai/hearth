@@ -25,6 +25,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/agents"
@@ -201,6 +202,8 @@ type Server struct {
 	notifyDB *pgxpool.Pool
 	// kbBase is EmberOps' address when Hearth runs on it; the knowledge base lives at kbBase/kb and moved pages redirect there.
 	kbBase string
+	// chatEnsured holds the people already put in the Everyone channel by this process, so the check runs once each.
+	chatEnsured sync.Map
 	// inboundKey and mailReady are configuration the pages need to answer for.
 	inboundKey string
 	mailReady  bool
@@ -1096,8 +1099,13 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 		}
 	}
 
-	// The unread in their chat conversations, for the badge on Chat in the menu.
+	// The unread in their chat conversations, for the badge on Chat in the menu. A person new to the company is put in Everyone here, once.
 	if p.Identity != nil && s.channels != nil {
+		if _, done := s.chatEnsured.LoadOrStore(p.Identity.PrincipalID, true); !done {
+			if err := s.channels.EnsureEveryone(r.Context(), p.Identity.OrgID, p.Identity.PrincipalID); err != nil {
+				s.chatEnsured.Delete(p.Identity.PrincipalID)
+			}
+		}
 		if n, err := s.channels.UnreadTotal(r.Context(), p.Identity.OrgID, p.Identity.PrincipalID); err == nil {
 			p.ChatUnread = n
 		}

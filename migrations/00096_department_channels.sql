@@ -116,22 +116,8 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
--- +goose StatementBegin
-CREATE FUNCTION hearth_new_person_channel() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE cid uuid;
-BEGIN
-    IF NEW.kind = 'user' AND NEW.status = 'active' THEN
-        cid := hearth_everyone_channel(NEW.org_id);
-        IF cid IS NOT NULL THEN
-            INSERT INTO channel_members (channel_id, principal_id, role, last_read_at) VALUES (cid, NEW.id, 'member', now())
-            ON CONFLICT DO NOTHING;
-        END IF;
-    END IF;
-    RETURN NULL;
-END $$;
--- +goose StatementEnd
-CREATE TRIGGER principals_everyone_channel AFTER INSERT OR UPDATE OF status ON principals
-    FOR EACH ROW EXECUTE FUNCTION hearth_new_person_channel();
+-- A new person is put in Everyone by the application when they first load a page (channels.EnsureEveryone), not by a trigger on principals: a
+-- trigger there would make a channel for every person row anything inserts, which a person's own deletion could never undo.
 
 -- Backfill: a channel for every marked department and for the company, and everybody in theirs.
 SELECT hearth_dept_channel(id) FROM spaces WHERE parent_id IS NULL AND is_department AND deleted_at IS NULL;
@@ -146,8 +132,6 @@ WHERE c.company
 ON CONFLICT DO NOTHING;
 
 -- +goose Down
-DROP TRIGGER IF EXISTS principals_everyone_channel ON principals;
-DROP FUNCTION IF EXISTS hearth_new_person_channel();
 DROP FUNCTION IF EXISTS hearth_everyone_channel(uuid);
 DROP INDEX IF EXISTS channels_company_idx;
 ALTER TABLE channels DROP COLUMN IF EXISTS company;

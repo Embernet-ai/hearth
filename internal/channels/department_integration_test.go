@@ -56,6 +56,11 @@ func TestDepartmentsAreTheChannels(t *testing.T) {
 		t.Fatalf("a person taken out of the department is still in its channel")
 	}
 	// the company channel has everybody, and a space that is not marked as a department has no channel
+	for _, who := range []string{f.alice, f.bob} {
+		if err := f.svc.EnsureEveryone(ctx, f.org, who); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var everyone string
 	if err := db.QueryRow(ctx, `SELECT id::text FROM channels WHERE org_id=$1 AND company`, f.org).Scan(&everyone); err != nil {
 		t.Fatalf("no Everyone channel: %v", err)
