@@ -364,6 +364,8 @@ func TestReshape(t *testing.T) {
 	if got, err := w.dc.Linked(ctx, w.org, ls, okDoc); err != nil || len(got) != 0 {
 		t.Errorf("a super admin sees %d linked Executive documents: %v", len(got), err)
 	}
+	w.exec(`INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by) VALUES (gen_random_uuid(),$1,'document',$2,$3,'edit',$4)`,
+		w.org, okDoc, core.Subject{Kind: core.SubjectPrincipal, ID: w.who["patrick"]}.Key(), w.who["admin"])
 	ps, _ := w.az.SubjectsFor(ctx, w.org, w.who["patrick"])
 	if got, err := w.dc.Linked(ctx, w.org, ps, okDoc); err != nil || len(got) != 2 {
 		t.Errorf("Patrick sees %d of the 2 linked Executive documents: %v", len(got), err)
