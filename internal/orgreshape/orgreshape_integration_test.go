@@ -16,6 +16,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/orgreshape"
 	"github.com/Embernet-ai/hearth/internal/plant"
 	"github.com/Embernet-ai/hearth/internal/platform/pg"
+	"github.com/Embernet-ai/hearth/internal/search"
 )
 
 type world struct {
@@ -91,12 +92,13 @@ func build(t *testing.T) *world {
 	az := authz.New(pools.Web)
 	w := &world{t: t, pools: pools, az: az, pl: plant.New(pools.Web, az), dc: docs.New(pools.Web, az), org: uuid.NewString(), who: map[string]string{}, sp: map[string]string{}}
 	w.exec(`INSERT INTO orgs (id, slug, name) VALUES ($1,$2,'Reshape')`, w.org, "rs-"+w.org[:8])
-	for _, n := range []string{"admin", "patrick", "eric", "yessid", "david", "hrperson", "opsperson", "sales", "marketer", "other"} {
+	for _, n := range []string{"admin", "patrick", "eric", "yessid", "david", "hrperson", "opsperson", "sales", "marketer", "other", "lucas"} {
 		id := uuid.NewString()
 		w.who[n] = id
 		w.exec(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user',$3)`, id, w.org, n)
 	}
 	w.exec(`INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,'super_admin',$2)`, w.org, w.who["admin"])
+	w.exec(`INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,'super_admin',$3)`, w.org, w.who["lucas"], w.who["admin"])
 	t.Cleanup(func() {
 		ctx := context.Background()
 		for _, q := range []string{`SELECT audit_purge_org($1)`, `DELETE FROM outbox WHERE org_id=$1`, `DELETE FROM channel_members WHERE channel_id IN (SELECT id FROM channels WHERE org_id=$1)`,
@@ -312,6 +314,52 @@ func TestReshape(t *testing.T) {
 		for _, d := range []string{hrDoc, finDoc, revDoc} {
 			if err := w.az.Require(ctx, s, core.Ref{Type: core.EntityDocument, ID: d}, core.AccessView); err != nil {
 				t.Errorf("%s cannot open document %s inside Executive: %v", who, d, err)
+			}
+		}
+	}
+
+	// a super admin who is not one of the three cannot see, open or list anything inside Executive; outside it he still sees everything
+	luc := w.names(t, "lucas")
+	for _, no := range []string{"Executive", "Finance", "HR", "Operations", "Yessid", "Training", "Customer Requests", "Finance Projects"} {
+		if has(luc, no) {
+			t.Errorf("a super admin outside the three sees %q: %v", no, luc)
+		}
+	}
+	if !has(luc, "Sales") || !has(luc, "Marketing") || !has(luc, "Engineering") {
+		t.Errorf("a super admin lost what is outside Executive: %v", luc)
+	}
+	ls, _ := w.az.SubjectsFor(ctx, w.org, w.who["lucas"])
+	for _, d := range []string{hrDoc, finDoc, revDoc} {
+		if err := w.az.Require(ctx, ls, core.Ref{Type: core.EntityDocument, ID: d}, core.AccessView); err == nil {
+			t.Errorf("a super admin outside the three can open Executive document %s", d)
+		}
+	}
+	if err := w.az.Require(ctx, ls, core.Ref{Type: core.EntitySpace, ID: w.mustSpace(t, "Executive")}, core.AccessView); err == nil {
+		t.Errorf("a super admin outside the three can open Executive")
+	}
+	var postID string
+	_ = w.pools.Web.QueryRow(ctx, `SELECT id::text FROM documents WHERE org_id=$1 AND title='a post'`, w.org).Scan(&postID)
+	if err := w.az.Require(ctx, ls, core.Ref{Type: core.EntityDocument, ID: postID}, core.AccessView); err != nil {
+		t.Errorf("a super admin cannot open a Sales document: %v", err)
+	}
+	frag, args := authz.VisibleFilter("d.id", core.EntityDocument, ls, 2)
+	var listed int
+	if err := w.pools.Web.QueryRow(ctx, `SELECT count(*) FROM documents d WHERE d.org_id=$1 AND d.deleted_at IS NULL AND $2::text IS NOT NULL AND $3::text[] IS NOT NULL AND `+frag, append([]any{w.org}, args...)...).Scan(&listed); err != nil {
+		t.Fatal(err)
+	}
+	var inExec int
+	_ = w.pools.Web.QueryRow(ctx, `SELECT count(*) FROM documents d WHERE d.org_id=$1 AND d.deleted_at IS NULL AND d.space_id IN (SELECT id FROM spaces WHERE org_id=$1 AND deleted_at IS NULL AND (name IN ('Executive','Finance','HR','Operations','Customer Requests','Yessid','Training','Finance Projects','Daily','Performance Reviews') ))`, w.org).Scan(&inExec)
+	var visibleExec int
+	if err := w.pools.Web.QueryRow(ctx, `SELECT count(*) FROM documents d WHERE d.org_id=$1 AND d.deleted_at IS NULL AND d.space_id IN (SELECT id FROM spaces WHERE org_id=$1 AND name IN ('Executive','Finance','HR','Operations','Customer Requests','Yessid','Training','Finance Projects','Daily','Performance Reviews')) AND $2::text IS NOT NULL AND $3::text[] IS NOT NULL AND `+frag, append([]any{w.org}, args...)...).Scan(&visibleExec); err != nil {
+		t.Fatal(err)
+	}
+	if visibleExec != 0 || inExec == 0 || listed == 0 {
+		t.Errorf("a super admin's document list: %d of %d Executive documents shown, %d in all", visibleExec, inExec, listed)
+	}
+	if hits, err := search.NewPostgres(w.pools.Web).Search(ctx, w.org, ls, search.Query{Text: "task", Limit: 50}); err == nil {
+		for _, h := range hits.Hits {
+			if h.EntityID == hrDoc || h.EntityID == finDoc || h.EntityID == revDoc {
+				t.Errorf("search shows a super admin an Executive document: %s", h.Title)
 			}
 		}
 	}

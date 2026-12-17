@@ -166,7 +166,7 @@ func (s *Service) Search(ctx context.Context, orgID string, subjects core.Subjec
 			// The cluster answers from the subject list it was given at index
 			// time, so a grant that ended since, or was taken back a moment ago,
 			// still matches there. Ask the database about what came back.
-			if v, ok := s.fallback.(verifier); ok && !subjects.Super() {
+			if v, ok := s.fallback.(verifier); ok {
 				kept, verr := v.Verify(ctx, subjects, res.Hits)
 				if verr != nil {
 					return nil, fmt.Errorf("search: %w", verr)

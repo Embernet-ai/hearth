@@ -449,7 +449,7 @@ func (r *run) ensureRoot(name, kind string) (string, error) {
 }
 
 func (r *run) setDept(id string, on bool, seesSubs bool) error {
-	_, err := r.tx.Exec(r.ctx, `UPDATE spaces SET is_department=$2, members_see_subs=$3 WHERE id=$1::uuid AND (is_department IS DISTINCT FROM $2 OR members_see_subs IS DISTINCT FROM $3)`, id, on, seesSubs)
+	_, err := r.tx.Exec(r.ctx, `UPDATE spaces SET is_department=$2, members_only=$3 WHERE id=$1::uuid AND (is_department IS DISTINCT FROM $2 OR members_only IS DISTINCT FROM $3)`, id, on, seesSubs)
 	return err
 }
 

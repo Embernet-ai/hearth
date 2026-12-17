@@ -2,11 +2,53 @@
 --
 -- 00096 made a channel for each top-level department. This lets any space be a department, at any depth, so a sub-department has its own
 -- private channel. Who is in a channel is worked out, never hand-kept: the people filed under that space, plus the people filed under any
--- ancestor that has members_see_subs set (Executive). A person in Finance is in Finance's channel and nothing above it. A person in
+-- ancestor that has members_only set (Executive). A person in Finance is in Finance's channel and nothing above it. A person in
 -- Executive is in Executive's channel and in every channel under it.
+--
+-- members_only is the one setting that makes a space private to its people: only the people filed under it, or under a part of it,
+-- reach it, and being a super admin opens nothing there. Executive carries it. Everything inside it follows, documents, tasks, search,
+-- chat, the API and the tools, through hearth_space_ok below. Turning it off on the space (UPDATE spaces SET members_only = false) hands
+-- it back to the usual rules.
 
 -- +goose Up
-ALTER TABLE spaces ADD COLUMN members_see_subs boolean NOT NULL DEFAULT false;
+ALTER TABLE spaces ADD COLUMN members_only boolean NOT NULL DEFAULT false;
+CREATE INDEX spaces_members_only_idx ON spaces (id) WHERE members_only;
+
+-- Whether a principal may reach a space. True when no space from this one up to the top is members_only; otherwise true only for a person
+-- filed under one of the spaces from this one up to the highest members_only space. No principal means the system itself, which is trusted.
+-- +goose StatementBegin
+CREATE FUNCTION hearth_space_ok(p_space uuid, p_principal text) RETURNS boolean LANGUAGE plpgsql STABLE AS $$
+DECLARE r boolean;
+BEGIN
+    IF p_space IS NULL OR p_principal IS NULL OR p_principal = '' THEN RETURN true; END IF;
+    IF NOT EXISTS (SELECT 1 FROM spaces WHERE members_only) THEN RETURN true; END IF;
+    WITH RECURSIVE up AS (
+        SELECT id, parent_id, members_only, 0 AS d FROM spaces WHERE id = p_space
+      UNION ALL
+        SELECT s.id, s.parent_id, s.members_only, up.d + 1 FROM spaces s JOIN up ON s.id = up.parent_id WHERE up.d < 12
+    )
+    SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM up WHERE members_only) THEN true
+                ELSE EXISTS (SELECT 1 FROM principal_departments pd
+                              WHERE pd.principal_id = p_principal::uuid
+                                AND pd.space_id IN (SELECT id FROM up WHERE d <= (SELECT max(d) FROM up WHERE members_only)))
+           END INTO r;
+    RETURN COALESCE(r, true);
+END $$;
+-- +goose StatementEnd
+
+-- The same question about a document or a space by id; anything else is not held in a members_only space.
+-- +goose StatementBegin
+CREATE FUNCTION hearth_restricted_ok(p_type text, p_id uuid, p_principal text) RETURNS boolean LANGUAGE plpgsql STABLE AS $$
+DECLARE sp uuid;
+BEGIN
+    IF p_type = 'space' THEN RETURN hearth_space_ok(p_id, p_principal);
+    ELSIF p_type = 'document' THEN
+        SELECT space_id INTO sp FROM documents WHERE id = p_id;
+        RETURN hearth_space_ok(sp, p_principal);
+    END IF;
+    RETURN true;
+END $$;
+-- +goose StatementEnd
 
 -- Where a space went when it was merged into another, so an old link to the merged space opens the one it became.
 CREATE TABLE space_moves (
@@ -78,7 +120,7 @@ BEGIN
                   UNION ALL
                     SELECT a.parent_id, up.depth + 1 FROM spaces a JOIN up ON a.id = up.id WHERE up.depth < 10
                 )
-                SELECT a.id FROM spaces a JOIN up ON up.id = a.id WHERE a.members_see_subs AND a.deleted_at IS NULL));
+                SELECT a.id FROM spaces a JOIN up ON up.id = a.id WHERE a.members_only AND a.deleted_at IS NULL));
         INSERT INTO channel_members (channel_id, principal_id, role, last_read_at)
         SELECT cid, pid, 'member', now() FROM unnest(want) AS pid ON CONFLICT DO NOTHING;
         DELETE FROM channel_members m WHERE m.channel_id = cid AND NOT (m.principal_id = ANY(want));
@@ -101,7 +143,7 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 DROP TRIGGER spaces_department_channel ON spaces;
-CREATE TRIGGER spaces_department_channel AFTER INSERT OR UPDATE OF name, kind, parent_id, deleted_at, is_department, members_see_subs ON spaces
+CREATE TRIGGER spaces_department_channel AFTER INSERT OR UPDATE OF name, kind, parent_id, deleted_at, is_department, members_only ON spaces
     FOR EACH ROW EXECUTE FUNCTION hearth_space_channel();
 
 -- +goose StatementBegin
@@ -119,4 +161,6 @@ END $$;
 -- +goose Down
 DROP TABLE IF EXISTS space_moves;
 DROP FUNCTION IF EXISTS hearth_dept_sync(uuid);
-ALTER TABLE spaces DROP COLUMN IF EXISTS members_see_subs;
+DROP FUNCTION IF EXISTS hearth_restricted_ok(text, uuid, text);
+DROP FUNCTION IF EXISTS hearth_space_ok(uuid, text);
+ALTER TABLE spaces DROP COLUMN IF EXISTS members_only;
