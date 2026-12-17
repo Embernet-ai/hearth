@@ -358,7 +358,7 @@
           </a>
         {:else}<p class="muted pad">Nothing found. Archived chats are searched too.</p>{/each}
       {:else}
-        {#if companyRows.length && !archivedView && (chip === 'all' || chip === 'unread' || chip === 'departments')}
+        {#if unreadOnly(companyRows).length && !archivedView && (chip === 'all' || chip === 'unread' || chip === 'departments')}
           <p class="sec">Company</p>
           {#each unreadOnly(companyRows) as c (c.id)}
             <a href={'/chat/' + c.id} class="crow" class:machine={c.system} class:on={c.id === chId} class:hasnew={c.unread > 0}>
@@ -386,7 +386,7 @@
             </a>
           {/each}
         {/if}
-        {#if showDMs && !archivedView}
+        {#if showDMs && !archivedView && (chip !== 'unread' || unreadOnly(dmsSorted).length)}
           <p class="sec">Direct messages</p>
           {#each unreadOnly(dmsSorted) as c (c.id)}
             <a href={'/chat/' + c.id} class="crow dm" class:on={c.id === chId} class:hasnew={c.unread > 0}>
