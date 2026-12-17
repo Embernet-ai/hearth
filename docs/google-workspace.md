@@ -55,7 +55,7 @@ Google's sign-in token carries no groups, so there is no group-to-role mapping f
 
 ## Moving an account over
 
-Settings, Connectors, then Import your drive and your calendar's history (`/settings/import-workspace`). Once a person has connected their account and ticked Files or Calendar, they can copy what is already there into Hearth, in the background, and watch each run on the same page.
+Settings, Connectors, then Import your drive, your mail and your calendar's history (`/settings/import-workspace`). Once a person has connected their account and ticked Files, Mail or Calendar, they can copy what is already there into Hearth, in the background, and watch each run on the same page.
 
 Copy my drive into Hearth makes a folder named for where it came from, a folder for each folder in the drive, and for each file a document in the matching folder with the file attached. Each document is dated as the file was, so nothing claims to have been made on the day of the move. A Google document, sheet or slide comes over as Word, Excel or PowerPoint. A file over 50 MB is left where it is and named in the run's notes. Making the top folder is an administrator's, as everywhere else in Hearth, so an administrator runs this import or makes the person a manager of a folder first.
 
@@ -64,6 +64,8 @@ What the import makes goes through the same stores a person's own work does, so 
 Who a folder was shared with comes over too. A person the Drive folder is shared with, matched to a Hearth person by email address, gets the same access to the Hearth folder: a viewer can view, a commenter can comment, an editor can edit. Nobody gets more than the Drive gave them. People the drive shares with who are not in Hearth are counted in the run's notes and left out, and links, groups and whole-domain sharing are not people and are left out. A file shared by itself, apart from its folder, keeps the access of the folder it sits in.
 
 Bring in my whole calendar history reads the calendar's events from up to ten years back through the same two-way sync the connector uses, so the rules and the links are the same.
+
+Bring in all my mail files every message of the mailbox into the person's own mailbox on the company mail server (Settings, Mail server), exactly as it was stored: the whole message with its attachments, the date it arrived, read or unread, and the folder it was in. Inbox stays Inbox, Sent mail goes to Sent, drafts to Drafts, and everything else (labels and other folders) to Archive. Spam and deleted mail are left behind. The person connects their mailbox on the Mail page first, and the import says so plainly when they have not. Because the mail now sits on your own server, a matter's search finds it with everything else.
 
 Running an import again skips what is already in Hearth, and a run that was stopped carries on where it stopped.
 

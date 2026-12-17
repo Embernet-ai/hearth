@@ -32,6 +32,7 @@ type Service struct {
 	backends map[Provider]Backend
 	now      func() time.Time
 	folders  Folders
+	mailbox  Mailbox
 	// syncImports runs an import in the caller's goroutine, for a test that needs it finished when the call returns.
 	syncImports bool
 }

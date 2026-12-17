@@ -29,7 +29,23 @@ import (
 const (
 	ImportFiles    = "files"
 	ImportCalendar = "calendar"
+	ImportMail     = "mail"
 )
+
+// Mailbox files a raw message into a person's mailbox on the company mail server. The installation supplies it, so an
+// imported message lands exactly as mail that arrived there would. It answers ErrNoMailbox for a person with no mailbox yet.
+type Mailbox interface {
+	Append(ctx context.Context, org, principal, folder string, raw []byte, when time.Time, seen bool) error
+}
+
+// WithMailbox gives the service the mail server's mailboxes, so a mailbox can be imported into them.
+func (s *Service) WithMailbox(m Mailbox) *Service {
+	s.mailbox = m
+	return s
+}
+
+// mailPage is how many messages an import reads at a time.
+const mailPage = 50
 
 // Folders makes a folder in Hearth. The installation supplies it, so an import lays folders out exactly as the person
 // would have made them by hand.
@@ -48,7 +64,7 @@ const notesKept = 50
 // Import is one run, as the page shows it.
 type Import struct {
 	ID, Provider, Kind, Source, Status string
-	Folders, Files, Events             int
+	Folders, Files, Events, Messages   int
 	Skipped, Failed                    int
 	Notes                              []string
 	StartedAt                          time.Time
@@ -62,10 +78,17 @@ func (i Import) Running() bool { return i.Status == "running" }
 // id, or empty for the whole drive) or calendar.
 func (s *Service) StartImport(ctx context.Context, orgID, principalID string, p Provider, kind, driveID, source string) (*Import, error) {
 	k := Files
-	if kind == ImportCalendar {
+	switch kind {
+	case ImportCalendar:
 		k = Calendar
-	} else if kind != ImportFiles {
-		return nil, errors.New("connect: import files or a calendar")
+	case ImportMail:
+		k = Mail
+		if s.mailbox == nil {
+			return nil, errors.New("connect: this installation has no company mail server to import mail into")
+		}
+	case ImportFiles:
+	default:
+		return nil, errors.New("connect: import files, a calendar or mail")
 	}
 	sess, err := s.session(ctx, orgID, principalID, p, k)
 	if err != nil {
@@ -94,6 +117,8 @@ func (s *Service) StartImport(ctx context.Context, orgID, principalID string, p 
 		switch kind {
 		case ImportFiles:
 			err = s.importDrive(bg, id, orgID, principalID, p, sess, driveID, source)
+		case ImportMail:
+			err = s.importMail(bg, id, orgID, principalID, p, sess)
 		default:
 			err = s.importCalendar(bg, id, orgID, principalID, p)
 		}
@@ -138,7 +163,7 @@ func (s *Service) Imports(ctx context.Context, principalID string) ([]Import, er
 }
 
 func (s *Service) imports(ctx context.Context, where string, args ...any) ([]Import, error) {
-	rows, err := s.db.Query(ctx, `SELECT id::text, provider, kind, source, status, folders, files, events, skipped, failed, notes, started_at, finished_at
+	rows, err := s.db.Query(ctx, `SELECT id::text, provider, kind, source, status, folders, files, events, messages, skipped, failed, notes, started_at, finished_at
 		FROM workspace_imports `+where+` ORDER BY started_at DESC LIMIT 20`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("connect: read imports: %w", err)
@@ -147,7 +172,7 @@ func (s *Service) imports(ctx context.Context, where string, args ...any) ([]Imp
 	var out []Import
 	for rows.Next() {
 		var i Import
-		if err := rows.Scan(&i.ID, &i.Provider, &i.Kind, &i.Source, &i.Status, &i.Folders, &i.Files, &i.Events, &i.Skipped, &i.Failed, &i.Notes, &i.StartedAt, &i.FinishedAt); err != nil {
+		if err := rows.Scan(&i.ID, &i.Provider, &i.Kind, &i.Source, &i.Status, &i.Folders, &i.Files, &i.Events, &i.Messages, &i.Skipped, &i.Failed, &i.Notes, &i.StartedAt, &i.FinishedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, i)
@@ -161,7 +186,7 @@ func (s *Service) note(ctx context.Context, id, line string) {
 
 func (s *Service) bump(ctx context.Context, id, column string) {
 	switch column {
-	case "folders", "files", "events", "skipped", "failed":
+	case "folders", "files", "events", "messages", "skipped", "failed":
 		_, _ = s.db.Exec(ctx, `UPDATE workspace_imports SET `+column+` = `+column+` + 1 WHERE id=$1`, id)
 	}
 }
@@ -327,12 +352,47 @@ func (s *Service) importCalendar(ctx context.Context, id, orgID, principalID str
 	return nil
 }
 
+// importMail files the whole mailbox, message by message, into the person's mailbox on the company mail server, each message as
+// it was received and read, in the folder it was in (Inbox, Sent, and everything else in Archive). A message already filed by an
+// earlier run is skipped, so running it again carries on where it stopped.
+func (s *Service) importMail(ctx context.Context, id, orgID, principalID string, p Provider, sess Session) error {
+	api := sess.Mail()
+	cursor := ""
+	for {
+		page, next, err := api.Export(ctx, cursor, mailPage)
+		if err != nil {
+			return err
+		}
+		for _, m := range page {
+			if _, ok := s.done(ctx, principalID, p, "mail", m.ID); ok {
+				s.bump(ctx, id, "skipped")
+				continue
+			}
+			if err := s.mailbox.Append(ctx, orgID, principalID, m.Folder, m.Raw, m.Received, !m.Unread); err != nil {
+				if errors.Is(err, ErrNoMailbox) {
+					return err
+				}
+				s.bump(ctx, id, "failed")
+				s.note(ctx, id, "a message was not filed: "+err.Error())
+				continue
+			}
+			s.mark(ctx, principalID, p, "mail", m.ID, "")
+			s.bump(ctx, id, "messages")
+		}
+		if next == "" {
+			return nil
+		}
+		cursor = next
+	}
+}
+
 // ImportChoice is what a person can bring over from one connected account.
 type ImportChoice struct {
 	Provider string
 	Label    string
 	Files    bool
 	Calendar bool
+	Mail     bool
 }
 
 // ImportChoices lists the connected accounts a person can import from, and what each covers.
@@ -354,7 +414,10 @@ func (s *Service) ImportChoices(ctx context.Context, orgID, principalID string) 
 		if on, _ := s.Enabled(ctx, orgID, p, Calendar); on && HasScopes(granted, b.Scopes(Calendar)) {
 			c.Calendar = true
 		}
-		if c.Files || c.Calendar {
+		if on, _ := s.Enabled(ctx, orgID, p, Mail); on && s.mailbox != nil && HasScopes(granted, b.Scopes(Mail)) {
+			c.Mail = true
+		}
+		if c.Files || c.Calendar || c.Mail {
 			out = append(out, c)
 		}
 	}

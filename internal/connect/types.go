@@ -103,6 +103,8 @@ var (
 	ErrScope = errors.New("connect: the connection does not include permission for this")
 	// ErrNotFound covers an absent item and one the person may not use.
 	ErrNotFound = errors.New("connect: not found")
+	// ErrNoMailbox is a person who has not yet connected their mailbox on the company mail server, so mail has nowhere to go.
+	ErrNoMailbox = errors.New("connect: connect your mailbox on the Mail page first, then import your mail")
 	// ErrWrongTenant means the account belongs to a tenant or domain the administrator did not connect.
 	ErrWrongTenant = errors.New("connect: that account is not in the connected tenant or domain")
 )
@@ -219,6 +221,19 @@ type MailAPI interface {
 	Labels(ctx context.Context) ([]string, error)
 	MarkRead(ctx context.Context, id string, read bool) error
 	Delete(ctx context.Context, id string) error
+	// Export reads a page of the whole mailbox as the raw messages the server holds, for moving a mailbox over. cursor is ""
+	// for the first page and the cursor returned for each next one ("" when there are no more).
+	Export(ctx context.Context, cursor string, limit int) ([]Exported, string, error)
+}
+
+// Exported is one message of a mailbox as it was stored: the raw RFC 822 text with attachments, when it arrived, whether it
+// was read, and which of Hearth's folders it belongs in (Inbox, Sent or Archive).
+type Exported struct {
+	ID       string
+	Raw      []byte
+	Received time.Time
+	Unread   bool
+	Folder   string
 }
 
 // Drive is a place files live: a person's OneDrive, a SharePoint document library, My Drive or a shared drive.

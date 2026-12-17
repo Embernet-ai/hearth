@@ -417,6 +417,7 @@
     "Calendar": true,
     "Files": true,
     "Label": "Google Workspace",
+    "Mail": true,
     "Provider": "google"
    }
   ],
@@ -429,6 +430,7 @@
     "Folders": 3,
     "ID": "i1",
     "Kind": "files",
+    "Messages": 0,
     "Notes": null,
     "Provider": "google",
     "Running": true,
@@ -445,12 +447,30 @@
     "Folders": 0,
     "ID": "i2",
     "Kind": "calendar",
+    "Messages": 0,
     "Notes": [
      "a.pdf is over 50 MB and was left where it is"
     ],
     "Provider": "google",
     "Running": false,
     "Skipped": 1,
+    "Source": "",
+    "StartedAt": "0001-01-01T00:00:00Z",
+    "Status": "done"
+   },
+   {
+    "Events": 0,
+    "Failed": 0,
+    "Files": 0,
+    "FinishedAt": null,
+    "Folders": 0,
+    "ID": "i3",
+    "Kind": "mail",
+    "Messages": 5200,
+    "Notes": null,
+    "Provider": "google",
+    "Running": false,
+    "Skipped": 0,
     "Source": "",
     "StartedAt": "0001-01-01T00:00:00Z",
     "Status": "done"

@@ -1072,3 +1072,52 @@ func (x filesAdapter) Delete(ctx context.Context, driveID, itemID string) error 
 		SupportsAllDrives(true).Fields("id").Context(ctx).Do()
 	return x.fail(ctx, err)
 }
+
+// Export reads a page of the whole mailbox, the way Gmail holds each message: the raw message with its attachments, when it
+// arrived, whether it was read and where it was filed. Spam and trash are not mail anybody is moving.
+func (x mailAdapter) Export(ctx context.Context, cursor string, limit int) ([]connect.Exported, string, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	call := x.gm.Users.Messages.List("me").MaxResults(int64(limit))
+	if cursor != "" {
+		call = call.PageToken(cursor)
+	}
+	list, err := call.Context(ctx).Do()
+	if err != nil {
+		return nil, "", x.fail(ctx, err)
+	}
+	var out []connect.Exported
+	for _, m := range list.Messages {
+		full, err := x.gm.Users.Messages.Get("me", m.Id).Format("raw").Context(ctx).Do()
+		if err != nil {
+			return out, "", x.fail(ctx, err)
+		}
+		raw, err := base64.URLEncoding.DecodeString(full.Raw)
+		if err != nil {
+			raw, err = base64.RawURLEncoding.DecodeString(full.Raw)
+		}
+		if err != nil || len(raw) == 0 {
+			continue // one unreadable message does not lose the rest
+		}
+		e := connect.Exported{ID: m.Id, Raw: raw, Received: time.UnixMilli(full.InternalDate).UTC(), Folder: "Archive"}
+		for _, l := range full.LabelIds {
+			switch l {
+			case "UNREAD":
+				e.Unread = true
+			case "DRAFT":
+				e.Folder = "Drafts"
+			case "SENT":
+				if e.Folder == "Archive" {
+					e.Folder = "Sent"
+				}
+			case "INBOX":
+				if e.Folder == "Archive" || e.Folder == "Sent" {
+					e.Folder = "Inbox"
+				}
+			}
+		}
+		out = append(out, e)
+	}
+	return out, list.NextPageToken, nil
+}

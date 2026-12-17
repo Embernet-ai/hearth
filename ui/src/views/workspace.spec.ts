@@ -50,7 +50,8 @@ describe('the workspace suite pages', () => {
     expect(words(d.querySelector('[data-choice="google"] h3')!)).toBe('Google Workspace');
     expect(d.querySelector('[data-choice="google"] form input[name=kind][value=files]')).not.toBeNull();
     expect(d.querySelector('[data-choice="google"] form input[name=kind][value=calendar]')).not.toBeNull();
-    expect([...d.querySelectorAll('table[data-imports] tr[data-import]')].map((r) => words(r).replace(/^\S+ \S+ /, ''))).toEqual(['google files Running 312000', 'google calendar Done 0084010']);
+    expect(d.querySelector('[data-choice="google"] form input[name=kind][value=mail]')).not.toBeNull();
+    expect([...d.querySelectorAll('table[data-imports] tr[data-import]')].map((r) => words(r).replace(/^\S+ \S+ /, ''))).toEqual(['google files Running 3120000', 'google calendar Done 00840010', 'google mail Done 000520000']);
     expect(words(d.querySelector('table[data-imports]')!)).toContain('over 50 MB');
   });
 
