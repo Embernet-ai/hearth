@@ -77,6 +77,10 @@ type Channel struct {
 	Attached int
 	// Source is where the channel came from: hearth, or clickup for a chat brought across, which is archived.
 	Source string
+	// Kind is channel, department or dm. A dm belongs to its people and nobody else.
+	Kind string
+	// Peers is who else is in a dm, by name, for the person looking.
+	Peers []string
 }
 
 // Message is one thing somebody said.
@@ -205,7 +209,8 @@ func (s *Service) list(ctx context.Context, orgID, principalID string, archived 
 		       (SELECT count(*) FROM grants g
 		         WHERE g.entity_type = 'document'
 		           AND g.subject_key = 'channel:' || c.id::text),
-		       c.archived_at, c.source
+		       c.archived_at, c.source, c.kind,
+		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id WHERE mm.channel_id = c.id AND mm.principal_id <> $2 ORDER BY 1) ELSE ARRAY[]::text[] END
 		FROM channels c
 		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $2
 		WHERE c.org_id = $1 AND (c.archived_at IS NOT NULL) = $3
@@ -221,7 +226,7 @@ func (s *Service) list(ctx context.Context, orgID, principalID string, archived 
 		c := &Channel{}
 		if err := rows.Scan(&c.ID, &c.OrgID, &c.Slug, &c.Name, &c.Topic,
 			&c.Visibility, &c.CreatedBy, &c.CreatedAt,
-			&c.Member, &c.Members, &c.Unread, &c.Attached, &c.ArchivedAt, &c.Source); err != nil {
+			&c.Member, &c.Members, &c.Unread, &c.Attached, &c.ArchivedAt, &c.Source, &c.Kind, &c.Peers); err != nil {
 			return nil, fmt.Errorf("channels: scan: %w", err)
 		}
 		out = append(out, c)
@@ -241,7 +246,8 @@ func (s *Service) Get(ctx context.Context, orgID, principalID, id string) (*Chan
 		       (SELECT count(*) FROM grants g
 		         WHERE g.entity_type = 'document'
 		           AND g.subject_key = 'channel:' || c.id::text),
-		       c.archived_at, c.source
+		       c.archived_at, c.source, c.kind,
+		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id WHERE mm.channel_id = c.id AND mm.principal_id <> $3 ORDER BY 1) ELSE ARRAY[]::text[] END
 		FROM channels c
 		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $3
 		WHERE c.id = $1 AND c.org_id = $2
@@ -249,7 +255,7 @@ func (s *Service) Get(ctx context.Context, orgID, principalID, id string) (*Chan
 		id, orgID, principalID).
 		Scan(&c.ID, &c.OrgID, &c.Slug, &c.Name, &c.Topic, &c.Visibility,
 			&c.CreatedBy, &c.CreatedAt, &c.Member, &c.Members, &c.Unread, &c.Attached,
-			&c.ArchivedAt, &c.Source)
+			&c.ArchivedAt, &c.Source, &c.Kind, &c.Peers)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, ErrNotFound
@@ -289,6 +295,13 @@ func (s *Service) Join(ctx context.Context, orgID, principalID, channelID string
 // already. Membership is access, so handing it out is not something a
 // bystander does.
 func (s *Service) Invite(ctx context.Context, orgID, actorID, channelID, principalID string) error {
+	var kind string
+	if err := s.db.QueryRow(ctx, `SELECT kind FROM channels WHERE id=$1 AND org_id=$2`, channelID, orgID).Scan(&kind); err != nil {
+		return ErrNotFound
+	}
+	if kind == "dm" {
+		return errors.New("channels: a direct message is between the people in it; start another one")
+	}
 	member, err := s.IsMember(ctx, channelID, actorID)
 	if err != nil {
 		return err

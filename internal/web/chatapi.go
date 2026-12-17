@@ -108,7 +108,7 @@ func (s *Server) chatErr(w http.ResponseWriter, err error) {
 		code = http.StatusNotFound
 	case errors.Is(err, channels.ErrNotMember), errors.Is(err, channels.ErrArchived):
 		code = http.StatusForbidden
-	case errors.Is(err, channels.ErrEmpty), errors.Is(err, channels.ErrDeleted):
+	case errors.Is(err, channels.ErrEmpty), errors.Is(err, channels.ErrDeleted), errors.Is(err, channels.ErrDMPeople):
 		code = http.StatusBadRequest
 	}
 	msg := strings.TrimPrefix(err.Error(), "channels: ")
@@ -281,7 +281,7 @@ func (s *Server) chatUnread(w http.ResponseWriter, r *http.Request) {
 
 // chatPeople feeds the @ picker: the people this person can see by name.
 func (s *Server) chatPeople(w http.ResponseWriter, r *http.Request) {
-	people, err := s.channels.People(r.Context(), auth.From(r.Context()).OrgID)
+	people, err := s.channels.People(r.Context(), auth.From(r.Context()).OrgID, auth.From(r.Context()).Subjects)
 	if err != nil {
 		s.chatErr(w, err)
 		return
@@ -773,7 +773,7 @@ func (s *Server) chatChannels(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(list))
 	for _, c := range list {
 		out = append(out, map[string]any{"id": c.ID, "name": c.Name, "topic": c.Topic, "private": c.Visibility == channels.Private,
-			"member": c.Member, "unread": c.Unread})
+			"member": c.Member, "unread": c.Unread, "kind": c.Kind, "peers": c.Peers})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"channels": out})
 }
@@ -789,4 +789,43 @@ func (s *Server) kbRedirect(w http.ResponseWriter, r *http.Request, docID string
 	}
 	http.Redirect(w, r, s.kbBase+"/"+route, http.StatusMovedPermanently)
 	return true
+}
+
+// chatOpenDM opens the direct message with the people sent, 2 to 8 of them counting the person asking, and returns it. The same set of
+// people always opens the same conversation. It answers a form (the Message button on a person's page, which then goes to the
+// conversation) and a JSON request (the picker in the chat).
+func (s *Server) chatOpenDM(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	var people []string
+	asJSON := strings.Contains(r.Header.Get("Content-Type"), "json")
+	if asJSON {
+		var in struct {
+			People []string `json:"people"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&in); err != nil {
+			s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed"})
+			return
+		}
+		people = in.People
+	} else {
+		if err := r.ParseForm(); err != nil {
+			s.fail(w, r, http.StatusBadRequest, "malformed form")
+			return
+		}
+		people = r.Form["people"]
+	}
+	ch, _, err := s.channels.OpenDM(r.Context(), id.OrgID, id.Subjects, people)
+	if err != nil {
+		if asJSON {
+			s.chatErr(w, err)
+			return
+		}
+		s.fail(w, r, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "channels: "))
+		return
+	}
+	if asJSON {
+		s.writeJSON(w, http.StatusOK, map[string]string{"id": ch.ID})
+		return
+	}
+	http.Redirect(w, r, "/channels/"+ch.ID, http.StatusSeeOther)
 }

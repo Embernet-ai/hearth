@@ -7,6 +7,10 @@
   const ch = $derived(dot?.Channel ?? {});
   const chId: string = $derived(String(ch?.ID ?? ''));
   const archived = $derived(!!ch?.ArchivedAt);
+  const isDM = $derived(ch?.Kind === 'dm');
+  const title = $derived(isDM ? (ch?.Peers ?? []).join(', ') || 'Direct message' : ch?.Name);
+  const channelsOnly = $derived(railList.filter((c) => c.kind !== 'dm'));
+  const dms = $derived(railList.filter((c) => c.kind === 'dm'));
   const canPost = $derived(!!ch?.Member && !archived);
 
   let msgs: any[] = $state([]);
@@ -44,6 +48,11 @@
   let nearBottom = true;
   let fresh = $state(0);
   let dragging = $state(false);
+  let newDM = $state(false);
+  let dmQ = $state('');
+  let dmPick: any[] = $state([]);
+  const dmMatches = $derived(people.filter((p) => !dmPick.some((x) => x.id === p.id) && (p.name + ' ' + p.handle).toLowerCase().includes(dmQ.toLowerCase())).slice(0, 8));
+  async function startDM() { if (!dmPick.length) return; try { const d = await j('/chat/dm', { method: 'POST', body: JSON.stringify({ people: dmPick.map((p) => p.id) }) }); location.assign('/channels/' + d.id); } catch (e: any) { err = e.message; } }
   let sel: string | null = $state(null);
 
   const QUICK = ['👍', '❤️', '😂', '🎉', '👀', '🙏', '🔥', '✅'];
@@ -87,7 +96,7 @@
   onMount(async () => {
     window.addEventListener('hearth:refresh', onRefresh);
     if (window.innerWidth >= 1200) panel = true;
-    railList = (dot?.Channels ?? []).map((c: any) => ({ id: c.ID, name: c.Name, topic: c.Topic, private: c.Visibility === 'private', member: c.Member, unread: c.Unread }));
+    railList = (dot?.Channels ?? []).map((c: any) => ({ id: c.ID, name: c.Name, topic: c.Topic, private: c.Visibility === 'private', member: c.Member, unread: c.Unread, kind: c.Kind, peers: c.Peers ?? [] }));
     try { settings = await j('/chat/api/settings'); gifsOn = settings.gifEnabled; } catch { /* defaults */ }
     try { people = (await j('/chat/api/people')).people; } catch { /* no picker */ }
     await loadLatest();
@@ -246,13 +255,29 @@
       </div>
     {:else}
       <nav class="chat-channels">
-        {#each railList as c}
+        <p class="railhead">Channels</p>
+        {#each channelsOnly as c}
           <a href={'/channels/' + c.id} class:on={c.id === chId} class:unread={c.unread > 0}>
             <span class="hash">{c.private ? '\u2022' : '#'}</span><span class="nm">{c.name}</span>
             {#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}
           </a>
         {/each}
-        <a class="all" href="/channels">All channels</a>
+        <p class="railhead">Direct messages <button type="button" class="ghost small newdm" onclick={() => (newDM = !newDM)} aria-label="New message" aria-expanded={newDM}>+</button></p>
+        {#if newDM}
+          <div class="dmnew">
+            <div class="pend">{#each dmPick as p}<span class="pchip">{p.name}<button type="button" aria-label={'Remove ' + p.name} onclick={() => (dmPick = dmPick.filter((x) => x.id !== p.id))}>×</button></span>{/each}</div>
+            <input type="search" placeholder={dmPick.length ? 'Add someone (up to 7)' : 'Who do you want to message?'} bind:value={dmQ} aria-label="Find a person" />
+            <ul class="dmlist">{#each dmMatches as p}<li><button type="button" onclick={() => { if (dmPick.length < 7) { dmPick = [...dmPick, p]; dmQ = ''; } }}>{p.name} <span class="muted small">@{p.handle}</span></button></li>{/each}</ul>
+            <button type="button" class="primary small" disabled={!dmPick.length} onclick={startDM}>Start</button>
+          </div>
+        {/if}
+        {#each dms as c}
+          <a href={'/channels/' + c.id} class:on={c.id === chId} class:unread={c.unread > 0}>
+            <span class="hash">@</span><span class="nm">{c.peers.join(', ') || 'Direct message'}</span>
+            {#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}
+          </a>
+        {/each}
+        
         <a class="all" href="/channels?archived=1">Archived</a>
       </nav>
     {/if}
@@ -262,7 +287,7 @@
     <header class="chat-head">
       <div class="chat-title">
         <a class="back" href="/channels" aria-label="All channels">‹</a>
-        <div><h1>{ch.Visibility === 'private' ? '' : '#'}{ch.Name}</h1>{#if ch.Topic}<p class="muted small">{ch.Topic}</p>{/if}</div>
+        <div><h1>{isDM ? '@ ' : ch.Visibility === 'private' ? '' : '#'}{title}</h1>{#if ch.Topic}<p class="muted small">{ch.Topic}</p>{/if}</div>
         {#if archived}<span class="tag">archived</span>{/if}
       </div>
       <div class="chat-tools">
@@ -271,7 +296,7 @@
           <summary class="ghost small" aria-label="More channel actions">More</summary>
           <div class="pop">
             {#if settings.admin}<button type="button" class="ghost small" onclick={() => (showSettings = !showSettings)}>Chat settings</button>{/if}
-            {#if ch.Member}
+            {#if ch.Member && !isDM}
               <form method="post" action={'/channels/' + chId + '/leave'} class="inline" data-confirm={'Leave ' + ch.Name + '? You lose access to everything attached to it.'}><button class="ghost small" type="submit">Leave</button></form>
               <form method="post" action={'/channels/' + chId + (archived ? '/unarchive' : '/archive')} class="inline"><button class="ghost small" type="submit">{archived ? 'Restore channel' : 'Archive channel'}</button></form>
             {:else if !archived}
@@ -381,7 +406,7 @@
           <ul class="mentions-pop" role="listbox">{#each mention as p}<li><button type="button" onclick={() => pick(p)}>@{p.handle} <span class="muted small">{p.name}</span></button></li>{/each}</ul>
         {/if}
         <div class="cbox">
-          <textarea bind:this={ta} bind:value={draft} rows="1" placeholder={'Message #' + ch.Name} aria-label="Message" oninput={typing} onkeydown={(e) => key(e)} onpaste={paste}></textarea>
+          <textarea bind:this={ta} bind:value={draft} rows="1" placeholder={'Message ' + (isDM ? title : '#' + ch.Name)} aria-label="Message" oninput={typing} onkeydown={(e) => key(e)} onpaste={paste}></textarea>
           <div class="ctools">
             <input type="file" bind:this={fileInput} multiple accept="image/*,video/*,audio/*,.pdf,.zip,.csv,.xlsx,.docx" hidden onchange={() => { files(fileInput?.files ?? null); if (fileInput) fileInput.value = ''; }} />
             <button type="button" class="ic" onclick={() => fileInput?.click()} aria-label="Attach photos, video or files" title="Attach"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 01-7-7l8.6-8.6a3.4 3.4 0 014.8 4.8l-8.6 8.6a1.7 1.7 0 01-2.4-2.4l7.9-7.9"/></svg></button>
@@ -416,7 +441,7 @@
       {:else}
         <h3>People</h3>
         <ul class="plain">{#each dot?.ChannelMembers ?? [] as p}<li>{p.Name}{#if p.Role === 'admin'} <span class="tag">admin</span>{/if}</li>{/each}</ul>
-        {#if ch.Member && !archived}
+        {#if ch.Member && !archived && !isDM}
           <form method="post" action={'/channels/' + chId + '/invite'} class="stack"><label for="principal">Add somebody</label>
             <select id="principal" name="principal">{#each dot?.People ?? [] as p}<option value={p.ID}>{p.Name}</option>{/each}</select><button type="submit" class="ghost small">Add</button></form>
         {/if}

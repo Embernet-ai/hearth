@@ -35,10 +35,12 @@ func (s *Server) listChannels(w http.ResponseWriter, r *http.Request) {
 	}
 	// Chat opens on the person's own department channel. The list is only the way to the archived ones, and for somebody in no channel.
 	if !archived && r.URL.Query().Get("all") != "1" {
-		for _, c := range list {
-			if c.Member {
-				http.Redirect(w, r, "/channels/"+c.ID, http.StatusSeeOther)
-				return
+		for _, wantDM := range []bool{false, true} {
+			for _, c := range list {
+				if c.Member && (c.Kind == "dm") == wantDM {
+					http.Redirect(w, r, "/channels/"+c.ID, http.StatusSeeOther)
+					return
+				}
 			}
 		}
 	}

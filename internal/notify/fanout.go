@@ -199,6 +199,47 @@ func (f *Fanout) message(ctx context.Context, orgID string, ref core.Ref, actor 
 		}
 	}
 
+	// A direct message is for the people in it, so each of them is told: it is a person writing to them, not a busy room.
+	if ref.Type == core.EntityChannel {
+		var kind string
+		_ = f.db.QueryRow(ctx, `SELECT kind FROM channels WHERE id=$1`, ref.ID).Scan(&kind)
+		if kind == "dm" {
+			rows, err := f.db.Query(ctx, `SELECT principal_id::text FROM channel_members WHERE channel_id=$1 AND principal_id::text <> $2`, ref.ID, actor)
+			if err != nil {
+				return fmt.Errorf("notify: read participants: %w", err)
+			}
+			var others []string
+			for rows.Next() {
+				var id string
+				if err := rows.Scan(&id); err != nil {
+					rows.Close()
+					return err
+				}
+				others = append(others, id)
+			}
+			rows.Close()
+			for _, id := range others {
+				if told[id] {
+					continue
+				}
+				created, err := f.svc.Deliver(ctx, Delivery{
+					OrgID: orgID, PrincipalID: id, Reason: ReasonMessaged,
+					Ref: ref, Title: title, Excerpt: body.Excerpt, ActorID: actor,
+					DedupeKey: fmt.Sprintf("event:%d", p.EventID),
+				})
+				if err != nil {
+					return err
+				}
+				if created {
+					if err := f.maybeEmail(ctx, orgID, id); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		}
+	}
+
 	// A channel message reaches its members through their own unread count
 	// rather than through the inbox. An inbox row per person per message turns
 	// a busy channel into a thousand rows nobody reads.

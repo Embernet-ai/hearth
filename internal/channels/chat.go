@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Embernet-ai/hearth/internal/core"
 )
 
 // Reaction is one emoji on a message and who put it there.
@@ -368,11 +370,17 @@ type Person struct{ ID, Name, Handle string }
 
 // People lists who can be mentioned by handle, for the @ picker. A contractor's mentions are still narrowed when the message is
 // posted, so this list shows nothing a mention would act on.
-func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
+func (s *Service) People(ctx context.Context, orgID string, actor core.Subjects) ([]Person, error) {
+	me := actor.Principal()
 	rows, err := s.db.Query(ctx, `
+		WITH RECURSIVE `+core.ReachablePeople("$2", "$3")+`
 		SELECT id::text, COALESCE(NULLIF(display_name,''), handle::text), handle::text
 		FROM principals WHERE org_id = $1 AND status = 'active' AND handle IS NOT NULL
-		  AND kind = 'user' ORDER BY 2 LIMIT 2000`, orgID)
+		  AND kind = 'user' AND id <> $2::uuid
+		  AND ($4::boolean
+		       OR NOT EXISTS (SELECT 1 FROM principals a WHERE a.id = $2::uuid AND a.contractor)
+		       OR id IN (SELECT id FROM reachable_people))
+		ORDER BY 2 LIMIT 2000`, orgID, me, actor.Keys(), actor.Super())
 	if err != nil {
 		return nil, fmt.Errorf("channels: people: %w", err)
 	}
