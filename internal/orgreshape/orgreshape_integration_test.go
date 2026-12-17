@@ -120,11 +120,15 @@ func build(t *testing.T) *world {
 	w.doc("opsfpp", "a finance task", "david")
 	w.space("opstr", "Training", "folder", "ops", "hrperson")
 	w.doc("opstr", "a training task", "hrperson")
+	w.space("opstrai", "AI & LLM Training", "project", "opstr", "hrperson")
 	w.space("opsarea2", "Ops", "area", "", "eric")
 	w.space("o2fp", "Finance Projects", "folder", "opsarea2")
 	w.space("o2fpp", "Daily", "project", "o2fp")
 	w.doc("o2fpp", "a second finance task", "eric")
 	w.doc("opsarea2", "the operating standard", "eric")
+	w.space("o2tr", "Training", "folder", "opsarea2")
+	w.space("o2trai", "AI & LLM Training", "project", "o2tr")
+	w.doc("o2trai", "an ai lesson", "eric")
 	w.space("cr", "Customer Requests", "area", "", "eric")
 	w.doc("cr", "a request", "eric")
 	w.space("yes", "Yessid", "area", "", "yessid")
@@ -233,6 +237,7 @@ func TestReshape(t *testing.T) {
 		"a finance task":         "Executive > Finance > Finance Projects > Daily",
 		"a second finance task":  "Executive > Finance > Finance Projects > Daily",
 		"a training task":        "Executive > HR > Training",
+		"an ai lesson":           "Executive > HR > Training > AI & LLM Training",
 		"a review":               "Executive > HR > Yessid > Performance Reviews",
 		"a request":              "Executive > Operations > Customer Requests",
 		"the operating standard": "Executive > Operations",

@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -60,6 +61,11 @@ type Report struct {
 // norm is how names are compared: case, spaces and punctuation do not make two spaces different.
 const norm = `regexp_replace(lower(%s), '[^a-z0-9]+', '', 'g')`
 
+var nonAlnum = regexp.MustCompile(`[^a-z0-9]+`)
+
+// normName is norm in Go.
+func normName(s string) string { return nonAlnum.ReplaceAllString(strings.ToLower(s), "") }
+
 func n(col string) string { return fmt.Sprintf(norm, col) }
 
 type run struct {
@@ -96,10 +102,13 @@ func Run(ctx context.Context, db *pgxpool.Pool, o Options) (*Report, error) {
 	if r.rep.TotalsBefore, err = r.totals(); err != nil {
 		return nil, err
 	}
-	steps := []func() error{r.foldDuplicates, r.archive, r.build, r.moves, r.channels, r.executivesSeeAll}
+	steps := []struct {
+		name string
+		do   func() error
+	}{{"fold Ops into Operations", r.foldDuplicates}, {"archive", r.archive}, {"build Executive", r.build}, {"move", r.moves}, {"channels", r.channels}, {"executives see all", r.executivesSeeAll}}
 	for _, s := range steps {
-		if err := s(); err != nil {
-			return nil, err
+		if err := s.do(); err != nil {
+			return nil, fmt.Errorf("orgreshape: step %q after %v: %w", s.name, r.rep.Steps, err)
 		}
 	}
 	if r.rep.After, err = r.counts(); err != nil {
@@ -145,12 +154,12 @@ func (r *run) one(q string, a ...any) (string, error) {
 func (r *run) root(name string) (string, error) {
 	return r.one(`SELECT s.id::text FROM spaces s WHERE s.org_id=$1 AND s.parent_id IS NULL AND s.deleted_at IS NULL AND `+n("s.name")+` = $2
 		ORDER BY (s.kind='area') DESC, (SELECT count(*) FROM documents d WHERE d.space_id=s.id AND d.deleted_at IS NULL) DESC, s.created_at LIMIT 1`,
-		r.o.OrgID, strings.ToLower(strings.ReplaceAll(name, " ", "")))
+		r.o.OrgID, normName(name))
 }
 
 func (r *run) child(parent, name string) (string, error) {
 	return r.one(`SELECT s.id::text FROM spaces s WHERE s.org_id=$1 AND s.parent_id=$2::uuid AND s.deleted_at IS NULL AND `+n("s.name")+` = $3 LIMIT 1`,
-		r.o.OrgID, parent, strings.ToLower(strings.ReplaceAll(name, " ", "")))
+		r.o.OrgID, parent, normName(name))
 }
 
 func (r *run) parentOf(id string) (string, error) {
@@ -159,7 +168,7 @@ func (r *run) parentOf(id string) (string, error) {
 
 func (r *run) rootsLike(prefix string) ([]string, error) {
 	rows, err := r.tx.Query(r.ctx, `SELECT id::text FROM spaces WHERE org_id=$1 AND parent_id IS NULL AND deleted_at IS NULL AND `+n("name")+` LIKE $2 ORDER BY created_at`,
-		r.o.OrgID, strings.ToLower(strings.ReplaceAll(prefix, " ", ""))+"%")
+		r.o.OrgID, normName(prefix)+"%")
 	if err != nil {
 		return nil, err
 	}
@@ -446,9 +455,19 @@ func (r *run) setDept(id string, on bool, seesSubs bool) error {
 
 // build makes Executive and files the people who run the company under it.
 func (r *run) build() error {
+	had, err := r.root("Executive")
+	if err != nil {
+		return err
+	}
 	exec, err := r.ensureRoot("Executive", "area")
 	if err != nil {
 		return err
+	}
+	if had == "" {
+		// First in the list, above the departments that sort by name.
+		if _, err := r.tx.Exec(r.ctx, `UPDATE spaces SET position=-1 WHERE id=$1::uuid`, exec); err != nil {
+			return err
+		}
 	}
 	if err := r.setDept(exec, true, true); err != nil {
 		return err
