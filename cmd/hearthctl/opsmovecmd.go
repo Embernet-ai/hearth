@@ -166,7 +166,16 @@ func runOpsMove(ctx context.Context, args []string) error {
 			Versions int
 		}
 		err = client.Call(ctx, "emberops_hearth.ops_move.work_order_history", map[string]any{"values": map[string]any{
-			"hearth_id": r.id, "doctype": opsKinds[r.kind], "comments": comments, "files": fl, "versions": versions}}, &out)
+			"hearth_id": r.id, "doctype": opsKinds[r.kind], "comments": comments, "files": []opsFile{}, "versions": versions}}, &out)
+		// Each file goes in a call of its own: a file can be 25 MB, and a request carrying several would be refused by the
+		// first size limit on the way. The EmberOps side finds a file it already holds by name and hash, so a rerun sends it again
+		// and writes nothing.
+		for i := 0; err == nil && i < len(fl); i++ {
+			var one struct{ Files int }
+			err = client.Call(ctx, "emberops_hearth.ops_move.work_order_history", map[string]any{"values": map[string]any{
+				"hearth_id": r.id, "doctype": opsKinds[r.kind], "files": []opsFile{fl[i]}}}, &one)
+			out.Files += one.Files
+		}
 		if err != nil {
 			failed++
 			log.Error("record not moved", "id", r.id, "kind", r.kind, "error", err)
