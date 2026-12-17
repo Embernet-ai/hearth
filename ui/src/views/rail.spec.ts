@@ -33,7 +33,7 @@ describe('the rail', () => {
       for (const gone of ['/assets', '/maintenance', '/plant', '/parts', '/canvas', '/work-orders', '/reports/service', '/scan']) {
         expect(hrefs(pg), `${gone} is still offered`).not.toContain(gone);
       }
-      for (const kept of ['/tasks', '/documents', '/projects', '/spaces', '/views', '/templates', '/time', '/time-off', '/reports/daily', '/calendar', '/rooms', '/wiki', '/channels', '/contacts', '/settings']) {
+      for (const kept of ['/tasks', '/documents', '/projects', '/spaces', '/views', '/templates', '/time', '/time-off', '/reports/daily', '/calendar', '/rooms', '/wiki', '/chat', '/contacts', '/settings']) {
         expect(hrefs(pg), `${kept} went missing`).toContain(kept);
       }
     }

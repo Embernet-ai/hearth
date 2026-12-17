@@ -61,7 +61,7 @@
   let dmQ = $state('');
   let dmPick: any[] = $state([]);
   const dmMatches = $derived(people.filter((p) => !dmPick.some((x) => x.id === p.id) && (p.name + ' ' + p.handle).toLowerCase().includes(dmQ.toLowerCase())).slice(0, 8));
-  async function startDM() { if (!dmPick.length) return; try { const d = await j('/chat/dm', { method: 'POST', body: JSON.stringify({ people: dmPick.map((p) => p.id) }) }); location.assign('/channels/' + d.id); } catch (e: any) { err = e.message; } }
+  async function startDM() { if (!dmPick.length) return; try { const d = await j('/dm', { method: 'POST', body: JSON.stringify({ people: dmPick.map((p) => p.id) }) }); location.assign('/channels/' + d.id); } catch (e: any) { err = e.message; } }
   let sel: string | null = $state(null);
 
   const QUICK = ['👍', '❤️', '😂', '🎉', '👀', '🙏', '🔥', '✅'];

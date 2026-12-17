@@ -118,6 +118,7 @@
  "ChannelMembers": null,
  "Channels": null,
  "Chart": null,
+ "ChatUnread": 0,
  "Checklist": null,
  "ChecklistOpen": false,
  "Children": null,

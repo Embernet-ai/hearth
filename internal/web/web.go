@@ -1677,7 +1677,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /chat/api/messages/{id}/replies", s.chatReplies)
 	authed.HandleFunc("POST /chat/api/messages/{id}/reactions", s.chatReact)
 	authed.HandleFunc("GET /chat/api/search", s.chatSearch)
-	authed.HandleFunc("POST /chat/dm", s.chatOpenDM)
+	authed.HandleFunc("POST /dm", s.chatOpenDM)
 	authed.HandleFunc("POST /spaces/{id}/department", s.setDepartment)
 	authed.HandleFunc("GET /chat/api/areas", s.chatAreas)
 	authed.HandleFunc("GET /chat/api/channels", s.chatChannels)
