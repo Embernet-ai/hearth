@@ -220,7 +220,7 @@ type Server struct {
 // type and a transposed pair compiles fine and fails at runtime.
 type Deps struct {
 	// KBBase is the EmberOps site root; empty switches the knowledge base entry and the old-link redirects off.
-	KBBase string
+	KBBase   string
 	Docs     docs.Store
 	Files    *files.Service
 	Auth     *auth.Service
@@ -778,9 +778,9 @@ type page struct {
 	Me string
 
 	// --- conversation --------------------------------------------------------
-	Channels       []*channels.Channel
+	Channels []*channels.Channel
 	// ArchivedView is the channels page showing the archived channels, the ClickUp chats among them.
-	ArchivedView bool
+	ArchivedView   bool
 	Channel        *channels.Channel
 	Messages       []*channels.Message
 	Comments       []*channels.Message
@@ -902,9 +902,9 @@ type page struct {
 	SalesOn bool
 	// SalesNav shows the Deals entry in the rail. Set on every render, so any
 	// page can carry it.
-	SalesNav       bool
+	SalesNav bool
 	// KBURL is the knowledge base: EmberOps' /kb pages, when this install has EmberOps. The rail's Knowledge base entry opens it.
-	KBURL string
+	KBURL          string
 	Unowned        []*crm.Unowned
 	CompanyTypes   []crm.CompanyType
 	TypeSel        string

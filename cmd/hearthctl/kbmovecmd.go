@@ -55,7 +55,7 @@ func runKBMove(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if !cfg.EmberOPSBackend() {
+	if !*dry && !cfg.EmberOPSBackend() {
 		return errors.New("set HEARTH_BACKEND=emberops and the HEARTH_EMBEROPS_* settings in this command's environment")
 	}
 	pools, err := pg.Open(ctx, pg.DefaultOptions(cfg.DatabaseURL))
@@ -63,15 +63,19 @@ func runKBMove(ctx context.Context, args []string) error {
 		return fmt.Errorf("connect to postgres: %w", err)
 	}
 	defer pools.Close()
-	provider, err := oidc.NewProvider(ctx, strings.TrimSuffix(cfg.OIDCIssuer, "/"))
-	if err != nil {
-		return fmt.Errorf("discover the identity provider: %w", err)
+	// A dry run reads and renders every page and needs nothing from EmberOps, so it runs against a copy of the data alone.
+	var client *emberops.Client
+	if !*dry {
+		provider, err := oidc.NewProvider(ctx, strings.TrimSuffix(cfg.OIDCIssuer, "/"))
+		if err != nil {
+			return fmt.Errorf("discover the identity provider: %w", err)
+		}
+		client = emberops.New(emberops.Config{
+			BaseURL: cfg.EmberOPSURL, HTTP: &http.Client{Timeout: 5 * time.Minute},
+			Service: &emberops.ClientCredentials{TokenURL: provider.Endpoint().TokenURL, ClientID: cfg.EmberOPSClientID,
+				ClientSecret: cfg.EmberOPSClientSecret, Scope: cfg.EmberOPSAudience},
+		})
 	}
-	client := emberops.New(emberops.Config{
-		BaseURL: cfg.EmberOPSURL, HTTP: &http.Client{Timeout: 5 * time.Minute},
-		Service: &emberops.ClientCredentials{TokenURL: provider.Endpoint().TokenURL, ClientID: cfg.EmberOPSClientID,
-			ClientSecret: cfg.EmberOPSClientSecret, Scope: cfg.EmberOPSAudience},
-	})
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
 	var inHearth int
@@ -106,7 +110,7 @@ func runKBMove(ctx context.Context, args []string) error {
 	}
 	type page struct {
 		id, title, body, format, category, author, email string
-		created, updated                                time.Time
+		created, updated                                 time.Time
 	}
 	var all []page
 	for rows.Next() {
@@ -178,8 +182,8 @@ func runKBMove(ctx context.Context, args []string) error {
 			continue
 		}
 		var out struct {
-			Name, Route    string
-			Created        bool
+			Name, Route     string
+			Created         bool
 			Versions, Files int
 		}
 		err = client.Call(ctx, "emberops_hearth.kb.kb_article", map[string]any{"values": map[string]any{
