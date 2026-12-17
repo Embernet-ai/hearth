@@ -351,6 +351,10 @@ func (s *Service) UnreadTotal(ctx context.Context, orgID, principalID string) (i
 
 // SetArchived archives a channel or brings it back. Nothing is deleted either way.
 func (s *Service) SetArchived(ctx context.Context, orgID, principalID, channelID string, archived bool) error {
+	var system bool
+	if err := s.db.QueryRow(ctx, `SELECT system FROM channels WHERE id=$1 AND org_id=$2`, channelID, orgID).Scan(&system); err == nil && system {
+		return ErrLocked
+	}
 	tag, err := s.db.Exec(ctx, `
 		UPDATE channels c SET archived_at = CASE WHEN $4 THEN now() ELSE NULL END, updated_at = now()
 		WHERE c.id = $1 AND c.org_id = $2

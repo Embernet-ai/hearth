@@ -227,3 +227,41 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .deptform label { flex-direction: row; align-items: center; gap: 6px; }
 
 .chatapp .pop[hidden] { display: none; }
+
+/* The Machine: the locked system channel. A robot where a person's picture goes, and a lock wherever it is named. */
+.mico { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: color-mix(in srgb, var(--accent-dim) 22%, var(--panel)); color: var(--accent-dim); flex: none; }
+.mico.lg { width: 28px; height: 28px; margin-right: 8px; vertical-align: -6px; }
+.lockic { display: inline-grid; place-items: center; color: var(--muted); margin-left: 6px; flex: none; }
+.crow.machine .lockic { margin-left: 0; }
+.cvhead h2 .lockic { vertical-align: -2px; }
+.av.machine { display: grid; place-items: center; background: color-mix(in srgb, var(--accent-dim) 22%, var(--panel)); color: var(--accent-dim); }
+.av.machine svg { width: 20px; height: 20px; }
+.ro.locked { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; padding: 14px 20px; border-top: 1px solid var(--line, var(--border)); color: var(--muted); font-size: 14px; background: var(--panel); }
+.cvhead h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cvhead .mico.lg { width: 26px; height: 26px; margin-right: 6px; }
+.ro.locked svg { flex: none; width: 18px; height: 18px; }
+.ro.locked span { text-align: left; }
+@media (max-width: 720px) {
+  .cvhead .ttl { flex: 1 1 auto; }
+  .cvhead .grow { display: none; }
+}
+@media (max-width: 720px) {
+  .cvhead .mstack .av { display: none; }
+  .cvhead .mstack .count { padding: 0 10px; }
+}
+
+.machpanel { margin: 10px 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
+.machpanel h3 { margin: 4px 0 0; font-size: 15px; }
+.machpanel p { margin: 0; }
+.machpanel .mrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.machpanel .mrow > label:not(.inline), .machpanel .mrow .lab { width: 90px; flex: none; font-size: 14px; }
+.machpanel .mrow input[type=text], .machpanel .mrow input:not([type]) { flex: 1 1 160px; max-width: 260px; }
+.machpanel .mrow #m-run { flex: 0 0 90px; }
+.machpanel label.inline { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; }
+.machpanel .days { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.machpanel .hols { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.machpanel .hols li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+.machpanel .holadd { display: flex; gap: 8px; flex-wrap: wrap; }
+.machpanel .holadd input { flex: 1 1 140px; }
+.machpanel .mfoot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 4px; }
+.machpanel .mfoot .small { margin-right: auto; }

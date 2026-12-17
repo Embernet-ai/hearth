@@ -101,6 +101,7 @@
    "Peers": null,
    "Slug": "",
    "Source": "",
+   "System": false,
    "Topic": "Faults, parts and who is on the floor",
    "Unread": 3,
    "Visibility": "public"
@@ -122,6 +123,7 @@
    "Peers": null,
    "Slug": "",
    "Source": "",
+   "System": false,
    "Topic": "Quotes in flight and who owns the follow up",
    "Unread": 0,
    "Visibility": "private"
@@ -143,6 +145,7 @@
    "Peers": null,
    "Slug": "",
    "Source": "",
+   "System": false,
    "Topic": "The December window",
    "Unread": 0,
    "Visibility": "public"
@@ -164,6 +167,7 @@
    "Peers": null,
    "Slug": "",
    "Source": "",
+   "System": false,
    "Topic": "Near misses and walk results",
    "Unread": 8,
    "Visibility": "public"

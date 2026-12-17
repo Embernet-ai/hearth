@@ -49,6 +49,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/hubassert"
 	"github.com/Embernet-ai/hearth/internal/jobs"
 	"github.com/Embernet-ai/hearth/internal/m365"
+	"github.com/Embernet-ai/hearth/internal/machine"
 	hmail "github.com/Embernet-ai/hearth/internal/mail"
 	"github.com/Embernet-ai/hearth/internal/mailint"
 	"github.com/Embernet-ai/hearth/internal/mailsettings"
@@ -600,6 +601,13 @@ func run() error {
 	mcpSrv.Add(apiSvc.TimeOffTools())
 	apiSvc.WithSchedule(schedSvc)
 	mcpSrv.Add(apiSvc.ScheduleTools())
+	// The Machine: the locked system channel, its scheduled jobs, and the tools to post as the system and add jobs.
+	machineSvc := machine.New(pools.Web, channelsSvc, cfg.PublicBaseURL.String(), log)
+	apiSvc.WithMachine(machineSvc)
+	machineSvc.OnPost(func(channelID string) {
+		hub.Publish(realtime.ChannelTopic(channelID), realtime.Event{Name: "message", Data: channelID})
+	})
+	mcpSrv.Add(apiSvc.MachineTools())
 	// Archive and restore, comments, time, assigning and sites: the rest of what the app does.
 	apiSvc.WithComments(channelsSvc)
 	apiSvc.WithCalendar(set.Calendar)
@@ -652,7 +660,7 @@ func run() error {
 	site, err := web.New(web.Deps{
 		KBBase:  kbBase,
 		Mailbox: mailboxSvc, Assistant: aiSvc, AssistantKeySet: cfg.AssistantAPIKey != "", AssistantAudit: aiAudit,
-		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, Workspace: wsSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc,
+		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Machine: machineSvc, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, Workspace: wsSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc,
 		Agents: agentsSvc, Connector: mcpSrv, Canvas: set.Canvas, API: apiSvc,
 		Offline: offlineSvc, Search: searchSvc,
 		Playground:   playground.New(pools.Web, azSvc, set.Plant, set.Docs, channelsSvc, set.Time, set.TimeOff),
@@ -856,6 +864,7 @@ func run() error {
 	// The time clock's auto clock-out, and the EmberOPS copy of the schedule. Both are idempotent, so every replica may run them.
 	if cfg.WorkerEnabled {
 		go keepClockTidy(ctx, schedSvc, log)
+		go machineSvc.Run(ctx)
 		go keepRetention(ctx, wsSvc, log)
 		if schedSync != nil {
 			go schedSync.ResyncLoop(ctx, schedSvc)

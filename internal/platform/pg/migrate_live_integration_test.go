@@ -69,6 +69,10 @@ func TestAMigrationBelowTheDatabaseVersionIsApplied(t *testing.T) {
 	}
 
 	// A database that already ran these under their 2.52.0 numbers (96 and 97) meets them again as 99 and 100, and must take them quietly.
+	// Anything numbered above 100 is undone first, so this step is about 99 and 100 alone and a later migration cannot change it.
+	if err := goose.DownToContext(ctx, db, migrations.Dir, 100); err != nil {
+		t.Fatalf("back to 100: %v", err)
+	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM goose_db_version WHERE version_id IN (99, 100)`); err != nil {
 		t.Fatal(err)
 	}

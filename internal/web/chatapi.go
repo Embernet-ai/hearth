@@ -107,7 +107,7 @@ func (s *Server) chatErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, channels.ErrNotFound):
 		code = http.StatusNotFound
-	case errors.Is(err, channels.ErrNotMember), errors.Is(err, channels.ErrArchived):
+	case errors.Is(err, channels.ErrNotMember), errors.Is(err, channels.ErrArchived), errors.Is(err, channels.ErrLocked):
 		code = http.StatusForbidden
 	case errors.Is(err, channels.ErrEmpty), errors.Is(err, channels.ErrDeleted), errors.Is(err, channels.ErrDMPeople):
 		code = http.StatusBadRequest
@@ -785,7 +785,7 @@ func (s *Server) chatChannels(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(list))
 	for _, c := range list {
 		out = append(out, map[string]any{"id": c.ID, "name": c.Name, "topic": c.Topic, "private": c.Visibility == channels.Private,
-			"member": c.Member, "unread": c.Unread, "kind": c.Kind, "peers": c.Peers, "slug": c.Slug,
+			"member": c.Member, "unread": c.Unread, "kind": c.Kind, "system": c.System, "peers": c.Peers, "slug": c.Slug,
 			"lastLine": c.LastLine, "lastAt": c.LastAt, "lastRead": c.LastRead})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"channels": out})

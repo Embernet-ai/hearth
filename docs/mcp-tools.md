@@ -39,6 +39,7 @@ back exactly that state. A post that is already published cannot be archived, be
 | `devices_list`, `device_revoke`, `rooms_list`, `room_add`, `room_archive`, `room_book`, `room_cancel` | Signed-in devices, and rooms and their bookings. |
 | `mail_folders`, `mail_list`, `mail_read`, `mail_search`, `mail_send`, `mail_archive` | Your mailbox on the company mail server: folders, a page of a folder, read, search, send, and archive a message. Nothing is deleted. |
 | `wiki_list`, `wiki_read`, `wiki_write`, `wiki_archive` | The team wiki: read, write a new version, archive and restore a page. |
+| `machine_post`, `machine_info`, `machine_jobs`, `machine_job_add`, `machine_job_set`, `machine_pending`, `machine_run_done`, `machine_settings_set`, `machine_holidays`, `machine_holiday_set` | The Machine, the company's locked system channel (admins only, every use audited): post in it as the system, list and change its scheduled jobs, add a job (a message on a schedule, or a prompt an assistant runs and closes with `machine_run_done`), set its time zone and the company holidays. The first job names everyone who has not filed the last working day's daily report. |
 
 Archiving a marketing person marks them do not contact, tags them `archived` and takes them out of their segments, and records what they held; restoring puts the same do-not-contact state, tags and segments back.
 

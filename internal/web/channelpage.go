@@ -150,6 +150,9 @@ func (s *Server) postChannelMessage(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, channels.ErrArchived):
 		s.fail(w, r, http.StatusForbidden, "that channel is archived, so it is read only until it is restored")
 		return
+	case errors.Is(err, channels.ErrLocked):
+		s.fail(w, r, http.StatusForbidden, "that channel is The Machine's. Only the system posts in it, and you can react to what it says")
+		return
 	case errors.Is(err, channels.ErrNotMember):
 		s.fail(w, r, http.StatusForbidden, "join the channel before posting in it")
 		return
@@ -177,7 +180,10 @@ func (s *Server) joinChannel(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) leaveChannel(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
-	if err := s.channels.Leave(r.Context(), r.PathValue("id"), id.PrincipalID); err != nil {
+	if err := s.channels.Leave(r.Context(), r.PathValue("id"), id.PrincipalID); errors.Is(err, channels.ErrLocked) {
+		s.fail(w, r, http.StatusForbidden, "everybody in the company is in The Machine, and it stays that way")
+		return
+	} else if err != nil {
 		s.log.ErrorContext(r.Context(), "leave channel", "error", err)
 		s.fail(w, r, http.StatusInternalServerError, "could not leave")
 		return

@@ -57,6 +57,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/importer/clickup"
 	"github.com/Embernet-ai/hearth/internal/jobs"
 	"github.com/Embernet-ai/hearth/internal/m365"
+	"github.com/Embernet-ai/hearth/internal/machine"
 	"github.com/Embernet-ai/hearth/internal/mail"
 	"github.com/Embernet-ai/hearth/internal/mailint"
 	"github.com/Embernet-ai/hearth/internal/mailsettings"
@@ -91,6 +92,8 @@ type Server struct {
 	files    *files.Service
 	views    views.Store
 	channels *channels.Service
+	// machine is The Machine's settings behind the chat's admin panel. Nil hides the panel.
+	machine *machine.Service
 	// inbox rather than notify, because the Server already has a notify method
 	// for the realtime hub and two things called the same thing is how a
 	// refactor introduces a bug nobody can see.
@@ -229,15 +232,17 @@ type Deps struct {
 	Auth     *auth.Service
 	Views    views.Store
 	Channels *channels.Service
-	Notify   *notify.Service
-	Push     *push.Service
-	Rules    rules.Store
-	Engine   *rules.Engine
-	Time     timelog.Store
-	Maint    maint.Store
-	PM       *maint.Generator
-	Plant    plant.Store
-	CRM      crm.Store
+	// Machine is The Machine, for the admin panel in the chat.
+	Machine *machine.Service
+	Notify  *notify.Service
+	Push    *push.Service
+	Rules   rules.Store
+	Engine  *rules.Engine
+	Time    timelog.Store
+	Maint   maint.Store
+	PM      *maint.Generator
+	Plant   plant.Store
+	CRM     crm.Store
 	// Sales is the Postgres-only sales side. Leave nil to switch the pages off.
 	Sales crm.Sales
 	// CRMViews are the saved views of the CRM lists. May be nil.
@@ -327,7 +332,7 @@ type Deps struct {
 func New(d Deps) (*Server, error) {
 	s := &Server{
 		kbBase: strings.TrimSuffix(d.KBBase, "/"), docs: d.Docs, files: d.Files, auth: d.Auth, views: d.Views,
-		channels: d.Channels, inbox: d.Notify, push: d.Push, search: d.Search, playground: d.Playground, timeoff: d.TimeOff, schedule: d.Schedule, people: d.People, deptreq: d.DeptRequests,
+		channels: d.Channels, machine: d.Machine, inbox: d.Notify, push: d.Push, search: d.Search, playground: d.Playground, timeoff: d.TimeOff, schedule: d.Schedule, people: d.People, deptreq: d.DeptRequests,
 		rules: d.Rules, engine: d.Engine, time: d.Time,
 		maint: d.Maint, pm: d.PM, plant: d.Plant, crm: d.CRM, sales: d.Sales, crmViews: d.CRMViews,
 		mail: d.Mail, blocks: d.Blocks, ws: d.Workspace, mbx: d.Mailbox, ai: d.Assistant, aiKeySet: d.AssistantKeySet, aiAudit: d.AssistantAudit, mailset: d.MailSettings, orgMail: d.OrgMailer, calls: d.Calls,
@@ -1700,6 +1705,10 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /chat/api/people", s.chatPeople)
 	authed.HandleFunc("GET /chat/api/settings", s.chatSettingsGet)
 	authed.HandleFunc("POST /chat/api/settings", s.chatSettingsSave)
+	authed.HandleFunc("GET /chat/api/machine", s.machineGet)
+	authed.HandleFunc("POST /chat/api/machine/job", s.machineJobSave)
+	authed.HandleFunc("POST /chat/api/machine/settings", s.machineSettingsSave)
+	authed.HandleFunc("POST /chat/api/machine/holiday", s.machineHolidaySave)
 	authed.HandleFunc("POST /chat/api/media", s.chatUpload)
 	authed.HandleFunc("GET /chat/api/gifs", s.chatGifs)
 	authed.HandleFunc("GET /chat/media/{fid}", s.chatMedia)

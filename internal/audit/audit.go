@@ -132,6 +132,17 @@ const (
 	// The entity is the block list entry; after holds what it covers and the reason, before holds the same on a removal.
 	ActionBlocklistAdd    = "blocklist.add"
 	ActionBlocklistRemove = "blocklist.remove"
+
+	// The Machine's changes and posts. machine.post is a message in its locked channel, by an admin or the MCP tool; the
+	// scheduled ones carry the job's name and name no actor. The rest are its jobs, settings and holidays.
+	ActionMachinePost          = "machine.post"
+	ActionMachineScheduledPost = "machine.scheduled_post"
+	ActionMachineJobAdd        = "machine.job.add"
+	ActionMachineJobChange     = "machine.job.change"
+	ActionMachineJobArchive    = "machine.job.archive"
+	ActionMachineRunDone       = "machine.run.done"
+	ActionMachineSettings      = "machine.settings"
+	ActionMachineHoliday       = "machine.holiday"
 )
 
 // Entry is one thing that happened.
