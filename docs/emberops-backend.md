@@ -73,6 +73,8 @@ Where Hearth is connected to EmberOps, an old Hearth address for any of these op
 
 Work orders and assets keep their comments, files and earlier versions: `hearthctl ops-move` carries each across with its author and date (idempotent; `--dry-run` reads only; `--verify` compares counts) and records where each landed in `ops_moves`, which is what the redirect reads. Hearth's own rows stay in its tables as the archive. Nothing is deleted.
 
+No new work order, asset or purchase order is made in Hearth. With EmberOps connected, the API, the agent tools, rules, schedules and templates that make them create them in EmberOps (a repeated sync with the same key lands on the same record, and a template's body and checklist come along). With no EmberOps they are refused with "work orders, assets and purchase orders are made in EmberOps, not in Hearth". Inbound mail addresses make tasks and notes, not work orders. The ClickUp importer writes Hearth's tables directly and ClickUp is retired as a source, so it refuses these kinds with the same message.
+
 ## How a document is stored in `emberops` mode
 
 A document is more than its fields. Hearth's files, comments, links, grants, versions, time entries and search index all hang off the document id, and they do not move. So a document keeps a spine row in Postgres, and the operational record is projected into EmberOps beside it.
