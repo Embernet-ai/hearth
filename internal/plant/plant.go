@@ -785,7 +785,7 @@ func (s *Service) SpaceChildren(ctx context.Context, orgID string, actor core.Su
 		         WHERE d.space_id = sp.id AND d.deleted_at IS NULL) AS docs
 		FROM spaces sp
 		WHERE sp.org_id = $1 AND sp.parent_id = $2 AND sp.deleted_at IS NULL
-		  AND ($3::text[] @> ARRAY['*super'] OR EXISTS (
+		  AND (hearth_super_ok($3::text[], 'space', sp.id) OR EXISTS (
 		      SELECT 1 FROM grants g
 		       WHERE g.entity_type = 'space' AND g.entity_id = sp.id
 		         AND g.subject_key = ANY($3)

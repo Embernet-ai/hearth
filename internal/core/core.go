@@ -195,12 +195,16 @@ func (s Subjects) Keys() []string {
 // lets it through with `$n::text[] @> ARRAY['*super']`, so one filter serves everybody and a super admin sees all.
 const SuperKey = "*super"
 
+// PrincipalKeyPrefix carries the caller's id beside SuperKey, so hearth_super_ok can keep a members_only space (Executive) closed to a
+// super admin who is not filed under it.
+const PrincipalKeyPrefix = "*p:"
+
 // GrantKeys is Keys for a query that filters on grants by subject_key: the same keys, and for a super admin the one
 // that sees everything, because a super admin holds no grant on work other people made.
 func (s Subjects) GrantKeys() []string {
 	keys := s.Keys()
 	if s.Super() {
-		keys = append(keys, SuperKey)
+		keys = append(keys, SuperKey, PrincipalKeyPrefix+s.Principal())
 	}
 	return keys
 }

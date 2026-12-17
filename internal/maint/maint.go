@@ -309,7 +309,7 @@ func scanSchedules(rows pgx.Rows) ([]*Schedule, error) {
 // own. Giving it a second, independent answer to "who can see this" is how a
 // machine somebody was deliberately walled off from turns up on a list because
 // of the service interval attached to it.
-const visibleAsset = ` AND ($2::text[] @> ARRAY['*super'] OR EXISTS (
+const visibleAsset = ` AND (hearth_super_ok($2::text[], 'document', s.asset_id) OR EXISTS (
 	SELECT 1 FROM grants g
 	 WHERE g.entity_type = 'document'
 	   AND g.entity_id = s.asset_id

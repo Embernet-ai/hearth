@@ -101,7 +101,7 @@ func build(t *testing.T) *world {
 	w.exec(`INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,'super_admin',$3)`, w.org, w.who["lucas"], w.who["admin"])
 	t.Cleanup(func() {
 		ctx := context.Background()
-		for _, q := range []string{`SELECT audit_purge_org($1)`, `DELETE FROM outbox WHERE org_id=$1`, `DELETE FROM channel_members WHERE channel_id IN (SELECT id FROM channels WHERE org_id=$1)`,
+		for _, q := range []string{`SELECT audit_purge_org($1)`, `DELETE FROM outbox WHERE org_id=$1`, `DELETE FROM entity_links WHERE org_id=$1`, `DELETE FROM channel_members WHERE channel_id IN (SELECT id FROM channels WHERE org_id=$1)`,
 			`DELETE FROM channels WHERE org_id=$1`, `DELETE FROM principal_departments WHERE org_id=$1`, `DELETE FROM grants WHERE org_id=$1`,
 			`DELETE FROM document_versions WHERE document_id IN (SELECT id FROM documents WHERE org_id=$1)`, `DELETE FROM task_fields WHERE document_id IN (SELECT id FROM documents WHERE org_id=$1)`,
 			`DELETE FROM documents WHERE org_id=$1`, `DELETE FROM space_moves WHERE new_id IN (SELECT id FROM spaces WHERE org_id=$1)`, `DELETE FROM space_managers WHERE org_id=$1`,
@@ -355,6 +355,24 @@ func TestReshape(t *testing.T) {
 	}
 	if visibleExec != 0 || inExec == 0 || listed == 0 {
 		t.Errorf("a super admin's document list: %d of %d Executive documents shown, %d in all", visibleExec, inExec, listed)
+	}
+	// the other lists that used the super admin's key: linked documents and the space children
+	var okDoc string
+	_ = w.pools.Web.QueryRow(ctx, `SELECT id::text FROM documents WHERE org_id=$1 AND title='a post'`, w.org).Scan(&okDoc)
+	w.exec(`INSERT INTO entity_links (id, org_id, from_type, from_id, to_type, to_id, created_by) VALUES (gen_random_uuid(),$1,'document',$2,'document',$3,$4), (gen_random_uuid(),$1,'document',$2,'document',$5,$4)`,
+		w.org, okDoc, hrDoc, w.who["admin"], finDoc)
+	if got, err := w.dc.Linked(ctx, w.org, ls, okDoc); err != nil || len(got) != 0 {
+		t.Errorf("a super admin sees %d linked Executive documents: %v", len(got), err)
+	}
+	ps, _ := w.az.SubjectsFor(ctx, w.org, w.who["patrick"])
+	if got, err := w.dc.Linked(ctx, w.org, ps, okDoc); err != nil || len(got) != 2 {
+		t.Errorf("Patrick sees %d of the 2 linked Executive documents: %v", len(got), err)
+	}
+	if kids, err := w.pl.SpaceChildren(ctx, w.org, ls, w.mustSpace(t, "Executive")); err != nil || len(kids) != 0 {
+		t.Errorf("a super admin lists %d spaces inside Executive: %v", len(kids), err)
+	}
+	if kids, err := w.pl.SpaceChildren(ctx, w.org, ps, w.mustSpace(t, "Executive")); err != nil || len(kids) != 3 {
+		t.Errorf("Patrick lists %d spaces inside Executive, want 3: %v", len(kids), err)
 	}
 	if hits, err := search.NewPostgres(w.pools.Web).Search(ctx, w.org, ls, search.Query{Text: "task", Limit: 50}); err == nil {
 		for _, h := range hits.Hits {

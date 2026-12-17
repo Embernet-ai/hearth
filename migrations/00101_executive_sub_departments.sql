@@ -158,7 +158,16 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
+-- A super admin's grant key ('*super') opens everything except a members_only space. The caller's id rides in the same key list as '*p:<id>'.
+-- +goose StatementBegin
+CREATE FUNCTION hearth_super_ok(keys text[], p_type text, p_id uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT '*super' = ANY(keys)
+       AND hearth_restricted_ok(p_type, p_id, COALESCE((SELECT substr(k, 4) FROM unnest(keys) k WHERE k LIKE '*p:%' LIMIT 1), ''))
+$$;
+-- +goose StatementEnd
+
 -- +goose Down
+DROP FUNCTION IF EXISTS hearth_super_ok(text[], text, uuid);
 DROP TRIGGER IF EXISTS spaces_department_channel ON spaces;
 DROP FUNCTION IF EXISTS hearth_dept_sync(uuid);
 DROP FUNCTION IF EXISTS hearth_restricted_ok(text, uuid, text);
