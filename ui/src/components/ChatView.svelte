@@ -178,8 +178,9 @@
   const hue = (n: string) => { let h = 0; for (const c of n || '?') h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
   const tint = (n: string) => `background: color-mix(in srgb, hsl(${hue(n)} 70% 50%) 28%, var(--panel)); color: var(--fg)`;
   const stamp = (iso: string | null) => { if (!iso) return ''; const d = new Date(iso), n = new Date(); return d.toDateString() === n.toDateString() ? clock(iso) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
-  const machineRow = $derived(railList.find((c) => c.system));
-  const departments = $derived([...railList.filter((c) => c.kind !== 'dm' && !c.system)].sort((a, b) => (a.slug === 'everyone' ? -1 : b.slug === 'everyone' ? 1 : a.name.localeCompare(b.name))));
+  const companyRows = $derived([...railList.filter((c) => c.slug === 'everyone' && !c.system), ...railList.filter((c) => c.system)]);
+  const departments = $derived(railList.filter((c) => c.kind === 'department' && c.slug !== 'everyone' && !c.system).sort((a, b) => a.name.localeCompare(b.name)));
+  const plainChannels = $derived(railList.filter((c) => c.kind !== 'dm' && c.kind !== 'department' && !c.system && c.slug !== 'everyone').sort((a, b) => a.name.localeCompare(b.name)));
   const dmsSorted = $derived([...railList.filter((c) => c.kind === 'dm')].sort((a, b) => (b.lastAt || '').localeCompare(a.lastAt || '')));
   const showDepts = $derived(chip === 'all' || chip === 'unread' || chip === 'departments');
   const showDMs = $derived(chip === 'all' || chip === 'unread' || chip === 'people');
@@ -357,17 +358,28 @@
           </a>
         {:else}<p class="muted pad">Nothing found. Archived chats are searched too.</p>{/each}
       {:else}
-        {#if machineRow && !archivedView && (chip === 'all' || chip === 'unread') && (chip === 'all' || machineRow.unread > 0)}
-          <p class="sec">System</p>
-          <a href={'/chat/' + machineRow.id} class="crow machine" class:on={machineRow.id === chId} class:hasnew={machineRow.unread > 0}>
-            <span class="mico" aria-hidden="true">{@render robot()}</span><span class="nm">{machineRow.name}</span>
-            <span class="lockic" title="Locked: only the system posts here" aria-label="Locked">{@render lock()}</span>
-            {#if machineRow.unread}<span class="badge">{machineRow.unread > 99 ? '99+' : machineRow.unread}</span>{/if}
-          </a>
+        {#if companyRows.length && !archivedView && (chip === 'all' || chip === 'unread' || chip === 'departments')}
+          <p class="sec">Company</p>
+          {#each unreadOnly(companyRows) as c (c.id)}
+            <a href={'/chat/' + c.id} class="crow" class:machine={c.system} class:on={c.id === chId} class:hasnew={c.unread > 0}>
+              {#if c.system}<span class="mico" aria-hidden="true">{@render robot()}</span>{:else}<span class="hash">#</span>{/if}<span class="nm">{c.name}</span>
+              {#if c.system}<span class="lockic" title="Locked: only the system posts here" aria-label="Locked">{@render lock()}</span>{/if}
+              {#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}
+            </a>
+          {/each}
         {/if}
-        {#if showDepts && !archivedView}
+        {#if showDepts && !archivedView && unreadOnly(departments).length}
           <p class="sec">Departments</p>
           {#each unreadOnly(departments) as c (c.id)}
+            <a href={'/chat/' + c.id} class="crow" class:on={c.id === chId} class:hasnew={c.unread > 0}>
+              <span class="hash">#</span><span class="nm">{c.name}</span>
+              {#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}
+            </a>
+          {/each}
+        {/if}
+        {#if showDepts && !archivedView && unreadOnly(plainChannels).length}
+          <p class="sec">Channels</p>
+          {#each unreadOnly(plainChannels) as c (c.id)}
             <a href={'/chat/' + c.id} class="crow" class:on={c.id === chId} class:hasnew={c.unread > 0}>
               <span class="hash">#</span><span class="nm">{c.name}</span>
               {#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}
