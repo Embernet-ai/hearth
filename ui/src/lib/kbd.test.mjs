@@ -183,3 +183,24 @@ test('accept matches extensions, exact types and wildcards', () => {
   assert.ok(!accepts('.csv', file('p.png', 'image/png')));
   assert.ok(accepts('', file('any', '')));
 });
+
+test('a shortcut whose when says no leaves the key to the browser', () => {
+  let ran = 0;
+  let ok = false;
+  shortcut({ keys: 'mod+s', label: 'save', whileTyping: true, when: () => ok, run: () => ran++ });
+  const e1 = ev('s', { ctrlKey: true });
+  assert.equal(dispatch(e1), 'none');
+  assert.ok(!e1.defaultPrevented);
+  ok = true;
+  assert.equal(dispatch(ev('s', { ctrlKey: true })), 'shortcut');
+  assert.equal(ran, 1);
+});
+
+test('a paste target with nowhere to put the file passes it on', () => {
+  const got = [];
+  pasteTarget({ onfiles: () => got.push('under') });
+  pasteTarget({ onfiles: () => false });
+  const e = paste([file('a.png', 'image/png')]);
+  assert.ok(dispatchPaste(e));
+  assert.deepEqual(got, ['under']);
+});

@@ -120,6 +120,8 @@ export interface Shortcut {
   run?: (e: KeyLike) => void;
   // True to fire even while typing in a field (a modified key such as mod+s). Letters never do.
   whileTyping?: boolean;
+  // Asked first: false leaves the key to the browser (mod+s with no form to save).
+  when?: (e: KeyLike) => boolean;
 }
 interface Entry extends Shortcut { id: number }
 const registry: Entry[] = [];
@@ -194,6 +196,7 @@ export function dispatch(e: KeyLike): 'escape' | 'palette' | 'search' | 'sheet' 
   for (let i = registry.length - 1; i >= 0; i--) {
     const r = registry[i];
     if (!r.run || !matches(e, r.keys)) continue;
+    if (r.when && !r.when(e)) continue;
     const modified = r.keys.toLowerCase().includes('mod+');
     if (typing && !(modified && r.whileTyping)) continue;
     prevent(e);
@@ -236,7 +239,8 @@ export function dispatch(e: KeyLike): 'escape' | 'palette' | 'search' | 'sheet' 
 
 export interface PasteTarget {
   // Called with the files that were pasted and this target accepts.
-  onfiles: (files: File[]) => void;
+  // Return false when there is nowhere here to put them, and the next target is asked.
+  onfiles: (files: File[]) => void | boolean;
   // A file input's accept string: ".csv,text/csv", "image/*". Empty takes any file.
   accept?: string;
 }
@@ -247,7 +251,7 @@ export function pasteTarget(t: PasteTarget): () => void {
   const e: PEntry = { ...t, id: nextId++ };
   pasteTargets.push(e);
   // A screen that takes a pasted file says so on the "?" sheet.
-  const listed = shortcut({ keys: 'mod+v', label: 'shortcut_paste_file' });
+  const listed = shortcut({ keys: 'mod+v', label: 'Paste a file or image to upload it' });
   return () => {
     const i = pasteTargets.findIndex((x) => x.id === e.id);
     if (i >= 0) pasteTargets.splice(i, 1);
@@ -282,8 +286,8 @@ export function dispatchPaste(e: PasteLike): boolean {
     const t = pasteTargets[i];
     const ok = files.filter((f) => accepts(t.accept, f));
     if (!ok.length) continue;
+    if (t.onfiles(ok) === false) continue;
     e.preventDefault?.();
-    t.onfiles(ok);
     return true;
   }
   return false;
