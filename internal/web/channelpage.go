@@ -33,15 +33,21 @@ func (s *Server) listChannels(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusInternalServerError, "could not load the channels")
 		return
 	}
-	// Chat opens on the person's own department channel. The list is only the way to the archived ones, and for somebody in no channel.
-	if !archived && r.URL.Query().Get("all") != "1" {
-		for _, wantDM := range []bool{false, true} {
-			for _, c := range list {
-				if c.Member && (c.Kind == "dm") == wantDM {
-					http.Redirect(w, r, "/channels/"+c.ID, http.StatusSeeOther)
-					return
-				}
+	// Chat opens on the conversation the person had open last. The list page is only for the phone (?list=1), for the archived ones and
+	// for somebody in no conversation.
+	if !archived && r.URL.Query().Get("list") != "1" {
+		var last *channels.Channel
+		for _, c := range list {
+			if !c.Member {
+				continue
 			}
+			if last == nil || (c.LastRead != nil && (last.LastRead == nil || c.LastRead.After(*last.LastRead))) {
+				last = c
+			}
+		}
+		if last != nil {
+			http.Redirect(w, r, "/chat/"+last.ID, http.StatusSeeOther)
+			return
 		}
 	}
 	title := "Chat"
@@ -68,7 +74,7 @@ func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	http.Redirect(w, r, "/channels/"+c.ID, http.StatusSeeOther)
+	http.Redirect(w, r, "/chat/"+c.ID, http.StatusSeeOther)
 }
 
 func (s *Server) getChannel(w http.ResponseWriter, r *http.Request) {
@@ -140,7 +146,7 @@ func (s *Server) postChannelMessage(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case errors.Is(err, channels.ErrEmpty):
-		http.Redirect(w, r, "/channels/"+channelID, http.StatusSeeOther)
+		http.Redirect(w, r, "/chat/"+channelID, http.StatusSeeOther)
 		return
 	case errors.Is(err, channels.ErrArchived):
 		s.fail(w, r, http.StatusForbidden, "that channel is archived, so it is read only until it is restored")
@@ -157,7 +163,7 @@ func (s *Server) postChannelMessage(w http.ResponseWriter, r *http.Request) {
 	// Named, so only the tabs looking at this channel refetch.
 	s.hub.Publish(realtime.ChannelTopic(channelID),
 		realtime.Event{Name: "message", Data: channelID})
-	http.Redirect(w, r, "/channels/"+channelID, http.StatusSeeOther)
+	http.Redirect(w, r, "/chat/"+channelID, http.StatusSeeOther)
 }
 
 func (s *Server) joinChannel(w http.ResponseWriter, r *http.Request) {
@@ -167,7 +173,7 @@ func (s *Server) joinChannel(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusNotFound, "no such channel, or it is not open to join")
 		return
 	}
-	http.Redirect(w, r, "/channels/"+channelID, http.StatusSeeOther)
+	http.Redirect(w, r, "/chat/"+channelID, http.StatusSeeOther)
 }
 
 func (s *Server) leaveChannel(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +186,7 @@ func (s *Server) leaveChannel(w http.ResponseWriter, r *http.Request) {
 	// Back to the list rather than the channel, because leaving a private one
 	// means the page they came from is now a 404 and landing on it looks like
 	// something broke.
-	http.Redirect(w, r, "/channels", http.StatusSeeOther)
+	http.Redirect(w, r, "/chat", http.StatusSeeOther)
 }
 
 func (s *Server) inviteToChannel(w http.ResponseWriter, r *http.Request) {
@@ -196,7 +202,7 @@ func (s *Server) inviteToChannel(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusForbidden, "could not add them")
 		return
 	}
-	http.Redirect(w, r, "/channels/"+channelID, http.StatusSeeOther)
+	http.Redirect(w, r, "/chat/"+channelID, http.StatusSeeOther)
 }
 
 // attachToChannel is the interface finally reaching the grant that docs.Create
@@ -270,7 +276,7 @@ func (s *Server) deleteMessage(w http.ResponseWriter, r *http.Request) {
 	// query param is harmless on the pages that do not look for it.
 	back := r.Referer()
 	if back == "" {
-		back = "/channels"
+		back = "/chat"
 	}
 	http.Redirect(w, r, withParam(back, "commentRemoved", msgID), http.StatusSeeOther)
 }
@@ -289,7 +295,7 @@ func (s *Server) editMessage(w http.ResponseWriter, r *http.Request) {
 		back = r.Referer()
 	}
 	if back == "" {
-		back = "/channels"
+		back = "/chat"
 	}
 	err := s.channels.Edit(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"), r.FormValue("body"))
 	switch {
@@ -322,7 +328,7 @@ func (s *Server) restoreMessage(w http.ResponseWriter, r *http.Request) {
 		back = r.Referer()
 	}
 	if back == "" {
-		back = "/channels"
+		back = "/chat"
 	}
 	if err := s.channels.Restore(r.Context(), id.OrgID, id.Subjects, r.PathValue("id")); err != nil {
 		s.log.WarnContext(r.Context(), "restore message refused", "error", err)
@@ -349,5 +355,17 @@ func (s *Server) setChannelArchived(w http.ResponseWriter, r *http.Request, arch
 		s.fail(w, r, http.StatusForbidden, "only an admin of the channel archives or restores it")
 		return
 	}
-	http.Redirect(w, r, "/channels/"+channelID, http.StatusSeeOther)
+	http.Redirect(w, r, "/chat/"+channelID, http.StatusSeeOther)
+}
+
+// oldChannelURL sends a link to the old /channels address to the same place under /chat.
+func (s *Server) oldChannelURL(w http.ResponseWriter, r *http.Request) {
+	to := "/chat"
+	if id := r.PathValue("id"); id != "" {
+		to += "/" + id
+	}
+	if q := r.URL.RawQuery; q != "" {
+		to += "?" + q
+	}
+	http.Redirect(w, r, to, http.StatusMovedPermanently)
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
   // The channel: a rail of channels with unread counts, the conversation with threads, reactions, media, GIFs and link previews, and
   // a composer. It talks to /chat/api/*, which sits on the same channels service the page always used.
-  import { onMount, onDestroy, tick } from 'svelte';
+  import { onMount, onDestroy, tick, untrack } from 'svelte';
 
   let { dot }: { dot: any } = $props();
   const ch = $derived(dot?.Channel ?? {});
@@ -9,15 +9,15 @@
   const archived = $derived(!!ch?.ArchivedAt);
   const isDM = $derived(ch?.Kind === 'dm');
   const title = $derived(isDM ? (ch?.Peers ?? []).join(', ') || 'Direct message' : ch?.Name);
-  const canPost = $derived(!!ch?.Member && !archived);
+  const canPost = $derived(!!chId && !!ch?.Member && !archived);
+  const archivedView = $derived(!!dot?.ArchivedView);
 
   let msgs: any[] = $state([]);
   let more = $state(false);
   let loading = $state(true);
   let err = $state('');
-  let railList: any[] = $state([]);
-  const channelsOnly = $derived(railList.filter((c) => c.kind !== 'dm'));
-  const dms = $derived(railList.filter((c) => c.kind === 'dm'));
+  const fromPage = (l: any[]) => (l ?? []).map((c: any) => ({ id: c.ID, name: c.Name, topic: c.Topic, private: c.Visibility === 'private', member: c.Member, unread: c.Unread, kind: c.Kind, peers: c.Peers ?? [], slug: c.Slug, lastLine: c.LastLine, lastAt: c.LastAt }));
+  let railList: any[] = $state(untrack(() => (dot?.ArchivedView ? [] : fromPage(dot?.Channels))));
   let thread: any = $state(null);
   let replies: any[] = $state([]);
   let editing: string | null = $state(null);
@@ -41,7 +41,13 @@
   let undo: string | null = $state(null);
   let settings: any = $state({ maxImageMb: 25, maxVideoMb: 500, maxVoiceSecs: 600, gifRating: 'r', gifEnabled: true, admin: false });
   let showSettings = $state(false);
-  let panel = $state(false);
+  let membersOpen = $state(false);
+  let lastRead: string | null = $state(null);
+  let emojiOpen = $state(false);
+  let chip = $state('all');
+  let archivedOpen = $state(false);
+  let archivedList: any[] = $state([]);
+  const listOnly = $derived(!chId);
   let scroller: HTMLElement | undefined = $state();
   let fileInput: HTMLInputElement | undefined = $state();
   let ta: HTMLTextAreaElement | undefined = $state();
@@ -68,6 +74,7 @@
   async function loadLatest(keepScroll = false) {
     try {
       const d = await j(`/chat/api/channels/${chId}/messages?limit=50`);
+      if (lastRead === null && d.lastRead) lastRead = d.lastRead;
       const mine = new Set(msgs.map((m) => m.id));
       const added = d.messages.filter((m: any) => !mine.has(m.id)).length;
       msgs = msgs.length > 50 ? [...msgs.filter((m) => m.createdAt < d.messages[0]?.createdAt), ...d.messages] : d.messages;
@@ -91,15 +98,13 @@
     if (nearBottom) fresh = 0;
   }
   async function loadRail() { try { railList = (await j('/chat/api/channels')).channels; } catch { /* the rail keeps what it had */ } }
-  const onRefresh = () => { loadLatest(true); loadRail(); if (thread) openThread(thread, true); };
+  const onRefresh = () => { if (chId) loadLatest(true); loadRail(); if (thread) openThread(thread, true); };
 
   onMount(async () => {
     window.addEventListener('hearth:refresh', onRefresh);
-    if (window.innerWidth >= 1200) panel = true;
-    railList = (dot?.Channels ?? []).map((c: any) => ({ id: c.ID, name: c.Name, topic: c.Topic, private: c.Visibility === 'private', member: c.Member, unread: c.Unread, kind: c.Kind, peers: c.Peers ?? [] }));
     try { settings = await j('/chat/api/settings'); gifsOn = settings.gifEnabled; } catch { /* defaults */ }
     try { people = (await j('/chat/api/people')).people; } catch { /* no picker */ }
-    await loadLatest();
+    if (chId) await loadLatest(); else loading = false;
   });
   onDestroy(() => { if (typeof window !== 'undefined') window.removeEventListener('hearth:refresh', onRefresh); });
 
@@ -110,7 +115,7 @@
     let t = esc(body);
     t = t.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)'"])/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
     t = t.replace(/(^|\s)@([A-Za-z0-9][A-Za-z0-9._-]*)/g, '$1<span class="mention">@$2</span>');
-    t = t.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/`([^`\n]+)`/g, '<code>$1</code>');
+    t = t.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?]|$)/g, '$1<em>$2</em>').replace(/`([^`\n]+)`/g, '<code>$1</code>');
     return t;
   }
   const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -121,16 +126,37 @@
     return same(d, n) ? 'Today' : same(d, y) ? 'Yesterday' : d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: d.getFullYear() === n.getFullYear() ? undefined : 'numeric' });
   }
   const rows = $derived.by(() => {
-    const out: any[] = []; let last = '', prev: any = null;
+    const out: any[] = []; let last = '', prev: any = null, newShown = false;
     for (const m of msgs) {
       const d = new Date(m.createdAt).toDateString();
       if (d !== last) { out.push({ day: dayLabel(m.createdAt), key: 'd' + d }); last = d; prev = null; }
       const joined = prev && prev.authorId === m.authorId && new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime() < 5 * 60000;
-      out.push({ m, joined, key: m.id }); prev = m;
+      if (lastRead && !m.mine && !newShown && new Date(m.createdAt) > new Date(lastRead)) { out.push({ fresh: true, key: 'new' }); newShown = true; prev = null; }
+      out.push({ m, joined: joined && !(out[out.length - 1] as any)?.fresh, key: m.id }); prev = m;
     }
     return out;
   });
   const initials = (n: string) => (n || '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase();
+
+  // ---- the list
+  const hue = (n: string) => { let h = 0; for (const c of n || '?') h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+  const tint = (n: string) => `background: color-mix(in srgb, hsl(${hue(n)} 70% 50%) 28%, var(--panel)); color: var(--fg)`;
+  const stamp = (iso: string | null) => { if (!iso) return ''; const d = new Date(iso), n = new Date(); return d.toDateString() === n.toDateString() ? clock(iso) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+  const departments = $derived([...railList.filter((c) => c.kind !== 'dm')].sort((a, b) => (a.slug === 'everyone' ? -1 : b.slug === 'everyone' ? 1 : a.name.localeCompare(b.name))));
+  const dmsSorted = $derived([...railList.filter((c) => c.kind === 'dm')].sort((a, b) => (b.lastAt || '').localeCompare(a.lastAt || '')));
+  const showDepts = $derived(chip === 'all' || chip === 'unread' || chip === 'departments');
+  const showDMs = $derived(chip === 'all' || chip === 'unread' || chip === 'people');
+  const unreadOnly = (l: any[]) => (chip === 'unread' ? l.filter((c) => c.unread > 0) : l);
+  async function toggleArchived() { archivedOpen = !archivedOpen; if (archivedOpen && !archivedList.length) { try { archivedList = (await j('/chat/api/channels?archived=1')).channels; } catch { /* stays empty */ } } }
+  const memberNames = $derived((dot?.ChannelMembers ?? []).map((m: any) => m.Name as string));
+  function wrap(mark: string) {
+    if (!ta) return;
+    const a = ta.selectionStart, b = ta.selectionEnd, sel = draft.slice(a, b) || 'text';
+    draft = draft.slice(0, a) + mark + sel + mark + draft.slice(b);
+    tick().then(() => { ta?.focus(); ta?.setSelectionRange(a + mark.length, a + mark.length + sel.length); });
+  }
+  function addEmoji(e: string) { draft += e; emojiOpen = false; ta?.focus(); }
+  const EMOJI = ['😀', '😂', '🙂', '😍', '🤔', '😮', '😢', '😡', '👍', '👎', '👏', '🙏', '🎉', '🔥', '✅', '❤️', '👀', '💯', '🚀', '☕'];
 
   // ---- posting
   async function send(parent = '') {
@@ -219,7 +245,7 @@
   // ---- messages
   async function react(m: any, emoji: string) { try { await j(`/chat/api/messages/${m.id}/reactions`, { method: 'POST', body: JSON.stringify({ emoji }) }); await loadLatest(true); if (thread) openThread(thread, true); } catch (e: any) { err = e.message; } }
   let replyDraft = $state('');
-  async function openThread(m: any, quiet = false) { thread = m; if (!quiet) { replyDraft = ''; panel = true; } try { replies = (await j(`/chat/api/messages/${m.id}/replies`)).messages; } catch (e: any) { err = e.message; } }
+  async function openThread(m: any, quiet = false) { thread = m; if (!quiet) { replyDraft = ''; } try { replies = (await j(`/chat/api/messages/${m.id}/replies`)).messages; } catch (e: any) { err = e.message; } }
   function startEdit(m: any) { editing = m.id; editText = m.body; }
   async function saveEdit(m: any) { try { await j(`/chat/api/messages/${m.id}/edit?channel=${chId}`, { method: 'POST', body: JSON.stringify({ body: editText }) }); editing = null; await loadLatest(true); } catch (e: any) { err = e.message; } }
   async function remove(m: any) { try { await j(`/chat/api/messages/${m.id}/delete?channel=${chId}`, { method: 'POST' }); undo = m.id; setTimeout(() => { if (undo === m.id) undo = null; }, 8000); await loadLatest(true); } catch (e: any) { err = e.message; } }
@@ -239,217 +265,244 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape') lightbox = null; }} />
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') { lightbox = null; membersOpen = false; emojiOpen = false; } }} />
 
-<div class="chat" class:dragging ondragover={(e) => { e.preventDefault(); dragging = canPost; }} ondragleave={() => (dragging = false)} ondrop={drop} role="presentation">
-  <aside class="chat-rail" aria-label="Channels">
-    <div class="chat-search"><input type="search" placeholder="Search messages and files" bind:value={query} oninput={searching} aria-label="Search messages" /></div>
-    {#if hits}
-      <div class="chat-hits">
+<div class="chatapp" class:hasthread={!!thread} class:listonly={listOnly} class:dragging ondragover={(e) => { e.preventDefault(); dragging = canPost; }} ondragleave={() => (dragging = false)} ondrop={drop} role="presentation">
+  <aside class="cl" aria-label="Conversations">
+    <header class="clhead">
+      <h1>Chat</h1>
+      <button type="button" class="ib" aria-label="New message" aria-expanded={newDM} onclick={() => (newDM = !newDM)}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button>
+    </header>
+    {#if newDM}
+      <div class="dmnew">
+        <div class="pend">{#each dmPick as p}<span class="pchip">{p.name}<button type="button" aria-label={'Remove ' + p.name} onclick={() => (dmPick = dmPick.filter((x) => x.id !== p.id))}>×</button></span>{/each}</div>
+        <input type="search" placeholder={dmPick.length ? 'Add someone (up to 7 more)' : 'Who do you want to message?'} bind:value={dmQ} aria-label="Find a person" />
+        <ul class="dmlist">{#each dmMatches as p}<li><button type="button" onclick={() => { if (dmPick.length < 7) { dmPick = [...dmPick, p]; dmQ = ''; } }}>{p.name} <span class="muted">@{p.handle}</span></button></li>{/each}</ul>
+        <button type="button" class="primary" disabled={!dmPick.length} onclick={startDM}>Start conversation</button>
+      </div>
+    {/if}
+    <label class="clsearch"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="chat-search" type="search" placeholder="Search messages and people" bind:value={query} oninput={searching} aria-label="Search messages" /></label>
+    <div class="chips" role="group" aria-label="Show">
+      {#each [['all', 'All'], ['unread', 'Unread'], ['departments', 'Departments'], ['people', 'People']] as [k, l]}<button type="button" class="chipb" class:on={chip === k} aria-pressed={chip === k} onclick={() => (chip = k)}>{l}</button>{/each}
+    </div>
+    <div class="cllist">
+      {#if hits}
         {#each hits as h}
-          <a class="chat-hit" href={'/channels/' + h.channel}>
-            <span class="muted small">#{h.channelName}{#if h.archived} · archived{/if} · {h.author} · {new Date(h.at).toLocaleDateString()}</span>
+          <a class="hit" href={'/chat/' + h.channel}>
+            <span class="muted small">{h.channelName}{#if h.archived} · archived{/if} · {h.author} · {new Date(h.at).toLocaleDateString()}</span>
             <span>{@html html(h.excerpt.replace(/<\/?b>/g, ''))}</span>
           </a>
-        {:else}<p class="muted small pad">Nothing found. Archived channels are searched too.</p>{/each}
-      </div>
-    {:else}
-      <nav class="chat-channels">
-        <p class="railhead">Channels</p>
-        {#each channelsOnly as c}
-          <a href={'/channels/' + c.id} class:on={c.id === chId} class:unread={c.unread > 0}>
-            <span class="hash">{c.private ? '\u2022' : '#'}</span><span class="nm">{c.name}</span>
-            {#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}
-          </a>
-        {/each}
-        <p class="railhead">Direct messages <button type="button" class="ghost small newdm" onclick={() => (newDM = !newDM)} aria-label="New message" aria-expanded={newDM}>+</button></p>
-        {#if newDM}
-          <div class="dmnew">
-            <div class="pend">{#each dmPick as p}<span class="pchip">{p.name}<button type="button" aria-label={'Remove ' + p.name} onclick={() => (dmPick = dmPick.filter((x) => x.id !== p.id))}>×</button></span>{/each}</div>
-            <input type="search" placeholder={dmPick.length ? 'Add someone (up to 7)' : 'Who do you want to message?'} bind:value={dmQ} aria-label="Find a person" />
-            <ul class="dmlist">{#each dmMatches as p}<li><button type="button" onclick={() => { if (dmPick.length < 7) { dmPick = [...dmPick, p]; dmQ = ''; } }}>{p.name} <span class="muted small">@{p.handle}</span></button></li>{/each}</ul>
-            <button type="button" class="primary small" disabled={!dmPick.length} onclick={startDM}>Start</button>
-          </div>
+        {:else}<p class="muted pad">Nothing found. Archived chats are searched too.</p>{/each}
+      {:else}
+        {#if showDepts && !archivedView}
+          <p class="sec">Departments</p>
+          {#each unreadOnly(departments) as c (c.id)}
+            <a href={'/chat/' + c.id} class="crow" class:on={c.id === chId} class:unread={c.unread > 0}>
+              <span class="hash">#</span><span class="nm">{c.name}</span>
+              {#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}
+            </a>
+          {/each}
         {/if}
-        {#each dms as c}
-          <a href={'/channels/' + c.id} class:on={c.id === chId} class:unread={c.unread > 0}>
-            <span class="hash">@</span><span class="nm">{c.peers.join(', ') || 'Direct message'}</span>
-            {#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}
-          </a>
-        {/each}
-        
-        <a class="all" href="/channels?archived=1">Archived</a>
-      </nav>
-    {/if}
+        {#if showDMs && !archivedView}
+          <p class="sec">Direct messages</p>
+          {#each unreadOnly(dmsSorted) as c (c.id)}
+            <a href={'/chat/' + c.id} class="crow dm" class:on={c.id === chId} class:unread={c.unread > 0}>
+              <span class="av" style={tint(c.peers.join(' '))} aria-hidden="true">{initials(c.peers[0] || '?')}</span>
+              <span class="two"><span class="nm">{c.peers.join(', ') || 'Direct message'}</span><span class="last">{c.lastLine || 'No messages yet'}</span></span>
+              <span class="when">{stamp(c.lastAt)}{#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}</span>
+            </a>
+          {:else}<p class="muted pad small">Start one with the pencil above.</p>{/each}
+        {/if}
+        <button type="button" class="archrow" aria-expanded={archivedOpen || archivedView} onclick={toggleArchived}>
+          <span>Archived from ClickUp</span><span aria-hidden="true">{archivedOpen || archivedView ? '▾' : '▸'}</span>
+        </button>
+        {#if archivedOpen || archivedView}
+          {#each (archivedView ? (dot?.Channels ?? []).map((c: any) => ({ id: c.ID, name: c.Name, kind: c.Kind, peers: c.Peers ?? [] })) : archivedList) as c (c.id)}
+            <a href={'/chat/' + c.id} class="crow arch"><span class="hash">{c.kind === 'dm' ? '@' : '#'}</span><span class="nm">{c.kind === 'dm' ? (c.peers.join(', ') || c.name) : c.name}</span></a>
+          {:else}<p class="muted pad small">Nothing archived.</p>{/each}
+        {/if}
+      {/if}
+    </div>
   </aside>
 
-  <section class="chat-main">
-    <header class="chat-head">
-      <div class="chat-title">
-        <a class="back" href="/channels" aria-label="All channels">‹</a>
-        <div><h1>{isDM ? '@ ' : ch.Visibility === 'private' ? '' : '#'}{title}</h1>{#if ch.Topic}<p class="muted small">{ch.Topic}</p>{/if}</div>
+  <section class="cv" aria-label="Conversation">
+    {#if !chId}
+      <div class="empty"><p>Pick a conversation, or start one with the pencil.</p></div>
+    {:else}
+      <header class="cvhead">
+        <a class="back" href="/chat?list=1" aria-label="Conversations">‹</a>
+        {#if isDM}<span class="av" style={tint(title)} aria-hidden="true">{initials(ch.Peers?.[0] || '?')}</span>{/if}
+        <div class="ttl"><h2>{isDM ? '' : '# '}{title}</h2>{#if ch.Topic && !isDM}<p class="muted">{ch.Topic}</p>{/if}</div>
         {#if archived}<span class="tag">archived</span>{/if}
-      </div>
-      <div class="chat-tools">
-        <button type="button" class="ghost small" onclick={() => (panel = !panel)} aria-expanded={panel}>People {ch.Members ?? ''}</button>
+        <span class="grow"></span>
+        <div class="memwrap">
+          <button type="button" class="stack" aria-expanded={membersOpen} aria-label={'Members, ' + memberNames.length} onclick={() => (membersOpen = !membersOpen)}>
+            {#each memberNames.slice(0, 3) as n}<span class="av sm" style={tint(n)} aria-hidden="true">{initials(n)}</span>{/each}
+            <span class="count">{memberNames.length}</span>
+          </button>
+          {#if membersOpen}
+            <div class="pop members" role="dialog" aria-label="Members">
+              <p class="sec">Members</p>
+              <ul>{#each dot?.ChannelMembers ?? [] as p}<li><span class="av sm" style={tint(p.Name)} aria-hidden="true">{initials(p.Name)}</span>{p.Name}{#if p.Role === 'admin'} <span class="tag">admin</span>{/if}</li>{/each}</ul>
+              {#if ch.Member && !archived && !isDM}
+                <form method="post" action={'/chat/' + chId + '/invite'} class="invite"><label for="principal">Add somebody</label>
+                  <select id="principal" name="principal">{#each dot?.People ?? [] as p}<option value={p.ID}>{p.Name}</option>{/each}</select><button type="submit" class="primary small">Add</button></form>
+              {/if}
+              {#if dot?.AttachedDocs?.length}<p class="sec">What this grants</p><ul>{#each dot.AttachedDocs as d}<li><a href={'/documents/' + d.ID}>{d.Title || 'Untitled'}</a> <span class="tag">{d.Kind}</span></li>{/each}</ul>{/if}
+            </div>
+          {/if}
+        </div>
         <details class="toolmore">
-          <summary class="ghost small" aria-label="More channel actions">More</summary>
+          <summary class="ib" aria-label="More">⋯</summary>
           <div class="pop">
-            {#if settings.admin}<button type="button" class="ghost small" onclick={() => (showSettings = !showSettings)}>Chat settings</button>{/if}
-            {#if ch.Member && !isDM}
-              <form method="post" action={'/channels/' + chId + '/leave'} class="inline" data-confirm={'Leave ' + ch.Name + '? You lose access to everything attached to it.'}><button class="ghost small" type="submit">Leave</button></form>
-              <form method="post" action={'/channels/' + chId + (archived ? '/unarchive' : '/archive')} class="inline"><button class="ghost small" type="submit">{archived ? 'Restore channel' : 'Archive channel'}</button></form>
-            {:else if !archived}
-              <form method="post" action={'/channels/' + chId + '/join'} class="inline"><button class="primary small" type="submit">Join</button></form>
+            {#if settings.admin}<button type="button" class="ghost" onclick={() => (showSettings = !showSettings)}>Chat settings</button>{/if}
+            {#if ch.Member && !isDM && ch.Kind !== 'department'}
+              <form method="post" action={'/chat/' + chId + '/leave'} class="inline" data-confirm={'Leave ' + ch.Name + '? You lose access to everything attached to it.'}><button class="ghost" type="submit">Leave</button></form>
+              <form method="post" action={'/chat/' + chId + (archived ? '/unarchive' : '/archive')} class="inline"><button class="ghost" type="submit">{archived ? 'Restore channel' : 'Archive channel'}</button></form>
+            {:else if !ch.Member && !archived}
+              <form method="post" action={'/chat/' + chId + '/join'} class="inline"><button class="primary" type="submit">Join</button></form>
             {/if}
           </div>
         </details>
-      </div>
-    </header>
+      </header>
 
-    {#if showSettings}
-      <div class="chat-settings card">
-        <label><input type="checkbox" bind:checked={settings.gifEnabled} /> GIF picker on</label>
-        <label>GIF content filter
-          <select bind:value={settings.gifRating}><option value="g">G (strictest)</option><option value="pg">PG</option><option value="pg-13">PG-13</option><option value="r">R (the provider's widest)</option></select></label>
-        <label>Photo and file limit (MB) <input type="number" min="1" bind:value={settings.maxImageMb} /></label>
-        <label>Video limit (MB) <input type="number" min="1" bind:value={settings.maxVideoMb} /></label>
-        <label>Voice message limit (seconds) <input type="number" min="5" bind:value={settings.maxVoiceSecs} /></label>
-        <button type="button" class="primary small" onclick={saveSettings}>Save</button>
-      </div>
-    {/if}
-
-    {#if err}<p class="err chat-err" role="alert">{err} <button type="button" class="ghost small" onclick={() => (err = '')}>Dismiss</button></p>{/if}
-
-    <div class="chat-scroll" bind:this={scroller} onscroll={onScroll} data-live>
-      {#if more}<button type="button" class="chat-older" onclick={older}>Load earlier messages</button>{/if}
-      {#if loading}<p class="muted pad">Loading the conversation…</p>
-      {:else if !msgs.length}<p class="muted pad">Nothing said here yet.</p>{/if}
-      {#each rows as r (r.key)}
-        {#if r.day}
-          <div class="chat-day"><span>{r.day}</span></div>
-        {:else}
-          {@const m = r.m}
-          <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
-          <article class="msg" class:joined={r.joined} class:sel={sel === m.id} data-message={m.id} onclick={() => (sel = sel === m.id ? null : m.id)}>
-            {#if !r.joined}<div class="av" aria-hidden="true">{initials(m.author)}</div>{:else}<div class="av gap"></div>{/if}
-            <div class="msg-body">
-              {#if !r.joined}<div class="msg-meta"><strong>{m.author}</strong><time datetime={m.createdAt} title={new Date(m.createdAt).toLocaleString()}>{clock(m.createdAt)}</time>{#if m.editedAt}<span class="muted small">edited</span>{/if}</div>{/if}
-              {#if editing === m.id}
-                <textarea class="edit" bind:value={editText} rows="3"></textarea>
-                <div class="row"><button type="button" class="primary small" onclick={() => saveEdit(m)}>Save</button><button type="button" class="ghost small" onclick={() => (editing = null)}>Cancel</button></div>
-              {:else}
-                {#if html(m.body)}<p class="text">{@html html(m.body)}</p>{/if}
-              {/if}
-              {#each m.attachments as a (a.id)}
-                {#if a.kind === 'image'}
-                  <button type="button" class="media img" onclick={() => (lightbox = a)}><img src={a.url} alt={a.name} loading="lazy" /></button>
-                {:else if a.kind === 'video'}
-                  <video class="media vid" controls preload="metadata" src={a.url}><track kind="captions" /></video>
-                {:else if a.kind === 'voice'}
-                  <div class="voice">
-                    <button type="button" class="play" onclick={() => play(a)} aria-label={playing === a.id ? 'Pause' : 'Play voice message'}>{playing === a.id ? '❚❚' : '▶'}</button>
-                    <div class="wave" aria-hidden="true">{#each a.waveform?.length ? a.waveform : Array(40).fill(20) as v}<i style={`height:${Math.max(8, v)}%`}></i>{/each}</div>
-                    <span class="muted small">{mmss(a.durationMs ?? 0)}</span>
-                    <audio bind:this={audioEls[a.id]} src={a.url} preload="none" onended={() => (playing = null)}></audio>
-                  </div>
-                {:else}
-                  <a class="filechip" href={a.url} download={a.name}>{a.name} <span class="muted small">{(a.size / 1048576).toFixed(1)} MB</span></a>
-                {/if}
-              {/each}
-              {#each m.embeds as e}
-                {#if e.type === 'gif'}
-                  <img class="media gif" src={e.url} alt={e.title || 'GIF'} width={e.width || undefined} height={e.height || undefined} loading="lazy" />
-                {:else}
-                  <a class="preview" href={e.url} target="_blank" rel="noopener noreferrer">
-                    <span class="pt">{e.title}</span>{#if e.description}<span class="pd">{e.description}</span>{/if}<span class="pu muted small">{new URL(e.url).hostname}</span>
-                  </a>
-                {/if}
-              {/each}
-              {#if m.reactions.length || canPost}
-                <div class="reacts">
-                  {#each m.reactions as rx}<button type="button" class="rx" class:mine={rx.mine} title={rx.people.join(', ')} onclick={() => react(m, rx.emoji)}>{rx.emoji} {rx.count}</button>{/each}
-                </div>
-              {/if}
-              {#if m.replies}<button type="button" class="threadlink" onclick={() => openThread(m)}>{m.replies} {m.replies === 1 ? 'reply' : 'replies'}</button>{/if}
-            </div>
-            <div class="actions" role="toolbar" aria-label="Message actions">
-              {#each QUICK.slice(0, 3) as e}<button type="button" onclick={() => react(m, e)} aria-label={'React ' + e}>{e}</button>{/each}
-              <details class="more"><summary aria-label="More reactions">☺</summary><div class="pop">{#each QUICK as e}<button type="button" onclick={() => react(m, e)}>{e}</button>{/each}</div></details>
-              {#if canPost}<button type="button" onclick={() => openThread(m)}>Reply</button>{/if}
-              {#if m.mine}<button type="button" onclick={() => startEdit(m)}>Edit</button>{/if}
-              {#if m.mine || ch.Member}<button type="button" onclick={() => remove(m)}>Delete</button>{/if}
-            </div>
-          </article>
-        {/if}
-      {/each}
-      {#if fresh}<button type="button" class="newpill" onclick={toBottom}>{fresh} new {fresh === 1 ? 'message' : 'messages'} ↓</button>{/if}
-    </div>
-    {#if undo}<p class="chat-undo">Message removed. It is archived, not gone. <button type="button" class="ghost small" onclick={restore}>Undo</button></p>{/if}
-
-    {#if canPost}
-      <form class="composer" onsubmit={(e) => { e.preventDefault(); send(); }}>
-        {#if pending.length || gif || uploading}
-          <div class="pend">
-            {#each pending as a}
-              <span class="pchip">{#if a.kind === 'image' && a.local}<img src={a.local} alt="" />{:else if a.kind === 'voice'}Voice message {mmss(a.durationMs ?? 0)}{:else}{a.name}{/if}
-                <button type="button" aria-label="Remove" onclick={() => (pending = pending.filter((p) => p.id !== a.id))}>×</button></span>
-            {/each}
-            {#if gif}<span class="pchip"><img src={gif.shown} alt="GIF" /><button type="button" aria-label="Remove GIF" onclick={() => (gif = null)}>×</button></span>{/if}
-            {#if uploading}<span class="pchip muted">Uploading…</span>{/if}
-          </div>
-        {/if}
-        {#if recording}
-          <div class="recbar"><span class="dotrec"></span> Recording {mmss(recMs)}<div class="wave live">{#each recWave as v}<i style={`height:${Math.max(8, v)}%`}></i>{/each}</div><button type="button" class="primary small" onclick={record}>Stop</button></div>
-        {/if}
-        {#if mention.length}
-          <ul class="mentions-pop" role="listbox">{#each mention as p}<li><button type="button" onclick={() => pick(p)}>@{p.handle} <span class="muted small">{p.name}</span></button></li>{/each}</ul>
-        {/if}
-        <div class="cbox">
-          <textarea bind:this={ta} bind:value={draft} rows="1" placeholder={'Message ' + (isDM ? title : '#' + ch.Name)} aria-label="Message" oninput={typing} onkeydown={(e) => key(e)} onpaste={paste}></textarea>
-          <div class="ctools">
-            <input type="file" bind:this={fileInput} multiple accept="image/*,video/*,audio/*,.pdf,.zip,.csv,.xlsx,.docx" hidden onchange={() => { files(fileInput?.files ?? null); if (fileInput) fileInput.value = ''; }} />
-            <button type="button" class="ic" onclick={() => fileInput?.click()} aria-label="Attach photos, video or files" title="Attach"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 01-7-7l8.6-8.6a3.4 3.4 0 014.8 4.8l-8.6 8.6a1.7 1.7 0 01-2.4-2.4l7.9-7.9"/></svg></button>
-            <button type="button" class="ic" onclick={record} aria-label={recording ? 'Stop recording' : 'Record a voice message'} title="Voice message"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
-            {#if gifsOn}<button type="button" class="ic gifb" onclick={openGifs} aria-label="Pick a GIF" title="GIF">GIF</button>{/if}
-            <span class="grow"></span>
-            <button type="submit" class="primary" disabled={uploading > 0 || (!draft.trim() && !pending.length && !gif)}>Send</button>
-          </div>
+      {#if showSettings}
+        <div class="chat-settings">
+          <label><input type="checkbox" bind:checked={settings.gifEnabled} /> GIF picker on</label>
+          <label>GIF content filter
+            <select bind:value={settings.gifRating}><option value="g">G (strictest)</option><option value="pg">PG</option><option value="pg-13">PG-13</option><option value="r">R (the provider's widest)</option></select></label>
+          <label>Photo and file limit (MB) <input type="number" min="1" bind:value={settings.maxImageMb} /></label>
+          <label>Video limit (MB) <input type="number" min="1" bind:value={settings.maxVideoMb} /></label>
+          <label>Voice message limit (seconds) <input type="number" min="5" bind:value={settings.maxVoiceSecs} /></label>
+          <button type="button" class="primary" onclick={saveSettings}>Save</button>
         </div>
-        {#if showGifs}
-          <div class="gifpick">
-            <input type="search" placeholder="Search GIFs" bind:value={gifQ} oninput={gifInput} aria-label="Search GIFs" />
-            <div class="gifgrid">{#each gifs as g}<button type="button" onclick={() => chooseGif(g)}><img src={g.previewUrl} alt={g.title} loading="lazy" /></button>{:else}<p class="muted small pad">{gifsOn ? 'No GIFs found.' : 'GIFs are off for this workspace.'}</p>{/each}</div>
+      {/if}
+      {#if err}<p class="err chat-err" role="alert">{err} <button type="button" class="ghost small" onclick={() => (err = '')}>Dismiss</button></p>{/if}
+
+      <div class="scroll" bind:this={scroller} onscroll={onScroll} data-live>
+        {#if more}<button type="button" class="chat-older" onclick={older}>Load earlier messages</button>{/if}
+        {#if loading}<p class="muted pad">Loading the conversation…</p>
+        {:else if !msgs.length}<p class="muted pad">Nothing said here yet. Say hello.</p>{/if}
+        {#each rows as r (r.key)}
+          {#if r.day}
+            <div class="day"><span>{r.day}</span></div>
+          {:else if r.fresh}
+            <div class="newline" role="separator"><span>New</span></div>
+          {:else}
+            {@const m = r.m}
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+            <article class="msg" class:joined={r.joined} class:own={m.mine} class:sel={sel === m.id} data-message={m.id} onclick={() => (sel = sel === m.id ? null : m.id)}>
+              {#if !r.joined}<div class="av" style={tint(m.author)} aria-hidden="true">{initials(m.author)}</div>{:else}<div class="av gap"></div>{/if}
+              <div class="mb">
+                {#if !r.joined}<div class="meta"><strong>{m.author}</strong><time datetime={m.createdAt} title={new Date(m.createdAt).toLocaleString()}>{clock(m.createdAt)}</time>{#if m.editedAt}<span class="muted small">edited</span>{/if}</div>{/if}
+                {#if editing === m.id}
+                  <textarea class="edit" bind:value={editText} rows="3"></textarea>
+                  <div class="row"><button type="button" class="primary small" onclick={() => saveEdit(m)}>Save</button><button type="button" class="ghost small" onclick={() => (editing = null)}>Cancel</button></div>
+                {:else if html(m.body)}<p class="text">{@html html(m.body)}</p>{/if}
+                {#each m.attachments as a (a.id)}
+                  {#if a.kind === 'image'}
+                    <button type="button" class="media img" onclick={() => (lightbox = a)}><img src={a.url} alt={a.name} loading="lazy" /></button>
+                  {:else if a.kind === 'video'}
+                    <video class="media vid" controls preload="metadata" src={a.url}><track kind="captions" /></video>
+                  {:else if a.kind === 'voice'}
+                    <div class="voice">
+                      <button type="button" class="play" onclick={() => play(a)} aria-label={playing === a.id ? 'Pause' : 'Play voice message'}>{playing === a.id ? '❚❚' : '▶'}</button>
+                      <div class="wave" aria-hidden="true">{#each a.waveform?.length ? a.waveform : Array(40).fill(20) as v}<i style={`height:${Math.max(8, v)}%`}></i>{/each}</div>
+                      <span class="muted small">{mmss(a.durationMs ?? 0)}</span>
+                      <audio bind:this={audioEls[a.id]} src={a.url} preload="none" onended={() => (playing = null)}></audio>
+                    </div>
+                  {:else}
+                    <a class="filechip" href={a.url} download={a.name}>{a.name} <span class="muted small">{(a.size / 1048576).toFixed(1)} MB</span></a>
+                  {/if}
+                {/each}
+                {#each m.embeds as e}
+                  {#if e.type === 'gif'}
+                    <img class="media gif" src={e.url} alt={e.title || 'GIF'} width={e.width || undefined} height={e.height || undefined} loading="lazy" />
+                  {:else}
+                    <a class="preview" href={e.url} target="_blank" rel="noopener noreferrer">
+                      {#if e.image}<img src={e.image} alt="" loading="lazy" />{/if}
+                      <span class="pt">{e.title}</span>{#if e.description}<span class="pd">{e.description}</span>{/if}<span class="pu muted">{new URL(e.url).hostname}</span>
+                    </a>
+                  {/if}
+                {/each}
+                {#if m.reactions.length}
+                  <div class="reacts">{#each m.reactions as rx}<button type="button" class="rx" class:mine={rx.mine} title={rx.people.join(', ')} onclick={() => react(m, rx.emoji)}>{rx.emoji} {rx.count}</button>{/each}</div>
+                {/if}
+                {#if m.replies}<button type="button" class="threadlink" onclick={() => openThread(m)}>{m.replies} {m.replies === 1 ? 'reply' : 'replies'}{#if m.lastReplyAt} · last at {clock(m.lastReplyAt)}{/if}</button>{/if}
+              </div>
+              <div class="actions" role="toolbar" aria-label="Message actions">
+                {#each QUICK.slice(0, 3) as e}<button type="button" onclick={() => react(m, e)} aria-label={'React ' + e}>{e}</button>{/each}
+                <details class="more"><summary aria-label="More reactions">☺</summary><div class="pop emo">{#each QUICK as e}<button type="button" onclick={() => react(m, e)}>{e}</button>{/each}</div></details>
+                {#if canPost}<button type="button" onclick={() => openThread(m)}>Reply</button>{/if}
+                {#if m.mine}<button type="button" onclick={() => startEdit(m)}>Edit</button>{/if}
+                {#if m.mine || ch.Member}<button type="button" onclick={() => remove(m)}>Delete</button>{/if}
+              </div>
+            </article>
+          {/if}
+        {/each}
+        {#if fresh}<button type="button" class="newpill" onclick={toBottom}>{fresh} new {fresh === 1 ? 'message' : 'messages'} ↓</button>{/if}
+      </div>
+      {#if undo}<p class="chat-undo">Message removed. It is archived, not gone. <button type="button" class="ghost small" onclick={restore}>Undo</button></p>{/if}
+
+      {#if canPost}
+        <form class="composer" onsubmit={(e) => { e.preventDefault(); send(); }}>
+          {#if pending.length || gif || uploading}
+            <div class="pend">
+              {#each pending as a}
+                <span class="pchip">{#if a.kind === 'image' && a.local}<img src={a.local} alt="" />{:else if a.kind === 'voice'}Voice message {mmss(a.durationMs ?? 0)}{:else}{a.name}{/if}
+                  <button type="button" aria-label="Remove" onclick={() => (pending = pending.filter((p) => p.id !== a.id))}>×</button></span>
+              {/each}
+              {#if gif}<span class="pchip"><img src={gif.shown} alt="GIF" /><button type="button" aria-label="Remove GIF" onclick={() => (gif = null)}>×</button></span>{/if}
+              {#if uploading}<span class="pchip muted">Uploading…</span>{/if}
+            </div>
+          {/if}
+          {#if recording}
+            <div class="recbar"><span class="dotrec"></span> Recording {mmss(recMs)}<div class="wave live">{#each recWave as v}<i style={`height:${Math.max(8, v)}%`}></i>{/each}</div><button type="button" class="primary small" onclick={record}>Stop</button></div>
+          {/if}
+          {#if mention.length}
+            <ul class="mentions-pop" role="listbox">{#each mention as p}<li><button type="button" onclick={() => pick(p)}>@{p.handle} <span class="muted small">{p.name}</span></button></li>{/each}</ul>
+          {/if}
+          <div class="cbox">
+            <div class="fmt">
+              <button type="button" class="ic" onclick={() => wrap('**')} aria-label="Bold" title="Bold"><strong>B</strong></button>
+              <button type="button" class="ic" onclick={() => wrap('_')} aria-label="Italic" title="Italic"><em>I</em></button>
+              <span class="sep"></span>
+              <input type="file" bind:this={fileInput} multiple accept="image/*,video/*,audio/*,.pdf,.zip,.csv,.xlsx,.docx" hidden onchange={() => { files(fileInput?.files ?? null); if (fileInput) fileInput.value = ''; }} />
+              <button type="button" class="ic" onclick={() => fileInput?.click()} aria-label="Attach photos, video or files" title="Attach"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 01-7-7l8.6-8.6a3.4 3.4 0 014.8 4.8l-8.6 8.6a1.7 1.7 0 01-2.4-2.4l7.9-7.9"/></svg></button>
+              <div class="emowrap"><button type="button" class="ic" onclick={() => (emojiOpen = !emojiOpen)} aria-label="Emoji" aria-expanded={emojiOpen} title="Emoji"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01"/></svg></button>
+                {#if emojiOpen}<div class="pop emo up">{#each EMOJI as e}<button type="button" onclick={() => addEmoji(e)}>{e}</button>{/each}</div>{/if}</div>
+              {#if gifsOn}<button type="button" class="ic gifb" onclick={openGifs} aria-label="Pick a GIF" title="GIF">GIF</button>{/if}
+              <button type="button" class="ic" onclick={record} aria-label={recording ? 'Stop recording' : 'Record a voice message'} title="Voice message"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
+            </div>
+            <textarea bind:this={ta} bind:value={draft} rows="1" placeholder={'Message ' + (isDM ? title : '# ' + ch.Name)} aria-label="Message" oninput={typing} onkeydown={(e) => key(e)} onpaste={paste}></textarea>
+            <button type="submit" class="primary send" disabled={uploading > 0 || (!draft.trim() && !pending.length && !gif)}>Send</button>
           </div>
-        {/if}
-      </form>
-    {:else if archived}
-      <p class="muted pad">This channel is archived. It is read only, and search still finds what was said here.</p>
-    {:else}
-      <p class="muted pad">Join the channel to post in it.</p>
+          {#if showGifs}
+            <div class="gifpick">
+              <input type="search" placeholder="Search GIFs" bind:value={gifQ} oninput={gifInput} aria-label="Search GIFs" />
+              <div class="gifgrid">{#each gifs as g}<button type="button" onclick={() => chooseGif(g)}><img src={g.previewUrl} alt={g.title} loading="lazy" /></button>{:else}<p class="muted small pad">{gifsOn ? 'No GIFs found.' : 'GIFs are off for this workspace.'}</p>{/each}</div>
+            </div>
+          {/if}
+        </form>
+      {:else if archived}
+        <p class="muted pad ro">This chat is archived. It is read only, and search still finds what was said here.</p>
+      {:else}
+        <p class="muted pad ro">Join the channel to post in it.</p>
+      {/if}
     {/if}
   </section>
 
-  <aside class="chat-side" hidden={!panel} aria-label={thread ? 'Thread' : 'People'}>
-      <button type="button" class="ghost small close" onclick={() => { panel = false; thread = null; }} aria-label="Close panel">×</button>
-      {#if thread}
-        <h3>Thread</h3>
-        <div class="tmsg"><strong>{thread.author}</strong> <span class="muted small">{clock(thread.createdAt)}</span><p>{@html html(thread.body)}</p></div>
-        {#each replies as r}<div class="tmsg"><strong>{r.author}</strong> <span class="muted small">{clock(r.createdAt)}</span><p>{@html html(r.body)}</p></div>{/each}
-        {#if canPost}<textarea bind:value={replyDraft} rows="2" placeholder="Reply" onkeydown={(e) => key(e, thread.id)}></textarea><button type="button" class="primary small" onclick={() => send(thread.id)}>Reply</button>{/if}
-        <button type="button" class="ghost small" onclick={() => (thread = null)}>Back to people</button>
-      {:else}
-        <h3>People</h3>
-        <ul class="plain">{#each dot?.ChannelMembers ?? [] as p}<li>{p.Name}{#if p.Role === 'admin'} <span class="tag">admin</span>{/if}</li>{/each}</ul>
-        {#if ch.Member && !archived && !isDM}
-          <form method="post" action={'/channels/' + chId + '/invite'} class="stack"><label for="principal">Add somebody</label>
-            <select id="principal" name="principal">{#each dot?.People ?? [] as p}<option value={p.ID}>{p.Name}</option>{/each}</select><button type="submit" class="ghost small">Add</button></form>
-        {/if}
-        <h3>What this grants</h3>
-        {#if dot?.AttachedDocs?.length}<ul class="plain">{#each dot.AttachedDocs as d}<li><a href={'/documents/' + d.ID}>{d.Title || 'Untitled'}</a> <span class="tag">{d.Kind}</span></li>{/each}</ul>
-        {:else}<p class="muted small">Nothing attached yet. Attach a document from its own page and everybody in here can see it.</p>{/if}
-      {/if}
-  </aside>
+  {#if thread}
+    <aside class="th" aria-label="Thread">
+      <header class="thhead"><h2>Thread</h2><button type="button" class="ib" onclick={() => (thread = null)} aria-label="Close thread">×</button></header>
+      <div class="thbody">
+        <div class="tmsg"><span class="av" style={tint(thread.author)} aria-hidden="true">{initials(thread.author)}</span><div><div class="meta"><strong>{thread.author}</strong><time>{clock(thread.createdAt)}</time></div><p class="text">{@html html(thread.body)}</p></div></div>
+        <p class="sec">{replies.length} {replies.length === 1 ? 'reply' : 'replies'}</p>
+        {#each replies as r}<div class="tmsg"><span class="av" style={tint(r.author)} aria-hidden="true">{initials(r.author)}</span><div><div class="meta"><strong>{r.author}</strong><time>{clock(r.createdAt)}</time></div><p class="text">{@html html(r.body)}</p></div></div>{/each}
+      </div>
+      {#if canPost}<div class="threply"><textarea bind:value={replyDraft} rows="2" placeholder="Reply" aria-label="Reply" onkeydown={(e) => key(e, thread.id)}></textarea><button type="button" class="primary" onclick={() => send(thread.id)}>Reply</button></div>{/if}
+    </aside>
+  {/if}
 </div>
 
 {#if lightbox}

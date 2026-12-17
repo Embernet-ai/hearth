@@ -887,7 +887,7 @@ func (r *runner) signInAs(email, password string) (*client, error) {
 // Conversation
 // -----------------------------------------------------------------------------
 
-var channelIDRe = regexp.MustCompile(`/channels/([0-9a-f-]{36})`)
+var channelIDRe = regexp.MustCompile(`/(?:channels|chat)/([0-9a-f-]{36})`)
 
 // conversation is phase four: a channel that grants what is attached to it, a
 // mention that lands on the thing it named, and a comment that arrives in

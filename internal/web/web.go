@@ -1649,10 +1649,12 @@ func (s *Server) Routes() http.Handler {
 
 	// Conversation. A comment is a message on an entity rather than a second
 	// system, so both go through the same service and the same permissions.
-	authed.HandleFunc("GET /channels", s.listChannels)
+	authed.HandleFunc("GET /chat", s.listChannels)
+	authed.HandleFunc("GET /channels", s.oldChannelURL)
 	// There is no page for it any more (departments are the channels); the route stays for a client that makes a channel.
 	authed.HandleFunc("POST /channels", s.createChannel)
-	authed.HandleFunc("GET /channels/{id}", s.getChannel)
+	authed.HandleFunc("GET /chat/{id}", s.getChannel)
+	authed.HandleFunc("GET /channels/{id}", s.oldChannelURL)
 	authed.HandleFunc("POST /channels/{id}/messages", s.postChannelMessage)
 	authed.HandleFunc("POST /channels/{id}/join", s.joinChannel)
 	authed.HandleFunc("POST /channels/{id}/leave", s.leaveChannel)
@@ -1665,6 +1667,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /chat/api/messages/{id}/reactions", s.chatReact)
 	authed.HandleFunc("GET /chat/api/search", s.chatSearch)
 	authed.HandleFunc("POST /chat/dm", s.chatOpenDM)
+	authed.HandleFunc("POST /spaces/{id}/department", s.setDepartment)
 	authed.HandleFunc("GET /chat/api/channels", s.chatChannels)
 	authed.HandleFunc("POST /chat/api/messages/{id}/edit", s.chatEdit)
 	authed.HandleFunc("POST /chat/api/messages/{id}/delete", s.chatDelete)

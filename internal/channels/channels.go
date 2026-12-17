@@ -81,6 +81,10 @@ type Channel struct {
 	Kind string
 	// Peers is who else is in a dm, by name, for the person looking.
 	Peers []string
+	// LastLine and LastAt are the newest message in it, for the list. LastRead is when this person last opened it.
+	LastLine string
+	LastAt   *time.Time
+	LastRead *time.Time
 }
 
 // Message is one thing somebody said.
@@ -99,6 +103,8 @@ type Message struct {
 
 	// Replies is how many messages hang off this one.
 	Replies int
+	// LastReplyAt is when the newest reply was written, for "3 replies, last at".
+	LastReplyAt *time.Time
 	// Mentions are the entities this message pointed at, resolved for display.
 	Mentions []Mention
 	// Reactions, Attachments and Embeds are what the chat rework added to a message.
@@ -210,7 +216,10 @@ func (s *Service) list(ctx context.Context, orgID, principalID string, archived 
 		         WHERE g.entity_type = 'document'
 		           AND g.subject_key = 'channel:' || c.id::text),
 		       c.archived_at, c.source, c.kind,
-		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id WHERE mm.channel_id = c.id AND mm.principal_id <> $2 ORDER BY 1) ELSE ARRAY[]::text[] END
+		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id WHERE mm.channel_id = c.id AND mm.principal_id <> $2 ORDER BY 1) ELSE ARRAY[]::text[] END,
+		       COALESCE((SELECT left(regexp_replace(lm.body, E'[\\n\\r]+', ' ', 'g'), 90) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL ORDER BY lm.created_at DESC LIMIT 1), ''),
+		       (SELECT max(lm.created_at) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL),
+		       me.last_read_at
 		FROM channels c
 		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $2
 		WHERE c.org_id = $1 AND (c.archived_at IS NOT NULL) = $3
@@ -226,7 +235,7 @@ func (s *Service) list(ctx context.Context, orgID, principalID string, archived 
 		c := &Channel{}
 		if err := rows.Scan(&c.ID, &c.OrgID, &c.Slug, &c.Name, &c.Topic,
 			&c.Visibility, &c.CreatedBy, &c.CreatedAt,
-			&c.Member, &c.Members, &c.Unread, &c.Attached, &c.ArchivedAt, &c.Source, &c.Kind, &c.Peers); err != nil {
+			&c.Member, &c.Members, &c.Unread, &c.Attached, &c.ArchivedAt, &c.Source, &c.Kind, &c.Peers, &c.LastLine, &c.LastAt, &c.LastRead); err != nil {
 			return nil, fmt.Errorf("channels: scan: %w", err)
 		}
 		out = append(out, c)
@@ -247,7 +256,10 @@ func (s *Service) Get(ctx context.Context, orgID, principalID, id string) (*Chan
 		         WHERE g.entity_type = 'document'
 		           AND g.subject_key = 'channel:' || c.id::text),
 		       c.archived_at, c.source, c.kind,
-		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id WHERE mm.channel_id = c.id AND mm.principal_id <> $3 ORDER BY 1) ELSE ARRAY[]::text[] END
+		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id WHERE mm.channel_id = c.id AND mm.principal_id <> $3 ORDER BY 1) ELSE ARRAY[]::text[] END,
+		       COALESCE((SELECT left(regexp_replace(lm.body, E'[\\n\\r]+', ' ', 'g'), 90) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL ORDER BY lm.created_at DESC LIMIT 1), ''),
+		       (SELECT max(lm.created_at) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL),
+		       me.last_read_at
 		FROM channels c
 		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $3
 		WHERE c.id = $1 AND c.org_id = $2
@@ -255,7 +267,7 @@ func (s *Service) Get(ctx context.Context, orgID, principalID, id string) (*Chan
 		id, orgID, principalID).
 		Scan(&c.ID, &c.OrgID, &c.Slug, &c.Name, &c.Topic, &c.Visibility,
 			&c.CreatedBy, &c.CreatedAt, &c.Member, &c.Members, &c.Unread, &c.Attached,
-			&c.ArchivedAt, &c.Source, &c.Kind, &c.Peers)
+			&c.ArchivedAt, &c.Source, &c.Kind, &c.Peers, &c.LastLine, &c.LastAt, &c.LastRead)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, ErrNotFound

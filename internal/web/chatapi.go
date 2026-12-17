@@ -36,6 +36,7 @@ type chatMsg struct {
 	CreatedAt   time.Time        `json:"createdAt"`
 	EditedAt    *time.Time       `json:"editedAt,omitempty"`
 	Replies     int              `json:"replies"`
+	LastReplyAt *time.Time       `json:"lastReplyAt,omitempty"`
 	Mine        bool             `json:"mine"`
 	Reactions   []chatReaction   `json:"reactions"`
 	Attachments []chatAttachment `json:"attachments"`
@@ -68,7 +69,7 @@ func chatDTO(me string, list []*channels.Message) []chatMsg {
 	out := make([]chatMsg, 0, len(list))
 	for _, m := range list {
 		d := chatMsg{ID: m.ID, AuthorID: m.AuthorID, Author: m.AuthorName, Body: m.Body, CreatedAt: m.CreatedAt,
-			EditedAt: m.EditedAt, Replies: m.Replies, Mine: m.AuthorID == me,
+			EditedAt: m.EditedAt, Replies: m.Replies, LastReplyAt: m.LastReplyAt, Mine: m.AuthorID == me,
 			Reactions: []chatReaction{}, Attachments: []chatAttachment{}, Embeds: []channels.Embed{}, Mentions: []chatMention{}}
 		if m.ParentID != nil {
 			d.ParentID = *m.ParentID
@@ -144,11 +145,16 @@ func (s *Server) chatMessages(w http.ResponseWriter, r *http.Request) {
 		s.chatErr(w, err)
 		return
 	}
-	// Opening the newest page is what marks the channel read; paging backwards is not.
+	// Opening the newest page is what marks the channel read; paging backwards is not. Where the person had read to is sent first, so the
+	// page can draw its "New" line there.
+	var lastRead *time.Time
+	if c, err := s.channels.Get(r.Context(), id.OrgID, id.PrincipalID, chID); err == nil {
+		lastRead = c.LastRead
+	}
 	if before.IsZero() {
 		_ = s.channels.MarkRead(r.Context(), chID, id.PrincipalID)
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"messages": chatDTO(id.PrincipalID, list), "more": len(list) == limit})
+	s.writeJSON(w, http.StatusOK, map[string]any{"messages": chatDTO(id.PrincipalID, list), "more": len(list) == limit, "lastRead": lastRead})
 }
 
 func (s *Server) chatReplies(w http.ResponseWriter, r *http.Request) {
@@ -765,7 +771,13 @@ func (s *Server) chatTouched(r *http.Request) {
 
 func (s *Server) chatChannels(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
-	list, err := s.channels.List(r.Context(), id.OrgID, id.PrincipalID)
+	var list []*channels.Channel
+	var err error
+	if r.URL.Query().Get("archived") == "1" {
+		list, err = s.channels.ListArchived(r.Context(), id.OrgID, id.PrincipalID)
+	} else {
+		list, err = s.channels.List(r.Context(), id.OrgID, id.PrincipalID)
+	}
 	if err != nil {
 		s.chatErr(w, err)
 		return
@@ -773,7 +785,8 @@ func (s *Server) chatChannels(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(list))
 	for _, c := range list {
 		out = append(out, map[string]any{"id": c.ID, "name": c.Name, "topic": c.Topic, "private": c.Visibility == channels.Private,
-			"member": c.Member, "unread": c.Unread, "kind": c.Kind, "peers": c.Peers})
+			"member": c.Member, "unread": c.Unread, "kind": c.Kind, "peers": c.Peers, "slug": c.Slug,
+			"lastLine": c.LastLine, "lastAt": c.LastAt, "lastRead": c.LastRead})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"channels": out})
 }
@@ -827,5 +840,27 @@ func (s *Server) chatOpenDM(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusOK, map[string]string{"id": ch.ID})
 		return
 	}
-	http.Redirect(w, r, "/channels/"+ch.ID, http.StatusSeeOther)
+	http.Redirect(w, r, "/chat/"+ch.ID, http.StatusSeeOther)
+}
+
+// setDepartment marks a top-level space as a department (it gets a chat channel and its people are in it) or unmarks it (its channel is
+// archived, never deleted). Only a person who may administer the installation does it.
+func (s *Server) setDepartment(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if admin, _ := s.auth.IsAdmin(r.Context(), id.OrgID, id.PrincipalID); !admin {
+		s.fail(w, r, http.StatusForbidden, "only an admin marks a department")
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	on := r.FormValue("department") == "on" || r.FormValue("department") == "1"
+	tag, err := s.searchDB.Exec(r.Context(), `UPDATE spaces SET is_department = $3 WHERE id::text = $1 AND org_id = $2 AND parent_id IS NULL AND kind = 'area'`,
+		r.PathValue("id"), id.OrgID, on)
+	if err != nil || tag.RowsAffected() == 0 {
+		s.fail(w, r, http.StatusNotFound, "no such department area")
+		return
+	}
+	http.Redirect(w, r, "/spaces", http.StatusSeeOther)
 }

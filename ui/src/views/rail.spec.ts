@@ -21,7 +21,7 @@ describe('the rail', () => {
     const ordinary: any = page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' }, SalesNav: true });
     const all = [...mine.items, ...groups.flatMap((g) => g.items), ...tail].filter((i) => !i.show || i.show(ordinary)).map((i) => i.href);
     expect(hrefs(ordinary)).toEqual(all);
-    for (const kept of ['/contacts', '/deals', '/channels', '/calendar', '/reports/daily', '/time', '/assets', '/settings', '/import', '/documents']) {
+    for (const kept of ['/contacts', '/deals', '/chat', '/calendar', '/reports/daily', '/time', '/assets', '/settings', '/import', '/documents']) {
       expect(hrefs(ordinary), `${kept} went missing for an ordinary account`).toContain(kept);
     }
   });

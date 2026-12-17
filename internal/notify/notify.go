@@ -72,7 +72,7 @@ func (n *Notification) Href() string { return hrefOf(n.EntityType, n.EntityID) }
 func hrefOf(entityType, entityID string) string {
 	switch core.EntityType(entityType) {
 	case core.EntityChannel:
-		return "/channels/" + entityID
+		return "/chat/" + entityID
 	case core.EntityDepartmentRequest:
 		return "/departments/requests/" + entityID
 	case core.EntityTimeOff:
