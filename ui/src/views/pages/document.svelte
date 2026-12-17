@@ -843,7 +843,7 @@
                 <span  class="muted small">{F.ago(d30?.CreatedAt)}</span>
               </div>
               <p  class="body">{d30?.Body}</p>
-              {#if F.t(d30?.ChannelID)}<a  class="chip"  href={("/channels/" + S(d30?.ChannelID))}>in a channel</a>{/if}
+              {#if F.t(d30?.ChannelID)}<a  class="chip"  href={("/chat/" + S(d30?.ChannelID))}>in a channel</a>{/if}
             </li>
           {/each}
         </ul>

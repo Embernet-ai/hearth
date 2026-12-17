@@ -243,11 +243,15 @@ func writeParagraph(out *strings.Builder, lines []string, start int, opts Option
 func entityRef(s string) (kind, id string, ok bool) {
 	s = strings.TrimSpace(s)
 	// Both the bare path and a full address, because people paste both.
-	for _, prefix := range []string{"/documents/", "/channels/"} {
+	for _, prefix := range []string{"/documents/", "/channels/", "/chat/"} {
 		if idx := strings.Index(s, prefix); idx >= 0 {
 			rest := s[idx+len(prefix):]
 			if len(rest) >= 36 && isUUID(rest[:36]) && len(strings.TrimSpace(rest[36:])) == 0 {
-				return strings.Trim(prefix, "/"), rest[:36], true
+				kind := strings.Trim(prefix, "/")
+				if kind == "chat" {
+					kind = "channels"
+				}
+				return kind, rest[:36], true
 			}
 		}
 	}

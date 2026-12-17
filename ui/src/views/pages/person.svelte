@@ -22,6 +22,9 @@
     {#if F.t(v_p?.Email)}{v_p?.Email}{:else}Signs in with single sign-on{/if} &middot;
     last seen {#if F.t(v_p?.LastLoginAt)}{F.ago(v_p?.LastLoginAt)}{:else}never{/if}
   </p>
+  {#if v_id !== dot?.Identity?.PrincipalID && F.t(F.eq(v_p?.Status, "active"))}
+    <form  method="post"  action="/dm"  class="inline"><input  type="hidden"  name="people"  value={S(v_id)}><button  type="submit"  class="primary small">Message</button></form>
+  {/if}
   {#if dot?.SchedulingOn}
     <nav  class="tabs"  aria-label="Profile">
       <a  href={"/people/" + S(v_id)}  class="on"  aria-current="page">Profile</a>

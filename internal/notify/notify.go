@@ -33,6 +33,8 @@ const (
 	ReasonCommented = "commented"
 	ReasonChanged   = "changed"
 	ReasonDueSoon   = "due_soon"
+	// ReasonMessaged is a direct message: somebody wrote to you, in a conversation only its people can see.
+	ReasonMessaged = "messaged"
 )
 
 // Watch reasons.
@@ -70,7 +72,7 @@ func (n *Notification) Href() string { return hrefOf(n.EntityType, n.EntityID) }
 func hrefOf(entityType, entityID string) string {
 	switch core.EntityType(entityType) {
 	case core.EntityChannel:
-		return "/channels/" + entityID
+		return "/chat/" + entityID
 	case core.EntityDepartmentRequest:
 		return "/departments/requests/" + entityID
 	case core.EntityTimeOff:
@@ -147,7 +149,7 @@ func pushKind(reason string, entityType core.EntityType) string {
 	switch reason {
 	case ReasonAssigned:
 		return push.KindAssigned
-	case ReasonMentioned:
+	case ReasonMentioned, ReasonMessaged:
 		return push.KindMentioned
 	case ReasonCommented:
 		return push.KindCommented
@@ -635,6 +637,8 @@ func (n *Notification) Sentence() string {
 		return who + " assigned you " + title
 	case ReasonMentioned:
 		return who + " mentioned you in " + title
+	case ReasonMessaged:
+		return who + " messaged you"
 	case ReasonCommented:
 		return who + " commented on " + title
 	case ReasonDueSoon:

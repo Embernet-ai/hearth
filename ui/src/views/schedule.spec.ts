@@ -272,7 +272,7 @@ describe('the rail', () => {
   test('offers Schedule & Time directly below Tools', () => {
     const items = groups.flatMap((g) => g.items).concat(mine.items);
     const hrefs = mine.items.map((x) => x.href);
-    expect(hrefs.slice(0, 4)).toEqual(['/', '/channels', '/tools', '/schedule']);
+    expect(hrefs.slice(0, 4)).toEqual(['/', '/chat', '/tools', '/schedule']);
     expect(items.filter((x) => x.href === '/schedule').length).toBe(1);
     expect(visibleItems([mine.items[hrefs.indexOf('/schedule')]], page({ SchedulePending: 3 })).length).toBe(1);
   });

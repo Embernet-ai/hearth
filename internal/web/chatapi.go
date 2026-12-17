@@ -36,6 +36,7 @@ type chatMsg struct {
 	CreatedAt   time.Time        `json:"createdAt"`
 	EditedAt    *time.Time       `json:"editedAt,omitempty"`
 	Replies     int              `json:"replies"`
+	LastReplyAt *time.Time       `json:"lastReplyAt,omitempty"`
 	Mine        bool             `json:"mine"`
 	Reactions   []chatReaction   `json:"reactions"`
 	Attachments []chatAttachment `json:"attachments"`
@@ -68,7 +69,7 @@ func chatDTO(me string, list []*channels.Message) []chatMsg {
 	out := make([]chatMsg, 0, len(list))
 	for _, m := range list {
 		d := chatMsg{ID: m.ID, AuthorID: m.AuthorID, Author: m.AuthorName, Body: m.Body, CreatedAt: m.CreatedAt,
-			EditedAt: m.EditedAt, Replies: m.Replies, Mine: m.AuthorID == me,
+			EditedAt: m.EditedAt, Replies: m.Replies, LastReplyAt: m.LastReplyAt, Mine: m.AuthorID == me,
 			Reactions: []chatReaction{}, Attachments: []chatAttachment{}, Embeds: []channels.Embed{}, Mentions: []chatMention{}}
 		if m.ParentID != nil {
 			d.ParentID = *m.ParentID
@@ -108,7 +109,7 @@ func (s *Server) chatErr(w http.ResponseWriter, err error) {
 		code = http.StatusNotFound
 	case errors.Is(err, channels.ErrNotMember), errors.Is(err, channels.ErrArchived):
 		code = http.StatusForbidden
-	case errors.Is(err, channels.ErrEmpty), errors.Is(err, channels.ErrDeleted):
+	case errors.Is(err, channels.ErrEmpty), errors.Is(err, channels.ErrDeleted), errors.Is(err, channels.ErrDMPeople):
 		code = http.StatusBadRequest
 	}
 	msg := strings.TrimPrefix(err.Error(), "channels: ")
@@ -144,11 +145,16 @@ func (s *Server) chatMessages(w http.ResponseWriter, r *http.Request) {
 		s.chatErr(w, err)
 		return
 	}
-	// Opening the newest page is what marks the channel read; paging backwards is not.
+	// Opening the newest page is what marks the channel read; paging backwards is not. Where the person had read to is sent first, so the
+	// page can draw its "New" line there.
+	var lastRead *time.Time
+	if c, err := s.channels.Get(r.Context(), id.OrgID, id.PrincipalID, chID); err == nil {
+		lastRead = c.LastRead
+	}
 	if before.IsZero() {
 		_ = s.channels.MarkRead(r.Context(), chID, id.PrincipalID)
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"messages": chatDTO(id.PrincipalID, list), "more": len(list) == limit})
+	s.writeJSON(w, http.StatusOK, map[string]any{"messages": chatDTO(id.PrincipalID, list), "more": len(list) == limit, "lastRead": lastRead})
 }
 
 func (s *Server) chatReplies(w http.ResponseWriter, r *http.Request) {
@@ -281,7 +287,7 @@ func (s *Server) chatUnread(w http.ResponseWriter, r *http.Request) {
 
 // chatPeople feeds the @ picker: the people this person can see by name.
 func (s *Server) chatPeople(w http.ResponseWriter, r *http.Request) {
-	people, err := s.channels.People(r.Context(), auth.From(r.Context()).OrgID)
+	people, err := s.channels.People(r.Context(), auth.From(r.Context()).OrgID, auth.From(r.Context()).Subjects)
 	if err != nil {
 		s.chatErr(w, err)
 		return
@@ -765,7 +771,13 @@ func (s *Server) chatTouched(r *http.Request) {
 
 func (s *Server) chatChannels(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
-	list, err := s.channels.List(r.Context(), id.OrgID, id.PrincipalID)
+	var list []*channels.Channel
+	var err error
+	if r.URL.Query().Get("archived") == "1" {
+		list, err = s.channels.ListArchived(r.Context(), id.OrgID, id.PrincipalID)
+	} else {
+		list, err = s.channels.List(r.Context(), id.OrgID, id.PrincipalID)
+	}
 	if err != nil {
 		s.chatErr(w, err)
 		return
@@ -773,7 +785,8 @@ func (s *Server) chatChannels(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(list))
 	for _, c := range list {
 		out = append(out, map[string]any{"id": c.ID, "name": c.Name, "topic": c.Topic, "private": c.Visibility == channels.Private,
-			"member": c.Member, "unread": c.Unread})
+			"member": c.Member, "unread": c.Unread, "kind": c.Kind, "peers": c.Peers, "slug": c.Slug,
+			"lastLine": c.LastLine, "lastAt": c.LastAt, "lastRead": c.LastRead})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"channels": out})
 }
@@ -789,4 +802,96 @@ func (s *Server) kbRedirect(w http.ResponseWriter, r *http.Request, docID string
 	}
 	http.Redirect(w, r, s.kbBase+"/"+route, http.StatusMovedPermanently)
 	return true
+}
+
+// chatOpenDM opens the direct message with the people sent, 2 to 8 of them counting the person asking, and returns it. The same set of
+// people always opens the same conversation. It answers a form (the Message button on a person's page, which then goes to the
+// conversation) and a JSON request (the picker in the chat).
+func (s *Server) chatOpenDM(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	var people []string
+	asJSON := strings.Contains(r.Header.Get("Content-Type"), "json")
+	if asJSON {
+		var in struct {
+			People []string `json:"people"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&in); err != nil {
+			s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed"})
+			return
+		}
+		people = in.People
+	} else {
+		if err := r.ParseForm(); err != nil {
+			s.fail(w, r, http.StatusBadRequest, "malformed form")
+			return
+		}
+		people = r.Form["people"]
+	}
+	ch, _, err := s.channels.OpenDM(r.Context(), id.OrgID, id.Subjects, people)
+	if err != nil {
+		if asJSON {
+			s.chatErr(w, err)
+			return
+		}
+		s.fail(w, r, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "channels: "))
+		return
+	}
+	if asJSON {
+		s.writeJSON(w, http.StatusOK, map[string]string{"id": ch.ID})
+		return
+	}
+	http.Redirect(w, r, "/chat/"+ch.ID, http.StatusSeeOther)
+}
+
+// setDepartment marks a top-level space as a department (it gets a chat channel and its people are in it) or unmarks it (its channel is
+// archived, never deleted). Only a person who may administer the installation does it.
+func (s *Server) setDepartment(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if admin, _ := s.auth.IsAdmin(r.Context(), id.OrgID, id.PrincipalID); !admin {
+		s.fail(w, r, http.StatusForbidden, "only an admin marks a department")
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	on := r.FormValue("department") == "on" || r.FormValue("department") == "1"
+	tag, err := s.searchDB.Exec(r.Context(), `UPDATE spaces SET is_department = $3 WHERE id::text = $1 AND org_id = $2 AND parent_id IS NULL AND kind = 'area'`,
+		r.PathValue("id"), id.OrgID, on)
+	if err != nil || tag.RowsAffected() == 0 {
+		s.fail(w, r, http.StatusNotFound, "no such department area")
+		return
+	}
+	if strings.Contains(r.Header.Get("Accept"), "json") {
+		s.writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		return
+	}
+	http.Redirect(w, r, "/spaces", http.StatusSeeOther)
+}
+
+// chatAreas lists the top-level areas and whether each is a department, for the admin's form in Chat settings.
+func (s *Server) chatAreas(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if admin, _ := s.auth.IsAdmin(r.Context(), id.OrgID, id.PrincipalID); !admin {
+		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin sees this"})
+		return
+	}
+	rows, err := s.searchDB.Query(r.Context(), `SELECT id::text, name, is_department FROM spaces
+		WHERE org_id = $1 AND parent_id IS NULL AND kind = 'area' AND deleted_at IS NULL ORDER BY lower(name)`, id.OrgID)
+	if err != nil {
+		s.chatErr(w, err)
+		return
+	}
+	defer rows.Close()
+	out := []map[string]any{}
+	for rows.Next() {
+		var sid, name string
+		var dep bool
+		if err := rows.Scan(&sid, &name, &dep); err != nil {
+			s.chatErr(w, err)
+			return
+		}
+		out = append(out, map[string]any{"id": sid, "name": name, "department": dep})
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"areas": out})
 }

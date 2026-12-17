@@ -4,6 +4,6 @@
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 </script>
-<section class="channelpage">
+<section class="chatpage">
   {#key dot?.Channel?.ID}<ChatView {dot} />{/key}
 </section>

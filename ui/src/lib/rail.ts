@@ -34,7 +34,7 @@ export const mine: RailGroup = {
   dot: 'work',
   items: [
     { label: 'Dashboard', href: '/' },
-    { label: 'Chat', href: '/channels', on: pre('/channels') },
+    { label: 'Chat', href: '/chat', badge: (pg) => pg.ChatUnread, on: (p) => p.startsWith('/chat') || p.startsWith('/channels') },
     { label: 'Tools', href: '/tools', show: (pg) => !!pg.ToolsOn },
     { label: 'Schedule & Time', href: '/schedule', badge: (pg) => pg.SchedulePending, on: pre('/schedule') },
     { label: 'Assistant', href: '/assistant' },

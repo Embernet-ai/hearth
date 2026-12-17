@@ -57,7 +57,7 @@
         <form class="inline" onsubmit={leavePlayground}><button type="submit" class="small">Back to Hearth</button></form>
       </div>
     {/if}
-    <main class:wide={pg.Wide || fill} class:fill data-screen={env.template} bind:this={mainEl}>
+    <main class:wide={pg.Wide || fill} class:fill class:chat={env.template === 'channel' || env.template === 'channels'} data-screen={env.template} bind:this={mainEl}>
       {#if pg.NeedsDepartment}
         <p class="notice">Which department are you in? Tell us, and a manager or an admin will confirm it.
           <a class="chip" href={'/departments/request'}>Choose my department</a></p>

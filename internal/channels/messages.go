@@ -259,7 +259,8 @@ func (s *Service) messagesOrdered(ctx context.Context, orgID, where string, filt
 		       COALESCE(NULLIF(p.display_name,''), m.author_id::text),
 		       m.body, m.created_at, m.edited_at,
 		       (SELECT count(*) FROM messages r
-		         WHERE r.parent_id = m.id AND r.deleted_at IS NULL)
+		         WHERE r.parent_id = m.id AND r.deleted_at IS NULL),
+		       (SELECT max(r.created_at) FROM messages r WHERE r.parent_id = m.id AND r.deleted_at IS NULL)
 		FROM messages m
 		JOIN principals p ON p.id = m.author_id
 		WHERE m.org_id = $1 AND m.deleted_at IS NULL AND %s
@@ -279,7 +280,7 @@ func (s *Service) messagesOrdered(ctx context.Context, orgID, where string, filt
 		m := &Message{}
 		if err := rows.Scan(&m.ID, &m.OrgID, &m.ChannelID, &m.EntityType, &m.EntityID,
 			&m.ParentID, &m.AuthorID, &m.AuthorName, &m.Body,
-			&m.CreatedAt, &m.EditedAt, &m.Replies); err != nil {
+			&m.CreatedAt, &m.EditedAt, &m.Replies, &m.LastReplyAt); err != nil {
 			return nil, fmt.Errorf("channels: scan message: %w", err)
 		}
 		out = append(out, m)
@@ -464,7 +465,7 @@ func (s *Service) Edit(ctx context.Context, orgID string, actor core.Subjects, i
 var (
 	handlePattern = regexp.MustCompile(`@([a-zA-Z0-9][a-zA-Z0-9._-]{0,62})`)
 	docPattern    = regexp.MustCompile(`/documents/([0-9a-fA-F-]{36})`)
-	channelLink   = regexp.MustCompile(`/channels/([0-9a-fA-F-]{36})`)
+	channelLink   = regexp.MustCompile(`/(?:channels|chat)/([0-9a-fA-F-]{36})`)
 )
 
 // recordMentions turns what a message said into real links.

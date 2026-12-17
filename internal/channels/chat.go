@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Embernet-ai/hearth/internal/core"
 )
 
 // Reaction is one emoji on a message and who put it there.
@@ -368,11 +370,17 @@ type Person struct{ ID, Name, Handle string }
 
 // People lists who can be mentioned by handle, for the @ picker. A contractor's mentions are still narrowed when the message is
 // posted, so this list shows nothing a mention would act on.
-func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
+func (s *Service) People(ctx context.Context, orgID string, actor core.Subjects) ([]Person, error) {
+	me := actor.Principal()
 	rows, err := s.db.Query(ctx, `
+		WITH RECURSIVE `+core.ReachablePeople("$2", "$3")+`
 		SELECT id::text, COALESCE(NULLIF(display_name,''), handle::text), handle::text
 		FROM principals WHERE org_id = $1 AND status = 'active' AND handle IS NOT NULL
-		  AND kind = 'user' ORDER BY 2 LIMIT 2000`, orgID)
+		  AND kind = 'user' AND id <> $2::uuid
+		  AND ($4::boolean
+		       OR NOT EXISTS (SELECT 1 FROM principals a WHERE a.id = $2::uuid AND a.contractor)
+		       OR id IN (SELECT id FROM reachable_people))
+		ORDER BY 2 LIMIT 2000`, orgID, me, actor.Keys(), actor.Super())
 	if err != nil {
 		return nil, fmt.Errorf("channels: people: %w", err)
 	}
@@ -386,4 +394,21 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// EnsureEveryone makes sure the company-wide channel exists and this person is in it. It is cheap and idempotent, and it is how a person
+// who has just joined (by any path) comes to be in Everyone with nothing to set up.
+func (s *Service) EnsureEveryone(ctx context.Context, orgID, principalID string) error {
+	var cid *string
+	if err := s.db.QueryRow(ctx, `SELECT hearth_everyone_channel($1::uuid)::text`, orgID).Scan(&cid); err != nil {
+		return fmt.Errorf("channels: everyone: %w", err)
+	}
+	if cid == nil {
+		return nil
+	}
+	_, err := s.db.Exec(ctx, `
+		INSERT INTO channel_members (channel_id, principal_id, role, last_read_at)
+		SELECT $1::uuid, p.id, 'member', now() FROM principals p WHERE p.id = $2::uuid AND p.kind = 'user' AND p.status = 'active'
+		ON CONFLICT DO NOTHING`, *cid, principalID)
+	return err
 }

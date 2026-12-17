@@ -25,6 +25,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/agents"
@@ -201,6 +202,8 @@ type Server struct {
 	notifyDB *pgxpool.Pool
 	// kbBase is EmberOps' address when Hearth runs on it; the knowledge base lives at kbBase/kb and moved pages redirect there.
 	kbBase string
+	// chatEnsured holds the people already put in the Everyone channel by this process, so the check runs once each.
+	chatEnsured sync.Map
 	// inboundKey and mailReady are configuration the pages need to answer for.
 	inboundKey string
 	mailReady  bool
@@ -906,7 +909,9 @@ type page struct {
 	// page can carry it.
 	SalesNav bool
 	// KBURL is the knowledge base: EmberOps' /kb pages, when this install has EmberOps. The rail's Knowledge base entry opens it.
-	KBURL        string
+	KBURL string
+	// ChatUnread is what has arrived in the person's chat conversations since they last looked, for the badge on Chat in the menu.
+	ChatUnread   int
 	Unowned      []*crm.Unowned
 	CompanyTypes []crm.CompanyType
 	// TypeCounts is how many companies and people carry each relationship type, for the type chips above the CRM lists.
@@ -1095,6 +1100,18 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	if p.Identity != nil && s.inbox != nil {
 		if n, err := s.inbox.UnreadFor(r.Context(), p.Identity.Subjects); err == nil {
 			p.Unread = n
+		}
+	}
+
+	// The unread in their chat conversations, for the badge on Chat in the menu. A person new to the company is put in Everyone here, once.
+	if p.Identity != nil && s.channels != nil {
+		if _, done := s.chatEnsured.LoadOrStore(p.Identity.PrincipalID, true); !done {
+			if err := s.channels.EnsureEveryone(r.Context(), p.Identity.OrgID, p.Identity.PrincipalID); err != nil {
+				s.chatEnsured.Delete(p.Identity.PrincipalID)
+			}
+		}
+		if n, err := s.channels.UnreadTotal(r.Context(), p.Identity.OrgID, p.Identity.PrincipalID); err == nil {
+			p.ChatUnread = n
 		}
 	}
 
@@ -1655,9 +1672,12 @@ func (s *Server) Routes() http.Handler {
 
 	// Conversation. A comment is a message on an entity rather than a second
 	// system, so both go through the same service and the same permissions.
-	authed.HandleFunc("GET /channels", s.listChannels)
+	authed.HandleFunc("GET /chat", s.listChannels)
+	authed.HandleFunc("GET /channels", s.oldChannelURL)
+	// There is no page for it any more (departments are the channels); the route stays for a client that makes a channel.
 	authed.HandleFunc("POST /channels", s.createChannel)
-	authed.HandleFunc("GET /channels/{id}", s.getChannel)
+	authed.HandleFunc("GET /chat/{id}", s.getChannel)
+	authed.HandleFunc("GET /channels/{id}", s.oldChannelURL)
 	authed.HandleFunc("POST /channels/{id}/messages", s.postChannelMessage)
 	authed.HandleFunc("POST /channels/{id}/join", s.joinChannel)
 	authed.HandleFunc("POST /channels/{id}/leave", s.leaveChannel)
@@ -1669,6 +1689,9 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /chat/api/messages/{id}/replies", s.chatReplies)
 	authed.HandleFunc("POST /chat/api/messages/{id}/reactions", s.chatReact)
 	authed.HandleFunc("GET /chat/api/search", s.chatSearch)
+	authed.HandleFunc("POST /dm", s.chatOpenDM)
+	authed.HandleFunc("POST /spaces/{id}/department", s.setDepartment)
+	authed.HandleFunc("GET /chat/api/areas", s.chatAreas)
 	authed.HandleFunc("GET /chat/api/channels", s.chatChannels)
 	authed.HandleFunc("POST /chat/api/messages/{id}/edit", s.chatEdit)
 	authed.HandleFunc("POST /chat/api/messages/{id}/delete", s.chatDelete)
