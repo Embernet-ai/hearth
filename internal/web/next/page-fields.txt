@@ -262,6 +262,7 @@ Parties
 SalesOn
 SalesNav
 KBURL
+ChatUnread
 Unowned
 CompanyTypes
 TypeSel

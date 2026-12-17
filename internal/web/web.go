@@ -904,7 +904,9 @@ type page struct {
 	// page can carry it.
 	SalesNav bool
 	// KBURL is the knowledge base: EmberOps' /kb pages, when this install has EmberOps. The rail's Knowledge base entry opens it.
-	KBURL          string
+	KBURL string
+	// ChatUnread is what has arrived in the person's chat conversations since they last looked, for the badge on Chat in the menu.
+	ChatUnread     int
 	Unowned        []*crm.Unowned
 	CompanyTypes   []crm.CompanyType
 	TypeSel        string
@@ -1089,6 +1091,13 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	if p.Identity != nil && s.inbox != nil {
 		if n, err := s.inbox.UnreadFor(r.Context(), p.Identity.Subjects); err == nil {
 			p.Unread = n
+		}
+	}
+
+	// The unread in their chat conversations, for the badge on Chat in the menu.
+	if p.Identity != nil && s.channels != nil {
+		if n, err := s.channels.UnreadTotal(r.Context(), p.Identity.OrgID, p.Identity.PrincipalID); err == nil {
+			p.ChatUnread = n
 		}
 	}
 

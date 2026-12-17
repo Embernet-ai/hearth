@@ -107,13 +107,8 @@ func (s *Server) getChannel(w http.ResponseWriter, r *http.Request) {
 		s.log.ErrorContext(r.Context(), "attached documents", "error", err)
 	}
 
-	// Reading it is what marks it read. Anything else means a badge that only
-	// clears when somebody remembers to press a button.
-	if c.Member {
-		if err := s.channels.MarkRead(r.Context(), channelID, id.PrincipalID); err != nil {
-			s.log.ErrorContext(r.Context(), "mark read", "error", err)
-		}
-	}
+	// Reading it is what marks it read, and that is done when the conversation's messages are fetched (chatMessages), so the page can first
+	// show where the person had read to.
 
 	people, err := s.assignable(r)
 	if err != nil {
@@ -125,8 +120,12 @@ func (s *Server) getChannel(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "channel rail", "error", err)
 	}
+	title := c.Name
+	if c.Kind == "dm" && len(c.Peers) > 0 {
+		title = strings.Join(c.Peers, ", ")
+	}
 	s.render(w, r, "channel", page{
-		Title: c.Name, Channel: c, Messages: timeline, Channels: rail,
+		Title: title, Channel: c, Messages: timeline, Channels: rail,
 		ChannelMembers: members, AttachedDocs: attached, People: people,
 	})
 }

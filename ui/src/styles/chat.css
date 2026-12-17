@@ -2,7 +2,7 @@
 main.chat { max-width: none; margin: 0; padding: 0; display: flex; flex-direction: column; min-height: 0; }
 main.chat > :not(.chatpage) { display: none; }
 .workspace:has(> main.chat) > footer { display: none; }
-.chatpage { flex: 1; min-height: 0; display: flex; }
+.chatpage { flex: 1; min-height: 0; display: flex; position: relative; z-index: 1; background: var(--panel); }
 .chatapp { --topbar: 53px; flex: 1; display: grid; grid-template-columns: 284px minmax(0, 1fr); height: calc(100dvh - var(--topbar)); min-width: 0; position: relative; background: var(--panel); font-size: 15px; }
 .chatapp.hasthread { grid-template-columns: 284px minmax(0, 1fr) 360px; }
 .chatapp.dragging::after { content: 'Drop to attach'; position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--accent-dim) 18%, transparent); border: 2px dashed var(--accent-dim); font-weight: 700; z-index: 5; }
@@ -27,7 +27,7 @@ main.chat > :not(.chatpage) { display: none; }
 .crow { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--fg); text-decoration: none; font-size: 14px; }
 .crow:hover { background: var(--hover); }
 .crow.on { background: var(--tint); }
-.crow.unread .nm { font-weight: 700; }
+.crow.hasnew .nm { font-weight: 700; }
 .crow .hash { width: 18px; text-align: center; color: var(--muted); }
 .crow .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crow.dm { min-height: 52px; }
@@ -42,7 +42,7 @@ main.chat > :not(.chatpage) { display: none; }
 .av { width: 36px; height: 36px; border-radius: 50%; flex: none; display: inline-grid; place-items: center; font-size: 13px; font-weight: 700; }
 .crow .av { width: 32px; height: 32px; font-size: 12px; }
 .av.sm { width: 24px; height: 24px; font-size: 10px; }
-.av.gap { visibility: hidden; }
+.av.blank { visibility: hidden; }
 .dmnew { margin: 4px 12px 6px; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .dmnew input { width: 100%; box-sizing: border-box; }
 .dmlist { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow-y: auto; }
@@ -51,7 +51,7 @@ main.chat > :not(.chatpage) { display: none; }
 
 /* the conversation */
 .cv { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
-.cv .empty { flex: 1; display: grid; place-items: center; color: var(--muted); }
+.cv .nothing { flex: 1; display: grid; place-items: center; color: var(--muted); }
 .cvhead { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); min-height: 40px; }
 .cvhead h2 { margin: 0; font-size: 17px; }
 .cvhead .ttl { min-width: 0; }
@@ -59,9 +59,9 @@ main.chat > :not(.chatpage) { display: none; }
 .cvhead .grow { flex: 1; }
 .cvhead .back { display: none; font-size: 28px; line-height: 1; text-decoration: none; color: var(--fg); min-width: 44px; text-align: center; }
 .memwrap, .toolmore, .emowrap { position: relative; }
-.stack { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: transparent; padding: 2px 10px 2px 2px; cursor: pointer; color: var(--fg); }
-.stack .av { margin-right: -8px; box-shadow: 0 0 0 2px var(--panel); }
-.stack .count { margin-left: 14px; font-size: 13px; font-weight: 600; }
+.mstack { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: transparent; padding: 2px 10px 2px 2px; cursor: pointer; color: var(--fg); }
+.mstack .av { margin-right: -8px; box-shadow: 0 0 0 2px var(--panel); }
+.mstack .count { margin-left: 14px; font-size: 13px; font-weight: 600; }
 .pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 200px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 4px; }
 .pop.members { min-width: 260px; }
 .pop.members ul { list-style: none; margin: 0; padding: 0; }
@@ -189,7 +189,6 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
   .msg.own { grid-template-columns: minmax(0, 1fr); }
   .msg.own .av { display: none; }
   .msg.own .mb { background: var(--tint); justify-self: end; }
-  .msg.joined .av.gap { display: none; }
   .actions { display: none; position: static; background: none; border: 0; box-shadow: none; grid-column: 2; flex-wrap: wrap; }
   .msg.own .actions { grid-column: 1; justify-self: end; }
   .msg.sel .actions { display: flex; }
@@ -201,3 +200,17 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
   .cbox .send { align-self: center; height: 44px; }
   .pop { right: 0; max-width: calc(100vw - 24px); }
 }
+
+/* Hearth's buttons are bordered pills; the chat's icon and text buttons are flat, so say so with more weight than the house rule */
+.chatapp button.ic, .chatapp button.ib, .chatapp summary.ib, .chatapp button.threadlink, .chatapp .actions button, .chatapp .actions summary, .chatapp button.archrow,
+.chatapp .dmlist button, .chatapp .pop.emo button, .chatapp .pchip button, .chatapp button.rx, .chatapp .mentions-pop button, .chatapp .gifgrid button {
+  border: 0; background: transparent; box-shadow: none; border-radius: 8px; color: inherit; }
+.chatapp button.ic { color: var(--muted); }
+.chatapp button.ic:hover, .chatapp button.ib:hover, .chatapp .actions button:hover, .chatapp .dmlist button:hover { background: var(--hover); color: var(--fg); }
+.chatapp button.threadlink { color: var(--accent); padding: 2px 0; border-radius: 0; }
+.chatapp button.rx { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; }
+.chatapp button.rx.mine { background: var(--tint); border-color: var(--accent-dim); }
+.chatapp button.archrow { border-top: 1px solid var(--line); border-radius: 0; color: var(--muted); }
+.chatapp button.gifb { border: 1px solid var(--line-strong); }
+.chatapp button.mstack { border: 1px solid var(--line); background: transparent; border-radius: 999px; }
+.chatapp .composer .primary.send { border-radius: 8px; }

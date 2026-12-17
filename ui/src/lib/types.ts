@@ -20,6 +20,7 @@ export interface Page {
   Message?: string;
   Unread?: number;
   Undecided?: number;
+  ChatUnread?: number;
   ToApprove?: number;
   ApprovalsWaiting?: number;
   TimeOffPending?: number;

@@ -297,7 +297,7 @@
         {#if showDepts && !archivedView}
           <p class="sec">Departments</p>
           {#each unreadOnly(departments) as c (c.id)}
-            <a href={'/chat/' + c.id} class="crow" class:on={c.id === chId} class:unread={c.unread > 0}>
+            <a href={'/chat/' + c.id} class="crow" class:on={c.id === chId} class:hasnew={c.unread > 0}>
               <span class="hash">#</span><span class="nm">{c.name}</span>
               {#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}
             </a>
@@ -306,7 +306,7 @@
         {#if showDMs && !archivedView}
           <p class="sec">Direct messages</p>
           {#each unreadOnly(dmsSorted) as c (c.id)}
-            <a href={'/chat/' + c.id} class="crow dm" class:on={c.id === chId} class:unread={c.unread > 0}>
+            <a href={'/chat/' + c.id} class="crow dm" class:on={c.id === chId} class:hasnew={c.unread > 0}>
               <span class="av" style={tint(c.peers.join(' '))} aria-hidden="true">{initials(c.peers[0] || '?')}</span>
               <span class="two"><span class="nm">{c.peers.join(', ') || 'Direct message'}</span><span class="last">{c.lastLine || 'No messages yet'}</span></span>
               <span class="when">{stamp(c.lastAt)}{#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}</span>
@@ -327,7 +327,7 @@
 
   <section class="cv" aria-label="Conversation">
     {#if !chId}
-      <div class="empty"><p>Pick a conversation, or start one with the pencil.</p></div>
+      <div class="nothing"><p>Pick a conversation, or start one with the pencil.</p></div>
     {:else}
       <header class="cvhead">
         <a class="back" href="/chat?list=1" aria-label="Conversations">‹</a>
@@ -336,7 +336,7 @@
         {#if archived}<span class="tag">archived</span>{/if}
         <span class="grow"></span>
         <div class="memwrap">
-          <button type="button" class="stack" aria-expanded={membersOpen} aria-label={'Members, ' + memberNames.length} onclick={() => (membersOpen = !membersOpen)}>
+          <button type="button" class="mstack" aria-expanded={membersOpen} aria-label={'Members, ' + memberNames.length} onclick={() => (membersOpen = !membersOpen)}>
             {#each memberNames.slice(0, 3) as n}<span class="av sm" style={tint(n)} aria-hidden="true">{initials(n)}</span>{/each}
             <span class="count">{memberNames.length}</span>
           </button>
@@ -392,7 +392,7 @@
             {@const m = r.m}
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
             <article class="msg" class:joined={r.joined} class:own={m.mine} class:sel={sel === m.id} data-message={m.id} onclick={() => (sel = sel === m.id ? null : m.id)}>
-              {#if !r.joined}<div class="av" style={tint(m.author)} aria-hidden="true">{initials(m.author)}</div>{:else}<div class="av gap"></div>{/if}
+              {#if !r.joined}<div class="av" style={tint(m.author)} aria-hidden="true">{initials(m.author)}</div>{:else}<div class="av blank"></div>{/if}
               <div class="mb">
                 {#if !r.joined}<div class="meta"><strong>{m.author}</strong><time datetime={m.createdAt} title={new Date(m.createdAt).toLocaleString()}>{clock(m.createdAt)}</time>{#if m.editedAt}<span class="muted small">edited</span>{/if}</div>{/if}
                 {#if editing === m.id}
@@ -428,7 +428,7 @@
                 {#if m.reactions.length}
                   <div class="reacts">{#each m.reactions as rx}<button type="button" class="rx" class:mine={rx.mine} title={rx.people.join(', ')} onclick={() => react(m, rx.emoji)}>{rx.emoji} {rx.count}</button>{/each}</div>
                 {/if}
-                {#if m.replies}<button type="button" class="threadlink" onclick={() => openThread(m)}>{m.replies} {m.replies === 1 ? 'reply' : 'replies'}{#if m.lastReplyAt} · last at {clock(m.lastReplyAt)}{/if}</button>{/if}
+                {#if m.replies}<button type="button" class="threadlink" onclick={() => openThread(m)}>{m.replies} {m.replies === 1 ? 'reply' : 'replies'}{#if m.lastReplyAt}&nbsp;·&nbsp;last at {clock(m.lastReplyAt)}{/if}</button>{/if}
               </div>
               <div class="actions" role="toolbar" aria-label="Message actions">
                 {#each QUICK.slice(0, 3) as e}<button type="button" onclick={() => react(m, e)} aria-label={'React ' + e}>{e}</button>{/each}
@@ -474,7 +474,7 @@
               {#if gifsOn}<button type="button" class="ic gifb" onclick={openGifs} aria-label="Pick a GIF" title="GIF">GIF</button>{/if}
               <button type="button" class="ic" onclick={record} aria-label={recording ? 'Stop recording' : 'Record a voice message'} title="Voice message"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
             </div>
-            <textarea bind:this={ta} bind:value={draft} rows="1" placeholder={'Message ' + (isDM ? title : '# ' + ch.Name)} aria-label="Message" oninput={typing} onkeydown={(e) => key(e)} onpaste={paste}></textarea>
+            <textarea bind:this={ta} bind:value={draft} rows="1" placeholder="Write a message" aria-label="Message" oninput={typing} onkeydown={(e) => key(e)} onpaste={paste}></textarea>
             <button type="submit" class="primary send" disabled={uploading > 0 || (!draft.trim() && !pending.length && !gif)}>Send</button>
           </div>
           {#if showGifs}
