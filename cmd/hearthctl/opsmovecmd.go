@@ -165,7 +165,7 @@ func runOpsMove(ctx context.Context, args []string) error {
 		all = all[:*limit]
 	}
 
-	var done, failed, nc, nf, nv int
+	var done, failed, nc, nf, nv, tooBig, fileFailed int
 	for _, r := range all {
 		comments, err := opsComments(ctx, pools, r.id)
 		if err != nil {
@@ -175,15 +175,25 @@ func runOpsMove(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		fl, err := opsFiles(ctx, pools, fsvc, log, r.org, r.id)
+		refs, err := opsFileRefs(ctx, pools, r.id)
 		if err != nil {
 			return err
 		}
 		if *dry {
 			done++
 			nc += len(comments)
-			nf += len(fl)
 			nv += len(versions)
+			for _, ref := range refs {
+				if ref.Size > opsMaxFile {
+					tooBig++
+					continue
+				}
+				if _, err := readOpsFile(ctx, fsvc, r.org, ref); err != nil {
+					log.Warn("an attached file could not be read", "document", r.id, "file", ref.ID, "error", err)
+					continue
+				}
+				nf++
+			}
 			continue
 		}
 		var out struct {
@@ -195,24 +205,41 @@ func runOpsMove(ctx context.Context, args []string) error {
 		}
 		err = client.Call(ctx, "emberops_hearth.ops_move.work_order_history", map[string]any{"values": map[string]any{
 			"hearth_id": r.id, "doctype": opsKinds[r.kind], "comments": comments, "files": []opsFile{}, "versions": versions}}, &out)
-		// Each file goes in a call of its own: a file can be 25 MB, and a request carrying several would be refused by the
-		// first size limit on the way. The EmberOps side finds a file it already holds by name and hash, so a rerun sends it again
-		// and writes nothing.
-		for i := 0; err == nil && i < len(fl); i++ {
-			var one struct{ Files int }
-			err = client.Call(ctx, "emberops_hearth.ops_move.work_order_history", map[string]any{"values": map[string]any{
-				"hearth_id": r.id, "doctype": opsKinds[r.kind], "files": []opsFile{fl[i]}}}, &one)
-			out.Files += one.Files
-		}
 		if err != nil {
 			failed++
 			log.Error("record not moved", "id", r.id, "kind", r.kind, "error", err)
 			continue
 		}
+		// Each file goes in a call of its own, read just before it is sent, so a record with many large files never holds them all.
+		// The EmberOps side finds a file it already holds by name and hash, so a rerun sends it again and writes nothing. A file over
+		// the cap, or one EmberOps will not take, is reported and left in Hearth's archive; the rest of the record is still moved.
+		sent := 0
+		for _, ref := range refs {
+			if ref.Size > opsMaxFile {
+				tooBig++
+				log.Warn("a file is over the size the move carries, left in Hearth's archive", "document", r.id, "file", ref.ID, "name", ref.Name, "bytes", ref.Size)
+				continue
+			}
+			f, err := readOpsFile(ctx, fsvc, r.org, ref)
+			if err != nil {
+				fileFailed++
+				log.Warn("an attached file could not be read", "document", r.id, "file", ref.ID, "error", err)
+				continue
+			}
+			var one struct{ Files int }
+			if err := client.Call(ctx, "emberops_hearth.ops_move.work_order_history", map[string]any{"values": map[string]any{
+				"hearth_id": r.id, "doctype": opsKinds[r.kind], "files": []opsFile{f}}}, &one); err != nil {
+				fileFailed++
+				log.Warn("a file was not taken", "document", r.id, "file", ref.ID, "name", ref.Name, "error", err)
+				continue
+			}
+			sent++
+			out.Files += one.Files
+		}
 		// The totals are what EmberOps holds for the record, not what this call wrote, so a second run records the same numbers.
 		if _, err := pools.Web.Exec(ctx, `INSERT INTO ops_moves (document_id, doctype, name, comments, files, versions) VALUES ($1,$2,$3,$4,$5,$6)
 			ON CONFLICT (document_id) DO UPDATE SET doctype=$2, name=$3, comments=$4, files=$5, versions=$6, moved_at=now()`,
-			r.id, out.Doctype, out.Name, len(comments), len(fl), len(versions)); err != nil {
+			r.id, out.Doctype, out.Name, len(comments), sent, len(versions)); err != nil {
 			return err
 		}
 		done++
@@ -227,8 +254,13 @@ func runOpsMove(ctx context.Context, args []string) error {
 	if *dry {
 		mode = "would move"
 	}
-	fmt.Printf("ops-move: %s %d of %d work orders, assets and purchase orders (%d failed); this run wrote %d comments, %d files, %d versions\n",
-		mode, done, len(all), failed, nc, nf, nv)
+	if *dry {
+		fmt.Printf("ops-move: %s %d of %d work orders, assets and purchase orders (%d failed); would add up to %d comments, %d files, %d versions; %d files are over %d MB and stay in Hearth's archive\n",
+			mode, done, len(all), failed, nc, nf, nv, tooBig, opsMaxFile>>20)
+	} else {
+		fmt.Printf("ops-move: %s %d of %d work orders, assets and purchase orders (%d failed); this run wrote %d comments, %d files, %d versions; %d files over %d MB left in Hearth's archive, %d files not taken\n",
+			mode, done, len(all), failed, nc, nf, nv, tooBig, opsMaxFile>>20, fileFailed)
+	}
 	if failed > 0 {
 		return errors.New("some records were not accepted by EmberOps")
 	}
@@ -276,8 +308,19 @@ func opsVersions(ctx context.Context, pools *pg.Pools, docID string) ([]opsVersi
 	return out, rows.Err()
 }
 
-func opsFiles(ctx context.Context, pools *pg.Pools, fsvc *files.Service, log *slog.Logger, org, docID string) ([]opsFile, error) {
-	rows, err := pools.Web.Query(ctx, `SELECT f.id::text, f.created_at,
+// opsMaxFile is the largest file the move carries: a file travels as base64 in one request, and EmberOps refuses a request bigger than
+// its limit. A larger one stays in Hearth's archive, named in the log.
+const opsMaxFile = 10 << 20
+
+type opsFileRef struct {
+	ID, Name, Email string
+	Size            int64
+	At              time.Time
+}
+
+// opsFileRefs lists a record's attachments without reading any of them.
+func opsFileRefs(ctx context.Context, pools *pg.Pools, docID string) ([]opsFileRef, error) {
+	rows, err := pools.Web.Query(ctx, `SELECT f.id::text, f.filename, f.size_bytes, f.created_at,
 		COALESCE((SELECT ui.email::text FROM user_identities ui WHERE ui.principal_id = f.uploaded_by AND ui.email IS NOT NULL LIMIT 1), '')
 		FROM entity_links l JOIN files f ON f.id = l.to_id
 		WHERE l.from_type = 'document' AND l.from_id::text = $1 AND l.to_type = 'file' AND l.kind = 'attachment' AND f.deleted_at IS NULL
@@ -285,35 +328,34 @@ func opsFiles(ctx context.Context, pools *pg.Pools, fsvc *files.Service, log *sl
 	if err != nil {
 		return nil, err
 	}
-	type ref struct {
-		id, email string
-		at        time.Time
-	}
-	var refs []ref
+	defer rows.Close()
+	var out []opsFileRef
 	for rows.Next() {
-		var r ref
-		if err := rows.Scan(&r.id, &r.at, &r.email); err != nil {
-			rows.Close()
+		var r opsFileRef
+		if err := rows.Scan(&r.ID, &r.Name, &r.Size, &r.At, &r.Email); err != nil {
 			return nil, err
 		}
-		refs = append(refs, r)
+		out = append(out, r)
 	}
-	rows.Close()
-	var out []opsFile
-	for _, r := range refs {
-		meta, rc, err := fsvc.Open(ctx, org, r.id)
-		if err != nil {
-			log.Warn("an attached file could not be read", "document", docID, "file", r.id, "error", err)
-			continue
-		}
-		b, err := io.ReadAll(io.LimitReader(rc, 25<<20))
-		rc.Close()
-		if err != nil {
-			continue
-		}
-		out = append(out, opsFile{Filename: meta.Filename, Content: base64.StdEncoding.EncodeToString(b), At: r.at, AuthorEmail: r.email})
+	return out, rows.Err()
+}
+
+// readOpsFile reads one attachment from the object store. Never more than the cap: a file that grew past it since it was listed is
+// refused rather than cut short and sent as something it is not.
+func readOpsFile(ctx context.Context, fsvc *files.Service, org string, ref opsFileRef) (opsFile, error) {
+	meta, rc, err := fsvc.Open(ctx, org, ref.ID)
+	if err != nil {
+		return opsFile{}, err
 	}
-	return out, nil
+	defer rc.Close()
+	b, err := io.ReadAll(io.LimitReader(rc, opsMaxFile+1))
+	if err != nil {
+		return opsFile{}, err
+	}
+	if len(b) > opsMaxFile {
+		return opsFile{}, fmt.Errorf("%s is over %d MB", meta.Filename, opsMaxFile>>20)
+	}
+	return opsFile{Filename: meta.Filename, Content: base64.StdEncoding.EncodeToString(b), At: ref.At, AuthorEmail: ref.Email}, nil
 }
 
 // opsVerify proves the move: every live work order and asset in Hearth exists on EmberOps, every comment is there, and every record is
