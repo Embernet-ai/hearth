@@ -796,11 +796,12 @@ func (s *Server) kbRedirect(w http.ResponseWriter, r *http.Request, docID string
 	if s.kbBase == "" || s.searchDB == nil {
 		return false
 	}
-	var route string
-	if err := s.searchDB.QueryRow(r.Context(), `SELECT route FROM kb_moves WHERE document_id::text = $1`, docID).Scan(&route); err != nil {
+	var article string
+	if err := s.searchDB.QueryRow(r.Context(), `SELECT article FROM kb_moves WHERE document_id::text = $1`, docID).Scan(&article); err != nil {
 		return false
 	}
-	http.Redirect(w, r, s.kbBase+"/"+route, http.StatusMovedPermanently)
+	// The articles are not published to the website, so staff read them in the EmberOps desk, signed in through Vord.
+	http.Redirect(w, r, s.kbBase+"/app/help-article/"+url.PathEscape(article), http.StatusMovedPermanently)
 	return true
 }
 

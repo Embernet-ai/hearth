@@ -205,7 +205,7 @@ type Server struct {
 	// A pool rather than the queue's, because the notification is not part of
 	// any transaction and must not wait behind one.
 	notifyDB *pgxpool.Pool
-	// kbBase is EmberOps' address when Hearth runs on it; the knowledge base lives at kbBase/kb and moved pages redirect there.
+	// kbBase is EmberOps' address when Hearth runs on it; the knowledge base is the Help Articles in its desk (kbBase/app/help-article, not published to the web) and moved pages redirect there.
 	kbBase string
 	// chatEnsured holds the people already put in the Everyone channel by this process, so the check runs once each.
 	chatEnsured sync.Map

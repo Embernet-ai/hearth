@@ -77,7 +77,7 @@ export const groups: RailGroup[] = [
       { label: 'Calendar', href: '/calendar' },
       { label: 'Rooms', href: '/rooms' },
       { label: 'Wiki', href: '/wiki', on: pre('/wiki') },
-      { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/kb' : ''), show: (pg) => !!pg.KBURL },
+      { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/app/help-article' : ''), show: (pg) => !!pg.KBURL },
       { label: 'GitHub', href: '/github' },
       { label: 'Workload', href: '/workload', show: can('time_all') },
       { label: 'Time report', href: '/reports/time', show: can('finance') },
