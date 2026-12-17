@@ -1,0 +1,515 @@
+// Package university is EmberNet University's side of Hearth: who may assign training, what each person was assigned, and the
+// link to the learning platform that teaches it.
+//
+// The platform (Frappe LMS inside EmberOps) owns the courses, lessons, video, quizzes and certificates. Hearth owns the
+// assignment: a task in the person's list with a due date, so the bell, the due sweeps and The Machine work from what Hearth
+// already has. Assigning enrolls the person in the course; finishing the course closes the task. Two paths carry a finish back, a
+// signed message from the platform the moment it happens and a poll every few minutes that catches whatever the message missed, so a
+// lost message costs minutes and never a completion.
+package university
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// signins is every address a person signs in with: from the identity provider, or a local login.
+const signins = `(SELECT principal_id, lower(email::text) AS email FROM user_identities WHERE email IS NOT NULL
+	UNION SELECT principal_id, lower(email::text) FROM local_credentials WHERE email IS NOT NULL)`
+
+var (
+	ErrNotAssigner = errors.New("university: only people named as assigners can assign training")
+	ErrInvalid     = errors.New("university: invalid request")
+)
+
+// Status of an assignment.
+const (
+	StatusAssigned  = "assigned"  // the task exists; the platform has not confirmed the enrollment yet
+	StatusEnrolled  = "enrolled"  // the person is enrolled and has not finished
+	StatusCompleted = "completed" // finished; the task is closed
+)
+
+// Course is one course in the catalogue.
+type Course struct {
+	ID          string `json:"name"`
+	Title       string `json:"title"`
+	Description string `json:"short_introduction"`
+	Lessons     int    `json:"lessons"`
+}
+
+// Progress is where one person stands in one course on the platform.
+type Progress struct {
+	User        string  `json:"user"`
+	Course      string  `json:"course"`
+	Enrolled    bool    `json:"enrolled"`
+	Progress    float64 `json:"progress"`
+	Completed   bool    `json:"completed"`
+	Certificate string  `json:"certificate"`
+	CompletedOn string  `json:"completed_on"`
+}
+
+// Platform is the learning platform.
+type Platform interface {
+	Courses(ctx context.Context) ([]Course, error)
+	Enroll(ctx context.Context, user, course string) error
+	Status(ctx context.Context, pairs []Pair) ([]Progress, error)
+}
+
+// Pair names a person (by the email they sign in with) and a course.
+type Pair struct {
+	User   string `json:"user"`
+	Course string `json:"course"`
+}
+
+// CloseTask marks a person's training task done, as the one who assigned it.
+type CloseTask func(ctx context.Context, orgID, assignerID, documentID string) error
+
+// Assignment is one person's training.
+type Assignment struct {
+	ID          string
+	OrgID       string
+	PrincipalID string
+	Person      string
+	DocumentID  string
+	Course      string
+	CourseTitle string
+	AssignedBy  string
+	AssignedByN string
+	DueAt       *time.Time
+	Status      string
+	EnrollError string
+	EnrolledAt  *time.Time
+	CompletedAt *time.Time
+	Certificate string
+	CreatedAt   time.Time
+}
+
+// Overdue is true when it is past due and not finished.
+func (a Assignment) Overdue(now time.Time) bool {
+	return a.Status != StatusCompleted && a.DueAt != nil && a.DueAt.Before(now)
+}
+
+// Service is the University.
+type Service struct {
+	db       *pgxpool.Pool
+	platform Platform
+	close    CloseTask
+	secret   string
+	log      *slog.Logger
+	now      func() time.Time
+}
+
+// Config builds a Service. Platform may be nil on a deployment with no learning platform; the pages then say so.
+type Config struct {
+	DB            *pgxpool.Pool
+	Platform      Platform
+	CloseTask     CloseTask
+	WebhookSecret string
+	Log           *slog.Logger
+}
+
+// New builds the service.
+func New(c Config) *Service {
+	l := c.Log
+	if l == nil {
+		l = slog.Default()
+	}
+	return &Service{db: c.DB, platform: c.Platform, close: c.CloseTask, secret: c.WebhookSecret, log: l, now: time.Now}
+}
+
+// SetClock replaces the clock. For tests.
+func (s *Service) SetClock(f func() time.Time) { s.now = f }
+
+// Available reports whether a learning platform is connected.
+func (s *Service) Available() bool { return s != nil && s.platform != nil }
+
+// Courses lists what can be assigned.
+func (s *Service) Courses(ctx context.Context) ([]Course, error) {
+	if !s.Available() {
+		return nil, errors.New("university: no learning platform is connected")
+	}
+	return s.platform.Courses(ctx)
+}
+
+// Orgs lists the real organisations (the ones with people in them, not a playground's made-up company).
+func (s *Service) Orgs(ctx context.Context) ([]string, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT o.id::text FROM orgs o
+		 WHERE o.playground_of IS NULL AND EXISTS (SELECT 1 FROM principals p WHERE p.org_id = o.id AND p.kind = 'user')
+		 ORDER BY o.created_at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// ---- who may assign ----
+
+// SeedAssigners makes sure the people with these emails are assigners. Run at start so Patrick, Eric and Yessid always are.
+// An email nobody signed in with yet is skipped, and added next start.
+func (s *Service) SeedAssigners(ctx context.Context, orgID string, emails []string) error {
+	for _, e := range emails {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if e == "" {
+			continue
+		}
+		if _, err := s.db.Exec(ctx, `
+			INSERT INTO university_assigners (org_id, principal_id)
+			SELECT DISTINCT p.org_id, p.id FROM principals p
+			  JOIN `+signins+` i ON i.principal_id = p.id
+			 WHERE p.org_id = $1 AND p.status = 'active' AND i.email = $2
+			ON CONFLICT DO NOTHING`, orgID, e); err != nil {
+			return fmt.Errorf("university: seed assigner %s: %w", e, err)
+		}
+	}
+	return nil
+}
+
+// IsAssigner reports whether a person may assign training.
+func (s *Service) IsAssigner(ctx context.Context, orgID, principalID string) (bool, error) {
+	var ok bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM university_assigners WHERE org_id = $1 AND principal_id = $2)`,
+		orgID, principalID).Scan(&ok)
+	return ok, err
+}
+
+// Person is somebody who may be assigned training or named an assigner.
+type Person struct {
+	ID    string
+	Name  string
+	Email string
+}
+
+// Assigners lists them.
+func (s *Service) Assigners(ctx context.Context, orgID string) ([]Person, error) {
+	return s.people(ctx, `
+		SELECT p.id::text, p.display_name, COALESCE((SELECT min(i.email) FROM `+signins+` i WHERE i.principal_id = p.id), '')
+		  FROM university_assigners a JOIN principals p ON p.id = a.principal_id
+		 WHERE a.org_id = $1 ORDER BY p.display_name`, orgID)
+}
+
+// People lists everybody who can be assigned training.
+func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
+	return s.people(ctx, `
+		SELECT p.id::text, p.display_name, e.email
+		  FROM principals p
+		  JOIN LATERAL (SELECT min(i.email) AS email FROM `+signins+` i WHERE i.principal_id = p.id) e ON e.email IS NOT NULL
+		 WHERE p.org_id = $1 AND p.kind = 'user' AND p.status = 'active' ORDER BY p.display_name`, orgID)
+}
+
+func (s *Service) people(ctx context.Context, q, orgID string) ([]Person, error) {
+	rows, err := s.db.Query(ctx, q, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Person
+	for rows.Next() {
+		var p Person
+		if err := rows.Scan(&p.ID, &p.Name, &p.Email); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// AddAssigner names another assigner. Only an assigner may.
+func (s *Service) AddAssigner(ctx context.Context, orgID, actorID, principalID string) error {
+	if ok, err := s.IsAssigner(ctx, orgID, actorID); err != nil {
+		return err
+	} else if !ok {
+		return ErrNotAssigner
+	}
+	_, err := s.db.Exec(ctx, `
+		INSERT INTO university_assigners (org_id, principal_id, added_by)
+		SELECT $1, p.id, $2 FROM principals p WHERE p.id = $3 AND p.org_id = $1 AND p.kind = 'user'
+		ON CONFLICT DO NOTHING`, orgID, actorID, principalID)
+	return err
+}
+
+// RemoveAssigner takes one off. Only an assigner may, and the last one stays.
+func (s *Service) RemoveAssigner(ctx context.Context, orgID, actorID, principalID string) error {
+	if ok, err := s.IsAssigner(ctx, orgID, actorID); err != nil {
+		return err
+	} else if !ok {
+		return ErrNotAssigner
+	}
+	var n int
+	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM university_assigners WHERE org_id = $1`, orgID).Scan(&n); err != nil {
+		return err
+	}
+	if n <= 1 {
+		return fmt.Errorf("%w: the last assigner stays", ErrInvalid)
+	}
+	_, err := s.db.Exec(ctx, `DELETE FROM university_assigners WHERE org_id = $1 AND principal_id = $2`, orgID, principalID)
+	return err
+}
+
+// ---- assigning ----
+
+// MakeTask creates the task a person sees and returns its document id.
+type MakeTask func(ctx context.Context, assigneeID string, title, body string, due *time.Time) (string, error)
+
+// AssignInput is one assignment of one course to one or more people.
+type AssignInput struct {
+	OrgID       string
+	AssignerID  string
+	People      []string
+	Course      string
+	CourseTitle string
+	DueAt       *time.Time
+}
+
+// Result is what happened to one person.
+type Result struct {
+	PersonID string
+	Existing bool
+	Err      error
+}
+
+// Assign gives each person the course: a task with the due date, then the enrollment. A person already holding the course open is
+// left alone and reported. The enrollment is retried by Poll, so a platform that is down for a minute does not lose the assignment.
+func (s *Service) Assign(ctx context.Context, in AssignInput, task MakeTask) ([]Result, error) {
+	if !s.Available() {
+		return nil, errors.New("university: no learning platform is connected")
+	}
+	if ok, err := s.IsAssigner(ctx, in.OrgID, in.AssignerID); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, ErrNotAssigner
+	}
+	in.Course = strings.TrimSpace(in.Course)
+	if in.Course == "" || len(in.People) == 0 {
+		return nil, fmt.Errorf("%w: choose a course and at least one person", ErrInvalid)
+	}
+	if in.CourseTitle == "" {
+		in.CourseTitle = in.Course
+	}
+	var out []Result
+	for _, pid := range in.People {
+		out = append(out, s.assignOne(ctx, in, pid, task))
+	}
+	return out, nil
+}
+
+func (s *Service) assignOne(ctx context.Context, in AssignInput, personID string, task MakeTask) Result {
+	r := Result{PersonID: personID}
+	var open string
+	err := s.db.QueryRow(ctx, `SELECT id::text FROM university_assignments WHERE org_id = $1 AND principal_id = $2 AND course = $3 AND status <> 'completed'`,
+		in.OrgID, personID, in.Course).Scan(&open)
+	if err == nil {
+		r.Existing = true
+		return r
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		r.Err = err
+		return r
+	}
+	title := "Training: " + in.CourseTitle
+	body := "You have been assigned the course **" + in.CourseTitle + "** in EmberNet University. Open it from the University page and work through the lessons; this task closes itself when you finish."
+	docID, err := task(ctx, personID, title, body, in.DueAt)
+	if err != nil {
+		r.Err = fmt.Errorf("make the task: %w", err)
+		return r
+	}
+	id := uuid.NewString()
+	if _, err := s.db.Exec(ctx, `
+		INSERT INTO university_assignments (id, org_id, principal_id, document_id, course, course_title, assigned_by, due_at)
+		VALUES ($1,$2,$3,NULLIF($4,'')::uuid,$5,$6,$7,$8)`,
+		id, in.OrgID, personID, docID, in.Course, in.CourseTitle, in.AssignerID, in.DueAt); err != nil {
+		r.Err = err
+		return r
+	}
+	if err := s.enroll(ctx, in.OrgID, id, personID, in.Course); err != nil {
+		s.log.WarnContext(ctx, "university: enrollment waits for the next poll", "assignment", id, "error", err)
+	}
+	return r
+}
+
+// enroll enrolls the person on the platform and records the result either way.
+func (s *Service) enroll(ctx context.Context, orgID, assignmentID, personID, course string) error {
+	email, err := s.emailOf(ctx, personID)
+	if err == nil {
+		err = s.platform.Enroll(ctx, email, course)
+	}
+	if err != nil {
+		_, _ = s.db.Exec(ctx, `UPDATE university_assignments SET enroll_error = $2 WHERE id = $1`, assignmentID, trunc(err.Error(), 300))
+		return err
+	}
+	_, err = s.db.Exec(ctx, `UPDATE university_assignments SET status = 'enrolled', enrolled_at = now(), enroll_error = '' WHERE id = $1 AND status = 'assigned'`, assignmentID)
+	return err
+}
+
+func (s *Service) emailOf(ctx context.Context, personID string) (string, error) {
+	var e string
+	err := s.db.QueryRow(ctx, `SELECT COALESCE(min(email), '') FROM `+signins+` x WHERE principal_id = $1`, personID).Scan(&e)
+	if err == nil && e == "" {
+		err = errors.New("this person has no sign-in email, so the platform cannot know them")
+	}
+	return e, err
+}
+
+func trunc(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+// ---- finishing ----
+
+// Complete records that a person finished a course and closes their task. Called by the signed message and by Poll; finishing twice
+// is harmless. email is what the person signs in with.
+func (s *Service) Complete(ctx context.Context, email, course, certificate string, completedOn time.Time) (int, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT a.id::text, a.org_id::text, a.assigned_by::text, COALESCE(a.document_id::text, '')
+		  FROM university_assignments a
+		 WHERE a.course = $1 AND a.status <> 'completed'
+		   AND EXISTS (SELECT 1 FROM `+signins+` i WHERE i.principal_id = a.principal_id AND i.email = lower($2))`, course, email)
+	if err != nil {
+		return 0, err
+	}
+	type open struct{ id, org, by, doc string }
+	var list []open
+	for rows.Next() {
+		var o open
+		if err := rows.Scan(&o.id, &o.org, &o.by, &o.doc); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		list = append(list, o)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, o := range list {
+		if _, err := s.db.Exec(ctx, `UPDATE university_assignments SET status = 'completed', completed_at = $2, certificate = $3 WHERE id = $1 AND status <> 'completed'`,
+			o.id, completedOn, certificate); err != nil {
+			return n, err
+		}
+		if o.doc != "" && s.close != nil {
+			if err := s.close(ctx, o.org, o.by, o.doc); err != nil {
+				// The finish is recorded; the task close is retried by the next poll through Reconcile.
+				s.log.WarnContext(ctx, "university: could not close the task", "assignment", o.id, "error", err)
+			}
+		}
+		n++
+	}
+	return n, nil
+}
+
+// Poll is the sweep. It retries enrollments that did not go through, then asks the platform about everybody still working and
+// completes whoever has finished. Safe to run from every replica.
+func (s *Service) Poll(ctx context.Context) error {
+	if !s.Available() {
+		return nil
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT a.id::text, a.org_id::text, a.principal_id::text, a.course, a.status,
+		       COALESCE((SELECT min(i.email) FROM `+signins+` i WHERE i.principal_id = a.principal_id), '')
+		  FROM university_assignments a WHERE a.status <> 'completed' ORDER BY a.created_at LIMIT 2000`)
+	if err != nil {
+		return err
+	}
+	type row struct{ id, org, person, course, status, email string }
+	var list []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.org, &r.person, &r.course, &r.status, &r.email); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var pairs []Pair
+	for _, r := range list {
+		if r.email == "" {
+			continue
+		}
+		if r.status == StatusAssigned {
+			if err := s.enroll(ctx, r.org, r.id, r.person, r.course); err != nil {
+				continue
+			}
+		}
+		pairs = append(pairs, Pair{User: r.email, Course: r.course})
+	}
+	if len(pairs) == 0 {
+		return nil
+	}
+	got, err := s.platform.Status(ctx, pairs)
+	if err != nil {
+		return err
+	}
+	for _, p := range got {
+		if !p.Completed {
+			continue
+		}
+		on := s.now()
+		if t, err := time.Parse("2006-01-02", p.CompletedOn); err == nil {
+			on = t
+		}
+		if _, err := s.Complete(ctx, p.User, p.Course, p.Certificate, on); err != nil {
+			s.log.WarnContext(ctx, "university: complete", "user", p.User, "course", p.Course, "error", err)
+		}
+	}
+	return nil
+}
+
+// ---- reading ----
+
+// ForPerson lists one person's assignments, newest first.
+func (s *Service) ForPerson(ctx context.Context, orgID, personID string) ([]Assignment, error) {
+	return s.list(ctx, `WHERE a.org_id = $1 AND a.principal_id = $2`, orgID, personID)
+}
+
+// Everyone lists every assignment, for the people who assign.
+func (s *Service) Everyone(ctx context.Context, orgID string) ([]Assignment, error) {
+	return s.list(ctx, `WHERE a.org_id = $1`, orgID)
+}
+
+func (s *Service) list(ctx context.Context, where string, args ...any) ([]Assignment, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT a.id::text, a.org_id::text, a.principal_id::text, p.display_name, COALESCE(a.document_id::text,''), a.course, a.course_title,
+		       a.assigned_by::text, b.display_name, a.due_at, a.status, a.enroll_error, a.enrolled_at, a.completed_at, a.certificate, a.created_at
+		  FROM university_assignments a
+		  JOIN principals p ON p.id = a.principal_id JOIN principals b ON b.id = a.assigned_by `+where+`
+		 ORDER BY (a.status = 'completed'), a.due_at NULLS LAST, a.created_at DESC LIMIT 1000`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Assignment
+	for rows.Next() {
+		var a Assignment
+		if err := rows.Scan(&a.ID, &a.OrgID, &a.PrincipalID, &a.Person, &a.DocumentID, &a.Course, &a.CourseTitle, &a.AssignedBy, &a.AssignedByN,
+			&a.DueAt, &a.Status, &a.EnrollError, &a.EnrolledAt, &a.CompletedAt, &a.Certificate, &a.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}

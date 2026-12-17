@@ -442,3 +442,38 @@ func TestTheAssistantIsOffByDefaultAndNeedsAModelAndAnHTTPAddress(t *testing.T) 
 		t.Fatalf("a non-http address: %v", err)
 	}
 }
+
+func TestTheUniversityIsOffUntilAPlatformIsNamedAndWorksOnEitherBackend(t *testing.T) {
+	validEnv(t)
+	cfg, err := Load()
+	if err != nil || cfg.UniversityURL != nil {
+		t.Fatalf("with nothing set the University should be off: %v %v", err, cfg.UniversityURL)
+	}
+	t.Setenv("HEARTH_UNIVERSITY_URL", "https://ops.example.com")
+	if _, err := Load(); err == nil {
+		t.Fatal("a platform with no client to sign in as was accepted")
+	}
+	t.Setenv("HEARTH_UNIVERSITY_CLIENT_ID", "hearth-service")
+	t.Setenv("HEARTH_UNIVERSITY_CLIENT_SECRET", "s3cret")
+	t.Setenv("HEARTH_UNIVERSITY_ASSIGNERS", "a@x.test, b@x.test")
+	t.Setenv("HEARTH_UNIVERSITY_POLL", "30s")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.UniversityURL == nil || len(cfg.UniversityAssigners) != 2 || cfg.UniversityPoll.Seconds() != 30 {
+		t.Fatalf("read as %+v", cfg.UniversityURL)
+	}
+	t.Setenv("HEARTH_UNIVERSITY_POLL", "1s")
+	if _, err := Load(); err == nil {
+		t.Fatal("a poll every second was accepted")
+	}
+}
+
+func TestAClientWithNoPlatformIsAMistakeWorthStoppingOn(t *testing.T) {
+	validEnv(t)
+	t.Setenv("HEARTH_UNIVERSITY_CLIENT_ID", "hearth-service")
+	if _, err := Load(); err == nil {
+		t.Fatal("University credentials with no platform address were accepted")
+	}
+}

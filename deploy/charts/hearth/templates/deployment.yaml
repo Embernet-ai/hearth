@@ -310,6 +310,31 @@ spec:
                   name: {{ .Values.emberops.secretName }}
                   key: {{ .Values.emberops.clientSecretKey }}
             {{- end }}
+            {{- if and .Values.university.enabled .Values.university.url }}
+            - name: HEARTH_UNIVERSITY_URL
+              value: {{ .Values.university.url | quote }}
+            - name: HEARTH_UNIVERSITY_PUBLIC_URL
+              value: {{ .Values.university.publicUrl | default "" | quote }}
+            - name: HEARTH_UNIVERSITY_POLL
+              value: {{ .Values.university.poll | default "5m" | quote }}
+            - name: HEARTH_UNIVERSITY_ASSIGNERS
+              value: {{ join "," .Values.university.assigners | quote }}
+            - name: HEARTH_UNIVERSITY_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.university.secretName }}
+                  key: {{ .Values.university.clientIdKey }}
+            - name: HEARTH_UNIVERSITY_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.university.secretName }}
+                  key: {{ .Values.university.clientSecretKey }}
+            - name: HEARTH_UNIVERSITY_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.university.webhookSecretName }}
+                  key: {{ .Values.university.webhookSecretKey }}
+            {{- end }}
             {{- if .Values.trustedProxies }}
             - name: HEARTH_TRUSTED_PROXIES
               value: {{ .Values.trustedProxies | quote }}

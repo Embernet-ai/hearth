@@ -441,6 +441,8 @@
  "TypeCounts": null,
  "TypeSel": "",
  "Undecided": 0,
+ "Uni": null,
+ "UniversityOn": false,
  "Unowned": [
   {
    "CreatedAt": "2026-11-16T09:30:00Z",

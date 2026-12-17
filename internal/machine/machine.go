@@ -44,10 +44,15 @@ const (
 	KindDailyReports = "daily_reports"
 	KindPost         = "post"
 	KindPrompt       = "prompt"
+	// KindTrainingOverdue names who is past due on assigned training (EmberNet University).
+	KindTrainingOverdue = "training_overdue"
 )
 
 // DailyReportsKey is the job every install starts with.
 const DailyReportsKey = "daily-reports"
+
+// TrainingOverdueKey is the job that chases overdue University training, added when the University is on.
+const TrainingOverdueKey = "training-overdue"
 
 var (
 	ErrInvalid  = errors.New("machine: invalid request")
@@ -163,6 +168,23 @@ func (s *Service) Ensure(ctx context.Context, orgID string) (*Info, error) {
 		return nil, fmt.Errorf("machine: commit: %w", err)
 	}
 	return info, nil
+}
+
+// EnsureTrainingJob adds the job that names who is past due on assigned training, once, when the University is on. An archived row
+// stays archived: the key check looks at every row. A morning when nobody is late posts nothing.
+func (s *Service) EnsureTrainingJob(ctx context.Context, orgID string) error {
+	if _, err := s.Ensure(ctx, orgID); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(ctx, `
+		INSERT INTO machine_jobs (id, org_id, key, name, kind, run_at, days, body)
+		SELECT $2, $1, $3, 'Overdue training', 'training_overdue', '08:05', '{1,2,3,4,5}', ''
+		 WHERE NOT EXISTS (SELECT 1 FROM machine_jobs WHERE org_id = $1 AND key = $3)`,
+		orgID, uuid.NewString(), TrainingOverdueKey)
+	if err != nil {
+		return fmt.Errorf("machine: training job: %w", err)
+	}
+	return nil
 }
 
 // EnsureAll makes The Machine in every real org: the ones with people in them, not the made-up companies of a playground.
@@ -425,9 +447,9 @@ func (s *Service) AddJob(ctx context.Context, orgID, actorID string, p JobParams
 		if p.Body == "" {
 			return nil, invalid("a %s job needs its text", p.Kind)
 		}
-	case KindDailyReports:
+	case KindDailyReports, KindTrainingOverdue:
 	default:
-		return nil, invalid("kind is post, prompt or daily_reports")
+		return nil, invalid("kind is post, prompt, daily_reports or training_overdue")
 	}
 	if p.RunAt == "" {
 		p.RunAt = "08:00"
@@ -491,7 +513,7 @@ func (s *Service) ChangeJob(ctx context.Context, orgID, actorID, id string, p Jo
 	if p.Body != nil {
 		j.Body = strings.TrimSpace(*p.Body)
 	}
-	if j.Kind != KindDailyReports && j.Body == "" {
+	if j.Kind != KindDailyReports && j.Kind != KindTrainingOverdue && j.Body == "" {
 		return nil, invalid("a %s job needs its text", j.Kind)
 	}
 	if p.Enabled != nil {

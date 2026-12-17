@@ -1,0 +1,74 @@
+{
+  "Title": "University",
+  "UniversityOn": true,
+  "Uni": {
+    "Available": true,
+    "CanAssign": true,
+    "OpenURL": "https://university.example.com",
+    "Courses": [
+      {
+        "ID": "safety-101",
+        "Title": "Safety 101",
+        "Description": "",
+        "Lessons": 6
+      }
+    ],
+    "People": [
+      {
+        "ID": "p1",
+        "Name": "Ana Diaz",
+        "Email": "ana@example.com"
+      },
+      {
+        "ID": "p2",
+        "Name": "Ben Ray",
+        "Email": "ben@example.com"
+      }
+    ],
+    "Assigners": [
+      {
+        "ID": "p2",
+        "Name": "Ben Ray",
+        "Email": "ben@example.com"
+      }
+    ],
+    "Mine": [
+      {
+        "ID": "a1",
+        "Course": "safety-101",
+        "CourseTitle": "Safety 101",
+        "AssignedBy": "Ben Ray",
+        "Due": "2026-12-01",
+        "Status": "enrolled",
+        "StatusLabel": "Overdue",
+        "Overdue": true,
+        "TaskHref": "/documents/d1"
+      }
+    ],
+    "All": [
+      {
+        "ID": "a1",
+        "Person": "Ana Diaz",
+        "Course": "safety-101",
+        "CourseTitle": "Safety 101",
+        "AssignedBy": "Ben Ray",
+        "Due": "2026-12-01",
+        "Status": "enrolled",
+        "StatusLabel": "Overdue",
+        "Overdue": true
+      },
+      {
+        "ID": "a2",
+        "Person": "Cy Lee",
+        "Course": "safety-101",
+        "CourseTitle": "Safety 101",
+        "AssignedBy": "Ben Ray",
+        "Due": "",
+        "Status": "completed",
+        "StatusLabel": "Done",
+        "Certificate": "CERT-1",
+        "Overdue": false
+      }
+    ]
+  }
+}

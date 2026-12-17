@@ -143,13 +143,24 @@ func (s *Service) runJob(ctx context.Context, orgID string, j *Job, today time.T
 		return true, audit.Record(ctx, s.db, audit.Entry{OrgID: orgID, Action: audit.ActionMachineScheduledPost,
 			EntityType: "machine_job", EntityID: j.ID, After: map[string]any{"job": j.Name, "day": day, "pending_prompt": true}})
 
-	case KindPost, KindDailyReports:
+	case KindPost, KindDailyReports, KindTrainingOverdue:
 		body := j.Body
-		if j.Kind == KindDailyReports {
+		switch j.Kind {
+		case KindDailyReports:
 			var err error
 			if body, err = s.dailyReportsPost(ctx, orgID, j, today, loc); err != nil {
 				return false, err
 			}
+		case KindTrainingOverdue:
+			var err error
+			if body, err = s.trainingOverduePost(ctx, orgID, today); err != nil {
+				return false, err
+			}
+		}
+		if j.Kind == KindTrainingOverdue && body == "" {
+			// Nobody is late, so there is nothing to say: the day's run is recorded and the channel stays quiet.
+			_, err := s.db.Exec(ctx, `UPDATE machine_runs SET status = 'done', finished_at = now() WHERE job_id = $1 AND run_day = $2::date`, j.ID, day)
+			return err == nil, err
 		}
 		info, err := s.Ensure(ctx, orgID)
 		if err != nil {
@@ -298,5 +309,59 @@ func ComposeDailyReports(baseURL string, days []DayMissing) string {
 		}
 		b.WriteString("\nFile it: " + baseURL + "/reports/daily/new?day=" + d.Day.Format("2006-01-02"))
 	}
+	return b.String()
+}
+
+// Overdue is one person's late course.
+type Overdue struct {
+	Name, Handle, Course string
+	Due                  time.Time
+}
+
+// OverdueTraining lists assigned training that is past due and not finished, the latest-due last.
+func (s *Service) OverdueTraining(ctx context.Context, orgID string, now time.Time) ([]Overdue, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT p.display_name, COALESCE(p.handle::text, ''), a.course_title, a.due_at
+		  FROM university_assignments a JOIN principals p ON p.id = a.principal_id
+		 WHERE a.org_id = $1 AND a.status <> 'completed' AND a.due_at IS NOT NULL AND a.due_at < $2 AND p.status = 'active'
+		 ORDER BY a.due_at, p.display_name LIMIT 200`, orgID, now)
+	if err != nil {
+		return nil, fmt.Errorf("machine: overdue training: %w", err)
+	}
+	defer rows.Close()
+	var out []Overdue
+	for rows.Next() {
+		var o Overdue
+		if err := rows.Scan(&o.Name, &o.Handle, &o.Course, &o.Due); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) trainingOverduePost(ctx context.Context, orgID string, now time.Time) (string, error) {
+	list, err := s.OverdueTraining(ctx, orgID, now)
+	if err != nil {
+		return "", err
+	}
+	return ComposeTrainingOverdue(s.baseURL, list), nil
+}
+
+// ComposeTrainingOverdue is the morning message about late training: a line per person and course. It is empty when nobody is late, and then The Machine says nothing.
+func ComposeTrainingOverdue(baseURL string, list []Overdue) string {
+	if len(list) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("Good morning. This training is past due.")
+	for _, o := range list {
+		who := o.Name
+		if o.Handle != "" {
+			who = "@" + o.Handle
+		}
+		b.WriteString("\n" + who + ": " + o.Course + ", due " + o.Due.Format("Mon 2 Jan"))
+	}
+	b.WriteString("\nOpen it: " + baseURL + "/university")
 	return b.String()
 }
