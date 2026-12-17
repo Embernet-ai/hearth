@@ -8,7 +8,6 @@ package web
 // to know why rather than concluding their document has been deleted.
 
 import (
-	"github.com/Embernet-ai/hearth/internal/core"
 	"html/template"
 	"net/http"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/search"
+	"github.com/Embernet-ai/hearth/internal/usearch"
 )
 
 func (s *Server) getSearch(w http.ResponseWriter, r *http.Request) {
@@ -69,27 +69,7 @@ func renderHits(hits []search.Hit) []RenderedHit {
 	out := make([]RenderedHit, 0, len(hits))
 	for _, h := range hits {
 		rh := RenderedHit{Hit: h, HTML: template.HTML(h.Snippet)}
-		// Where a hit takes you. Everything used to be a document, and sending
-		// a contact to /documents/<id> is a search that finds people and then
-		// four-oh-fours on them, which is worse than not finding them.
-		switch {
-		case h.EntityType == string(core.EntityFile) && h.ParentID != "":
-			rh.Href = "/documents/" + h.ParentID
-		case h.EntityType == string(core.EntityContact):
-			rh.Href = "/contacts/" + h.EntityID
-		case h.EntityType == string(core.EntityCompany):
-			rh.Href = "/companies/" + h.EntityID
-		case h.EntityType == string(core.EntityDeal):
-			rh.Href = "/deals/" + h.EntityID
-		case h.EntityType == search.EntityActivity:
-			// A note or a call has no page; it lives on the timeline of the record it is about.
-			rh.Href = "/search"
-			if kind, id, ok := strings.Cut(h.ParentID, ":"); ok {
-				rh.Href = map[string]string{"company": "/companies/", "contact": "/contacts/", "deal": "/deals/"}[kind] + id + "#timeline"
-			}
-		default:
-			rh.Href = "/documents/" + h.EntityID
-		}
+		rh.Href = usearch.HitHref(h)
 		out = append(out, rh)
 	}
 	return out

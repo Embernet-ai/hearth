@@ -80,6 +80,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/timelog"
 	"github.com/Embernet-ai/hearth/internal/timeoff"
 	"github.com/Embernet-ai/hearth/internal/tools"
+	"github.com/Embernet-ai/hearth/internal/usearch"
 	"github.com/Embernet-ai/hearth/internal/views"
 	"github.com/Embernet-ai/hearth/internal/web"
 	"github.com/Embernet-ai/hearth/internal/workspace"
@@ -662,7 +663,7 @@ func run() error {
 		Mailbox: mailboxSvc, Assistant: aiSvc, AssistantKeySet: cfg.AssistantAPIKey != "", AssistantAudit: aiAudit,
 		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Machine: machineSvc, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, Workspace: wsSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc,
 		Agents: agentsSvc, Connector: mcpSrv, Canvas: set.Canvas, API: apiSvc,
-		Offline: offlineSvc, Search: searchSvc,
+		Offline: offlineSvc, Search: searchSvc, OpsSearch: opsSearcher(ops),
 		Playground:   playground.New(pools.Web, azSvc, set.Plant, set.Docs, channelsSvc, set.Time, set.TimeOff),
 		TimeOff:      set.TimeOff,
 		Schedule:     schedSvc,
@@ -1145,6 +1146,14 @@ func sealerOf(b *secret.Box) connect.Sealer {
 
 // opsLister hands the web layer the EmberOps client for the CRM panel, or a true nil when there is none: a nil
 // *emberops.Client inside the interface is not nil, and the web layer tests for nil before reading.
+// opsSearcher is the EmberOps search for the top bar, or a true nil when this install has no EmberOps.
+func opsSearcher(c *emberops.Client) usearch.OpsFinder {
+	if c == nil {
+		return nil
+	}
+	return c
+}
+
 func opsLister(c *emberops.Client) crmops.Lister {
 	if c == nil {
 		return nil

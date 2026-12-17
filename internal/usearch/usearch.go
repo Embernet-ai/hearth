@@ -1,0 +1,595 @@
+// Package usearch is the top bar's one search: everything in Hearth the person may open, and everything in EmberOps they may
+// open there, in one answer that arrives in pieces.
+//
+// Each source runs on its own, under its own deadline, and reports as it finishes, so a quick answer from Hearth's index is on
+// screen while a slow mailbox or a slow EmberOps is still working, and a source that fails or runs out of time is a small line in
+// the answer rather than an error that takes the rest with it.
+//
+// # Permissions
+//
+// Nothing here widens what a source already enforces. Hearth's documents, files and CRM go through search.Service, which filters
+// by the person's grants in the engine. Chat is filtered to channels they belong to or that are public. Mail is their own mailbox.
+// People are listed only for someone who may open the people pages. EmberOps is asked as the person, with the token Vord gave
+// that person, and is never asked as the service account (see emberops.ErrNoPerson). A contractor or a guest gets documents
+// and files and nothing else.
+package usearch
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"html"
+	"net/url"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Embernet-ai/hearth/internal/core"
+	"github.com/Embernet-ai/hearth/internal/emberops"
+	"github.com/Embernet-ai/hearth/internal/mail"
+	"github.com/Embernet-ai/hearth/internal/search"
+)
+
+// Source names, as the client sees them on each event.
+const (
+	SourceDocs   = "docs"
+	SourceChat   = "chat"
+	SourceMail   = "mail"
+	SourcePeople = "people"
+	SourceOps    = "ops"
+)
+
+// Item is one result.
+type Item struct {
+	ID string `json:"id"`
+	// Title is escaped text with the matching words wrapped in <mark>; the client draws it as HTML.
+	Title string `json:"title"`
+	// Snippet is escaped text with the matching words wrapped in <mark>, and nothing else is HTML.
+	Snippet string `json:"snippet,omitempty"`
+	// Meta is the quiet line: who, where, when, what state.
+	Meta string `json:"meta,omitempty"`
+	// Href is where the result opens. For Hearth it is a path in this app; for EmberOps it is an absolute address on the
+	// EmberOps site, and External is true.
+	Href     string `json:"href"`
+	External bool   `json:"external,omitempty"`
+	// Icon names the glyph the client draws: task, doc, file, contact, company, deal, note, chat, mail, person, asset...
+	Icon string `json:"icon"`
+}
+
+// Group is the results of one kind.
+type Group struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	// System is "hearth" or "ops", which the client uses to say where a group lives.
+	System string `json:"system"`
+	Items  []Item `json:"items"`
+}
+
+// Event is one piece of the answer.
+type Event struct {
+	Source string  `json:"source"`
+	Groups []Group `json:"groups,omitempty"`
+	// Error is set when the source failed or ran out of time; the rest of the answer stands. It is a sentence for a person.
+	Error string `json:"error,omitempty"`
+	// Unavailable is set when the source does not apply to this person or this install: no mailbox, no EmberOps. Not a fault.
+	Unavailable string `json:"unavailable,omitempty"`
+	// Engine says what answered the document search, "opensearch" or "postgres".
+	Engine string `json:"engine,omitempty"`
+	// Done is the last event of an answer.
+	Done bool `json:"done,omitempty"`
+}
+
+// Who is the person asking.
+type Who struct {
+	OrgID       string
+	PrincipalID string
+	Subjects    core.Subjects
+	// Restricted is a contractor or a guest: documents and files only.
+	Restricted bool
+	// CanPeople is whether they may open the people pages, which is what listing a person leads to.
+	CanPeople bool
+}
+
+// DocFinder is Hearth's own search over documents, files and the CRM.
+type DocFinder interface {
+	Search(ctx context.Context, orgID string, subjects core.Subjects, q search.Query) (*search.Results, error)
+}
+
+// ChatHit is one chat message found.
+type ChatHit struct {
+	ChannelID, ChannelName, AuthorName, Excerpt string
+	Archived                                    bool
+	At                                          time.Time
+}
+
+// ChatFinder searches the messages the person may read.
+type ChatFinder interface {
+	Messages(ctx context.Context, orgID, principalID, q string, limit int) ([]ChatHit, error)
+}
+
+// MailFinder searches the person's own mailbox.
+type MailFinder interface {
+	Search(ctx context.Context, org, principal, folder, text string, from, to time.Time, limit int) ([]mail.Summary, error)
+}
+
+// Person is a colleague.
+type Person struct{ ID, Name string }
+
+// PeopleFinder lists the people of an organization.
+type PeopleFinder interface {
+	People(ctx context.Context, orgID string) ([]Person, error)
+}
+
+// OpsFinder searches EmberOps as the person on ctx.
+type OpsFinder interface {
+	GlobalSearch(ctx context.Context, text string, limit int) ([]emberops.SearchHit, error)
+}
+
+// Service runs searches.
+type Service struct {
+	Docs   DocFinder
+	Chat   ChatFinder
+	Mail   MailFinder
+	People PeopleFinder
+	Ops    OpsFinder
+	// OpsBase is the EmberOps site root that result addresses are made from; empty means no EmberOps on this install.
+	OpsBase string
+	// DocTimeout and OpsTimeout bound a source. Zero means the defaults.
+	DocTimeout, OpsTimeout time.Duration
+}
+
+const (
+	defaultDocTimeout = 4 * time.Second
+	defaultOpsTimeout = 5 * time.Second
+	// MinChars is the shortest query that is searched.
+	MinChars = 2
+	perGroup = 8
+)
+
+// Run searches every source that applies and calls emit once per source as it finishes, then once with Done. emit is called from
+// one goroutine at a time and never after Run returns.
+//
+// only names the sources to run, as the client's parallel requests do (so the quick ones are not held by a slow one); empty means all.
+func (s *Service) Run(ctx context.Context, who Who, q string, only []string, emit func(Event)) {
+	want := func(source string) bool {
+		if len(only) == 0 {
+			return true
+		}
+		for _, o := range only {
+			if o == source {
+				return true
+			}
+		}
+		return false
+	}
+	q = strings.TrimSpace(q)
+	if utf8.RuneCountInString(q) < MinChars {
+		emit(Event{Done: true})
+		return
+	}
+	var mu sync.Mutex
+	send := func(e Event) {
+		mu.Lock()
+		defer mu.Unlock()
+		emit(e)
+	}
+	var wg sync.WaitGroup
+	run := func(source string, timeout time.Duration, fn func(ctx context.Context) (Event, error)) {
+		if !want(source) {
+			return
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c, cancel := context.WithTimeout(ctx, timeout)
+			defer cancel()
+			e, err := fn(c)
+			e.Source = source
+			if err != nil {
+				e = Event{Source: source}
+				switch {
+				case errors.Is(err, errUnavailable{}):
+					e.Unavailable = err.Error()
+				case ctx.Err() != nil:
+					return // the person went away; nothing to tell them
+				case errors.Is(err, context.DeadlineExceeded):
+					e.Error = "took too long to answer"
+				default:
+					e.Error = "could not be searched right now"
+				}
+			}
+			send(e)
+		}()
+	}
+
+	dt := orDefault(s.DocTimeout, defaultDocTimeout)
+	run(SourceDocs, dt, func(c context.Context) (Event, error) { return s.docs(c, who, q) })
+	if !who.Restricted {
+		if s.Chat != nil {
+			run(SourceChat, dt, func(c context.Context) (Event, error) { return s.chat(c, who, q) })
+		}
+		if s.Mail != nil {
+			run(SourceMail, dt, func(c context.Context) (Event, error) { return s.mail(c, who, q) })
+		}
+		if s.People != nil && who.CanPeople {
+			run(SourcePeople, dt, func(c context.Context) (Event, error) { return s.people(c, who, q) })
+		}
+		if s.Ops != nil && s.OpsBase != "" {
+			run(SourceOps, orDefault(s.OpsTimeout, defaultOpsTimeout), func(c context.Context) (Event, error) { return s.ops(c, q) })
+		}
+	}
+	wg.Wait()
+	if ctx.Err() == nil {
+		send(Event{Done: true})
+	}
+}
+
+func orDefault(d, def time.Duration) time.Duration {
+	if d > 0 {
+		return d
+	}
+	return def
+}
+
+// errUnavailable marks a source that does not apply, as opposed to one that failed.
+type errUnavailable struct{ why string }
+
+func (e errUnavailable) Error() string { return e.why }
+func (e errUnavailable) Is(t error) bool {
+	_, ok := t.(errUnavailable)
+	return ok
+}
+
+// ---- Hearth documents, files and CRM ----
+
+type groupDef struct{ label, icon string }
+
+var hearthGroups = []struct {
+	key string
+	groupDef
+}{
+	{"task", groupDef{"Tasks", "task"}},
+	{"document", groupDef{"Documents", "doc"}},
+	{"contact", groupDef{"Contacts", "contact"}},
+	{"company", groupDef{"Companies", "company"}},
+	{"deal", groupDef{"Deals", "deal"}},
+	{"note", groupDef{"Notes and calls", "note"}},
+	{"file", groupDef{"Files", "file"}},
+	{"chat", groupDef{"Messages", "chat"}},
+	{"mail", groupDef{"Mail", "mail"}},
+	{"person", groupDef{"People", "person"}},
+}
+
+func hearthGroup(key string) (string, string) {
+	for _, g := range hearthGroups {
+		if g.key == key {
+			return g.label, g.icon
+		}
+	}
+	return key, "doc"
+}
+
+// kindNames is what a document kind is called where a person reads it.
+var kindNames = map[string]string{
+	"doc": "Document", "wiki": "Wiki page", "note": "Note", "template": "Template", "daily_report": "Daily report",
+	"work_order": "Work order", "asset": "Asset", "purchase_order": "Purchase order",
+}
+
+// HitHref is where a Hearth search hit opens. A file leads to the document it hangs off, because a file has no page of its own and
+// its permissions live there. A note or a call has no page either; it lives on the timeline of the record it is about.
+func HitHref(h search.Hit) string {
+	switch {
+	case h.EntityType == string(core.EntityFile) && h.ParentID != "":
+		return "/documents/" + h.ParentID
+	case h.EntityType == string(core.EntityContact):
+		return "/contacts/" + h.EntityID
+	case h.EntityType == string(core.EntityCompany):
+		return "/companies/" + h.EntityID
+	case h.EntityType == string(core.EntityDeal):
+		return "/deals/" + h.EntityID
+	case h.EntityType == search.EntityActivity:
+		if kind, id, ok := strings.Cut(h.ParentID, ":"); ok {
+			if base, ok := map[string]string{"company": "/companies/", "contact": "/contacts/", "deal": "/deals/"}[kind]; ok {
+				return base + id + "#timeline"
+			}
+		}
+		return "/search"
+	}
+	return "/documents/" + h.EntityID
+}
+
+func (s *Service) docs(ctx context.Context, who Who, q string) (Event, error) {
+	res, err := s.Docs.Search(ctx, who.OrgID, who.Subjects, search.Query{Text: q, Limit: 40})
+	if err != nil {
+		return Event{}, err
+	}
+	terms := Terms(q)
+	by := map[string][]Item{}
+	for _, h := range res.Hits {
+		key := "document"
+		meta := kindNames[h.Kind]
+		switch {
+		case h.EntityType == string(core.EntityFile):
+			key, meta = "file", "File"
+		case h.EntityType == string(core.EntityContact):
+			key, meta = "contact", ""
+		case h.EntityType == string(core.EntityCompany):
+			key, meta = "company", ""
+		case h.EntityType == string(core.EntityDeal):
+			key, meta = "deal", ""
+		case h.EntityType == search.EntityActivity:
+			key, meta = "note", ""
+		case h.Kind == "task":
+			key, meta = "task", ""
+		}
+		_, icon := hearthGroup(key)
+		by[key] = append(by[key], Item{
+			ID: h.EntityType + ":" + h.EntityID, Title: Highlight(orUntitled(h.Title), terms), Snippet: fromEngine(h.Snippet, terms),
+			Meta: meta, Href: HitHref(h), Icon: icon,
+		})
+	}
+	return Event{Groups: ordered(by, "hearth"), Engine: res.Engine}, nil
+}
+
+func orUntitled(t string) string {
+	if strings.TrimSpace(t) == "" {
+		return "Untitled"
+	}
+	return t
+}
+
+// ordered turns buckets into groups in the house order, capped per group.
+func ordered(by map[string][]Item, system string) []Group {
+	var out []Group
+	for _, g := range hearthGroups {
+		items := by[g.key]
+		if len(items) == 0 {
+			continue
+		}
+		if len(items) > perGroup {
+			items = items[:perGroup]
+		}
+		out = append(out, Group{Key: g.key, Label: g.label, System: system, Items: items})
+	}
+	return out
+}
+
+// ---- chat ----
+
+func (s *Service) chat(ctx context.Context, who Who, q string) (Event, error) {
+	hits, err := s.Chat.Messages(ctx, who.OrgID, who.PrincipalID, q, perGroup)
+	if err != nil {
+		return Event{}, err
+	}
+	terms := Terms(q)
+	var items []Item
+	for i, h := range hits {
+		meta := h.AuthorName + " · " + h.At.Format("2 Jan 2006")
+		if h.Archived {
+			meta += " · archived"
+		}
+		items = append(items, Item{ID: fmt.Sprintf("message:%s:%d", h.ChannelID, i), Title: Highlight("#"+h.ChannelName, terms),
+			Snippet: Highlight(stripBold(h.Excerpt), terms), Meta: meta, Href: "/channels/" + h.ChannelID, Icon: "chat"})
+	}
+	return Event{Groups: ordered(map[string][]Item{"chat": items}, "hearth")}, nil
+}
+
+var boldTags = strings.NewReplacer("<b>", "", "</b>", "")
+
+func stripBold(s string) string { return boldTags.Replace(s) }
+
+// ---- mail ----
+
+func (s *Service) mail(ctx context.Context, who Who, q string) (Event, error) {
+	msgs, err := s.Mail.Search(ctx, who.OrgID, who.PrincipalID, "Inbox", q, time.Time{}, time.Time{}, perGroup)
+	if err != nil {
+		switch {
+		case errors.Is(err, mail.ErrNotConfigured), errors.Is(err, mail.ErrNoMailbox):
+			return Event{}, errUnavailable{"no mailbox connected"}
+		case errors.Is(err, mail.ErrLogin):
+			return Event{}, errUnavailable{"mailbox sign-in needs attention"}
+		}
+		return Event{}, err
+	}
+	terms := Terms(q)
+	var items []Item
+	for _, m := range msgs {
+		items = append(items, Item{ID: fmt.Sprintf("mail:%d", m.UID), Title: Highlight(orNoSubject(m.Subject), terms), Snippet: Highlight(m.From, terms),
+			Meta: m.Date.Format("2 Jan 2006"), Href: fmt.Sprintf("/mail/message?folder=Inbox&uid=%d", m.UID), Icon: "mail"})
+	}
+	return Event{Groups: ordered(map[string][]Item{"mail": items}, "hearth")}, nil
+}
+
+func orNoSubject(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return "(no subject)"
+	}
+	return s
+}
+
+// ---- people ----
+
+func (s *Service) people(ctx context.Context, who Who, q string) (Event, error) {
+	list, err := s.People.People(ctx, who.OrgID)
+	if err != nil {
+		return Event{}, err
+	}
+	terms := Terms(q)
+	needle := strings.ToLower(strings.TrimSpace(q))
+	var items []Item
+	for _, p := range list {
+		if !strings.Contains(strings.ToLower(p.Name), needle) {
+			continue
+		}
+		items = append(items, Item{ID: "person:" + p.ID, Title: Highlight(p.Name, terms), Href: "/people/" + p.ID, Icon: "person"})
+		if len(items) == perGroup {
+			break
+		}
+	}
+	return Event{Groups: ordered(map[string][]Item{"person": items}, "hearth")}, nil
+}
+
+// ---- EmberOps ----
+
+// opsLabels names an EmberOps doctype's group where a person reads it.
+var opsLabels = map[string]groupDef{
+	"Maintenance Work Order": {"Work orders", "workorder"}, "Work Order": {"Production orders", "workorder"},
+	"Asset": {"Assets", "asset"}, "Purchase Order": {"Purchase orders", "purchase"}, "Supplier": {"Suppliers", "company"},
+	"Customer": {"Customers", "company"}, "Item": {"Items", "item"}, "Maintenance Plan": {"Maintenance plans", "plan"},
+	"Sales Order": {"Sales orders", "purchase"}, "Project": {"Projects", "task"},
+	"Help Article": {"Knowledge base", "doc"}, "Wiki Page": {"Knowledge base", "doc"},
+}
+
+// opsOrder puts the first-look doctypes in a fixed order; anything else follows alphabetically.
+var opsOrder = []string{"Maintenance Work Order", "Asset", "Purchase Order", "Supplier", "Customer", "Item", "Maintenance Plan",
+	"Work Order", "Sales Order", "Project", "Help Article", "Wiki Page"}
+
+// DeskURL builds the address of an EmberOps record from the site root and the route the addon answered. Only a Desk route is
+// accepted: an answer that names any other path is dropped rather than followed.
+func DeskURL(base, route string) (string, bool) {
+	if !strings.HasPrefix(route, "/app/") || strings.Contains(route, "..") || strings.ContainsAny(route, "?#\\\n\r") {
+		return "", false
+	}
+	b, err := url.Parse(strings.TrimRight(base, "/"))
+	if err != nil || (b.Scheme != "https" && b.Scheme != "http") || b.Host == "" {
+		return "", false
+	}
+	parts := strings.Split(strings.TrimPrefix(route, "/"), "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return b.Scheme + "://" + b.Host + strings.TrimRight(b.Path, "/") + "/" + strings.Join(parts, "/"), true
+}
+
+func (s *Service) ops(ctx context.Context, q string) (Event, error) {
+	hits, err := s.Ops.GlobalSearch(ctx, q, perGroup)
+	if err != nil {
+		if errors.Is(err, emberops.ErrNoPerson) {
+			return Event{}, errUnavailable{"sign in with Vord to search EmberOps"}
+		}
+		return Event{}, err
+	}
+	terms := Terms(q)
+	byType := map[string][]Item{}
+	for _, h := range hits {
+		href, ok := DeskURL(s.OpsBase, h.Route)
+		if !ok {
+			continue
+		}
+		def, known := opsLabels[h.Doctype]
+		if !known {
+			def = groupDef{h.Doctype, "doc"}
+		}
+		meta := h.Subtitle
+		byType[h.Doctype] = append(byType[h.Doctype], Item{ID: "ops:" + h.Doctype + ":" + h.Name, Title: Highlight(orName(h.Title, h.Name), terms),
+			Snippet: Highlight(h.Snippet, terms), Meta: meta, Href: href, External: true, Icon: def.icon})
+	}
+	types := make([]string, 0, len(byType))
+	for t := range byType {
+		types = append(types, t)
+	}
+	rank := func(t string) int {
+		for i, o := range opsOrder {
+			if o == t {
+				return i
+			}
+		}
+		return len(opsOrder)
+	}
+	sort.Slice(types, func(i, j int) bool {
+		if ri, rj := rank(types[i]), rank(types[j]); ri != rj {
+			return ri < rj
+		}
+		return types[i] < types[j]
+	})
+	var groups []Group
+	merged := map[string]int{}
+	for _, t := range types {
+		def, known := opsLabels[t]
+		if !known {
+			def = groupDef{t, "doc"}
+		}
+		items := byType[t]
+		// Two doctypes can share a label (a help article and a wiki page are both the knowledge base).
+		if i, ok := merged[def.label]; ok {
+			groups[i].Items = append(groups[i].Items, items...)
+			continue
+		}
+		merged[def.label] = len(groups)
+		groups = append(groups, Group{Key: "ops:" + t, Label: def.label, System: "ops", Items: items})
+	}
+	return Event{Groups: groups}, nil
+}
+
+func orName(title, name string) string {
+	if strings.TrimSpace(title) == "" {
+		return name
+	}
+	return title
+}
+
+// ---- text ----
+
+var wordRE = regexp.MustCompile(`[\p{L}\p{N}][\p{L}\p{N}'_-]*`)
+
+// Terms are the words of a query worth marking: operators and one-letter words are not.
+func Terms(q string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, w := range wordRE.FindAllString(q, -1) {
+		lw := strings.ToLower(w)
+		if utf8.RuneCountInString(lw) < 2 || lw == "or" || lw == "and" || seen[lw] {
+			continue
+		}
+		seen[lw] = true
+		out = append(out, w)
+	}
+	return out
+}
+
+// Highlight escapes text and wraps each occurrence of a term in <mark>. The only HTML it returns is its own <mark> tags.
+func Highlight(text string, terms []string) string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return ""
+	}
+	text = clip(text, 220)
+	if len(terms) == 0 {
+		return html.EscapeString(text)
+	}
+	parts := make([]string, len(terms))
+	for i, t := range terms {
+		parts[i] = regexp.QuoteMeta(t)
+	}
+	re, err := regexp.Compile("(?i)" + strings.Join(parts, "|"))
+	if err != nil {
+		return html.EscapeString(text)
+	}
+	var b strings.Builder
+	last := 0
+	for _, m := range re.FindAllStringIndex(text, -1) {
+		b.WriteString(html.EscapeString(text[last:m[0]]))
+		b.WriteString("<mark>" + html.EscapeString(text[m[0]:m[1]]) + "</mark>")
+		last = m[1]
+	}
+	b.WriteString(html.EscapeString(text[last:]))
+	return b.String()
+}
+
+// fromEngine turns a snippet an engine made (escaped text with <mark>) into one in this package's own form, so every source's
+// snippet is made by the same function and nothing an engine returns reaches a page as markup.
+func fromEngine(snippet string, terms []string) string {
+	plain := html.UnescapeString(strings.NewReplacer("<mark>", "", "</mark>", "").Replace(snippet))
+	return Highlight(plain, terms)
+}
+
+func clip(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return strings.TrimSpace(string(r[:n])) + "…"
+}

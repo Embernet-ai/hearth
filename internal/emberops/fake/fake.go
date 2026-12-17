@@ -44,6 +44,8 @@ type Frappe struct {
 	// RejectNew, when set, may refuse a record about to be created, as EmberOPS does for an
 	// overlap or a leave balance. It returns the reason, or "" to accept.
 	RejectNew func(doctype string, vals map[string]any) string
+	// CanRead, when set, says whether a Frappe user may read a record; global_search leaves out what it refuses, as the addon does.
+	CanRead func(user, doctype, name string) bool
 }
 
 // New starts a fake accepting the given tokens (token -> user).
@@ -300,6 +302,27 @@ func (f *Frappe) method(w http.ResponseWriter, r *http.Request, name, user strin
 		q.Del("limit_page_length")
 		rr.URL.RawQuery = q.Encode()
 		reply(w, "message", len(f.list(dt, rr, user)))
+	case "emberops_hearth.api.global_search":
+		text, _ := args["text"].(string)
+		out := []map[string]any{}
+		for dt, byName := range f.docs {
+			if strings.HasPrefix(dt, "Hearth ") || dt == "Task" || dt == "Event" {
+				continue
+			}
+			for name, d := range byName {
+				title := fmt.Sprint(d["title"])
+				if text == "" || !strings.Contains(strings.ToLower(title+" "+name), strings.ToLower(text)) {
+					continue
+				}
+				if f.CanRead != nil && !f.CanRead(user, dt, name) {
+					continue
+				}
+				out = append(out, map[string]any{"doctype": dt, "name": name, "title": title, "subtitle": "", "snippet": "",
+					"route": "/app/" + strings.ReplaceAll(strings.ToLower(dt), " ", "-") + "/" + name, "modified": ""})
+			}
+		}
+		sort.Slice(out, func(i, j int) bool { return fmt.Sprint(out[i]["name"]) < fmt.Sprint(out[j]["name"]) })
+		reply(w, "message", out)
 	case "emberops_hearth.api.resolve":
 		dt, _ := args["doctype"].(string)
 		hid, _ := args["hearth_id"].(string)
