@@ -135,9 +135,12 @@ func (s *Service) SaveAddress(ctx context.Context, orgID string, actor core.Subj
 		return nil, fmt.Errorf("%w: %q is not an address", ErrInvalid, a.Address)
 	}
 	if a.Kind == "" {
-		a.Kind = docs.KindWorkOrder
+		a.Kind = docs.KindTask
 	}
-	if a.Kind != docs.KindWorkOrder && a.Kind != docs.KindTask && a.Kind != docs.KindNote {
+	if docs.IsPlantKind(a.Kind) {
+		return nil, fmt.Errorf("%w: mail cannot become a %s here, work orders are made in EmberOps", ErrInvalid, a.Kind)
+	}
+	if a.Kind != docs.KindTask && a.Kind != docs.KindNote {
 		return nil, fmt.Errorf("%w: mail cannot become a %s", ErrInvalid, a.Kind)
 	}
 	if a.SpaceID != nil && *a.SpaceID == "" {

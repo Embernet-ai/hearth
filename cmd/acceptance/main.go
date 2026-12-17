@@ -206,16 +206,8 @@ func (r *runner) run(org, name, email, password string) {
 	// rebuildable from Postgres alone.
 	r.searchWorks()
 
-	// 15. Preventive maintenance: one successor and never a pile, a meter that
-	// moves the date, and a compliance view that matches the record.
-	r.preventiveMaintenance()
-
-	// 16. The plant tree: a failure at the bottom visible at the top, a cycle
-	// refused rather than hung, and a label that scans to the right machine.
-	r.plantTree()
-
-	// 17. Contacts, companies, and parts: a person findable and grantable like
-	// anything else, and a repair that costs what it actually cost.
+	// 15. Contacts and companies: a person findable and grantable like anything else. (Preventive maintenance, the plant tree, parts
+	// and canvases are EmberOps' work now and are proved there.)
 	r.crmAndParts()
 
 	// 18. Email and calls: work arriving the way it actually arrives, once per
@@ -323,7 +315,7 @@ var docIDRe = regexp.MustCompile(`/documents/([0-9a-f-]{36})`)
 
 func (r *runner) createWorkOrder() string {
 	resp, err := r.client.PostForm(r.base+"/documents", url.Values{
-		"kind":  {"work_order"},
+		"kind":  {"task"},
 		"title": {"Acceptance: Line 3 conveyor faulting"},
 		"body":  {"Raised by the acceptance run."},
 	})
@@ -520,14 +512,13 @@ func (r *runner) views() {
 	}()
 
 	r.filtersCompose()
-	r.boardGroupsByProperty()
 	r.savedViewOpensForSomebodyElse()
 }
 
 // createFiltered raises a work order with a known status and priority.
 func (r *runner) createFiltered(title, status, priority string) string {
 	resp, err := r.client.PostForm(r.base+"/documents", url.Values{
-		"kind": {"work_order"}, "title": {title}, "priority": {priority},
+		"kind": {"task"}, "title": {title}, "priority": {priority},
 	})
 	if err != nil {
 		return ""
@@ -581,10 +572,10 @@ func listCount(body string) (shown, total int, ok bool) {
 
 // filtersCompose is the check that two conditions narrow rather than replace.
 func (r *runner) filtersCompose() {
-	one := r.get("/work-orders?f=" + url.QueryEscape("status:is:todo"))
+	one := r.get("/tasks?f=" + url.QueryEscape("status:is:todo"))
 	shownOne, _, okOne := listCount(one)
 
-	both := r.get("/work-orders?f=" + url.QueryEscape("status:is:todo") +
+	both := r.get("/tasks?f=" + url.QueryEscape("status:is:todo") +
 		"&f=" + url.QueryEscape("priority:is:3"))
 	shownBoth, totalBoth, okBoth := listCount(both)
 
@@ -615,72 +606,6 @@ func (r *runner) filtersCompose() {
 		"only the todo urgent work order survived both filters")
 }
 
-// boardGroupsByProperty is the phase's headline claim: a board can group by a
-// field nobody anticipated, because a property is a real field rather than text
-// crammed into a description.
-func (r *runner) boardGroupsByProperty() {
-	// Assets seed criticality on first view, so open one to make the field
-	// exist before grouping by it.
-	assetID := r.createAsset("Acceptance: grouped asset")
-	if assetID == "" {
-		r.fail("a board groups by a custom select property", "could not create an asset")
-		return
-	}
-	defer func() {
-		if !r.keep {
-			_, _ = r.client.PostForm(r.base+"/documents/"+assetID+"/delete", url.Values{})
-		}
-	}()
-
-	page := r.get("/documents/" + assetID)
-	m := regexp.MustCompile(`name="prop:([0-9a-f-]{36})"[^>]*>\s*<option value="">Not set`).
-		FindStringSubmatch(page)
-	if len(m) != 2 {
-		// Fall back to any property field on the page, then confirm by name.
-		m = regexp.MustCompile(`id="prop-criticality" name="prop:([0-9a-f-]{36})"`).
-			FindStringSubmatch(page)
-	}
-	if len(m) != 2 {
-		r.fail("a board groups by a custom select property",
-			"no criticality field rendered on the asset")
-		return
-	}
-	resp, err := r.client.PostForm(r.base+"/documents/"+assetID+"/properties",
-		url.Values{"prop:" + m[1]: {"safety"}})
-	if err != nil {
-		r.fail("a board groups by a custom select property", err.Error())
-		return
-	}
-	resp.Body.Close()
-
-	board := r.get("/assets?view=board&group=" + url.QueryEscape("prop.criticality"))
-	// Every declared option becomes a column, including the empty ones,
-	// because an empty column is where a card gets dragged to.
-	r.check("a board groups by a custom select property",
-		strings.Contains(board, `data-value="safety"`) &&
-			strings.Contains(board, `data-value="low"`) &&
-			strings.Contains(board, `data-group="prop.criticality"`),
-		"columns rendered for the criticality options")
-
-	r.check("the card lands in the column its property says",
-		strings.Contains(board, "Acceptance: grouped asset"),
-		"the asset appears on the board")
-}
-
-func (r *runner) createAsset(title string) string {
-	resp, err := r.client.PostForm(r.base+"/documents", url.Values{
-		"kind": {"asset"}, "title": {title},
-	})
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	if m := docIDRe.FindStringSubmatch(resp.Request.URL.Path); len(m) == 2 {
-		return m[1]
-	}
-	return ""
-}
-
 var viewIDRe = regexp.MustCompile(`/views/([0-9a-f-]{36})`)
 
 // savedViewOpensForSomebodyElse is the sharing claim and the permission claim
@@ -688,7 +613,7 @@ var viewIDRe = regexp.MustCompile(`/views/([0-9a-f-]{36})`)
 // not granted.
 func (r *runner) savedViewOpensForSomebodyElse() {
 	resp, err := r.client.PostForm(r.base+"/views", url.Values{
-		"from":   {"/work-orders?f=" + url.QueryEscape("status:is:todo")},
+		"from":   {"/tasks?f=" + url.QueryEscape("status:is:todo")},
 		"name":   {"Acceptance shared"},
 		"shared": {"on"},
 	})
@@ -752,7 +677,7 @@ func (r *runner) savedViewOpensForSomebodyElse() {
 	// And a private view stays private, reported as missing rather than
 	// forbidden so an id cannot be confirmed by asking.
 	priv, err := r.client.PostForm(r.base+"/views", url.Values{
-		"from": {"/work-orders"}, "name": {"Acceptance private"},
+		"from": {"/tasks"}, "name": {"Acceptance private"},
 	})
 	if err == nil {
 		priv.Body.Close()
@@ -1057,19 +982,7 @@ func (r *runner) commentArrivesLive(channelID, docID string) {
 // state keyed on the person, so a browser that has never seen it still finds
 // it running.
 func (r *runner) timeAndWorkload() {
-	asset := r.createAsset("Acceptance: conveyor with a history")
-	if asset == "" {
-		r.fail("actual minutes roll up to the linked asset", "could not create the asset")
-		return
-	}
-	defer func() {
-		if !r.keep {
-			_, _ = r.client.PostForm(r.base+"/documents/"+asset+"/delete", url.Values{})
-		}
-	}()
-
-	// Two jobs on the asset and one off it, so the roll-up has something to
-	// exclude as well as something to add.
+	// Three jobs with logged time.
 	var jobs []string
 	for i, spec := range []struct {
 		title   string
@@ -1082,16 +995,10 @@ func (r *runner) timeAndWorkload() {
 	} {
 		id := r.createFiltered(spec.title, "todo", "1")
 		if id == "" {
-			r.fail("actual minutes roll up to the linked asset", "could not create a work order")
+			r.fail("actual minutes roll up to the linked asset", "could not create a task")
 			return
 		}
 		jobs = append(jobs, id)
-		if spec.linked {
-			if resp, err := r.client.PostForm(r.base+"/documents/"+id+"/link",
-				url.Values{"target": {asset}}); err == nil {
-				resp.Body.Close()
-			}
-		}
 		if resp, err := r.client.PostForm(r.base+"/documents/"+id+"/time",
 			url.Values{"minutes": {spec.minutes}, "note": {fmt.Sprintf("run %d", i)}}); err == nil {
 			resp.Body.Close()
@@ -1115,12 +1022,6 @@ func (r *runner) timeAndWorkload() {
 	r.check("estimate against actual is reported",
 		strings.Contains(first, "Estimated 1h") && strings.Contains(first, "+50%"),
 		"ninety minutes against a sixty minute estimate reads as fifty percent over")
-
-	page := r.get("/documents/" + asset)
-	// 90 + 45, and not the 500 on the unlinked job.
-	r.check("actual minutes roll up to the linked asset",
-		strings.Contains(page, `data-asset-minutes="135"`),
-		"135 minutes across two linked work orders, and the unlinked one excluded")
 
 	r.aRefusedTimeEntryStaysOnTheDocument()
 	r.timerIsServerSide(jobs[0])
@@ -1196,7 +1097,7 @@ func (r *runner) workloadIgnoresCancelledWork() {
 		{"Acceptance: load cancelled", "900", true},
 	} {
 		resp, err := r.client.PostForm(r.base+"/documents", url.Values{
-			"kind": {"work_order"}, "title": {spec.title},
+			"kind": {"task"}, "title": {spec.title},
 			"assignee": {principal}, "due": {due},
 		})
 		if err != nil {
@@ -1288,13 +1189,13 @@ func (r *runner) automations() {
 	// mode of every rules engine ever written.
 	a := r.createRule(url.Values{
 		"name":  {"Acceptance A: in progress becomes blocked"},
-		"event": {"status_changed"}, "kind": {"work_order"},
+		"event": {"status_changed"}, "kind": {"task"},
 		"cond_field": {"status"}, "cond_value": {"in_progress"},
 		"action": {"set_field"}, "action_field": {"status"}, "action_value": {"blocked"},
 	})
 	b := r.createRule(url.Values{
 		"name":  {"Acceptance B: blocked becomes in progress"},
-		"event": {"status_changed"}, "kind": {"work_order"},
+		"event": {"status_changed"}, "kind": {"task"},
 		"cond_field": {"status"}, "cond_value": {"blocked"},
 		"action": {"set_field"}, "action_field": {"status"}, "action_value": {"in_progress"},
 	})
@@ -1537,7 +1438,7 @@ func (r *runner) aTemplateCarriesItsFields() {
 		return
 	}
 	if resp, err := r.client.PostForm(r.base+"/documents/"+tmplID+"/properties",
-		url.Values{"prop:" + creates[1]: {"work_order"}}); err == nil {
+		url.Values{"prop:" + creates[1]: {"task"}}); err == nil {
 		resp.Body.Close()
 	}
 	if resp, err := r.client.PostForm(r.base+"/documents/"+tmplID+"/checklist",
@@ -1571,7 +1472,7 @@ func (r *runner) aTemplateCarriesItsFields() {
 	r.check("a template produces a document with its properties set",
 		strings.Contains(made, "Isolate, inspect, regrease.") &&
 			strings.Contains(made, "Lock off at the panel") &&
-			strings.Contains(made, "work_order"),
+			strings.Contains(made, "task"),
 		"the body, the checklist, and the kind all came across")
 	// And the steps arrive unticked, or the work appears already done.
 	r.check("a copied checklist arrives unticked",
@@ -1727,7 +1628,7 @@ func (r *runner) searchWorks() {
 
 	docID := ""
 	resp, err := r.client.PostForm(r.base+"/documents", url.Values{
-		"kind":  {"work_order"},
+		"kind":  {"task"},
 		"title": {"Acceptance: searchable work order"},
 		"body":  {"Motor current spiking. Distinctive marker " + bodyWord + " for the search check."},
 	})
@@ -2069,208 +1970,6 @@ func (r *runner) report() int {
 
 var scheduleIDRe = regexp.MustCompile(`data-schedule="([0-9a-f-]{36})"`)
 
-// preventiveMaintenance is the phase that decides whether this is a maintenance
-// system or a task list with a calendar bolted on.
-//
-// Every check here is one failure mode: the pile. A crew who arrive to find
-// four identical jobs on one pump stop reading the list, and nothing shipped
-// afterwards brings them back.
-func (r *runner) preventiveMaintenance() {
-	asset := r.createAsset("Acceptance: pump with a schedule")
-	if asset == "" {
-		r.fail("a schedule raises exactly one work order", "could not create the asset")
-		return
-	}
-	defer func() {
-		if !r.keep {
-			_, _ = r.client.PostForm(r.base+"/documents/"+asset+"/delete", url.Values{})
-		}
-	}()
-
-	// Daily, with no notice period, so it is due the moment it exists.
-	resp, err := r.client.PostForm(r.base+"/maintenance", url.Values{
-		"asset": {asset}, "name": {"Acceptance: daily check"},
-		"every_days": {"1"}, "lead_days": {"0"},
-	})
-	if err != nil {
-		r.fail("a schedule raises exactly one work order", err.Error())
-		return
-	}
-	resp.Body.Close()
-
-	page := r.get("/documents/" + asset)
-	m := scheduleIDRe.FindStringSubmatch(page)
-	if len(m) != 2 {
-		r.fail("a schedule raises exactly one work order", "the schedule did not appear on the asset")
-		return
-	}
-	scheduleID := m[1]
-	r.check("a schedule appears on the asset that carries it",
-		strings.Contains(page, "Acceptance: daily check") && strings.Contains(page, "daily"),
-		"named, with its interval in words")
-	defer func() {
-		if !r.keep {
-			_, _ = r.client.PostForm(r.base+"/maintenance/"+scheduleID+"/delete", url.Values{})
-		}
-	}()
-
-	// Raise it, twice. The second must produce nothing.
-	first := r.raiseSchedule(scheduleID)
-	if first == "" {
-		r.fail("a schedule raises exactly one work order", "nothing was raised")
-		return
-	}
-	defer func() {
-		if !r.keep {
-			_, _ = r.client.PostForm(r.base+"/documents/"+first+"/delete", url.Values{})
-		}
-	}()
-	second := r.raiseSchedule(scheduleID)
-	r.check("a schedule raises exactly one work order",
-		second == "" || second == first,
-		"pressing raise twice produced one job, because one occurrence can be open at a time")
-
-	job := r.get("/documents/" + first)
-	r.check("the generated work order is linked back to its asset",
-		strings.Contains(job, "/documents/"+asset),
-		"anybody looking at the job can find the machine")
-
-	onAsset := r.get("/documents/" + asset)
-	r.check("an open job is shown on the schedule rather than a second raise button",
-		strings.Contains(between(onAsset, `data-schedule="`+scheduleID, "</li>"), "open now"),
-		"the schedule says which job is outstanding")
-
-	r.completionSchedulesTheNext(asset, scheduleID, first)
-	r.meterReadingMovesTheDate(asset)
-	r.complianceIsAnswerable()
-	r.deletingTheAssetStopsTheWork(asset, scheduleID)
-}
-
-// raiseSchedule presses the button and returns the work order it landed on.
-func (r *runner) raiseSchedule(scheduleID string) string {
-	resp, err := r.client.PostForm(r.base+"/maintenance/"+scheduleID+"/raise", url.Values{})
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	if m := docIDRe.FindStringSubmatch(resp.Request.URL.Path); len(m) == 2 {
-		return m[1]
-	}
-	return ""
-}
-
-// completionSchedulesTheNext is the half that makes the series real: a job
-// being finished is what moves the schedule on.
-func (r *runner) completionSchedulesTheNext(asset, scheduleID, workOrder string) {
-	if resp, err := r.client.PostForm(r.base+"/documents/"+workOrder+"/status",
-		url.Values{"status": {"done"}}); err == nil {
-		resp.Body.Close()
-	}
-	// The successor is scheduled by a job, so wait for the queue rather than
-	// racing it.
-	if !r.waitForQuiet(30 * time.Second) {
-		r.fail("completing the job closes its occurrence", "the queue never went quiet")
-		return
-	}
-
-	page := r.get("/documents/" + asset)
-	row := between(page, `data-schedule="`+scheduleID, "</li>")
-	r.check("completing the job closes its occurrence",
-		row != "" && !strings.Contains(row, "open now"),
-		"nothing is outstanding, so the next one can come round")
-	r.check("the schedule moves forward from the completion",
-		row != "" && !strings.Contains(row, "overdue"),
-		"a job finished today is not immediately due again, which is what "+
-			"counting from the due date would do")
-
-	history := between(page, "Maintenance history", "</ul>")
-	r.check("the maintenance history records what was done",
-		strings.Contains(history, "on time"),
-		"the occurrence is kept whatever happens to the work order afterwards")
-}
-
-// meterReadingMovesTheDate: "every 500 run hours" is not a date until somebody
-// reads the gauge.
-func (r *runner) meterReadingMovesTheDate(asset string) {
-	resp, err := r.client.PostForm(r.base+"/maintenance", url.Values{
-		"asset": {asset}, "name": {"Acceptance: 500 hour service"},
-		"every_days": {"3650"}, "meter_key": {"run_hours"}, "every_units": {"500"},
-		"lead_days": {"7"},
-	})
-	if err != nil {
-		r.fail("a meter reading is recorded against the asset", err.Error())
-		return
-	}
-	resp.Body.Close()
-
-	for _, v := range []string{"120", "260"} {
-		if resp, err := r.client.PostForm(r.base+"/documents/"+asset+"/readings",
-			url.Values{"key": {"run_hours"}, "value": {v}, "note": {"acceptance"}}); err == nil {
-			resp.Body.Close()
-		}
-	}
-
-	page := r.get("/documents/" + asset)
-	readings := between(page, "data-readings", "</ul>")
-	r.check("a meter reading is recorded against the asset",
-		strings.Contains(readings, `data-reading="run_hours"`) && strings.Contains(readings, "260"),
-		"the gauge value is on the machine, with who read it and when")
-
-	// The schedule offers the meter it has readings for, rather than asking
-	// somebody to remember the spelling.
-	r.check("the asset offers the meters it already has",
-		strings.Contains(page, `<option value="run_hours">`),
-		"the meter list is built from what has been read")
-}
-
-// deletingTheAssetStopsTheWork: a schedule must not outlive the machine.
-//
-// Deleting a document is a soft delete, so nothing cascades and the schedule is
-// still sitting there. If it were still swept, a press scrapped in March would
-// still be producing work orders in June.
-func (r *runner) deletingTheAssetStopsTheWork(asset, scheduleID string) {
-	if resp, err := r.client.PostForm(r.base+"/documents/"+asset+"/delete",
-		url.Values{}); err == nil {
-		resp.Body.Close()
-	}
-	page := r.get("/maintenance")
-	r.check("deleting an asset takes its schedules with it",
-		!strings.Contains(page, `data-schedule="`+scheduleID+`"`),
-		"a scrapped machine stops producing work orders")
-}
-
-// complianceIsAnswerable is the report an auditor asks for.
-func (r *runner) complianceIsAnswerable() {
-	page := r.get("/maintenance")
-	summary := between(page, "data-compliance", "</div>")
-	r.check("compliance reports what was due, done, and missed",
-		strings.Contains(summary, "data-due=") &&
-			strings.Contains(summary, "data-done-on-time=") &&
-			strings.Contains(summary, "data-late=") &&
-			strings.Contains(summary, "data-missed="),
-		"four numbers, counted from occurrences rather than from work orders")
-
-	due, ok1 := attrInt(summary, "data-due")
-	onTime, ok2 := attrInt(summary, "data-done-on-time")
-	late, ok3 := attrInt(summary, "data-late")
-	missed, ok4 := attrInt(summary, "data-missed")
-	open, ok5 := attrInt(summary, "data-open")
-	r.check("the compliance numbers add up to what was due",
-		ok1 && ok2 && ok3 && ok4 && ok5 && onTime+late+missed+open == due,
-		fmt.Sprintf("%d on time + %d late + %d missed + %d open = %d due",
-			onTime, late, missed, open, due))
-
-	pct, okp := attrInt(summary, "data-compliance-percent")
-	settled := onTime + late + missed
-	want := 100
-	if settled > 0 {
-		want = (onTime + late) * 100 / settled
-	}
-	r.check("the compliance percentage matches its own rows",
-		okp && pct == want,
-		fmt.Sprintf("%d%% completed, computed from the rows on the page", pct))
-}
-
 // attrInt reads one integer attribute out of a fragment.
 //
 // Anchored at the attribute rather than searched for with a regex over the
@@ -2296,205 +1995,6 @@ func attrInt(fragment, name string) (int, bool) {
 // -----------------------------------------------------------------------------
 
 var spaceIDRe = regexp.MustCompile(`data-space="([0-9a-f-]{36})"`)
-
-// plantTree proves the three claims the phase is judged on: an open work order
-// counts on every ancestor of its asset, a cycle is refused rather than hung,
-// and scanning an asset code lands on that asset.
-func (r *runner) plantTree() {
-	// Four levels, because a rollup that only works one deep is not a rollup.
-	site := r.createAsset("Acceptance: north site")
-	line := r.createAsset("Acceptance: line 3")
-	machine := r.createAsset("Acceptance: conveyor")
-	bearing := r.createAsset("Acceptance: bearing")
-	if site == "" || line == "" || machine == "" || bearing == "" {
-		r.fail("an open work order counts on every ancestor of its asset",
-			"could not create the assets")
-		return
-	}
-	defer func() {
-		if r.keep {
-			return
-		}
-		for _, id := range []string{bearing, machine, line, site} {
-			_, _ = r.client.PostForm(r.base+"/documents/"+id+"/delete", url.Values{})
-		}
-	}()
-
-	r.placeAsset(line, site, "")
-	r.placeAsset(machine, line, "")
-	r.placeAsset(bearing, machine, "ACC-BRG-1")
-
-	// One open job at the very bottom.
-	job := r.createFiltered("Acceptance: bearing is rumbling", "todo", "2")
-	if job == "" {
-		r.fail("an open work order counts on every ancestor of its asset",
-			"could not create the work order")
-		return
-	}
-	defer func() {
-		if !r.keep {
-			_, _ = r.client.PostForm(r.base+"/documents/"+job+"/delete", url.Values{})
-		}
-	}()
-	if resp, err := r.client.PostForm(r.base+"/documents/"+job+"/link",
-		url.Values{"target": {bearing}}); err == nil {
-		resp.Body.Close()
-	}
-
-	page := r.get("/plant")
-	counted := 0
-	for _, id := range []string{site, line, machine, bearing} {
-		row := between(page, `data-asset="`+id+`"`, "</tr>")
-		if n, ok := attrInt(row, "data-open-rolled"); ok && n >= 1 {
-			counted++
-		}
-	}
-	r.check("an open work order counts on every ancestor of its asset",
-		counted == 4,
-		fmt.Sprintf("%d of the 4 levels report it, and the failure is four levels "+
-			"below the one somebody is asking about", counted))
-
-	// The tree is drawn as a tree, not a flat list.
-	r.check("the plant is drawn as a tree",
-		strings.Contains(between(page, `data-asset="`+bearing+`"`, "</tr>"), `data-depth="3"`),
-		"the bearing sits three levels under the site")
-
-	r.cycleIsRefused(site, bearing)
-	r.scanningLandsOnTheAsset(bearing, "ACC-BRG-1")
-	r.downtimeRollsUp(line, machine)
-	r.spacesHoldWork(job)
-}
-
-// placeAsset puts one asset under another and optionally gives it a code.
-func (r *runner) placeAsset(id, parent, code string) {
-	resp, err := r.client.PostForm(r.base+"/documents/"+id+"/asset",
-		url.Values{"parent": {parent}, "code": {code}})
-	if err == nil {
-		resp.Body.Close()
-	}
-}
-
-// cycleIsRefused is the check that matters most, because the failure it
-// prevents is not a wrong number, it is a request that never returns.
-func (r *runner) cycleIsRefused(site, bearing string) {
-	resp, err := r.client.PostForm(r.base+"/documents/"+site+"/asset",
-		url.Values{"parent": {bearing}})
-	if err != nil {
-		r.fail("a cycle in the tree is refused rather than hanging the query", err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	r.check("a cycle in the tree is refused rather than hanging the query",
-		resp.StatusCode == http.StatusBadRequest,
-		fmt.Sprintf("HTTP %d, want 400: putting the site inside its own bearing",
-			resp.StatusCode))
-
-	// And the tree still answers afterwards, in reasonable time. A guard that
-	// refuses the write but leaves the page hung has done half a job.
-	start := time.Now()
-	page := r.get("/plant")
-	r.check("the tree still answers after a cycle was attempted",
-		strings.Contains(page, `data-asset="`+site+`"`) && time.Since(start) < 10*time.Second,
-		fmt.Sprintf("rendered in %s", time.Since(start).Round(time.Millisecond)))
-}
-
-// scanningLandsOnTheAsset is the whole reason for putting a label on a machine.
-func (r *runner) scanningLandsOnTheAsset(assetID, code string) {
-	resp, err := r.client.Get(r.base + "/a/" + code)
-	if err != nil {
-		r.fail("scanning an asset code lands on that asset", err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	r.check("scanning an asset code lands on that asset",
-		strings.HasSuffix(resp.Request.URL.Path, "/documents/"+assetID),
-		"the code redirected to the machine it is stuck to, at "+resp.Request.URL.Path)
-
-	// Lower case too, because somebody will type it off an oily label.
-	lower, err := r.client.Get(r.base + "/a/" + strings.ToLower(code))
-	if err == nil {
-		lower.Body.Close()
-		r.check("a code typed in lower case still finds the machine",
-			strings.HasSuffix(lower.Request.URL.Path, "/documents/"+assetID),
-			"case does not matter, because a person reads the label as often as a scanner")
-	}
-
-	// A code that does not exist is a clean refusal rather than a redirect to
-	// nowhere or a page that says which machines do exist.
-	missing, err := r.client.Get(r.base + "/a/ACC-NOPE-9999")
-	if err == nil {
-		missing.Body.Close()
-		r.check("an unknown code is refused rather than guessed at",
-			missing.StatusCode == http.StatusNotFound,
-			fmt.Sprintf("HTTP %d, want 404", missing.StatusCode))
-	}
-
-	// And the printable label carries a real symbol.
-	label := r.get("/documents/" + assetID + "/label")
-	// the symbol is the one inside the label's own box: the side panel above it carries the Hearth mark, which is also an svg
-	svg := between(between(label, `class="label-symbol"`, "</div>"), "<svg", "</svg>")
-	r.check("the label carries a scannable symbol",
-		strings.Contains(label, code) &&
-			strings.Contains(svg, "<rect") && strings.Count(svg, "<rect") > 10,
-		fmt.Sprintf("%d rectangles and the code in text underneath",
-			strings.Count(svg, "<rect")))
-	r.check("the label says the address it scans to",
-		strings.Contains(label, "/a/"+code),
-		"printed under the symbol, so an unreadable label can still be typed")
-}
-
-// downtimeRollsUp: the hours a line was not running is the number a replacement
-// argument is actually made of.
-func (r *runner) downtimeRollsUp(line, machine string) {
-	from := time.Now().Add(-3 * time.Hour).Format("2006-01-02T15:04")
-	to := time.Now().Add(-1 * time.Hour).Format("2006-01-02T15:04")
-	if resp, err := r.client.PostForm(r.base+"/documents/"+machine+"/downtime",
-		url.Values{"action": {"log"}, "from": {from}, "to": {to},
-			"note": {"acceptance"}}); err == nil {
-		resp.Body.Close()
-	}
-
-	page := r.get("/plant")
-	row := between(page, `data-asset="`+line+`"`, "</tr>")
-	got, ok := attrInt(row, "data-downtime-rolled")
-	r.check("downtime on a machine counts against the line above it",
-		ok && got >= 115 && got <= 125,
-		fmt.Sprintf("%d minutes rolled up to the line, want about 120", got))
-
-	// Planned downtime must not be counted as a breakdown, or the annual
-	// shutdown makes the best-maintained machine on site look like the worst.
-	pFrom := time.Now().Add(-9 * time.Hour).Format("2006-01-02T15:04")
-	pTo := time.Now().Add(-5 * time.Hour).Format("2006-01-02T15:04")
-	if resp, err := r.client.PostForm(r.base+"/documents/"+machine+"/downtime",
-		url.Values{"action": {"log"}, "from": {pFrom}, "to": {pTo},
-			"planned": {"on"}, "note": {"acceptance shutdown"}}); err == nil {
-		resp.Body.Close()
-	}
-	after, _ := attrInt(between(r.get("/plant"), `data-asset="`+line+`"`, "</tr>"),
-		"data-downtime-rolled")
-	r.check("planned downtime is not counted as a breakdown",
-		after == got,
-		fmt.Sprintf("still %d minutes after four hours of planned shutdown", after))
-
-	// And a machine cannot be down twice at once, or one outage becomes two.
-	if resp, err := r.client.PostForm(r.base+"/documents/"+machine+"/downtime",
-		url.Values{"action": {"down"}}); err == nil {
-		resp.Body.Close()
-	}
-	second, err := r.client.PostForm(r.base+"/documents/"+machine+"/downtime",
-		url.Values{"action": {"down"}})
-	if err == nil {
-		second.Body.Close()
-		r.check("a machine cannot be recorded as down twice at once",
-			second.StatusCode == http.StatusConflict,
-			fmt.Sprintf("HTTP %d, want 409: two overlapping records is one outage counted twice",
-				second.StatusCode))
-	}
-	if resp, err := r.client.PostForm(r.base+"/documents/"+machine+"/downtime",
-		url.Values{"action": {"up"}}); err == nil {
-		resp.Body.Close()
-	}
-}
 
 // spacesHoldWork spends a column the substrate has carried unused since the
 // beginning.
@@ -2608,9 +2108,7 @@ func (r *runner) crmAndParts() {
 		"name, title, and the company it belongs to")
 
 	r.contactIsFindableAndPrivate(contactID, word)
-	r.aVendorLinksToTheMachinesTheyService(companyID)
 	r.aNoteAboutTwoCompanies(companyID, stamp)
-	r.partsAppearInTheCost(stamp)
 	r.aCSVBringsInCompaniesContactsAndDeals(stamp)
 	r.aCRMListGroupsAndKeepsItsViews(stamp)
 	r.aCRMRecordCanBeStarred(stamp)
@@ -2676,39 +2174,6 @@ func (r *runner) contactIsFindableAndPrivate(contactID, word string) {
 	_ = direct
 }
 
-// aVendorLinksToTheMachinesTheyService is the maintenance-shaped reason to have
-// a CRM at all.
-func (r *runner) aVendorLinksToTheMachinesTheyService(companyID string) {
-	asset := r.createAsset("Acceptance: compressor they service")
-	if asset == "" {
-		r.fail("a vendor links to the machines they service", "could not create the asset")
-		return
-	}
-	defer func() {
-		if !r.keep {
-			_, _ = r.client.PostForm(r.base+"/documents/"+asset+"/delete", url.Values{})
-		}
-	}()
-
-	if resp, err := r.client.PostForm(r.base+"/companies/"+companyID+"/link",
-		url.Values{"target": {asset}}); err == nil {
-		resp.Body.Close()
-	}
-	page := r.get("/companies/" + companyID)
-	linked := between(page, "data-linked", "</ul>")
-	r.check("a vendor links to the machines they service",
-		strings.Contains(linked, "/documents/"+asset),
-		"the compressor is on the vendor page, through the same links "+
-			"everything else uses")
-
-	// And the other way round, because it is one row.
-	fromAsset := between(r.get("/documents/"+asset), "data-parties", "</ul>")
-	r.check("the machine points back at the vendor",
-		strings.Contains(fromAsset, "/companies/"+companyID),
-		"one row in entity_links, and a relationship only visible from one "+
-			"side is one people stop making")
-}
-
 // aNoteAboutTwoCompanies is the add-note form's "also about" field: one note,
 // two companies, on both timelines, and a name that matches nothing refused.
 func (r *runner) aNoteAboutTwoCompanies(companyID, stamp string) {
@@ -2746,120 +2211,6 @@ func (r *runner) aNoteAboutTwoCompanies(companyID, stamp string) {
 		"one activity, two targets, found by its domain")
 }
 
-// partsAppearInTheCost is the second criterion.
-//
-// The part number is stamped for the same reason the company domain is: it is
-// unique per org, so a fixed one makes this unrunnable after an interrupted run
-// leaves the previous part behind.
-func (r *runner) partsAppearInTheCost(stamp string) {
-	sku := "ACC-6205-" + strings.ToUpper(stamp[len(stamp)-6:])
-	// A part at a price nothing else uses, so the total is unambiguous.
-	if resp, err := r.client.PostForm(r.base+"/parts", url.Values{
-		"name": {"Acceptance bearing " + stamp}, "sku": {sku}, "cost": {"12.50"},
-		"reorder": {"2"},
-	}); err != nil {
-		r.fail("parts consumed appear in the work order cost", err.Error())
-		return
-	} else {
-		resp.Body.Close()
-	}
-
-	page := r.get("/parts")
-	row := between(page, sku, "</tr>")
-	partID := ""
-	// The row is found by its part number; the id is on the tr above it.
-	for _, m := range partIDRe.FindAllStringSubmatch(page, -1) {
-		if strings.Contains(between(page, `data-part="`+m[1]+`"`, "</tr>"), sku) {
-			partID = m[1]
-		}
-	}
-	if partID == "" {
-		r.fail("parts consumed appear in the work order cost", "the part did not appear")
-		return
-	}
-	defer func() {
-		if !r.keep {
-			_, _ = r.client.PostForm(r.base+"/parts/"+partID+"/delete", url.Values{})
-		}
-	}()
-	_ = row
-
-	job := r.createFiltered("Acceptance: bearing change with parts", "todo", "1")
-	if job == "" {
-		r.fail("parts consumed appear in the work order cost", "could not create the job")
-		return
-	}
-	defer func() {
-		if !r.keep {
-			_, _ = r.client.PostForm(r.base+"/documents/"+job+"/delete", url.Values{})
-		}
-	}()
-
-	if resp, err := r.client.PostForm(r.base+"/documents/"+job+"/parts",
-		url.Values{"part": {partID}, "quantity": {"2"}, "action": {"consume"}}); err == nil {
-		resp.Body.Close()
-	}
-
-	after := r.get("/documents/" + job)
-	cents, ok := attrInt(after, "data-parts-cents")
-	r.check("parts consumed appear in the work order cost",
-		ok && cents == 2500,
-		fmt.Sprintf("two bearings at 12.50 is %d cents on the job", cents))
-
-	// Stock came off the shelf, and the reorder point noticed.
-	parts := r.get("/parts")
-	stock := between(parts, `data-part="`+partID+`"`, "</tr>")
-	onHand, hadStock := attrInt(stock, "data-stock")
-	r.check("fitting a part takes it off the shelf",
-		hadStock && onHand == -2,
-		fmt.Sprintf("%d on hand after fitting two that were never booked in, "+
-			"which is what a shelf that has not had a stocktake looks like", onHand))
-
-	// A correction is a movement with a reason on it, not a number that
-	// changed with no explanation attached.
-	if resp, err := r.client.PostForm(r.base+"/parts/"+partID+"/adjust",
-		url.Values{"delta": {"10"}, "note": {"acceptance stocktake"}}); err == nil {
-		resp.Body.Close()
-	}
-	corrected, _ := attrInt(between(r.get("/parts"), `data-part="`+partID+`"`, "</tr>"),
-		"data-stock")
-	r.check("a stocktake correction is recorded rather than typed over the count",
-		corrected == 8,
-		fmt.Sprintf("%d on hand after a correction of ten", corrected))
-
-	// An unexplained correction is refused.
-	blank, err := r.client.PostForm(r.base+"/parts/"+partID+"/adjust",
-		url.Values{"delta": {"5"}, "note": {""}})
-	if err == nil {
-		blank.Body.Close()
-		r.check("a correction with no explanation is refused",
-			blank.StatusCode == http.StatusBadRequest,
-			fmt.Sprintf("HTTP %d, want 400", blank.StatusCode))
-	}
-
-	// And the parts cost reaches the asset, which is where a replacement
-	// decision is actually made.
-	asset := r.createAsset("Acceptance: asset with parts cost")
-	if asset == "" {
-		return
-	}
-	defer func() {
-		if !r.keep {
-			_, _ = r.client.PostForm(r.base+"/documents/"+asset+"/delete", url.Values{})
-		}
-	}()
-	if resp, err := r.client.PostForm(r.base+"/documents/"+job+"/link",
-		url.Values{"target": {asset}}); err == nil {
-		resp.Body.Close()
-	}
-	tree := r.get("/plant")
-	assetRow := between(tree, `data-asset="`+asset+`"`, "</tr>")
-	r.check("parts reach the asset roll-up alongside the labour",
-		strings.Contains(assetRow, "25.00"),
-		"the machine has cost 25.00 in parts, and an asset costed on hours "+
-			"alone is wrong by the price of every bearing that went into it")
-}
-
 // -----------------------------------------------------------------------------
 // Email, calls, and the outside world
 // -----------------------------------------------------------------------------
@@ -2884,7 +2235,7 @@ func (r *runner) emailAndCalls() {
 	stamp := fmt.Sprint(time.Now().UnixNano() % 1000000)
 	addr := "acceptance-" + stamp + "@works.example"
 	resp, err := r.client.PostForm(r.base+"/settings/mail", url.Values{
-		"address": {addr}, "kind": {"work_order"},
+		"address": {addr}, "kind": {"task"},
 	})
 	if err != nil {
 		r.fail("an email creates one work order and no duplicate on retry", err.Error())
@@ -3166,7 +2517,6 @@ func (r *runner) agentsAndCanvas() {
 	r.protocolHandshakeWorks(token)
 	r.agentCannotReadWhatItWasNotGranted(token, secret, stamp)
 	r.agentWritesAreAttributed(token, agentID, stamp)
-	r.canvasCardsAreLive(secret)
 }
 
 func (r *runner) mintAgentToken(agentID, name string, scopes []string) string {
@@ -3298,7 +2648,7 @@ func (r *runner) agentCannotReadWhatItWasNotGranted(token, secret, stamp string)
 // agentWritesAreAttributed is the other criterion.
 func (r *runner) agentWritesAreAttributed(token, agentID, stamp string) {
 	out, isErr := r.toolText(token, "create", map[string]any{
-		"kind": "work_order", "title": "Acceptance: raised by an agent " + stamp,
+		"kind": "task", "title": "Acceptance: raised by an agent " + stamp,
 	})
 	if isErr {
 		r.fail("every agent write is attributed to that agent", out)
@@ -3379,78 +2729,6 @@ func (r *runner) agentWritesAreAttributed(token, agentID, stamp string) {
 		url.Values{"status": {"active"}}); err == nil {
 		resp.Body.Close()
 	}
-}
-
-// canvasCardsAreLive is the claim that makes a canvas worth having rather than
-// a picture.
-func (r *runner) canvasCardsAreLive(docID string) {
-	resp, err := r.client.PostForm(r.base+"/canvas", url.Values{
-		"name": {"Acceptance: line layout"},
-	})
-	if err != nil {
-		r.fail("a canvas card is a live entity rather than a picture", err.Error())
-		return
-	}
-	resp.Body.Close()
-	m := canvasIDRe.FindStringSubmatch(resp.Request.URL.Path)
-	if len(m) != 2 {
-		r.fail("a canvas card is a live entity rather than a picture",
-			"the canvas was not created")
-		return
-	}
-	canvasID := m[1]
-	defer func() {
-		if !r.keep {
-			_, _ = r.client.PostForm(r.base+"/canvas/"+canvasID+"/delete", url.Values{})
-		}
-	}()
-
-	if resp, err := r.client.PostForm(r.base+"/canvas/"+canvasID+"/nodes",
-		url.Values{"entity": {docID}, "x": {"60"}, "y": {"80"}}); err == nil {
-		resp.Body.Close()
-	}
-
-	page := r.get("/canvas/" + canvasID)
-	r.check("a canvas card is a live entity rather than a picture",
-		strings.Contains(page, "/documents/"+docID) && strings.Contains(page, "todo"),
-		"the card links to the work order and shows the status it has right now")
-
-	// Dropping the same thing on twice is one card, not two that drift apart.
-	if resp, err := r.client.PostForm(r.base+"/canvas/"+canvasID+"/nodes",
-		url.Values{"entity": {docID}, "x": {"200"}, "y": {"200"}}); err == nil {
-		resp.Body.Close()
-	}
-	again := r.get("/canvas/" + canvasID)
-	r.check("the same entity cannot be on one canvas twice",
-		len(nodeIDRe.FindAllString(again, -1)) == 1,
-		"two boxes for one machine drift apart and then the diagram has two "+
-			"Conveyor 3s")
-
-	// Moving it works with no scripting at all, which is the point of the
-	// plain number fields.
-	nodes := nodeIDRe.FindStringSubmatch(again)
-	if len(nodes) == 2 {
-		if resp, err := r.client.PostForm(
-			r.base+"/canvas/"+canvasID+"/nodes/"+nodes[1],
-			url.Values{"x": {"320"}, "y": {"140"}, "w": {"220"}, "h": {"120"}}); err == nil {
-			resp.Body.Close()
-		}
-		moved := r.get("/canvas/" + canvasID)
-		r.check("a card can be moved without scripting",
-			strings.Contains(moved, "left:320px"),
-			"the position fields post like any other form, because a plant "+
-				"floor is where scripting is switched off by policy")
-	}
-
-	// And the status shown follows the entity rather than a copy of it.
-	if resp, err := r.client.PostForm(r.base+"/documents/"+docID+"/status",
-		url.Values{"status": {"in_progress"}}); err == nil {
-		resp.Body.Close()
-	}
-	after := r.get("/canvas/" + canvasID)
-	r.check("a card follows the entity it points at",
-		strings.Contains(after, "in_progress"),
-		"the diagram reflects today rather than the day it was drawn")
 }
 
 // short36 is the first segment of a uuid, which is how ids are rendered.
@@ -3671,7 +2949,7 @@ func (r *runner) importIsSafeToRunTwice(stamp string) {
 		var buf bytes.Buffer
 		mw := multipart.NewWriter(&buf)
 		_ = mw.WriteField("source", "csv")
-		_ = mw.WriteField("kind", "work_order")
+		_ = mw.WriteField("kind", "task")
 		part, err := mw.CreateFormFile("file", "acceptance.csv")
 		if err != nil {
 			return 0, 0, false
@@ -3725,7 +3003,7 @@ func (r *runner) importIsSafeToRunTwice(stamp string) {
 // exportReimports is the criterion that decides whether the product can be
 // left.
 func (r *runner) exportReimports(token, stamp string) {
-	code, body := r.apiCall(token, http.MethodGet, "/v1/export?format=csv&kind=work_order", "")
+	code, body := r.apiCall(token, http.MethodGet, "/v1/export?format=csv&kind=task", "")
 	r.check("a full export downloads",
 		code == http.StatusOK && strings.Contains(body, "id,kind,title"),
 		fmt.Sprintf("HTTP %d, %d bytes", code, len(body)))
@@ -3741,7 +3019,7 @@ func (r *runner) exportReimports(token, stamp string) {
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	_ = mw.WriteField("source", "csv")
-	_ = mw.WriteField("kind", "work_order")
+	_ = mw.WriteField("kind", "task")
 	part, err := mw.CreateFormFile("file", "hearth-export.csv")
 	if err != nil {
 		r.fail("a full export re-imports", err.Error())
@@ -3770,7 +3048,7 @@ func (r *runner) exportReimports(token, stamp string) {
 }
 
 func (r *runner) countWorkOrders() int {
-	_, total, ok := listCount(r.get("/work-orders"))
+	_, total, ok := listCount(r.get("/tasks"))
 	if !ok {
 		return -1
 	}
@@ -3879,7 +3157,6 @@ func (r *runner) offlineAndMobile() {
 	r.theSameQueuedActionOnlyHappensOnce(docID)
 	r.aPhotographCanBeTakenRatherThanFound(docID)
 	r.aQueueCannotReachWhateverItLikes(stamp)
-	r.aCodeCanBeTypedIn()
 }
 
 // sync posts a queue the way the service worker does.
@@ -4269,26 +3546,6 @@ func (r *runner) aQueueCannotReachWhateverItLikes(stamp string) {
 		fmt.Sprintf("the queue said %q and the document is HTTP %d: deleting is "+
 			"not something to do blind, hours later, from a pocket",
 			results[key].Status, code))
-}
-
-// aCodeCanBeTypedIn is the half of the scanner that works everywhere.
-//
-// The camera needs a browser with a barcode reader in it. The code is printed
-// under the symbol precisely so it can be typed with cold hands, and that path
-// goes through the server with no script running at all.
-func (r *runner) aCodeCanBeTypedIn() {
-	page := r.get("/scan")
-	r.check("there is a scanner, and it can always be typed into",
-		strings.Contains(page, "data-scan") && strings.Contains(page, `name="code"`),
-		"the scan page does not offer a box")
-
-	// A code that is not an asset lands on a refusal rather than a redirect
-	// loop or a blank page.
-	bare := &client{base: r.base, http: r.client}
-	_, code := bare.get("/scan?code=" + url.QueryEscape("NOT-A-REAL-CODE-"+nonce()))
-	r.check("typing a code goes somewhere honest",
-		code == http.StatusNotFound,
-		fmt.Sprintf("HTTP %d for a code that belongs to nothing", code))
 }
 
 // -----------------------------------------------------------------------------
@@ -4729,7 +3986,7 @@ func (r *runner) thereIsARateLimit() {
 	// The budget is per endpoint, so spending the sign-in one does not lock
 	// this suite out of the rest of the site.
 	r.check("spending one budget does not lock out everything else",
-		strings.Contains(r.get("/work-orders"), "Work orders"),
+		strings.Contains(r.get("/tasks"), "Tasks"),
 		"the work order list stopped answering after the sign-in limit was hit")
 }
 
@@ -4913,7 +4170,7 @@ func (r *runner) aCRMRecordCanBeStarred(stamp string) {
 func (r *runner) aRefusedTimeEntryStaysOnTheDocument() {
 	docID := r.createFiltered("Acceptance: hours and minutes", "todo", "1")
 	if docID == "" {
-		r.fail("time is logged in hours and minutes", "could not create a work order")
+		r.fail("time is logged in hours and minutes", "could not create a task")
 		return
 	}
 	defer func() {

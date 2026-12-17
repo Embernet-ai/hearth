@@ -114,7 +114,9 @@ func runImportClickUp(ctx context.Context, args []string) error {
 
 	az := authz.New(pools.Web)
 	store := importStore{
-		Store: docs.New(pools.Web, az),
+		// The importer writes Hearth's own tables directly, and a work order, asset or purchase order is made in EmberOps, so it
+		// refuses them with that said (docs.ErrPlantMoved) rather than leave a plant record in Hearth.
+		Store: docs.NoPlant(docs.New(pools.Web, az)),
 		plant: plant.New(pools.Web, az),
 		// secure=false: this never issues a cookie, it only reads the
 		// directory. The flag decides the session cookie's prefix and nothing

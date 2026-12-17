@@ -47,6 +47,8 @@ type Store interface {
 	Guests(ctx context.Context, orgID, docID string) ([]Guest, error)
 	History(ctx context.Context, orgID string, actor core.Subjects, docID string, limit int) ([]*Version, error)
 	Instantiate(ctx context.Context, orgID string, actor core.Subjects, p InstantiateParams) (*Document, error)
+	// InstantiateKind is the kind a template would make, so a caller can tell a plant record before it is made.
+	InstantiateKind(ctx context.Context, orgID string, p InstantiateParams) string
 	InstantiateAsSystem(ctx context.Context, orgID string, actor RuleActor,
 		p InstantiateParams, linkTo core.Ref) (*Document, error)
 	Link(ctx context.Context, orgID string, actor core.Subjects, from, to core.Ref, kind string) error

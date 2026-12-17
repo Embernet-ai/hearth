@@ -52,7 +52,7 @@
     <input  id="rr-to"  type="date"  name="to"  value={S(dot?.RepTo)}>
     <button  type="submit">Show</button>
     <a  class="ghost"  href={(S(dot?.RepPDFHref))}  download>Download PDF</a>
-    <a  class="ghost"  href={("/reports/service")}>Service history by customer</a>
+    <a  class="ghost"  href={F.t(dot?.KBURL) ? (S(dot?.KBURL) + "/app/service-history") : ("/reports/service")}>Service history by customer</a>
   </form>
 
   <p  class="muted small">{F.len(dot?.RepEntries)} report{#if F.t(F.ne(F.len(dot?.RepEntries), 1))}s{/if}, {dot?.RepFrom} to {dot?.RepTo}. You see the reports you have access to.</p>

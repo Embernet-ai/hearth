@@ -2,7 +2,7 @@
 
 ### The workspace you own. Not rent. Not "license." Not "subscribe to." **Own.**
 
-Email, messages, docs, tasks, canvas, calls, CRM, time off, daily reports, and agents. One Go binary, Postgres,
+Email, messages, docs, tasks, calls, CRM, time off, daily reports, and agents. The plant floor (assets, work orders, maintenance, parts) is EmberOps' job, not Hearth's. One Go binary, Postgres,
 OpenSearch, and Garage for storage. That is the whole deployment. It runs on your box, in your building, on your
 electricity bill, and answers to exactly one landlord: **you.**
 
@@ -140,8 +140,8 @@ Your company's work is not a "workspace" you're renting by the seat. It's your c
 
 **2.22.12. In production. Carrying a real company's work. Every day.**
 
-A deployment behind single sign-on serving tasks, work orders, documents, messages, mail, contacts, companies, deals, a
-canvas, time off, time logging and daily reports, with an importer that moved the work off ClickUp and left the tree in
+A deployment behind single sign-on serving tasks, documents, messages, mail, contacts, companies, deals,
+time off, time logging and daily reports, with an importer that moved the work off ClickUp and left the tree in
 the shape the company *actually* has, not the shape a sidebar decided it should have. 476 Go files (tests included,
 because I'm not a coward) over 65 migrations, against Postgres, OpenSearch and object storage.
 

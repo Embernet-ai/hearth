@@ -117,7 +117,7 @@ func (f *fx) subj(t *testing.T) core.Subjects {
 func (f *fx) address(t *testing.T) {
 	t.Helper()
 	if _, err := f.svc.SaveAddress(context.Background(), f.org, f.subj(t),
-		mailint.Address{Address: f.addr, Kind: docs.KindWorkOrder}); err != nil {
+		mailint.Address{Address: f.addr, Kind: docs.KindTask}); err != nil {
 		t.Fatalf("save address: %v", err)
 	}
 }
@@ -142,7 +142,7 @@ func (f *fx) countWorkOrders(t *testing.T) int {
 	t.Helper()
 	var n int
 	if err := f.pools.Web.QueryRow(context.Background(),
-		`SELECT count(*) FROM documents WHERE org_id=$1 AND kind='work_order' AND deleted_at IS NULL`,
+		`SELECT count(*) FROM documents WHERE org_id=$1 AND kind='task' AND deleted_at IS NULL`,
 		f.org).Scan(&n); err != nil {
 		t.Fatalf("count: %v", err)
 	}

@@ -28,8 +28,6 @@ const pre = (prefix: string) => (p: string) => p.startsWith(prefix);
 // authz.Held.Has: super admin implies everything.
 const can = (cap: string) => (pg: Page) => !!(pg.Can?.super_admin || pg.Can?.[cap]);
 
-export const scan: RailItem = { label: 'Scan', href: '/scan' };
-
 export const mine: RailGroup = {
   key: 'mine',
   heading: 'Mine',
@@ -67,7 +65,6 @@ export const groups: RailGroup[] = [
     heading: 'Work',
     dot: 'know',
     items: [
-      { label: 'Work orders', href: '/work-orders' },
       { label: 'Tasks', href: '/tasks' },
       { label: 'All documents', href: '/documents' },
       { label: 'Projects', href: '/projects' },
@@ -75,7 +72,7 @@ export const groups: RailGroup[] = [
       { label: 'Views', href: '/views' },
       { label: 'My time', href: '/time' },
       { label: 'Daily reports', href: '/reports/daily', on: eq('/reports/daily', '/reports/daily/new') },
-      { label: 'Service history', href: '/reports/service' },
+      { label: 'Templates', href: '/templates' },
       { label: 'Tags', href: '/tags' },
       { label: 'Calendar', href: '/calendar' },
       { label: 'Rooms', href: '/rooms' },
@@ -103,19 +100,6 @@ export const groups: RailGroup[] = [
       { label: 'Social', href: '/social' },
     ],
   },
-  {
-    key: 'g-plant',
-    heading: 'Plant',
-    dot: 'know',
-    items: [
-      { label: 'Assets', href: '/assets' },
-      { label: 'Maintenance', href: '/maintenance' },
-      { label: 'Plant tree', href: '/plant' },
-      { label: 'Parts', href: '/parts' },
-      { label: 'Templates', href: '/templates' },
-      { label: 'Canvas', href: '/canvas' },
-    ],
-  },
 ];
 
 const settingsPaths = ['/settings', '/account', '/people', '/teams', '/rules', '/agents', '/settings/mail', '/integrations',
@@ -135,7 +119,7 @@ export function isOn(item: RailItem, path: string): boolean {
  * refuses every other address to such an account (internal/web/contractorgate.go), so this is only the rail not offering
  * what would answer "no such page".
  */
-export const contractorHrefs = new Set(['/inbox', '/tasks', '/work-orders', '/documents', '/projects', '/spaces', '/views']);
+export const contractorHrefs = new Set(['/inbox', '/tasks', '/documents', '/projects', '/spaces', '/views']);
 
 /** The items of a group this page's reader is offered: a contractor account only the work, everybody else by their capabilities. */
 export function visibleItems(items: RailItem[], pg: Page): RailItem[] {

@@ -84,7 +84,7 @@ describe('a company page', () => {
     expect(sites[0].textContent).toContain('Willoughby');
     expect((sites[0].querySelector('textarea[name=equipment]') as HTMLTextAreaElement).value).toContain('PowerFlex 755');
     expect(d.querySelector('form[data-add-site] input[name=name]')).not.toBeNull();
-    expect(d.querySelector('[data-service-history] a')?.getAttribute('href')).toBe('/reports/service?space=sp1');
+    expect(d.querySelector('[data-service-history] a')?.getAttribute('href')).toBe('https://ops.example/app/service-history?space=sp1');
   });
   test('says so when a company has no sites, and shows no service history heading', () => {
     const d = draw('company', fixture('company-plain'));

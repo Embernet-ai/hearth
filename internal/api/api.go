@@ -463,6 +463,11 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Task = &docs.TaskFields{Status: status, Priority: body.Priority}
 	}
+	if docs.IsPlantKind(p.Kind) && body.ExternalID != "" {
+		// A work order made in EmberOps has no Hearth row to find again, so a repeat of the same sync lands on the same record:
+		// its id comes from the sync's own key.
+		p.PlantID = uuid.NewSHA1(uuid.NameSpaceURL, []byte(c.OrgID+"/"+body.Source+"/"+body.ExternalID)).String()
+	}
 	var made *docs.Document
 	run := func() (id string, replay bool, err error) {
 		return s.once(r.Context(), c.OrgID, body.Source, body.ExternalID, "document", func() (string, error) {
