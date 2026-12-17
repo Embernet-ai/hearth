@@ -268,7 +268,9 @@ type Config struct {
 	UniversityClientID     string
 	UniversityClientSecret string
 	// UniversityTokenURL is the token endpoint the service client signs in at. Empty means the single sign-on provider's.
-	UniversityTokenURL      string
+	UniversityTokenURL string
+	// UniversityPoll is how often the learning platform is asked who has finished. Five minutes unless set with HEARTH_UNIVERSITY_POLL.
+	UniversityPoll          time.Duration
 	UniversityWebhookSecret string
 	UniversityAssigners     []string
 	// UniversityPublicURL is where people open the courses, e.g. https://university.example.com.
