@@ -4,13 +4,23 @@ import { draw, page, text } from './testing/draw';
 
 const labels = (g: string, pg: any) => visibleItems(groups.find((x) => x.heading === g)!.items, pg).map((i) => i.label);
 
+describe('the top group of the rail', () => {
+  test('has no Inbox or Outbox: notifications are the bell, and the outbox is a Mail folder', () => {
+    const top = visibleItems(mine.items, page()).map((i) => i.label);
+    expect(top).not.toContain('Inbox');
+    expect(top).not.toContain('Outbox');
+    expect(top).toContain('Mail');
+    expect(mine.items.find((i) => i.label === 'Mail')!.on!('/outbox')).toBe(true);
+  });
+});
+
 describe('the CRM group of the rail', () => {
   test('is called CRM, and team chat sits in the top group right under Dashboard', () => {
     expect(groups.map((g) => g.heading)).not.toContain('Conversation');
     expect(groups.map((g) => g.heading)).not.toContain('Chat');
     expect(groups[0].heading).toBe('CRM');
     const top = visibleItems(mine.items, page()).map((i) => i.label);
-    expect(top.slice(0, 2)).toEqual(['Dashboard', 'Channels']);
+    expect(top.slice(0, 2)).toEqual(['Dashboard', 'Chat']);
   });
   test('offers the sales pages to a person who works sales', () => {
     expect(labels('CRM', page({ SalesNav: true }))).toEqual(['Contacts', 'Companies', 'Deals', 'Follow-ups', 'Forecast', 'Sales reports', 'Unassigned', 'Duplicates', 'Custom fields']);

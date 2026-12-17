@@ -14,7 +14,7 @@
 
 {#snippet item(i: RailItem)}
   {@const n = i.badge?.(pg)}
-  <a class="navitem" class:on={isOn(i, pg.Path)} href={i.external?.(pg) || i.href}>{i.label}{#if i.href === '/outbox'}<!-- pwa.js keeps this count: what is still waiting on this phone, which the server has never seen -->
+  <a class="navitem" class:on={isOn(i, pg.Path)} href={i.external?.(pg) || i.href}>{i.label}{#if i.href === '/mail'}<!-- pwa.js keeps this count: what is still waiting on this phone to send, which the server has never seen -->
     <span class="unread" data-outbox-count={n ?? 0} hidden={!n}>{n ? n : ''}</span>{:else if n}<span class="unread">{n}</span>{/if}</a>
 {/snippet}
 

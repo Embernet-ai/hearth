@@ -181,16 +181,69 @@ func runKBMove(ctx context.Context, args []string) error {
 			fileCount += len(fl)
 			continue
 		}
-		var out struct {
+		// One call for the article, then one for each file and one for each slice of the history: EmberOps refuses a request that
+		// carries a whole page with its files and every version (413), and every call is idempotent, so a part that fails is
+		// simply sent again by the next run.
+		type kbOut struct {
 			Name, Route     string
 			Created         bool
 			Versions, Files int
 		}
-		err = client.Call(ctx, "emberops_hearth.kb.kb_article", map[string]any{"values": map[string]any{
+		base := map[string]any{
 			"hearth_id": p.id, "title": p.title, "category": p.category, "content": render(p.body),
 			"author": p.author, "author_email": p.email, "created": p.created.UTC().Format("2006-01-02 15:04:05"),
-			"modified": p.updated.UTC().Format("2006-01-02 15:04:05"), "published": 1, "versions": vers, "files": fl,
-		}}, &out)
+			"modified": p.updated.UTC().Format("2006-01-02 15:04:05"), "published": 1,
+		}
+		// Every call names every file with no bytes, so an address already attached is rewritten in the content each time.
+		allNamed := make([]kbFile, len(fl))
+		for k, f := range fl {
+			f.Content = ""
+			allNamed[k] = f
+		}
+		base["files"] = allNamed
+		send := func(extra map[string]any) (kbOut, error) {
+			v := map[string]any{}
+			for k, x := range base {
+				v[k] = x
+			}
+			for k, x := range extra {
+				v[k] = x
+			}
+			var o kbOut
+			err := client.Call(ctx, "emberops_hearth.kb.kb_article", map[string]any{"values": v}, &o)
+			return o, err
+		}
+		out, err := send(nil)
+		for i := range fl {
+			if err != nil {
+				break
+			}
+			// Every file named so each address is rewritten in the content; only this one carries its bytes.
+			named := make([]kbFile, 0, i+1)
+			for k := 0; k <= i; k++ {
+				f := fl[k]
+				if k < i {
+					f.Content = ""
+				}
+				named = append(named, f)
+			}
+			var o kbOut
+			if o, err = send(map[string]any{"files": named}); err == nil {
+				out.Files = o.Files
+			}
+		}
+		for i := 0; err == nil && i < len(vers); {
+			j, size := i, 0
+			for j < len(vers) && (j == i || size+len(vers[j].Content) < 150_000) {
+				size += len(vers[j].Content)
+				j++
+			}
+			var o kbOut
+			if o, err = send(map[string]any{"versions": vers[i:j]}); err == nil {
+				out.Versions += o.Versions
+			}
+			i = j
+		}
 		if err != nil {
 			failed++
 			log.Error("page not moved", "page", p.id, "title", p.title, "error", err)
