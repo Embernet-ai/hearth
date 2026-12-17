@@ -314,6 +314,20 @@ jobs:
           # and at 130 percent, the size where the approvals request page and the audit table used to spill
           STRESS_SIZE=130% FONT_STRESS=1 npm run layout
 
+  # A migration this branch adds must be numbered above the highest on main. Two branches that took the same next number ship in some order,
+  # and the second leaves a gap below the database's version (2.52.0 would have stopped on live that way). Rebase and renumber before merge.
+  migrations:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: migrations are numbered above main's highest
+        run: |
+          git fetch -q origin main
+          scripts/check-migration-numbers.sh origin/main
+
   secrets:
     runs-on: ubuntu-latest
     steps:
