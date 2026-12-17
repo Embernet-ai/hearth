@@ -53,16 +53,6 @@ describe('daily reports', () => {
     expect(filed.querySelector('a[href="/documents/rid/report.pdf"]')).not.toBeNull();
     expect(text(filed)).not.toContain('Not filed yet');
   });
-
-  test('the service history page offers both downloads', () => {
-    const d = draw('servicehistory', fixture('servicehistory'));
-    const hrefs = [...d.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-    expect(hrefs).toContain('/reports/service.pdf?space=sp1&from=2025-01-01');
-    expect(hrefs).toContain('/reports/service.csv?space=sp1');
-    const t = text(d);
-    for (const want of ['3 records', 'Drive fault', 'Line 3']) expect(t).toContain(want);
-    expect(d.querySelector('option[value=sp1][selected]')).not.toBeNull();
-  });
 });
 
 // The relay example on the mail page names the endpoint to post to.

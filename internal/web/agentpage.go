@@ -305,21 +305,6 @@ func (s *Server) agentFail(w http.ResponseWriter, r *http.Request, err error, ms
 // Canvas
 // -----------------------------------------------------------------------------
 
-func (s *Server) listCanvases(w http.ResponseWriter, r *http.Request) {
-	id := auth.From(r.Context())
-	list, err := s.canvas.List(r.Context(), id.OrgID, id.Subjects)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "list canvases", "error", err)
-		s.fail(w, r, http.StatusInternalServerError, "could not load the canvases")
-		return
-	}
-	spaces, err := s.plant.SpaceTree(r.Context(), id.OrgID, id.Subjects)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "load spaces", "error", err)
-	}
-	s.render(w, r, "canvases", page{Title: "Canvas", Canvases: list, Spaces: spaces})
-}
-
 func (s *Server) createCanvas(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	if err := r.ParseForm(); err != nil {
@@ -336,33 +321,6 @@ func (s *Server) createCanvas(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/canvas/"+c.ID, http.StatusSeeOther)
-}
-
-func (s *Server) getCanvas(w http.ResponseWriter, r *http.Request) {
-	id := auth.From(r.Context())
-	canvasID := r.PathValue("id")
-
-	c, err := s.canvas.Get(r.Context(), id.OrgID, id.Subjects, canvasID)
-	if err != nil {
-		s.fail(w, r, http.StatusNotFound, "no such canvas")
-		return
-	}
-	nodes, err := s.canvas.Nodes(r.Context(), id.OrgID, id.Subjects, canvasID)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "load nodes", "error", err)
-	}
-	edges, err := s.canvas.Edges(r.Context(), id.OrgID, id.Subjects, canvasID)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "load edges", "error", err)
-	}
-	candidates, err := s.docs.List(r.Context(), id.OrgID, id.Subjects, docs.ListParams{Limit: 200})
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "load candidates", "error", err)
-	}
-
-	s.render(w, r, "canvas", page{
-		Title: c.Name, Canvas: c, Nodes: nodes, Edges: edges, Assignable: candidates,
-	})
 }
 
 func (s *Server) deleteCanvas(w http.ResponseWriter, r *http.Request) {

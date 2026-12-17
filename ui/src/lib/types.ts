@@ -18,6 +18,8 @@ export interface Page {
   Build: { Revision: string; Profile: string };
   Version: string;
   Message?: string;
+  MovedTo?: string;
+  MovedLabel?: string;
   Unread?: number;
   Undecided?: number;
   ToApprove?: number;

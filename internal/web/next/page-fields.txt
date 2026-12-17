@@ -49,6 +49,8 @@ Links
 Statuses
 Status
 Message
+MovedTo
+MovedLabel
 LinkURL
 LinkEmail
 LinkName

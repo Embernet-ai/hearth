@@ -12,65 +12,10 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
-	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/maint"
 )
-
-func (s *Server) getMaintenance(w http.ResponseWriter, r *http.Request) {
-	id := auth.From(r.Context())
-
-	// Ninety days back by default, which is one quarter and the window an audit
-	// asks about. Anything shorter reads as clean because it has not been open
-	// long enough for a miss to appear in it.
-	to := time.Now().AddDate(0, 0, 1).Truncate(24 * time.Hour)
-	from := to.AddDate(0, 0, -90)
-	if v := r.URL.Query().Get("from"); v != "" {
-		if d, err := time.ParseInLocation("2006-01-02", v, time.Local); err == nil {
-			from = d
-		}
-	}
-	if v := r.URL.Query().Get("to"); v != "" {
-		if d, err := time.ParseInLocation("2006-01-02", v, time.Local); err == nil {
-			to = d
-		}
-	}
-
-	schedules, err := s.maint.List(r.Context(), id.OrgID, id.Subjects)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "list schedules", "error", err)
-		s.fail(w, r, http.StatusInternalServerError, "could not load the schedules")
-		return
-	}
-	report, err := s.maint.Report(r.Context(), id.OrgID, id.Subjects, from, to)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "compliance", "error", err)
-		s.fail(w, r, http.StatusInternalServerError, "could not work out compliance")
-		return
-	}
-
-	// The pickers. Neither is fatal: a page that will not render because the
-	// template list failed is a page that hides the schedules somebody came for.
-	assets, err := s.docs.List(r.Context(), id.OrgID, id.Subjects,
-		docs.ListParams{Kind: docs.KindAsset, Limit: 500})
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "load assets", "error", err)
-	}
-	tmpls, err := s.docs.Templates(r.Context(), id.OrgID, id.Subjects)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "load templates", "error", err)
-	}
-
-	s.render(w, r, "maintenance", page{
-		Title: "Maintenance", Schedules: schedules, Compliance: report,
-		Assignable: assets, Templates: tmpls,
-		WeekFrom: from, WeekTo: to,
-		PrevWeek: from.AddDate(0, 0, -90).Format("2006-01-02"),
-		NextWeek: from.AddDate(0, 0, 90).Format("2006-01-02"),
-	})
-}
 
 // saveSchedule creates or updates one.
 func (s *Server) saveSchedule(w http.ResponseWriter, r *http.Request) {

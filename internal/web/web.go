@@ -480,6 +480,8 @@ type page struct {
 	Statuses         []string
 	Status           int
 	Message          string
+	// MovedTo and MovedLabel turn an error page into a pointer to where the thing went: the plant, now EmberOps' work.
+	MovedTo, MovedLabel string
 	// The set-password link pages.
 	LinkURL, LinkEmail, LinkName, LinkExpires, Token string
 	LinkEmailed, Done                                bool
@@ -1349,7 +1351,7 @@ func (s *Server) Routes() http.Handler {
 	// The plant tree. /a/{code} is short on purpose: it is printed under the
 	// symbol so that somebody can type it when the label is too oily to scan.
 	authed.HandleFunc("GET /a/{code}", s.scan)
-	authed.HandleFunc("GET /plant", s.toOps(opsFixed(opsPaths["/plant"]), s.getPlant))
+	authed.HandleFunc("GET /plant", s.toOps(opsFixed(opsPaths["/plant"])))
 	authed.HandleFunc("GET /spaces", s.getSpaces)
 	authed.HandleFunc("POST /spaces", s.createSpace)
 	authed.HandleFunc("POST /spaces/{id}/rename", s.renameSpace)
@@ -1362,11 +1364,11 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /spaces/reorder", s.reorderSpaces)
 	authed.HandleFunc("POST /spaces/save-order", s.saveSpaceOrder)
 	authed.HandleFunc("POST /documents/{id}/space", s.moveDocumentToSpace)
-	authed.HandleFunc("POST /documents/{id}/asset", s.setAssetFields)
-	authed.HandleFunc("GET /documents/{id}/label", s.toOps(opsFixed(opsPaths["/scan"]), s.getLabel))
-	authed.HandleFunc("POST /documents/{id}/downtime", s.recordDowntime)
-	authed.HandleFunc("POST /documents/{id}/downtime/{entry}/delete", s.removeDowntime)
-	authed.HandleFunc("POST /documents/{id}/downtime/{entry}/restore", s.restoreDowntime)
+	authed.HandleFunc("POST /documents/{id}/asset", s.toOps(opsMoved))
+	authed.HandleFunc("GET /documents/{id}/label", s.toOps(opsFixed(opsPaths["/scan"])))
+	authed.HandleFunc("POST /documents/{id}/downtime", s.toOps(opsMoved))
+	authed.HandleFunc("POST /documents/{id}/downtime/{entry}/delete", s.toOps(opsMoved))
+	authed.HandleFunc("POST /documents/{id}/downtime/{entry}/restore", s.toOps(opsMoved))
 
 	// Contacts and companies. Ordinary entities, so they get grants,
 	// properties, links, and search from the substrate rather than from four
@@ -1412,17 +1414,17 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /agents/tokens/{id}/revoke", s.revokeToken)
 	authed.HandleFunc("POST /suggestions/{id}", s.decideSuggestion)
 
-	authed.HandleFunc("GET /canvas", s.toOps(opsCanvas, s.listCanvases))
-	authed.HandleFunc("POST /canvas", s.createCanvas)
-	authed.HandleFunc("GET /canvas/{id}", s.toOps(opsCanvas, s.getCanvas))
-	authed.HandleFunc("POST /canvas/{id}/delete", s.deleteCanvas)
-	authed.HandleFunc("POST /canvas/{id}/nodes", s.addCanvasNode)
-	authed.HandleFunc("POST /canvas/{id}/nodes/{node}", s.moveCanvasNode)
-	authed.HandleFunc("POST /canvas/{id}/nodes/{node}/delete", s.removeCanvasNode)
-	authed.HandleFunc("POST /canvas/{id}/nodes/{node}/restore", s.restoreCanvasNode)
-	authed.HandleFunc("POST /canvas/{id}/edges", s.addCanvasEdge)
-	authed.HandleFunc("POST /canvas/{id}/edges/{edge}/delete", s.removeCanvasEdge)
-	authed.HandleFunc("POST /canvas/{id}/edges/{edge}/restore", s.restoreCanvasEdge)
+	authed.HandleFunc("GET /canvas", s.toOps(opsCanvas))
+	authed.HandleFunc("POST /canvas", s.toOps(opsMoved))
+	authed.HandleFunc("GET /canvas/{id}", s.toOps(opsCanvas))
+	authed.HandleFunc("POST /canvas/{id}/delete", s.toOps(opsMoved))
+	authed.HandleFunc("POST /canvas/{id}/nodes", s.toOps(opsMoved))
+	authed.HandleFunc("POST /canvas/{id}/nodes/{node}", s.toOps(opsMoved))
+	authed.HandleFunc("POST /canvas/{id}/nodes/{node}/delete", s.toOps(opsMoved))
+	authed.HandleFunc("POST /canvas/{id}/nodes/{node}/restore", s.toOps(opsMoved))
+	authed.HandleFunc("POST /canvas/{id}/edges", s.toOps(opsMoved))
+	authed.HandleFunc("POST /canvas/{id}/edges/{edge}/delete", s.toOps(opsMoved))
+	authed.HandleFunc("POST /canvas/{id}/edges/{edge}/restore", s.toOps(opsMoved))
 
 	authed.HandleFunc("GET /settings/blocklist", s.getBlocklist)
 	authed.HandleFunc("POST /settings/blocklist", s.postBlocklistAdd)
@@ -1485,19 +1487,19 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /calls/{id}/delete", s.removeCall)
 	authed.HandleFunc("POST /calls/{id}/recording", s.attachRecording)
 
-	authed.HandleFunc("GET /parts", s.toOps(opsFixed(opsPaths["/parts"]), s.listParts))
-	authed.HandleFunc("POST /parts", s.savePart)
-	authed.HandleFunc("POST /parts/{id}/delete", s.deletePart)
-	authed.HandleFunc("POST /parts/{id}/adjust", s.adjustPart)
-	authed.HandleFunc("POST /documents/{id}/parts", s.usePart)
-	authed.HandleFunc("POST /documents/{id}/parts/{entry}/delete", s.removeMovement)
+	authed.HandleFunc("GET /parts", s.toOps(opsFixed(opsPaths["/parts"])))
+	authed.HandleFunc("POST /parts", s.toOps(opsMoved))
+	authed.HandleFunc("POST /parts/{id}/delete", s.toOps(opsMoved))
+	authed.HandleFunc("POST /parts/{id}/adjust", s.toOps(opsMoved))
+	authed.HandleFunc("POST /documents/{id}/parts", s.toOps(opsMoved))
+	authed.HandleFunc("POST /documents/{id}/parts/{entry}/delete", s.toOps(opsMoved))
 
-	authed.HandleFunc("GET /maintenance", s.toOps(opsFixed(opsPaths["/maintenance"]), s.getMaintenance))
-	authed.HandleFunc("POST /maintenance", s.saveSchedule)
-	authed.HandleFunc("POST /maintenance/{id}/enabled", s.toggleSchedule)
-	authed.HandleFunc("POST /maintenance/{id}/delete", s.deleteSchedule)
-	authed.HandleFunc("POST /maintenance/{id}/raise", s.raiseSchedule)
-	authed.HandleFunc("POST /documents/{id}/readings", s.recordReading)
+	authed.HandleFunc("GET /maintenance", s.toOps(opsFixed(opsPaths["/maintenance"])))
+	authed.HandleFunc("POST /maintenance", s.toOps(opsMoved))
+	authed.HandleFunc("POST /maintenance/{id}/enabled", s.toOps(opsMoved))
+	authed.HandleFunc("POST /maintenance/{id}/delete", s.toOps(opsMoved))
+	authed.HandleFunc("POST /maintenance/{id}/raise", s.toOps(opsMoved))
+	authed.HandleFunc("POST /documents/{id}/readings", s.toOps(opsMoved))
 
 	authed.HandleFunc("GET /workload", s.getWorkload)
 	authed.HandleFunc("GET /reports/time", s.getTimeReport)
@@ -1505,9 +1507,9 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /reports/daily.pdf", s.getDailyReportsPDF)
 	authed.HandleFunc("GET /reports/daily/new", s.getDailyReportNew)
 	authed.HandleFunc("POST /reports/daily", s.postDailyReport)
-	authed.HandleFunc("GET /reports/service", s.toOps(opsService, s.getServiceHistory))
-	authed.HandleFunc("GET /reports/service.pdf", s.toOps(opsService, s.getServiceHistoryPDF))
-	authed.HandleFunc("GET /reports/service.csv", s.toOps(opsService, s.getServiceHistoryCSV))
+	authed.HandleFunc("GET /reports/service", s.toOps(opsService))
+	authed.HandleFunc("GET /reports/service.pdf", s.toOps(opsService))
+	authed.HandleFunc("GET /reports/service.csv", s.toOps(opsService))
 	authed.HandleFunc("GET /documents/{id}/report.pdf", s.getReportPDF)
 	// A person's own time. Not gated: everybody records their own, which is
 	// the whole point of it existing beside the document-scoped routes above.
@@ -1629,7 +1631,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /offline/sync", s.postOfflineSync)
 	authed.HandleFunc("POST /offline/{id}/keep", s.postOutboxKeep)
 	authed.HandleFunc("POST /offline/{id}/discard", s.postOutboxDiscard)
-	authed.HandleFunc("GET /scan", s.toOps(opsFixed(opsPaths["/scan"]), s.getScan))
+	authed.HandleFunc("GET /scan", s.toOps(opsFixed(opsPaths["/scan"])))
 
 	// Governance. Owner only, every one of them, because the audit log names
 	// what everybody has done and team membership decides what they can see.

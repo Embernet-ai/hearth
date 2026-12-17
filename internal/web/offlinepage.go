@@ -607,22 +607,6 @@ func (s *Server) manifest(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// getScan is the code reader.
-//
-// A page rather than a mode inside another page, because it is reached from
-// the shortcut on a home screen with one thumb and has to be the whole screen
-// when it opens.
-func (s *Server) getScan(w http.ResponseWriter, r *http.Request) {
-	// The typed box submits here when there is no script running, so the
-	// keyboard half of this page works with the camera half turned off, on a
-	// browser that has neither a barcode reader nor JavaScript enabled.
-	if code := strings.TrimSpace(r.URL.Query().Get("code")); code != "" {
-		http.Redirect(w, r, "/a/"+url.PathEscape(code), http.StatusSeeOther)
-		return
-	}
-	s.render(w, r, "scan", page{Title: "Scan", Heading: "Scan a code"})
-}
-
 // getOfflineShell is the page a browser lands on when it asked for something
 // that is not cached and there is no signal.
 //

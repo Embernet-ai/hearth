@@ -301,25 +301,6 @@ func (s *Server) linkParty(w http.ResponseWriter, r *http.Request,
 // Parts
 // -----------------------------------------------------------------------------
 
-func (s *Server) listParts(w http.ResponseWriter, r *http.Request) {
-	id := auth.From(r.Context())
-	search := r.URL.Query().Get("q")
-
-	list, err := s.crm.Parts(r.Context(), id.OrgID, search)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "list parts", "error", err)
-		s.fail(w, r, http.StatusInternalServerError, "could not load the parts")
-		return
-	}
-	suppliers, err := s.crm.Companies(r.Context(), id.OrgID, id.Subjects, "", "")
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "load suppliers", "error", err)
-	}
-	s.render(w, r, "parts", page{
-		Title: "Parts", Parts: list, Companies: suppliers, SearchText: search,
-	})
-}
-
 func (s *Server) savePart(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	if err := r.ParseForm(); err != nil {

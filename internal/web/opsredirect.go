@@ -1,9 +1,9 @@
 package web
 
-// The plant belongs to EmberOps. On an install that has EmberOps, every old Hearth address for it (the asset tree, assets, work
-// orders, maintenance plans, parts, line diagrams, scan and labels, service history) opens the matching EmberOps page, and a work
-// order or asset record opens its record there once ops_moves says where it went. An install with no EmberOps has nowhere to send
-// the visitor, so it keeps what it has.
+// The plant belongs to EmberOps, on every install. Every old Hearth address for it (the asset tree, assets, work orders, maintenance
+// plans, parts, line diagrams, scan and labels, service history) opens the matching EmberOps page where EmberOps is connected, and a
+// work order or asset record opens its record there once ops_moves says where it went. Where EmberOps is not connected the address
+// answers with a short page saying where plant and maintenance live. Hearth's own rows stay in its tables as the archive.
 
 import (
 	"net/http"
@@ -24,22 +24,35 @@ var opsPaths = map[string]string{
 // opsDoctypeSlug is the Desk route of the doctype a Hearth document kind became.
 var opsDoctypeSlug = map[string]string{"Maintenance Work Order": "maintenance-work-order", "Asset": "asset"}
 
-// toOps wraps a plant page: with EmberOps present the visitor is sent to target (computed from the request), otherwise the page runs.
-func (s *Server) toOps(target func(r *http.Request) string, h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if s.kbBase != "" {
-			if t := target(r); t != "" {
-				http.Redirect(w, r, s.kbBase+t, http.StatusFound)
-				return
-			}
-		}
-		h(w, r)
+// emberOpsProduct is where a reader learns about EmberOps when this install is not connected to one.
+const emberOpsProduct = "https://embernet.ai/emberops"
+
+// movedToOps answers an old plant address: a redirect to the EmberOps page where it is connected, else the page that says where the
+// plant went.
+func (s *Server) movedToOps(w http.ResponseWriter, r *http.Request, target string) {
+	if s.kbBase != "" {
+		http.Redirect(w, r, s.kbBase+target, http.StatusFound)
+		return
 	}
+	w.Header().Set("X-Hearth-Reason", "plant and maintenance live in EmberOps")
+	s.pageHeaders(w, r)
+	w.WriteHeader(http.StatusGone)
+	s.render(w, r, "error", page{Title: "Moved to EmberOps", Status: http.StatusGone,
+		Message: "Plant, assets, work orders, maintenance, parts and service history live in EmberOps now. Hearth keeps the people and office work.",
+		MovedTo: emberOpsProduct, MovedLabel: "About EmberOps"})
+}
+
+// toOps is the handler of an old plant address.
+func (s *Server) toOps(target func(r *http.Request) string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { s.movedToOps(w, r, target(r)) }
 }
 
 func opsFixed(path string) func(*http.Request) string {
 	return func(*http.Request) string { return path }
 }
+
+// opsMoved is the plant's own EmberOps front page: what a write to a removed plant form lands on.
+func opsMoved(*http.Request) string { return "/app/maintenance" }
 
 func opsCanvas(r *http.Request) string {
 	if id := r.PathValue("id"); id != "" {
@@ -57,15 +70,12 @@ func opsService(r *http.Request) string {
 
 // opsListRedirect sends a document list filtered to work orders or assets to the EmberOps list.
 func (s *Server) opsListRedirect(w http.ResponseWriter, r *http.Request, kind string) bool {
-	if s.kbBase == "" {
-		return false
-	}
 	switch kind {
 	case "work_order":
-		http.Redirect(w, r, s.kbBase+opsPaths["/work-orders"], http.StatusFound)
+		s.movedToOps(w, r, opsPaths["/work-orders"])
 		return true
 	case "asset":
-		http.Redirect(w, r, s.kbBase+opsPaths["/assets"], http.StatusFound)
+		s.movedToOps(w, r, opsPaths["/assets"])
 		return true
 	}
 	return false
@@ -73,17 +83,26 @@ func (s *Server) opsListRedirect(w http.ResponseWriter, r *http.Request, kind st
 
 // opsRedirect sends an old link to a work order or asset that moved to EmberOps to the record it became.
 func (s *Server) opsRedirect(w http.ResponseWriter, r *http.Request, docID string) bool {
-	if s.kbBase == "" || s.searchDB == nil {
+	if s.searchDB == nil {
 		return false
 	}
-	var dt, name string
-	if err := s.searchDB.QueryRow(r.Context(), `SELECT doctype, name FROM ops_moves WHERE document_id::text = $1`, docID).Scan(&dt, &name); err != nil {
+	var kind, dt, name string
+	if err := s.searchDB.QueryRow(r.Context(), `SELECT d.kind, COALESCE(m.doctype,''), COALESCE(m.name,'') FROM documents d
+		LEFT JOIN ops_moves m ON m.document_id = d.id WHERE d.id::text = $1`, docID).Scan(&kind, &dt, &name); err != nil {
 		return false
 	}
-	slug, ok := opsDoctypeSlug[dt]
-	if !ok {
+	if kind != "work_order" && kind != "asset" {
 		return false
 	}
-	http.Redirect(w, r, s.kbBase+"/app/"+slug+"/"+url.PathEscape(name), http.StatusFound)
+	if slug, ok := opsDoctypeSlug[dt]; ok && s.kbBase != "" {
+		http.Redirect(w, r, s.kbBase+"/app/"+slug+"/"+url.PathEscape(name), http.StatusFound)
+		return true
+	}
+	// Moved but not yet recorded, or no EmberOps here: the record's list there, or the page that says where the plant went.
+	list := opsPaths["/work-orders"]
+	if kind == "asset" {
+		list = opsPaths["/assets"]
+	}
+	s.movedToOps(w, r, list)
 	return true
 }
