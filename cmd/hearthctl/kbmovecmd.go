@@ -30,7 +30,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/platform/pg"
 )
 
-var kbFileRef = regexp.MustCompile(`/documents/[0-9a-fA-F-]{36}/files/([0-9a-fA-F-]{36})`)
+var kbFileRef2 = regexp.MustCompile(`/documents/[0-9a-fA-F-]{36}/files/([0-9a-fA-F-]{36})`)
 
 type kbVersion struct {
 	At          time.Time `json:"at"`
@@ -38,11 +38,31 @@ type kbVersion struct {
 	Content     string    `json:"content"`
 	AuthorEmail string    `json:"author_email,omitempty"`
 }
+type kbOut struct {
+	Name, Route     string
+	Created         bool
+	Versions, Files int
+}
+
 type kbFile struct {
 	Filename string `json:"filename"`
 	Content  string `json:"content"`
 	Original string `json:"original"`
+	Size     int64  `json:"size,omitempty"`
 }
+
+// kbFileRef is a file that goes with a page: one it embeds (Original is the address in its text) or one attached to it. The bytes are
+// read when they are sent, never held, because attachments run to hundreds of megabytes.
+type kbFileRef struct {
+	ID, Name, Original string
+	Size               int64
+}
+
+// kbSingleMax is the largest file sent in one call, and kbPart the size of each piece of a larger one, as ops-move does.
+const (
+	kbSingleMax = 8 << 20
+	kbPart      = 6 << 20
+)
 
 func runKBMove(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("kb-move", flag.ExitOnError)
@@ -134,26 +154,40 @@ func runKBMove(ctx context.Context, args []string) error {
 			}
 			return string(markdown.Render(md, markdown.Options{}))
 		}
-		// Files the page embedded: read from the object store and sent with the article.
-		var fl []kbFile
-		seen := map[string]bool{}
-		for _, m := range kbFileRef.FindAllStringSubmatch(p.body, 50) {
-			if seen[m[0]] {
+		// Files that go with the page: the ones it embeds, and every attachment, each once.
+		var fl []kbFileRef
+		seen := map[string]int{}
+		org := orgOf(ctx, pools, p.id)
+		for _, m := range kbFileRef2.FindAllStringSubmatch(p.body, 50) {
+			if _, dup := seen[m[1]]; dup {
 				continue
 			}
-			seen[m[0]] = true
-			meta, rc, err := fsvc.Open(ctx, orgOf(ctx, pools, p.id), m[1])
-			if err != nil {
+			var name string
+			var size int64
+			if err := pools.Web.QueryRow(ctx, `SELECT filename, size_bytes FROM files WHERE id::text = $1 AND org_id::text = $2 AND deleted_at IS NULL`, m[1], org).Scan(&name, &size); err != nil {
 				log.Warn("file on a page could not be read", "page", p.id, "file", m[1], "error", err)
 				continue
 			}
-			b, err := io.ReadAll(io.LimitReader(rc, 25<<20))
-			rc.Close()
-			if err != nil {
-				continue
-			}
-			fl = append(fl, kbFile{Filename: meta.Filename, Content: base64.StdEncoding.EncodeToString(b), Original: m[0]})
+			seen[m[1]] = len(fl)
+			fl = append(fl, kbFileRef{ID: m[1], Name: name, Original: m[0], Size: size})
 		}
+		arows, err := pools.Web.Query(ctx, `SELECT f.id::text, f.filename, f.size_bytes FROM entity_links l JOIN files f ON f.id = l.to_id
+			WHERE l.from_type = 'document' AND l.from_id::text = $1 AND l.to_type = 'file' AND l.kind = 'attachment' AND f.deleted_at IS NULL ORDER BY f.created_at`, p.id)
+		if err != nil {
+			return err
+		}
+		for arows.Next() {
+			var r kbFileRef
+			if err := arows.Scan(&r.ID, &r.Name, &r.Size); err != nil {
+				arows.Close()
+				return err
+			}
+			if _, dup := seen[r.ID]; !dup {
+				seen[r.ID] = len(fl)
+				fl = append(fl, r)
+			}
+		}
+		arows.Close()
 		vrows, err := pools.Web.Query(ctx, `SELECT v.created_at, v.title, v.body,
 			COALESCE((SELECT ui.email::text FROM user_identities ui WHERE ui.principal_id = v.author_id AND ui.email IS NOT NULL LIMIT 1), '')
 			FROM document_versions v WHERE v.document_id = $1 ORDER BY v.version`, p.id)
@@ -184,11 +218,6 @@ func runKBMove(ctx context.Context, args []string) error {
 		// One call for the article, then one for each file and one for each slice of the history: EmberOps refuses a request that
 		// carries a whole page with its files and every version (413), and every call is idempotent, so a part that fails is
 		// simply sent again by the next run.
-		type kbOut struct {
-			Name, Route     string
-			Created         bool
-			Versions, Files int
-		}
 		base := map[string]any{
 			"hearth_id": p.id, "title": p.title, "category": p.category, "content": render(p.body),
 			"author": p.author, "author_email": p.email, "created": p.created.UTC().Format("2006-01-02 15:04:05"),
@@ -197,8 +226,7 @@ func runKBMove(ctx context.Context, args []string) error {
 		// Every call names every file with no bytes, so an address already attached is rewritten in the content each time.
 		allNamed := make([]kbFile, len(fl))
 		for k, f := range fl {
-			f.Content = ""
-			allNamed[k] = f
+			allNamed[k] = kbFile{Filename: f.Name, Original: f.Original, Size: f.Size}
 		}
 		base["files"] = allNamed
 		send := func(extra map[string]any) (kbOut, error) {
@@ -214,22 +242,18 @@ func runKBMove(ctx context.Context, args []string) error {
 			return o, err
 		}
 		out, err := send(nil)
-		for i := range fl {
+		for _, f := range fl {
 			if err != nil {
 				break
 			}
-			// Every file named so each address is rewritten in the content; only this one carries its bytes.
-			named := make([]kbFile, 0, i+1)
-			for k := 0; k <= i; k++ {
-				f := fl[k]
-				if k < i {
-					f.Content = ""
-				}
-				named = append(named, f)
-			}
+			err = sendKBFile(ctx, client, fsvc, org, out.Route, f, send)
+		}
+		if err == nil && len(fl) > 0 {
+			// the last call names every file again, so every embedded address now points at the file EmberOps holds
 			var o kbOut
-			if o, err = send(map[string]any{"files": named}); err == nil {
-				out.Files = o.Files
+			if o, err = send(nil); err == nil {
+				out.Files = len(fl)
+				_ = o
 			}
 		}
 		for i := 0; err == nil && i < len(vers); {
@@ -280,20 +304,64 @@ func orgOf(ctx context.Context, pools *pg.Pools, docID string) string {
 }
 
 func kbVerify(ctx context.Context, client *emberops.Client, pools *pg.Pools, inHearth int) error {
-	var moved, ver int
-	if err := pools.Web.QueryRow(ctx, `SELECT count(*), COALESCE(sum(versions),0) FROM kb_moves`).Scan(&moved, &ver); err != nil {
+	var moved, ver, hfiles int
+	if err := pools.Web.QueryRow(ctx, `SELECT count(*), COALESCE(sum(versions),0), COALESCE(sum(files),0) FROM kb_moves`).Scan(&moved, &ver, &hfiles); err != nil {
 		return err
 	}
 	var c struct {
-		Articles, Categories, Versions int
+		Articles, Categories, Versions, Files int
 	}
 	if err := client.CallGet(ctx, "emberops_hearth.kb.kb_count", nil, &c); err != nil {
 		return err
 	}
-	fmt.Printf("hearth wiki pages: %d\nrecorded as moved: %d (%d versions)\nemberops articles: %d in %d categories, %d article versions\n",
-		inHearth, moved, ver, c.Articles, c.Categories, c.Versions)
-	if moved != inHearth || c.Articles < moved {
+	fmt.Printf("hearth wiki pages: %d\nrecorded as moved: %d (%d versions, %d files)\nemberops articles: %d in %d categories, %d article versions, %d files\n",
+		inHearth, moved, ver, hfiles, c.Articles, c.Categories, c.Versions, c.Files)
+	if moved != inHearth || c.Articles < moved || c.Files < hfiles {
 		return errors.New("the counts do not match")
+	}
+	return nil
+}
+
+// sendKBFile sends one file: in one call when it is small, in parts when it is not. A file EmberOps already holds (same name and size)
+// is left alone there, so a rerun sends nothing it need not.
+func sendKBFile(ctx context.Context, client *emberops.Client, fsvc *files.Service, org, route string, f kbFileRef,
+	send func(map[string]any) (kbOut, error)) error {
+	_, rc, err := fsvc.Open(ctx, org, f.ID)
+	if err != nil {
+		return fmt.Errorf("%s could not be read: %w", f.Name, err)
+	}
+	defer rc.Close()
+	if f.Size <= kbSingleMax {
+		b, err := io.ReadAll(io.LimitReader(rc, kbSingleMax+1))
+		if err != nil {
+			return err
+		}
+		if int64(len(b)) != f.Size {
+			return fmt.Errorf("%s holds %d bytes, Hearth recorded %d", f.Name, len(b), f.Size)
+		}
+		_, err = send(map[string]any{"files": []kbFile{{Filename: f.Name, Original: f.Original, Size: f.Size, Content: base64.StdEncoding.EncodeToString(b)}}})
+		return err
+	}
+	total := int((f.Size + kbPart - 1) / kbPart)
+	buf := make([]byte, kbPart)
+	for i := 0; i < total; i++ {
+		n, err := io.ReadFull(rc, buf)
+		if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
+			return err
+		}
+		var out struct{ Files int }
+		var cerr error
+		for try := 0; try < 3; try++ {
+			cerr = client.Call(ctx, "emberops_hearth.kb.kb_file_part", map[string]any{"values": map[string]any{"route": route, "upload": f.ID,
+				"index": i, "total": total, "filename": f.Name, "size": f.Size, "content": base64.StdEncoding.EncodeToString(buf[:n])}}, &out)
+			if cerr == nil {
+				break
+			}
+			time.Sleep(time.Duration(try+1) * 2 * time.Second)
+		}
+		if cerr != nil {
+			return fmt.Errorf("%s part %d of %d: %w", f.Name, i+1, total, cerr)
+		}
 	}
 	return nil
 }
