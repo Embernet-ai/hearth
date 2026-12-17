@@ -91,7 +91,7 @@ func TestAMigrationBelowTheDatabaseVersionIsApplied(t *testing.T) {
 	if err := goose.DownToContext(ctx, db, migrations.Dir, 98); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO goose_db_version (version_id, is_applied) VALUES (103, true)`); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO goose_db_version (version_id, is_applied) VALUES (104, true)`); err != nil {
 		t.Fatal(err)
 	}
 	if err := pg.Migrate(ctx, pools, discardLogger()); err != nil {
