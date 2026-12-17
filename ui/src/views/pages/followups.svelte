@@ -1,10 +1,10 @@
 <script lang="ts">
   // @ts-nocheck
-  import { pager } from './shared.svelte';
+  import { pager, typechips } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const d: any = $derived(pg.Desk);
   const q = (k: string, v: string) => {
-    const u = new URLSearchParams({ who: d.Who || '', status: d.Status || 'open', due: d.Due || '', kind: d.Kind || '' });
+    const u = new URLSearchParams({ who: d.Who || '', status: d.Status || 'open', due: d.Due || '', kind: d.Kind || '', type: pg.TypeSel || '' });
     u.set(k, v);
     for (const [key, val] of [...u]) if (!val) u.delete(key);
     return '/crm/followups' + (u.toString() ? '?' + u : '');
@@ -18,6 +18,7 @@
       <a class="chip" href={'/crm/followups.csv?' + new URLSearchParams({ who: d.Who || '', status: d.Status || 'open', due: d.Due || '' })}>Export CSV</a>
     </div>
   </div>
+  {@render typechips(pg, "/crm/followups", "followups")}
   <p class="muted small">What the team owes people. Everybody's by default; narrow it to yours with the filter.</p>
   <div class="row wrap" data-followup-filters>
     <a class={'chip' + (!d.Who ? ' on' : '')} href={q('who', '')}>Everyone</a>

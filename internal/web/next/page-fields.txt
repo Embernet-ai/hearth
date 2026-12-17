@@ -266,6 +266,8 @@ SalesNav
 KBURL
 Unowned
 CompanyTypes
+TypeCounts
+CompanyTypeNames
 TypeSel
 TagSel
 Labels

@@ -392,7 +392,7 @@ func TestACompanyCanBeSeveralThingsAndCarryTags(t *testing.T) {
 	alice := f.subj(t, f.alice)
 
 	types, err := f.svc.Types(ctx, f.org, false)
-	if err != nil || len(types) != 6 || types[0].Key != "client" || types[0].ERPRole != "customer" {
+	if err != nil || len(types) != 7 || types[0].Key != "client" || types[0].ERPRole != "customer" {
 		t.Fatalf("starting list = %+v err=%v", types, err)
 	}
 	a, _ := f.svc.CreateCompany(ctx, f.org, alice, crm.Company{Name: "Both Ways", Domain: "both.example"})

@@ -1,61 +1,34 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
-  import { fieldfilter, bulkbar, pager, groupselect, grouprow, crmviewsbar } from './shared.svelte';
+  import { fieldfilter, bulkbar, pager, groupselect, grouprow, crmviewsbar, typechips, crmmore, crmsearch } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 </script>
 
 {#snippet content(dot: any)}
 <section>
-  <div  class="row spread">
-    <h1>Companies</h1>
-    <form  class="row"  method="get"  action="/companies">
-      <input  name="q"  value={S(dot?.SearchText)}  placeholder="Name or domain"  aria-label="Search">
-      <select  name="kind"  aria-label="Kind">
-        <option  value="">Any kind</option>
-        {#each F.rng(dot?.CompanyKinds) as [k1, d1]}
-          <option  value={S(d1)}  {...(F.t(F.eq(d1, dot?.Filter)) ? {"selected": true} : {})}>{d1}</option>
-        {/each}
-      </select>
-      <button  type="submit"  class="ghost small">Filter</button>
+  <h1>Companies</h1>
+  {@render typechips(dot, "/companies", "companies")}
+  <div  class="crmtoolbar"  data-company-filters>
+    <form  id="crmfilters"  method="get"  action="/companies">
+      <input  type="hidden"  name="type"  value={S(dot?.TypeSel)}>
+      <input  type="hidden"  name="kind"  value={S(dot?.Filter)}>
     </form>
-  </div>
-  {#if F.t(dot?.SalesOn)}
-  <form  class="row wrap"  method="get"  action="/companies"  data-company-filters>
-    <label  class="muted small">Owner
-      <select  name="owner"  aria-label="Owner filter">
-        <option  value="">Anyone</option>
-        <option  value="none"  {...(F.t(F.eq(dot?.OwnerSel, "none")) ? {"selected": true} : {})}>Nobody</option>
-        {#each F.rng(dot?.Owners) as [k2, d2]}<option  value={S(d2?.PrincipalID)}  {...(F.t(F.eq(d2?.PrincipalID, dot?.OwnerSel)) ? {"selected": true} : {})}>{d2?.DisplayName}</option>{/each}
-      </select></label>
-    <label  class="muted small">Type
-      <select  name="type"  aria-label="Type filter">
-        <option  value="">Any</option>
-        <option  value="none"  {...(F.t(F.eq(dot?.TypeSel, "none")) ? {"selected": true} : {})}>No type yet</option>
-        {#each F.rng(dot?.CompanyTypes) as [k3, d3]}<option  value={S(d3?.Key)}  {...(F.t(F.eq(d3?.Key, dot?.TypeSel)) ? {"selected": true} : {})}>{d3?.Label}</option>{/each}
-      </select></label>
-    <label  class="muted small">Tag
-      <input  name="tag"  value={S(dot?.TagSel)}  list="company-tags"  placeholder="any tag"  style="width:9rem"  aria-label="Tag filter"></label>
+    {@render crmsearch(dot, { placeholder: "Search name or domain" })}
+    {#if F.t(dot?.SalesOn)}
+    <select  name="owner"  form="crmfilters"  aria-label="Owner filter"  data-autosubmit>
+      <option  value="">Owner: anyone</option>
+      <option  value="none"  {...(F.t(F.eq(dot?.OwnerSel, "none")) ? {"selected": true} : {})}>Nobody</option>
+      {#each F.rng(dot?.Owners) as [k2, d2]}<option  value={S(d2?.PrincipalID)}  {...(F.t(F.eq(d2?.PrincipalID, dot?.OwnerSel)) ? {"selected": true} : {})}>{d2?.DisplayName}</option>{/each}
+    </select>
+    <input  name="tag"  form="crmfilters"  value={S(dot?.TagSel)}  list="company-tags"  placeholder="Tag"  style="width:7rem"  aria-label="Tag filter"  data-autosubmit>
     <datalist  id="company-tags">{#each F.rng(dot?.TagList) as [k4, d4]}<option  value={S(d4)}></option>{/each}</datalist>
-    <input  type="hidden"  name="q"  value={S(dot?.SearchText)}>
-    <input  type="hidden"  name="kind"  value={S(dot?.Filter)}>
-    {@render fieldfilter(dot)}
     {@render groupselect(dot)}
-    <button  type="submit"  class="ghost small">Apply</button>
-    {#if F.t(dot?.CanManageTypes)}<a  class="chip"  href={("/crm/types")}>Edit the types</a>{:else}<a  class="chip"  href={("/crm/types")}>Types</a>{/if}
-    <a  class="chip"  href={(S(dot?.ExportURL))}>Export CSV</a>
-    <a  class="chip"  href={("/crm/import")}>Import CSV</a>
-    <a  class="chip"  href={("/crm/favorites")}>Favorites</a>
-  </form>
-  {/if}
+    {@render crmmore(dot, { exportURL: dot?.ExportURL, types: true })}
+    {/if}
+  </div>
   {@render crmviewsbar(dot)}
-  <p  class="muted small">
-    Vendors, contractors, and manufacturers. One row per firm with a kind on it
-    rather than three lists, because a company that supplies parts and also
-    sends an engineer is both, and two rows means two phone numbers that drift
-    apart.
-  </p>
 
   {#if F.t(dot?.SalesOn)}
     {#if F.t(dot?.CompanyRows)}
@@ -63,8 +36,7 @@
       <thead><tr>
         <th></th>
         <th><a  href={(S(F.index(dot?.SortLinks, "name")))}>Company</a></th>
-        <th><a  href={(S(F.index(dot?.SortLinks, "kind")))}>Kind</a></th>
-        <th>Types</th>
+        <th>Type</th>
         <th>Domain</th>
         <th><a  href={(S(F.index(dot?.SortLinks, "owner")))}>Owner</a></th>
         <th>Location</th>
@@ -78,8 +50,7 @@
           <tr  data-company={S(d5?.ID)}>
             <td><input  type="checkbox"  name="ids"  value={S(d5?.ID)}  form="bulkform"  aria-label="Select"></td>
             <td><a  href={("/companies/" + S(d5?.ID))}>{d5?.Name}</a></td>
-            <td>{#if F.t(d5?.Kind)}<span  class="tag">{d5?.Kind}</span>{/if}</td>
-            <td>{#each F.rng(d5?.TypeLabels) as [k6, d6]}<span  class="tag">{d6}</span> {/each}{#each F.rng(d5?.Tags) as [k7, d7]}<span  class="tag muted">#{d7}</span> {/each}</td>
+            <td>{#each F.rng(d5?.TypeLabels) as [k6, d6]}<span  class="tag"  data-type-badge>{d6}</span> {/each}{#if !d5?.TypeLabels?.length && d5?.Kind && d5?.Kind !== "other"}<span  class="tag muted">{d5?.Kind}</span> {/if}{#each F.rng(d5?.Tags) as [k7, d7]}<span  class="tag muted">#{d7}</span> {/each}</td>
             <td  class="muted small">{d5?.Domain}</td>
             <td  class="muted small">{d5?.OwnerName}</td>
             <td  class="muted small">{d5?.City}{#if F.t(F.and(d5?.City, d5?.State))}, {/if}{d5?.State}</td>

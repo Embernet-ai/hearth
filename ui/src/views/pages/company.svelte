@@ -20,6 +20,9 @@
   <div  class="notice blocked"  data-blocked  role="alert"><strong>Blocked</strong><p>{dot?.Blocked?.Message}</p><a  class="chip"  href={("/settings/blocklist")}>Block list</a></div>
   {/if}
 
+  {#if (dot?.Labels?.Types || []).length}
+  <p  class="row wrap small"  data-types>{#each dot.Labels.Types as t}<a  class="tag"  data-type-badge  href={"/companies?type=" + t.Key}>{t.Label}</a>{/each}</p>
+  {/if}
   {#if F.t(dot?.EmberOps)}
   <p  class="row wrap small"  data-emberops>In EmberOps: {#each F.rng(dot?.EmberOps) as [ke, de]}<a  class="chip"  href={S(de?.URL)}  target="_blank"  rel="noopener">{de?.Label}</a>{/each}</p>
   {/if}

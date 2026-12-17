@@ -93,7 +93,7 @@ describe('the deals page defaults to everything', () => {
       const d = draw('deals', page({ ...base, ViewMode: mode, DealCols: [], Deals: [{ ID: 'd1', Name: 'Big', Stage: 'new' }] }));
       expect(d.querySelector('[data-chip="all"].on'), mode).not.toBeNull();
       expect((d.querySelector('select[name="owner"]') as HTMLSelectElement).querySelector('option[selected]'), mode).toBeNull();
-      expect(text(d)).toContain('Any owner');
+      expect(text(d)).toContain('Owner: anyone');
     }
   });
 });

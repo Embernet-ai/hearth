@@ -1,43 +1,37 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
-  import { fieldfilter, bulkbar, pager, groupselect, grouprow, crmviewsbar } from './shared.svelte';
+  import { fieldfilter, bulkbar, pager, groupselect, grouprow, crmviewsbar, typechips, typebadges, crmmore, crmsearch } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 </script>
 
 {#snippet content(dot: any)}
 <section>
-  <div  class="row spread">
-    <h1>Contacts</h1>
-    <form  class="row"  method="get"  action="/contacts">
-      <input  name="q"  value={S(dot?.SearchText)}  placeholder="Name, email, or phone"  aria-label="Search">
-      <button  type="submit"  class="ghost small">Search</button>
+  <h1>Contacts</h1>
+  {@render typechips(dot, "/contacts", "contacts")}
+  <div  class="crmtoolbar"  data-contact-filters>
+    <form  id="crmfilters"  method="get"  action="/contacts">
+      <input  type="hidden"  name="type"  value={S(dot?.TypeSel)}>
     </form>
+    {@render crmsearch(dot, { placeholder: "Search name, email, or phone" })}
+    {#if F.t(dot?.SalesOn)}
+    <select  name="owner"  form="crmfilters"  aria-label="Owner filter"  data-autosubmit>
+      <option  value="">Owner: anyone</option>
+      <option  value="none"  {...(F.t(F.eq(dot?.OwnerSel, "none")) ? {"selected": true} : {})}>Nobody</option>
+      {#each F.rng(dot?.Owners) as [k1, d1]}<option  value={S(d1?.PrincipalID)}  {...(F.t(F.eq(d1?.PrincipalID, dot?.OwnerSel)) ? {"selected": true} : {})}>{d1?.DisplayName}</option>{/each}
+    </select>
+    <input  name="tag"  form="crmfilters"  value={S(dot?.TagSel)}  list="contact-tags"  placeholder="Tag"  style="width:7rem"  aria-label="Tag filter"  data-autosubmit>
+    <datalist  id="contact-tags">{#each F.rng(dot?.TagList) as [k9, d9]}<option  value={S(d9)}></option>{/each}</datalist>
+    {@render groupselect(dot)}
+    {@render crmmore(dot, { exportURL: dot?.ExportURL })}
+    {/if}
   </div>
+  {@render crmviewsbar(dot)}
 
   <div  class="cpage">
   <div  class="clist">
   {#if F.t(dot?.SalesOn)}
-    <form  class="row wrap"  method="get"  action="/contacts"  data-contact-filters>
-      <input  type="hidden"  name="q"  value={S(dot?.SearchText)}>
-      <label  class="muted small">Owner
-        <select  name="owner"  aria-label="Owner filter">
-          <option  value="">Anyone</option>
-          <option  value="none"  {...(F.t(F.eq(dot?.OwnerSel, "none")) ? {"selected": true} : {})}>Nobody</option>
-          {#each F.rng(dot?.Owners) as [k1, d1]}<option  value={S(d1?.PrincipalID)}  {...(F.t(F.eq(d1?.PrincipalID, dot?.OwnerSel)) ? {"selected": true} : {})}>{d1?.DisplayName}</option>{/each}
-        </select></label>
-      <label  class="muted small">Tag
-        <input  name="tag"  value={S(dot?.TagSel)}  list="contact-tags"  placeholder="any tag"  style="width:9rem"  aria-label="Tag filter"></label>
-      <datalist  id="contact-tags">{#each F.rng(dot?.TagList) as [k9, d9]}<option  value={S(d9)}></option>{/each}</datalist>
-      {@render fieldfilter(dot)}
-    {@render groupselect(dot)}
-      <button  type="submit"  class="ghost small">Apply</button>
-      <a  class="chip"  href={(S(dot?.ExportURL))}>Export CSV</a>
-      <a  class="chip"  href={("/crm/import")}>Import CSV</a>
-      <a  class="chip"  href={("/crm/favorites")}>Favorites</a>
-    </form>
-    {@render crmviewsbar(dot)}
     {#if F.t(dot?.ContactRows)}
     <table  class="list"  data-sales-list>
       <thead><tr>
@@ -57,7 +51,7 @@
           {@render grouprow(dot, k2, 9)}
           <tr  data-contact={S(d2?.ID)}>
             <td><input  type="checkbox"  name="ids"  value={S(d2?.ID)}  form="bulkform"  aria-label="Select"></td>
-            <td><a  href={("/contacts/" + S(d2?.ID))}>{d2?.Name}</a>{#each F.rng(d2?.Tags) as [k8, d8]} <span  class="tag muted">#{d8}</span>{/each}</td>
+            <td><a  href={("/contacts/" + S(d2?.ID))}>{d2?.Name}</a> {@render typebadges(d2?.TypeLabels, d2?.CompanyTypeLabels)}{#each F.rng(d2?.Tags) as [k8, d8]} <span  class="tag muted">#{d8}</span>{/each}</td>
             <td  class="muted small">{#if F.t(d2?.CompanyID)}<a  href={("/companies/" + S(F.deref_s(d2?.CompanyID)))}>{d2?.CompanyName}</a>{/if}</td>
             <td  class="muted small">{d2?.Title}</td>
             <td  class="muted small">{#if F.t(d2?.Email)}<a  href={("mailto:" + S(d2?.Email))}>{d2?.Email}</a>{/if}</td>
@@ -113,11 +107,6 @@
     <input  name="phone"  placeholder="Phone"  style="width:9rem"  aria-label="Phone">
     <button  type="submit">Add</button>
   </form>
-  <p  class="muted small">
-    A contact with no company is fine. The electrician who answers his own phone
-    is a person and not a firm, and inventing a one-person company for him
-    produces a directory full of rows nobody wanted.
-  </p>
   </aside>
   </div>
 </section>

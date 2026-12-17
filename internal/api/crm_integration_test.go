@@ -283,8 +283,8 @@ func TestCompanyTypesAndTagsOverTheAPI(t *testing.T) {
 	alice := f.token(t, f.alice, "write")
 
 	_, types, _ := f.call(t, alice, "GET", "/v1/company-types", nil)
-	if n := len(types["types"].([]any)); n != 6 {
-		t.Fatalf("%d types, want the starting six", n)
+	if n := len(types["types"].([]any)); n != 7 {
+		t.Fatalf("%d types, want the starting seven", n)
 	}
 	// A bad key is refused before anything is made.
 	if code, _, _ := f.call(t, alice, "POST", "/v1/companies", map[string]any{"name": "Ghost", "domain": "ghost.example",
