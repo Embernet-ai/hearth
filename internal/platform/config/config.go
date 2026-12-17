@@ -260,6 +260,17 @@ type Config struct {
 	// postgres (the default, which keeps the sales side) or emberops (which
 	// turns it off). Set with HEARTH_EMBEROPS_CRM_PARTIES.
 	EmberOPSCRMParties string
+	// University is EmberNet University's link to the learning platform (Frappe LMS inside EmberOps). UniversityURL is the
+	// EmberOps site the platform runs on, UniversityClientID and UniversityClientSecret are a Vord service client allowed to enroll
+	// people there, and UniversityWebhookSecret signs the message the platform sends when someone finishes a course.
+	// UniversityAssigners are the emails that may always assign training. Empty means the University page is not served.
+	UniversityURL           *url.URL
+	UniversityClientID      string
+	UniversityClientSecret  string
+	UniversityWebhookSecret string
+	UniversityAssigners     []string
+	// UniversityPublicURL is where people open the courses, e.g. https://university.example.com.
+	UniversityPublicURL string
 }
 
 // Backend names.
@@ -669,6 +680,7 @@ func loadBackend(cfg *Config, fail func(string, ...any)) {
 	}
 
 	cfg.EmberOPSCurrencyPerCent = 0.01
+	loadUniversity(cfg, fail)
 	cfg.EmberOPSCRMParties = envOr("HEARTH_EMBEROPS_CRM_PARTIES", "postgres")
 	if cfg.EmberOPSCRMParties != "postgres" && cfg.EmberOPSCRMParties != "emberops" {
 		fail("HEARTH_EMBEROPS_CRM_PARTIES must be postgres or emberops, got %q", cfg.EmberOPSCRMParties)
@@ -705,6 +717,32 @@ func (c *Config) SSOEnabled() bool {
 }
 
 // splitList parses a comma separated setting, ignoring blanks and spacing.
+// loadUniversity reads the University's settings. It is on when a platform address is given, from HEARTH_UNIVERSITY_URL or, on
+// the EmberOPS back end, from the EmberOPS address already set.
+func loadUniversity(cfg *Config, fail func(string, ...any)) {
+	raw := strings.TrimSpace(os.Getenv("HEARTH_UNIVERSITY_URL"))
+	cfg.UniversityClientID = strings.TrimSpace(os.Getenv("HEARTH_UNIVERSITY_CLIENT_ID"))
+	cfg.UniversityClientSecret = os.Getenv("HEARTH_UNIVERSITY_CLIENT_SECRET")
+	cfg.UniversityWebhookSecret = os.Getenv("HEARTH_UNIVERSITY_WEBHOOK_SECRET")
+	cfg.UniversityAssigners = splitList(os.Getenv("HEARTH_UNIVERSITY_ASSIGNERS"))
+	cfg.UniversityPublicURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_UNIVERSITY_PUBLIC_URL")), "/")
+	if raw == "" {
+		if cfg.UniversityClientID != "" || cfg.UniversityClientSecret != "" {
+			fail("HEARTH_UNIVERSITY_URL is required when HEARTH_UNIVERSITY_CLIENT_ID or HEARTH_UNIVERSITY_CLIENT_SECRET is set")
+		}
+		return
+	}
+	u, err := url.Parse(raw)
+	if err != nil || !u.IsAbs() || u.Host == "" {
+		fail("HEARTH_UNIVERSITY_URL must be an absolute URL, got %q", raw)
+		return
+	}
+	cfg.UniversityURL = u
+	if !cfg.EmberOPSBackend() && (cfg.UniversityClientID == "" || cfg.UniversityClientSecret == "") {
+		fail("HEARTH_UNIVERSITY_CLIENT_ID and HEARTH_UNIVERSITY_CLIENT_SECRET are required with HEARTH_UNIVERSITY_URL")
+	}
+}
+
 func splitList(v string) []string {
 	if strings.TrimSpace(v) == "" {
 		return nil

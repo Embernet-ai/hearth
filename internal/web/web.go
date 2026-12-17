@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"github.com/Embernet-ai/hearth/internal/blocklist"
 	"github.com/Embernet-ai/hearth/internal/remotearchive"
+	"github.com/Embernet-ai/hearth/internal/university"
 	"github.com/Embernet-ai/hearth/internal/workspace"
 	"html/template"
 	"io"
@@ -124,6 +125,9 @@ type Server struct {
 	mail     *mailint.Service
 	// blocks is the block list of people and companies nobody contacts. Nil switches the page and the banners off.
 	blocks *blocklist.Service
+	// uni is EmberNet University's side: assignments and who may assign. Nil switches the page off. uniURL is where the learning platform is.
+	uni    *university.Service
+	uniURL string
 	// ws is the workspace suite: retention, eDiscovery, usage, devices, rooms, booking pages and the wiki. Nil switches the pages off.
 	ws       *workspace.Service
 	mbx      *mail.Service
@@ -252,6 +256,9 @@ type Deps struct {
 	Mail     *mailint.Service
 	// Blocks is the block list. May be nil.
 	Blocks *blocklist.Service
+	// University is the training assignments; UniversityURL is the learning platform's address. May be nil.
+	University    *university.Service
+	UniversityURL string
 	// Workspace is the workspace suite. May be nil.
 	Workspace *workspace.Service
 	// Mailbox is mail on the company's own mail server. Nil leaves its pages out.
@@ -339,7 +346,7 @@ func New(d Deps) (*Server, error) {
 		channels: d.Channels, machine: d.Machine, inbox: d.Notify, push: d.Push, search: d.Search, playground: d.Playground, timeoff: d.TimeOff, schedule: d.Schedule, people: d.People, deptreq: d.DeptRequests,
 		rules: d.Rules, engine: d.Engine, time: d.Time,
 		maint: d.Maint, pm: d.PM, plant: d.Plant, crm: d.CRM, sales: d.Sales, crmViews: d.CRMViews,
-		mail: d.Mail, blocks: d.Blocks, ws: d.Workspace, mbx: d.Mailbox, ai: d.Assistant, aiKeySet: d.AssistantKeySet, aiAudit: d.AssistantAudit, mailset: d.MailSettings, orgMail: d.OrgMailer, calls: d.Calls,
+		mail: d.Mail, blocks: d.Blocks, uni: d.University, uniURL: d.UniversityURL, ws: d.Workspace, mbx: d.Mailbox, ai: d.Assistant, aiKeySet: d.AssistantKeySet, aiAudit: d.AssistantAudit, mailset: d.MailSettings, orgMail: d.OrgMailer, calls: d.Calls,
 		agents: d.Agents, mcp: d.Connector, canvas: d.Canvas, api: d.API,
 		offline:    d.Offline,
 		teams:      d.Teams,
@@ -940,6 +947,9 @@ type page struct {
 	Blocklist          []blockRow
 	BlocklistRemoved   []blockRow
 	CanManageBlocklist bool
+	// Uni is the data of the University page, and UniversityOn shows its entry in the rail.
+	Uni          *UniversityView `json:",omitempty"`
+	UniversityOn bool            `json:",omitempty"`
 	// MX is the data of the mail pages.
 	MX *MXPage
 	// AI is the data of the assistant pages.
@@ -1081,6 +1091,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.SalesNav = s.salesNav(r)
 	p.KBURL = s.kbBase
 	p.ToolsOn = len(s.tools) > 0
+	p.UniversityOn = s.uni != nil
 	p.Today = time.Now().Format("2006-01-02")
 	// The list page drives its space filter entirely from this query param and
 	// never sets SpaceID itself, so reading it here is the only place it comes
@@ -1344,6 +1355,11 @@ func (s *Server) Routes() http.Handler {
 	// because an MTA has no cookies, and authenticated by a shared secret
 	// compared in constant time.
 	mux.HandleFunc("POST /inbound/mail", s.postInbound)
+	// The learning platform tells Hearth a person finished a course. Signed with a shared secret, so it needs no session. Without a
+	// University it is not registered and the /api/ router answers.
+	if s.uni != nil {
+		mux.HandleFunc("POST /api/university/completed", s.uni.Completed)
+	}
 	// And the second: an agent using the assistant connector. Same
 	// shape, a bearer token instead of a shared secret, and every tool behind
 	// it goes through the grants a person's request hits.
@@ -1457,6 +1473,9 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /canvas/{id}/edges/{edge}/delete", s.toOps(opsMoved))
 	authed.HandleFunc("POST /canvas/{id}/edges/{edge}/restore", s.toOps(opsMoved))
 
+	authed.HandleFunc("GET /university", s.getUniversity)
+	authed.HandleFunc("POST /university/assign", s.postUniversityAssign)
+	authed.HandleFunc("POST /university/assigners/{action}", s.postUniversityAssigner)
 	authed.HandleFunc("GET /settings/blocklist", s.getBlocklist)
 	authed.HandleFunc("POST /settings/blocklist", s.postBlocklistAdd)
 	authed.HandleFunc("POST /settings/blocklist/{id}/remove", s.postBlocklistRemove)

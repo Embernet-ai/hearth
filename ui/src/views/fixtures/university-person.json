@@ -1,0 +1,26 @@
+{
+  "Title": "University",
+  "UniversityOn": true,
+  "Uni": {
+    "Available": true,
+    "CanAssign": false,
+    "OpenURL": "https://university.example.com",
+    "Courses": [],
+    "People": [],
+    "Assigners": [],
+    "Mine": [
+      {
+        "ID": "a1",
+        "Course": "safety-101",
+        "CourseTitle": "Safety 101",
+        "AssignedBy": "Ben Ray",
+        "Due": "2026-12-01",
+        "Status": "enrolled",
+        "StatusLabel": "Overdue",
+        "Overdue": true,
+        "TaskHref": "/documents/d1"
+      }
+    ],
+    "All": []
+  }
+}

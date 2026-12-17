@@ -80,6 +80,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/timelog"
 	"github.com/Embernet-ai/hearth/internal/timeoff"
 	"github.com/Embernet-ai/hearth/internal/tools"
+	"github.com/Embernet-ai/hearth/internal/university"
 	"github.com/Embernet-ai/hearth/internal/usearch"
 	"github.com/Embernet-ai/hearth/internal/views"
 	"github.com/Embernet-ai/hearth/internal/web"
@@ -603,6 +604,29 @@ func run() error {
 	apiSvc.WithSchedule(schedSvc)
 	mcpSrv.Add(apiSvc.ScheduleTools())
 	// The Machine: the locked system channel, its scheduled jobs, and the tools to post as the system and add jobs.
+	// EmberNet University: Hearth assigns, the learning platform (Frappe LMS inside EmberOps) teaches. On when a platform address is set.
+	var uniSvc *university.Service
+	if cfg.UniversityURL != nil && oidcRP != nil {
+		uc := ops
+		if uc == nil || cfg.UniversityClientID != "" {
+			uc = emberops.New(emberops.Config{
+				BaseURL: cfg.UniversityURL,
+				Service: &emberops.ClientCredentials{
+					TokenURL: oidcRP.OAuth().Endpoint.TokenURL, ClientID: cfg.UniversityClientID,
+					ClientSecret: cfg.UniversityClientSecret, Scope: cfg.EmberOPSAudience,
+				},
+			})
+		}
+		uniSvc = university.New(university.Config{
+			DB: pools.Web, Platform: university.NewFrappe(uc), WebhookSecret: cfg.UniversityWebhookSecret, Log: log,
+			CloseTask: func(ctx context.Context, orgID, assignerID, documentID string) error {
+				return docsSvc.SetFieldAsRule(ctx, orgID, docs.RuleActor{PrincipalID: assignerID}, documentID, docs.Col("status"), docs.StatusDone)
+			},
+		})
+		log.Info("university enabled", "platform", cfg.UniversityURL.String())
+	} else if cfg.UniversityURL != nil {
+		log.Warn("HEARTH_UNIVERSITY_URL is set but single sign-on is not, so the University stays off")
+	}
 	machineSvc := machine.New(pools.Web, channelsSvc, cfg.PublicBaseURL.String(), log)
 	apiSvc.WithMachine(machineSvc)
 	machineSvc.OnPost(func(channelID string) {
@@ -665,7 +689,7 @@ func run() error {
 	site, err := web.New(web.Deps{
 		KBBase:  kbBase,
 		Mailbox: mailboxSvc, Assistant: aiSvc, AssistantKeySet: cfg.AssistantAPIKey != "", AssistantAudit: aiAudit,
-		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Machine: machineSvc, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, Workspace: wsSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc,
+		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Machine: machineSvc, University: uniSvc, UniversityURL: cfg.UniversityPublicURL, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, Workspace: wsSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc,
 		Agents: agentsSvc, Connector: mcpSrv, Canvas: set.Canvas, API: apiSvc,
 		Offline: offlineSvc, Search: searchSvc, OpsSearch: opsSearcher(ops),
 		Playground:   playground.New(pools.Web, azSvc, set.Plant, set.Docs, channelsSvc, set.Time, set.TimeOff),
@@ -870,6 +894,9 @@ func run() error {
 	if cfg.WorkerEnabled {
 		go keepClockTidy(ctx, schedSvc, log)
 		go machineSvc.Run(ctx)
+		if uniSvc != nil {
+			go keepUniversity(ctx, uniSvc, machineSvc, cfg.UniversityAssigners, log)
+		}
 		go keepRetention(ctx, wsSvc, log)
 		if schedSync != nil {
 			go schedSync.ResyncLoop(ctx, schedSvc)
@@ -1229,4 +1256,34 @@ func (a matterMail) SearchMail(ctx context.Context, orgID, principalID, text str
 		}
 	}
 	return out, nil
+}
+
+// keepUniversity keeps the University honest: the people who may always assign are assigners (a person who had not signed in yet
+// when the process started is picked up on the next pass), and every few minutes the learning platform is asked who has finished.
+// Both are idempotent, so every replica may run them.
+func keepUniversity(ctx context.Context, svc *university.Service, m *machine.Service, assigners []string, log *slog.Logger) {
+	t := time.NewTicker(5 * time.Minute)
+	defer t.Stop()
+	for {
+		orgs, err := svc.Orgs(ctx)
+		if err != nil {
+			log.Warn("university: orgs", "error", err)
+		}
+		for _, org := range orgs {
+			if err := svc.SeedAssigners(ctx, org, assigners); err != nil {
+				log.Warn("university: assigners", "error", err)
+			}
+			if err := m.EnsureTrainingJob(ctx, org); err != nil {
+				log.Warn("university: The Machine's training job", "error", err)
+			}
+		}
+		if err := svc.Poll(ctx); err != nil {
+			log.Warn("university: poll", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }

@@ -368,6 +368,8 @@ ToolsList
 ToolsOn
 Blocked
 Blocklist
+Uni
+UniversityOn
 BlocklistRemoved
 CanManageBlocklist
 WS

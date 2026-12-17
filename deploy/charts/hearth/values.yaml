@@ -589,6 +589,23 @@ emberops:
   # which is how Fireball runs. emberops moves the CRM into EmberOps and turns Hearth's sales side off.
   crmParties: postgres
 
+# --- EmberNet University ------------------------------------------------------------
+# Training is taught on a learning platform (Frappe LMS, inside EmberOps) and assigned here: the person gets a task with a due date,
+# is enrolled, and the task closes when they finish. On whenever url is set. url is the EmberOps site the platform runs on, publicUrl
+# is where people open the courses, and assigners are the emails that may always assign training (others are named on the page).
+# The client is Vord's hearth-service client, the same secret the CRM sync reads, and it must hold the LMS Manager role in EmberOps.
+# webhookSecret signs the message the platform sends when someone finishes a course.
+university:
+  enabled: true
+  url: ""
+  publicUrl: ""
+  assigners: []
+  secretName: hearth-emberops
+  clientIdKey: client-id
+  clientSecretKey: client-secret
+  webhookSecretName: hearth-university
+  webhookSecretKey: webhook-secret
+
 # --- CRM sync to EmberOps ---------------------------------------------------------
 # Copies Hearth's companies and contacts into EmberOps (Customer, Supplier,
 # Contact) on a schedule. See docs/crm-sync.md. Off until a person has read a dry

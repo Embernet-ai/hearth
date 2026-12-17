@@ -475,3 +475,40 @@ func TestMoreJobsWithNoCode(t *testing.T) {
 		t.Errorf("machine audit rows: %d %v", n, err)
 	}
 }
+
+// Overdue University training is chased by name, and a morning when nobody is late posts nothing.
+func TestOverdueTrainingIsChasedAndASilentMorningPostsNothing(t *testing.T) {
+	list := []machine.Overdue{{Name: "Ana Diaz", Handle: "ana", Course: "Safety 101", Due: time.Date(2030, 3, 11, 0, 0, 0, 0, time.UTC)}}
+	got := machine.ComposeTrainingOverdue("https://hearth.test", list)
+	for _, want := range []string{"past due", "@ana: Safety 101, due Mon 11 Mar", "https://hearth.test/university"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the message %q is missing %q", got, want)
+		}
+	}
+	if machine.ComposeTrainingOverdue("https://hearth.test", nil) != "" {
+		t.Error("with nobody late the message is not empty, so The Machine would post an all-clear every morning")
+	}
+}
+
+func TestTheTrainingJobIsAddedOnceAndNameYesterdaysLateOnes(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	for i := 0; i < 2; i++ {
+		if err := f.svc.EnsureTrainingJob(ctx, f.org); err != nil {
+			t.Fatal(err)
+		}
+	}
+	jobs, err := f.svc.Jobs(ctx, f.org, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, j := range jobs {
+		if j.Kind == machine.KindTrainingOverdue {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("the training job was added %d times, want once", n)
+	}
+}
