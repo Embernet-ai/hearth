@@ -5,17 +5,27 @@
 -- A department is a top-level area an admin has marked as one (spaces.is_department). Areas like Knowledge base or Daily reports are
 -- spaces, not departments, and get no channel.
 
--- +goose Up
-ALTER TABLE spaces ADD COLUMN is_department boolean NOT NULL DEFAULT false;
-UPDATE spaces SET is_department = true
- WHERE parent_id IS NULL AND kind = 'area' AND deleted_at IS NULL
-   AND lower(name) IN ('engineering', 'sales', 'marketing', 'operations', 'hr', 'finance');
+-- This was 00096 in 2.52.0 and was renumbered above 98 in 2.52.1 (live had already applied 98). It is written to run safely on a database that
+-- already ran it under the old number: every statement tolerates what is already there, and the six departments are marked only the first time.
 
-ALTER TABLE channels ADD COLUMN department_id uuid REFERENCES spaces (id) ON DELETE SET NULL;
-CREATE UNIQUE INDEX channels_department_idx ON channels (department_id) WHERE department_id IS NOT NULL;
+-- +goose Up
+-- +goose StatementBegin
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'spaces' AND column_name = 'is_department') THEN
+        ALTER TABLE spaces ADD COLUMN is_department boolean NOT NULL DEFAULT false;
+        UPDATE spaces SET is_department = true
+         WHERE parent_id IS NULL AND kind = 'area' AND deleted_at IS NULL
+           AND lower(name) IN ('engineering', 'sales', 'marketing', 'operations', 'hr', 'finance');
+    END IF;
+END $$;
+-- +goose StatementEnd
+
+ALTER TABLE channels ADD COLUMN IF NOT EXISTS department_id uuid REFERENCES spaces (id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS channels_department_idx ON channels (department_id) WHERE department_id IS NOT NULL;
 
 -- +goose StatementBegin
-CREATE FUNCTION hearth_dept_channel(p_space uuid) RETURNS uuid LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION hearth_dept_channel(p_space uuid) RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE
     sp spaces%ROWTYPE;
     cid uuid;
@@ -51,7 +61,7 @@ END $$;
 
 -- A space marked as a department gets its channel and its people; one unmarked has its channel archived, never deleted.
 -- +goose StatementBegin
-CREATE FUNCTION hearth_space_channel() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION hearth_space_channel() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE cid uuid;
 BEGIN
     IF NEW.parent_id IS NULL AND NEW.is_department AND NEW.deleted_at IS NULL THEN
@@ -72,12 +82,13 @@ BEGIN
     RETURN NULL;
 END $$;
 -- +goose StatementEnd
+DROP TRIGGER IF EXISTS spaces_department_channel ON spaces;
 CREATE TRIGGER spaces_department_channel AFTER INSERT OR UPDATE OF name, kind, parent_id, deleted_at, is_department ON spaces
     FOR EACH ROW EXECUTE FUNCTION hearth_space_channel();
 
 -- A person filed under a department is in its channel; taken out of it, they leave it.
 -- +goose StatementBegin
-CREATE FUNCTION hearth_person_channel() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION hearth_person_channel() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE cid uuid;
 BEGIN
     IF TG_OP = 'DELETE' THEN
@@ -93,15 +104,16 @@ BEGIN
     RETURN NULL;
 END $$;
 -- +goose StatementEnd
+DROP TRIGGER IF EXISTS principal_departments_channel ON principal_departments;
 CREATE TRIGGER principal_departments_channel AFTER INSERT OR DELETE ON principal_departments
     FOR EACH ROW EXECUTE FUNCTION hearth_person_channel();
 
 -- The company-wide channel: one per organisation, everybody in it.
-ALTER TABLE channels ADD COLUMN company boolean NOT NULL DEFAULT false;
-CREATE UNIQUE INDEX channels_company_idx ON channels (org_id) WHERE company;
+ALTER TABLE channels ADD COLUMN IF NOT EXISTS company boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS channels_company_idx ON channels (org_id) WHERE company;
 
 -- +goose StatementBegin
-CREATE FUNCTION hearth_everyone_channel(p_org uuid) RETURNS uuid LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION hearth_everyone_channel(p_org uuid) RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE cid uuid; owner uuid; try text;
 BEGIN
     SELECT id INTO cid FROM channels WHERE org_id = p_org AND company;
