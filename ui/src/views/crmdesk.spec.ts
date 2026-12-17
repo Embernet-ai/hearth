@@ -1,14 +1,16 @@
 import { describe, expect, test } from 'vitest';
-import { groups, visibleItems } from '../lib/rail';
+import { groups, mine, visibleItems } from '../lib/rail';
 import { draw, page, text } from './testing/draw';
 
 const labels = (g: string, pg: any) => visibleItems(groups.find((x) => x.heading === g)!.items, pg).map((i) => i.label);
 
 describe('the CRM group of the rail', () => {
-  test('is called CRM, and team chat has its own group', () => {
+  test('is called CRM, and team chat sits in the top group right under Dashboard', () => {
     expect(groups.map((g) => g.heading)).not.toContain('Conversation');
-    expect(groups.map((g) => g.heading).slice(0, 2)).toEqual(['CRM', 'Chat']);
-    expect(labels('Chat', page())).toEqual(['Channels']);
+    expect(groups.map((g) => g.heading)).not.toContain('Chat');
+    expect(groups[0].heading).toBe('CRM');
+    const top = visibleItems(mine.items, page()).map((i) => i.label);
+    expect(top.slice(0, 2)).toEqual(['Dashboard', 'Channels']);
   });
   test('offers the sales pages to a person who works sales', () => {
     expect(labels('CRM', page({ SalesNav: true }))).toEqual(['Contacts', 'Companies', 'Deals', 'Follow-ups', 'Forecast', 'Sales reports', 'Unassigned', 'Duplicates', 'Custom fields']);

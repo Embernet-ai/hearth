@@ -271,12 +271,13 @@ describe('approvals', () => {
 describe('the rail', () => {
   test('offers Schedule & Time directly below Tools', () => {
     const items = groups.flatMap((g) => g.items).concat(mine.items);
-    expect(mine.items.map((x) => x.href).slice(0, 3)).toEqual(['/', '/tools', '/schedule']);
+    const hrefs = mine.items.map((x) => x.href);
+    expect(hrefs.slice(0, 4)).toEqual(['/', '/channels', '/tools', '/schedule']);
     expect(items.filter((x) => x.href === '/schedule').length).toBe(1);
-    expect(visibleItems([mine.items[2]], page({ SchedulePending: 3 })).length).toBe(1);
+    expect(visibleItems([mine.items[hrefs.indexOf('/schedule')]], page({ SchedulePending: 3 })).length).toBe(1);
   });
   test('stays lit on every subscreen', () => {
-    const item = mine.items[2];
+    const item = mine.items.find((x) => x.href === '/schedule')!;
     for (const p of ['/schedule', '/schedule/shifts', '/schedule/payroll']) expect(isOn(item, p)).toBe(true);
   });
 });

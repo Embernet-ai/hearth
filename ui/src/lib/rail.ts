@@ -36,6 +36,7 @@ export const mine: RailGroup = {
   dot: 'work',
   items: [
     { label: 'Dashboard', href: '/' },
+    { label: 'Channels', href: '/channels', on: pre('/channels') },
     { label: 'Tools', href: '/tools', show: (pg) => !!pg.ToolsOn },
     { label: 'Schedule & Time', href: '/schedule', badge: (pg) => pg.SchedulePending, on: pre('/schedule') },
     { label: 'Inbox', href: '/inbox', badge: (pg) => pg.Unread },
@@ -61,13 +62,6 @@ export const groups: RailGroup[] = [
       { label: 'Duplicates', href: '/crm/duplicates', show: (pg) => !!pg.SalesNav },
       { label: 'Custom fields', href: '/crm/properties', show: (pg) => !!pg.SalesNav },
     ],
-  },
-  {
-    // Team chat is not the CRM, so it has its own place. It was the first line of the group that is now the CRM.
-    key: 'g-chat',
-    heading: 'Chat',
-    dot: 'talk',
-    items: [{ label: 'Channels', href: '/channels', on: pre('/channels') }],
   },
   {
     key: 'g-work',
