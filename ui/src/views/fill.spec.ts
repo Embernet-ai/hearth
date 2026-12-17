@@ -57,7 +57,7 @@ describe('screens that fill the width keep everything', () => {
     // a tag shows beside the name, and the list filters by one
     expect(d.querySelector('tr[data-contact="k1"]')?.textContent).toContain('#embernet-work-waitlist');
     expect(d.querySelector('tr[data-contact="k2"]')?.textContent).not.toContain('#');
-    expect((d.querySelector('form[data-contact-filters] input[name="tag"]') as HTMLInputElement).getAttribute('value')).toBe('vip');
+    expect((d.querySelector('[data-contact-filters] input[name="tag"]') as HTMLInputElement).getAttribute('value')).toBe('vip');
   });
   test('dashboard: the report card, the week, the numbers and the lists', () => {
     const d = draw('dashboard', fixture('dashboard-full'));

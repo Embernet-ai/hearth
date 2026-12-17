@@ -911,14 +911,18 @@ type page struct {
 	// KBURL is the knowledge base: EmberOps' /kb pages, when this install has EmberOps. The rail's Knowledge base entry opens it.
 	KBURL string
 	// ChatUnread is what has arrived in the person's chat conversations since they last looked, for the badge on Chat in the menu.
-	ChatUnread     int
-	Unowned        []*crm.Unowned
-	CompanyTypes   []crm.CompanyType
-	TypeSel        string
-	TagSel         string
-	Labels         *crm.Labels
-	TagList        []string
-	CanManageTypes bool
+	ChatUnread   int
+	Unowned      []*crm.Unowned
+	CompanyTypes []crm.CompanyType
+	// TypeCounts is how many companies and people carry each relationship type, for the type chips above the CRM lists.
+	TypeCounts []crm.TypeCount
+	// CompanyTypeNames are the relationship types of a person's company, shown beside their own on a contact page.
+	CompanyTypeNames []string
+	TypeSel          string
+	TagSel           string
+	Labels           *crm.Labels
+	TagList          []string
+	CanManageTypes   bool
 	// Blocked is the banner of a contact, company or deal the block list covers. Nil when it does not.
 	Blocked *blockBanner
 	// Blocklist is the list on the Block list page, BlocklistRemoved the entries taken off it, and CanManageBlocklist

@@ -81,12 +81,13 @@ func KeyFor(label string) string {
 // seedTypes is the list a new organisation starts with. A migration seeds the
 // organisations that exist; this covers the ones made afterwards, on first use.
 var seedTypes = []CompanyType{
-	{Key: "client", Label: "Client", ERPRole: "customer"},
+	{Key: "client", Label: "Customer", ERPRole: "customer"},
 	{Key: "prospect", Label: "Prospect"},
 	{Key: "vendor", Label: "Vendor", ERPRole: "supplier"},
 	{Key: "partner", Label: "Partner"},
 	{Key: "contractor", Label: "Contractor", ERPRole: "supplier"},
 	{Key: "manufacturer", Label: "Manufacturer", ERPRole: "supplier"},
+	{Key: "reseller", Label: "Reseller or channel"},
 }
 
 // Types lists the organisation's company types, archived ones last. An

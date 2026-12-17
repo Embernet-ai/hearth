@@ -9,6 +9,9 @@ package main
 //	hearthctl crm-sync -timeline             also notes and calls, as Comments (one way)
 //	hearthctl crm-sync -deals                also deals as Opportunities (dry run unless -write)
 //	hearthctl crm-sync -only ID -remove      take a proof company out of EmberOps again
+//	hearthctl crm-types-backfill             what Customer and Vendor types EmberOps's records call for, writing nothing (the default)
+//	hearthctl crm-types-backfill -write      add them (only ever adds; a second run adds nothing)
+//	hearthctl crm-types-backfill -verify     count EmberOps's Customers and Suppliers against Hearth's types and name the gaps
 //
 // Reads Hearth's Postgres and talks to EmberOps with a Vord service client. It
 // has its own settings and does not use HEARTH_BACKEND: Hearth keeps its data in
@@ -137,4 +140,87 @@ func (m companyMaker) MakeCompany(ctx context.Context, name, kind string) (strin
 		return c.ID, fmt.Errorf("share the new company with sales: %w", err)
 	}
 	return c.ID, nil
+}
+
+// runCRMTypesBackfill marks the Hearth companies that EmberOps already holds as Customers and Suppliers with the matching
+// relationship type. Dry run is the default; -verify reads both sides and says whether they agree.
+func runCRMTypesBackfill(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("crm-types-backfill", flag.ExitOnError)
+	write := fs.Bool("write", false, "add the types; without it nothing is written to either side")
+	dry := fs.Bool("dry-run", false, "say what would be added and write nothing (this is the default)")
+	verify := fs.Bool("verify", false, "count EmberOps's Customers and Suppliers against the types in Hearth and name every gap; writes nothing")
+	dsn := envFlag(fs, "dsn", "HEARTH_DATABASE_URL", "Postgres connection string, or HEARTH_DATABASE_URL")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *write && (*dry || *verify) {
+		return errors.New("-write cannot be combined with -dry-run or -verify")
+	}
+	site := strings.TrimSpace(os.Getenv("CRM_SYNC_EMBEROPS_URL"))
+	issuer := strings.TrimSuffix(strings.TrimSpace(os.Getenv("HEARTH_OIDC_ISSUER")), "/")
+	id, secret := strings.TrimSpace(os.Getenv("CRM_SYNC_CLIENT_ID")), os.Getenv("CRM_SYNC_CLIENT_SECRET")
+	audience := os.Getenv("CRM_SYNC_AUDIENCE")
+	if audience == "" {
+		audience = "emberops"
+	}
+	for name, v := range map[string]string{"CRM_SYNC_EMBEROPS_URL": site, "HEARTH_OIDC_ISSUER": issuer,
+		"CRM_SYNC_CLIENT_ID": id, "CRM_SYNC_CLIENT_SECRET": secret, "HEARTH_DATABASE_URL": *dsn} {
+		if v == "" {
+			return fmt.Errorf("%s is required", name)
+		}
+	}
+	base, err := url.Parse(site)
+	if err != nil || base.Host == "" {
+		return errors.New("CRM_SYNC_EMBEROPS_URL is not a URL")
+	}
+	pools, err := pg.Open(ctx, pg.DefaultOptions(*dsn))
+	if err != nil {
+		return err
+	}
+	defer pools.Close()
+	provider, err := oidc.NewProvider(ctx, issuer)
+	if err != nil {
+		return fmt.Errorf("discover the identity provider: %w", err)
+	}
+	client := emberops.New(emberops.Config{BaseURL: base, Service: &emberops.ClientCredentials{
+		TokenURL: provider.Endpoint().TokenURL, ClientID: id, ClientSecret: secret, Scope: audience}})
+	orgID, ownerID, err := soleOwner(ctx, pools)
+	if err != nil {
+		return err
+	}
+	az := authz.New(pools.Web)
+	actor, err := az.SubjectsFor(ctx, orgID, ownerID)
+	if err != nil {
+		return fmt.Errorf("the acting principal for companies made from EmberOps: %w", err)
+	}
+	syncer := crmsync.New(pools.Web, client, orgID)
+	if *verify {
+		chk, err := syncer.VerifyTypes(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("EmberOps Customers (active): %d, with the Customer type in Hearth: %d\n", chk.Parties["customer"], chk.Typed["customer"])
+		fmt.Printf("EmberOps Suppliers (active): %d, with the Vendor type in Hearth: %d\n", chk.Parties["supplier"], chk.Typed["supplier"])
+		fmt.Printf("Hearth companies with a customer-role type: %d, with a supplier-role type: %d\n", chk.HearthTyped["customer"], chk.HearthTyped["supplier"])
+		for _, m := range chk.Missing {
+			fmt.Println("missing:", m)
+		}
+		if !chk.OK() {
+			return fmt.Errorf("%d EmberOps parties are not matched to a typed Hearth company", len(chk.Missing))
+		}
+		fmt.Println("every active Customer and Supplier is matched to a Hearth company that carries the type")
+		return nil
+	}
+	maker := companyMaker{svc: crm.New(pools.Web, az), org: orgID, actor: actor}
+	rep, err := syncer.BackfillTypes(ctx, maker, *write)
+	if rep != nil {
+		rep.Print(os.Stdout)
+	}
+	if err != nil {
+		return err
+	}
+	if rep.Failed() {
+		return errors.New("some types could not be added; run it again, it is safe to repeat")
+	}
+	return nil
 }

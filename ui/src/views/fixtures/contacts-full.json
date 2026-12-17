@@ -114,6 +114,7 @@
  "Company": null,
  "CompanyKinds": null,
  "CompanyRows": null,
+ "CompanyTypeNames": null,
  "CompanyTypes": null,
  "Compliance": null,
  "Connectors": null,
@@ -123,6 +124,7 @@
   {
    "CompanyID": "co1",
    "CompanyName": "Acme Motors",
+   "CompanyTypeLabels": null,
    "CreatedAt": "0001-01-01T00:00:00Z",
    "Email": "ada@acme.example.com",
    "ID": "k1",
@@ -138,11 +140,14 @@
     "vip"
    ],
    "Title": "Service manager",
+   "TypeKeys": null,
+   "TypeLabels": null,
    "UpdatedAt": "0001-01-01T00:00:00Z"
   },
   {
    "CompanyID": "co1",
    "CompanyName": "Acme Motors",
+   "CompanyTypeLabels": null,
    "CreatedAt": "0001-01-01T00:00:00Z",
    "Email": "grace@acme.example.com",
    "ID": "k2",
@@ -155,11 +160,14 @@
    "Phone": "555 0101",
    "Tags": null,
    "Title": "Plant engineer",
+   "TypeKeys": null,
+   "TypeLabels": null,
    "UpdatedAt": "0001-01-01T00:00:00Z"
   },
   {
    "CompanyID": null,
    "CompanyName": "",
+   "CompanyTypeLabels": null,
    "CreatedAt": "0001-01-01T00:00:00Z",
    "Email": "alan@example.com",
    "ID": "k3",
@@ -172,6 +180,8 @@
    "Phone": "555 0102",
    "Tags": null,
    "Title": "Electrician",
+   "TypeKeys": null,
+   "TypeLabels": null,
    "UpdatedAt": "0001-01-01T00:00:00Z"
   }
  ],
@@ -514,6 +524,7 @@
  "ToolsOn": false,
  "Total": 0,
  "Totals": null,
+ "TypeCounts": null,
  "TypeSel": "",
  "Undecided": 0,
  "Unowned": null,

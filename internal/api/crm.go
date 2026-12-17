@@ -498,6 +498,9 @@ type contactBody struct {
 	OwnerID     *string   `json:"owner_id"`
 	// Tags replace the person's whole tag set when sent, and are left alone when not. POST /v1/contacts/{id}/tags adds and removes by name.
 	Tags *[]string `json:"tags"`
+	// Types are relationship type keys from GET /v1/company-types (customer, vendor, partner and the rest), the same list companies use.
+	// Sent, they replace the person's own types; left alone when not.
+	Types *[]string `json:"types"`
 	// MarketingOptOut true stops marketing email to this person. There is no false: an opt-out is never taken back here.
 	MarketingOptOut *bool `json:"marketing_opt_out"`
 	// Properties are custom fields by key; a null or empty value clears one.
@@ -540,9 +543,17 @@ func (s *Service) contactJSON(r *http.Request, c *Caller, ct *crm.Contact) (map[
 	if err != nil {
 		return nil, err
 	}
+	own, err := s.sales.ContactTypes(r.Context(), c.OrgID, c.Subjects, ct.ID)
+	if err != nil {
+		return nil, err
+	}
+	typeKeys := make([]string, 0, len(own))
+	for _, t := range own {
+		typeKeys = append(typeKeys, t.Key)
+	}
 	return map[string]any{
-		"tags": nonNil(tags),
-		"id":   ct.ID, "name": ct.Name, "email": ct.Email, "phone": ct.Phone, "title": ct.Title,
+		"tags": nonNil(tags), "types": typeKeys,
+		"id": ct.ID, "name": ct.Name, "email": ct.Email, "phone": ct.Phone, "title": ct.Title,
 		"notes": ct.Notes, "company_id": company, "company_name": ct.CompanyName,
 		"linkedin_url": d.LinkedIn, "extra_emails": nonNil(d.ExtraEmails), "extra_phones": nonNil(d.ExtraPhones),
 		"owner_id": nilIfEmpty(d.OwnerID), "owner_name": d.OwnerName,
@@ -592,6 +603,7 @@ func (s *Service) listContacts(w http.ResponseWriter, r *http.Request) {
 			"id": x.ID, "name": x.Name, "email": x.Email, "phone": x.Phone, "title": x.Title,
 			"company_id": company, "company_name": x.CompanyName, "linkedin_url": x.LinkedIn,
 			"owner_id": nilIfEmpty(x.OwnerID), "owner_name": x.OwnerName, "tags": nonNil(x.Tags),
+			"types": nonNil(x.TypeKeys), "company_types": nonNil(x.CompanyTypeLabels),
 			"created_at": x.CreatedAt, "updated_at": x.UpdatedAt,
 		})
 	}
@@ -642,6 +654,11 @@ func (s *Service) createContact(w http.ResponseWriter, r *http.Request) {
 		}
 		if b.Tags != nil {
 			if err := s.sales.SetContactTags(r.Context(), c.OrgID, c.Subjects, made.ID, *b.Tags); err != nil {
+				return made.ID, err
+			}
+		}
+		if b.Types != nil {
+			if err := s.sales.SetContactTypes(r.Context(), c.OrgID, c.Subjects, made.ID, *b.Types); err != nil {
 				return made.ID, err
 			}
 		}
@@ -741,6 +758,12 @@ func (s *Service) patchContact(w http.ResponseWriter, r *http.Request) {
 	}
 	if b.Tags != nil {
 		if err := s.sales.SetContactTags(r.Context(), c.OrgID, c.Subjects, id, *b.Tags); err != nil {
+			crmErr(w, err, "you cannot change that contact")
+			return
+		}
+	}
+	if b.Types != nil {
+		if err := s.sales.SetContactTypes(r.Context(), c.OrgID, c.Subjects, id, *b.Types); err != nil {
 			crmErr(w, err, "you cannot change that contact")
 			return
 		}

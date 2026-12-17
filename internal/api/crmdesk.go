@@ -85,7 +85,7 @@ func followupJSON(f *crm.Followup) map[string]any {
 func (s *Service) listFollowups(w http.ResponseWriter, r *http.Request, d crm.Desk) {
 	c := from(r)
 	v := r.URL.Query()
-	q := crm.FollowupQuery{Assignee: v.Get("assignee"), Status: v.Get("status"), Due: v.Get("due"), Kind: v.Get("kind"),
+	q := crm.FollowupQuery{Assignee: v.Get("assignee"), Status: v.Get("status"), Due: v.Get("due"), Kind: v.Get("kind"), Type: v.Get("type"),
 		Limit: queryInt(r, "limit", 100, 500), Offset: queryInt(r, "offset", 0, 0)}
 	if q.Assignee == "me" {
 		q.Assignee = c.PrincipalID
@@ -350,6 +350,8 @@ type bulkBody struct {
 	Stage   string   `json:"stage"`
 	AddTag  string   `json:"add_tag"`
 	AddType string   `json:"add_type"`
+	// RemoveType takes a relationship type off every record named, on companies and contacts.
+	RemoveType string `json:"remove_type"`
 }
 
 func (s *Service) bulk(w http.ResponseWriter, r *http.Request, d crm.Desk) {
@@ -360,7 +362,7 @@ func (s *Service) bulk(w http.ResponseWriter, r *http.Request, d crm.Desk) {
 		return
 	}
 	res, err := d.BulkApply(r.Context(), c.OrgID, c.Subjects, crm.BulkSpec{Type: core.EntityType(b.Type), IDs: b.IDs,
-		Owner: b.Owner, Stage: b.Stage, AddTag: b.AddTag, AddType: b.AddType})
+		Owner: b.Owner, Stage: b.Stage, AddTag: b.AddTag, AddType: b.AddType, RemoveType: b.RemoveType})
 	if err != nil {
 		crmErr(w, err, "you cannot change those")
 		return

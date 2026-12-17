@@ -84,7 +84,7 @@ func (s *Syncer) fromOps(ctx context.Context, rep *Report, maker CompanyMaker, w
 			s.add(rep, Action{"union", "", rd.dt, "failed", err.Error()})
 			continue
 		}
-		label, key := "Client", "client"
+		label, key := "Customer", "client"
 		if role == "supplier" {
 			label, key = "Vendor", "vendor"
 		}

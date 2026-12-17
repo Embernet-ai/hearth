@@ -164,7 +164,7 @@ func ownerParam(r *http.Request) string {
 func (s *Server) followupQuery(r *http.Request) (crm.FollowupQuery, deskData) {
 	v := r.URL.Query()
 	who := v.Get("who")
-	q := crm.FollowupQuery{Status: v.Get("status"), Due: v.Get("due"), Assignee: who, Kind: v.Get("kind")}
+	q := crm.FollowupQuery{Status: v.Get("status"), Due: v.Get("due"), Assignee: who, Kind: v.Get("kind"), Type: v.Get("type")}
 	if who == "me" {
 		q.Assignee = auth.From(r.Context()).PrincipalID
 	}
@@ -199,7 +199,10 @@ func (s *Server) followupsPage(w http.ResponseWriter, r *http.Request) {
 	if d.Status == "" {
 		d.Status = "open"
 	}
+	typed := page{}
+	s.relationshipTypes(r, id, q.Type, &typed)
 	s.render(w, r, "followups", page{Title: "Follow-ups", SalesOn: true, Owners: s.owners(r), Desk: &d,
+		CompanyTypes: typed.CompanyTypes, TypeSel: typed.TypeSel, TypeCounts: typed.TypeCounts,
 		Pager: pagerFor(r, crm.ListQuery{Limit: pageSize, Offset: q.Offset}, len(rows), total)})
 }
 
@@ -524,7 +527,7 @@ func (s *Server) bulkChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b := crm.BulkSpec{Type: core.EntityType(r.FormValue("type")), IDs: r.Form["ids"], Stage: r.FormValue("stage"),
-		AddTag: r.FormValue("add_tag"), AddType: r.FormValue("add_type")}
+		AddTag: r.FormValue("add_tag"), AddType: r.FormValue("add_type"), RemoveType: r.FormValue("remove_type")}
 	switch o := strings.TrimSpace(r.FormValue("owner")); o {
 	case "":
 	case "none":

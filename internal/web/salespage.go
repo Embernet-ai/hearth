@@ -182,6 +182,14 @@ func pagerFor(r *http.Request, q crm.ListQuery, n, total int) *pager {
 // Companies and contacts, paged
 // -----------------------------------------------------------------------------
 
+// relationshipTypes puts what every CRM list needs for its type filter on the page: the types to choose from, the one chosen, and the
+// counts behind the one-click type chips above the list.
+func (s *Server) relationshipTypes(r *http.Request, id *auth.Identity, selected string, p *page) {
+	p.CompanyTypes, _ = s.sales.Types(r.Context(), id.OrgID, false)
+	p.TypeSel = selected
+	p.TypeCounts, _ = s.sales.TypeCounts(r.Context(), id.OrgID, id.Subjects)
+}
+
 func (s *Server) companiesPage(w http.ResponseWriter, r *http.Request) bool {
 	if s.sales == nil {
 		return false
@@ -199,8 +207,11 @@ func (s *Server) companiesPage(w http.ResponseWriter, r *http.Request) bool {
 	admin, _ := s.auth.IsAdmin(r.Context(), id.OrgID, id.PrincipalID)
 	var extras page
 	s.groupAndViews(r, id, "companies", q, len(rows), func(i int, key string) string { return crm.CompanyGroup(rows[i], key) }, &extras)
+	typed := page{}
+	s.relationshipTypes(r, id, q.Type, &typed)
 	s.render(w, r, "companies", page{
-		CRMGroup: extras.CRMGroup, CRMGroupOptions: extras.CRMGroupOptions, CRMRowGroups: extras.CRMRowGroups, CRMGroupCounts: extras.CRMGroupCounts,
+		TypeCounts: typed.TypeCounts,
+		CRMGroup:   extras.CRMGroup, CRMGroupOptions: extras.CRMGroupOptions, CRMRowGroups: extras.CRMRowGroups, CRMGroupCounts: extras.CRMGroupCounts,
 		CRMViews: extras.CRMViews, CRMViewsOn: extras.CRMViewsOn, ListFrom: extras.ListFrom, Me: extras.Me,
 		CompanyTypes: types, TypeSel: q.Type, TagSel: q.Tag, TagList: tagList, CanManageTypes: admin,
 		Title: "Companies", SalesOn: true, CompanyRows: rows, Filter: q.Kind, Desk: s.listFields(r, core.EntityCompany, nil),
@@ -235,7 +246,10 @@ func (s *Server) contactsPage(w http.ResponseWriter, r *http.Request) bool {
 	tagList, _ := s.sales.ContactTagsInUse(r.Context(), id.OrgID, id.Subjects)
 	var extras page
 	s.groupAndViews(r, id, "contacts", q, len(rows), func(i int, key string) string { return crm.ContactGroup(rows[i], key) }, &extras)
+	typed := page{}
+	s.relationshipTypes(r, id, q.Type, &typed)
 	s.render(w, r, "contacts", page{
+		CompanyTypes: typed.CompanyTypes, TypeSel: typed.TypeSel, TypeCounts: typed.TypeCounts,
 		CRMGroup: extras.CRMGroup, CRMGroupOptions: extras.CRMGroupOptions, CRMRowGroups: extras.CRMRowGroups, CRMGroupCounts: extras.CRMGroupCounts,
 		CRMViews: extras.CRMViews, CRMViewsOn: extras.CRMViewsOn, ListFrom: extras.ListFrom, Me: extras.Me,
 		Title: "Contacts", SalesOn: true, ContactRows: rows, Companies: picker, TagSel: q.Tag, TagList: tagList,
@@ -310,10 +324,10 @@ func (s *Server) contactsCSV(w http.ResponseWriter, r *http.Request) {
 		ids[i] = c.ID
 	}
 	extra := s.exportFields(r, core.EntityContact, ids)
-	_ = cw.Write(append([]string{"Name", "Company", "Title", "Email", "Phone", "Owner", "LinkedIn", "Notes", "Created"}, extra.header()...))
+	_ = cw.Write(append([]string{"Name", "Company", "Title", "Email", "Phone", "Owner", "LinkedIn", "Types", "Notes", "Created"}, extra.header()...))
 	for _, c := range rows {
 		_ = cw.Write(append([]string{safeCell(c.Name), safeCell(c.CompanyName), c.Title, c.Email, c.Phone, c.OwnerName,
-			c.LinkedIn, safeCell(c.Notes), c.CreatedAt.Format("2006-01-02")}, extra.cells(c.ID)...))
+			c.LinkedIn, strings.Join(append(append([]string{}, c.TypeLabels...), c.CompanyTypeLabels...), "; "), safeCell(c.Notes), c.CreatedAt.Format("2006-01-02")}, extra.cells(c.ID)...))
 	}
 	cw.Flush()
 }
@@ -402,6 +416,10 @@ func (s *Server) saveContactDetails(w http.ResponseWriter, r *http.Request) {
 			s.crmFail(w, r, err, "you cannot change that contact")
 			return
 		}
+		if err := s.sales.SetContactTypes(r.Context(), id.OrgID, id.Subjects, cid, r.Form["types"]); err != nil {
+			s.crmFail(w, r, err, "you cannot change that contact")
+			return
+		}
 	}
 	http.Redirect(w, r, "/contacts/"+cid, http.StatusSeeOther)
 }
@@ -437,7 +455,22 @@ func (s *Server) salesFor(r *http.Request, ref core.Ref, p *page) {
 		if terr != nil {
 			s.log.WarnContext(r.Context(), "load contact tags", "error", terr)
 		}
-		p.Labels = &crm.Labels{Tags: tags}
+		own, _ := s.sales.ContactTypes(r.Context(), id.OrgID, id.Subjects, ref.ID)
+		p.Labels = &crm.Labels{Types: own, Tags: tags}
+		if p.Contact != nil && p.Contact.CompanyID != nil && *p.Contact.CompanyID != "" {
+			if cl, cerr := s.sales.CompanyLabels(r.Context(), id.OrgID, id.Subjects, *p.Contact.CompanyID); cerr == nil {
+				mine := map[string]bool{}
+				for _, t := range own {
+					mine[t.Key] = true
+				}
+				for _, t := range cl.Types {
+					if !mine[t.Key] {
+						p.CompanyTypeNames = append(p.CompanyTypeNames, t.Label)
+					}
+				}
+			}
+		}
+		p.CompanyTypes, _ = s.sales.Types(r.Context(), id.OrgID, false)
 		p.TagList, _ = s.sales.ContactTagsInUse(r.Context(), id.OrgID, id.Subjects)
 	}
 	if p.Deals, err = s.sales.DealsFor(r.Context(), id.OrgID, id.Subjects, ref); err != nil {
@@ -551,6 +584,7 @@ func (s *Server) listDeals(w http.ResponseWriter, r *http.Request) {
 		p.Companies = append(p.Companies, &c)
 	}
 	p.Desk = s.listFields(r, core.EntityDeal, nil)
+	s.relationshipTypes(r, id, q.Type, &p)
 	s.render(w, r, "deals", p)
 }
 

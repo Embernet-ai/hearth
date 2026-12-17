@@ -267,6 +267,8 @@ KBURL
 ChatUnread
 Unowned
 CompanyTypes
+TypeCounts
+CompanyTypeNames
 TypeSel
 TagSel
 Labels

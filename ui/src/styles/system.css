@@ -305,3 +305,31 @@ main label[style*="white-space:nowrap"] { white-space: normal !important; }
 /* ---- the wordmark in the side panel: the mark, then Hearth ---------------------------------------------------------------------- */
 .brand { display: inline-flex; align-items: center; gap: var(--s-2); }
 .brand .mark { flex: none; display: block; }
+
+/* CRM lists: the type chips sit right under the title and are the one type filter; the toolbar is one row (search, owner, tag,
+   group by, and a More menu), and every control applies when it changes. */
+.typechips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-3); }
+.typechips .chip, .moremenu > summary.chip { font-size: var(--en-fs-sm, 0.875rem); padding: 0.3em 1em; }
+.typechips .count { opacity: 0.7; margin-left: 0.25em; }
+.crmtoolbar { display: flex; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-3); flex-wrap: nowrap; }
+.crmtoolbar > form { display: none; }
+.crmtoolbar > input[type="search"] { flex: 1 1 16rem; min-width: 0; }
+.crmtoolbar > select, .crmtoolbar > input[name="tag"] { flex: 0 0 auto; width: auto; }
+.crmtoolbar > label { flex: 0 0 auto; }
+details.moretypes, details.moremenu { position: relative; flex: 0 0 auto; }
+details.moretypes > summary, details.moremenu > summary { cursor: pointer; list-style: none; }
+details.moretypes > summary::-webkit-details-marker, details.moremenu > summary::-webkit-details-marker { display: none; }
+details .menu { position: absolute; z-index: 30; top: calc(100% + 0.25rem); left: 0; min-width: 14rem; display: flex; flex-direction: column; gap: var(--s-2);
+  padding: var(--s-3); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); }
+details.moremenu > .menu { left: auto; right: 0; min-width: 18rem; }
+details .menu > a { padding: 0.35rem 0.5rem; border-radius: 8px; }
+details .menu > a:hover { background: var(--hover); text-decoration: none; }
+details .menu .menurow { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; margin: 0; }
+details.moretypes > .menu { flex-direction: row; flex-wrap: wrap; min-width: 16rem; }
+@media (max-width: 40rem) {
+  .crmtoolbar { flex-wrap: wrap; }
+  .crmtoolbar > input[type="search"] { flex: 1 1 100%; }
+  .typechips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--s-1); }
+  .typechips .chip { white-space: nowrap; }
+  details.moremenu > .menu { right: auto; left: 0; }
+}
