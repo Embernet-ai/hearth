@@ -604,6 +604,9 @@ func run() error {
 	// The Machine: the locked system channel, its scheduled jobs, and the tools to post as the system and add jobs.
 	machineSvc := machine.New(pools.Web, channelsSvc, cfg.PublicBaseURL.String(), log)
 	apiSvc.WithMachine(machineSvc)
+	machineSvc.OnPost(func(channelID string) {
+		hub.Publish(realtime.ChannelTopic(channelID), realtime.Event{Name: "message", Data: channelID})
+	})
 	mcpSrv.Add(apiSvc.MachineTools())
 	// Archive and restore, comments, time, assigning and sites: the rest of what the app does.
 	apiSvc.WithComments(channelsSvc)

@@ -66,6 +66,8 @@ type Service struct {
 	log     *slog.Logger
 	// now is the clock, replaceable so a test can say what morning it is.
 	now func() time.Time
+	// posted tells open browsers a message arrived in the channel. Optional.
+	posted func(channelID string)
 }
 
 // New builds the service. baseURL is the deployment's public address, for the link in a post.
@@ -75,6 +77,9 @@ func New(db *pgxpool.Pool, chat *channels.Service, baseURL string, log *slog.Log
 	}
 	return &Service{db: db, chat: chat, baseURL: strings.TrimSuffix(baseURL, "/"), log: log, now: time.Now}
 }
+
+// OnPost registers what to call after the system posts, so open tabs refetch. The web server hands in its hub here.
+func (s *Service) OnPost(f func(channelID string)) { s.posted = f }
 
 // SetClock replaces the clock. For tests.
 func (s *Service) SetClock(f func() time.Time) { s.now = f }
@@ -532,6 +537,9 @@ func (s *Service) PostAs(ctx context.Context, orgID, actorID, body string) (*cha
 	m, err := s.chat.PostAsMachine(ctx, orgID, info.PrincipalID, info.ChannelID, body)
 	if err != nil {
 		return nil, err
+	}
+	if s.posted != nil {
+		s.posted(info.ChannelID)
 	}
 	if err := audit.Record(ctx, s.db, audit.Entry{OrgID: orgID, ActorID: actorID, Action: audit.ActionMachinePost,
 		EntityType: "channel", EntityID: info.ChannelID, After: map[string]any{"message_id": m.ID, "body": body}}); err != nil {

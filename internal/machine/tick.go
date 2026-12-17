@@ -159,6 +159,9 @@ func (s *Service) runJob(ctx context.Context, orgID string, j *Job, today time.T
 		if err != nil {
 			return false, err
 		}
+		if s.posted != nil {
+			s.posted(info.ChannelID)
+		}
 		if _, err := s.db.Exec(ctx, `
 			UPDATE machine_runs SET status = 'posted', message_id = $3, finished_at = now() WHERE job_id = $1 AND run_day = $2::date`,
 			j.ID, day, m.ID); err != nil {
