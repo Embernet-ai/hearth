@@ -606,13 +606,17 @@ func run() error {
 	// The Machine: the locked system channel, its scheduled jobs, and the tools to post as the system and add jobs.
 	// EmberNet University: Hearth assigns, the learning platform (Frappe LMS inside EmberOps) teaches. On when a platform address is set.
 	var uniSvc *university.Service
-	if cfg.UniversityURL != nil && oidcRP != nil {
+	universityToken := cfg.UniversityTokenURL
+	if universityToken == "" && oidcRP != nil {
+		universityToken = oidcRP.OAuth().Endpoint.TokenURL
+	}
+	if cfg.UniversityURL != nil && universityToken != "" {
 		uc := ops
 		if uc == nil || cfg.UniversityClientID != "" {
 			uc = emberops.New(emberops.Config{
 				BaseURL: cfg.UniversityURL,
 				Service: &emberops.ClientCredentials{
-					TokenURL: oidcRP.OAuth().Endpoint.TokenURL, ClientID: cfg.UniversityClientID,
+					TokenURL: universityToken, ClientID: cfg.UniversityClientID,
 					ClientSecret: cfg.UniversityClientSecret, Scope: cfg.EmberOPSAudience,
 				},
 			})
@@ -625,7 +629,7 @@ func run() error {
 		})
 		log.Info("university enabled", "platform", cfg.UniversityURL.String())
 	} else if cfg.UniversityURL != nil {
-		log.Warn("HEARTH_UNIVERSITY_URL is set but single sign-on is not, so the University stays off")
+		log.Warn("HEARTH_UNIVERSITY_URL is set but there is no token endpoint (single sign-on is off and HEARTH_UNIVERSITY_TOKEN_URL is not set), so the University stays off")
 	}
 	machineSvc := machine.New(pools.Web, channelsSvc, cfg.PublicBaseURL.String(), log)
 	apiSvc.WithMachine(machineSvc)

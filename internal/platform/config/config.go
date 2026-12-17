@@ -267,6 +267,8 @@ type Config struct {
 	UniversityURL           *url.URL
 	UniversityClientID      string
 	UniversityClientSecret  string
+	// UniversityTokenURL is the token endpoint the service client signs in at. Empty means the single sign-on provider's.
+	UniversityTokenURL string
 	UniversityWebhookSecret string
 	UniversityAssigners     []string
 	// UniversityPublicURL is where people open the courses, e.g. https://university.example.com.
@@ -725,6 +727,7 @@ func loadUniversity(cfg *Config, fail func(string, ...any)) {
 	cfg.UniversityClientSecret = os.Getenv("HEARTH_UNIVERSITY_CLIENT_SECRET")
 	cfg.UniversityWebhookSecret = os.Getenv("HEARTH_UNIVERSITY_WEBHOOK_SECRET")
 	cfg.UniversityAssigners = splitList(os.Getenv("HEARTH_UNIVERSITY_ASSIGNERS"))
+	cfg.UniversityTokenURL = strings.TrimSpace(os.Getenv("HEARTH_UNIVERSITY_TOKEN_URL"))
 	cfg.UniversityPublicURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_UNIVERSITY_PUBLIC_URL")), "/")
 	if raw == "" {
 		if cfg.UniversityClientID != "" || cfg.UniversityClientSecret != "" {
