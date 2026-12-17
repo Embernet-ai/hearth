@@ -130,8 +130,9 @@ func TestSubjectSetIncludesChannelMemberships(t *testing.T) {
 
 	dave := f.subjects(t, f.dave)
 	for _, s := range dave {
-		if s.Kind == core.SubjectChannel {
-			t.Errorf("dave is in no channels but his subject set has %s", s.Key())
+		// Everybody is in the company channel, so the check is that dave is not in bob's channel.
+		if s.Kind == core.SubjectChannel && s.ID == f.chID {
+			t.Errorf("dave is not in the channel but his subject set has %s", s.Key())
 		}
 	}
 }

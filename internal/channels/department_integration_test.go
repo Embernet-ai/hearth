@@ -15,7 +15,7 @@ func TestDepartmentsAreTheChannels(t *testing.T) {
 	ctx := context.Background()
 	db := f.pools.Web
 	space := uuid.NewString()
-	if _, err := db.Exec(ctx, `INSERT INTO spaces (id, org_id, name, kind, created_by) VALUES ($1,$2,'Quality','area',$3)`, space, f.org, f.alice); err != nil {
+	if _, err := db.Exec(ctx, `INSERT INTO spaces (id, org_id, name, kind, created_by, is_department) VALUES ($1,$2,'Quality','area',$3,true)`, space, f.org, f.alice); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -55,11 +55,35 @@ func TestDepartmentsAreTheChannels(t *testing.T) {
 	if n := count(`SELECT count(*) FROM channel_members WHERE channel_id=$1 AND principal_id=$2`, ch, f.bob); n != 0 {
 		t.Fatalf("a person taken out of the department is still in its channel")
 	}
+	// the company channel has everybody, and a space that is not marked as a department has no channel
+	var everyone string
+	if err := db.QueryRow(ctx, `SELECT id::text FROM channels WHERE org_id=$1 AND company`, f.org).Scan(&everyone); err != nil {
+		t.Fatalf("no Everyone channel: %v", err)
+	}
+	if n := count(`SELECT count(*) FROM channel_members WHERE channel_id=$1`, everyone); n != 2 {
+		t.Fatalf("Everyone has %d people, want alice and bob", n)
+	}
+	other := uuid.NewString()
+	if _, err := db.Exec(ctx, `INSERT INTO spaces (id, org_id, name, kind, created_by) VALUES ($1,$2,'Daily reports','area',$3)`, other, f.org, f.alice); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(`SELECT count(*) FROM channels WHERE department_id=$1`, other); n != 0 {
+		t.Fatalf("an area that is not a department got a channel")
+	}
+	if _, err := db.Exec(ctx, `UPDATE spaces SET is_department=false WHERE id=$1`, space); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(`SELECT count(*) FROM channels WHERE id=$1 AND archived_at IS NOT NULL`, ch); n != 1 {
+		t.Fatalf("unmarking a department archives its channel, it never deletes it")
+	}
+	if _, err := db.Exec(ctx, `UPDATE spaces SET is_department=true WHERE id=$1`, space); err != nil {
+		t.Fatal(err)
+	}
 	// a folder inside a department is not a department
 	if _, err := db.Exec(ctx, `INSERT INTO spaces (id, org_id, parent_id, name, kind, created_by) VALUES ($1,$2,$3,'Audits','folder',$4)`, uuid.NewString(), f.org, space, f.alice); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(`SELECT count(*) FROM channels WHERE org_id=$1 AND department_id IS NOT NULL`, f.org); n != 1 {
+	if n := count(`SELECT count(*) FROM channels WHERE org_id=$1 AND department_id IS NOT NULL AND archived_at IS NULL`, f.org); n != 1 {
 		t.Fatalf("%d department channels, want 1", n)
 	}
 }

@@ -122,8 +122,10 @@ func TestDirectMessagesAreOnlyForTheirPeople(t *testing.T) {
 		t.Fatalf("somebody who is not here: %v", err)
 	}
 	// carol is not in the first conversation after all of that, and the archive of ClickUp direct messages is private the same way
-	if l, _ := f.svc.List(ctx, f.org, dave); len(l) != 0 {
-		t.Fatalf("dave is in no conversation and sees none, saw %d", len(l))
+	for _, c := range func() []*channels.Channel { l, _ := f.svc.List(ctx, f.org, dave); return l }() {
+		if c.Kind == "dm" {
+			t.Fatalf("dave is in no conversation and sees none, saw %s", c.ID)
+		}
 	}
 }
 

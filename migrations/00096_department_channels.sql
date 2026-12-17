@@ -1,8 +1,16 @@
--- Departments are the chat channels: every department (a top-level space) has a channel, its people are in it, and there is no manual
--- channel setup. A trigger keeps it so, which is how a department or a person added by any path (the page, the API, an import, SCIM) is
--- handled with nothing to remember.
+-- Departments are the chat channels: every department has a channel, its people are in it, and there is no manual channel setup. There
+-- is also one company-wide Everyone channel that every person is in. Triggers keep it so, which is how a department or a person added
+-- by any path (the page, the API, an import, SCIM) is handled with nothing to remember.
+--
+-- A department is a top-level area an admin has marked as one (spaces.is_department). Areas like Knowledge base or Daily reports are
+-- spaces, not departments, and get no channel.
 
 -- +goose Up
+ALTER TABLE spaces ADD COLUMN is_department boolean NOT NULL DEFAULT false;
+UPDATE spaces SET is_department = true
+ WHERE parent_id IS NULL AND kind = 'area' AND deleted_at IS NULL
+   AND lower(name) IN ('engineering', 'sales', 'marketing', 'operations', 'hr', 'finance');
+
 ALTER TABLE channels ADD COLUMN department_id uuid REFERENCES spaces (id) ON DELETE SET NULL;
 CREATE UNIQUE INDEX channels_department_idx ON channels (department_id) WHERE department_id IS NOT NULL;
 
@@ -15,12 +23,14 @@ DECLARE
     try text;
     n int := 0;
 BEGIN
-    SELECT * INTO sp FROM spaces WHERE id = p_space AND parent_id IS NULL AND kind = 'area' AND deleted_at IS NULL;
+    SELECT * INTO sp FROM spaces WHERE id = p_space AND parent_id IS NULL AND is_department AND deleted_at IS NULL;
     IF NOT FOUND THEN RETURN NULL; END IF;
     SELECT id INTO cid FROM channels WHERE department_id = sp.id;
-    IF cid IS NOT NULL THEN RETURN cid; END IF;
-    base := regexp_replace(lower(sp.name), '[^a-z0-9]+', '-', 'g');
-    base := trim(both '-' from base);
+    IF cid IS NOT NULL THEN
+        UPDATE channels SET archived_at = NULL WHERE id = cid AND archived_at IS NOT NULL;
+        RETURN cid;
+    END IF;
+    base := trim(both '-' from regexp_replace(lower(sp.name), '[^a-z0-9]+', '-', 'g'));
     IF base = '' THEN base := 'department'; END IF;
     LOOP
         try := 'dept-' || base || CASE WHEN n = 0 THEN '' ELSE '-' || n END;
@@ -39,11 +49,22 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
+-- A space marked as a department gets its channel and its people; one unmarked has its channel archived, never deleted.
 -- +goose StatementBegin
 CREATE FUNCTION hearth_space_channel() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE cid uuid;
 BEGIN
-    IF NEW.parent_id IS NULL AND NEW.kind = 'area' AND NEW.deleted_at IS NULL THEN
-        PERFORM hearth_dept_channel(NEW.id);
+    IF NEW.parent_id IS NULL AND NEW.is_department AND NEW.deleted_at IS NULL THEN
+        cid := hearth_dept_channel(NEW.id);
+        IF cid IS NOT NULL THEN
+            INSERT INTO channel_members (channel_id, principal_id, role, last_read_at)
+            SELECT cid, pd.principal_id, 'member', now() FROM principal_departments pd
+              JOIN principals p ON p.id = pd.principal_id AND p.status = 'active'
+             WHERE pd.space_id = NEW.id
+            ON CONFLICT DO NOTHING;
+        END IF;
+    ELSIF TG_OP = 'UPDATE' THEN
+        UPDATE channels SET archived_at = COALESCE(archived_at, now()) WHERE department_id = NEW.id;
     END IF;
     IF TG_OP = 'UPDATE' AND NEW.name IS DISTINCT FROM OLD.name THEN
         UPDATE channels SET name = NEW.name, topic = 'The ' || NEW.name || ' department', updated_at = now() WHERE department_id = NEW.id;
@@ -51,7 +72,7 @@ BEGIN
     RETURN NULL;
 END $$;
 -- +goose StatementEnd
-CREATE TRIGGER spaces_department_channel AFTER INSERT OR UPDATE OF name, kind, parent_id, deleted_at ON spaces
+CREATE TRIGGER spaces_department_channel AFTER INSERT OR UPDATE OF name, kind, parent_id, deleted_at, is_department ON spaces
     FOR EACH ROW EXECUTE FUNCTION hearth_space_channel();
 
 -- A person filed under a department is in its channel; taken out of it, they leave it.
@@ -75,14 +96,61 @@ END $$;
 CREATE TRIGGER principal_departments_channel AFTER INSERT OR DELETE ON principal_departments
     FOR EACH ROW EXECUTE FUNCTION hearth_person_channel();
 
--- Backfill: a channel for every department that has none, and everybody in their department's channel.
-SELECT hearth_dept_channel(id) FROM spaces WHERE parent_id IS NULL AND kind = 'area' AND deleted_at IS NULL;
+-- The company-wide channel: one per organisation, everybody in it.
+ALTER TABLE channels ADD COLUMN company boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX channels_company_idx ON channels (org_id) WHERE company;
+
+-- +goose StatementBegin
+CREATE FUNCTION hearth_everyone_channel(p_org uuid) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE cid uuid; owner uuid;
+BEGIN
+    SELECT id INTO cid FROM channels WHERE org_id = p_org AND company;
+    IF cid IS NOT NULL THEN RETURN cid; END IF;
+    SELECT id INTO owner FROM principals WHERE org_id = p_org AND kind = 'user' ORDER BY created_at LIMIT 1;
+    IF owner IS NULL THEN RETURN NULL; END IF;
+    INSERT INTO channels (id, org_id, slug, name, topic, visibility, created_by, company)
+    VALUES (gen_random_uuid(), p_org, 'everyone', 'Everyone', 'The whole company', 'private', owner, true)
+    ON CONFLICT DO NOTHING;
+    SELECT id INTO cid FROM channels WHERE org_id = p_org AND company;
+    RETURN cid;
+END $$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION hearth_new_person_channel() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE cid uuid;
+BEGIN
+    IF NEW.kind = 'user' AND NEW.status = 'active' THEN
+        cid := hearth_everyone_channel(NEW.org_id);
+        IF cid IS NOT NULL THEN
+            INSERT INTO channel_members (channel_id, principal_id, role, last_read_at) VALUES (cid, NEW.id, 'member', now())
+            ON CONFLICT DO NOTHING;
+        END IF;
+    END IF;
+    RETURN NULL;
+END $$;
+-- +goose StatementEnd
+CREATE TRIGGER principals_everyone_channel AFTER INSERT OR UPDATE OF status ON principals
+    FOR EACH ROW EXECUTE FUNCTION hearth_new_person_channel();
+
+-- Backfill: a channel for every marked department and for the company, and everybody in theirs.
+SELECT hearth_dept_channel(id) FROM spaces WHERE parent_id IS NULL AND is_department AND deleted_at IS NULL;
 INSERT INTO channel_members (channel_id, principal_id, role, last_read_at)
 SELECT c.id, pd.principal_id, 'member', now() FROM principal_departments pd JOIN channels c ON c.department_id = pd.space_id
 JOIN principals p ON p.id = pd.principal_id AND p.status = 'active'
 ON CONFLICT DO NOTHING;
+SELECT hearth_everyone_channel(id) FROM orgs;
+INSERT INTO channel_members (channel_id, principal_id, role, last_read_at)
+SELECT c.id, p.id, 'member', now() FROM channels c JOIN principals p ON p.org_id = c.org_id AND p.kind = 'user' AND p.status = 'active'
+WHERE c.company
+ON CONFLICT DO NOTHING;
 
 -- +goose Down
+DROP TRIGGER IF EXISTS principals_everyone_channel ON principals;
+DROP FUNCTION IF EXISTS hearth_new_person_channel();
+DROP FUNCTION IF EXISTS hearth_everyone_channel(uuid);
+DROP INDEX IF EXISTS channels_company_idx;
+ALTER TABLE channels DROP COLUMN IF EXISTS company;
 DROP TRIGGER IF EXISTS principal_departments_channel ON principal_departments;
 DROP TRIGGER IF EXISTS spaces_department_channel ON spaces;
 DROP FUNCTION IF EXISTS hearth_person_channel();
@@ -90,3 +158,4 @@ DROP FUNCTION IF EXISTS hearth_space_channel();
 DROP FUNCTION IF EXISTS hearth_dept_channel(uuid);
 DROP INDEX IF EXISTS channels_department_idx;
 ALTER TABLE channels DROP COLUMN IF EXISTS department_id;
+ALTER TABLE spaces DROP COLUMN IF EXISTS is_department;
