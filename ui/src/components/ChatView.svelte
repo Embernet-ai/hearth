@@ -10,14 +10,16 @@
   const archived = $derived(!!ch?.ArchivedAt);
   const isDM = $derived(ch?.Kind === 'dm');
   const title = $derived(isDM ? (ch?.Peers ?? []).join(', ') || 'Direct message' : ch?.Name);
-  const canPost = $derived(!!chId && !!ch?.Member && !archived);
+  // The Machine is locked: people read it and react to it, and only the system posts.
+  const locked = $derived(!!ch?.System);
+  const canPost = $derived(!!chId && !!ch?.Member && !archived && !locked);
   const archivedView = $derived(!!dot?.ArchivedView);
 
   let msgs: any[] = $state([]);
   let more = $state(false);
   let loading = $state(true);
   let err = $state('');
-  const fromPage = (l: any[]) => (l ?? []).map((c: any) => ({ id: c.ID, name: c.Name, topic: c.Topic, private: c.Visibility === 'private', member: c.Member, unread: c.Unread, kind: c.Kind, peers: c.Peers ?? [], slug: c.Slug, lastLine: c.LastLine, lastAt: c.LastAt }));
+  const fromPage = (l: any[]) => (l ?? []).map((c: any) => ({ id: c.ID, name: c.Name, topic: c.Topic, private: c.Visibility === 'private', member: c.Member, unread: c.Unread, kind: c.Kind, system: !!c.System, peers: c.Peers ?? [], slug: c.Slug, lastLine: c.LastLine, lastAt: c.LastAt }));
   let railList: any[] = $state(untrack(() => (dot?.ArchivedView ? [] : fromPage(dot?.Channels))));
   let thread: any = $state(null);
   let replies: any[] = $state([]);
@@ -146,7 +148,8 @@
   const hue = (n: string) => { let h = 0; for (const c of n || '?') h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
   const tint = (n: string) => `background: color-mix(in srgb, hsl(${hue(n)} 70% 50%) 28%, var(--panel)); color: var(--fg)`;
   const stamp = (iso: string | null) => { if (!iso) return ''; const d = new Date(iso), n = new Date(); return d.toDateString() === n.toDateString() ? clock(iso) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
-  const departments = $derived([...railList.filter((c) => c.kind !== 'dm')].sort((a, b) => (a.slug === 'everyone' ? -1 : b.slug === 'everyone' ? 1 : a.name.localeCompare(b.name))));
+  const machineRow = $derived(railList.find((c) => c.system));
+  const departments = $derived([...railList.filter((c) => c.kind !== 'dm' && !c.system)].sort((a, b) => (a.slug === 'everyone' ? -1 : b.slug === 'everyone' ? 1 : a.name.localeCompare(b.name))));
   const dmsSorted = $derived([...railList.filter((c) => c.kind === 'dm')].sort((a, b) => (b.lastAt || '').localeCompare(a.lastAt || '')));
   const showDepts = $derived(chip === 'all' || chip === 'unread' || chip === 'departments');
   const showDMs = $derived(chip === 'all' || chip === 'unread' || chip === 'people');
@@ -293,6 +296,9 @@
   {:else}<span class="av" style={tint(peers[0] || '?')} aria-hidden="true">{initials(peers[0] || '?')}</span>{/if}
 {/snippet}
 
+{#snippet robot()}<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4"/><circle cx="12" cy="3.5" r="1"/><circle cx="9" cy="14" r="1.2" fill="currentColor"/><circle cx="15" cy="14" r="1.2" fill="currentColor"/><path d="M2 13v3M22 13v3"/></svg>{/snippet}
+{#snippet lock()}<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>{/snippet}
+
 
 <div class="chatapp" class:hasthread={!!thread} class:listonly={listOnly} class:dragging ondragover={(e) => { e.preventDefault(); dragging = canPost; }} ondragleave={() => (dragging = false)} ondrop={drop} role="presentation">
   <aside class="cl" aria-label="Conversations">
@@ -321,6 +327,14 @@
           </a>
         {:else}<p class="muted pad">Nothing found. Archived chats are searched too.</p>{/each}
       {:else}
+        {#if machineRow && !archivedView && (chip === 'all' || chip === 'unread') && (chip === 'all' || machineRow.unread > 0)}
+          <p class="sec">System</p>
+          <a href={'/chat/' + machineRow.id} class="crow machine" class:on={machineRow.id === chId} class:hasnew={machineRow.unread > 0}>
+            <span class="mico" aria-hidden="true">{@render robot()}</span><span class="nm">{machineRow.name}</span>
+            <span class="lockic" title="Locked: only the system posts here" aria-label="Locked">{@render lock()}</span>
+            {#if machineRow.unread}<span class="badge">{machineRow.unread > 99 ? '99+' : machineRow.unread}</span>{/if}
+          </a>
+        {/if}
         {#if showDepts && !archivedView}
           <p class="sec">Departments</p>
           {#each unreadOnly(departments) as c (c.id)}
@@ -359,7 +373,7 @@
       <header class="cvhead">
         <a class="back" href="/chat?list=1" aria-label="Conversations">‹</a>
         {#if isDM}{@render face(ch.Peers ?? [])}{/if}
-        <div class="ttl"><h2>{isDM ? '' : '# '}{title}</h2>{#if ch.Topic && !isDM}<p class="muted">{ch.Topic}</p>{/if}</div>
+        <div class="ttl"><h2>{#if locked}<span class="mico lg" aria-hidden="true">{@render robot()}</span>{:else if !isDM}# {/if}{title}{#if locked}<span class="lockic" title="Locked: only the system posts here" aria-label="Locked">{@render lock()}</span>{/if}</h2>{#if ch.Topic && !isDM}<p class="muted">{ch.Topic}</p>{/if}</div>
         {#if archived}<span class="tag">archived</span>{/if}
         <span class="grow"></span>
         <div class="memwrap">
@@ -370,7 +384,7 @@
             <div class="pop members" role="dialog" aria-label="Members" hidden={!membersOpen}>
               <p class="sec">Members</p>
               <ul>{#each dot?.ChannelMembers ?? [] as p}<li><span class="av sm" style={tint(p.Name)} aria-hidden="true">{initials(p.Name)}</span>{p.Name}{#if p.Role === 'admin'} <span class="tag">admin</span>{/if}</li>{/each}</ul>
-              {#if ch.Member && !archived && !isDM}
+              {#if ch.Member && !archived && !isDM && !locked}
                 <form method="post" action={'/chat/' + chId + '/invite'} class="invite"><label for="principal">Add somebody</label>
                   <select id="principal" name="principal">{#each dot?.People ?? [] as p}<option value={p.ID}>{p.Name}</option>{/each}</select><button type="submit" class="primary small">Add</button></form>
               {/if}
@@ -381,7 +395,7 @@
           <summary class="ib" aria-label="More">⋯</summary>
           <div class="pop">
             {#if settings.admin}<button type="button" class="ghost" onclick={openSettings}>Chat settings</button>{/if}
-            {#if ch.Member && !isDM && ch.Kind !== 'department'}
+            {#if ch.Member && !isDM && ch.Kind !== 'department' && !locked}
               <form method="post" action={'/chat/' + chId + '/leave'} class="inline" data-confirm={'Leave ' + ch.Name + '? You lose access to everything attached to it.'}><button class="ghost" type="submit">Leave</button></form>
               <form method="post" action={'/chat/' + chId + (archived ? '/unarchive' : '/archive')} class="inline"><button class="ghost" type="submit">{archived ? 'Restore channel' : 'Archive channel'}</button></form>
             {:else if !ch.Member && !archived}
@@ -422,7 +436,7 @@
             {@const m = r.m}
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
             <article class="msg" class:joined={r.joined} class:own={m.mine} class:sel={sel === m.id} data-message={m.id} onclick={() => (sel = sel === m.id ? null : m.id)}>
-              {#if !r.joined}<div class="av" style={tint(m.author)} aria-hidden="true">{initials(m.author)}</div>{:else}<div class="av blank"></div>{/if}
+              {#if !r.joined}{#if locked}<div class="av machine" aria-hidden="true">{@render robot()}</div>{:else}<div class="av" style={tint(m.author)} aria-hidden="true">{initials(m.author)}</div>{/if}{:else}<div class="av blank"></div>{/if}
               <div class="mb">
                 {#if !r.joined}<div class="meta"><strong>{m.author}</strong><time datetime={m.createdAt} title={new Date(m.createdAt).toLocaleString()}>{clock(m.createdAt)}</time>{#if m.editedAt}<span class="muted small">edited</span>{/if}</div>{/if}
                 {#if editing === m.id}
@@ -464,8 +478,8 @@
                 {#each QUICK.slice(0, 3) as e}<button type="button" onclick={() => react(m, e)} aria-label={'React ' + e}>{e}</button>{/each}
                 <details class="more"><summary aria-label="More reactions">☺</summary><div class="pop emo">{#each QUICK as e}<button type="button" onclick={() => react(m, e)}>{e}</button>{/each}</div></details>
                 {#if canPost}<button type="button" onclick={() => openThread(m)}>Reply</button>{/if}
-                {#if m.mine}<button type="button" onclick={() => startEdit(m)}>Edit</button>{/if}
-                {#if m.mine || ch.Member}<button type="button" onclick={() => remove(m)}>Delete</button>{/if}
+                {#if m.mine && !locked}<button type="button" onclick={() => startEdit(m)}>Edit</button>{/if}
+                {#if !locked && (m.mine || ch.Member)}<button type="button" onclick={() => remove(m)}>Delete</button>{/if}
               </div>
             </article>
           {/if}
@@ -514,6 +528,8 @@
             </div>
           {/if}
         </form>
+      {:else if locked}
+        <p class="ro locked">{@render lock()}<span>The Machine speaks here and nobody else does. You can react to what it says.</span></p>
       {:else if archived}
         <p class="muted pad ro">This chat is archived. It is read only, and search still finds what was said here.</p>
       {:else}

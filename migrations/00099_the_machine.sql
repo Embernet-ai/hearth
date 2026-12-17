@@ -7,7 +7,25 @@
 
 -- A system channel is locked: people read it and react to it, and cannot post, edit, delete, leave or archive it.
 ALTER TABLE channels ADD COLUMN system boolean NOT NULL DEFAULT false;
+ALTER TABLE channels DROP CONSTRAINT channels_kind_check;
+ALTER TABLE channels ADD CONSTRAINT channels_kind_check CHECK (kind IN ('channel', 'department', 'dm', 'system'));
 CREATE UNIQUE INDEX channels_one_system_per_org ON channels (org_id) WHERE system;
+
+-- The Daily reports area keeps its documents and gets no chat channel of its own: The Machine replaces it. Whoever marks that area
+-- as a department is overruled, so its channel never comes back.
+-- +goose StatementBegin
+CREATE FUNCTION hearth_no_reports_department() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.open_to_all AND lower(NEW.name) = 'daily reports' THEN NEW.is_department := false; END IF;
+    RETURN NEW;
+END $$;
+-- +goose StatementEnd
+CREATE TRIGGER spaces_no_reports_department BEFORE INSERT OR UPDATE ON spaces
+    FOR EACH ROW EXECUTE FUNCTION hearth_no_reports_department();
+UPDATE spaces SET is_department = false WHERE open_to_all AND lower(name) = 'daily reports' AND is_department;
+-- A channel made for it before this release is archived, never deleted.
+UPDATE channels SET archived_at = COALESCE(archived_at, now())
+ WHERE department_id IN (SELECT id FROM spaces WHERE open_to_all AND lower(name) = 'daily reports');
 
 CREATE TABLE machine_settings (
     org_id     uuid        PRIMARY KEY REFERENCES orgs (id) ON DELETE CASCADE,
@@ -73,9 +91,14 @@ CREATE TABLE machine_runs (
 CREATE INDEX machine_runs_pending_idx ON machine_runs (org_id) WHERE status = 'pending';
 
 -- +goose Down
+DROP TRIGGER IF EXISTS spaces_no_reports_department ON spaces;
+DROP FUNCTION IF EXISTS hearth_no_reports_department();
 DROP TABLE IF EXISTS machine_runs;
 DROP TABLE IF EXISTS machine_jobs;
 DROP TABLE IF EXISTS machine_holidays;
 DROP TABLE IF EXISTS machine_settings;
 DROP INDEX IF EXISTS channels_one_system_per_org;
+UPDATE channels SET kind = 'channel' WHERE kind = 'system';
+ALTER TABLE channels DROP CONSTRAINT IF EXISTS channels_kind_check;
+ALTER TABLE channels ADD CONSTRAINT channels_kind_check CHECK (kind IN ('channel', 'department', 'dm'));
 ALTER TABLE channels DROP COLUMN IF EXISTS system;

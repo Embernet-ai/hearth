@@ -227,3 +227,13 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .deptform label { flex-direction: row; align-items: center; gap: 6px; }
 
 .chatapp .pop[hidden] { display: none; }
+
+/* The Machine: the locked system channel. A robot where a person's picture goes, and a lock wherever it is named. */
+.mico { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: color-mix(in srgb, var(--accent-dim) 22%, var(--panel)); color: var(--accent-dim); flex: none; }
+.mico.lg { width: 28px; height: 28px; margin-right: 8px; vertical-align: -6px; }
+.lockic { display: inline-grid; place-items: center; color: var(--muted); margin-left: 6px; flex: none; }
+.crow.machine .lockic { margin-left: 0; }
+.cvhead h2 .lockic { vertical-align: -2px; }
+.av.machine { display: grid; place-items: center; background: color-mix(in srgb, var(--accent-dim) 22%, var(--panel)); color: var(--accent-dim); }
+.av.machine svg { width: 20px; height: 20px; }
+.ro.locked { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; padding: 14px 20px; border-top: 1px solid var(--line, var(--border)); color: var(--muted); font-size: 14px; background: var(--panel); }

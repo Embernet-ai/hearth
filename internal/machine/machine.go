@@ -116,13 +116,13 @@ func (s *Service) Ensure(ctx context.Context, orgID string) (*Info, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		// A channel somebody already made with this name becomes The Machine rather than blocking it.
 		err = tx.QueryRow(ctx, `
-			UPDATE channels SET system = true, visibility = 'public', name = $2, topic = $3, archived_at = NULL, updated_at = now()
+			UPDATE channels SET system = true, kind = 'system', visibility = 'public', name = $2, topic = $3, archived_at = NULL, updated_at = now()
 			 WHERE org_id = $1 AND slug = $4 RETURNING id::text`, orgID, Name, Topic, Slug).Scan(&info.ChannelID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			info.ChannelID = uuid.NewString()
 			_, err = tx.Exec(ctx, `
-				INSERT INTO channels (id, org_id, slug, name, topic, visibility, created_by, system)
-				VALUES ($1, $2, $3, $4, $5, 'public', $6, true)`,
+				INSERT INTO channels (id, org_id, slug, name, topic, visibility, created_by, system, kind)
+				VALUES ($1, $2, $3, $4, $5, 'public', $6, true, 'system')`,
 				info.ChannelID, orgID, Slug, Name, Topic, info.PrincipalID)
 		}
 	}
