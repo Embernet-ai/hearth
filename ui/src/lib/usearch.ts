@@ -128,18 +128,6 @@ export async function run(query: string, signal: AbortSignal, onUpdate: (s: USea
   );
 }
 
-/** Whether a key press may open the panel from the page: "/" only outside a field, Ctrl or Cmd with K anywhere. */
-export function opensSearch(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean; isComposing?: boolean; defaultPrevented?: boolean; target?: unknown }): boolean {
-  if (e.defaultPrevented || e.isComposing) return false;
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') return true;
-  if (e.ctrlKey || e.metaKey || e.altKey || e.key !== '/') return false;
-  const t = e.target as { tagName?: string; isContentEditable?: boolean; closest?: (s: string) => unknown } | null;
-  if (!t) return true;
-  const tag = (t.tagName ?? '').toUpperCase();
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable) return false;
-  return !t.closest?.('[contenteditable=""], [contenteditable="true"], [role="textbox"], .xterm, [data-kbd-skip], iframe, canvas');
-}
-
 /**
  * Text from the server is escaped with <mark> around matches and nothing else is HTML. This drops any other tag anyway, so a page
  * never draws markup that did not come from the search's own highlighter. (Text is escaped by the server, so a literal "<" in a

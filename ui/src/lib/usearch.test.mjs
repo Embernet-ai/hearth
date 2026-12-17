@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { begin, merge, settle, ordered, flat, status, run, marked, opensSearch, REQUESTS } from './usearch.ts';
+import { begin, merge, settle, ordered, flat, status, run, marked, REQUESTS } from './usearch.ts';
 
 const g = (key, system, ...ids) => ({ key, label: key, system, items: ids.map((id) => ({ id, title: id, href: '/x/' + id, icon: 'doc', external: system === 'ops' })) });
 
@@ -77,22 +77,4 @@ test('only the highlighter\'s own markup is drawn', () => {
   assert.equal(marked('a <mark>b</mark> &lt;img&gt;'), 'a <mark>b</mark> &lt;img&gt;');
   assert.equal(marked('x <img src=x onerror=alert(1)> <mark onclick=bad>y</mark> <script>z</script>'), 'x  y</mark> z'); // a mark that carries an attribute is dropped, its stray closer is inert
   assert.equal(marked(undefined), '');
-});
-
-const key = (k, extra = {}) => ({ key: k, target: { tagName: 'BODY', closest: () => null }, ...extra });
-
-test('Ctrl or Cmd K opens it anywhere, and "/" only outside a field', () => {
-  assert.equal(opensSearch(key('k', { ctrlKey: true })), true);
-  assert.equal(opensSearch(key('K', { metaKey: true })), true);
-  assert.equal(opensSearch(key('k', { ctrlKey: true, target: { tagName: 'INPUT' } })), true);
-  assert.equal(opensSearch(key('/')), true);
-  assert.equal(opensSearch(key('/', { target: { tagName: 'INPUT' } })), false);
-  assert.equal(opensSearch(key('/', { target: { tagName: 'TEXTAREA' } })), false);
-  assert.equal(opensSearch(key('/', { target: { tagName: 'DIV', isContentEditable: true } })), false);
-  assert.equal(opensSearch(key('/', { target: { tagName: 'DIV', closest: () => ({}) } })), false);
-  assert.equal(opensSearch(key('/', { ctrlKey: true })), false);
-  assert.equal(opensSearch(key('/', { isComposing: true })), false);
-  assert.equal(opensSearch(key('/', { defaultPrevented: true })), false);
-  assert.equal(opensSearch(key('k')), false);
-  assert.equal(opensSearch(key('k', { ctrlKey: true, shiftKey: true })), false);
 });

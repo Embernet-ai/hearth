@@ -211,3 +211,14 @@ func TestAContractorGetsDocumentsAndNothingElse(t *testing.T) {
 		t.Error("a contractor's search reached EmberOps")
 	}
 }
+
+// A super admin's search is asked of the permission check hit by hit, and still finds ordinary work.
+func TestASuperAdminStillFindsOrdinaryWork(t *testing.T) {
+	f, ds, _, _ := newUsearchFx(t)
+	if _, err := ds.Create(context.Background(), f.org, f.subj(f.member), docs.CreateParams{Kind: docs.KindDoc, Title: "Valve schedule"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.ask(f.admin, "", "valve", false).titles()["Valve schedule"]; !ok {
+		t.Fatal("a super admin cannot find ordinary work")
+	}
+}

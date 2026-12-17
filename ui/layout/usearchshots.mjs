@@ -30,11 +30,7 @@ await form('/documents', { kind: 'wiki', title: 'How we log a press stoppage', b
 await form('/companies', { name: 'Pressline Tooling', domain: 'pressline.example', kind: 'vendor', notes: 'Makes press dies and brake tooling' });
 await form('/contacts', { name: 'Priya Pressley', email: 'priya@pressline.example', title: 'Account manager', company: 'Pressline Tooling' });
 await form('/contacts', { name: 'Dale Brakeman', email: 'dale@acme.example', title: 'Plant manager' });
-for (const [n, t] of [['line-3-maintenance', 'Press 3 and the cell around it'], ['sales', 'Deals and quotes']]) {
-  await page.goto(base + '/channels');
-  await page.fill('#name', n); await page.fill('#topic', t); await page.selectOption('#visibility', 'public');
-  await Promise.all([page.waitForNavigation(), page.click('form[action="/channels"] button[type=submit]')]);
-}
+for (const [n, t] of [['line-3-maintenance', 'Press 3 and the cell around it'], ['sales', 'Deals and quotes']]) await form('/channels', { name: n, topic: t, visibility: 'public' });
 const chans = await page.evaluate(async () => (await (await fetch('/chat/api/channels', { headers: { Accept: 'application/json' } })).json()).channels);
 line3 = chans.find((c) => c.name === 'line-3-maintenance').id;
 await json(page, `/chat/api/channels/${line3}/messages`, { body: 'The press brake hydraulic cooler tripped again at 05:40, fan relay is chattering.', parent: '' });

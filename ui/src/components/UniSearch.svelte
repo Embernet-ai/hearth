@@ -1,8 +1,10 @@
 <script lang="ts">
   import { router } from '../lib/router.svelte';
   import { usearch, openSearch, closeSearch } from '../lib/usearch.svelte';
-  import { run, begin, ordered, flat, status, marked, opensSearch, MIN_CHARS, type USearchState, type UItem } from '../lib/usearch';
+  import { run, ordered, flat, status, marked, MIN_CHARS, type USearchState, type UItem } from '../lib/usearch';
   import { iconPaths } from '../lib/usearchicons';
+  import { searchHook } from '../lib/searchhook';
+  import { layer } from '../lib/kbd';
 
   let query = $state('');
   let st = $state<USearchState | null>(null);
@@ -27,22 +29,14 @@
   const ready = $derived(query.trim().length >= MIN_CHARS);
   const nothing = $derived(ready && !!st && st.pending.length === 0 && items.length === 0);
 
-  // Keys that open the panel from anywhere on the page: Ctrl or Cmd with K, and "/" when no field has the cursor.
-  function onWindowKey(e: KeyboardEvent) {
-    if (usearch.open) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        closeSearch();
-      }
-      return;
-    }
-    if (opensSearch(e)) {
-      e.preventDefault();
+  // Ctrl or Cmd with K and "/" are the keyboard module's: it calls searchHook.open, and Escape closes the layer registered below.
+  $effect(() => {
+    searchHook.open = () => {
       opener = document.activeElement as HTMLElement | null;
       openSearch();
-    }
-  }
+    };
+    return () => { searchHook.open = undefined; };
+  });
 
   function openFromButton(e: MouseEvent) {
     opener = e.currentTarget as HTMLElement;
@@ -55,8 +49,10 @@
     const root = document.documentElement;
     const was = root.style.overflow;
     root.style.overflow = 'hidden';
+    const off = layer(() => closeSearch());
     return () => {
       root.style.overflow = was;
+      off();
       st = null;
       scope = 'all';
       query = '';
@@ -141,8 +137,6 @@
 
   const idx = (it: UItem) => items.findIndex((x) => x.id === it.id);
 </script>
-
-<svelte:window onkeydown={onWindowKey} />
 
 <button type="button" class="us-trigger" aria-label="Search Hearth and EmberOps" aria-haspopup="dialog" onclick={openFromButton}>
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html iconPaths('search')}</svg>
