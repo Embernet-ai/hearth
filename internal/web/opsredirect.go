@@ -25,7 +25,7 @@ var opsPaths = map[string]string{
 var opsDoctypeSlug = map[string]string{"Maintenance Work Order": "maintenance-work-order", "Asset": "asset"}
 
 // emberOpsProduct is where a reader learns about EmberOps when this install is not connected to one.
-const emberOpsProduct = "https://embernet.ai/emberops"
+const emberOpsProduct = "https://embernet.ai/emberops.html"
 
 // movedToOps answers an old plant address: a redirect to the EmberOps page where it is connected, else the page that says where the
 // plant went.
