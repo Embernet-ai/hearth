@@ -46,7 +46,9 @@ func backendSet(ctx context.Context, db *pgxpool.Pool, az *authz.Service) (store
 	pgDocs, pgTime, pgPlant := docs.New(db, az), timelog.New(db, az), plant.New(db, az)
 	pg := stores.PG{Docs: pgDocs, Time: pgTime, Plant: pgPlant, Calendar: calendar.New(db)}
 	if strings.ToLower(strings.TrimSpace(os.Getenv("HEARTH_BACKEND"))) != "emberops" {
-		return stores.Postgres(pg), nil
+		set := stores.Postgres(pg)
+		set.Docs = docs.NoPlant(set.Docs)
+		return set, nil
 	}
 	cfg, err := config.Load()
 	if err != nil {

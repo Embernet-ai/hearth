@@ -258,6 +258,11 @@ func (s *Docs) Create(ctx context.Context, orgID string, actor core.Subjects, p 
 // createPlant makes a work order, an asset or a purchase order. They are operations work, so the record is made in EmberOps and no
 // Hearth row is written: the id is a new Hearth id the EmberOps record carries in hearth_id, which is what an old link resolves by.
 func (s *Docs) createPlant(ctx context.Context, orgID string, actor *core.Subjects, principal string, p docs.CreateParams) (*docs.Document, error) {
+	return s.createPlantWith(ctx, orgID, actor, principal, p, nil)
+}
+
+// createPlantWith is createPlant with extra fields for the row the mapping reads (a template's checklist).
+func (s *Docs) createPlantWith(ctx context.Context, orgID string, actor *core.Subjects, principal string, p docs.CreateParams, extra mapping.Rec) (*docs.Document, error) {
 	if strings.TrimSpace(p.Title) == "" && p.Kind != docs.KindAsset {
 		return nil, errors.New("a title is required")
 	}
@@ -282,12 +287,14 @@ func (s *Docs) createPlant(ctx context.Context, orgID string, actor *core.Subjec
 	if docs.HasTaskFields(d.Kind) && d.Task == nil {
 		d.Task = &docs.TaskFields{Status: "todo", Priority: 2}
 	}
-	var extra mapping.Rec
 	if p.Kind == docs.KindPurchaseOrder {
 		if p.SupplierID == "" {
 			return nil, fmt.Errorf("%w: a purchase order needs a Supplier", docs.ErrSupplier)
 		}
-		extra = mapping.Rec{"supplier_id": p.SupplierID}
+		if extra == nil {
+			extra = mapping.Rec{}
+		}
+		extra["supplier_id"] = p.SupplierID
 	}
 	if err := s.pushWith(ctx, orgID, actor, d, extra); err != nil {
 		return nil, err
@@ -361,12 +368,57 @@ func (s *Docs) Restore(ctx context.Context, orgID string, actor core.Subjects, d
 
 // Instantiate makes a document from a template.
 func (s *Docs) Instantiate(ctx context.Context, orgID string, actor core.Subjects, p docs.InstantiateParams) (*docs.Document, error) {
+	if kind := s.Store.InstantiateKind(ctx, orgID, p); docs.IsPlantKind(kind) {
+		tmpl, err := s.Store.Get(ctx, orgID, actor, p.TemplateID)
+		if err != nil {
+			return nil, err
+		}
+		return s.fromTemplate(ctx, orgID, &actor, actor.Principal(), kind, tmpl, p)
+	}
 	d, err := s.Store.Instantiate(ctx, orgID, actor, p)
 	if err != nil {
 		return nil, err
 	}
 	s.pushSoft(ctx, orgID, &actor, d)
 	return d, nil
+}
+
+// InstantiateAsSystem is Instantiate for a rule or a schedule.
+func (s *Docs) InstantiateAsSystem(ctx context.Context, orgID string, actor docs.RuleActor, p docs.InstantiateParams, linkTo core.Ref) (*docs.Document, error) {
+	if kind := s.Store.InstantiateKind(ctx, orgID, p); docs.IsPlantKind(kind) {
+		tmpl, err := s.Store.GetAsSystem(ctx, orgID, p.TemplateID)
+		if err != nil {
+			return nil, err
+		}
+		return s.fromTemplate(ctx, orgID, nil, actor.PrincipalID, kind, tmpl, p)
+	}
+	d, err := s.Store.InstantiateAsSystem(ctx, orgID, actor, p, linkTo)
+	if err != nil {
+		return nil, err
+	}
+	s.pushSoft(ctx, orgID, nil, d)
+	return d, nil
+}
+
+// fromTemplate makes a work order, asset or purchase order from a template in EmberOps: the template's body and checklist, the title
+// asked for or the template's own.
+func (s *Docs) fromTemplate(ctx context.Context, orgID string, actor *core.Subjects, principal, kind string, tmpl *docs.Document, p docs.InstantiateParams) (*docs.Document, error) {
+	title := strings.TrimSpace(p.Title)
+	if title == "" {
+		title = tmpl.Title
+	}
+	cp := docs.CreateParams{Kind: kind, Title: title, Body: tmpl.Body, BodyFormat: tmpl.BodyFormat, SpaceID: tmpl.SpaceID, Task: p.Task}
+	var extra mapping.Rec
+	if actor != nil {
+		if items, err := s.Store.Checklist(ctx, orgID, *actor, tmpl.ID); err == nil && len(items) > 0 {
+			var cl []any
+			for i, it := range items {
+				cl = append(cl, map[string]any{"id": uuid.NewString(), "text": it.Text, "description": it.Description, "position": float64(i)})
+			}
+			extra = mapping.Rec{"checklist": cl}
+		}
+	}
+	return s.createPlantWith(ctx, orgID, actor, principal, cp, extra)
 }
 
 // Delete archives in both places. Nothing is removed from EmberOPS: the record is

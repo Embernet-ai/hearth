@@ -196,6 +196,14 @@ func (p *spine) Checklist(context.Context, string, core.Subjects, string) ([]doc
 	return []docs.ChecklistItem{{ID: "c1", Position: 1, Text: "lock out"}}, nil
 }
 
+// InstantiateKind: a template whose title starts with "Tasks:" makes tasks, any other a work order, like a template with no kind set.
+func (p *spine) InstantiateKind(_ context.Context, _ string, in docs.InstantiateParams) string {
+	if d, ok := p.rows[in.TemplateID]; ok && strings.HasPrefix(d.Title, "Tasks:") {
+		return docs.KindTask
+	}
+	return docs.KindWorkOrder
+}
+
 func (p *spine) Search(_ context.Context, _ string, _ core.Subjects, _ docs.Query) ([]*docs.Row, error) {
 	var out []*docs.Row
 	for _, d := range p.rows {
@@ -796,5 +804,35 @@ func TestPlantRecordsAreMadeInEmberOPSAndLeaveNoHearthRow(t *testing.T) {
 	// A task still goes through the spine.
 	if _, err := s.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindTask, Title: "Fix belt"}); err != nil || len(pg.rows) != 1 {
 		t.Fatalf("task: %v rows=%v", err, pg.rows)
+	}
+}
+
+func TestAWorkOrderMadeFromATemplateIsMadeInEmberOPS(t *testing.T) {
+	e := newEnv(t)
+	pg := newSpine()
+	s := &stores.Docs{Store: pg, Base: e.base, Dir: e.dir}
+	ctx := e.as("ann-tok")
+	pg.rows["tpl"] = &docs.Document{ID: "tpl", Kind: docs.KindTemplate, Title: "Quarterly service", Body: "Check the drive."}
+
+	d, err := s.Instantiate(ctx, org, actor(ann), docs.InstantiateParams{TemplateID: "tpl", Title: "Quarterly service: Conveyor 3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := pg.rows[d.ID]; ok {
+		t.Fatal("the work order landed in Hearth")
+	}
+	got := e.f.All("Maintenance Work Order")
+	if len(got) != 1 || got[0]["hearth_id"] != d.ID || got[0]["title"] != "Quarterly service: Conveyor 3" {
+		t.Fatalf("work order in EmberOPS = %v", got)
+	}
+	if cl, _ := got[0]["hearth_checklist"].([]any); len(cl) != 1 {
+		t.Fatalf("the template's checklist did not come along: %v", got[0]["hearth_checklist"])
+	}
+	// The same for a schedule or rule, which has no person with a checklist to read.
+	if _, err := s.InstantiateAsSystem(ctx, org, docs.RuleActor{PrincipalID: ann}, docs.InstantiateParams{TemplateID: "tpl"}, core.Ref{Type: core.EntityDocument, ID: "src"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.f.All("Maintenance Work Order")) != 2 || len(pg.rows) != 1 {
+		t.Fatalf("system work order: %v rows=%d", e.f.All("Maintenance Work Order"), len(pg.rows))
 	}
 }

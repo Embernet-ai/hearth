@@ -38,3 +38,17 @@ func (n noPlant) CreateAsRule(ctx context.Context, orgID string, actor RuleActor
 	_, err := n.CreateAsSystem(ctx, orgID, actor, p, linkTo)
 	return err
 }
+
+func (n noPlant) Instantiate(ctx context.Context, orgID string, actor core.Subjects, p InstantiateParams) (*Document, error) {
+	if IsPlantKind(n.Store.InstantiateKind(ctx, orgID, p)) {
+		return nil, ErrPlantMoved
+	}
+	return n.Store.Instantiate(ctx, orgID, actor, p)
+}
+
+func (n noPlant) InstantiateAsSystem(ctx context.Context, orgID string, actor RuleActor, p InstantiateParams, linkTo core.Ref) (*Document, error) {
+	if IsPlantKind(n.Store.InstantiateKind(ctx, orgID, p)) {
+		return nil, ErrPlantMoved
+	}
+	return n.Store.InstantiateAsSystem(ctx, orgID, actor, p, linkTo)
+}

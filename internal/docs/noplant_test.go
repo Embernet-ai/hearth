@@ -52,6 +52,23 @@ func TestNoPlantRefusesWhatMovedToEmberOps(t *testing.T) {
 	}
 }
 
+func (r *recordingStore) InstantiateKind(_ context.Context, _ string, p InstantiateParams) string {
+	if p.Kind != "" {
+		return p.Kind
+	}
+	return KindWorkOrder
+}
+
+func TestNoPlantRefusesATemplateThatMakesAWorkOrder(t *testing.T) {
+	s := NoPlant(&recordingStore{})
+	if _, err := s.Instantiate(context.Background(), "o", nil, InstantiateParams{TemplateID: "t"}); !errors.Is(err, ErrPlantMoved) {
+		t.Errorf("a template with no kind: %v", err)
+	}
+	if _, err := s.InstantiateAsSystem(context.Background(), "o", RuleActor{PrincipalID: "p"}, InstantiateParams{TemplateID: "t", Kind: KindAsset}, core.Ref{ID: "x"}); !errors.Is(err, ErrPlantMoved) {
+		t.Errorf("a system template: %v", err)
+	}
+}
+
 func TestIsPlantKind(t *testing.T) {
 	for kind, want := range map[string]bool{KindWorkOrder: true, KindAsset: true, KindPurchaseOrder: true, KindTask: false, KindDoc: false, KindWiki: false, KindDailyReport: false} {
 		if IsPlantKind(kind) != want {
