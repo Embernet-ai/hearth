@@ -46,3 +46,15 @@ func TestFieldDefsAndFindCompanyReadMauticsAnswers(t *testing.T) {
 		t.Errorf("a company that is not there answered %d", id)
 	}
 }
+
+func TestIsEmailTaken(t *testing.T) {
+	taken := &APIError{Status: 422, Body: `{"errors":[{"code":422,"message":"email: This field must be unique.","details":{"email":["This field must be unique."]}}]}`}
+	if !IsEmailTaken(taken) {
+		t.Error("a 422 on a unique email was not read as taken")
+	}
+	for _, e := range []error{nil, &APIError{Status: 404}, &APIError{Status: 422, Body: `{"errors":[{"message":"phone: This value is too long."}]}`}, &APIError{Status: 500, Body: "email must be unique"}} {
+		if IsEmailTaken(e) {
+			t.Errorf("%v was read as an address taken", e)
+		}
+	}
+}

@@ -1,4 +1,12 @@
 {{- if .Values.postgresql.enabled -}}
+{{- /*
+  An install that already has its Postgres volume stays where the volume is. A local-path volume lives on one node, and a node pin added
+  to the chart after the volume was made (2.47.0) sent the pod to a node that does not have it: hearth-node-012 sat Pending for days on
+  "didn't match PersistentVolume's node affinity". A bound claim decides the node by itself, so the pin is only written for a volume
+  that does not exist yet, where it picks the node the volume is made on. (lookup answers nothing under helm template, which keeps the pin.)
+*/ -}}
+{{- $pvc := lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "data-%s-0" (include "hearth.postgres.fullname" .)) -}}
+{{- $bound := and $pvc $pvc.spec (hasKey $pvc.spec "volumeName") (ne (default "" $pvc.spec.volumeName) "") -}}
 apiVersion: v1
 kind: Service
 metadata:
@@ -37,9 +45,11 @@ spec:
     spec:
       securityContext:
         fsGroup: 999
+      {{- if not $bound }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- end }}
       {{- with .Values.tolerations }}
       tolerations:
