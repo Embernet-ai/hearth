@@ -37,6 +37,9 @@ type Options struct {
 	Restart bool
 	// Only limits the run to the named steps.
 	Only []string
+	// OnlyIDs, when set, sends just the records with these Hearth ids and nothing else, and keeps no progress: a run that must add the
+	// records EmberOps lacks and touch no record it already holds (hearthctl ops-move). Hearth's tables are only read.
+	OnlyIDs map[string]bool
 	// BatchSize is rows read per page; at most emberops.MaxBulk.
 	BatchSize int
 	// Loc is the EmberOPS site's time zone.
@@ -305,13 +308,14 @@ func (m *Runner) runStep(ctx context.Context, b *builder, st Step, orgID string,
 	sr.Source = n
 
 	cursor, done := "", false
-	if !opts.DryRun && !opts.Restart {
+	keep := opts.OnlyIDs == nil // progress is kept only by a full run
+	if !opts.DryRun && !opts.Restart && keep {
 		if cursor, done, err = m.Src.Progress(ctx, st.name); err != nil {
 			return sr, err
 		}
 		sr.Resumed = cursor != "" || done
 	}
-	if opts.Restart && !opts.DryRun {
+	if opts.Restart && !opts.DryRun && keep {
 		if err := m.Src.Reset(ctx, st.name); err != nil {
 			return sr, err
 		}
@@ -327,6 +331,9 @@ func (m *Runner) runStep(ctx context.Context, b *builder, st Step, orgID string,
 			last, n := "", len(rows)
 			for _, row := range rows {
 				last = row.Cur
+				if opts.OnlyIDs != nil && !opts.OnlyIDs[row.Rec.S("id")] {
+					continue
+				}
 				built, why := st.build(b, row.Rec)
 				if len(built) == 0 {
 					sr.Skipped++
@@ -343,8 +350,10 @@ func (m *Runner) runStep(ctx context.Context, b *builder, st Step, orgID string,
 				if err := m.send(ctx, &sr, items); err != nil {
 					return sr, err
 				}
-				if err := m.Src.Save(ctx, st.name, last, n); err != nil {
-					return sr, err
+				if keep {
+					if err := m.Src.Save(ctx, st.name, last, n); err != nil {
+						return sr, err
+					}
 				}
 			}
 			cursor = last
@@ -352,7 +361,7 @@ func (m *Runner) runStep(ctx context.Context, b *builder, st Step, orgID string,
 				break
 			}
 		}
-		if !opts.DryRun {
+		if !opts.DryRun && keep {
 			if err := m.Src.Finish(ctx, st.name, cursor); err != nil {
 				return sr, err
 			}

@@ -415,3 +415,20 @@ func TestATaskWithAnAssigneeEmberOpsLacksCopiesWithoutThem(t *testing.T) {
 		t.Fatal("a dry run, which knows nobody, must not change the row")
 	}
 }
+
+// A run for the ids EmberOps lacks sends those and nothing else, and keeps no progress in Hearth.
+func TestOnlyIDsSendsJustThoseAndKeepsNoProgress(t *testing.T) {
+	m, c, f := fixture(t)
+	rep, err := (&Runner{Src: m, C: c}).Run(context.Background(),
+		Options{BatchSize: 2, Only: []string{"tasks"}, OnlyIDs: map[string]bool{"t2": true}})
+	if err != nil || !rep.Ok() {
+		t.Fatalf("run: %v %+v", err, rep)
+	}
+	tasks := f.All("Task")
+	if len(tasks) != 1 || tasks[0]["hearth_id"] != "t2" {
+		t.Fatalf("EmberOPS holds %v, want only t2", tasks)
+	}
+	if len(m.progress) != 0 {
+		t.Fatalf("progress was written to Hearth: %v", m.progress)
+	}
+}
