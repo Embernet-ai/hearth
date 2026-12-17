@@ -52,7 +52,9 @@ func Migrate(ctx context.Context, pools *Pools, log *slog.Logger) error {
 			if err != nil {
 				return fmt.Errorf("read schema version: %w", err)
 			}
-			if err := goose.UpContext(ctx, db, migrations.Dir); err != nil {
+			// A migration numbered below the database's version is applied, not refused: two releases that were built side by side took the
+			// same number range, and the second one to ship must not stop an upgrade (2.52.0 did, 2026-12-17).
+			if err := goose.UpContext(ctx, db, migrations.Dir, goose.WithAllowMissing()); err != nil {
 				return fmt.Errorf("apply migrations: %w", err)
 			}
 			after, err := goose.GetDBVersionContext(ctx, db)
