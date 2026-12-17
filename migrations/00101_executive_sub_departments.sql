@@ -159,8 +159,85 @@ END $$;
 -- +goose StatementEnd
 
 -- +goose Down
-DROP TABLE IF EXISTS space_moves;
+DROP TRIGGER IF EXISTS spaces_department_channel ON spaces;
 DROP FUNCTION IF EXISTS hearth_dept_sync(uuid);
 DROP FUNCTION IF EXISTS hearth_restricted_ok(text, uuid, text);
 DROP FUNCTION IF EXISTS hearth_space_ok(uuid, text);
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION hearth_dept_channel(p_space uuid) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+    sp spaces%ROWTYPE;
+    cid uuid;
+    base text;
+    try text;
+    n int := 0;
+BEGIN
+    SELECT * INTO sp FROM spaces WHERE id = p_space AND parent_id IS NULL AND is_department AND deleted_at IS NULL;
+    IF NOT FOUND THEN RETURN NULL; END IF;
+    SELECT id INTO cid FROM channels WHERE department_id = sp.id;
+    IF cid IS NOT NULL THEN
+        UPDATE channels SET archived_at = NULL WHERE id = cid AND archived_at IS NOT NULL;
+        RETURN cid;
+    END IF;
+    base := trim(both '-' from regexp_replace(lower(sp.name), '[^a-z0-9]+', '-', 'g'));
+    IF base = '' THEN base := 'department'; END IF;
+    LOOP
+        try := 'dept-' || base || CASE WHEN n = 0 THEN '' ELSE '-' || n END;
+        BEGIN
+            INSERT INTO channels (id, org_id, slug, name, topic, visibility, created_by, department_id, source)
+            VALUES (gen_random_uuid(), sp.org_id, try, sp.name, 'The ' || sp.name || ' department', 'private', sp.created_by, sp.id, 'hearth')
+            RETURNING id INTO cid;
+            RETURN cid;
+        EXCEPTION WHEN unique_violation THEN
+            SELECT id INTO cid FROM channels WHERE department_id = sp.id;
+            IF cid IS NOT NULL THEN RETURN cid; END IF;
+            n := n + 1;
+            IF n > 50 THEN RAISE; END IF;
+        END;
+    END LOOP;
+END $$;
+-- +goose StatementEnd
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION hearth_space_channel() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE cid uuid;
+BEGIN
+    IF NEW.parent_id IS NULL AND NEW.is_department AND NEW.deleted_at IS NULL THEN
+        cid := hearth_dept_channel(NEW.id);
+        IF cid IS NOT NULL THEN
+            INSERT INTO channel_members (channel_id, principal_id, role, last_read_at)
+            SELECT cid, pd.principal_id, 'member', now() FROM principal_departments pd
+              JOIN principals p ON p.id = pd.principal_id AND p.status = 'active'
+             WHERE pd.space_id = NEW.id
+            ON CONFLICT DO NOTHING;
+        END IF;
+    ELSIF TG_OP = 'UPDATE' THEN
+        UPDATE channels SET archived_at = COALESCE(archived_at, now()) WHERE department_id = NEW.id;
+    END IF;
+    IF TG_OP = 'UPDATE' AND NEW.name IS DISTINCT FROM OLD.name THEN
+        UPDATE channels SET name = NEW.name, topic = 'The ' || NEW.name || ' department', updated_at = now() WHERE department_id = NEW.id;
+    END IF;
+    RETURN NULL;
+END $$;
+-- +goose StatementEnd
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION hearth_person_channel() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE cid uuid;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        DELETE FROM channel_members m USING channels c
+         WHERE m.channel_id = c.id AND c.department_id = OLD.space_id AND m.principal_id = OLD.principal_id;
+        RETURN NULL;
+    END IF;
+    cid := hearth_dept_channel(NEW.space_id);
+    IF cid IS NOT NULL THEN
+        INSERT INTO channel_members (channel_id, principal_id, role, last_read_at) VALUES (cid, NEW.principal_id, 'member', now())
+        ON CONFLICT DO NOTHING;
+    END IF;
+    RETURN NULL;
+END $$;
+-- +goose StatementEnd
+CREATE TRIGGER spaces_department_channel AFTER INSERT OR UPDATE OF name, kind, parent_id, deleted_at, is_department ON spaces
+    FOR EACH ROW EXECUTE FUNCTION hearth_space_channel();
+DROP TABLE IF EXISTS space_moves;
+DROP INDEX IF EXISTS spaces_members_only_idx;
 ALTER TABLE spaces DROP COLUMN IF EXISTS members_only;
