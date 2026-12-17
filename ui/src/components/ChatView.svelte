@@ -349,8 +349,7 @@
             {#each memberNames.slice(0, 3) as n}<span class="av sm" style={tint(n)} aria-hidden="true">{initials(n)}</span>{/each}
             <span class="count">{memberNames.length}</span>
           </button>
-          {#if membersOpen}
-            <div class="pop members" role="dialog" aria-label="Members">
+            <div class="pop members" role="dialog" aria-label="Members" hidden={!membersOpen}>
               <p class="sec">Members</p>
               <ul>{#each dot?.ChannelMembers ?? [] as p}<li><span class="av sm" style={tint(p.Name)} aria-hidden="true">{initials(p.Name)}</span>{p.Name}{#if p.Role === 'admin'} <span class="tag">admin</span>{/if}</li>{/each}</ul>
               {#if ch.Member && !archived && !isDM}
@@ -359,7 +358,6 @@
               {/if}
               {#if dot?.AttachedDocs?.length}<p class="sec">What this grants</p><ul>{#each dot.AttachedDocs as d}<li><a href={'/documents/' + d.ID}>{d.Title || 'Untitled'}</a> <span class="tag">{d.Kind}</span></li>{/each}</ul>{/if}
             </div>
-          {/if}
         </div>
         <details class="toolmore">
           <summary class="ib" aria-label="More">⋯</summary>

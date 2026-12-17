@@ -225,3 +225,5 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .deptform { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .deptform legend { font-size: 13px; font-weight: 700; padding: 0 6px; }
 .deptform label { flex-direction: row; align-items: center; gap: 6px; }
+
+.chatapp .pop[hidden] { display: none; }
