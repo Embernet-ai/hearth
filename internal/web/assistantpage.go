@@ -6,6 +6,7 @@ package web
 // system line or a tool answer.
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -135,7 +136,9 @@ func (s *Server) postAssistant(w http.ResponseWriter, r *http.Request) {
 		caller := &agents.Caller{OrgID: id.OrgID, AgentID: id.PrincipalID, AgentName: id.DisplayName, Person: true,
 			Scopes:   []string{agents.ScopeRead, agents.ScopeSuggest, agents.ScopeWrite},
 			Subjects: id.Subjects}
-		reply, _, err := s.ai.Ask(r.Context(), caller, hist, q)
+		ctx, stop := aiCallContext(r)
+		defer stop()
+		reply, _, err := s.ai.Ask(ctx, caller, hist, q)
 		if err != nil {
 			s.log.WarnContext(r.Context(), "assistant", "error", err)
 			pg.Question, pg.Error = q, err.Error()
@@ -167,6 +170,14 @@ func (s *Server) getAssistantSettings(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "assistantsettings", page{Title: "Assistant settings", AI: &pg})
 }
 
+// aiCallContext is the context for one call to the model. It keeps the request's values but not its cancellation: a model that has
+// gone cold takes longer to load onto the GPU than the proxy in front of Hearth waits for an answer, and when the proxy hung up, the
+// cancelled request told the model server to drop the load, so the next try started from nothing and never got there (found 2026-12-17
+// proving the Hearth with Private AI card). Now the load finishes after the page gives up, and the next try finds the model warm.
+func aiCallContext(r *http.Request) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Minute)
+}
+
 // postAssistantTest lists the models and asks the configured one a short question, and draws what happened on the page.
 func (s *Server) postAssistantTest(w http.ResponseWriter, r *http.Request) {
 	pg, ok := s.aiAdmin(w, r)
@@ -177,7 +188,9 @@ func (s *Server) postAssistantTest(w http.ResponseWriter, r *http.Request) {
 	if !pg.On {
 		t.Error = assistant.ErrOff.Error()
 	} else {
-		res, err := s.ai.Client().Test(r.Context())
+		ctx, stop := aiCallContext(r)
+		defer stop()
+		res, err := s.ai.Client().Test(ctx)
 		t.Models = res.Models
 		if err != nil {
 			t.Error = err.Error()
