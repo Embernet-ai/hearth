@@ -26,7 +26,7 @@ func (s *Service) Tick(ctx context.Context, now time.Time) (int, error) {
 	ran := 0
 	var first error
 	for _, o := range orgs {
-		n, err := s.tickOrg(ctx, o, now)
+		n, err := s.TickOrg(ctx, o, now)
 		ran += n
 		if err != nil && first == nil {
 			first = err
@@ -35,7 +35,8 @@ func (s *Service) Tick(ctx context.Context, now time.Time) (int, error) {
 	return ran, first
 }
 
-func (s *Service) tickOrg(ctx context.Context, orgID string, now time.Time) (int, error) {
+// TickOrg is Tick for one org.
+func (s *Service) TickOrg(ctx context.Context, orgID string, now time.Time) (int, error) {
 	st, err := s.GetSettings(ctx, orgID)
 	if err != nil {
 		return 0, err

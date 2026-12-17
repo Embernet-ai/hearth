@@ -88,7 +88,7 @@ func at(day string, hm string) time.Time {
 func (f *fx) report(person, day string) {
 	f.t.Helper()
 	space := uuid.NewString()
-	f.exec(`INSERT INTO spaces (id, org_id, kind, name, created_by) VALUES ($1,$2,'folder','Reports '||$1,$3)`, space, f.org, f.ids[person])
+	f.exec(`INSERT INTO spaces (id, org_id, kind, name, created_by) VALUES ($1,$2,'folder','Reports '||$4,$3)`, space, f.org, f.ids[person], space[:8])
 	f.exec(`INSERT INTO documents (id, org_id, kind, title, space_id, created_by, report_date) VALUES ($1,$2,'daily_report','Daily report',$3,$4,$5::date)`,
 		uuid.NewString(), f.org, space, f.ids[person], day)
 }
@@ -108,7 +108,7 @@ func (f *fx) posts() []string {
 
 func (f *fx) tick(now time.Time) int {
 	f.t.Helper()
-	n, err := f.svc.Tick(f.ctx, now)
+	n, err := f.svc.TickOrg(f.ctx, f.org, now)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestEveryInstallGetsTheLockedChannelAndEveryoneIsInIt(t *testing.T) {
 	late := uuid.NewString()
 	f.exec(`INSERT INTO principals (id, org_id, kind, display_name, handle) VALUES ($1,$2,'user','Late','late')`, late, f.org)
 	guest := uuid.NewString()
-	f.exec(`INSERT INTO principals (id, org_id, kind, display_name, handle, guest) VALUES ($1,$2,'user','Gus','gus',true)`, guest, f.org)
+	f.exec(`INSERT INTO principals (id, org_id, kind, display_name, handle, guest, contractor) VALUES ($1,$2,'user','Gus','gus',true,true)`, guest, f.org)
 	again, err := f.svc.Ensure(f.ctx, f.org)
 	if err != nil || again.ChannelID != f.info.ChannelID || again.PrincipalID != f.info.PrincipalID {
 		t.Fatalf("ensure twice: %+v %v", again, err)
@@ -331,7 +331,7 @@ func TestAMorningPostsOnceEvenWhenTheTickRunsAgainAndAfterARestart(t *testing.T)
 	}
 	// A restart is a new service on the same database.
 	again := machine.New(f.pool, f.chat, "https://hearth.test", nil)
-	if n, err := again.Tick(f.ctx, at(wed, "09:30")); err != nil || n != 0 {
+	if n, err := again.TickOrg(f.ctx, f.org, at(wed, "09:30")); err != nil || n != 0 {
 		t.Errorf("after a restart: %d %v", n, err)
 	}
 	if len(f.posts()) != 1 {
