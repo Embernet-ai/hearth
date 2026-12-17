@@ -102,7 +102,7 @@ describe('the deals page draws its scrollers', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     const box = d.querySelector('[data-deal-filters-box]')!;
     expect(box.classList.contains('folded')).toBe(false);
-    expect(box.querySelector('form[data-deal-filters]')).not.toBeNull();
+    expect(box.querySelector('[data-deal-filters]')).not.toBeNull();
     expect(box.querySelectorAll('[data-deal-chips] [data-chip]').length).toBe(4);
   });
 });

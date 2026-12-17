@@ -3,7 +3,7 @@
   import { F, S, A } from '../../lib/gofuncs';
   import { onMount } from 'svelte';
   import { hscroll, nudge, type HScrollState } from '../../lib/hscroll';
-  import { fieldfilter, bulkbar, ownerselect, pager, groupselect, grouprow, crmviewsbar, typechips, typefilter } from './shared.svelte';
+  import { fieldfilter, bulkbar, ownerselect, pager, groupselect, grouprow, crmviewsbar, typechips, crmmore, crmsearch } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
   // The pipeline and the table are wider than a screen most of the time. Each is its own scroller with a bounded height, so its sideways
@@ -22,6 +22,7 @@
     if (dot?.ViewMode === 'table') u.set('view', 'table');
     if (dot?.SearchText) u.set('q', dot.SearchText);
     if (dot?.OwnerSel) u.set('owner', dot.OwnerSel);
+    if (dot?.TypeSel) u.set('type', dot.TypeSel);
     for (const [k, v] of Object.entries(extra)) u.set(k, v);
     return '/deals' + (u.toString() ? '?' + u : '');
   };
@@ -47,11 +48,9 @@
     <div  class="row">
       <a  class={"chip" + S((F.t(F.ne(dot?.ViewMode, "table")) ? (" on") : ""))}  href={("/deals")}>Board</a>
       <a  class={"chip" + S((F.t(F.eq(dot?.ViewMode, "table")) ? (" on") : ""))}  href={("/deals?view=table")}>Table</a>
-      <a  class="chip"  href={(S(dot?.ExportURL))}>Export CSV</a>
-      <a  class="chip"  href={("/crm/import")}>Import CSV</a>
-      <a  class="chip"  href={("/crm/favorites")}>Favorites</a>
     </div>
   </div>
+  {@render typechips(dot, "/deals" + (dot?.ViewMode === "table" ? "?view=table" : ""), "deals")}
   <button  type="button"  class="ghost small filtertoggle"  aria-expanded={filtersOpen}  onclick={() => (filtersOpen = !filtersOpen)}>{filtersOpen ? 'Hide search and filters' : 'Search and filters'}</button>
   <div  class="dealfilters"  class:folded={!filtersOpen}  data-deal-filters-box>
   <p  class="row wrap"  data-deal-chips>
@@ -60,26 +59,26 @@
     <a  class={"chip" + (dot?.Filter === 'month' ? ' on' : '')}  href={chip(month())}  data-chip="month">Closing this month</a>
     <a  class={"chip" + (dot?.Filter === 'noclose' ? ' on' : '')}  href={chip({ noclose: '1', open: '1' })}  data-chip="noclose">No close date</a>
   </p>
-  <form  class="row wrap"  method="get"  action="/deals"  data-deal-filters>
-    {#if F.t(F.eq(dot?.ViewMode, "table"))}<input  type="hidden"  name="view"  value="table">{/if}
-    <input  name="q"  value={S(dot?.SearchText)}  placeholder="Deal, company, or contact"  aria-label="Search">
+  <div  class="crmtoolbar"  data-deal-filters>
+    <form  id="crmfilters"  method="get"  action="/deals">
+      {#if F.t(F.eq(dot?.ViewMode, "table"))}<input  type="hidden"  name="view"  value="table">{/if}
+      <input  type="hidden"  name="type"  value={S(dot?.TypeSel)}>
+    </form>
+    {@render crmsearch(dot, { placeholder: "Search deal, company, or contact" })}
     {#if F.t(F.eq(dot?.ViewMode, "table"))}
-    <select  name="stage"  aria-label="Stage">
-      <option  value="">Any stage</option>
+    <select  name="stage"  form="crmfilters"  aria-label="Stage"  data-autosubmit>
+      <option  value="">Stage: any</option>
       {#each F.rng(dot?.DealStages) as [k1, d1]}<option  value={S(d1)}  {...(F.t(F.eq(d1, dot?.DealStage)) ? {"selected": true} : {})}>{F.stageName(d1)}</option>{/each}
     </select>
     {/if}
-    {@render fieldfilter(dot)}
-    <select  name="owner"  aria-label="Owner">
-      <option  value="">Any owner</option>
+    <select  name="owner"  form="crmfilters"  aria-label="Owner"  data-autosubmit>
+      <option  value="">Owner: anyone</option>
       <option  value="none"  {...(F.t(F.eq(dot?.OwnerSel, "none")) ? {"selected": true} : {})}>Nobody</option>
       {#each F.rng(dot?.Owners) as [k2, d2]}<option  value={S(d2?.PrincipalID)}  {...(F.t(F.eq(d2?.PrincipalID, dot?.OwnerSel)) ? {"selected": true} : {})}>{d2?.DisplayName}</option>{/each}
     </select>
-    {@render typefilter(dot)}
     {#if F.t(F.eq(dot?.ViewMode, "table"))}{@render groupselect(dot)}{/if}
-    <button  type="submit"  class="ghost small">Filter</button>
-  </form>
-  {@render typechips(dot, "/deals" + (dot?.ViewMode === "table" ? "?view=table" : ""), "deals")}
+    {@render crmmore(dot, { exportURL: dot?.ExportURL })}
+  </div>
   {@render crmviewsbar(dot)}
   </div>
 

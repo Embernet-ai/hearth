@@ -15,7 +15,7 @@
     const p = (n) => String(n).padStart(2, '0');
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
-  export { fieldfilter, fieldspanel, formspanel, mauticpanel, emberopspanel, bulkbar, followupspanel, mailpanel, orgnode, timeline, addactivity, ownerselect, pager, typechecked, groupselect, grouprow, crmviewsbar, favstar, hoursmins, typechips, typefilter, typebadges };
+  export { fieldfilter, fieldspanel, formspanel, mauticpanel, emberopspanel, bulkbar, followupspanel, mailpanel, orgnode, timeline, addactivity, ownerselect, pager, typechecked, groupselect, grouprow, crmviewsbar, favstar, hoursmins, typechips, typebadges, crmmore, crmsearch };
 </script>
 {#snippet orgnode(dot)}
 {#if F.t(dot?.Children)}
@@ -115,7 +115,7 @@
 {#snippet groupselect(dot)}
 {#if F.t(dot?.CRMGroupOptions)}
 <label  class="muted small">Group by
-  <select  name="group"  aria-label="Group by">
+  <select  name="group"  form="crmfilters"  aria-label="Group by"  data-autosubmit>
     <option  value="">Nothing</option>
     {#each F.rng(dot?.CRMGroupOptions) as [kg, dg]}<option  value={S(dg?.Key)}  {...(F.t(F.eq(dg?.Key, dot?.CRMGroup)) ? {"selected": true} : {})}>{dg?.Label}</option>{/each}
   </select></label>
@@ -132,29 +132,61 @@
 {/snippet}
 {#snippet typechips(dot, path, what)}
 {#if dot?.TypeCounts?.length}
-<div  class="viewsbar"  data-type-chips>
-  <span  class="muted small">Relationship</span>
+{@const href = (k) => path + (k ? (path.includes("?") ? "&" : "?") + "type=" + k : "")}
+{@const n = (tc) => (what === "contacts" ? tc.Contacts : tc.Companies)}
+{@const shown = dot.TypeCounts.filter((tc) => tc.Type.Key === "client" || tc.Type.Key === "vendor" || n(tc) > 0 || dot?.TypeSel === tc.Type.Key)}
+{@const rest = dot.TypeCounts.filter((tc) => !shown.includes(tc))}
+<div  class="typechips"  data-type-chips>
   <a  class={"chip" + (dot?.TypeSel ? "" : " on")}  href={path}  data-type-chip="">All</a>
-  {#each dot.TypeCounts as tc}
-    <a  class={"chip" + (dot?.TypeSel === tc.Type.Key ? " on" : "")}  href={path + (path.includes("?") ? "&" : "?") + "type=" + tc.Type.Key}  data-type-chip={tc.Type.Key}>{tc.Type.Label}{#if what === "companies"} <span  class="muted">{tc.Companies}</span>{:else if what === "contacts"} <span  class="muted">{tc.Contacts}</span>{/if}</a>
+  {#each shown as tc}
+    <a  class={"chip" + (dot?.TypeSel === tc.Type.Key ? " on" : "")}  href={href(tc.Type.Key)}  data-type-chip={tc.Type.Key}>{tc.Type.Label}{#if what !== "followups" && what !== "deals"} <span  class="count">{n(tc)}</span>{/if}</a>
   {/each}
-  <a  class={"chip" + (dot?.TypeSel === "none" ? " on" : "")}  href={path + (path.includes("?") ? "&" : "?") + "type=none"}  data-type-chip="none">No type yet</a>
+  <details  class="moretypes"  data-more-types>
+    <summary  class={"chip" + (dot?.TypeSel === "none" ? " on" : "")}>More types</summary>
+    <div  class="menu">
+      {#each rest as tc}<a  class="chip"  href={href(tc.Type.Key)}  data-type-chip={tc.Type.Key}>{tc.Type.Label}</a>{/each}
+      <a  class={"chip" + (dot?.TypeSel === "none" ? " on" : "")}  href={href("none")}  data-type-chip="none">No type yet</a>
+    </div>
+  </details>
 </div>
 {/if}
 {/snippet}
-{#snippet typefilter(dot)}
-<label  class="muted small">Type
-  <select  name="type"  aria-label="Type filter">
-    <option  value="">Any</option>
-    <option  value="none"  selected={dot?.TypeSel === "none"}>No type yet</option>
-    {#each dot?.CompanyTypes || [] as t}<option  value={t.Key}  selected={dot?.TypeSel === t.Key}>{t.Label}</option>{/each}
-  </select></label>
+{#snippet crmmore(dot, o)}
+<details  class="moremenu"  data-more>
+  <summary  class="chip">More</summary>
+  <div  class="menu">
+    {#if o?.exportURL}<a  href={o.exportURL}>Export CSV</a>{/if}
+    <a  href="/crm/import">Import CSV</a>
+    <a  href="/crm/favorites">Favorites</a>
+    {#if o?.types}<a  href="/crm/types">{dot?.CanManageTypes ? "Edit the types" : "Types"}</a>{/if}
+    {#if dot?.Desk?.PropDefs?.length && dot?.Desk?.PropKind}
+      <div  class="menurow">
+        <select  name="pk"  form="crmfilters"  aria-label="Custom field"  data-field-filter  data-autosubmit>
+          <option  value="">Custom field: any</option>
+          {#each dot.Desk.PropDefs as p}<option  value={p.Key}  selected={p.Key === dot.Desk.PropSel}>{p.Label}</option>{/each}
+        </select>
+        <input  name="pv"  form="crmfilters"  value={dot.Desk.PropVal || ''}  placeholder="is, or * for any value"  aria-label="Custom field value"  data-field-value>
+      </div>
+    {/if}
+    {#if F.t(dot?.CRMViewsOn)}
+      <form  class="menurow"  method="post"  action="/crm/views"  data-save-view>
+        <input  type="hidden"  name="from"  value={S(dot?.ListFrom)}>
+        <input  name="name"  placeholder="Save this view as"  aria-label="View name"  required>
+        <label  class="muted small"><input  type="checkbox"  name="shared"  value="1"> Share</label>
+        <button  type="submit"  class="ghost small">Save</button>
+      </form>
+    {/if}
+  </div>
+</details>
+{/snippet}
+{#snippet crmsearch(dot, o)}
+<input  type="search"  name="q"  form="crmfilters"  value={S(dot?.SearchText)}  placeholder={o?.placeholder || "Search"}  aria-label="Search">
 {/snippet}
 {#snippet typebadges(own, inherited)}
 {#each own || [] as t}<span  class="tag"  data-type-badge>{t}</span> {/each}{#each inherited || [] as t}<span  class="tag muted"  data-type-badge-inherited  title="from their company">{t}</span> {/each}
 {/snippet}
 {#snippet crmviewsbar(dot)}
-{#if F.t(dot?.CRMViewsOn)}
+{#if F.t(dot?.CRMViewsOn) && dot?.CRMViews?.length}
 <div  class="viewsbar"  data-crm-views>
   <span  class="muted small">Views</span>
   {#each F.rng(dot?.CRMViews) as [kv, dv]}
@@ -168,15 +200,6 @@
       {/if}
     </span>
   {/each}
-  <details  class="saveview">
-    <summary  class="chip">Save this view</summary>
-    <form  class="row wrap"  method="post"  action="/crm/views">
-      <input  type="hidden"  name="from"  value={S(dot?.ListFrom)}>
-      <input  name="name"  placeholder="Name this view"  aria-label="View name"  required>
-      <label  class="muted small"><input  type="checkbox"  name="shared"  value="1"> Share with everyone</label>
-      <button  type="submit"  class="ghost small">Save</button>
-    </form>
-  </details>
 </div>
 {/if}
 {/snippet}

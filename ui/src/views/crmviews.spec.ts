@@ -28,7 +28,7 @@ describe('CRM lists: grouping and saved views', () => {
     expect(links).toEqual([['/companies?kind=vendor&group=owner', 'Vendors by owner'], ['/companies?group=kind', 'Open accounts · Aria']]);
     const removes = [...bar.querySelectorAll('form[action$="/delete"]')].map((f) => f.getAttribute('action'));
     expect(removes).toEqual(['/crm/views/v1/delete']);
-    const save = bar.querySelector('form[action="/crm/views"]')!;
+    const save = d.querySelector('[data-save-view]')!;
     expect(save.querySelector('input[name=from]')?.getAttribute('value')).toBe('/companies?group=kind');
     expect(save.querySelector('input[name=name]')).not.toBeNull();
     expect(save.querySelector('input[name=shared]')).not.toBeNull();

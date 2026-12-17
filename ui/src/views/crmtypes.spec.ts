@@ -7,21 +7,31 @@ const words = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ').trim();
 describe('CRM lists: relationship types', () => {
   const d = draw('contacts', fixture('contacts-typed'));
 
-  it('has one click per type above the list, with the chosen one marked and the counts of people', () => {
-    const chips = [...d.querySelectorAll('[data-type-chips] a.chip')].map((a) => [a.getAttribute('data-type-chip'), a.getAttribute('href'), words(a), a.classList.contains('on')]);
+  it('has one click per type right under the title, with the chosen one marked, and keeps Customer and Vendor visible', () => {
+    const chips = [...d.querySelectorAll('[data-type-chips] > a.chip')].map((a) => [a.getAttribute('data-type-chip'), a.getAttribute('href'), words(a), a.classList.contains('on')]);
     expect(chips).toEqual([
       ['', '/contacts', 'All', false],
       ['client', '/contacts?type=client', 'Customer 120', false],
       ['vendor', '/contacts?type=vendor', 'Vendor 41', true],
       ['reseller', '/contacts?type=reseller', 'Reseller or channel 3', false],
-      ['none', '/contacts?type=none', 'No type yet', false],
     ]);
+    // the types nobody carries, and "no type yet", sit behind one chip
+    const more = [...d.querySelectorAll('[data-more-types] .menu a')].map((a) => a.getAttribute('data-type-chip'));
+    expect(more).toEqual(['none']);
+    const h1 = d.querySelector('h1')!;
+    expect(h1.nextElementSibling?.hasAttribute('data-type-chips')).toBe(true);
   });
 
-  it('filters by type from a select, with the chosen one selected', () => {
-    const sel = d.querySelector('select[name=type]') as HTMLSelectElement;
-    expect([...sel.querySelectorAll('option')].map((o) => o.getAttribute('value'))).toEqual(['', 'none', 'client', 'vendor', 'reseller']);
-    expect(sel.querySelector('option[selected]')?.getAttribute('value')).toBe('vendor');
+  it('has no second type filter: the chips are the only one', () => {
+    expect(d.querySelector('select[name=type]')).toBeNull();
+  });
+
+  it('is one row: search, owner, tag, group by and a More menu that holds the rest', () => {
+    const bar = d.querySelector('.crmtoolbar')!;
+    expect([...bar.children].map((e) => e.tagName.toLowerCase())).toEqual(['form', 'input', 'select', 'input', 'datalist', 'details']);
+    expect(bar.querySelector('button[type=submit]')).toBeNull();
+    for (const s of bar.querySelectorAll('select')) expect(s.hasAttribute('data-autosubmit')).toBe(true);
+    expect([...bar.querySelectorAll('.moremenu a')].map(words)).toEqual(['Export CSV', 'Import CSV', 'Favorites']);
   });
 
   it('shows a person\'s own types as badges and their company\'s in a quieter style', () => {

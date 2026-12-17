@@ -18,6 +18,7 @@
       <a class="chip" href={'/crm/followups.csv?' + new URLSearchParams({ who: d.Who || '', status: d.Status || 'open', due: d.Due || '' })}>Export CSV</a>
     </div>
   </div>
+  {@render typechips(pg, "/crm/followups", "followups")}
   <p class="muted small">What the team owes people. Everybody's by default; narrow it to yours with the filter.</p>
   <div class="row wrap" data-followup-filters>
     <a class={'chip' + (!d.Who ? ' on' : '')} href={q('who', '')}>Everyone</a>
@@ -36,7 +37,6 @@
     <a class={'chip' + (!d.Kind ? ' on' : '')} href={q('kind', '')}>Any kind</a>
     {#each ['call', 'email', 'meeting', 'todo'] as k}<a class={'chip' + (d.Kind === k ? ' on' : '')} href={q('kind', k)} data-kind-filter={k}>{k === 'todo' ? 'To do' : k[0].toUpperCase() + k.slice(1)}</a>{/each}
   </div>
-  {@render typechips(pg, "/crm/followups", "followups")}
   {#if d.Followups?.length}
     <table class="list" data-followup-table>
       <thead><tr><th></th><th>Follow-up</th><th>About</th><th>Due</th><th>Assigned to</th><th></th></tr></thead>

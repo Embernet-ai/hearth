@@ -395,7 +395,7 @@ func fixtures() map[string]page {
 		"time-own": {Title: "My time", WeekFrom: end, WeekTo: end.AddDate(0, 0, 7), PrevWeek: "2026-11-09", NextWeek: "2026-11-23",
 			MyMinutes: 90, MyTimeBack: "/time?from=2026-11-16",
 			MyTime: []timelog.Entry{{ID: "t1", PrincipalID: "me", PersonName: "Me", StartedAt: end, EndedAt: &end, Minutes: &min, Note: "wiring"}}},
-		"contacts-typed": {Title: "Contacts", SalesOn: true, SalesNav: true, TypeSel: "vendor",
+		"contacts-typed": {Title: "Contacts", SalesOn: true, SalesNav: true, TypeSel: "vendor", ExportURL: "/contacts.csv",
 			CompanyTypes: []crm.CompanyType{{Key: "client", Label: "Customer"}, {Key: "vendor", Label: "Vendor", ERPRole: "supplier"}, {Key: "reseller", Label: "Reseller or channel"}},
 			TypeCounts: []crm.TypeCount{{Type: crm.CompanyType{Key: "client", Label: "Customer"}, Companies: 34, Contacts: 120},
 				{Type: crm.CompanyType{Key: "vendor", Label: "Vendor"}, Companies: 15, Contacts: 41},
