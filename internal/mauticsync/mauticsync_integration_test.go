@@ -70,6 +70,14 @@ func (f *fake) UpsertContact(_ context.Context, id int64, fl mautic.Fields) (int
 	}
 	return id, nil
 }
+func (f *fake) FindContactByEmail(_ context.Context, email string) (*mautic.Contact, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if id, ok := f.byEmail[strings.ToLower(strings.TrimSpace(email))]; ok {
+		return &mautic.Contact{ID: id, Email: email}, nil
+	}
+	return nil, nil
+}
 func (f *fake) UpsertCompany(_ context.Context, id int64, fl mautic.Fields) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

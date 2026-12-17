@@ -84,4 +84,23 @@ func TestAnAddressAnotherMauticContactHoldsDoesNotFailTheSync(t *testing.T) {
 	if got != other {
 		t.Errorf("the contact is linked to Mautic %d, want the one that holds the address, %d", got, other)
 	}
+	// A second Hearth record of the same person asks for the address that contact now owns: it is a duplicate, left out with the reason, and
+	// the run does not fail (it used to end on a unique violation of the link).
+	dup := uuid.NewString()
+	exec(`INSERT INTO contacts (id, org_id, name, email, created_by) VALUES ($1,$2,'Chris Mariscal','dup@example.test',$3)`, dup, org, who)
+	if rep, err := s.Run(ctx, mauticsync.Options{Write: true}); err != nil || rep.Failed() {
+		t.Fatalf("run with the duplicate: %v", err)
+	}
+	exec(`UPDATE contacts SET email='new@example.test ' WHERE id=$1`, dup)
+	rep, err = s.Run(ctx, mauticsync.Options{Write: true})
+	if err != nil || rep.Failed() {
+		t.Fatalf("a duplicate record failed the run: %v", err)
+	}
+	if rep.Count("contact", "skip") == 0 {
+		t.Errorf("the duplicate was not reported as skipped: %+v", rep)
+	}
+	var still int64
+	if err := pools.Web.QueryRow(ctx, `SELECT mautic_id FROM mautic_links WHERE contact_id=$1`, cid).Scan(&still); err != nil || still != other {
+		t.Errorf("the first contact's link moved: %d %v", still, err)
+	}
 }
