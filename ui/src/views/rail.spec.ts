@@ -7,9 +7,10 @@ const hrefs = (pg: any) => [...mine.items, ...groups.flatMap((g) => g.items), ..
 describe('the rail', () => {
   // A contractor account is offered the work in its folder and nothing about the company: no contacts, deals, channels,
   // calendar, people, time, plant or settings.
+  // Notifications are the bell in the top bar for everybody, a contractor included, so the rail no longer lists the Inbox.
   test('offers a contractor account only the work', () => {
     const pg: any = page({ Identity: { PrincipalID: 'c1', DisplayName: 'Carol', Contractor: true }, SalesNav: true, Can: { super_admin: false } });
-    expect(hrefs(pg).sort()).toEqual(['/documents', '/inbox', '/projects', '/spaces', '/tasks', '/views']);
+    expect(hrefs(pg).sort()).toEqual(['/documents', '/projects', '/spaces', '/tasks', '/views']);
     for (const gone of ['/contacts', '/deals', '/crm/unassigned', '/channels', '/calendar', '/reports/daily', '/reports/service', '/time', '/time-off', '/assets', '/settings', '/import']) {
       expect(hrefs(pg), `${gone} is offered to a contractor`).not.toContain(gone);
     }

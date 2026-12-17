@@ -20,7 +20,7 @@ describe('the mail pages', () => {
 
   it('list the folders and the messages, newest first, with unread in bold', () => {
     const d = draw('webmail', fixture('mail-list'));
-    expect([...d.querySelectorAll('[data-mail-folders] a')].map(words)).toEqual(['Inbox (1)', 'Archive']);
+    expect([...d.querySelectorAll('[data-mail-folders] a')].map(words)).toEqual(['Inbox (1)', 'Archive', 'Outbox']);
     expect([...d.querySelectorAll('table[data-mail-list] tbody tr')].map((r) => r.getAttribute('data-uid'))).toEqual(['2', '1']);
     expect(d.querySelector('tr[data-uid="2"] strong')).not.toBeNull();
     expect(d.querySelector('tr[data-uid="1"] strong')).toBeNull();
