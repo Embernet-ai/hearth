@@ -87,11 +87,12 @@ func TestAMigrationBelowTheDatabaseVersionIsApplied(t *testing.T) {
 		t.Fatalf("a second run marked departments an admin had unmarked: %d %v", marked, err)
 	}
 
-	// A lower number missing while a higher one is applied, as a release built beside another leaves it.
+	// A lower number missing while a higher one is applied, as a release built beside another leaves it. The higher number is far above
+	// any real one, so the next migration written cannot land on it.
 	if err := goose.DownToContext(ctx, db, migrations.Dir, 98); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO goose_db_version (version_id, is_applied) VALUES (104, true)`); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO goose_db_version (version_id, is_applied) VALUES (9000, true)`); err != nil {
 		t.Fatal(err)
 	}
 	if err := pg.Migrate(ctx, pools, discardLogger()); err != nil {

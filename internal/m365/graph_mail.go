@@ -285,3 +285,65 @@ func (x mailAdapter) MarkRead(ctx context.Context, id string, read bool) error {
 func (x mailAdapter) Delete(ctx context.Context, id string) error {
 	return x.fail(ctx, x.client.Me().Messages().ByMessageId(id).Delete(ctx, nil))
 }
+
+// Export reads a page of the whole mailbox, the way Outlook holds each message: the raw message (MIME) with its attachments,
+// when it arrived, whether it was read and which folder it was in. Deleted items and junk mail are not mail anybody is moving.
+func (x mailAdapter) Export(ctx context.Context, cursor string, limit int) ([]connect.Exported, string, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	known := map[string]string{} // folder id to the Hearth folder it becomes
+	for wk, name := range map[string]string{"inbox": "Inbox", "sentitems": "Sent", "drafts": "Drafts", "deleteditems": "", "junkemail": ""} {
+		f, err := x.client.Me().MailFolders().ByMailFolderId(wk).Get(ctx, nil)
+		if err != nil {
+			return nil, "", x.fail(ctx, err)
+		}
+		known[s(f.GetId())] = name
+	}
+	cfg := &users.ItemMessagesRequestBuilderGetRequestConfiguration{QueryParameters: &users.ItemMessagesRequestBuilderGetQueryParameters{
+		Top: ptr(int32(limit)), Orderby: []string{"receivedDateTime desc"},
+		Select: []string{"id", "receivedDateTime", "isRead", "parentFolderId"}}}
+	var resp models.MessageCollectionResponseable
+	var err error
+	if cursor != "" {
+		if !strings.HasPrefix(cursor, x.s.graphBase) {
+			return nil, "", errors.New("microsoft graph: that is not a page of this mailbox")
+		}
+		resp, err = x.client.Me().Messages().WithUrl(cursor).Get(ctx, cfg)
+	} else {
+		resp, err = x.client.Me().Messages().Get(ctx, cfg)
+	}
+	if err != nil {
+		return nil, "", x.fail(ctx, err)
+	}
+	var out []connect.Exported
+	for _, m := range resp.GetValue() {
+		folder, ok := known[s(m.GetParentFolderId())]
+		if ok && folder == "" {
+			continue
+		}
+		if !ok {
+			folder = "Archive"
+		}
+		raw, err := x.client.Me().Messages().ByMessageId(s(m.GetId())).Content().Get(ctx, nil)
+		if err != nil {
+			return out, "", x.fail(ctx, err)
+		}
+		if len(raw) == 0 {
+			continue
+		}
+		e := connect.Exported{ID: s(m.GetId()), Raw: raw, Folder: folder}
+		if t := m.GetReceivedDateTime(); t != nil {
+			e.Received = t.UTC()
+		}
+		if r := m.GetIsRead(); r != nil {
+			e.Unread = !*r
+		}
+		out = append(out, e)
+	}
+	next := ""
+	if n := resp.GetOdataNextLink(); n != nil {
+		next = *n
+	}
+	return out, next, nil
+}

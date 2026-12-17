@@ -14,6 +14,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -43,6 +44,7 @@ type fakeProvider struct {
 	calendar []CalendarInfo
 	contacts []Contact
 	messages []Message
+	exported []Exported
 	drives   []Drive
 	items    map[string][]FileItem
 	body     map[string]string
@@ -172,6 +174,18 @@ func (m fakeMail) Messages(_ context.Context, since time.Time, limit int) ([]Mes
 		}
 	}
 	return out, nil
+}
+func (m fakeMail) Export(_ context.Context, cursor string, limit int) ([]Exported, string, error) {
+	start := 0
+	if cursor != "" {
+		start, _ = strconv.Atoi(cursor)
+	}
+	end := min(start+limit, len(m.f.exported))
+	next := ""
+	if end < len(m.f.exported) {
+		next = strconv.Itoa(end)
+	}
+	return m.f.exported[start:end], next, nil
 }
 func (m fakeMail) Inbox(_ context.Context, q MailQuery) ([]Message, string, error) {
 	m.f.mailLog = append(m.f.mailLog, "inbox "+q.Folder+" "+q.Search)
@@ -1313,7 +1327,7 @@ func TestAnImportNeedsItsConnectorAndOneRunAtATime(t *testing.T) {
 	if _, err := f.svc.StartImport(ctx, f.org, f.dana, Google, ImportCalendar, "", ""); err == nil {
 		t.Fatal("an import started with the connector off")
 	}
-	if _, err := f.svc.StartImport(ctx, f.org, f.dana, Google, "mail", "", ""); err == nil {
+	if _, err := f.svc.StartImport(ctx, f.org, f.dana, Google, "chat", "", ""); err == nil {
 		t.Fatal("an unknown kind was accepted")
 	}
 	f.turnOn(Calendar)
@@ -1414,5 +1428,95 @@ func TestAnImportGoesThroughTheInstallationsStoresAndMapsWhoTheDriveWasSharedWit
 	joined := strings.Join(im.Notes, " / ")
 	if !strings.Contains(joined, "1 grants made") || !strings.Contains(joined, "not in Hearth") {
 		t.Fatalf("notes = %q", joined)
+	}
+}
+
+// fakeMailbox is the company mail server: it keeps what is filed, by person and folder.
+type fakeMailbox struct {
+	mu    sync.Mutex
+	none  bool
+	filed []filedMail
+}
+
+type filedMail struct {
+	principal, folder string
+	raw               string
+	when              time.Time
+	seen              bool
+}
+
+func (b *fakeMailbox) Append(_ context.Context, _, principal, folder string, raw []byte, when time.Time, seen bool) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.none {
+		return ErrNoMailbox
+	}
+	b.filed = append(b.filed, filedMail{principal, folder, string(raw), when, seen})
+	return nil
+}
+
+func TestImportingAMailboxFilesEveryMessageInItsFolderAsReceivedAndSkipsWhatIsHere(t *testing.T) {
+	f := setup(t)
+	f.turnOn(Mail)
+	f.importer()
+	ctx := context.Background()
+	box := &fakeMailbox{}
+	f.svc.WithMailbox(box)
+	old := time.Date(2021, 3, 4, 9, 30, 0, 0, time.UTC)
+	for i := 0; i < 120; i++ {
+		f.fake.exported = append(f.fake.exported, Exported{ID: "m" + strconv.Itoa(i), Raw: []byte("Subject: hello " + strconv.Itoa(i) + "\r\n\r\nbody"),
+			Received: old.Add(time.Duration(i) * time.Hour), Unread: i%2 == 0, Folder: []string{"Inbox", "Sent", "Archive"}[i%3]})
+	}
+	if cs := f.svc.ImportChoices(ctx, f.org, f.dana); len(cs) != 1 || !cs[0].Mail {
+		t.Fatalf("choices = %+v", cs)
+	}
+	im, err := f.svc.StartImport(ctx, f.org, f.dana, Google, ImportMail, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	im, _ = f.svc.GetImport(ctx, f.dana, im.ID)
+	if im.Status != "done" || im.Messages != 120 || im.Failed != 0 {
+		t.Fatalf("import = %+v", im)
+	}
+	if len(box.filed) != 120 {
+		t.Fatalf("filed %d messages", len(box.filed))
+	}
+	m := box.filed[4]
+	if m.principal != f.dana || m.folder != "Sent" || !m.when.Equal(old.Add(4*time.Hour)) || m.seen != false || !strings.Contains(m.raw, "hello 4") {
+		t.Fatalf("message 4 = %+v", m)
+	}
+	if box.filed[5].seen != true || box.filed[5].folder != "Archive" {
+		t.Fatalf("message 5 = %+v", box.filed[5])
+	}
+	// Running it again files nothing twice.
+	im2, err := f.svc.StartImport(ctx, f.org, f.dana, Google, ImportMail, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	im2, _ = f.svc.GetImport(ctx, f.dana, im2.ID)
+	if im2.Status != "done" || im2.Messages != 0 || im2.Skipped != 120 || len(box.filed) != 120 {
+		t.Fatalf("second import = %+v, filed %d", im2, len(box.filed))
+	}
+}
+
+func TestImportingMailWithNoMailboxSaysSoAndFilesNothing(t *testing.T) {
+	f := setup(t)
+	f.turnOn(Mail)
+	f.importer()
+	ctx := context.Background()
+	f.svc.WithMailbox(&fakeMailbox{none: true})
+	f.fake.exported = []Exported{{ID: "m1", Raw: []byte("Subject: x\r\n\r\ny"), Received: time.Now(), Folder: "Inbox"}}
+	im, err := f.svc.StartImport(ctx, f.org, f.dana, Google, ImportMail, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	im, _ = f.svc.GetImport(ctx, f.dana, im.ID)
+	if im.Status != "failed" || im.Messages != 0 || len(im.Notes) == 0 || !strings.Contains(im.Notes[len(im.Notes)-1], "connect your mailbox") {
+		t.Fatalf("import = %+v", im)
+	}
+	// A server with no company mail is told so before anything starts.
+	f.svc.WithMailbox(nil)
+	if _, err := f.svc.StartImport(ctx, f.org, f.dana, Google, ImportMail, "", ""); err == nil {
+		t.Fatal("a mail import started with no company mail server")
 	}
 }

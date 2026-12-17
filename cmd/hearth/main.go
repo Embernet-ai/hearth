@@ -627,6 +627,10 @@ func run() error {
 	apiSvc.WithAdmin(authSvc)
 	apiSvc.WithBlocklist(blockSvc)
 	mailboxSvc := hmail.New(pools.Web, authSvc, box)
+	if connectSvc != nil {
+		// A mailbox moved over from Google Workspace or Microsoft 365 is filed into the person's mailbox on the company mail server.
+		connectSvc.WithMailbox(mailImport{mailboxSvc})
+	}
 	// A matter's search reaches the mailboxes on the company's mail server, not only the mail Hearth keeps in its own tables.
 	wsSvc.WithMail(matterMail{mailboxSvc})
 	apiSvc.WithWorkspace(wsSvc)
@@ -1175,6 +1179,17 @@ func crmFormsFor(c *forms.Client) *crmforms.Service {
 		return nil
 	}
 	return crmforms.New(c)
+}
+
+// mailImport files imported mail into a person's mailbox on the company mail server, and says so plainly when they have none yet.
+type mailImport struct{ m *hmail.Service }
+
+func (i mailImport) Append(ctx context.Context, org, principal, folder string, raw []byte, when time.Time, seen bool) error {
+	err := i.m.Append(ctx, org, principal, folder, raw, when, seen)
+	if errors.Is(err, hmail.ErrNoMailbox) || errors.Is(err, hmail.ErrNotConfigured) {
+		return connect.ErrNoMailbox
+	}
+	return err
 }
 
 // plantFolders lets the connectors make folders in Hearth's plant tree and share them, for an imported drive. It takes the store
