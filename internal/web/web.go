@@ -79,6 +79,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/timelog"
 	"github.com/Embernet-ai/hearth/internal/timeoff"
 	"github.com/Embernet-ai/hearth/internal/tools"
+	"github.com/Embernet-ai/hearth/internal/usearch"
 	"github.com/Embernet-ai/hearth/internal/views"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -176,6 +177,7 @@ type Server struct {
 	box        connect.Sealer
 	scim       *scim.Service
 	search     *search.Service
+	usearch    *usearch.Service
 	playground *playground.Service
 	timeoff    timeoff.Store
 	schedule   schedule.Store
@@ -292,6 +294,8 @@ type Deps struct {
 	Box    connect.Sealer
 	SCIM   *scim.Service
 	Search *search.Service
+	// OpsSearch searches EmberOps as the signed-in person for the top bar. Nil when this install has no EmberOps.
+	OpsSearch usearch.OpsFinder
 	// Playground is Settings -> Tutorial's personal practice organisation.
 	Playground *playground.Service
 	// TimeOff is requesting and deciding days away.
@@ -365,6 +369,7 @@ func New(d Deps) (*Server, error) {
 	if d.Auth != nil {
 		s.directory = d.Auth
 	}
+	s.usearch = newUnifiedSearch(s, d)
 	return s, nil
 }
 
@@ -1697,6 +1702,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /dm", s.chatOpenDM)
 	authed.HandleFunc("POST /spaces/{id}/department", s.setDepartment)
 	authed.HandleFunc("GET /chat/api/areas", s.chatAreas)
+	authed.HandleFunc("GET /search/unified", s.getUnifiedSearch)
 	authed.HandleFunc("GET /chat/api/channels", s.chatChannels)
 	authed.HandleFunc("POST /chat/api/messages/{id}/edit", s.chatEdit)
 	authed.HandleFunc("POST /chat/api/messages/{id}/delete", s.chatDelete)
