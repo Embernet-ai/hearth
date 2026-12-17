@@ -47,6 +47,36 @@
   let areas: any[] = $state([]);
   async function openSettings() { showSettings = !showSettings; if (showSettings && settings.admin && !areas.length) { try { areas = (await j('/chat/api/areas')).areas; } catch { /* the form stays empty */ } } }
   async function markDept(a: any) { try { await j(`/spaces/${a.id}/department`, { method: 'POST', body: new URLSearchParams({ department: a.department ? '' : 'on' }) }); a.department = !a.department; areas = [...areas]; await loadRail(); } catch (e: any) { err = e.message; } }
+  // The Machine's panel: when the daily report check runs, which days, the time zone, and the company holidays.
+  let mPanel = $state(false);
+  let mach: any = $state(null);
+  let mDays: boolean[] = $state([false, true, true, true, true, true, false]);
+  let mHol = $state({ day: '', name: '' });
+  let mMsg = $state('');
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const mJob = $derived((mach?.jobs ?? []).find((x: any) => x.key === 'daily-reports'));
+  async function loadMachine() {
+    mach = await j('/chat/api/machine');
+    const job = (mach.jobs ?? []).find((x: any) => x.key === 'daily-reports');
+    if (job) { mDays = DAYS.map((_, i) => (job.days ?? []).includes(i)); mRun = job.run_at; mOn = job.enabled; }
+    mTz = mach.settings.timezone;
+  }
+  let mRun = $state('08:00');
+  let mOn = $state(true);
+  let mTz = $state('America/New_York');
+  async function openMachine() { mPanel = !mPanel; mMsg = ''; if (mPanel) { try { await loadMachine(); } catch (e: any) { err = e.message; mPanel = false; } } }
+  async function saveMachine() {
+    mMsg = '';
+    try {
+      if (mJob) await j('/chat/api/machine/job', { method: 'POST', body: JSON.stringify({ id: mJob.id, runAt: mRun, days: mDays.map((on, i) => (on ? i : -1)).filter((i) => i >= 0), enabled: mOn }) });
+      await j('/chat/api/machine/settings', { method: 'POST', body: JSON.stringify({ enabled: true, timezone: mTz }) });
+      await loadMachine(); mMsg = 'Saved.';
+    } catch (e: any) { mMsg = e.message; }
+  }
+  async function holiday(remove: boolean, day: string, name = '') {
+    mMsg = '';
+    try { await j('/chat/api/machine/holiday', { method: 'POST', body: JSON.stringify({ day, name, remove }) }); if (!remove) mHol = { day: '', name: '' }; await loadMachine(); } catch (e: any) { mMsg = e.message; }
+  }
   let membersOpen = $state(false);
   let lastRead: string | null = $state(null);
   let emojiOpen = $state(false);
@@ -394,7 +424,8 @@
         <details class="toolmore">
           <summary class="ib" aria-label="More">⋯</summary>
           <div class="pop">
-            {#if settings.admin}<button type="button" class="ghost" onclick={openSettings}>Chat settings</button>{/if}
+            {#if locked && settings.admin}<button type="button" class="ghost" onclick={openMachine}>Schedule and holidays</button>{/if}
+            {#if settings.admin && !locked}<button type="button" class="ghost" onclick={openSettings}>Chat settings</button>{/if}
             {#if ch.Member && !isDM && ch.Kind !== 'department' && !locked}
               <form method="post" action={'/chat/' + chId + '/leave'} class="inline" data-confirm={'Leave ' + ch.Name + '? You lose access to everything attached to it.'}><button class="ghost" type="submit">Leave</button></form>
               <form method="post" action={'/chat/' + chId + (archived ? '/unarchive' : '/archive')} class="inline"><button class="ghost" type="submit">{archived ? 'Restore channel' : 'Archive channel'}</button></form>
@@ -404,6 +435,23 @@
           </div>
         </details>
       </header>
+
+      {#if mPanel && mach}
+        <div class="chat-settings machpanel">
+          <label>Daily report check runs at <input type="time" bind:value={mRun} /></label>
+          <fieldset class="days"><legend>On these days</legend>
+            {#each DAYS as d, i}<label class="inline"><input type="checkbox" bind:checked={mDays[i]} /> {d}</label>{/each}
+          </fieldset>
+          <label>Time zone <input bind:value={mTz} placeholder="America/New_York" /></label>
+          <label class="inline"><input type="checkbox" bind:checked={mOn} /> Name who has not filed</label>
+          <button type="button" class="primary" onclick={saveMachine}>Save</button>
+          <fieldset class="hols"><legend>Company holidays, nobody is chased on these</legend>
+            <ul>{#each mach.holidays as h (h.day)}<li><span>{new Date(h.day + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}{#if h.name} · {h.name}{/if}</span><button type="button" class="ghost small" aria-label={'Remove ' + h.day} onclick={() => holiday(true, h.day)}>Remove</button></li>{:else}<li class="muted">None set.</li>{/each}</ul>
+            <div class="holadd"><input type="date" bind:value={mHol.day} aria-label="Day" /><input bind:value={mHol.name} placeholder="Name" aria-label="Name" /><button type="button" class="ghost" disabled={!mHol.day} onclick={() => holiday(false, mHol.day, mHol.name)}>Add</button></div>
+          </fieldset>
+          {#if mMsg}<p class="small muted" role="status">{mMsg}</p>{/if}
+        </div>
+      {/if}
 
       {#if showSettings}
         <div class="chat-settings">

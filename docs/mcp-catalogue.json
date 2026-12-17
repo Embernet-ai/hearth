@@ -1646,6 +1646,213 @@
   }
  },
  {
+  "name": "machine_holiday_set",
+  "write": true,
+  "description": "Add a company holiday, or take one off with remove true (admins). Nobody is chased for a daily report on that day.",
+  "input_schema": {
+   "properties": {
+    "day": {
+     "description": "YYYY-MM-DD.",
+     "type": "string"
+    },
+    "name": {
+     "description": "Optional. What the day is.",
+     "type": "string"
+    },
+    "remove": {
+     "description": "Optional. True takes it off.",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "day"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "machine_holidays",
+  "write": false,
+  "description": "The company holidays The Machine knows (admins). Nobody is chased for a daily report on one.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "machine_info",
+  "write": false,
+  "description": "The Machine's channel id, whether it is switched on, and the time zone its mornings run in (admins).",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "machine_job_add",
+  "write": true,
+  "description": "Add a scheduled job to The Machine (admins). kind post says body in the channel at the time. kind prompt hands body to an MCP client at the time: read machine_pending, do what it says, post the answer with machine_post, then close it with machine_run_done. kind daily_reports adds another daily report check.",
+  "input_schema": {
+   "properties": {
+    "body": {
+     "description": "The message for a post job, the instruction for a prompt job.",
+     "type": "string"
+    },
+    "days": {
+     "description": "Optional. Weekdays it fires on, 0 Sunday to 6 Saturday. Default Monday to Friday.",
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "kind": {
+     "description": "post, prompt or daily_reports.",
+     "type": "string"
+    },
+    "name": {
+     "description": "What the job is called.",
+     "type": "string"
+    },
+    "run_at": {
+     "description": "Optional. 24-hour time like 08:00 in the org's zone. Default 08:00.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "kind"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "machine_job_set",
+  "write": true,
+  "description": "Change a Machine job (admins): its name, time, weekdays, text, whether it is on, or archive it (archived true) and bring it back (archived false). Nothing is deleted.",
+  "input_schema": {
+   "properties": {
+    "archived": {
+     "description": "Optional.",
+     "type": "boolean"
+    },
+    "body": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "days": {
+     "description": "Optional. Weekdays, 0 Sunday to 6 Saturday.",
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "enabled": {
+     "description": "Optional.",
+     "type": "boolean"
+    },
+    "id": {
+     "description": "The job id from machine_jobs.",
+     "type": "string"
+    },
+    "name": {
+     "description": "Optional.",
+     "type": "string"
+    },
+    "run_at": {
+     "description": "Optional. 24-hour time like 08:00.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "machine_jobs",
+  "write": false,
+  "description": "List The Machine's scheduled jobs (admins): the daily report check and any added since. Each has an id, a kind (daily_reports, post, or prompt), a time of day, the weekdays it fires on (0 Sunday to 6 Saturday), whether it is on, and the last day it ran.",
+  "input_schema": {
+   "properties": {
+    "archived": {
+     "description": "Optional. 1 to include archived jobs.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "machine_pending",
+  "write": false,
+  "description": "The prompts The Machine has handed over and nobody has finished (admins): each job of kind prompt that came due, with its day and its text. Do what it says, then close it with machine_run_done.",
+  "input_schema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "machine_post",
+  "write": true,
+  "description": "Post a message in The Machine, the company's locked system channel, as the system (admins). People cannot post there; this is how an assistant speaks in it. Mention people as @handle. Every post is audited with who asked.",
+  "input_schema": {
+   "properties": {
+    "body": {
+     "description": "The message.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "body"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "machine_run_done",
+  "write": true,
+  "description": "Say a pending Machine prompt has been run (admins), with what came of it. id is the job id from machine_pending.",
+  "input_schema": {
+   "properties": {
+    "day": {
+     "description": "Optional. YYYY-MM-DD from machine_pending. Default the oldest waiting.",
+     "type": "string"
+    },
+    "id": {
+     "description": "The job id.",
+     "type": "string"
+    },
+    "result": {
+     "description": "Optional. What was done.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "machine_settings_set",
+  "write": true,
+  "description": "Switch The Machine on or off and set the time zone its mornings run in (admins).",
+  "input_schema": {
+   "properties": {
+    "enabled": {
+     "description": "Optional.",
+     "type": "boolean"
+    },
+    "timezone": {
+     "description": "Optional. A zone name like America/New_York.",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
   "name": "mail_archive",
   "write": true,
   "description": "Move a message to the Archive folder by uid. Nothing is deleted.",

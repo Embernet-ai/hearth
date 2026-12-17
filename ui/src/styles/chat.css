@@ -249,3 +249,12 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
   .cvhead .mstack .av { display: none; }
   .cvhead .mstack .count { padding: 0 10px; }
 }
+
+.machpanel { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.machpanel fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.machpanel legend { padding: 0; margin-bottom: 6px; font-size: 13px; }
+.machpanel .hols { grid-column: 1 / -1; display: block; }
+.machpanel .hols ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+.machpanel .hols li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+.machpanel .holadd { display: flex; gap: 8px; flex-wrap: wrap; }
+.machpanel .holadd input { flex: 1 1 140px; }

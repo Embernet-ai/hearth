@@ -54,7 +54,7 @@ func buildCatalogue() []catalogueEntry {
 		out = append(out, catalogueEntry{Name: t.Name, Write: t.Name == "create" || t.Name == "update", Description: t.Description,
 			InputSchema: map[string]any(t.InputSchema)})
 	}
-	for _, sets := range [][]crmTool{crmTools, timeOffTools, scheduleTools} {
+	for _, sets := range [][]crmTool{crmTools, timeOffTools, scheduleTools, machineTools} {
 		for _, x := range sets {
 			out = append(out, catalogueEntry{Name: x.name, Write: x.write, Description: x.desc, InputSchema: schemaOf(x.props, x.required)})
 		}
