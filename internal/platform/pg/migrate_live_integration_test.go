@@ -68,6 +68,21 @@ func TestAMigrationBelowTheDatabaseVersionIsApplied(t *testing.T) {
 		t.Fatalf("the department and direct message columns are not there: %d %v", cols, err)
 	}
 
+	// A database that already ran these under their 2.52.0 numbers (96 and 97) meets them again as 99 and 100, and must take them quietly.
+	if _, err := db.ExecContext(ctx, `DELETE FROM goose_db_version WHERE version_id IN (99, 100)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE spaces SET is_department = false`); err != nil {
+		t.Fatal(err)
+	}
+	if err := pg.Migrate(ctx, pools, discardLogger()); err != nil {
+		t.Fatalf("running them again after 2.52.0 already had: %v", err)
+	}
+	var marked int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM spaces WHERE is_department`).Scan(&marked); err != nil || marked != 0 {
+		t.Fatalf("a second run marked departments an admin had unmarked: %d %v", marked, err)
+	}
+
 	// A lower number missing while a higher one is applied, as a release built beside another leaves it.
 	if err := goose.DownToContext(ctx, db, migrations.Dir, 98); err != nil {
 		t.Fatal(err)
