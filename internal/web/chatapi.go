@@ -107,7 +107,7 @@ func (s *Server) chatErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, channels.ErrNotFound):
 		code = http.StatusNotFound
-	case errors.Is(err, channels.ErrNotMember), errors.Is(err, channels.ErrArchived):
+	case errors.Is(err, channels.ErrNotMember), errors.Is(err, channels.ErrArchived), errors.Is(err, channels.ErrLocked):
 		code = http.StatusForbidden
 	case errors.Is(err, channels.ErrEmpty), errors.Is(err, channels.ErrDeleted), errors.Is(err, channels.ErrDMPeople):
 		code = http.StatusBadRequest

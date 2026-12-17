@@ -61,9 +61,25 @@ func isImage(contentType, name string) bool {
 
 // getDailyReportNew shows the filing form, or opens today's report if the
 // person already filed one: there is one a day.
+// reportDayFor is the day a report is being filed for: today, or a day in the last month when the link asks for it (the one
+// The Machine posts for a report somebody missed). A day in the future or further back is taken as today, never refused, so a
+// stale link still opens the form.
+func reportDayFor(v string, now time.Time) (day string, at *time.Time) {
+	today := docs.ReportDay(now)
+	if v == "" || v == today {
+		return today, nil
+	}
+	d, err := time.ParseInLocation("2006-01-02", v, docs.OfficeZone())
+	if err != nil || v > today || d.Before(now.AddDate(0, 0, -31)) {
+		return today, nil
+	}
+	noon := d.Add(12 * time.Hour)
+	return v, &noon
+}
+
 func (s *Server) getDailyReportNew(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
-	day := docs.ReportDay(time.Now())
+	day, _ := reportDayFor(r.URL.Query().Get("day"), time.Now())
 	if existing, err := s.docs.ReportOn(r.Context(), id.OrgID, id.PrincipalID, day); err != nil {
 		s.log.ErrorContext(r.Context(), "find today's report", "error", err)
 	} else if existing != "" {
@@ -93,6 +109,9 @@ func (s *Server) renderReportForm(w http.ResponseWriter, r *http.Request, p page
 		s.log.ErrorContext(r.Context(), "space tree for report", "error", err)
 	}
 	p.Title = "File today's report"
+	if p.RepDay != docs.ReportDay(time.Now()) {
+		p.Title = "File the report for " + p.RepDay
+	}
 	s.render(w, r, "dailyreport", p)
 }
 
@@ -106,7 +125,7 @@ func (s *Server) postDailyReport(w http.ResponseWriter, r *http.Request) {
 	}
 	defer r.MultipartForm.RemoveAll()
 
-	day := docs.ReportDay(time.Now())
+	day, reportAt := reportDayFor(r.FormValue("day"), time.Now())
 	body := strings.TrimSpace(r.FormValue("body"))
 	comment := strings.TrimSpace(r.FormValue("comment"))
 	space := r.FormValue("space")
@@ -159,7 +178,7 @@ func (s *Server) postDailyReport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	d, err := s.docs.Create(ctx, id.OrgID, id.Subjects, docs.CreateParams{
-		Kind: docs.KindDailyReport, Title: "Daily report — " + day, Body: body, SpaceID: &space,
+		Kind: docs.KindDailyReport, Title: "Daily report — " + day, Body: body, SpaceID: &space, ReportDate: reportAt,
 	})
 	if errors.Is(err, docs.ErrReportExists) {
 		if existing, e2 := s.docs.ReportOn(ctx, id.OrgID, id.PrincipalID, day); e2 == nil && existing != "" {

@@ -38,6 +38,17 @@ type PostParams struct {
 // about with no record of it, which is the exact thing "a work order knows
 // every conversation that referenced it" was supposed to deliver.
 func (s *Service) Post(ctx context.Context, orgID string, actor core.Subjects, p PostParams) (*Message, error) {
+	return s.post(ctx, orgID, actor, p, false)
+}
+
+// PostAsMachine is the one way into a locked channel: The Machine's own voice. Only internal/machine calls it, with the
+// system principal; a person's post goes through Post, which refuses a locked channel.
+func (s *Service) PostAsMachine(ctx context.Context, orgID, systemPrincipalID, channelID, body string) (*Message, error) {
+	actor := core.Subjects{{Kind: core.SubjectPrincipal, ID: systemPrincipalID}}
+	return s.post(ctx, orgID, actor, PostParams{ChannelID: channelID, Body: body}, true)
+}
+
+func (s *Service) post(ctx context.Context, orgID string, actor core.Subjects, p PostParams, machine bool) (*Message, error) {
 	body := strings.TrimSpace(p.Body)
 	if body == "" {
 		return nil, ErrEmpty
@@ -47,7 +58,7 @@ func (s *Service) Post(ctx context.Context, orgID string, actor core.Subjects, p
 		return nil, errors.New("channels: no acting principal")
 	}
 
-	home, err := s.authorisePost(ctx, actor, p)
+	home, err := s.authorisePost(ctx, actor, p, machine)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +184,7 @@ func (s *Service) postWithoutChecking(ctx context.Context, orgID, principalID, r
 // A channel needs membership. An entity needs COMMENT access, which is the
 // level that has existed in the enum since the beginning with nothing using it:
 // somebody who may discuss a work order without being trusted to change it.
-func (s *Service) authorisePost(ctx context.Context, actor core.Subjects, p PostParams) (core.Ref, error) {
+func (s *Service) authorisePost(ctx context.Context, actor core.Subjects, p PostParams, machine bool) (core.Ref, error) {
 	switch {
 	case p.ChannelID != "":
 		member, err := s.IsMember(ctx, p.ChannelID, actor.Principal())
@@ -183,9 +194,15 @@ func (s *Service) authorisePost(ctx context.Context, actor core.Subjects, p Post
 		if !member {
 			return core.Ref{}, ErrNotMember
 		}
-		var archived bool
-		if err := s.db.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM channels WHERE id = $1`, p.ChannelID).Scan(&archived); err == nil && archived {
-			return core.Ref{}, ErrArchived
+		var archived, system bool
+		if err := s.db.QueryRow(ctx, `SELECT archived_at IS NOT NULL, system FROM channels WHERE id = $1`, p.ChannelID).Scan(&archived, &system); err == nil {
+			if archived {
+				return core.Ref{}, ErrArchived
+			}
+			// A locked channel is the system's alone: people read it and react to it, and that is all.
+			if system && !machine {
+				return core.Ref{}, ErrLocked
+			}
 		}
 		return core.Ref{Type: core.EntityChannel, ID: p.ChannelID}, nil
 
@@ -365,6 +382,22 @@ func (s *Service) messageOwner(ctx context.Context, orgID, id string) (author st
 	return author, entityType, entityID, deletedAt, nil
 }
 
+// refuseLocked is the lock on The Machine's channel for the three things that change what was said: editing, deleting and
+// restoring a message. A message in a locked channel is the system's record, so no person does any of them, an admin included.
+func (s *Service) refuseLocked(ctx context.Context, orgID, messageID string) error {
+	var system bool
+	err := s.db.QueryRow(ctx, `
+		SELECT c.system FROM messages m JOIN channels c ON c.id = m.channel_id
+		 WHERE m.id = $1 AND m.org_id = $2`, messageID, orgID).Scan(&system)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("channels: read the lock: %w", err)
+	}
+	if system {
+		return ErrLocked
+	}
+	return nil
+}
+
 // requireModerator is the Delete/Restore rule: the author, or -- for a
 // message attached to an entity -- somebody who administers that entity. A
 // channel message somebody else wrote refuses outright: moderating a channel
@@ -386,6 +419,9 @@ func (s *Service) requireModerator(ctx context.Context, actor core.Subjects, aut
 // a no-op, not an error, same reasoning as timelog.Remove: a stale page
 // re-submitting the same click should not surface as a failure.
 func (s *Service) Delete(ctx context.Context, orgID string, actor core.Subjects, id string) error {
+	if err := s.refuseLocked(ctx, orgID, id); err != nil {
+		return err
+	}
 	author, entityType, entityID, deletedAt, err := s.messageOwner(ctx, orgID, id)
 	if err != nil {
 		return err
@@ -407,6 +443,9 @@ func (s *Service) Delete(ctx context.Context, orgID string, actor core.Subjects,
 // and idempotent the same way: restoring something already active is a
 // no-op, not an error.
 func (s *Service) Restore(ctx context.Context, orgID string, actor core.Subjects, id string) error {
+	if err := s.refuseLocked(ctx, orgID, id); err != nil {
+		return err
+	}
 	author, entityType, entityID, deletedAt, err := s.messageOwner(ctx, orgID, id)
 	if err != nil {
 		return err
@@ -432,6 +471,9 @@ func (s *Service) Edit(ctx context.Context, orgID string, actor core.Subjects, i
 	body = strings.TrimSpace(body)
 	if body == "" {
 		return ErrEmpty
+	}
+	if err := s.refuseLocked(ctx, orgID, id); err != nil {
+		return err
 	}
 	author, _, _, deletedAt, err := s.messageOwner(ctx, orgID, id)
 	if err != nil {

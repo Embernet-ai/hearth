@@ -7,7 +7,7 @@
 
 {#snippet content(dot: any)}
 <section>
-  <h1>File today's report</h1>
+  <h1>{dot?.Title}</h1>
   <p  class="muted small">
     {dot?.RepDay}. One report a day, with whatever you have: what you did, photos,
     and a note for the people reading it. Your report is yours and the people
@@ -17,6 +17,7 @@
   {#if F.t(dot?.RepError)}<p  class="card small"  role="alert">{dot?.RepError}</p>{/if}
 
   <form  method="post"  action="/reports/daily"  enctype="multipart/form-data"  class="stack">
+    <input  type="hidden"  name="day"  value={dot?.RepDay}>
     <label  for="rep-space">Department</label>
     <select  id="rep-space"  name="space"  required>
       {#each F.rng(dot?.RepTree) as [k1, d1]}

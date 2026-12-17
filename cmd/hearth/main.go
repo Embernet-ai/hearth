@@ -49,6 +49,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/hubassert"
 	"github.com/Embernet-ai/hearth/internal/jobs"
 	"github.com/Embernet-ai/hearth/internal/m365"
+	"github.com/Embernet-ai/hearth/internal/machine"
 	hmail "github.com/Embernet-ai/hearth/internal/mail"
 	"github.com/Embernet-ai/hearth/internal/mailint"
 	"github.com/Embernet-ai/hearth/internal/mailsettings"
@@ -600,6 +601,10 @@ func run() error {
 	mcpSrv.Add(apiSvc.TimeOffTools())
 	apiSvc.WithSchedule(schedSvc)
 	mcpSrv.Add(apiSvc.ScheduleTools())
+	// The Machine: the locked system channel, its scheduled jobs, and the tools to post as the system and add jobs.
+	machineSvc := machine.New(pools.Web, channelsSvc, cfg.PublicBaseURL.String(), log)
+	apiSvc.WithMachine(machineSvc)
+	mcpSrv.Add(apiSvc.MachineTools())
 	// Archive and restore, comments, time, assigning and sites: the rest of what the app does.
 	apiSvc.WithComments(channelsSvc)
 	apiSvc.WithCalendar(set.Calendar)
@@ -856,6 +861,7 @@ func run() error {
 	// The time clock's auto clock-out, and the EmberOPS copy of the schedule. Both are idempotent, so every replica may run them.
 	if cfg.WorkerEnabled {
 		go keepClockTidy(ctx, schedSvc, log)
+		go machineSvc.Run(ctx)
 		go keepRetention(ctx, wsSvc, log)
 		if schedSync != nil {
 			go schedSync.ResyncLoop(ctx, schedSvc)
