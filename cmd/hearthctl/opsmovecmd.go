@@ -402,6 +402,12 @@ func sendOpsFile(ctx context.Context, client *emberops.Client, fsvc *files.Servi
 
 // opsVerify proves the move: every live work order and asset in Hearth exists on EmberOps, every comment is there, and every record is
 // recorded for its redirect.
+// hearthFilesOnMovedWork counts the distinct files attached to the moved records, by content hash. EmberOps keeps one file for
+// identical content (the kept hash), however many records link it, so counting links would always read higher than what it holds.
+const hearthFilesOnMovedWork = `SELECT count(DISTINCT f.sha256) FROM entity_links l JOIN files f ON f.id = l.to_id JOIN documents d ON d.id::text = l.from_id::text
+	WHERE l.from_type = 'document' AND l.to_type = 'file' AND l.kind = 'attachment' AND f.deleted_at IS NULL
+	  AND d.kind IN ('work_order','asset','purchase_order')`
+
 func opsVerify(ctx context.Context, client *emberops.Client, pools *pg.Pools) error {
 	var c struct {
 		WorkOrders     int               `json:"work_orders"`
@@ -447,9 +453,7 @@ func opsVerify(ctx context.Context, client *emberops.Client, pools *pg.Pools) er
 	_ = pools.Web.QueryRow(ctx, `SELECT count(*) FROM messages m JOIN documents d ON d.id::text = m.entity_id::text
 		WHERE m.entity_type = 'document' AND d.kind IN ('work_order','asset','purchase_order') AND m.deleted_at IS NULL`).Scan(&msgs)
 	var hFiles int
-	_ = pools.Web.QueryRow(ctx, `SELECT count(*) FROM entity_links l JOIN files f ON f.id = l.to_id JOIN documents d ON d.id::text = l.from_id::text
-		WHERE l.from_type = 'document' AND l.to_type = 'file' AND l.kind = 'attachment' AND f.deleted_at IS NULL
-		  AND d.kind IN ('work_order','asset','purchase_order')`).Scan(&hFiles)
+	_ = pools.Web.QueryRow(ctx, hearthFilesOnMovedWork).Scan(&hFiles)
 	sort.Strings(missing)
 	fmt.Printf("hearth files on them: %d\n", hFiles)
 	fmt.Printf("hearth live work orders, assets and purchase orders: %d\nmissing on emberops: %d\nrecorded as moved (redirects): %d\nhearth comments on them: %d\nemberops moved comments: %d\nemberops files on them: %d\n",

@@ -4,7 +4,7 @@
 // The important decision here is what is NOT stored. Work has a due date,
 // maintenance has a schedule, and hours were logged on a day. None of that is
 // copied into calendar_events, because a calendar that keeps its own copy of a
-// due date is a calendar that disagrees with the work order by Thursday. They
+// due date is a calendar that disagrees with the task by Thursday. They
 // are read from where they live, on the way past.
 //
 // So this package owns one table and three queries against other people's.

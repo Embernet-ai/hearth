@@ -298,7 +298,7 @@ type SearchHit struct {
 }
 
 // SearchMessages finds messages by what they say and by the names of the files they carry, in every channel this person may
-// read, archived ones included: an archived channel is out of the list, not out of reach.
+// read. An archived channel is out of the list and out of search too; its messages stay in the database.
 func (s *Service) SearchMessages(ctx context.Context, orgID, principalID, q string, limit int) ([]SearchHit, error) {
 	q = strings.TrimSpace(q)
 	if q == "" {
@@ -313,7 +313,7 @@ func (s *Service) SearchMessages(ctx context.Context, orgID, principalID, q stri
 		       ts_headline('simple', m.body, plainto_tsquery('simple', $3), 'MaxFragments=1,MaxWords=24,MinWords=8'),
 		       m.created_at
 		FROM messages m
-		JOIN channels c ON c.id = m.channel_id
+		JOIN channels c ON c.id = m.channel_id AND c.archived_at IS NULL
 		JOIN principals p ON p.id = m.author_id
 		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $2
 		WHERE m.org_id = $1 AND m.deleted_at IS NULL
