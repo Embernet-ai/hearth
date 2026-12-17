@@ -9,8 +9,6 @@
   const archived = $derived(!!ch?.ArchivedAt);
   const isDM = $derived(ch?.Kind === 'dm');
   const title = $derived(isDM ? (ch?.Peers ?? []).join(', ') || 'Direct message' : ch?.Name);
-  const channelsOnly = $derived(railList.filter((c) => c.kind !== 'dm'));
-  const dms = $derived(railList.filter((c) => c.kind === 'dm'));
   const canPost = $derived(!!ch?.Member && !archived);
 
   let msgs: any[] = $state([]);
@@ -18,6 +16,8 @@
   let loading = $state(true);
   let err = $state('');
   let railList: any[] = $state([]);
+  const channelsOnly = $derived(railList.filter((c) => c.kind !== 'dm'));
+  const dms = $derived(railList.filter((c) => c.kind === 'dm'));
   let thread: any = $state(null);
   let replies: any[] = $state([]);
   let editing: string | null = $state(null);
