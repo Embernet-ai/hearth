@@ -703,6 +703,12 @@ func (s *Syncer) pushOne(ctx context.Context, c contact, l *link, types [][2]str
 		if mautic.IsNotFound(err) { // somebody deleted it in Mautic: make it again
 			mid, err = s.mc.UpsertContact(ctx, 0, send)
 		}
+		if mautic.IsEmailTaken(err) {
+			// Another Mautic contact already holds this address, so the edit can never go through and used to fail every run. Mautic
+			// keeps one contact per address and a send with no id lands on the one that holds it: the person joins that contact, and
+			// the link below moves to it.
+			mid, err = s.mc.UpsertContact(ctx, 0, send)
+		}
 	} else {
 		mid, err = s.mc.UpsertContact(ctx, 0, send)
 	}

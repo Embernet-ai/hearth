@@ -140,6 +140,14 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	return nil
 }
 
+// IsEmailTaken reports Mautic refusing a contact edit because another contact already holds the address. Mautic keeps one contact per
+// address, so two records of one person (one made by a form, one by the sync) end up asking for the same address.
+func IsEmailTaken(err error) bool {
+	e, ok := err.(*APIError)
+	return ok && (e.Status == http.StatusBadRequest || e.Status == http.StatusUnprocessableEntity) &&
+		strings.Contains(e.Body, "email") && strings.Contains(e.Body, "must be unique")
+}
+
 // IsNotFound reports a 404 from Mautic.
 func IsNotFound(err error) bool {
 	e, ok := err.(*APIError)
