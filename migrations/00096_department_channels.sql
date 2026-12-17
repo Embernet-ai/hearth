@@ -102,15 +102,23 @@ CREATE UNIQUE INDEX channels_company_idx ON channels (org_id) WHERE company;
 
 -- +goose StatementBegin
 CREATE FUNCTION hearth_everyone_channel(p_org uuid) RETURNS uuid LANGUAGE plpgsql AS $$
-DECLARE cid uuid; owner uuid;
+DECLARE cid uuid; owner uuid; try text;
 BEGIN
     SELECT id INTO cid FROM channels WHERE org_id = p_org AND company;
     IF cid IS NOT NULL THEN RETURN cid; END IF;
     SELECT id INTO owner FROM principals WHERE org_id = p_org AND kind = 'user' ORDER BY created_at LIMIT 1;
     IF owner IS NULL THEN RETURN NULL; END IF;
-    INSERT INTO channels (id, org_id, slug, name, topic, visibility, created_by, company)
-    VALUES (gen_random_uuid(), p_org, 'everyone', 'Everyone', 'The whole company', 'private', owner, true)
-    ON CONFLICT DO NOTHING;
+    FOREACH try IN ARRAY ARRAY['everyone', 'company-everyone', 'the-whole-company'] LOOP
+        BEGIN
+            INSERT INTO channels (id, org_id, slug, name, topic, visibility, created_by, company)
+            VALUES (gen_random_uuid(), p_org, try, 'Everyone', 'The whole company', 'private', owner, true)
+            RETURNING id INTO cid;
+            RETURN cid;
+        EXCEPTION WHEN unique_violation THEN
+            SELECT id INTO cid FROM channels WHERE org_id = p_org AND company;
+            IF cid IS NOT NULL THEN RETURN cid; END IF;
+        END;
+    END LOOP;
     SELECT id INTO cid FROM channels WHERE org_id = p_org AND company;
     RETURN cid;
 END $$;
