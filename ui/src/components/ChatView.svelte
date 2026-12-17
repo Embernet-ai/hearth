@@ -2,6 +2,7 @@
   // The channel: a rail of channels with unread counts, the conversation with threads, reactions, media, GIFs and link previews, and
   // a composer. It talks to /chat/api/*, which sits on the same channels service the page always used.
   import { onMount, onDestroy, tick, untrack } from 'svelte';
+  import { layer, pasteTarget, shortcut } from '../lib/kbd';
 
   let { dot }: { dot: any } = $props();
   const ch = $derived(dot?.Channel ?? {});
@@ -205,6 +206,24 @@
     const f = Array.from(e.clipboardData?.files ?? []);
     if (f.length) { e.preventDefault(); files(f); }
   }
+  // The keyboard for this screen: each thing that opens takes a layer, so Escape closes the top-most one only. A file pasted anywhere
+  // on the screen (not only in the composer) is attached, when this channel takes posts. Plain text paste is left to the browser.
+  $effect(() => { if (lightbox) return layer(() => (lightbox = null)); });
+  $effect(() => { if (membersOpen) return layer(() => (membersOpen = false)); });
+  $effect(() => { if (emojiOpen) return layer(() => (emojiOpen = false)); });
+  $effect(() => { if (newDM) return layer(() => (newDM = false)); });
+  $effect(() => { if (showGifs) return layer(() => (showGifs = false)); });
+  $effect(() => { if (showSettings) return layer(() => (showSettings = false)); });
+  $effect(() => { if (thread) return layer(() => (thread = null)); });
+  $effect(() => {
+    const off = [
+      shortcut({ keys: 'enter', label: 'Send the message', group: 'In Chat' }),
+      shortcut({ keys: 'shift+enter', label: 'New line in the message', group: 'In Chat' }),
+      shortcut({ keys: 'escape', label: 'Close the thread, picker or preview', group: 'In Chat' }),
+      pasteTarget({ onfiles: (f) => { if (!canPost) return false; files(f); } }),
+    ];
+    return () => off.forEach((f) => f());
+  });
   function drop(e: DragEvent) { e.preventDefault(); dragging = false; files(e.dataTransfer?.files ?? null); }
 
   let rec: MediaRecorder | null = null, chunks: Blob[] = [], timer: any, ctx: AudioContext | null = null, raf = 0, startAt = 0, bars: number[] = [];
@@ -274,7 +293,6 @@
   {:else}<span class="av" style={tint(peers[0] || '?')} aria-hidden="true">{initials(peers[0] || '?')}</span>{/if}
 {/snippet}
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape') { lightbox = null; membersOpen = false; emojiOpen = false; } }} />
 
 <div class="chatapp" class:hasthread={!!thread} class:listonly={listOnly} class:dragging ondragover={(e) => { e.preventDefault(); dragging = canPost; }} ondragleave={() => (dragging = false)} ondrop={drop} role="presentation">
   <aside class="cl" aria-label="Conversations">

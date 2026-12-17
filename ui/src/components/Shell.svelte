@@ -10,6 +10,11 @@
   import { navOpen, setNavOpen } from '../lib/store';
   import { fills } from '../lib/fill';
   import { tick } from 'svelte';
+  import ShortcutSheet from './ShortcutSheet.svelte';
+  import { actions, install as installKeys, layer, pasteTarget, shortcut } from '../lib/kbd';
+  import { kbdui } from '../lib/kbdui.svelte';
+  import { openSearch } from '../lib/searchhook';
+  import { fileInputFor, fillInput, POPOVER_DETAILS } from '../lib/filepaste';
 
   let { env, epoch, onEnv, onSignOut }: { env: Envelope; epoch: number; onEnv: (e: Envelope, url: string) => void; onSignOut: () => void } = $props();
   let menuOpen = $state(false);
@@ -37,6 +42,67 @@
     const doc = env.template === 'document' ? (pg.Doc as { ID?: string } | undefined)?.ID : '';
     if (doc) document.body.setAttribute('data-doc', doc);
     else document.body.removeAttribute('data-doc');
+  });
+
+  // The keyboard (lib/kbd.ts): Escape closes the top-most thing, Ctrl/Cmd+K and "/" open search, "?" lists the keys, and a pasted file goes
+  // to the page's upload.
+  $effect(() => {
+    const stop = installKeys();
+    actions.palette = () => void openSearch();
+    actions.search = () => openSearch();
+    actions.sheet = () => (kbdui.sheet = !kbdui.sheet);
+    const off = [
+      shortcut({ keys: 'mod+k', label: 'Search everything' }),
+      shortcut({ keys: '/', label: 'Go to search' }),
+      shortcut({ keys: '?', label: 'Show this list of shortcuts' }),
+      shortcut({ keys: 'escape', label: 'Close the top-most dialog, menu or panel' }),
+      shortcut({ keys: 'enter', label: 'Send a single-line form' }),
+      shortcut({ keys: 'tab', label: 'Next field' }),
+      shortcut({ keys: 'shift+tab', label: 'Previous field' }),
+      // Save: the form the editor is in, sent the way its Save button sends it.
+      shortcut({
+        keys: 'mod+s',
+        label: 'Save what you are writing',
+        whileTyping: true,
+        when: () => !!document.activeElement?.closest?.('form:not([data-nosave])'),
+        run: () => (document.activeElement?.closest('form') as HTMLFormElement | null)?.requestSubmit(),
+      }),
+      pasteTarget({
+        onfiles: (files) => {
+          const input = fileInputFor(mainEl ?? document, files);
+          if (!input) return false;
+          fillInput(input, files);
+        },
+      }),
+    ];
+    return () => {
+      stop();
+      for (const f of off) f();
+    };
+  });
+  // A popover-style <details> that opens takes a layer; closing it by any other route takes the layer off.
+  $effect(() => {
+    const open = new Map<Element, () => void>();
+    const on = (ev: Event) => {
+      const d = ev.target as HTMLDetailsElement;
+      if (!d.matches?.(POPOVER_DETAILS)) return;
+      open.get(d)?.();
+      open.delete(d);
+      if (d.open) {
+        const off = layer(() => { d.open = false; });
+        open.set(d, off);
+      }
+    };
+    // toggle does not bubble, so it is heard in the capture phase.
+    document.addEventListener('toggle', on, true);
+    return () => {
+      document.removeEventListener('toggle', on, true);
+      open.forEach((off) => off());
+    };
+  });
+  // The phone menu closes with Escape and gives focus back to its button.
+  $effect(() => {
+    if (menuOpen) return layer(() => (menuOpen = false));
   });
 
   async function leavePlayground(e: SubmitEvent) {
@@ -71,3 +137,5 @@
     </footer>
   </div>
 </div>
+
+<ShortcutSheet />
