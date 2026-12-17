@@ -10,7 +10,7 @@
   <h1>Calendar</h1>
   <p  class="muted small">
     Your own events, your department's, and the work assigned to you that falls
-    due. Due dates are read from the work orders themselves rather than copied
+    due. Due dates are read from the tasks themselves rather than copied
     here, so they cannot drift apart from them.
   </p>
 
