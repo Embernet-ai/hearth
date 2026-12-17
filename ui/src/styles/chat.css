@@ -245,3 +245,7 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
   .cvhead .ttl { flex: 1 1 auto; }
   .cvhead .grow { display: none; }
 }
+@media (max-width: 720px) {
+  .cvhead .mstack .av { display: none; }
+  .cvhead .mstack .count { padding: 0 10px; }
+}
