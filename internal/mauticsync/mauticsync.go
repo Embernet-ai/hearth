@@ -54,6 +54,8 @@ type Blocks interface {
 type Mautic interface {
 	UpsertContact(ctx context.Context, id int64, f mautic.Fields) (int64, error)
 	UpsertCompany(ctx context.Context, id int64, f mautic.Fields) (int64, error)
+	// FindContactByEmail is the Mautic contact that holds an address, nil when none does.
+	FindContactByEmail(ctx context.Context, email string) (*mautic.Contact, error)
 	LinkCompany(ctx context.Context, companyID, contactID int64) error
 	UnlinkCompany(ctx context.Context, companyID, contactID int64) error
 	AddDoNotContact(ctx context.Context, contactID int64, reason int, comment string) error
@@ -705,9 +707,24 @@ func (s *Syncer) pushOne(ctx context.Context, c contact, l *link, types [][2]str
 		}
 		if mautic.IsEmailTaken(err) {
 			// Another Mautic contact already holds this address, so the edit can never go through and used to fail every run. Mautic
-			// keeps one contact per address and a send with no id lands on the one that holds it: the person joins that contact, and
-			// the link below moves to it.
-			mid, err = s.mc.UpsertContact(ctx, 0, send)
+			// keeps one contact per address. When that contact already belongs to another Hearth record, this one is a duplicate of it and is
+			// left out with the reason; otherwise the person joins the contact that holds the address and the link below moves to it.
+			holder, herr := s.mc.FindContactByEmail(ctx, f["email"].(string))
+			switch {
+			case herr != nil:
+				err = herr
+			case holder == nil:
+				mid, err = s.mc.UpsertContact(ctx, 0, send)
+			default:
+				var other string
+				qerr := s.db.QueryRow(ctx, `SELECT contact_id::text FROM mautic_links WHERE org_id=$1 AND mautic_id=$2 AND contact_id::text<>$3 LIMIT 1`,
+					s.org, holder.ID, c.ID).Scan(&other)
+				if qerr == nil {
+					s.rep.add("skip", "contact", c.ID, c.Name, "the address "+quote(strings.TrimSpace(c.Email))+" is already the Mautic contact of Hearth contact "+other+"; Mautic keeps one contact per address")
+					return
+				}
+				mid, err = s.mc.UpsertContact(ctx, holder.ID, send)
+			}
 		}
 	} else {
 		mid, err = s.mc.UpsertContact(ctx, 0, send)
