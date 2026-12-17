@@ -14,7 +14,7 @@ func TestComposeDailyReports(t *testing.T) {
 		{Day: sat, Missing: nil},
 		{Day: day("2030-03-10"), Missing: []Person{{Name: "Cara", Handle: "cara", Scheduled: true}}},
 	})
-	for _, want := range []string{"Friday 8 Mar", "- @ana \n", "- No Handle \n", "file it", "Sunday 10 Mar, for the people who were scheduled to work", "- @cara", "day=2030-03-10"} {
+	for _, want := range []string{"**Friday 8 Mar**", "\n@ana\n", "\nNo Handle\n", "file it", "**Sunday 10 Mar, for the people who were scheduled to work**", "\n@cara\n", "day=2030-03-10"} {
 		if !strings.Contains(strings.ToLower(got), strings.ToLower(want)) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}

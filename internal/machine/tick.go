@@ -281,15 +281,16 @@ func ComposeDailyReports(baseURL string, days []DayMissing) string {
 		if len(d.Missing) == 0 {
 			continue
 		}
-		b.WriteString("\n\n" + label(d.Day))
+		b.WriteString("\n\n**" + label(d.Day))
 		if d.Day.Weekday() == time.Saturday || d.Day.Weekday() == time.Sunday {
 			b.WriteString(", for the people who were scheduled to work")
 		}
+		b.WriteString("**")
 		for _, p := range d.Missing {
 			if p.Handle != "" {
-				b.WriteString("\n- @" + p.Handle + " ")
+				b.WriteString("\n@" + p.Handle)
 			} else {
-				b.WriteString("\n- " + p.Name + " ")
+				b.WriteString("\n" + p.Name)
 			}
 		}
 		b.WriteString("\nFile it: " + baseURL + "/reports/daily/new?day=" + d.Day.Format("2006-01-02"))

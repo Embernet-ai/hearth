@@ -89,7 +89,7 @@ func (f *fx) report(person, day string) {
 	f.t.Helper()
 	space := uuid.NewString()
 	f.exec(`INSERT INTO spaces (id, org_id, kind, name, created_by) VALUES ($1,$2,'folder','Reports '||$4,$3)`, space, f.org, f.ids[person], space[:8])
-	f.exec(`INSERT INTO documents (id, org_id, kind, title, space_id, created_by, report_date) VALUES ($1,$2,'daily_report','Daily report',$3,$4,$5::date)`,
+	f.exec(`INSERT INTO documents (id, org_id, kind, title, space_id, owner_id, created_by, updated_by, report_date) VALUES ($1,$2,'daily_report','Daily report',$3,$4,$4,$4,$5::date)`,
 		uuid.NewString(), f.org, space, f.ids[person], day)
 }
 

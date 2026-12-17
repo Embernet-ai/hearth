@@ -237,3 +237,11 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .av.machine { display: grid; place-items: center; background: color-mix(in srgb, var(--accent-dim) 22%, var(--panel)); color: var(--accent-dim); }
 .av.machine svg { width: 20px; height: 20px; }
 .ro.locked { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; padding: 14px 20px; border-top: 1px solid var(--line, var(--border)); color: var(--muted); font-size: 14px; background: var(--panel); }
+.cvhead h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cvhead .mico.lg { width: 26px; height: 26px; margin-right: 6px; }
+.ro.locked svg { flex: none; width: 18px; height: 18px; }
+.ro.locked span { text-align: left; }
+@media (max-width: 720px) {
+  .cvhead .ttl { flex: 1 1 auto; }
+  .cvhead .grow { display: none; }
+}

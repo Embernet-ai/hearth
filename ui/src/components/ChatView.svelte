@@ -136,7 +136,7 @@
     for (const m of msgs) {
       const d = new Date(m.createdAt).toDateString();
       if (d !== last) { out.push({ day: dayLabel(m.createdAt), key: 'd' + d }); last = d; prev = null; }
-      const joined = prev && prev.authorId === m.authorId && new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime() < 5 * 60000;
+      const joined = !locked && prev && prev.authorId === m.authorId && new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime() < 5 * 60000;
       if (lastRead && !m.mine && !newShown && new Date(m.createdAt) > new Date(lastRead)) { out.push({ fresh: true, key: 'new' }); newShown = true; prev = null; }
       out.push({ m, joined: joined && !(out[out.length - 1] as any)?.fresh, key: m.id }); prev = m;
     }
