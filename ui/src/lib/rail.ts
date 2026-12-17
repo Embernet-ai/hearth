@@ -26,9 +26,12 @@ export interface RailGroup {
 const eq = (...paths: string[]) => (p: string) => paths.includes(p);
 const pre = (prefix: string) => (p: string) => p.startsWith(prefix);
 // authz.Held.Has: super admin implies everything.
+// The plant is EmberOps' work. An install that has EmberOps (it sets KBURL) does not offer it here; its old addresses open the
+// matching EmberOps page. An install with no EmberOps has nowhere to send anyone and keeps what it has.
+const standalone = (pg: Page) => !pg.KBURL;
 const can = (cap: string) => (pg: Page) => !!(pg.Can?.super_admin || pg.Can?.[cap]);
 
-export const scan: RailItem = { label: 'Scan', href: '/scan' };
+export const scan: RailItem = { label: 'Scan', href: '/scan', show: standalone };
 
 export const mine: RailGroup = {
   key: 'mine',
@@ -68,7 +71,7 @@ export const groups: RailGroup[] = [
     heading: 'Work',
     dot: 'know',
     items: [
-      { label: 'Work orders', href: '/work-orders' },
+      { label: 'Work orders', href: '/work-orders', show: standalone },
       { label: 'Tasks', href: '/tasks' },
       { label: 'All documents', href: '/documents' },
       { label: 'Projects', href: '/projects' },
@@ -76,7 +79,8 @@ export const groups: RailGroup[] = [
       { label: 'Views', href: '/views' },
       { label: 'My time', href: '/time' },
       { label: 'Daily reports', href: '/reports/daily', on: eq('/reports/daily', '/reports/daily/new') },
-      { label: 'Service history', href: '/reports/service' },
+      { label: 'Service history', href: '/reports/service', show: standalone },
+      { label: 'Templates', href: '/templates' },
       { label: 'Tags', href: '/tags' },
       { label: 'Calendar', href: '/calendar' },
       { label: 'Rooms', href: '/rooms' },
@@ -109,12 +113,11 @@ export const groups: RailGroup[] = [
     heading: 'Plant',
     dot: 'know',
     items: [
-      { label: 'Assets', href: '/assets' },
-      { label: 'Maintenance', href: '/maintenance' },
-      { label: 'Plant tree', href: '/plant' },
-      { label: 'Parts', href: '/parts' },
-      { label: 'Templates', href: '/templates' },
-      { label: 'Canvas', href: '/canvas' },
+      { label: 'Assets', href: '/assets', show: standalone },
+      { label: 'Maintenance', href: '/maintenance', show: standalone },
+      { label: 'Plant tree', href: '/plant', show: standalone },
+      { label: 'Parts', href: '/parts', show: standalone },
+      { label: 'Canvas', href: '/canvas', show: standalone },
     ],
   },
 ];

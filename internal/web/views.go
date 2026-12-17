@@ -270,6 +270,9 @@ func (s *Server) getList(w http.ResponseWriter, r *http.Request) {
 	if k := kindFor(r); k != "" {
 		q.Kind = k
 	}
+	if s.opsListRedirect(w, r, q.Kind) {
+		return
+	}
 	s.renderList(w, r, listRequest{
 		query:    q,
 		viewKind: viewKindFrom(r.URL.Query().Get("view")),

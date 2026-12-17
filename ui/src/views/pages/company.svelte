@@ -147,7 +147,7 @@
   <h3>Service history</h3>
   <ul  class="files"  data-service-history>
     {#each F.rng(dot?.ServiceSpaces) as [kh, dh]}
-      <li><a  href={("/reports/service?space=" + S(dh?.ID))}>{dh?.Name}</a> <span  class="muted small">{dh?.Path}</span></li>
+      <li><a  href={F.t(dot?.KBURL) ? (S(dot?.KBURL) + "/app/service-history?space=" + S(dh?.ID)) : ("/reports/service?space=" + S(dh?.ID))}>{#if F.t(dot?.KBURL)}Service history in EmberOps: {/if}{dh?.Name}</a> <span  class="muted small">{dh?.Path}</span></li>
     {/each}
   </ul>
   {/if}

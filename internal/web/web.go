@@ -1349,7 +1349,7 @@ func (s *Server) Routes() http.Handler {
 	// The plant tree. /a/{code} is short on purpose: it is printed under the
 	// symbol so that somebody can type it when the label is too oily to scan.
 	authed.HandleFunc("GET /a/{code}", s.scan)
-	authed.HandleFunc("GET /plant", s.getPlant)
+	authed.HandleFunc("GET /plant", s.toOps(opsFixed(opsPaths["/plant"]), s.getPlant))
 	authed.HandleFunc("GET /spaces", s.getSpaces)
 	authed.HandleFunc("POST /spaces", s.createSpace)
 	authed.HandleFunc("POST /spaces/{id}/rename", s.renameSpace)
@@ -1363,7 +1363,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /spaces/save-order", s.saveSpaceOrder)
 	authed.HandleFunc("POST /documents/{id}/space", s.moveDocumentToSpace)
 	authed.HandleFunc("POST /documents/{id}/asset", s.setAssetFields)
-	authed.HandleFunc("GET /documents/{id}/label", s.getLabel)
+	authed.HandleFunc("GET /documents/{id}/label", s.toOps(opsFixed(opsPaths["/scan"]), s.getLabel))
 	authed.HandleFunc("POST /documents/{id}/downtime", s.recordDowntime)
 	authed.HandleFunc("POST /documents/{id}/downtime/{entry}/delete", s.removeDowntime)
 	authed.HandleFunc("POST /documents/{id}/downtime/{entry}/restore", s.restoreDowntime)
@@ -1412,9 +1412,9 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /agents/tokens/{id}/revoke", s.revokeToken)
 	authed.HandleFunc("POST /suggestions/{id}", s.decideSuggestion)
 
-	authed.HandleFunc("GET /canvas", s.listCanvases)
+	authed.HandleFunc("GET /canvas", s.toOps(opsCanvas, s.listCanvases))
 	authed.HandleFunc("POST /canvas", s.createCanvas)
-	authed.HandleFunc("GET /canvas/{id}", s.getCanvas)
+	authed.HandleFunc("GET /canvas/{id}", s.toOps(opsCanvas, s.getCanvas))
 	authed.HandleFunc("POST /canvas/{id}/delete", s.deleteCanvas)
 	authed.HandleFunc("POST /canvas/{id}/nodes", s.addCanvasNode)
 	authed.HandleFunc("POST /canvas/{id}/nodes/{node}", s.moveCanvasNode)
@@ -1485,14 +1485,14 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /calls/{id}/delete", s.removeCall)
 	authed.HandleFunc("POST /calls/{id}/recording", s.attachRecording)
 
-	authed.HandleFunc("GET /parts", s.listParts)
+	authed.HandleFunc("GET /parts", s.toOps(opsFixed(opsPaths["/parts"]), s.listParts))
 	authed.HandleFunc("POST /parts", s.savePart)
 	authed.HandleFunc("POST /parts/{id}/delete", s.deletePart)
 	authed.HandleFunc("POST /parts/{id}/adjust", s.adjustPart)
 	authed.HandleFunc("POST /documents/{id}/parts", s.usePart)
 	authed.HandleFunc("POST /documents/{id}/parts/{entry}/delete", s.removeMovement)
 
-	authed.HandleFunc("GET /maintenance", s.getMaintenance)
+	authed.HandleFunc("GET /maintenance", s.toOps(opsFixed(opsPaths["/maintenance"]), s.getMaintenance))
 	authed.HandleFunc("POST /maintenance", s.saveSchedule)
 	authed.HandleFunc("POST /maintenance/{id}/enabled", s.toggleSchedule)
 	authed.HandleFunc("POST /maintenance/{id}/delete", s.deleteSchedule)
@@ -1505,9 +1505,9 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /reports/daily.pdf", s.getDailyReportsPDF)
 	authed.HandleFunc("GET /reports/daily/new", s.getDailyReportNew)
 	authed.HandleFunc("POST /reports/daily", s.postDailyReport)
-	authed.HandleFunc("GET /reports/service", s.getServiceHistory)
-	authed.HandleFunc("GET /reports/service.pdf", s.getServiceHistoryPDF)
-	authed.HandleFunc("GET /reports/service.csv", s.getServiceHistoryCSV)
+	authed.HandleFunc("GET /reports/service", s.toOps(opsService, s.getServiceHistory))
+	authed.HandleFunc("GET /reports/service.pdf", s.toOps(opsService, s.getServiceHistoryPDF))
+	authed.HandleFunc("GET /reports/service.csv", s.toOps(opsService, s.getServiceHistoryCSV))
 	authed.HandleFunc("GET /documents/{id}/report.pdf", s.getReportPDF)
 	// A person's own time. Not gated: everybody records their own, which is
 	// the whole point of it existing beside the document-scoped routes above.
@@ -1629,7 +1629,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /offline/sync", s.postOfflineSync)
 	authed.HandleFunc("POST /offline/{id}/keep", s.postOutboxKeep)
 	authed.HandleFunc("POST /offline/{id}/discard", s.postOutboxDiscard)
-	authed.HandleFunc("GET /scan", s.getScan)
+	authed.HandleFunc("GET /scan", s.toOps(opsFixed(opsPaths["/scan"]), s.getScan))
 
 	// Governance. Owner only, every one of them, because the audit log names
 	// what everybody has done and team membership decides what they can see.
@@ -2066,7 +2066,7 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getDocument(w http.ResponseWriter, r *http.Request) {
-	if s.kbRedirect(w, r, r.PathValue("id")) {
+	if s.kbRedirect(w, r, r.PathValue("id")) || s.opsRedirect(w, r, r.PathValue("id")) {
 		return
 	}
 	s.showDocument(w, r, r.PathValue("id"), nil)

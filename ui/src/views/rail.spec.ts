@@ -24,4 +24,19 @@ describe('the rail', () => {
       expect(hrefs(ordinary), `${kept} went missing for an ordinary account`).toContain(kept);
     }
   });
+
+  // The plant is EmberOps' work: an install that has EmberOps does not offer it, and everything else stays.
+  test('leaves the plant to EmberOps where EmberOps is', () => {
+    const withOps: any = page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' }, SalesNav: true, KBURL: 'https://ops.example' });
+    for (const gone of ['/assets', '/maintenance', '/plant', '/parts', '/canvas', '/work-orders', '/reports/service']) {
+      expect(hrefs(withOps), `${gone} is still offered beside EmberOps`).not.toContain(gone);
+    }
+    for (const kept of ['/tasks', '/documents', '/projects', '/spaces', '/views', '/templates', '/time', '/time-off', '/reports/daily', '/calendar', '/rooms', '/wiki', '/channels', '/contacts', '/settings']) {
+      expect(hrefs(withOps), `${kept} went missing`).toContain(kept);
+    }
+    const alone: any = page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' }, SalesNav: true });
+    for (const kept of ['/assets', '/maintenance', '/plant', '/parts', '/canvas', '/work-orders', '/reports/service']) {
+      expect(hrefs(alone), `${kept} went missing on an install with no EmberOps`).toContain(kept);
+    }
+  });
 });
