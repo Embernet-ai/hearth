@@ -46,9 +46,11 @@ type runner struct {
 	// madeChannels are the channels this run created, archived when it ends whether it passed or failed, so a run against a real
 	// deployment leaves nothing in anybody's Chat.
 	madeChannels []string
-	base         string
-	client       *http.Client
-	results      []result
+	// madeAgents are the agents this run created, suspended when it ends so none is left on a real deployment to show up in anybody's Chat.
+	madeAgents []string
+	base       string
+	client     *http.Client
+	results    []result
 	// The owner's credentials, kept so a check can open a second, completely
 	// fresh browser as the same person.
 	ownerEmail    string
@@ -2489,6 +2491,9 @@ func (r *runner) agentsAndCanvas() {
 			"the agent did not appear")
 		return
 	}
+	if agentID != "" {
+		r.madeAgents = append(r.madeAgents, agentID)
+	}
 	r.check("an agent is a principal like anybody else",
 		strings.Contains(page, "acc-"+stamp),
 		"it has a handle, so it can be mentioned and it appears in history")
@@ -2731,10 +2736,6 @@ func (r *runner) agentWritesAreAttributed(token, agentID, stamp string) {
 		code == http.StatusUnauthorized,
 		fmt.Sprintf("HTTP %d: the stop button works now rather than on the next "+
 			"restart", code))
-	if resp, err := r.client.PostForm(r.base+"/agents/"+agentID+"/status",
-		url.Values{"status": {"active"}}); err == nil {
-		resp.Body.Close()
-	}
 }
 
 // short36 is the first segment of a uuid, which is how ids are rendered.
@@ -4262,12 +4263,20 @@ func (r *runner) aRefusedTimeEntryStaysOnTheDocument() {
 // archiveChannels archives every channel the run made. It runs after the run whether it passed or failed, signs in again because the run
 // signs out near its end, and an archived channel is out of everyone's Chat list but is never deleted.
 func (r *runner) archiveChannels() {
-	if r.keep || len(r.madeChannels) == 0 {
+	if r.keep || len(r.madeChannels)+len(r.madeAgents) == 0 {
 		return
 	}
 	if !r.signIn(r.ownerEmail, r.ownerPassword) {
-		fmt.Println("could not sign in again to archive the channels this run made")
+		fmt.Println("could not sign in again to archive the channels and suspend the agents this run made")
 		return
+	}
+	for _, id := range r.madeAgents {
+		if id == "" {
+			continue
+		}
+		if resp, err := r.client.PostForm(r.base+"/agents/"+id+"/status", url.Values{"status": {"suspended"}}); err == nil {
+			resp.Body.Close()
+		}
 	}
 	for _, id := range r.madeChannels {
 		if resp, err := r.client.PostForm(r.base+"/chat/"+id+"/archive", url.Values{}); err == nil {

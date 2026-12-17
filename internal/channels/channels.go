@@ -213,7 +213,7 @@ func (s *Service) list(ctx context.Context, orgID, principalID string, archived 
 		SELECT c.id::text, c.org_id::text, c.slug::text, c.name, COALESCE(c.topic,''),
 		       c.visibility, c.created_by::text, c.created_at,
 		       (me.principal_id IS NOT NULL) AS member,
-		       (SELECT count(*) FROM channel_members m WHERE m.channel_id = c.id),
+		       (SELECT count(*) FROM channel_members m JOIN principals mp ON mp.id = m.principal_id AND mp.status = 'active' WHERE m.channel_id = c.id),
 		       (SELECT count(*) FROM messages msg
 		         WHERE msg.channel_id = c.id AND msg.deleted_at IS NULL
 		           AND (me.last_read_at IS NULL OR msg.created_at > me.last_read_at)
@@ -222,7 +222,7 @@ func (s *Service) list(ctx context.Context, orgID, principalID string, archived 
 		         WHERE g.entity_type = 'document'
 		           AND g.subject_key = 'channel:' || c.id::text),
 		       c.archived_at, c.source, c.kind,
-		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id WHERE mm.channel_id = c.id AND mm.principal_id <> $2 ORDER BY 1) ELSE ARRAY[]::text[] END,
+		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id AND pp.status = 'active' WHERE mm.channel_id = c.id AND mm.principal_id <> $2 ORDER BY 1) ELSE ARRAY[]::text[] END,
 		       COALESCE((SELECT left(regexp_replace(lm.body, E'[\\n\\r]+', ' ', 'g'), 90) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL ORDER BY lm.created_at DESC LIMIT 1), ''),
 		       (SELECT max(lm.created_at) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL),
 		       me.last_read_at, c.system
@@ -256,13 +256,13 @@ func (s *Service) Get(ctx context.Context, orgID, principalID, id string) (*Chan
 		SELECT c.id::text, c.org_id::text, c.slug::text, c.name, COALESCE(c.topic,''),
 		       c.visibility, c.created_by::text, c.created_at,
 		       (me.principal_id IS NOT NULL),
-		       (SELECT count(*) FROM channel_members m WHERE m.channel_id = c.id),
+		       (SELECT count(*) FROM channel_members m JOIN principals mp ON mp.id = m.principal_id AND mp.status = 'active' WHERE m.channel_id = c.id),
 		       0,
 		       (SELECT count(*) FROM grants g
 		         WHERE g.entity_type = 'document'
 		           AND g.subject_key = 'channel:' || c.id::text),
 		       c.archived_at, c.source, c.kind,
-		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id WHERE mm.channel_id = c.id AND mm.principal_id <> $3 ORDER BY 1) ELSE ARRAY[]::text[] END,
+		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id AND pp.status = 'active' WHERE mm.channel_id = c.id AND mm.principal_id <> $3 ORDER BY 1) ELSE ARRAY[]::text[] END,
 		       COALESCE((SELECT left(regexp_replace(lm.body, E'[\\n\\r]+', ' ', 'g'), 90) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL ORDER BY lm.created_at DESC LIMIT 1), ''),
 		       (SELECT max(lm.created_at) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL),
 		       me.last_read_at, c.system
@@ -391,7 +391,7 @@ func (s *Service) Members(ctx context.Context, channelID string) ([]Member, erro
 	rows, err := s.db.Query(ctx, `
 		SELECT p.id::text, COALESCE(NULLIF(p.display_name,''), p.id::text), m.role, m.joined_at
 		FROM channel_members m
-		JOIN principals p ON p.id = m.principal_id
+		JOIN principals p ON p.id = m.principal_id AND p.status = 'active'
 		WHERE m.channel_id = $1
 		ORDER BY m.joined_at`, channelID)
 	if err != nil {

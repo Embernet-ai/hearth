@@ -81,8 +81,6 @@
   let lastRead: string | null = $state(null);
   let emojiOpen = $state(false);
   let chip = $state('all');
-  let archivedOpen = $state(false);
-  let archivedList: any[] = $state([]);
   const listOnly = $derived(!chId);
   let scroller: HTMLElement | undefined = $state();
   let fileInput: HTMLInputElement | undefined = $state();
@@ -185,7 +183,6 @@
   const showDepts = $derived(chip === 'all' || chip === 'unread' || chip === 'departments');
   const showDMs = $derived(chip === 'all' || chip === 'unread' || chip === 'people');
   const unreadOnly = (l: any[]) => (chip === 'unread' ? l.filter((c) => c.unread > 0) : l);
-  async function toggleArchived() { archivedOpen = !archivedOpen; if (archivedOpen && !archivedList.length) { try { archivedList = (await j('/chat/api/channels?archived=1')).channels; } catch { /* stays empty */ } } }
   const memberNames = $derived((dot?.ChannelMembers ?? []).map((m: any) => m.Name as string));
   function wrap(mark: string) {
     if (!ta) return;
@@ -356,7 +353,7 @@
             <span class="muted small">{h.channelName}{#if h.archived} · archived{/if} · {h.author} · {new Date(h.at).toLocaleDateString()}</span>
             <span>{@html html(h.excerpt.replace(/<\/?b>/g, ''))}</span>
           </a>
-        {:else}<p class="muted pad">Nothing found. Archived chats are searched too.</p>{/each}
+        {:else}<p class="muted pad">Nothing found.</p>{/each}
       {:else}
         {#if companyRows.length && !archivedView && (chip === 'all' || chip === 'unread' || chip === 'departments')}
           <p class="sec">Company</p>
@@ -395,14 +392,6 @@
               <span class="when">{stamp(c.lastAt)}{#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}</span>
             </a>
           {:else}<p class="muted pad small">Start one with the pencil above.</p>{/each}
-        {/if}
-        <button type="button" class="archrow" aria-expanded={archivedOpen || archivedView} onclick={toggleArchived}>
-          <span>Archived from ClickUp</span><span aria-hidden="true">{archivedOpen || archivedView ? '▾' : '▸'}</span>
-        </button>
-        {#if archivedOpen || archivedView}
-          {#each (archivedView ? (dot?.Channels ?? []).map((c: any) => ({ id: c.ID, name: c.Name, kind: c.Kind, peers: c.Peers ?? [] })) : archivedList) as c (c.id)}
-            <a href={'/chat/' + c.id} class="crow arch"><span class="hash">{c.kind === 'dm' ? '@' : '#'}</span><span class="nm">{c.kind === 'dm' ? (c.peers.join(', ') || c.name) : c.name}</span></a>
-          {:else}<p class="muted pad small">Nothing archived.</p>{/each}
         {/if}
       {/if}
     </div>

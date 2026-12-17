@@ -1,7 +1,7 @@
 package channels_test
 
 // The chat rework against a real Postgres: the timeline shows the newest messages, reactions toggle and respect who may read,
-// an archived channel leaves the list but stays readable and searchable, and nothing can be posted to it.
+// an archived channel leaves the list and search but stays readable by direct address, and nothing can be posted to it.
 
 import (
 	"context"
@@ -76,7 +76,7 @@ func TestReactionsToggleAndFollowReadAccess(t *testing.T) {
 	}
 }
 
-func TestArchivedChannelLeavesTheListButStaysReadableAndSearchable(t *testing.T) {
+func TestArchivedChannelLeavesTheListAndSearchButStaysReadable(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 	ch, _ := f.svc.Create(ctx, f.org, f.alice, "old-chat", "", channels.Public)
@@ -104,8 +104,8 @@ func TestArchivedChannelLeavesTheListButStaysReadableAndSearchable(t *testing.T)
 		t.Fatalf("an archived public channel stays readable: %v", err)
 	}
 	hits, err := f.svc.SearchMessages(ctx, f.org, f.bob, "hydraulic", 10)
-	if err != nil || len(hits) != 1 || !hits[0].Archived {
-		t.Fatalf("search finds what was said in an archived channel: %v %+v", err, hits)
+	if err != nil || len(hits) != 0 {
+		t.Fatalf("search leaves out what was said in an archived channel: %v %+v", err, hits)
 	}
 	if _, err := f.svc.Post(ctx, f.org, f.subj(t, f.alice), channels.PostParams{ChannelID: ch.ID, Body: "more"}); !errors.Is(err, channels.ErrArchived) {
 		t.Fatalf("nothing is posted to an archived channel: %v", err)
@@ -115,6 +115,45 @@ func TestArchivedChannelLeavesTheListButStaysReadableAndSearchable(t *testing.T)
 	}
 	if _, err := f.svc.Post(ctx, f.org, f.subj(t, f.alice), channels.PostParams{ChannelID: ch.ID, Body: "back"}); err != nil {
 		t.Fatalf("restored, it takes posts again: %v", err)
+	}
+}
+
+func TestSuspendedPeopleAreLeftOutOfEveryPeopleList(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	ch, _ := f.svc.Create(ctx, f.org, f.alice, "crew", "", channels.Public)
+	if err := f.svc.Invite(ctx, f.org, f.alice, ch.ID, f.bob); err != nil {
+		t.Fatal(err)
+	}
+	dm, _, err := f.svc.OpenDM(ctx, f.org, f.subj(t, f.alice), []string{f.bob})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pools.Web.Exec(ctx, `UPDATE principals SET status='suspended' WHERE id=$1`, f.bob); err != nil {
+		t.Fatal(err)
+	}
+	mem, _ := f.svc.Members(ctx, ch.ID)
+	for _, m := range mem {
+		if m.PrincipalID == f.bob {
+			t.Fatal("a suspended person is listed as a member")
+		}
+	}
+	if people, _ := f.svc.People(ctx, f.org, f.subj(t, f.alice)); func() bool {
+		for _, p := range people {
+			if p.ID == f.bob {
+				return true
+			}
+		}
+		return false
+	}() {
+		t.Fatal("a suspended person is offered in the new message picker")
+	}
+	if _, _, err := f.svc.OpenDM(ctx, f.org, f.subj(t, f.alice), []string{f.bob}); !errors.Is(err, channels.ErrNotFound) {
+		t.Fatalf("a message cannot be started with a suspended person: %v", err)
+	}
+	got, _ := f.svc.Get(ctx, f.org, f.alice, dm.ID)
+	if got != nil && len(got.Peers) != 0 {
+		t.Fatalf("a suspended person is named among the peers: %v", got.Peers)
 	}
 }
 
