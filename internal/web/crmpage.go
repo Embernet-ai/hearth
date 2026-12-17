@@ -218,6 +218,11 @@ func (s *Server) getContact(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.salesFor(r, c.Ref(), &pg)
+	if c.CompanyID != nil && s.sales != nil {
+		if pg.ServiceSpaces, err = s.sales.ServiceSpaces(r.Context(), id.OrgID, id.Subjects, *c.CompanyID); err != nil {
+			s.log.WarnContext(r.Context(), "load service spaces", "error", err)
+		}
+	}
 	s.blockedFor(r, "contact", contactID, &pg)
 	s.render(w, r, "contact", pg)
 }
@@ -300,25 +305,6 @@ func (s *Server) linkParty(w http.ResponseWriter, r *http.Request,
 // -----------------------------------------------------------------------------
 // Parts
 // -----------------------------------------------------------------------------
-
-func (s *Server) listParts(w http.ResponseWriter, r *http.Request) {
-	id := auth.From(r.Context())
-	search := r.URL.Query().Get("q")
-
-	list, err := s.crm.Parts(r.Context(), id.OrgID, search)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "list parts", "error", err)
-		s.fail(w, r, http.StatusInternalServerError, "could not load the parts")
-		return
-	}
-	suppliers, err := s.crm.Companies(r.Context(), id.OrgID, id.Subjects, "", "")
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "load suppliers", "error", err)
-	}
-	s.render(w, r, "parts", page{
-		Title: "Parts", Parts: list, Companies: suppliers, SearchText: search,
-	})
-}
 
 func (s *Server) savePart(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())

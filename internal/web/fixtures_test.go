@@ -356,12 +356,6 @@ func fixtures() map[string]page {
 			Repos:   []github.Metrics{{Repo: "org/app", Commits: 42, PRsOpened: 9, PRsMerged: 7, IssuesOpened: 4, IssuesClosed: 3, Releases: 2, LatestRelease: "v2.0.0", Runs: 30, RunsPassed: 27, RunsFailed: 3}}}},
 		"dashboard-not-filed": {Dash: &dashboard{ReportDay: "2026-10-26"}},
 		"dashboard-filed":     {Dash: &dashboard{ReportDay: "2026-10-26", ReportID: "rid"}},
-		"servicehistory": {Title: "Service history", RepSpace: "sp1", RepFrom: "2025-01-01", RepTo: "2025-12-31",
-			RepTree:    []*plant.Space{{ID: "sp1", Path: "White Team Service / Acme"}},
-			SvcRecords: 3, SvcEvents: 9, SvcDays: 4,
-			SvcPDF: "/reports/service.pdf?space=sp1&from=2025-01-01", SvcCSV: "/reports/service.csv?space=sp1",
-			SvcShown: []*docs.ServiceRecord{{ID: "r1", Title: "Drive fault", Job: "Line 3", Status: "done",
-				Events: []docs.ServiceEvent{{Day: "2025-03-03"}}}}},
 		"dashboard-numbers": {Dash: &dashboard{ReportDay: "2026-10-26", Stats: &statsPanel{
 			Person: personRef{ID: "me", Name: "Me"}, Self: true,
 			Groups: []statGroup{
@@ -435,7 +429,7 @@ func fixtures() map[string]page {
 			Company: &crm.Company{ID: "c1", Name: "Baldor Electric", Kind: "vendor"}, CompanyKinds: crm.Kinds, Details: &crm.Details{}},
 		"company-plain": {Title: "Acme Motors", SalesOn: true, FavoriteType: "company",
 			Company: &crm.Company{ID: "c2", Name: "Acme Motors", Kind: "vendor"}, CompanyKinds: crm.Kinds, Details: &crm.Details{}},
-		"company-with-sites": {Title: "Cast Nylons", SalesOn: true, FavoriteType: "company",
+		"company-with-sites": {Title: "Cast Nylons", SalesOn: true, KBURL: "https://ops.example", FavoriteType: "company",
 			Company: &crm.Company{ID: "c3", Name: "Cast Nylons", Kind: "customer"}, CompanyKinds: crm.Kinds, Details: &crm.Details{},
 			Sites: []*crm.Site{
 				{ID: "s1", CompanyID: "c3", Name: "CNY0500 Line Retrofit", Kind: "project", Location: "4300 Hamann Parkway, Willoughby, Ohio 44094",

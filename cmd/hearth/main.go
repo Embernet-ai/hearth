@@ -532,6 +532,9 @@ func run() error {
 		Docs: docsSvc, Views: viewsSvc, Rules: rulesSvc, Teams: teamsSvc, Time: timeSvc, TimeOff: timeOffSvc,
 		Maint: maintSvc, Plant: plantSvc, CRM: crmSvc, DeptReqs: deptReqSvc, Calendar: calendarSvc, Canvas: canvasSvc,
 	})
+	// Work orders, assets and purchase orders are made in EmberOps. With EmberOps connected the EmberOps stores below make them there; with
+	// none, nothing makes them.
+	set.Docs = docs.NoPlant(set.Docs)
 	var spaceSync *stores.SpaceSync
 	if ops != nil {
 		spaceSync = &stores.SpaceSync{C: ops, Source: plantSvc, Dir: stores.Directory{C: ops}, Loc: cfg.EmberOPSTimezone, Log: log,
@@ -626,6 +629,7 @@ func run() error {
 	// as the pages, so on the EmberOps back end their writes reach EmberOps.
 	apiSvc.WithDocs(set.Docs)
 	mcpSrv.WithDocs(set.Docs)
+	engine.UseDocs(set.Docs)
 	if rs, ok := set.Rules.(rules.RunStore); ok && ops != nil {
 		// Rules and what they decided live in EmberOPS; the engine, which runs
 		// here on Hearth's events, reads and writes them there.

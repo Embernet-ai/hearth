@@ -107,6 +107,19 @@ func (s *Service) Instantiate(ctx context.Context, orgID string, actor core.Subj
 		RuleActor{PrincipalID: principal}, core.Ref{})
 }
 
+// InstantiateKind is what a template makes: the kind asked for, else the one the template says, else a work order.
+func (s *Service) InstantiateKind(ctx context.Context, orgID string, p InstantiateParams) string {
+	kind := p.Kind
+	if kind == "" {
+		kind = s.templateProduces(ctx, orgID, p.TemplateID)
+	}
+	if !validKinds[kind] || kind == KindTemplate {
+		// A template that makes templates is a loop nobody asked for.
+		kind = KindWorkOrder
+	}
+	return kind
+}
+
 // instantiate is the body both entry points share.
 //
 // actor carries the principal and, when an automation is behind it, the rule id
@@ -121,14 +134,7 @@ func (s *Service) instantiate(ctx context.Context, orgID string, tmpl *Document,
 	}
 	principal := actor.PrincipalID
 
-	kind := p.Kind
-	if kind == "" {
-		kind = s.templateProduces(ctx, orgID, p.TemplateID)
-	}
-	if !validKinds[kind] || kind == KindTemplate {
-		// A template that makes templates is a loop nobody asked for.
-		kind = KindWorkOrder
-	}
+	kind := s.InstantiateKind(ctx, orgID, p)
 	title := strings.TrimSpace(p.Title)
 	if title == "" {
 		title = tmpl.Title

@@ -478,3 +478,6 @@ func (e *Engine) DryRun(ctx context.Context, orgID, ruleID string, limit int) ([
 	}
 	return e.store.Runs(ctx, orgID, ruleID, limit)
 }
+
+// UseDocs makes the engine create its documents through this store: with EmberOps behind Hearth a work order a rule raises is made there.
+func (e *Engine) UseDocs(d docs.Store) { e.docs = d }

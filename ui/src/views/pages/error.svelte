@@ -9,6 +9,7 @@
 <section  class="card centered">
   <h1>{dot?.Status}</h1>
   <p  class="muted">{dot?.Message}</p>
+  {#if dot?.MovedTo}<p><a  class="button"  href={S(dot?.MovedTo)}>{dot?.MovedLabel}</a></p>{/if}
   <a  href={("/")}>Back</a>
 </section>
 {/snippet}

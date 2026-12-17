@@ -5,29 +5,13 @@ package web
 
 import (
 	"errors"
-	"html/template"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/plant"
-	"github.com/Embernet-ai/hearth/internal/platform/qr"
 )
-
-// getPlant is the tree with everything rolled up onto it, which is the page
-// somebody looks at before deciding whether to run the line tonight.
-func (s *Server) getPlant(w http.ResponseWriter, r *http.Request) {
-	id := auth.From(r.Context())
-
-	tree, err := s.plant.Tree(r.Context(), id.OrgID, id.Subjects)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "asset tree", "error", err)
-		s.fail(w, r, http.StatusInternalServerError, "could not load the plant")
-		return
-	}
-	s.render(w, r, "plant", page{Title: "Plant", Assets: tree})
-}
 
 // getSpaces is the other tree: the one work is filed in rather than the one it
 // happens to.
@@ -172,47 +156,6 @@ func (s *Server) scan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/documents/"+docID, http.StatusSeeOther)
-}
-
-// getLabel is the printable page: the code, the symbol, and the address under
-// it in case the symbol is unreadable.
-func (s *Server) getLabel(w http.ResponseWriter, r *http.Request) {
-	id := auth.From(r.Context())
-	assetID := r.PathValue("id")
-
-	d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, assetID)
-	if err != nil {
-		s.fail(w, r, http.StatusNotFound, "no such asset")
-		return
-	}
-	fields, err := s.plant.FieldsFor(r.Context(), id.OrgID, assetID)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "asset fields", "error", err)
-		s.fail(w, r, http.StatusInternalServerError, "could not load the asset")
-		return
-	}
-	if fields.Code == "" {
-		s.fail(w, r, http.StatusBadRequest,
-			"give this asset a code first, then print its label")
-		return
-	}
-
-	target := strings.TrimSuffix(s.publicBase(r), "/") + "/a/" + fields.Code
-	svg, err := qr.SVG(target, 5)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "qr", "code", fields.Code, "error", err)
-		s.fail(w, r, http.StatusInternalServerError, "could not draw the label")
-		return
-	}
-
-	s.render(w, r, "label", page{
-		Title: d.Title, Doc: d, AssetCode: fields.Code,
-		// The SVG is written by this application from a code this application
-		// validated, so it goes to the page unescaped. That is the same
-		// argument the rendered markdown body makes, and it holds for the same
-		// reason: nothing in it came from typed text.
-		ScanURL: target, QR: template.HTML(svg),
-	})
 }
 
 // publicBase is where a phone will reach this deployment.

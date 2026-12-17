@@ -246,6 +246,8 @@
  "Messages": null,
  "MeterKeys": null,
  "Month": "0001-01-01T00:00:00Z",
+ "MovedLabel": "",
+ "MovedTo": "",
  "MustChange": false,
  "MyDepartments": null,
  "MyDeptRequest": null,
