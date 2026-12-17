@@ -41,6 +41,9 @@
   let undo: string | null = $state(null);
   let settings: any = $state({ maxImageMb: 25, maxVideoMb: 500, maxVoiceSecs: 600, gifRating: 'r', gifEnabled: true, admin: false });
   let showSettings = $state(false);
+  let areas: any[] = $state([]);
+  async function openSettings() { showSettings = !showSettings; if (showSettings && settings.admin && !areas.length) { try { areas = (await j('/chat/api/areas')).areas; } catch { /* the form stays empty */ } } }
+  async function markDept(a: any) { try { await j(`/spaces/${a.id}/department`, { method: 'POST', body: new URLSearchParams({ department: a.department ? '' : 'on' }) }); a.department = !a.department; areas = [...areas]; await loadRail(); } catch (e: any) { err = e.message; } }
   let membersOpen = $state(false);
   let lastRead: string | null = $state(null);
   let emojiOpen = $state(false);
@@ -265,6 +268,12 @@
   }
 </script>
 
+{#snippet face(peers: string[])}
+  {#if peers.length >= 3}<span class="av cnt" style={tint(peers.join(' '))} aria-label={peers.length + ' people'}>{peers.length}</span>
+  {:else if peers.length === 2}<span class="duo" aria-hidden="true"><span class="av" style={tint(peers[0])}>{initials(peers[0])}</span><span class="av" style={tint(peers[1])}>{initials(peers[1])}</span></span>
+  {:else}<span class="av" style={tint(peers[0] || '?')} aria-hidden="true">{initials(peers[0] || '?')}</span>{/if}
+{/snippet}
+
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') { lightbox = null; membersOpen = false; emojiOpen = false; } }} />
 
 <div class="chatapp" class:hasthread={!!thread} class:listonly={listOnly} class:dragging ondragover={(e) => { e.preventDefault(); dragging = canPost; }} ondragleave={() => (dragging = false)} ondrop={drop} role="presentation">
@@ -307,7 +316,7 @@
           <p class="sec">Direct messages</p>
           {#each unreadOnly(dmsSorted) as c (c.id)}
             <a href={'/chat/' + c.id} class="crow dm" class:on={c.id === chId} class:hasnew={c.unread > 0}>
-              <span class="av" style={tint(c.peers.join(' '))} aria-hidden="true">{initials(c.peers[0] || '?')}</span>
+              {@render face(c.peers)}
               <span class="two"><span class="nm">{c.peers.join(', ') || 'Direct message'}</span><span class="last">{c.lastLine || 'No messages yet'}</span></span>
               <span class="when">{stamp(c.lastAt)}{#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}</span>
             </a>
@@ -331,7 +340,7 @@
     {:else}
       <header class="cvhead">
         <a class="back" href="/chat?list=1" aria-label="Conversations">‹</a>
-        {#if isDM}<span class="av" style={tint(title)} aria-hidden="true">{initials(ch.Peers?.[0] || '?')}</span>{/if}
+        {#if isDM}{@render face(ch.Peers ?? [])}{/if}
         <div class="ttl"><h2>{isDM ? '' : '# '}{title}</h2>{#if ch.Topic && !isDM}<p class="muted">{ch.Topic}</p>{/if}</div>
         {#if archived}<span class="tag">archived</span>{/if}
         <span class="grow"></span>
@@ -355,7 +364,7 @@
         <details class="toolmore">
           <summary class="ib" aria-label="More">⋯</summary>
           <div class="pop">
-            {#if settings.admin}<button type="button" class="ghost" onclick={() => (showSettings = !showSettings)}>Chat settings</button>{/if}
+            {#if settings.admin}<button type="button" class="ghost" onclick={openSettings}>Chat settings</button>{/if}
             {#if ch.Member && !isDM && ch.Kind !== 'department'}
               <form method="post" action={'/chat/' + chId + '/leave'} class="inline" data-confirm={'Leave ' + ch.Name + '? You lose access to everything attached to it.'}><button class="ghost" type="submit">Leave</button></form>
               <form method="post" action={'/chat/' + chId + (archived ? '/unarchive' : '/archive')} class="inline"><button class="ghost" type="submit">{archived ? 'Restore channel' : 'Archive channel'}</button></form>
@@ -375,6 +384,11 @@
           <label>Video limit (MB) <input type="number" min="1" bind:value={settings.maxVideoMb} /></label>
           <label>Voice message limit (seconds) <input type="number" min="5" bind:value={settings.maxVoiceSecs} /></label>
           <button type="button" class="primary" onclick={saveSettings}>Save</button>
+          {#if areas.length}
+            <fieldset class="deptform"><legend>Departments get a chat channel</legend>
+              {#each areas as a (a.id)}<label class="inline"><input type="checkbox" checked={a.department} onchange={() => markDept(a)} /> {a.name}</label>{/each}
+            </fieldset>
+          {/if}
         </div>
       {/if}
       {#if err}<p class="err chat-err" role="alert">{err} <button type="button" class="ghost small" onclick={() => (err = '')}>Dismiss</button></p>{/if}

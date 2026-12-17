@@ -214,3 +214,14 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .chatapp button.gifb { border: 1px solid var(--line-strong); }
 .chatapp button.mstack { border: 1px solid var(--line); background: transparent; border-radius: 999px; }
 .chatapp .composer .primary.send { border-radius: 8px; }
+
+.duo { position: relative; width: 38px; height: 32px; flex: none; display: inline-block; }
+.duo .av { position: absolute; width: 24px; height: 24px; font-size: 10px; box-shadow: 0 0 0 2px var(--rail); }
+.duo .av:first-child { left: 0; top: 0; }
+.duo .av:last-child { right: 0; bottom: 0; }
+.cvhead .duo { width: 44px; height: 36px; }
+.cvhead .duo .av { width: 28px; height: 28px; box-shadow: 0 0 0 2px var(--panel); }
+.av.cnt { font-size: 13px; }
+.deptform { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.deptform legend { font-size: 13px; font-weight: 700; padding: 0 6px; }
+.deptform label { flex-direction: row; align-items: center; gap: 6px; }

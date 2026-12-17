@@ -862,5 +862,36 @@ func (s *Server) setDepartment(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusNotFound, "no such department area")
 		return
 	}
+	if strings.Contains(r.Header.Get("Accept"), "json") {
+		s.writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		return
+	}
 	http.Redirect(w, r, "/spaces", http.StatusSeeOther)
+}
+
+// chatAreas lists the top-level areas and whether each is a department, for the admin's form in Chat settings.
+func (s *Server) chatAreas(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if admin, _ := s.auth.IsAdmin(r.Context(), id.OrgID, id.PrincipalID); !admin {
+		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin sees this"})
+		return
+	}
+	rows, err := s.searchDB.Query(r.Context(), `SELECT id::text, name, is_department FROM spaces
+		WHERE org_id = $1 AND parent_id IS NULL AND kind = 'area' AND deleted_at IS NULL ORDER BY lower(name)`, id.OrgID)
+	if err != nil {
+		s.chatErr(w, err)
+		return
+	}
+	defer rows.Close()
+	out := []map[string]any{}
+	for rows.Next() {
+		var sid, name string
+		var dep bool
+		if err := rows.Scan(&sid, &name, &dep); err != nil {
+			s.chatErr(w, err)
+			return
+		}
+		out = append(out, map[string]any{"id": sid, "name": name, "department": dep})
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"areas": out})
 }
