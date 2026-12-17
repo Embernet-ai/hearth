@@ -91,7 +91,7 @@
     try { people = (await j('/chat/api/people')).people; } catch { /* no picker */ }
     await loadLatest();
   });
-  onDestroy(() => window.removeEventListener('hearth:refresh', onRefresh));
+  onDestroy(() => { if (typeof window !== 'undefined') window.removeEventListener('hearth:refresh', onRefresh); });
 
   // ---- text
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
