@@ -727,6 +727,15 @@ func loadUniversity(cfg *Config, fail func(string, ...any)) {
 	cfg.UniversityClientSecret = os.Getenv("HEARTH_UNIVERSITY_CLIENT_SECRET")
 	cfg.UniversityWebhookSecret = os.Getenv("HEARTH_UNIVERSITY_WEBHOOK_SECRET")
 	cfg.UniversityAssigners = splitList(os.Getenv("HEARTH_UNIVERSITY_ASSIGNERS"))
+	cfg.UniversityPoll = 5 * time.Minute
+	if v := strings.TrimSpace(os.Getenv("HEARTH_UNIVERSITY_POLL")); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 10*time.Second {
+			fail("HEARTH_UNIVERSITY_POLL must be a duration of at least 10s, got %q", v)
+		} else {
+			cfg.UniversityPoll = d
+		}
+	}
 	cfg.UniversityTokenURL = strings.TrimSpace(os.Getenv("HEARTH_UNIVERSITY_TOKEN_URL"))
 	cfg.UniversityPublicURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_UNIVERSITY_PUBLIC_URL")), "/")
 	if raw == "" {

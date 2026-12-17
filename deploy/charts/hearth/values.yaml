@@ -600,6 +600,8 @@ university:
   url: ""
   publicUrl: ""
   assigners: []
+  # How often the platform is asked who has finished. The signed message from the platform is the fast path; this catches a lost one.
+  poll: 5m
   secretName: hearth-emberops
   clientIdKey: client-id
   clientSecretKey: client-secret

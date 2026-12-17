@@ -315,6 +315,8 @@ spec:
               value: {{ .Values.university.url | quote }}
             - name: HEARTH_UNIVERSITY_PUBLIC_URL
               value: {{ .Values.university.publicUrl | default "" | quote }}
+            - name: HEARTH_UNIVERSITY_POLL
+              value: {{ .Values.university.poll | default "5m" | quote }}
             - name: HEARTH_UNIVERSITY_ASSIGNERS
               value: {{ join "," .Values.university.assigners | quote }}
             - name: HEARTH_UNIVERSITY_CLIENT_ID

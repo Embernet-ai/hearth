@@ -899,7 +899,7 @@ func run() error {
 		go keepClockTidy(ctx, schedSvc, log)
 		go machineSvc.Run(ctx)
 		if uniSvc != nil {
-			go keepUniversity(ctx, uniSvc, machineSvc, cfg.UniversityAssigners, log)
+			go keepUniversity(ctx, uniSvc, machineSvc, cfg.UniversityAssigners, cfg.UniversityPoll, log)
 		}
 		go keepRetention(ctx, wsSvc, log)
 		if schedSync != nil {
@@ -1265,8 +1265,8 @@ func (a matterMail) SearchMail(ctx context.Context, orgID, principalID, text str
 // keepUniversity keeps the University honest: the people who may always assign are assigners (a person who had not signed in yet
 // when the process started is picked up on the next pass), and every few minutes the learning platform is asked who has finished.
 // Both are idempotent, so every replica may run them.
-func keepUniversity(ctx context.Context, svc *university.Service, m *machine.Service, assigners []string, log *slog.Logger) {
-	t := time.NewTicker(5 * time.Minute)
+func keepUniversity(ctx context.Context, svc *university.Service, m *machine.Service, assigners []string, every time.Duration, log *slog.Logger) {
+	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
 		orgs, err := svc.Orgs(ctx)
