@@ -602,6 +602,7 @@ func Load() (*Config, error) {
 	}
 
 	loadBackend(cfg, fail)
+	loadUniversity(cfg, fail)
 
 	d, err := time.ParseDuration(envOr("HEARTH_SHUTDOWN_TIMEOUT", "20s"))
 	if err != nil {
@@ -684,7 +685,6 @@ func loadBackend(cfg *Config, fail func(string, ...any)) {
 	}
 
 	cfg.EmberOPSCurrencyPerCent = 0.01
-	loadUniversity(cfg, fail)
 	cfg.EmberOPSCRMParties = envOr("HEARTH_EMBEROPS_CRM_PARTIES", "postgres")
 	if cfg.EmberOPSCRMParties != "postgres" && cfg.EmberOPSCRMParties != "emberops" {
 		fail("HEARTH_EMBEROPS_CRM_PARTIES must be postgres or emberops, got %q", cfg.EmberOPSCRMParties)
@@ -720,9 +720,7 @@ func (c *Config) SSOEnabled() bool {
 	return (c.OIDCIssuer != "" || c.OIDCProvider != "") && c.OIDCClientID != "" && c.OIDCClientSecret != ""
 }
 
-// splitList parses a comma separated setting, ignoring blanks and spacing.
-// loadUniversity reads the University's settings. It is on when a platform address is given, from HEARTH_UNIVERSITY_URL or, on
-// the EmberOPS back end, from the EmberOPS address already set.
+// loadUniversity reads the University's settings. It is on when HEARTH_UNIVERSITY_URL is set, whichever storage back end is in use.
 func loadUniversity(cfg *Config, fail func(string, ...any)) {
 	raw := strings.TrimSpace(os.Getenv("HEARTH_UNIVERSITY_URL"))
 	cfg.UniversityClientID = strings.TrimSpace(os.Getenv("HEARTH_UNIVERSITY_CLIENT_ID"))
@@ -757,6 +755,7 @@ func loadUniversity(cfg *Config, fail func(string, ...any)) {
 	}
 }
 
+// splitList parses a comma separated setting, ignoring blanks and spacing.
 func splitList(v string) []string {
 	if strings.TrimSpace(v) == "" {
 		return nil
