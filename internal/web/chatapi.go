@@ -843,7 +843,7 @@ func (s *Server) chatOpenDM(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/chat/"+ch.ID, http.StatusSeeOther)
 }
 
-// setDepartment marks a top-level space as a department (it gets a chat channel and its people are in it) or unmarks it (its channel is
+// setDepartment marks a space (a top-level area, or a section inside a department) as a department (it gets a chat channel and its people are in it) or unmarks it (its channel is
 // archived, never deleted). Only a person who may administer the installation does it.
 func (s *Server) setDepartment(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
@@ -856,7 +856,7 @@ func (s *Server) setDepartment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	on := r.FormValue("department") == "on" || r.FormValue("department") == "1"
-	tag, err := s.searchDB.Exec(r.Context(), `UPDATE spaces SET is_department = $3 WHERE id::text = $1 AND org_id = $2 AND parent_id IS NULL AND kind = 'area'`,
+	tag, err := s.searchDB.Exec(r.Context(), `UPDATE spaces SET is_department = $3 WHERE id::text = $1 AND org_id = $2 AND deleted_at IS NULL`,
 		r.PathValue("id"), id.OrgID, on)
 	if err != nil || tag.RowsAffected() == 0 {
 		s.fail(w, r, http.StatusNotFound, "no such department area")
@@ -876,8 +876,11 @@ func (s *Server) chatAreas(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin sees this"})
 		return
 	}
-	rows, err := s.searchDB.Query(r.Context(), `SELECT id::text, name, is_department FROM spaces
-		WHERE org_id = $1 AND parent_id IS NULL AND kind = 'area' AND deleted_at IS NULL ORDER BY lower(name)`, id.OrgID)
+	rows, err := s.searchDB.Query(r.Context(), `SELECT s.id::text, CASE WHEN p.id IS NULL THEN s.name ELSE p.name || ' / ' || s.name END, s.is_department
+		FROM spaces s LEFT JOIN spaces p ON p.id = s.parent_id
+		WHERE s.org_id = $1 AND s.deleted_at IS NULL
+		  AND ((s.parent_id IS NULL AND s.kind = 'area') OR (p.is_department AND p.deleted_at IS NULL) OR s.is_department)
+		ORDER BY lower(CASE WHEN p.id IS NULL THEN s.name ELSE p.name || ' / ' || s.name END)`, id.OrgID)
 	if err != nil {
 		s.chatErr(w, err)
 		return

@@ -127,6 +127,8 @@ func main() {
 		err = runKBMove(ctx, os.Args[2:])
 	case "ops-move":
 		err = runOpsMove(ctx, os.Args[2:])
+	case "org-reshape":
+		err = runOrgReshape(ctx, os.Args[2:])
 	case "-h", "--help", "help":
 		usage()
 		return
@@ -177,6 +179,7 @@ func usage() {
   groups-sync -config FILE [-apply]  make Google Workspace group members follow Hearth teams and departments (dry run by default)
   blob-migrate [-apply]  copy every object from the store in HEARTH_SRC_* into the configured one and prove it (dry run by default, see docs/storage/migrating.md)
   kb-move [--dry-run|--limit N|--verify]  move the wiki pages into EmberOps' knowledge base (Help Articles)
+  org-reshape [--dry-run|--verify]  put the departments in the Executive shape: moves, merges and archives, counts before and after
   ops-move [--dry-run|--limit N|--verify]  move work orders' and assets' comments, files and versions to EmberOps and record where each landed
   emberops-migrate [--dry-run]  copy Postgres data into EmberOps (see docs/emberops-backend.md)
 

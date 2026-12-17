@@ -1832,7 +1832,7 @@ func (s *Server) Routes() http.Handler {
 	// session, which is what makes the offline write path and the online one
 	// the same code rather than two that have to be kept in step.
 	s.authed = authed
-	mux.Handle("/", auth.Require(s.mustChangeGate(s.contractorGate(s.playgroundGuard(authed)))))
+	mux.Handle("/", auth.Require(s.mustChangeGate(s.contractorGate(s.playgroundGuard(s.spaceMoved(authed))))))
 
 	return mux
 }

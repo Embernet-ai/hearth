@@ -162,6 +162,16 @@ func (s *Service) LevelFor(ctx context.Context, subjects core.Subjects, ref core
 	// it by grant and got edit anyway: they could no longer delete their own
 	// work. Being promoted took access away, which is the opposite of the
 	// point. Six acceptance checks said so.
+	// A space held members_only (Executive) is closed to everybody not filed under it, a super admin included.
+	if ref.Type == core.EntitySpace || ref.Type == core.EntityDocument {
+		var ok bool
+		if err := s.db.QueryRow(ctx, `SELECT hearth_restricted_ok($1, $2::uuid, $3)`, string(ref.Type), ref.ID, subjects.Principal()).Scan(&ok); err != nil {
+			return core.AccessNone, fmt.Errorf("authz: members only: %w", err)
+		}
+		if !ok {
+			return core.AccessNone, nil
+		}
+	}
 	floor := core.AccessNone
 	if subjects.Super() {
 		floor = core.AccessEdit
@@ -543,15 +553,19 @@ func VisibleFilter(idColumn string, entityType core.EntityType, subjects core.Su
 	// The placeholders still have to be consumed: callers number their
 	// arguments around this fragment, and returning fewer would shift every
 	// parameter after it by two.
-	if subjects.Super() {
-		return "TRUE", []any{string(entityType), subjects.Keys()}
+	only := ""
+	if p := subjects.Principal(); p != "" && (entityType == core.EntityDocument || entityType == core.EntitySpace) {
+		only = fmt.Sprintf(" AND hearth_restricted_ok('%s', %s, '%s')", entityType, idColumn, p)
 	}
-	frag := fmt.Sprintf(`EXISTS (
+	if subjects.Super() {
+		return "(TRUE" + only + ")", []any{string(entityType), subjects.Keys()}
+	}
+	frag := fmt.Sprintf(`(EXISTS (
 		SELECT 1 FROM grants g
 		WHERE g.entity_type = $%d
 		  AND g.entity_id   = %s
 		  AND g.subject_key = ANY($%d)
-		  AND (g.expires_at IS NULL OR g.expires_at > now()))`,
+		  AND (g.expires_at IS NULL OR g.expires_at > now()))`+only+")",
 		argIndex, idColumn, argIndex+1)
 	return frag, []any{string(entityType), subjects.Keys()}
 }

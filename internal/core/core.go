@@ -195,12 +195,16 @@ func (s Subjects) Keys() []string {
 // lets it through with `$n::text[] @> ARRAY['*super']`, so one filter serves everybody and a super admin sees all.
 const SuperKey = "*super"
 
+// PrincipalKeyPrefix carries the caller's id beside SuperKey, so hearth_super_ok can keep a members_only space (Executive) closed to a
+// super admin who is not filed under it.
+const PrincipalKeyPrefix = "*p:"
+
 // GrantKeys is Keys for a query that filters on grants by subject_key: the same keys, and for a super admin the one
 // that sees everything, because a super admin holds no grant on work other people made.
 func (s Subjects) GrantKeys() []string {
 	keys := s.Keys()
 	if s.Super() {
-		keys = append(keys, SuperKey)
+		keys = append(keys, SuperKey, PrincipalKeyPrefix+s.Principal())
 	}
 	return keys
 }
@@ -218,15 +222,22 @@ func (s Subjects) GrantKeys() []string {
 // parameter is registered. That matters: registering one and not referencing it
 // leaves a bind with more parameters than the statement uses.
 func (s Subjects) GrantsExists(entityType EntityType, entityID string, arg func(any) string) string {
-	if s.Super() {
-		return "TRUE"
+	// A space held members_only (Executive) is closed to everybody who is not filed under it, a super admin included, so the filter
+	// always asks hearth_restricted_ok too. It is true at once for anything that is not a document or a space, and for every row when
+	// no space is members_only.
+	only := ""
+	if entityType == EntityDocument || entityType == EntitySpace {
+		only = " AND hearth_restricted_ok('" + string(entityType) + "', " + entityID + ", " + arg(s.Principal()) + ")"
 	}
-	return `EXISTS (
+	if s.Super() {
+		return "(TRUE" + only + ")"
+	}
+	return `(EXISTS (
 	      SELECT 1 FROM grants g
 	       WHERE g.entity_type = ` + arg(string(entityType)) + `
 	         AND g.entity_id = ` + entityID + `
 	         AND g.subject_key = ANY(` + arg(s.Keys()) + `)
-	         AND (g.expires_at IS NULL OR g.expires_at > now()))`
+	         AND (g.expires_at IS NULL OR g.expires_at > now()))` + only + `)`
 }
 
 // Super reports whether this caller may reach everything.

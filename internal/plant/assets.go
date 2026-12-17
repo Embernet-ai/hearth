@@ -244,7 +244,7 @@ WITH RECURSIVE
 -- Every asset the caller can see, plus its parent when that is visible too.
 visible AS (
     SELECT d.id, d.title,
-           CASE WHEN ($2::text[] @> ARRAY['*super'] OR EXISTS (
+           CASE WHEN (hearth_super_ok($2::text[], 'document', a.parent_asset_id) OR EXISTS (
                SELECT 1 FROM grants pg
                 WHERE pg.entity_type = 'document' AND pg.entity_id = a.parent_asset_id
                   AND pg.subject_key = ANY($2)
@@ -254,7 +254,7 @@ visible AS (
     FROM documents d
     LEFT JOIN asset_fields a ON a.document_id = d.id
     WHERE d.org_id = $1 AND d.kind = 'asset' AND d.deleted_at IS NULL
-      AND ($2::text[] @> ARRAY['*super'] OR EXISTS (
+      AND (hearth_super_ok($2::text[], 'document', d.id) OR EXISTS (
           SELECT 1 FROM grants g
            WHERE g.entity_type = 'document' AND g.entity_id = d.id
              AND g.subject_key = ANY($2)
@@ -445,7 +445,7 @@ func (s *Service) Ancestors(ctx context.Context, orgID string, actor core.Subjec
 		SELECT d.id::text, d.title, up.depth
 		FROM up JOIN documents d ON d.id = up.document_id
 		WHERE up.depth > 0 AND NOT up.looped AND d.deleted_at IS NULL
-		  AND ($4::text[] @> ARRAY['*super'] OR EXISTS (
+		  AND (hearth_super_ok($4::text[], 'document', d.id) OR EXISTS (
 		      SELECT 1 FROM grants g
 		       WHERE g.entity_type = 'document' AND g.entity_id = d.id
 		         AND g.subject_key = ANY($4)

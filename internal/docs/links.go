@@ -51,7 +51,7 @@ func (s *Service) Linked(ctx context.Context, orgID string, actor core.Subjects,
 		LEFT JOIN task_fields t ON t.document_id = d.id
 		WHERE d.org_id = $1
 		  AND d.deleted_at IS NULL
-		  AND ($3::text[] @> ARRAY['*super'] OR EXISTS (
+		  AND (hearth_super_ok($3::text[], 'document', d.id) OR EXISTS (
 		      SELECT 1 FROM grants g
 		      WHERE g.entity_type = 'document'
 		        AND g.entity_id = d.id
@@ -106,7 +106,7 @@ func (s *Service) LinkedTo(ctx context.Context, orgID string, actor core.Subject
 		JOIN related r ON r.id = d.id
 		LEFT JOIN task_fields t ON t.document_id = d.id
 		WHERE d.org_id = $1 AND d.deleted_at IS NULL
-		  AND ($4::text[] @> ARRAY['*super'] OR EXISTS (
+		  AND (hearth_super_ok($4::text[], 'document', d.id) OR EXISTS (
 		      SELECT 1 FROM grants g
 		       WHERE g.entity_type = 'document' AND g.entity_id = d.id
 		         AND g.subject_key = ANY($4)

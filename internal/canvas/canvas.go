@@ -179,7 +179,7 @@ func (s *Service) List(ctx context.Context, orgID string, actor core.Subjects) (
 		       (SELECT count(*) FROM canvas_nodes n WHERE n.canvas_id = c.id AND n.deleted_at IS NULL)::int
 		FROM canvases c
 		WHERE c.org_id = $1 AND c.deleted_at IS NULL
-		  AND ($2::text[] @> ARRAY['*super'] OR EXISTS (
+		  AND (hearth_super_ok($2::text[], 'space', c.space_id) OR EXISTS (
 		      SELECT 1 FROM grants g
 		       WHERE g.entity_type = 'space' AND g.entity_id = c.id
 		         AND g.subject_key = ANY($2)
@@ -263,7 +263,7 @@ func (s *Service) Nodes(ctx context.Context, orgID string, actor core.Subjects,
 		       -- Deleted rather than merely invisible. The two look the same
 		       -- from here and mean different things to a reader.
 		       (n.entity_id IS NOT NULL AND d.id IS NULL AND ct.id IS NULL AND co.id IS NULL),
-		       (n.entity_id IS NULL OR $3::text[] @> ARRAY['*super'] OR EXISTS (
+		       (n.entity_id IS NULL OR hearth_super_ok($3::text[], n.entity_type, n.entity_id) OR EXISTS (
 		           SELECT 1 FROM grants g
 		            WHERE g.entity_type = n.entity_type AND g.entity_id = n.entity_id
 		              AND g.subject_key = ANY($3)

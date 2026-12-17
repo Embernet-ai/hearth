@@ -462,6 +462,8 @@ func (s *Service) SpaceTree(ctx context.Context, orgID string, actor core.Subjec
 	if actor.Super() {
 		superOr = "TRUE OR "
 	}
+	// Executive, and anything inside a members_only space, is closed to a super admin who is not filed under it.
+	only := " AND hearth_space_ok(sp.id, $4)"
 	// Department members see their departments too, without a grant: see
 	// authz.MemberSpacesCTE for why membership is never a grant row.
 	rows, err := s.db.Query(ctx, `
@@ -476,6 +478,7 @@ func (s *Service) SpaceTree(ctx context.Context, orgID string, actor core.Subjec
 		             AND g.subject_key = ANY($2)
 		             AND (g.expires_at IS NULL OR g.expires_at > now()))
 		        OR sp.id IN (SELECT id FROM member_spaces))
+		      `+only+`
 		),
 		tree AS (
 		    -- Roots are nodes with no parent, and nodes whose parent the caller
@@ -782,7 +785,7 @@ func (s *Service) SpaceChildren(ctx context.Context, orgID string, actor core.Su
 		         WHERE d.space_id = sp.id AND d.deleted_at IS NULL) AS docs
 		FROM spaces sp
 		WHERE sp.org_id = $1 AND sp.parent_id = $2 AND sp.deleted_at IS NULL
-		  AND ($3::text[] @> ARRAY['*super'] OR EXISTS (
+		  AND (hearth_super_ok($3::text[], 'space', sp.id) OR EXISTS (
 		      SELECT 1 FROM grants g
 		       WHERE g.entity_type = 'space' AND g.entity_id = sp.id
 		         AND g.subject_key = ANY($3)

@@ -11,6 +11,7 @@ package search
 import (
 	"context"
 	"fmt"
+	"github.com/google/uuid"
 	"html/template"
 	"strings"
 	"time"
@@ -112,7 +113,7 @@ func (p *Postgres) Search(ctx context.Context, orgID string, subjects core.Subje
 		FROM documents d
 		WHERE d.org_id = $1 AND d.deleted_at IS NULL
 		  AND d.search_tsv @@ websearch_to_tsquery('english', $3)`+kindClause+`
-		  AND `+grantFilter(super, "document", "d.id"))
+		  AND `+grantFilterFor(super, subjects.Principal(), "document", "d.id"))
 	}
 
 	if wantFiles {
@@ -129,7 +130,7 @@ func (p *Postgres) Search(ctx context.Context, orgID string, subjects core.Subje
 		  ON l.to_type = 'file' AND l.to_id = f.id AND l.from_type = 'document'
 		WHERE f.org_id = $1 AND f.deleted_at IS NULL
 		  AND f.search_tsv @@ websearch_to_tsquery('english', $3)
-		  AND `+grantFilter(super, "document", "l.from_id"))
+		  AND `+grantFilterFor(super, subjects.Principal(), "document", "l.from_id"))
 	}
 
 	// Contacts and companies, on the same generated tsvector and the same
@@ -284,11 +285,21 @@ func SnippetHTML(s string) template.HTML { return template.HTML(s) }
 // admin saw nothing while its creator found it. $2 is still referenced on the
 // super path so the statement uses every parameter it was given.
 func grantFilter(super bool, entityType, idExpr string) string {
-	if super {
-		return "($2::text[] IS NOT NULL OR TRUE)"
+	return grantFilterFor(super, "", entityType, idExpr)
+}
+
+// grantFilterFor is grantFilter that also keeps a members_only space (Executive) closed to a super admin who is not filed under it.
+// principal is the caller's id; it is written into the statement only when it parses as a uuid.
+func grantFilterFor(super bool, principal, entityType, idExpr string) string {
+	only := ""
+	if _, err := uuid.Parse(principal); err == nil && entityType == "document" {
+		only = " AND hearth_restricted_ok('document', " + idExpr + ", '" + principal + "')"
 	}
-	return "EXISTS (SELECT 1 FROM grants g WHERE g.entity_type = '" + entityType + "' AND g.entity_id = " + idExpr +
-		" AND g.subject_key = ANY($2) AND (g.expires_at IS NULL OR g.expires_at > now()))"
+	if super {
+		return "(($2::text[] IS NOT NULL OR TRUE)" + only + ")"
+	}
+	return "(EXISTS (SELECT 1 FROM grants g WHERE g.entity_type = '" + entityType + "' AND g.entity_id = " + idExpr +
+		" AND g.subject_key = ANY($2) AND (g.expires_at IS NULL OR g.expires_at > now()))" + only + ")"
 }
 
 // Verify keeps the hits the caller may open right now. Documents are asked of
@@ -311,7 +322,7 @@ func (p *Postgres) Verify(ctx context.Context, subjects core.Subjects, hits []Hi
 	}
 	rows, err := p.db.Query(ctx, `
 		SELECT d.id::text FROM documents d
-		 WHERE d.id::text = ANY($1) AND `+grantFilter(subjects.Super(), "document", "d.id"),
+		 WHERE d.id::text = ANY($1) AND `+grantFilterFor(subjects.Super(), subjects.Principal(), "document", "d.id"),
 		docIDs, subjects.Keys())
 	if err != nil {
 		return nil, fmt.Errorf("verify hits: %w", err)
