@@ -18,6 +18,9 @@
   {#if F.t(dot?.Blocked)}
   <div  class="notice blocked"  data-blocked  role="alert"><strong>Blocked</strong><p>{dot?.Blocked?.Message}</p><a  class="chip"  href={("/settings/blocklist")}>Block list</a></div>
   {/if}
+  {#if (dot?.Labels?.Types || []).length || (dot?.CompanyTypeNames || []).length}
+    <p  class="row wrap small"  data-types>{#each dot?.Labels?.Types || [] as t}<span  class="tag"  data-type-badge>{t.Label}</span>{/each}{#each dot?.CompanyTypeNames || [] as t}<span  class="tag muted"  data-type-badge-inherited  title="from their company">{t}</span>{/each}</p>
+  {/if}
   {#if F.t(dot?.Contact?.CompanyID)}
     <p  class="muted small">
       <a  href={("/companies/" + S(F.deref_s(dot?.Contact?.CompanyID)))}>{dot?.Contact?.CompanyName}</a>
@@ -60,6 +63,12 @@
     <label  for="extra_phones">Other phones</label>
     <textarea  id="extra_phones"  name="extra_phones"  rows="2"  placeholder="one per line">{F.joinlines(dot?.Details?.ExtraPhones)}</textarea>
     <input  type="hidden"  name="labels"  value="1">
+    <label>Relationship</label>
+    <div  class="row wrap"  data-contact-types>
+      {#each F.rng(dot?.CompanyTypes) as [k2, d2]}
+        <label  class="small"><input  type="checkbox"  name="types"  value={S(d2?.Key)}  checked={(dot?.Labels?.Types || []).some((t) => t.Key === d2?.Key)}> {d2?.Label}</label>
+      {/each}
+    </div>
     <label  for="tags">Tags</label>
     <input  id="tags"  name="tags"  value={S((F.t(dot?.Labels) ? (F.rng(dot?.Labels?.Tags).map(([k4, d4]) => { const v_i = k4; const v_t = d4; return ((F.t(v_i) ? (", ") : "") + S(v_t)); }).join('')) : ""))}  list="contact-tags"  placeholder="comma separated"  data-contact-tags>
     <datalist  id="contact-tags">{#each F.rng(dot?.TagList) as [k5, d5]}<option  value={S(d5)}></option>{/each}</datalist>

@@ -118,6 +118,7 @@
   "other"
  ],
  "CompanyRows": null,
+ "CompanyTypeNames": null,
  "CompanyTypes": null,
  "Compliance": null,
  "Connectors": null,
@@ -473,6 +474,7 @@
  "ToolsOn": false,
  "Total": 0,
  "Totals": null,
+ "TypeCounts": null,
  "TypeSel": "",
  "Undecided": 0,
  "Unowned": null,

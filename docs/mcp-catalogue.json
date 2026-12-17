@@ -377,6 +377,51 @@
   }
  },
  {
+  "name": "crm_bulk_change",
+  "write": true,
+  "description": "Change up to 500 companies, contacts or deals at once: set an owner, move deals to a stage, or add or remove a relationship type (add_type, remove_type) on companies and contacts. Each record is checked against the caller's own edit access.",
+  "input_schema": {
+   "properties": {
+    "add_tag": {
+     "description": "Optional. A tag to add, companies only.",
+     "type": "string"
+    },
+    "add_type": {
+     "description": "Optional. A relationship type key to add.",
+     "type": "string"
+    },
+    "ids": {
+     "description": "The record ids.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "owner_id": {
+     "description": "Optional. A person id, or an empty string for nobody.",
+     "type": "string"
+    },
+    "remove_type": {
+     "description": "Optional. A relationship type key to take off.",
+     "type": "string"
+    },
+    "stage": {
+     "description": "Optional. Deals only.",
+     "type": "string"
+    },
+    "type": {
+     "description": "company, contact or deal.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "ids"
+   ],
+   "type": "object"
+  }
+ },
+ {
   "name": "crm_create_company",
   "write": true,
   "description": "Add a company.",
@@ -524,6 +569,13 @@
     "title": {
      "description": "Job title.",
      "type": "string"
+    },
+    "types": {
+     "description": "Relationship type keys (customer, vendor, partner and the rest; list them with crm_list_types). Sent, they replace the person's own types.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
     }
    },
    "type": "object"
@@ -804,6 +856,10 @@
     "stage": {
      "description": "Optional. One stage.",
      "type": "string"
+    },
+    "type": {
+     "description": "Optional. A relationship type key (customer, prospect, vendor, partner, reseller, contractor or one an admin added), or none. A person matches their own types and their company's.",
+     "type": "string"
     }
    },
    "type": "object"
@@ -823,6 +879,15 @@
    "required": [
     "company_id"
    ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "crm_list_types",
+  "write": false,
+  "description": "The relationship types companies and people can carry: key, label and whether it lines up with an EmberOps Customer or Supplier (erp_role). Use the key in crm_find_contacts, crm_list_companies and crm_list_deals to filter, and in the types field to set.",
+  "input_schema": {
+   "properties": {},
    "type": "object"
   }
  },
@@ -1027,6 +1092,13 @@
     "title": {
      "description": "",
      "type": "string"
+    },
+    "types": {
+     "description": "Relationship type keys (customer, vendor, partner and the rest; list them with crm_list_types). Sent, they replace the person's own types.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
     }
    },
    "required": [

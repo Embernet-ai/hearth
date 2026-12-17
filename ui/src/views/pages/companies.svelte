@@ -1,7 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
-  import { fieldfilter, bulkbar, pager, groupselect, grouprow, crmviewsbar } from './shared.svelte';
+  import { fieldfilter, bulkbar, pager, groupselect, grouprow, crmviewsbar, typechips } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 </script>
@@ -49,6 +49,7 @@
     <a  class="chip"  href={("/crm/favorites")}>Favorites</a>
   </form>
   {/if}
+  {@render typechips(dot, "/companies", "companies")}
   {@render crmviewsbar(dot)}
   <p  class="muted small">
     Vendors, contractors, and manufacturers. One row per firm with a kind on it

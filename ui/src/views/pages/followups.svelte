@@ -1,10 +1,10 @@
 <script lang="ts">
   // @ts-nocheck
-  import { pager } from './shared.svelte';
+  import { pager, typechips } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const d: any = $derived(pg.Desk);
   const q = (k: string, v: string) => {
-    const u = new URLSearchParams({ who: d.Who || '', status: d.Status || 'open', due: d.Due || '', kind: d.Kind || '' });
+    const u = new URLSearchParams({ who: d.Who || '', status: d.Status || 'open', due: d.Due || '', kind: d.Kind || '', type: pg.TypeSel || '' });
     u.set(k, v);
     for (const [key, val] of [...u]) if (!val) u.delete(key);
     return '/crm/followups' + (u.toString() ? '?' + u : '');
@@ -36,6 +36,7 @@
     <a class={'chip' + (!d.Kind ? ' on' : '')} href={q('kind', '')}>Any kind</a>
     {#each ['call', 'email', 'meeting', 'todo'] as k}<a class={'chip' + (d.Kind === k ? ' on' : '')} href={q('kind', k)} data-kind-filter={k}>{k === 'todo' ? 'To do' : k[0].toUpperCase() + k.slice(1)}</a>{/each}
   </div>
+  {@render typechips(pg, "/crm/followups", "followups")}
   {#if d.Followups?.length}
     <table class="list" data-followup-table>
       <thead><tr><th></th><th>Follow-up</th><th>About</th><th>Due</th><th>Assigned to</th><th></th></tr></thead>

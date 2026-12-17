@@ -3,7 +3,7 @@
   import { F, S, A } from '../../lib/gofuncs';
   import { onMount } from 'svelte';
   import { hscroll, nudge, type HScrollState } from '../../lib/hscroll';
-  import { fieldfilter, bulkbar, ownerselect, pager, groupselect, grouprow, crmviewsbar } from './shared.svelte';
+  import { fieldfilter, bulkbar, ownerselect, pager, groupselect, grouprow, crmviewsbar, typechips, typefilter } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
   // The pipeline and the table are wider than a screen most of the time. Each is its own scroller with a bounded height, so its sideways
@@ -75,9 +75,11 @@
       <option  value="none"  {...(F.t(F.eq(dot?.OwnerSel, "none")) ? {"selected": true} : {})}>Nobody</option>
       {#each F.rng(dot?.Owners) as [k2, d2]}<option  value={S(d2?.PrincipalID)}  {...(F.t(F.eq(d2?.PrincipalID, dot?.OwnerSel)) ? {"selected": true} : {})}>{d2?.DisplayName}</option>{/each}
     </select>
+    {@render typefilter(dot)}
     {#if F.t(F.eq(dot?.ViewMode, "table"))}{@render groupselect(dot)}{/if}
     <button  type="submit"  class="ghost small">Filter</button>
   </form>
+  {@render typechips(dot, "/deals" + (dot?.ViewMode === "table" ? "?view=table" : ""), "deals")}
   {@render crmviewsbar(dot)}
   </div>
 

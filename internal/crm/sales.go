@@ -169,7 +169,8 @@ type ListQuery struct {
 	Owner     string // a principal id, or "none" for unowned
 	CompanyID string
 	ContactID string
-	// Type is a company type key, or "none" for companies with no type. Tag
+	// Type is a relationship type key, or "none" for records with no type. On a person, a deal or a follow-up it also matches the type
+	// of their company. Tag
 	// is a free tag.
 	Type string
 	Tag  string
@@ -241,6 +242,11 @@ type ContactRow struct {
 	OwnerName string
 	LinkedIn  string
 	Tags      []string
+	// TypeKeys and TypeLabels are the person's own relationship types. CompanyTypeLabels are their company's, which a filter
+	// on a type also matches, shown beside them in a quieter style.
+	TypeKeys          []string
+	TypeLabels        []string
+	CompanyTypeLabels []string
 }
 
 // Sales is the Postgres-only surface of this package. *Service implements it.
@@ -252,6 +258,9 @@ type Sales interface {
 	SetCompanyLabels(ctx context.Context, orgID string, actor core.Subjects, companyID string, typeKeys *[]string, tags *[]string) error
 	CompanyLabels(ctx context.Context, orgID string, actor core.Subjects, companyID string) (*Labels, error)
 	TagsInUse(ctx context.Context, orgID string, actor core.Subjects) ([]string, error)
+	ContactTypes(ctx context.Context, orgID string, actor core.Subjects, contactID string) ([]CompanyType, error)
+	SetContactTypes(ctx context.Context, orgID string, actor core.Subjects, contactID string, typeKeys []string) error
+	TypeCounts(ctx context.Context, orgID string, actor core.Subjects) ([]TypeCount, error)
 	ContactTags(ctx context.Context, orgID string, actor core.Subjects, contactID string) ([]string, error)
 	SetContactTags(ctx context.Context, orgID string, actor core.Subjects, contactID string, tags []string) error
 	TagContact(ctx context.Context, orgID string, actor core.Subjects, contactID string, add, remove []string) error
@@ -417,7 +426,7 @@ func companyFilter(orgID string, actor core.Subjects, q ListQuery) (string, []an
 	}
 	if t := strings.TrimSpace(q.Search); t != "" {
 		args = append(args, "%"+t+"%")
-		where += fmt.Sprintf(" AND (c.name ILIKE $%d OR c.domain ILIKE $%d OR c.website ILIKE $%d)",
+		where += fmt.Sprintf(" AND (c.name ILIKE $%d OR c.domain ILIKE $%d OR c.website ILIKE $%d OR "+typeSearch(len(args), "c.id", "")+")",
 			len(args), len(args), len(args))
 	}
 	where += ownerFilter("c.owner_id", q.Owner, &args)
@@ -455,7 +464,7 @@ func contactFilter(orgID string, actor core.Subjects, q ListQuery) (string, []an
 	}
 	if t := strings.TrimSpace(q.Search); t != "" {
 		args = append(args, "%"+t+"%")
-		where += fmt.Sprintf(" AND (ct.name ILIKE $%d OR ct.email ILIKE $%d OR ct.phone ILIKE $%d OR co.name ILIKE $%d)",
+		where += fmt.Sprintf(" AND (ct.name ILIKE $%d OR ct.email ILIKE $%d OR ct.phone ILIKE $%d OR co.name ILIKE $%d OR "+typeSearch(len(args), "ct.company_id", "ct.id")+")",
 			len(args), len(args), len(args), len(args))
 	}
 	if q.PhoneE164 != "" {
@@ -464,6 +473,12 @@ func contactFilter(orgID string, actor core.Subjects, q ListQuery) (string, []an
 	}
 	where += ownerFilter("ct.owner_id", q.Owner, &args)
 	where += propFilter(core.EntityContact, "ct", q, &args)
+	if q.Type != "" {
+		if q.Type != "none" {
+			args = append(args, q.Type)
+		}
+		where += typeMatch(q.Type, len(args), "ct.company_id", "ct.id")
+	}
 	if tg := strings.TrimSpace(q.Tag); tg != "" {
 		args = append(args, tg)
 		where += fmt.Sprintf(" AND EXISTS (SELECT 1 FROM contact_tags g WHERE g.contact_id = ct.id AND lower(g.tag) = lower($%d))", len(args))
@@ -498,7 +513,14 @@ func (s *Service) ContactsPage(ctx context.Context, orgID string, actor core.Sub
 		SELECT ct.id::text, ct.company_id::text, COALESCE(co.name, ''), ct.name,
 		       ct.email, ct.phone, ct.title, ct.notes, ct.created_at, ct.updated_at,
 		       coalesce(ct.owner_id::text,''), coalesce(op.display_name,''), ct.linkedin_url,
-		       coalesce((SELECT array_agg(g.tag ORDER BY lower(g.tag)) FROM contact_tags g WHERE g.contact_id = ct.id), '{}')
+		       coalesce((SELECT array_agg(g.tag ORDER BY lower(g.tag)) FROM contact_tags g WHERE g.contact_id = ct.id), '{}'),
+		       coalesce((SELECT array_agg(t.key ORDER BY t.position, t.label) FROM contact_type_links l
+		                  JOIN company_types t ON t.id = l.type_id WHERE l.contact_id = ct.id), '{}'),
+		       coalesce((SELECT array_agg(t.label ORDER BY t.position, t.label) FROM contact_type_links l
+		                  JOIN company_types t ON t.id = l.type_id WHERE l.contact_id = ct.id), '{}'),
+		       coalesce((SELECT array_agg(t.label ORDER BY t.position, t.label) FROM company_type_links l
+		                  JOIN company_types t ON t.id = l.type_id WHERE l.company_id = ct.company_id
+		                  AND NOT EXISTS (SELECT 1 FROM contact_type_links m WHERE m.contact_id = ct.id AND m.type_id = t.id)), '{}')
 		FROM contacts ct
 		LEFT JOIN companies co ON co.id = ct.company_id AND co.deleted_at IS NULL
 		LEFT JOIN principals op ON op.id = ct.owner_id
@@ -515,7 +537,7 @@ func (s *Service) ContactsPage(ctx context.Context, orgID string, actor core.Sub
 		r.OrgID = orgID
 		if err := rows.Scan(&r.ID, &r.CompanyID, &r.CompanyName, &r.Name, &r.Email,
 			&r.Phone, &r.Title, &r.Notes, &r.CreatedAt, &r.UpdatedAt,
-			&r.OwnerID, &r.OwnerName, &r.LinkedIn, &r.Tags); err != nil {
+			&r.OwnerID, &r.OwnerName, &r.LinkedIn, &r.Tags, &r.TypeKeys, &r.TypeLabels, &r.CompanyTypeLabels); err != nil {
 			return nil, 0, fmt.Errorf("crm: scan contact: %w", err)
 		}
 		out = append(out, r)
@@ -1114,11 +1136,17 @@ func dealFilter(orgID string, actor core.Subjects, q ListQuery) (string, []any) 
 	}
 	if t := strings.TrimSpace(q.Search); t != "" {
 		args = append(args, "%"+t+"%")
-		where += fmt.Sprintf(" AND (d.name ILIKE $%d OR co.name ILIKE $%d OR ct.name ILIKE $%d)",
+		where += fmt.Sprintf(" AND (d.name ILIKE $%d OR co.name ILIKE $%d OR ct.name ILIKE $%d OR "+typeSearch(len(args), "d.company_id", "d.contact_id")+")",
 			len(args), len(args), len(args))
 	}
 	where += ownerFilter("d.owner_id", q.Owner, &args)
 	where += propFilter(core.EntityDeal, "d", q, &args)
+	if q.Type != "" {
+		if q.Type != "none" {
+			args = append(args, q.Type)
+		}
+		where += typeMatch(q.Type, len(args), "d.company_id", "d.contact_id")
+	}
 	if q.Open || q.Overdue {
 		where += " AND d.stage NOT IN ('won', 'lost', 'no_response')"
 	}

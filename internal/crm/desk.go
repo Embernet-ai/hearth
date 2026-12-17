@@ -211,9 +211,12 @@ type FollowupQuery struct {
 	Assignee string // a person id, or "none"
 	Status   string // "open", "done", or "" for both
 	Due      string // "overdue", "today", "week", or ""
-	Target   *core.Ref
-	Limit    int
-	Offset   int
+	// Type keeps the follow-ups about a record of that relationship type (or "none"): the company, the person, or the company and
+	// person a deal belongs to.
+	Type   string
+	Target *core.Ref
+	Limit  int
+	Offset int
 }
 
 func hrefOfTarget(t core.EntityType, id string) string {
@@ -464,6 +467,12 @@ func (s *Service) Followups(ctx context.Context, orgID string, actor core.Subjec
 	if q.Target != nil {
 		args = append(args, string(q.Target.Type), q.Target.ID)
 		where += fmt.Sprintf(" AND f.target_type = $%d AND f.target_id = $%d", len(args)-1, len(args))
+	}
+	if q.Type != "" {
+		if q.Type != "none" {
+			args = append(args, q.Type)
+		}
+		where += typeMatch(q.Type, len(args), "coalesce(co.id, ct.company_id, de.company_id)", "coalesce(ct.id, de.contact_id)")
 	}
 	var total int
 	if err := s.db.QueryRow(ctx, `SELECT count(*) `+followupFrom+where, args...).Scan(&total); err != nil {

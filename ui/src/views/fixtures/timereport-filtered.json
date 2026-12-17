@@ -100,6 +100,7 @@
  "Company": null,
  "CompanyKinds": null,
  "CompanyRows": null,
+ "CompanyTypeNames": null,
  "CompanyTypes": null,
  "Compliance": null,
  "Connectors": null,
@@ -548,6 +549,7 @@
    "PrincipalID": "p1"
   }
  ],
+ "TypeCounts": null,
  "TypeSel": "",
  "Undecided": 0,
  "Unowned": null,

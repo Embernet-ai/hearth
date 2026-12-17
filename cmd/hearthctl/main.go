@@ -75,6 +75,8 @@ func main() {
 		err = runClickUpCRM(ctx, os.Args[2:])
 	case "crm-sync":
 		err = runCRMSync(ctx, os.Args[2:])
+	case "crm-types-backfill":
+		err = runCRMTypesBackfill(ctx, os.Args[2:])
 	case "mautic-sync":
 		err = runMauticSync(ctx, os.Args[2:])
 	case "crm-delete":
@@ -151,6 +153,7 @@ func usage() {
   clickup-gap snapshot|apply  read ClickUp and add what Hearth is missing, additively
   clickup-crm snapshot|plan|apply  bring ClickUp's customers, contacts, deals, sites and docs into the CRM and docs, matched to what is there
   crm-sync [-write]           send the CRM to EmberOps as Customers, Suppliers and Contacts (dry run by default)
+  crm-types-backfill [-write|-verify]  mark the companies EmberOps holds as Customers and Suppliers with their relationship types (dry run by default)
   mautic-sync [-write]        send contacts to Mautic and bring its activity and opt-outs back (dry run by default)
   doc-delete -source S -ids A,B [-go]  remove documents that carry a reference from S (checks first, nothing deleted without -go)
   space-create -as ADMIN -name N [-kind project] [-parent ID] [-agent HANDLE] [-team NAME]  make a space (or find it) and share it with a service and a team

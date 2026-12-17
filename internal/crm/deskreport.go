@@ -439,7 +439,9 @@ type BulkSpec struct {
 	Owner   *string
 	Stage   string // deals only
 	AddTag  string // companies only
-	AddType string // companies only: a type key
+	AddType string // companies and contacts: a relationship type key to add
+	// RemoveType takes a relationship type key off, on companies and contacts.
+	RemoveType string
 }
 
 // BulkFailure is one record the change did not reach, and why.
@@ -467,8 +469,8 @@ func (s *Service) BulkApply(ctx context.Context, orgID string, actor core.Subjec
 	if len(b.IDs) > 500 {
 		return nil, fmt.Errorf("%w: at most 500 records at a time", ErrInvalid)
 	}
-	b.AddTag, b.AddType = strings.TrimSpace(b.AddTag), strings.TrimSpace(b.AddType)
-	if b.Owner == nil && b.Stage == "" && b.AddTag == "" && b.AddType == "" {
+	b.AddTag, b.AddType, b.RemoveType = strings.TrimSpace(b.AddTag), strings.TrimSpace(b.AddType), strings.TrimSpace(b.RemoveType)
+	if b.Owner == nil && b.Stage == "" && b.AddTag == "" && b.AddType == "" && b.RemoveType == "" {
 		return nil, fmt.Errorf("%w: say what to change", ErrInvalid)
 	}
 	if b.Stage != "" {
@@ -479,8 +481,11 @@ func (s *Service) BulkApply(ctx context.Context, orgID string, actor core.Subjec
 			return nil, fmt.Errorf("%w: %q is not a stage", ErrInvalid, b.Stage)
 		}
 	}
-	if (b.AddTag != "" || b.AddType != "") && b.Type != core.EntityCompany {
-		return nil, fmt.Errorf("%w: tags and types are for companies", ErrInvalid)
+	if b.AddTag != "" && b.Type != core.EntityCompany {
+		return nil, fmt.Errorf("%w: bulk tags are for companies", ErrInvalid)
+	}
+	if (b.AddType != "" || b.RemoveType != "") && b.Type == core.EntityDeal {
+		return nil, fmt.Errorf("%w: types are for companies and contacts", ErrInvalid)
 	}
 	if b.Owner != nil && *b.Owner != "" {
 		if err := s.checkOwner(ctx, orgID, *b.Owner); err != nil {
@@ -519,15 +524,36 @@ func (s *Service) bulkOne(ctx context.Context, orgID string, actor core.Subjects
 			return err
 		}
 	}
-	if b.AddTag != "" || b.AddType != "" {
+	if b.Type == core.EntityContact && (b.AddType != "" || b.RemoveType != "") {
+		have, err := s.ContactTypes(ctx, orgID, actor, id)
+		if err != nil {
+			return err
+		}
+		keys := []string{}
+		for _, t := range have {
+			if t.Key != b.RemoveType {
+				keys = append(keys, t.Key)
+			}
+		}
+		if b.AddType != "" && !contains(keys, b.AddType) {
+			keys = append(keys, b.AddType)
+		}
+		return s.SetContactTypes(ctx, orgID, actor, id, keys)
+	}
+	if b.AddTag != "" || b.AddType != "" || b.RemoveType != "" {
 		l, err := s.CompanyLabels(ctx, orgID, actor, id)
 		if err != nil {
 			return err
 		}
 		var typeKeys, tags *[]string
-		if b.AddType != "" {
-			ks := l.Keys()
-			if !contains(ks, b.AddType) {
+		if b.AddType != "" || b.RemoveType != "" {
+			ks := []string{}
+			for _, k := range l.Keys() {
+				if k != b.RemoveType {
+					ks = append(ks, k)
+				}
+			}
+			if b.AddType != "" && !contains(ks, b.AddType) {
 				ks = append(ks, b.AddType)
 			}
 			typeKeys = &ks

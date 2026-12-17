@@ -15,7 +15,7 @@
     const p = (n) => String(n).padStart(2, '0');
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
-  export { fieldfilter, fieldspanel, formspanel, mauticpanel, emberopspanel, bulkbar, followupspanel, mailpanel, orgnode, timeline, addactivity, ownerselect, pager, typechecked, groupselect, grouprow, crmviewsbar, favstar, hoursmins };
+  export { fieldfilter, fieldspanel, formspanel, mauticpanel, emberopspanel, bulkbar, followupspanel, mailpanel, orgnode, timeline, addactivity, ownerselect, pager, typechecked, groupselect, grouprow, crmviewsbar, favstar, hoursmins, typechips, typefilter, typebadges };
 </script>
 {#snippet orgnode(dot)}
 {#if F.t(dot?.Children)}
@@ -129,6 +129,29 @@
     </tr>
   {/if}
 {/if}
+{/snippet}
+{#snippet typechips(dot, path, what)}
+{#if dot?.TypeCounts?.length}
+<div  class="viewsbar"  data-type-chips>
+  <span  class="muted small">Relationship</span>
+  <a  class={"chip" + (dot?.TypeSel ? "" : " on")}  href={path}  data-type-chip="">All</a>
+  {#each dot.TypeCounts as tc}
+    <a  class={"chip" + (dot?.TypeSel === tc.Type.Key ? " on" : "")}  href={path + (path.includes("?") ? "&" : "?") + "type=" + tc.Type.Key}  data-type-chip={tc.Type.Key}>{tc.Type.Label}{#if what === "companies"} <span  class="muted">{tc.Companies}</span>{:else if what === "contacts"} <span  class="muted">{tc.Contacts}</span>{/if}</a>
+  {/each}
+  <a  class={"chip" + (dot?.TypeSel === "none" ? " on" : "")}  href={path + (path.includes("?") ? "&" : "?") + "type=none"}  data-type-chip="none">No type yet</a>
+</div>
+{/if}
+{/snippet}
+{#snippet typefilter(dot)}
+<label  class="muted small">Type
+  <select  name="type"  aria-label="Type filter">
+    <option  value="">Any</option>
+    <option  value="none"  selected={dot?.TypeSel === "none"}>No type yet</option>
+    {#each dot?.CompanyTypes || [] as t}<option  value={t.Key}  selected={dot?.TypeSel === t.Key}>{t.Label}</option>{/each}
+  </select></label>
+{/snippet}
+{#snippet typebadges(own, inherited)}
+{#each own || [] as t}<span  class="tag"  data-type-badge>{t}</span> {/each}{#each inherited || [] as t}<span  class="tag muted"  data-type-badge-inherited  title="from their company">{t}</span> {/each}
 {/snippet}
 {#snippet crmviewsbar(dot)}
 {#if F.t(dot?.CRMViewsOn)}
@@ -274,6 +297,16 @@
     </select>
   {/if}
   {#if type === "company"}<input  name="add_tag"  placeholder="add a tag"  aria-label="Add a tag">{/if}
+  {#if type === "company" || type === "contact"}
+    <select  name="add_type"  aria-label="Add a type">
+      <option  value="">Type: no change</option>
+      {#each dot?.CompanyTypes || [] as t}<option  value={t.Key}>Add type: {t.Label}</option>{/each}
+    </select>
+    <select  name="remove_type"  aria-label="Take a type off">
+      <option  value="">Take a type off</option>
+      {#each dot?.CompanyTypes || [] as t}<option  value={t.Key}>Remove type: {t.Label}</option>{/each}
+    </select>
+  {/if}
   <button  type="submit"  class="ghost small">Apply</button>
   {#if type === "contact" && dot?.Desk?.MauticChoices?.length}
     <span  class="muted small">Or enrol them in Mautic:</span>

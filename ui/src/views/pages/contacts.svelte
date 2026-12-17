@@ -1,7 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
-  import { fieldfilter, bulkbar, pager, groupselect, grouprow, crmviewsbar } from './shared.svelte';
+  import { fieldfilter, bulkbar, pager, groupselect, grouprow, crmviewsbar, typechips, typefilter, typebadges } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 </script>
@@ -27,6 +27,7 @@
           <option  value="none"  {...(F.t(F.eq(dot?.OwnerSel, "none")) ? {"selected": true} : {})}>Nobody</option>
           {#each F.rng(dot?.Owners) as [k1, d1]}<option  value={S(d1?.PrincipalID)}  {...(F.t(F.eq(d1?.PrincipalID, dot?.OwnerSel)) ? {"selected": true} : {})}>{d1?.DisplayName}</option>{/each}
         </select></label>
+      {@render typefilter(dot)}
       <label  class="muted small">Tag
         <input  name="tag"  value={S(dot?.TagSel)}  list="contact-tags"  placeholder="any tag"  style="width:9rem"  aria-label="Tag filter"></label>
       <datalist  id="contact-tags">{#each F.rng(dot?.TagList) as [k9, d9]}<option  value={S(d9)}></option>{/each}</datalist>
@@ -37,6 +38,7 @@
       <a  class="chip"  href={("/crm/import")}>Import CSV</a>
       <a  class="chip"  href={("/crm/favorites")}>Favorites</a>
     </form>
+    {@render typechips(dot, "/contacts", "contacts")}
     {@render crmviewsbar(dot)}
     {#if F.t(dot?.ContactRows)}
     <table  class="list"  data-sales-list>
@@ -57,7 +59,7 @@
           {@render grouprow(dot, k2, 9)}
           <tr  data-contact={S(d2?.ID)}>
             <td><input  type="checkbox"  name="ids"  value={S(d2?.ID)}  form="bulkform"  aria-label="Select"></td>
-            <td><a  href={("/contacts/" + S(d2?.ID))}>{d2?.Name}</a>{#each F.rng(d2?.Tags) as [k8, d8]} <span  class="tag muted">#{d8}</span>{/each}</td>
+            <td><a  href={("/contacts/" + S(d2?.ID))}>{d2?.Name}</a> {@render typebadges(d2?.TypeLabels, d2?.CompanyTypeLabels)}{#each F.rng(d2?.Tags) as [k8, d8]} <span  class="tag muted">#{d8}</span>{/each}</td>
             <td  class="muted small">{#if F.t(d2?.CompanyID)}<a  href={("/companies/" + S(F.deref_s(d2?.CompanyID)))}>{d2?.CompanyName}</a>{/if}</td>
             <td  class="muted small">{d2?.Title}</td>
             <td  class="muted small">{#if F.t(d2?.Email)}<a  href={("mailto:" + S(d2?.Email))}>{d2?.Email}</a>{/if}</td>

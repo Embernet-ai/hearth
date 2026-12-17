@@ -950,7 +950,7 @@ func (s *Syncer) union(ctx context.Context, rep *Report, write bool) {
 			if has {
 				continue
 			}
-			label, key := "Client", "client"
+			label, key := "Customer", "client"
 			if role == "supplier" {
 				label, key = "Vendor", "vendor"
 			}
