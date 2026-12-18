@@ -104,6 +104,7 @@ type Service struct {
 	close    CloseTask
 	secret   string
 	log      *slog.Logger
+	keep     map[string]bool
 	now      func() time.Time
 }
 
@@ -113,7 +114,9 @@ type Config struct {
 	Platform      Platform
 	CloseTask     CloseTask
 	WebhookSecret string
-	Log           *slog.Logger
+	// Keep are emails whose Training admin is never taken back (Patrick and Eric).
+	Keep []string
+	Log  *slog.Logger
 }
 
 // New builds the service.
@@ -122,7 +125,11 @@ func New(c Config) *Service {
 	if l == nil {
 		l = slog.Default()
 	}
-	return &Service{db: c.DB, platform: c.Platform, close: c.CloseTask, secret: c.WebhookSecret, log: l, now: time.Now}
+	keep := map[string]bool{}
+	for _, e := range c.Keep {
+		keep[strings.ToLower(strings.TrimSpace(e))] = true
+	}
+	return &Service{db: c.DB, platform: c.Platform, close: c.CloseTask, secret: c.WebhookSecret, log: l, keep: keep, now: time.Now}
 }
 
 // SetClock replaces the clock. For tests.
@@ -160,26 +167,176 @@ func (s *Service) Orgs(ctx context.Context) ([]string, error) {
 	return out, rows.Err()
 }
 
-// EnsureTrainingAdmins makes everyone in Executive leadership an admin of Executive > HR > Training: whoever holds a grant on the Executive area or on
-// one of its sub-areas (Finance, Operations, HR). It only adds and raises, so a person's own grant is never lowered; taking somebody out of Executive
-// is done where Executive is kept, and their admin on Training is taken off there too. Idempotent, safe from every replica.
+// EnsureTrainingAdmins keeps Executive > HR > Training administered by Executive leadership, both ways: whoever holds a grant on the Executive area or on
+// one of its sub-areas (Finance, Operations, HR) is an admin of Training, and somebody who leaves loses the admin this gave them.
+//
+// It only ever takes back what it gave. A grant the sync created or raised is recorded with the level the person held before; when they are no longer
+// in Executive that grant goes back to that level (or goes, if they held none), and only if it is still admin. An admin somebody gave by hand is never
+// recorded, so it is never touched, and nobody on the keep list (Patrick and Eric) ever loses anything. Idempotent, safe from every replica.
+// It returns how many grants it changed.
 func (s *Service) EnsureTrainingAdmins(ctx context.Context, orgID string) (int, error) {
-	tag, err := s.db.Exec(ctx, `
-		INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by)
-		SELECT gen_random_uuid(), t.org_id, 'space', t.id, g.subject_key, 'admin', substring(g.subject_key from 11)::uuid
-		  FROM spaces t
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var training string
+	err = tx.QueryRow(ctx, `
+		SELECT t.id::text FROM spaces t
 		  JOIN spaces hr ON hr.id = t.parent_id AND lower(hr.name) = 'hr' AND hr.deleted_at IS NULL
 		  JOIN spaces ex ON ex.id = hr.parent_id AND lower(ex.name) = 'executive' AND ex.deleted_at IS NULL
+		 WHERE t.org_id = $1 AND lower(t.name) = 'training' AND t.deleted_at IS NULL LIMIT 1`, orgID).Scan(&training)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("university: training space: %w", err)
+	}
+
+	// Executive leadership now: a grant on the Executive area or one of its direct sub-areas, by a person who is still active.
+	rows, err := tx.Query(ctx, `
+		SELECT DISTINCT substring(g.subject_key from 11)::uuid::text
+		  FROM spaces ex
 		  JOIN spaces area ON (area.id = ex.id OR area.parent_id = ex.id) AND area.deleted_at IS NULL
 		  JOIN grants g ON g.entity_type = 'space' AND g.entity_id = area.id AND g.subject_key LIKE 'principal:%'
-		 WHERE t.org_id = $1 AND lower(t.name) = 'training' AND t.deleted_at IS NULL
-		   AND (g.expires_at IS NULL OR g.expires_at > now())
-		ON CONFLICT (entity_type, entity_id, subject_key) DO UPDATE SET level = 'admin', expires_at = NULL, via_space_id = NULL
-		 WHERE grants.level <> 'admin'`, orgID)
+		  JOIN principals p ON p.id = substring(g.subject_key from 11)::uuid AND p.status = 'active'
+		 WHERE ex.org_id = $1 AND lower(ex.name) = 'executive' AND ex.parent_id IS NULL AND ex.deleted_at IS NULL
+		   AND (g.expires_at IS NULL OR g.expires_at > now())`, orgID)
 	if err != nil {
-		return 0, fmt.Errorf("university: training admins: %w", err)
+		return 0, fmt.Errorf("university: executive: %w", err)
 	}
-	return int(tag.RowsAffected()), nil
+	exec := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		exec[id] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	if len(exec) == 0 {
+		// A read that found nobody is not a decision to take everybody's admin away.
+		return 0, nil
+	}
+	keep, err := s.keepIDs(ctx, tx, orgID)
+	if err != nil {
+		return 0, err
+	}
+
+	changed := 0
+	for id := range exec {
+		var level *string
+		err := tx.QueryRow(ctx, `SELECT level::text FROM grants WHERE entity_type = 'space' AND entity_id = $1 AND subject_key = $2`, training, "principal:"+id).Scan(&level)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return 0, err
+		}
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			if _, err := tx.Exec(ctx, `INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by) VALUES (gen_random_uuid(), $1, 'space', $2, $3, 'admin', $4::uuid)`,
+				orgID, training, "principal:"+id, id); err != nil {
+				return 0, err
+			}
+			if err := s.record(ctx, tx, orgID, id, training, nil); err != nil {
+				return 0, err
+			}
+			changed++
+		case level != nil && *level != "admin":
+			prev := *level
+			if _, err := tx.Exec(ctx, `UPDATE grants SET level = 'admin', expires_at = NULL, via_space_id = NULL WHERE entity_type = 'space' AND entity_id = $1 AND subject_key = $2`, training, "principal:"+id); err != nil {
+				return 0, err
+			}
+			if err := s.record(ctx, tx, orgID, id, training, &prev); err != nil {
+				return 0, err
+			}
+			changed++
+		}
+		// already admin: given by hand or by an earlier pass; either way nothing to do now.
+	}
+
+	// Take back what was given to people who are no longer in Executive.
+	rows, err = tx.Query(ctx, `SELECT principal_id::text, previous_level::text FROM university_training_admins WHERE org_id = $1 AND space_id = $2`, orgID, training)
+	if err != nil {
+		return 0, err
+	}
+	type given struct {
+		id   string
+		prev *string
+	}
+	var all []given
+	for rows.Next() {
+		var g given
+		if err := rows.Scan(&g.id, &g.prev); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		all = append(all, g)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	for _, g := range all {
+		if exec[g.id] {
+			continue
+		}
+		if !keep[g.id] {
+			var level string
+			err := tx.QueryRow(ctx, `SELECT level::text FROM grants WHERE entity_type = 'space' AND entity_id = $1 AND subject_key = $2`, training, "principal:"+g.id).Scan(&level)
+			if err == nil && level == "admin" {
+				if g.prev == nil {
+					_, err = tx.Exec(ctx, `DELETE FROM grants WHERE entity_type = 'space' AND entity_id = $1 AND subject_key = $2`, training, "principal:"+g.id)
+				} else {
+					_, err = tx.Exec(ctx, `UPDATE grants SET level = $3::access_level WHERE entity_type = 'space' AND entity_id = $1 AND subject_key = $2`, training, "principal:"+g.id, *g.prev)
+				}
+				if err != nil {
+					return 0, err
+				}
+				changed++
+			} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return 0, err
+			}
+		}
+		// Somebody who is kept keeps the admin; somebody whose grant was changed since is left as they are. Either way the record is done with.
+		if _, err := tx.Exec(ctx, `DELETE FROM university_training_admins WHERE org_id = $1 AND principal_id = $2::uuid AND space_id = $3::uuid`, orgID, g.id, training); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return changed, nil
+}
+
+func (s *Service) record(ctx context.Context, tx pgx.Tx, orgID, principal, space string, prev *string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO university_training_admins (org_id, principal_id, space_id, previous_level) VALUES ($1, $2::uuid, $3::uuid, $4::access_level) ON CONFLICT DO NOTHING`,
+		orgID, principal, space, prev)
+	return err
+}
+
+// keepIDs resolves the keep list (emails) to people.
+func (s *Service) keepIDs(ctx context.Context, tx pgx.Tx, orgID string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for e := range s.keep {
+		rows, err := tx.Query(ctx, `SELECT DISTINCT principal_id::text FROM `+signins+` x JOIN principals p ON p.id = x.principal_id WHERE p.org_id = $1 AND x.email = $2`, orgID, e)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[id] = true
+		}
+		rows.Close()
+	}
+	return out, nil
 }
 
 // ---- who may assign ----

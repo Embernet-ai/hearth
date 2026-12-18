@@ -628,7 +628,7 @@ func run() error {
 			})
 		}
 		uniSvc = university.New(university.Config{
-			DB: pools.Web, Platform: university.NewFrappe(uc), WebhookSecret: cfg.UniversityWebhookSecret, Log: log,
+			DB: pools.Web, Platform: university.NewFrappe(uc), WebhookSecret: cfg.UniversityWebhookSecret, Keep: cfg.VordSyncKeep, Log: log,
 			CloseTask: func(ctx context.Context, orgID, assignerID, documentID string) error {
 				return docsSvc.SetFieldAsRule(ctx, orgID, docs.RuleActor{PrincipalID: assignerID}, documentID, docs.Col("status"), docs.StatusDone)
 			},
