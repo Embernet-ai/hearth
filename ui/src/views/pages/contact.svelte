@@ -1,6 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import { callHref } from '../../lib/phone';
   import { fieldspanel, formspanel, mauticpanel, emberopspanel, followupspanel, mailpanel, timeline, addactivity, ownerselect, favstar } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
@@ -46,6 +47,7 @@
     <input  id="email"  name="email"  type="email"  value={S(dot?.Contact?.Email)}>
     <label  for="phone">Phone</label>
     <input  id="phone"  name="phone"  value={S(dot?.Contact?.Phone)}>
+    {#if callHref(dot?.PhoneURL, dot?.Contact?.Phone)}<a  class="muted small"  href={callHref(dot?.PhoneURL, dot?.Contact?.Phone)}  target="_blank"  rel="noopener noreferrer"  data-call>Call with Rung</a>{/if}
     <label  for="notes">Notes</label>
     <textarea  id="notes"  name="notes"  rows="3">{dot?.Contact?.Notes}</textarea>
     <div  class="row"><button  type="submit"  class="primary">Save</button></div>

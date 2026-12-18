@@ -181,6 +181,7 @@ type Server struct {
 	forms      *forms.Client
 	social     *social.Client
 	tools      []tools.Tool
+	phoneURL   string
 	box        connect.Sealer
 	scim       *scim.Service
 	search     *search.Service
@@ -303,9 +304,11 @@ type Deps struct {
 	// GitHub is each person's read-only link to GitHub. Nil leaves the page saying it is not available.
 	GitHub *github.Service
 	Tools  []tools.Tool
-	Box    connect.Sealer
-	SCIM   *scim.Service
-	Search *search.Service
+	// PhoneURL is where Rung is; a phone number on a contact or company calls through it. Empty leaves numbers as plain text.
+	PhoneURL string
+	Box      connect.Sealer
+	SCIM     *scim.Service
+	Search   *search.Service
 	// OpsSearch searches EmberOps as the signed-in person for the top bar. Nil when this install has no EmberOps.
 	OpsSearch usearch.OpsFinder
 	// Playground is Settings -> Tutorial's personal practice organisation.
@@ -370,6 +373,7 @@ func New(d Deps) (*Server, error) {
 		social:     d.Social,
 		github:     d.GitHub,
 		tools:      d.Tools,
+		phoneURL:   d.PhoneURL,
 		connect:    d.Connect,
 		box:        d.Box,
 		scim:       d.SCIM,
@@ -744,7 +748,9 @@ type page struct {
 	GitHubArea *GitHubView    `json:",omitempty"`
 	ToolsList  *ToolsView     `json:",omitempty"`
 	ToolsOn    bool           `json:",omitempty"`
-	CloudOn    bool           `json:",omitempty"`
+	// PhoneURL is where Rung is, so a phone number is a link that calls.
+	PhoneURL string `json:",omitempty"`
+	CloudOn  bool   `json:",omitempty"`
 	// ConnectorsOn is whether the Settings page links to the Connectors page.
 	ConnectorsOn bool                 `json:",omitempty"`
 	CloudLinks   []connect.FileLink   `json:",omitempty"`
@@ -1101,6 +1107,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.SalesNav = s.salesNav(r)
 	p.KBURL = s.kbBase
 	p.ToolsOn = len(s.tools) > 0
+	p.PhoneURL = s.phoneURL
 	p.UniversityOn = s.uni != nil
 	p.Today = time.Now().Format("2006-01-02")
 	// The list page drives its space filter entirely from this query param and

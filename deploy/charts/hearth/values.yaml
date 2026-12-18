@@ -886,6 +886,12 @@ social:
 # {name, description, href, note}. Empty hides the section.
 tools: []
 
+# Rung, the company phone (the web phone, Windows app and phone apps). Set its address and Tools gets a Rung card that opens it on the
+# Vord session the person already has, and a phone number on a contact or company calls through it. Empty means this installation has
+# no Rung and numbers stay plain text.
+phone:
+  url: ""
+
 # The auto-upgrade: a CronJob that rolls this release to the newest chart of the range, once that chart's image is on the
 # registry, and checks that Hearth serves afterwards. It ships with the chart, so every upgrade carries the current script.
 # It follows the chart repository below; an installation that wants to pick its own moments sets enabled false (or suspend true

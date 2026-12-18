@@ -41,3 +41,38 @@ func Parse(raw string) ([]Tool, error) {
 	}
 	return out, nil
 }
+
+// PhoneName is the card's name: Rung is the phone product, in every place a person reads.
+const PhoneName = "Rung"
+
+// WithPhone puts the Rung card in the launcher. base is where the Rung web phone is (https://phone.example.com). An empty base
+// leaves the cards as they are, and a card the installation already lists for that address is kept as written, so a company can
+// word its own. The card goes at the end of the list, after the configured ones.
+func WithPhone(cards []Tool, base string) ([]Tool, error) {
+	base = strings.TrimSpace(base)
+	if base == "" {
+		return cards, nil
+	}
+	u, err := url.Parse(base)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return nil, fmt.Errorf("tools: HEARTH_PHONE_URL needs an http or https address, got %q", base)
+	}
+	href := strings.TrimRight(base, "/") + "/"
+	for _, c := range cards {
+		if strings.TrimRight(c.Href, "/") == strings.TrimRight(href, "/") {
+			return cards, nil
+		}
+	}
+	return append(cards, Tool{
+		Name:        PhoneName,
+		Description: "Calls, voicemail and your extension.",
+		Href:        href,
+		Icon:        "phone",
+		Note:        "Signs in with Vord.",
+	}), nil
+}
+
+// PhoneBase is the address Rung's click to call is built on, or "" when no phone is set.
+func PhoneBase(base string) string {
+	return strings.TrimRight(strings.TrimSpace(base), "/")
+}

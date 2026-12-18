@@ -1,6 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import { callHref } from '../../lib/phone';
   import { fieldfilter, bulkbar, pager, groupselect, grouprow, crmviewsbar, typechips, typebadges, crmmore, crmsearch } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
@@ -55,7 +56,7 @@
             <td  class="muted small">{#if F.t(d2?.CompanyID)}<a  href={("/companies/" + S(F.deref_s(d2?.CompanyID)))}>{d2?.CompanyName}</a>{/if}</td>
             <td  class="muted small">{d2?.Title}</td>
             <td  class="muted small">{#if F.t(d2?.Email)}<a  href={("mailto:" + S(d2?.Email))}>{d2?.Email}</a>{/if}</td>
-            <td  class="muted small">{d2?.Phone}</td>
+            <td  class="muted small">{#if callHref(dot?.PhoneURL, d2?.Phone)}<a  href={callHref(dot?.PhoneURL, d2?.Phone)}  target="_blank"  rel="noopener noreferrer"  data-call  title="Call with Rung">{d2?.Phone}</a>{:else}{d2?.Phone}{/if}</td>
             <td  class="muted small">{d2?.OwnerName}</td>
             <td  class="muted small col-md">{#if F.t(d2?.UpdatedAt)}{F.date(d2?.UpdatedAt)}{/if}</td>
             <td  class="muted small col-lg">{#if /^https?:\/\//i.test(S(d2?.LinkedIn))}<a  href={(S(d2?.LinkedIn))}  rel="noopener noreferrer">LinkedIn</a>{:else}{d2?.LinkedIn}{/if}</td>
@@ -81,7 +82,7 @@
             </td>
             <td  class="muted small">{d3?.Title}</td>
             <td  class="muted small">{#if F.t(d3?.Email)}<a  href={("mailto:" + S(d3?.Email))}>{d3?.Email}</a>{/if}</td>
-            <td  class="muted small">{d3?.Phone}</td>
+            <td  class="muted small">{#if callHref(dot?.PhoneURL, d3?.Phone)}<a  href={callHref(dot?.PhoneURL, d3?.Phone)}  target="_blank"  rel="noopener noreferrer"  data-call  title="Call with Rung">{d3?.Phone}</a>{:else}{d3?.Phone}{/if}</td>
             <td  class="muted small col-md">{#if F.t(d3?.UpdatedAt)}{F.date(d3?.UpdatedAt)}{/if}</td>
             <td  class="muted small col-lg notecell"  title={S(d3?.Notes)}>{d3?.Notes}</td>
           </tr>
