@@ -162,6 +162,10 @@ func (s *Server) getDashboard(w http.ResponseWriter, r *http.Request) {
 	wg.Wait()
 	w.Header().Set("Server-Timing", fmt.Sprintf("dash;dur=%d, stats;dur=%d, team;dur=%d, github;dur=%d, ",
 		tDash.Milliseconds(), tStats.Milliseconds(), tTeam.Milliseconds(), tGith.Milliseconds())+subs.header())
+	// A slow dashboard names its slow read in the log, with no person in it, so it can be read from the pod without a browser.
+	if total := max(tDash, tStats, tTeam, tGith); total > 400*time.Millisecond && s.log != nil {
+		s.log.InfoContext(ctx, "dashboard timing", "ms", total.Milliseconds(), "reads", w.Header().Get("Server-Timing"))
+	}
 	if stats == nil {
 		s.fail(w, r, status, why)
 		return
