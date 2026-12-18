@@ -7,7 +7,7 @@ entries:
       embernet.ai/publish: "true"
     apiVersion: v2
     appVersion: "15"
-    created: "2026-12-18T02:58:05.895493369Z"
+    created: "2026-12-18T04:02:53.636832145Z"
     dependencies:
     - condition: garage.enabled
       name: garage
@@ -112,6 +112,42 @@ entries:
     - https://embernet-ai.github.io/hearth/emberops-0.4.1.tgz
     version: 0.4.1
   hearth:
+  - annotations:
+      artifacthub.io/category: integration-delivery
+      artifacthub.io/images: |
+        - name: hearth
+          image: ghcr.io/embernet-ai/hearth-community:2.53.4
+      artifacthub.io/license: AGPL-3.0
+      artifacthub.io/links: |
+        - name: Hearth
+          url: https://embernet.ai/hearth.html
+        - name: Source
+          url: https://github.com/Embernet-ai/hearth
+      catalog.cattle.io/display-name: Hearth
+      catalog.cattle.io/type: cluster-template
+    apiVersion: v2
+    appVersion: 2.53.4
+    created: "2026-12-18T04:02:53.641523679Z"
+    dependencies:
+    - condition: garage.enabled
+      name: garage
+      repository: https://embernet-ai.github.io/garage/
+      version: 0.1.6
+    description: Hearth, the free workspace that does everything Google Workspace
+      does on your own hardware, plus tasks, CRM, time, assets, and work orders.
+    digest: 1bd7c4b1b412b36e89c875ef456ab0aa247a22e68b4c4113822387c5d3d0713f
+    home: https://embernet.ai/hearth.html
+    icon: https://embernet-ai.github.io/hearth/icon.png
+    maintainers:
+    - email: patrick@fireballz.ai
+      name: Patrick Ryan
+    name: hearth
+    sources:
+    - https://github.com/Embernet-ai/hearth
+    type: application
+    urls:
+    - https://embernet-ai.github.io/hearth/hearth-2.53.4.tgz
+    version: 2.53.4
   - annotations:
       artifacthub.io/category: integration-delivery
       artifacthub.io/images: |
@@ -2637,6 +2673,55 @@ entries:
       artifacthub.io/category: ai-machine-learning
       artifacthub.io/images: |
         - name: hearth
+          image: ghcr.io/embernet-ai/hearth-community:2.53.4
+      artifacthub.io/license: AGPL-3.0
+      artifacthub.io/links: |
+        - name: Hearth
+          url: https://embernet.ai/hearth.html
+        - name: Source
+          url: https://github.com/Embernet-ai/hearth
+      catalog.cattle.io/display-name: Hearth with Private AI
+      catalog.cattle.io/type: cluster-template
+      embernet.ai/category: AI
+      embernet.ai/publisher: EmberNet
+    apiVersion: v2
+    appVersion: 2.53.4
+    created: "2026-12-18T04:02:53.645749283Z"
+    dependencies:
+    - name: hearth
+      repository: file://../hearth
+      version: 2.53.4
+    - name: embernet-private-model
+      repository: https://embernet-ai.github.io/flux-helm-charts/
+      version: '>=0.2.3'
+    description: Hearth with Private AI. The same Hearth workspace, plus a language
+      model that runs on your own GPU, installed together and wired to each other.
+      Your assistant answers from your own tasks, documents and chat, and nothing
+      leaves your building.
+    digest: 0f30de6951743b956be62077593554848330e563a63d9b0e17ceb94b80cdee96
+    home: https://embernet.ai/hearth.html
+    icon: https://embernet-ai.github.io/hearth/icon.png
+    keywords:
+    - hearth
+    - workspace
+    - ai
+    - private ai
+    - gpu
+    - self-hosted
+    maintainers:
+    - email: patrick@fireballz.ai
+      name: Patrick Ryan
+    name: hearth-private-ai
+    sources:
+    - https://github.com/Embernet-ai/hearth
+    type: application
+    urls:
+    - https://embernet-ai.github.io/hearth/hearth-private-ai-2.53.4.tgz
+    version: 2.53.4
+  - annotations:
+      artifacthub.io/category: ai-machine-learning
+      artifacthub.io/images: |
+        - name: hearth
           image: ghcr.io/embernet-ai/hearth-community:2.53.3
       artifacthub.io/license: AGPL-3.0
       artifacthub.io/links: |
@@ -3515,4 +3600,4 @@ entries:
     urls:
     - https://embernet-ai.github.io/hearth/hearth-private-ai-2.46.0.tgz
     version: 2.46.0
-generated: "2026-12-18T02:58:05.892542258Z"
+generated: "2026-12-18T04:02:53.634013129Z"
