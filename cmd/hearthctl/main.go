@@ -53,6 +53,8 @@ func main() {
 		err = runVerify(ctx, os.Args[2:])
 	case "restore":
 		err = runRestore(ctx, os.Args[2:])
+	case "bind":
+		err = runBind(ctx, os.Args[2:])
 	case "nightly":
 		err = runNightly(ctx, os.Args[2:])
 	case "drill":
