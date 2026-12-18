@@ -264,3 +264,21 @@ describe('exporting the report', () => {
     expect(href).toBe('/crm/reports.csv?section=lost&from=2026-11-01&to=2026-11-30&owner=p1');
   });
 });
+
+describe('audience lists for releases and mailings', () => {
+  const rows = [{ ID: 'c1', Name: 'Ann', Email: 'ann@example.com' }];
+  const Audiences = [{ Key: 'press-list', Name: 'EmberNet press list', Members: 3 }, { Key: 'trade-press', Name: 'Trade press', Members: 0 }];
+  test('the contacts list offers each list beside the bulk bar and posts to the members route', () => {
+    const d = draw('contacts', page({ SalesNav: true, SalesOn: true, ContactRows: rows, Companies: [], Owners: [], SortLinks: {}, Path: '/contacts', Desk: { Audiences } }));
+    const opts = [...d.querySelectorAll('select[data-audience-list] option')].map((o) => o.getAttribute('value'));
+    expect(opts).toEqual(['press-list', 'trade-press']);
+    expect(d.querySelector('button[data-audience-add]')?.getAttribute('formaction')).toBe('/crm/audience/members');
+    expect(d.querySelector('form#bulkform button[data-audience-remove]')?.getAttribute('value')).toBe('remove');
+  });
+  test('the lists page names every list, renames in place and adds a new one', () => {
+    const d = draw('audiences', page({ SalesOn: true, Desk: { Audiences } }));
+    expect(d.querySelectorAll('[data-audience-lists] tbody tr').length).toBe(2);
+    expect(d.querySelector('form[action="/crm/audiences/trade-press/rename"]')).not.toBeNull();
+    expect(d.querySelector('form[data-new-audience] input[name=name]')).not.toBeNull();
+  });
+});

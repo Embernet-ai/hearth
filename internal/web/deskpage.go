@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Embernet-ai/hearth/internal/audience"
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/connect"
 	"github.com/Embernet-ai/hearth/internal/core"
@@ -56,6 +57,10 @@ type deskData struct {
 	Forms []crmforms.Entry
 	// MauticChoices are the segments and campaigns a salesperson may enrol people into from the contacts list.
 	MauticChoices []crmmarketing.Choice
+	// Audiences are the named lists a release or mailing goes to, with who is on each, for the contacts list and the lists page.
+	Audiences []audience.List
+	// Notice is a line the lists page shows after a change.
+	Notice string
 	// Properties are a record's custom fields with its values; PropDefs, PropKind, PropTypes and CanManage drive the page where an
 	// admin defines them.
 	Properties []crm.PropertyValue
@@ -93,6 +98,10 @@ func (s *Server) deskRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /crm/mautic/segment", s.mauticSegment)
 	mux.HandleFunc("POST /crm/mautic/campaign", s.mauticCampaign)
 	mux.HandleFunc("POST /crm/mautic/enrol", s.mauticEnrol)
+	mux.HandleFunc("GET /crm/audiences", s.audiencesPage)
+	mux.HandleFunc("POST /crm/audiences", s.addAudience)
+	mux.HandleFunc("POST /crm/audiences/{key}/rename", s.renameAudience)
+	mux.HandleFunc("POST /crm/audience/members", s.audienceMembers)
 	mux.HandleFunc("POST /crm/email", s.emailFromRecord)
 	mux.HandleFunc("POST /crm/meeting", s.meetingFromRecord)
 }
