@@ -86,8 +86,9 @@
   });
 
   function setEnv(e: Envelope, url: string) {
-    // Something was saved, so what was kept of other pages may be old.
-    forgetAll();
+    // A kept page is shown at once and the fresh read replaces it in place, so saving something does not empty it (that made the
+    // first return to the dashboard after opening a chat wait for the whole read). Signing in or out is a different person.
+    if (e.template === 'login' || !e.page.Identity) forgetAll();
     env = e;
     epoch++;
     loadAssets(e.assets);
