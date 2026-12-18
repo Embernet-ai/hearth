@@ -88,6 +88,10 @@ func (s *Server) getPeople(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Suspended and removed accounts (proof users, people who left) are out of the list unless the admin asks for them, so the page
+	// reads as the people who are here. The person's own page still opens by id.
+	p.Persons, p.HiddenCount = visiblePersons(p.Persons, r.URL.Query().Get("suspended") == "1")
+	p.ShowSuspended = r.URL.Query().Get("suspended") == "1"
 	// Search by name or email, on the server: no script, and the list is
 	// short enough that there is nothing to page.
 	if q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))); q != "" {
@@ -102,6 +106,20 @@ func (s *Server) getPeople(w http.ResponseWriter, r *http.Request) {
 		p.SearchText = r.URL.Query().Get("q")
 	}
 	s.render(w, r, "people", p)
+}
+
+// visiblePersons keeps the active accounts, or all of them when showAll, and says how many it left out.
+func visiblePersons(in []auth.Person, showAll bool) ([]auth.Person, int) {
+	if showAll {
+		return in, 0
+	}
+	out := make([]auth.Person, 0, len(in))
+	for _, x := range in {
+		if x.Status == "active" {
+			out = append(out, x)
+		}
+	}
+	return out, len(in) - len(out)
 }
 
 func (s *Server) getPerson(w http.ResponseWriter, r *http.Request) {

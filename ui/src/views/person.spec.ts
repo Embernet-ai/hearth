@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { draw, text } from './testing/draw';
+import { draw, page, text } from './testing/draw';
 import { fixture } from './testing/fixture';
 
 const forms = (d: Document, prefix: string) => [...d.querySelectorAll('form')].filter((f) => (f.getAttribute('action') ?? '').startsWith(prefix));
@@ -58,5 +58,15 @@ describe('a person\'s page', () => {
     expect(d.querySelector('a[href="/people/p1"]')).not.toBeNull();
     for (const want of ['How this page works', 'nothing yet']) expect(t).toContain(want);
     expect((d.querySelector('input[value=dav]') as HTMLInputElement | null)).not.toBeNull();
+  });
+});
+
+describe('suspended accounts on the people list', () => {
+  // Suspended and removed accounts are out of the list by default; the admin gets a link to bring them in, and another to hide them again.
+  test('the list offers a link to show what it hides, and to hide it again', () => {
+    const hid = draw('people', page({ Title: 'People', IsAdmin: true, HiddenCount: 112, Persons: [{ PrincipalID: 'p1', DisplayName: 'David', Status: 'active' }], Grantable: [] }));
+    expect(hid.querySelector('a[data-suspended-filter][href="/people?suspended=1"]')?.textContent).toContain('112');
+    const shown = draw('people', page({ Title: 'People', IsAdmin: true, ShowSuspended: true, Persons: [{ PrincipalID: 'p9', DisplayName: 'Old', Status: 'suspended' }], Grantable: [] }));
+    expect(shown.querySelector('a[data-suspended-filter][href="/people"]')).not.toBeNull();
   });
 });

@@ -62,6 +62,7 @@
   {/if}
 
   <h2>The agents</h2>
+  {#if F.t(dot?.ShowSuspended)}<p  class="small"><a  href="/agents"  data-suspended-filter>Hide suspended agents</a></p>{:else if F.t(dot?.HiddenCount)}<p  class="small"><a  href="/agents?suspended=1"  data-suspended-filter>Show {dot?.HiddenCount} suspended</a></p>{/if}
   {#if F.t(dot?.Agents)}
     <table  class="list">
       <thead><tr><th>Agent</th><th>Handle</th><th>Channels</th><th>Tokens</th><th>Waiting</th><th></th></tr></thead>

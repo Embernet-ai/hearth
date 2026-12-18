@@ -37,6 +37,9 @@ func (s *Server) getAgents(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusInternalServerError, "could not load the agents")
 		return
 	}
+	// Suspended agents (retired integrations, proof agents) are out of the list unless the admin asks for them.
+	showSuspended := r.URL.Query().Get("suspended") == "1"
+	list, hidden := visibleAgents(list, showSuspended)
 	tokens, err := s.agents.Tokens(r.Context(), id.OrgID)
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "list tokens", "error", err)
@@ -55,7 +58,7 @@ func (s *Server) getAgents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.render(w, r, "agents", page{
-		Title: "Agents", Agents: list, AgentTokens: tokens, Channels: chans,
+		Title: "Agents", Agents: list, ShowSuspended: showSuspended, HiddenCount: hidden, AgentTokens: tokens, Channels: chans,
 		Suggestions: pending, Decided: recent, Scopes: agents.Scopes,
 		// The token minted by the previous request, shown once. It is carried
 		// in a query parameter rather than a session, because a secret in a
@@ -63,6 +66,20 @@ func (s *Server) getAgents(w http.ResponseWriter, r *http.Request) {
 		NewToken: r.URL.Query().Get("token"),
 		MCPURL:   strings.TrimSuffix(s.publicBase(r), "/") + "/mcp",
 	})
+}
+
+// visibleAgents keeps the active agents, or all of them when showAll, and says how many it left out.
+func visibleAgents(in []*agents.Agent, showAll bool) ([]*agents.Agent, int) {
+	if showAll {
+		return in, 0
+	}
+	out := make([]*agents.Agent, 0, len(in))
+	for _, a := range in {
+		if a.Active() {
+			out = append(out, a)
+		}
+	}
+	return out, len(in) - len(out)
 }
 
 func (s *Server) createAgent(w http.ResponseWriter, r *http.Request) {

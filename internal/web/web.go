@@ -614,6 +614,10 @@ type page struct {
 
 	// --- accounts ----------------------------------------------------------
 	Persons []auth.Person
+	// ShowSuspended is the admin's filter on People and Agents: suspended and removed accounts are out of the list unless it is on,
+	// and HiddenCount is how many that hides, so the link can say so.
+	ShowSuspended bool
+	HiddenCount   int
 	// Person is the one person a person page is about; PersonManaged is the
 	// departments they manage, with ids, for its remove buttons.
 	Person        *auth.Person
