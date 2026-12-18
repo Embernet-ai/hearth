@@ -1763,6 +1763,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /people/{id}/password-link", s.postPasswordLink)
 	authed.HandleFunc("POST /people/{id}/status", s.setPersonStatus)
 	authed.HandleFunc("POST /people/{id}/contractor", s.postContractor)
+	authed.HandleFunc("POST /people/{id}/reports-exempt", s.postReportsExempt)
 	authed.HandleFunc("POST /people/{id}/capability", s.postCapability)
 	authed.HandleFunc("POST /people/{id}/departments", s.postDepartments)
 	authed.HandleFunc("POST /people/{id}/grant-space", s.postGrantSpace)

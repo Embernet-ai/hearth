@@ -59,6 +59,9 @@ type Person struct {
 	// Contractor marks an account that reaches what it was given and nothing
 	// else: no department, and not the open daily reports one.
 	Contractor bool
+	// ReportsExempt is somebody who never owes a daily report: The Machine does not chase them and no owing count names them. What they
+	// do file still counts as filed.
+	ReportsExempt bool
 	// Guest marks somebody from outside the company who signed in with the guest role.
 	Guest       bool
 	LastLoginAt *time.Time
@@ -391,7 +394,7 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT p.id::text, p.display_name, p.status, p.created_at,
 		       COALESCE(lc.email::text, ui.email::text, ''),
-		       GREATEST(lc.last_login_at, ui.last_seen), p.contractor, p.guest
+		       GREATEST(lc.last_login_at, ui.last_seen), p.contractor, p.guest, p.reports_exempt
 		FROM principals p
 		LEFT JOIN local_credentials lc ON lc.principal_id = p.id
 		LEFT JOIN (
@@ -410,7 +413,7 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 	for rows.Next() {
 		var p Person
 		if err := rows.Scan(&p.PrincipalID, &p.DisplayName, &p.Status,
-			&p.CreatedAt, &p.Email, &p.LastLoginAt, &p.Contractor, &p.Guest); err != nil {
+			&p.CreatedAt, &p.Email, &p.LastLoginAt, &p.Contractor, &p.Guest, &p.ReportsExempt); err != nil {
 			return nil, fmt.Errorf("auth: scan person: %w", err)
 		}
 		p.IsOwner = p.PrincipalID == owner
@@ -469,6 +472,59 @@ func (s *Service) SetContractor(ctx context.Context, orgID, actorID, principalID
 		OrgID: orgID, ActorID: actorID, Action: audit.ActionPersonContractor,
 		EntityType: "principal", EntityID: principalID,
 		Before: map[string]any{"contractor": before}, After: map[string]any{"contractor": on},
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ReportsExempt says whether a person never owes a daily report.
+func (s *Service) ReportsExempt(ctx context.Context, orgID, principalID string) (bool, error) {
+	var on bool
+	err := s.db.QueryRow(ctx, `SELECT reports_exempt FROM principals WHERE id = $1::uuid AND org_id = $2`, principalID, orgID).Scan(&on)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return on, err
+}
+
+// SetReportsExempt sets or clears a person's exemption from daily reports. An exempt person is never listed as owing one, and what they
+// file still counts as filed. Owner or super admin only.
+func (s *Service) SetReportsExempt(ctx context.Context, orgID, actorID, principalID string, on bool) error {
+	admin, err := s.IsAdmin(ctx, orgID, actorID)
+	if err != nil {
+		return err
+	}
+	if !admin {
+		return ErrNotOwner
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("auth: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var before bool
+	err = tx.QueryRow(ctx, `
+		SELECT reports_exempt FROM principals
+		 WHERE id = $1::uuid AND org_id = $2 AND kind = 'user' FOR UPDATE`,
+		principalID, orgID).Scan(&before)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNoPerson
+	}
+	if err != nil {
+		return fmt.Errorf("auth: read reports exempt: %w", err)
+	}
+	if before == on {
+		return tx.Commit(ctx)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE principals SET reports_exempt = $3, updated_at = now()
+		 WHERE id = $1::uuid AND org_id = $2`, principalID, orgID, on); err != nil {
+		return fmt.Errorf("auth: set reports exempt: %w", err)
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{
+		OrgID: orgID, ActorID: actorID, Action: audit.ActionPersonReportsExempt,
+		EntityType: "principal", EntityID: principalID,
+		Before: map[string]any{"reports_exempt": before}, After: map[string]any{"reports_exempt": on},
 	}); err != nil {
 		return err
 	}
