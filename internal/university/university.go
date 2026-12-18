@@ -201,7 +201,7 @@ type Person struct {
 func (s *Service) Assigners(ctx context.Context, orgID string) ([]Person, error) {
 	return s.people(ctx, `
 		SELECT p.id::text, p.display_name, COALESCE((SELECT min(i.email) FROM `+signins+` i WHERE i.principal_id = p.id), '')
-		  FROM university_assigners a JOIN principals p ON p.id = a.principal_id
+		  FROM university_assigners a JOIN principals p ON p.id = a.principal_id AND p.status = 'active'
 		 WHERE a.org_id = $1 ORDER BY p.display_name`, orgID)
 }
 

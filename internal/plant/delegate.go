@@ -72,7 +72,7 @@ func (s *Service) Delegations(ctx context.Context, orgID string, actor core.Subj
 		       g.level::text, g.expires_at, g.expires_at IS NOT NULL AND g.expires_at <= now(),
 		       g.granted_at, COALESCE(gb.display_name, '')
 		  FROM grants g
-		  JOIN principals p ON g.subject_key = 'principal:' || p.id::text
+		  JOIN principals p ON g.subject_key = 'principal:' || p.id::text AND p.status = 'active'
 		  LEFT JOIN local_credentials c ON c.principal_id = p.id
 		  LEFT JOIN principals gb ON gb.id = g.granted_by
 		 WHERE g.entity_type = 'space' AND g.entity_id = $1::uuid AND g.org_id = $2

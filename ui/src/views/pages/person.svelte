@@ -110,7 +110,7 @@
       <input  type="hidden"  name="back"  value={S(v_back)}>
       <select  name="approver"  data-autosubmit aria-label="Hours approved by">
         <option  value="">Their department</option>
-        {#each F.rng(dot?.Persons) as [k7, d7]}{@const v_o = d7}{#if F.t(F.ne(v_o?.PrincipalID, v_id))}
+        {#each F.rng(dot?.Persons) as [k7, d7]}{@const v_o = d7}{#if F.t(F.and(F.ne(v_o?.PrincipalID, v_id), F.or(F.eq(v_o?.Status, "active"), F.and(v_st, F.eq(v_st?.ApproverID, v_o?.PrincipalID)))))}
           <option  value={S(v_o?.PrincipalID)} {...(F.t(F.and(v_st, F.eq(v_st?.ApproverID, v_o?.PrincipalID))) ? {"selected": true} : {})}>{v_o?.DisplayName}</option>
         {/if}{/each}
       </select>

@@ -90,7 +90,7 @@ func (s *Service) Guests(ctx context.Context, orgID, docID string) ([]Guest, err
 	rows, err := s.db.Query(ctx, `
 		SELECT p.id::text, COALESCE(NULLIF(p.display_name, ''), p.id::text), g.level::text
 		  FROM grants g
-		  JOIN principals p ON g.subject_key = 'principal:' || p.id::text
+		  JOIN principals p ON g.subject_key = 'principal:' || p.id::text AND p.status = 'active'
 		 WHERE g.entity_type = 'document' AND g.entity_id = $1::uuid AND g.org_id = $2
 		   AND (g.expires_at IS NULL OR g.expires_at > now())
 		   AND p.id <> (SELECT owner_id FROM documents WHERE id = $1::uuid)

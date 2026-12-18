@@ -109,7 +109,7 @@ func (s *Server) listTeams(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, "teams", page{
 		Title: "Teams", Heading: "Teams", IsAdmin: true,
-		Teams: all, Persons: people,
+		Teams: all, Persons: activeOnly(people),
 	})
 }
 
@@ -152,7 +152,7 @@ func (s *Server) getTeam(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, "team", page{
 		Title: team.Name, Heading: team.Name, IsAdmin: true,
-		Team: team, TeamMembers: members, Persons: people,
+		Team: team, TeamMembers: members, Persons: activeOnly(people),
 		Documents: visible, Assignable: mine,
 	})
 }
