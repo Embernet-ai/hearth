@@ -128,7 +128,7 @@ Your company's work is not a "workspace" you're renting by the seat. It's your c
 | Audit log | "Enterprise" (see above, cry) | On. Free. Every assistant call too. |
 | Seats | Buckets. Pitchers. Ghosts. | However many humans you actually have |
 | Where your data lives | Their cloud, their region, their mood | Your box. Your disk. Your Garage. |
-| Price-increase email | Annual tradition, like a colonoscopy | Impossible. AGPLv3. There's no lever to pull. |
+| Price-increase email | Annual tradition, like a colonoscopy | Impossible. Self-hosting is free, in the license. |
 | "Smart" features | Add-on. Per seat. Per month. To summarize tasks *you wrote* | Bring your own assistant through the connector |
 | "Contact Sales" | Yes, and they'll follow up. Forever. | I am the sales. I'm asleep. Or not. |
 | Getting your data out | Export CSV and pray | It never left |
@@ -306,17 +306,13 @@ practically: this is an independent implementation, not a port.
 
 ## ⚖️ Licence
 
-**AGPLv3, by deliberate choice rather than by inheritance.**
+**EmberNet Source License Agreement 1.0.**
 
-An independent implementation is not a derivative work, so nothing compelled this. It was picked with a free hand,
-which makes it a harder promise rather than a softer one: there is no mechanism by which anyone maintaining this can put
-a security control behind a paid tier later. Not me. Not a future me who got a sales team and a fleece vest. Nobody.
+Self-hosting Hearth for your own organization is free. Not a trial, not a tier, free. The source is right here to read, change and share under the license.
 
-Section 13 is the load-bearing part. If you interact with this over a network, you are entitled to its source. Not a
-tarball in six months, not a "community edition" with the useful parts removed, the actual source of the thing you are
-talking to. That binds the maintainers exactly as hard as it binds anyone else who forks it.
+What you can't do is run it as a service for other people, copy it by taking it apart, or rebuild it from a clean-room description of how it behaves. That's the deal that lets me keep shipping it. Hosting it for others needs a license from us: legal@fireballz.ai.
 
-I put the handcuffs on myself so I could never become the thing this README is about.
+Versions released before 2026-12-18 stay under the AGPLv3 they shipped with.
 
 ---
 

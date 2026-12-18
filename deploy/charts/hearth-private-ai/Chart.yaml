@@ -24,7 +24,7 @@ annotations:
   catalog.cattle.io/type: cluster-template
   embernet.ai/category: AI
   embernet.ai/publisher: EmberNet
-  artifacthub.io/license: AGPL-3.0
+  artifacthub.io/license: LicenseRef-EmberNet-Source-1.0
   artifacthub.io/category: ai-machine-learning
   artifacthub.io/links: |
     - name: Hearth

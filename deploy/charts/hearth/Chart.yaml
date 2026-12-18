@@ -21,7 +21,7 @@ annotations:
   catalog.cattle.io/display-name: Hearth
   catalog.cattle.io/type: cluster-template
   # Artifact Hub, for the Hearth card and the Hearth with Private AI card (one repository, two charts).
-  artifacthub.io/license: AGPL-3.0
+  artifacthub.io/license: LicenseRef-EmberNet-Source-1.0
   artifacthub.io/category: integration-delivery
   artifacthub.io/links: |
     - name: Hearth

@@ -32,14 +32,9 @@ capture under `docs/spec/` is both the most accurate specification available and
 
 ## Licence
 
-Hearth is **AGPLv3 by deliberate choice, not by inheritance.**
+Hearth is under the EmberNet Source License Agreement 1.0 (`LicenseRef-EmberNet-Source-1.0`). Using it for your own organization is free, and the source is yours to read, change and share under the terms of the license. Hosting it for other people as a service needs a license from us. Versions released before 2026-12-18 stay under the AGPLv3 they shipped with.
 
-An independent implementation is not a derivative work, so nothing compelled this licence. It was
-picked with a free hand, which makes it a harder promise rather than a softer one: there is no
-mechanism by which the people who maintain this can put single sign-on, audit logs, or any other
-security control behind a paid tier later.
-
-See [`LICENSE`](LICENSE) for the full text, taken verbatim from gnu.org.
+See [`LICENSE`](LICENSE) for the full text.
 
 Copyright &copy; 2026 Fireball Industries.
 
