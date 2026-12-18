@@ -387,23 +387,29 @@ spec:
           {{- end }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
-          {{- if .Values.push.enabled }}
           volumeMounts:
+            # The root filesystem is read only, and an upload is spooled to a temp file before it goes to the object store, so
+            # without a place to write a chat attachment, a ClickUp import or a backup export failed on a fresh install.
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.push.enabled }}
             - name: vapid
               mountPath: /secrets/vapid
               readOnly: true
-          {{- end }}
+            {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-      {{- if .Values.push.enabled }}
       volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.push.enabled }}
         - name: vapid
           secret:
             secretName: {{ .Values.push.vapid.existingSecret | default (printf "%s-vapid" (include "hearth.fullname" .)) }}
             items:
               - key: key.pem
                 path: key.pem
-      {{- end }}
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
