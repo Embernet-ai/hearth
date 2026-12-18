@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -494,5 +495,15 @@ func TestTheVordRoleSyncIsOffUntilAUrlIsSetAndThenNeedsItsClient(t *testing.T) {
 	cfg, err = Load()
 	if err != nil || cfg.VordSyncURL != "https://vord.example.com/id" || cfg.VordSyncRole != "fireball-executive" || len(cfg.VordSyncKeep) != 2 {
 		t.Fatalf("read as %+v %v", cfg.VordSyncURL, err)
+	}
+}
+
+func TestEmbedOriginsAreTheNamedSitesPlusEmberOpsAndTheUniversity(t *testing.T) {
+	ops, _ := url.Parse("https://ops.example.com/")
+	t.Setenv("HEARTH_EMBED_ORIGINS", "https://help.example.com/path, not-a-url, ftp://x.example.com, https://ops.example.com")
+	cfg := &Config{EmberOPSURL: ops, UniversityPublicURL: "https://lms.example.com"}
+	got := strings.Join(embedOrigins(cfg), " ")
+	if want := "https://help.example.com https://ops.example.com https://lms.example.com"; got != want {
+		t.Errorf("embedOrigins = %q, want %q", got, want)
 	}
 }

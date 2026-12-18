@@ -21,8 +21,13 @@
   // The side panel folds away on a wide screen so the page has the whole width, and comes back with the same button. Remembered per browser.
   let railHidden = $state(navOpen('rail-hidden', false));
   const toggleRail = () => { railHidden = !railHidden; setNavOpen('rail-hidden', railHidden); };
+  // EmberOps and Thoth show the chat in a frame. The chat then fills the frame with no menu or top bar of its own, because the page around it has its own.
+  // Decided in the browser once the page is up: a server-drawn page has no window, and a hard load must not differ from what hydrates.
+  let framed = $state(false);
+  $effect(() => { framed = typeof window !== 'undefined' && window.self !== window.top; });
   const pg = $derived(env.page);
   const View = $derived(view(env.template));
+  const embed = $derived(framed && (env.template === 'channel' || env.template === 'channels'));
   const fill = $derived(fills(env.template));
 
   let mainEl = $state<HTMLElement | null>(null);
@@ -112,10 +117,10 @@
   }
 </script>
 
-<div class="app" class:railhidden={railHidden}>
-  <Rail {pg} bind:open={menuOpen} {onSignOut} />
+<div class="app" class:railhidden={railHidden} class:embed={embed}>
+  {#if !embed}<Rail {pg} bind:open={menuOpen} {onSignOut} />{/if}
   <div class="workspace">
-    <Topbar {pg} onMenu={() => (menuOpen = true)} {onSignOut} {onEnv} {railHidden} onRail={toggleRail} />
+    {#if !embed}<Topbar {pg} onMenu={() => (menuOpen = true)} {onSignOut} {onEnv} {railHidden} onRail={toggleRail} />{/if}
     {#if pg.Identity?.ActingFor}
       <div class="playbanner" role="status">
         <span><strong>PLAYGROUND</strong> &middot; your practice company. Nothing here is real, and nobody else sees it.</span>

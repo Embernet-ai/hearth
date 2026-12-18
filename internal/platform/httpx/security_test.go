@@ -252,3 +252,46 @@ func TestGeolocationIsAllowedForTheSiteItselfAndForNoOtherOrigin(t *testing.T) {
 		t.Fatalf("Permissions-Policy = %q lets another origin ask for the position", pp)
 	}
 }
+
+func frameAncestors(csp string) string {
+	for _, d := range strings.Split(csp, ";") {
+		if d = strings.TrimSpace(d); strings.HasPrefix(d, "frame-ancestors") {
+			return d
+		}
+	}
+	return ""
+}
+
+func TestOnlyTheChatMayBeFramedAndOnlyByTheNamedSites(t *testing.T) {
+	g := testGuard()
+	g.EmbedOrigins = []string{"https://ops.example.com", "https://help.example.com"}
+	h := g.Headers(http.HandlerFunc(ok))
+
+	chat := httptest.NewRecorder()
+	h.ServeHTTP(chat, httptest.NewRequest(http.MethodGet, "/chat/abc", nil))
+	if got := frameAncestors(chat.Header().Get("Content-Security-Policy")); got != "frame-ancestors 'self' https://ops.example.com https://help.example.com" {
+		t.Errorf("chat frame-ancestors is %q", got)
+	}
+	if chat.Header().Get("X-Frame-Options") != "" {
+		t.Errorf("the chat carries X-Frame-Options %q, which would refuse the named sites", chat.Header().Get("X-Frame-Options"))
+	}
+
+	for _, p := range []string{"/", "/mail", "/chatter", "/documents/chat", "/login"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+		if got := frameAncestors(rec.Header().Get("Content-Security-Policy")); got != "frame-ancestors 'none'" {
+			t.Errorf("%s frame-ancestors is %q, want none", p, got)
+		}
+		if rec.Header().Get("X-Frame-Options") != "DENY" {
+			t.Errorf("%s lost X-Frame-Options DENY", p)
+		}
+	}
+}
+
+func TestWithNoEmbedSitesTheChatIsNotFramedEither(t *testing.T) {
+	rec := httptest.NewRecorder()
+	testGuard().Headers(http.HandlerFunc(ok)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/chat", nil))
+	if got := frameAncestors(rec.Header().Get("Content-Security-Policy")); got != "frame-ancestors 'none'" || rec.Header().Get("X-Frame-Options") != "DENY" {
+		t.Errorf("chat with no embed sites: %q, XFO %q", got, rec.Header().Get("X-Frame-Options"))
+	}
+}

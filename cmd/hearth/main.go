@@ -794,6 +794,8 @@ func run() error {
 		HTTPS:      cfg.PublicBaseURL.Scheme == "https",
 		Origin:     cfg.PublicBaseURL.Scheme + "://" + cfg.PublicBaseURL.Host,
 		BlobOrigin: blobOrigin(cfg.S3PublicEndpoint, cfg.S3PublicUseSSL),
+		// EmberOps and Thoth show this chat in a frame, so their addresses may frame the chat routes and nothing else.
+		EmbedOrigins: cfg.EmbedOrigins,
 	}
 
 	siteHandler := site.Routes()

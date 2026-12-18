@@ -314,6 +314,10 @@ spec:
                   name: {{ .Values.emberops.secretName }}
                   key: {{ .Values.emberops.clientSecretKey }}
             {{- end }}
+            {{- if .Values.embed.origins }}
+            - name: HEARTH_EMBED_ORIGINS
+              value: {{ join "," .Values.embed.origins | quote }}
+            {{- end }}
             {{- if and .Values.university.enabled .Values.university.url }}
             - name: HEARTH_UNIVERSITY_URL
               value: {{ .Values.university.url | quote }}

@@ -284,3 +284,7 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .epgrid button { background: none; border: 0; font-size: 22px; height: 38px; border-radius: 6px; cursor: pointer; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif; }
 .epgrid button:hover, .epgrid button:focus-visible { background: var(--hover); }
 .fmt .sizesel { height: 28px; min-width: 0; width: auto; padding: 0 4px; margin: 0 2px; font-size: 13px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg); color: var(--fg); }
+/* The chat shown inside EmberOps or Thoth: no menu or top bar of its own, so it takes the whole frame. */
+.app.embed { display: block; }
+.app.embed .chatapp { --topbar: 0px; }
+.app.embed .workspace > footer { display: none; }
