@@ -27,7 +27,7 @@ Commit the rebuilt `editor.js` and `editor-licenses.txt` together with the sourc
   without one it edits the raw text as before. **Markdown** in the toolbar switches a box between
   the two.
 - `src/hearth-md.js` decides what the editor may produce and how it writes it down:
-  - only what the renderer supports (no strikethrough or underline);
+  - only what the renderer supports: bold, italic, underline (`++x++`), strikethrough (`~~x~~`) and text size (`[size=large]x[/size]`), the marks `markdown/marks.go` reads;
   - links only `http(s)://` or `/...`;
   - a bare link stays bare, so a YouTube address alone on a line still plays, and a Hearth link
     still becomes a card;

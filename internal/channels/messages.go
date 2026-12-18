@@ -19,6 +19,7 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/jobs"
+	"github.com/Embernet-ai/hearth/internal/platform/markdown"
 )
 
 // PostParams describes something somebody is about to say.
@@ -695,7 +696,8 @@ func mentionIDs(m []Mention) []string {
 
 // excerpt is the first line, bounded, for a notification that has to fit on one.
 func excerpt(body string) string {
-	line, _, _ := strings.Cut(body, "\n")
+	// Underline, strikethrough and size marks are for the message itself; a notification line shows the words.
+	line, _, _ := strings.Cut(markdown.Plain(body), "\n")
 	line = strings.TrimSpace(line)
 	if len(line) > 140 {
 		// Cut on a rune boundary so the excerpt is never invalid UTF-8.

@@ -49,6 +49,7 @@ Copyright &copy; 2026 Fireball Industries.
 |---|---|---|
 | htmx | `internal/web/static/htmx.min.js` | Zero-Clause BSD |
 | The rich-text editor: Tiptap, ProseMirror, marked and their dependencies (35 packages) | `internal/web/static/editor.js`, built from `editor/` | MIT, each listed with its licence text in `internal/web/static/editor-licenses.txt` |
+| The emoji list, names and keywords: emojibase-data (Miles Johnson) and the Unicode CLDR annotations, in 14 languages | `ui/src/lib/emoji/*.json`, built by `ui/scripts/emoji-build.mjs` | MIT (emojibase-data) and Unicode License v3 (CLDR), both with their text in `internal/web/static/emoji-licenses.txt`. Emoji draw in the device's own emoji font (Apple Color Emoji, Segoe UI Emoji or Noto Color Emoji); no emoji artwork is bundled. |
 
 Tiptap also sells Pro extensions and a hosted service; neither is used. `editor/build.mjs` fails
 the build if anything it bundles is not MIT.

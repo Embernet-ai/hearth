@@ -3,6 +3,8 @@
   // a composer. It talks to /chat/api/*, which sits on the same channels service the page always used.
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { layer, pasteTarget, shortcut } from '../lib/kbd';
+  import EmojiPicker from './EmojiPicker.svelte';
+  import { renderChat, wrapSelection, sizeSelection, SIZES, type Mark } from '../lib/chatfmt';
 
   let { dot }: { dot: any } = $props();
   const ch = $derived(dot?.Channel ?? {});
@@ -143,15 +145,8 @@
   onDestroy(() => { if (typeof window !== 'undefined') window.removeEventListener('hearth:refresh', onRefresh); });
 
   // ---- text
-  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
-  function html(body: string): string {
-    if (body === 'GIF' || body === '​') return '';
-    let t = esc(body);
-    t = t.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)'"])/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
-    t = t.replace(/(^|\s)@([A-Za-z0-9][A-Za-z0-9._-]*)/g, '$1<span class="mention">@$2</span>');
-    t = t.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?]|$)/g, '$1<em>$2</em>').replace(/`([^`\n]+)`/g, '<code>$1</code>');
-    return t;
-  }
+  // Bold, italic, underline, strikethrough, size, code, links and mentions: lib/chatfmt.ts, the same marks the server renders.
+  const html = renderChat;
   const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   function dayLabel(iso: string) {
     const d = new Date(iso), n = new Date();
@@ -184,14 +179,38 @@
   const showDMs = $derived(chip === 'all' || chip === 'unread' || chip === 'people');
   const unreadOnly = (l: any[]) => (chip === 'unread' ? l.filter((c) => c.unread > 0) : l);
   const memberNames = $derived((dot?.ChannelMembers ?? []).map((m: any) => m.Name as string));
-  function wrap(mark: string) {
-    if (!ta) return;
-    const a = ta.selectionStart, b = ta.selectionEnd, sel = draft.slice(a, b) || 'text';
-    draft = draft.slice(0, a) + mark + sel + mark + draft.slice(b);
-    tick().then(() => { ta?.focus(); ta?.setSelectionRange(a + mark.length, a + mark.length + sel.length); });
+  function fmt(mark: Mark) { applyFmt(ta, () => draft, (v) => (draft = v), (t, a, b) => wrapSelection(t, a, b, mark)); }
+  function addEmoji(e: string) {
+    const a = ta?.selectionStart ?? draft.length, b = ta?.selectionEnd ?? draft.length;
+    draft = draft.slice(0, a) + e + draft.slice(b); emojiOpen = false;
+    tick().then(() => { ta?.focus(); ta?.setSelectionRange(a + e.length, a + e.length); });
   }
-  function addEmoji(e: string) { draft += e; emojiOpen = false; ta?.focus(); }
-  const EMOJI = ['😀', '😂', '🙂', '😍', '🤔', '😮', '😢', '😡', '👍', '👎', '👏', '🙏', '🎉', '🔥', '✅', '❤️', '👀', '💯', '🚀', '☕'];
+  // The same formatting for the composer and the thread reply box: toolbar buttons and Ctrl/Cmd+B, I, U and Shift+X.
+  function applyFmt(el: HTMLTextAreaElement | undefined, get: () => string, set: (v: string) => void, f: (t: string, a: number, b: number) => { text: string; start: number; end: number }) {
+    if (!el) return;
+    const r = f(get(), el.selectionStart, el.selectionEnd);
+    set(r.text);
+    tick().then(() => { el.focus(); el.setSelectionRange(r.start, r.end); });
+  }
+  const FMT_KEYS: Record<string, Mark> = { b: 'bold', i: 'italic', u: 'underline', x: 'strike' };
+  function fmtKey(e: KeyboardEvent, parent = ''): boolean {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing) return false;
+    const k = e.key.toLowerCase();
+    const mark = k === 'x' ? (e.shiftKey ? 'strike' : null) : e.shiftKey ? null : FMT_KEYS[k];
+    if (!mark) return false;
+    e.preventDefault();
+    const el = e.target as HTMLTextAreaElement;
+    if (parent) applyFmt(el, () => replyDraft, (v) => (replyDraft = v), (t, a, b) => wrapSelection(t, a, b, mark));
+    else applyFmt(el, () => draft, (v) => (draft = v), (t, a, b) => wrapSelection(t, a, b, mark));
+    return true;
+  }
+  let sizePick = $state('');
+  function setSize(size: string) {
+    applyFmt(ta, () => draft, (v) => (draft = v), (t, a, b) => sizeSelection(t, a, b, size === 'normal' ? '' : size));
+    sizePick = '';
+  }
+  let reactPicker: string | null = $state(null);
+  function reactWith(m: any, emoji: string) { reactPicker = null; react(m, emoji); }
 
   // ---- posting
   async function send(parent = '') {
@@ -206,6 +225,7 @@
     } catch (e: any) { err = e.message; }
   }
   function key(e: KeyboardEvent, parent = '') {
+    if (fmtKey(e, parent)) return;
     if (mention.length && (e.key === 'Tab' || e.key === 'Enter')) { e.preventDefault(); pick(mention[0]); return; }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(parent); }
     if (e.key === 'Escape') { mention = []; showGifs = false; }
@@ -242,6 +262,7 @@
   $effect(() => { if (lightbox) return layer(() => (lightbox = null)); });
   $effect(() => { if (membersOpen) return layer(() => (membersOpen = false)); });
   $effect(() => { if (emojiOpen) return layer(() => (emojiOpen = false)); });
+  $effect(() => { if (reactPicker) return layer(() => (reactPicker = null)); });
   $effect(() => { if (newDM) return layer(() => (newDM = false)); });
   $effect(() => { if (showGifs) return layer(() => (showGifs = false)); });
   $effect(() => { if (showSettings) return layer(() => (showSettings = false)); });
@@ -523,7 +544,7 @@
               </div>
               <div class="actions" role="toolbar" aria-label="Message actions">
                 {#each QUICK.slice(0, 3) as e}<button type="button" onclick={() => react(m, e)} aria-label={'React ' + e}>{e}</button>{/each}
-                <details class="more"><summary aria-label="More reactions">☺</summary><div class="pop emo">{#each QUICK as e}<button type="button" onclick={() => react(m, e)}>{e}</button>{/each}</div></details>
+                <div class="more"><button type="button" aria-label="More reactions" aria-expanded={reactPicker === m.id} onclick={() => (reactPicker = reactPicker === m.id ? null : m.id)}>☺</button>{#if reactPicker === m.id}<EmojiPicker below onpick={(e) => reactWith(m, e)} />{/if}</div>
                 {#if canPost}<button type="button" onclick={() => openThread(m)}>Reply</button>{/if}
                 {#if m.mine && !locked}<button type="button" onclick={() => startEdit(m)}>Edit</button>{/if}
                 {#if !locked && (m.mine || ch.Member)}<button type="button" onclick={() => remove(m)}>Delete</button>{/if}
@@ -555,13 +576,19 @@
           {/if}
           <div class="cbox">
             <div class="fmt">
-              <button type="button" class="ic" onclick={() => wrap('**')} aria-label="Bold" title="Bold"><strong>B</strong></button>
-              <button type="button" class="ic" onclick={() => wrap('_')} aria-label="Italic" title="Italic"><em>I</em></button>
+              <button type="button" class="ic" onclick={() => fmt('bold')} aria-label="Bold" title="Bold (Ctrl+B)"><strong>B</strong></button>
+              <button type="button" class="ic" onclick={() => fmt('italic')} aria-label="Italic" title="Italic (Ctrl+I)"><em>I</em></button>
+              <button type="button" class="ic" onclick={() => fmt('underline')} aria-label="Underline" title="Underline (Ctrl+U)"><u>U</u></button>
+              <button type="button" class="ic" onclick={() => fmt('strike')} aria-label="Strikethrough" title="Strikethrough (Ctrl+Shift+X)"><s>S</s></button>
+              <select class="sizesel" aria-label="Text size" title="Text size" bind:value={sizePick} onchange={() => setSize(sizePick)}>
+                <option value="" disabled selected hidden>Size</option>
+                {#each SIZES as sz}<option value={sz.name || 'normal'}>{sz.label}</option>{/each}
+              </select>
               <span class="sep"></span>
               <input type="file" bind:this={fileInput} multiple accept="image/*,video/*,audio/*,.pdf,.zip,.csv,.xlsx,.docx" hidden onchange={() => { files(fileInput?.files ?? null); if (fileInput) fileInput.value = ''; }} />
               <button type="button" class="ic" onclick={() => fileInput?.click()} aria-label="Attach photos, video or files" title="Attach"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 01-7-7l8.6-8.6a3.4 3.4 0 014.8 4.8l-8.6 8.6a1.7 1.7 0 01-2.4-2.4l7.9-7.9"/></svg></button>
               <div class="emowrap"><button type="button" class="ic" onclick={() => (emojiOpen = !emojiOpen)} aria-label="Emoji" aria-expanded={emojiOpen} title="Emoji"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01"/></svg></button>
-                {#if emojiOpen}<div class="pop emo up">{#each EMOJI as e}<button type="button" onclick={() => addEmoji(e)}>{e}</button>{/each}</div>{/if}</div>
+                {#if emojiOpen}<EmojiPicker onpick={addEmoji} />{/if}</div>
               {#if gifsOn}<button type="button" class="ic gifb" onclick={openGifs} aria-label="Pick a GIF" title="GIF">GIF</button>{/if}
               <button type="button" class="ic" onclick={record} aria-label={recording ? 'Stop recording' : 'Record a voice message'} title="Voice message"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
             </div>

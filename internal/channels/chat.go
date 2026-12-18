@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Embernet-ai/hearth/internal/core"
+	"github.com/Embernet-ai/hearth/internal/platform/markdown"
 )
 
 // Reaction is one emoji on a message and who put it there.
@@ -332,6 +333,7 @@ func (s *Service) SearchMessages(ctx context.Context, orgID, principalID, q stri
 		if err := rows.Scan(&h.MessageID, &h.ChannelID, &h.ChannelName, &h.Archived, &h.AuthorName, &h.Excerpt, &h.CreatedAt); err != nil {
 			return nil, err
 		}
+		h.Excerpt = markdown.PlainSnippet(h.Excerpt)
 		out = append(out, h)
 	}
 	return out, rows.Err()
