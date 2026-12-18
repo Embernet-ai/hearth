@@ -158,6 +158,33 @@ func TestMailAgainstARealServer(t *testing.T) {
 	if none, err := svc.Search(ctx, org, sam, "Imported", needle, time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC), time.Time{}, 10); err != nil || len(none) != 0 {
 		t.Fatalf("a date range that excludes it still found it: %+v %v", none, err)
 	}
+	// A search for everything on a subject looks in every folder: the folders the server made, the one an import made, and the
+	// ones nobody opened.
+	more := func(folder, tag string) {
+		raw := "From: x@old.example\r\nTo: you@test.example\r\nSubject: " + tag + "\r\nDate: Mon, 01 Jan 2024 09:00:00 +0000\r\nMessage-ID: <" + tag + "-" + needle + "@old.example>\r\n\r\nabout " + needle + "\r\n"
+		if err := svc.Append(ctx, org, sam, folder, []byte(raw), time.Date(2024, 1, 2, 9, 0, 0, 0, time.UTC), false); err != nil {
+			t.Fatalf("append %s: %v", folder, err)
+		}
+	}
+	more("Archive", "in-archive")
+	more("Drafts", "in-drafts")
+	more("Sent", "in-sent")
+	all, err := svc.SearchAll(ctx, org, sam, needle, time.Time{}, time.Time{}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]string{}
+	for _, h := range all {
+		seen[h.Folder] = h.Subject
+	}
+	for folder, subject := range map[string]string{"Imported": "imported", "Archive": "in-archive", "Drafts": "in-drafts", "Sent": "in-sent"} {
+		if seen[folder] != subject {
+			t.Fatalf("SearchAll missed %s in %s: %v", subject, folder, seen)
+		}
+	}
+	if none, err := svc.SearchAll(ctx, org, sam, "no-such-word-"+needle, time.Time{}, time.Time{}, 10); err != nil || len(none) != 0 {
+		t.Fatalf("SearchAll for nothing: %+v %v", none, err)
+	}
 	if err := svc.Archive(ctx, org, sam, "Inbox", got.UID); err != nil {
 		t.Fatal(err)
 	}

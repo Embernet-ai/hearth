@@ -287,3 +287,37 @@ func (s *Service) Search(ctx context.Context, org, principal, folder, text strin
 	}
 	return srv.Search(a, p, folder, text, from, to, limit)
 }
+
+// FolderHit is a message found by SearchAll, with the folder it sits in.
+type FolderHit struct {
+	Folder string
+	Summary
+}
+
+// SearchAll finds mail in every folder of the person's mailbox, Archive, Drafts, Sent, Junk, Trash and any folder they made
+// included, because a search for everything a person has on a subject has to look everywhere it could be. A folder the server
+// does not hold is skipped.
+func (s *Service) SearchAll(ctx context.Context, org, principal, text string, from, to time.Time, limit int) ([]FolderHit, error) {
+	srv, a, p, err := s.creds(ctx, org, principal)
+	if err != nil {
+		return nil, err
+	}
+	folders, err := srv.Folders(a, p)
+	if err != nil {
+		return nil, err
+	}
+	var out []FolderHit
+	for _, f := range folders {
+		found, err := srv.Search(a, p, f.Name, text, from, to, limit)
+		if errors.Is(err, ErrNoFolder) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, h := range found {
+			out = append(out, FolderHit{Folder: f.Name, Summary: h})
+		}
+	}
+	return out, nil
+}
