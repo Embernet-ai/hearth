@@ -28,7 +28,9 @@ type uniRow struct {
 	ID, Person, Course, CourseTitle, AssignedBy string
 	Due, Status, StatusLabel, Certificate       string
 	Error, TaskHref, CompletedOn                string
-	Overdue                                     bool
+	// OpenHref opens the course on the platform through Vord, so a person with a Vord session lands in it with no sign-in page.
+	OpenHref string
+	Overdue  bool
 }
 
 // UniversityView is the data of the University page.
@@ -47,7 +49,16 @@ type UniversityView struct {
 	Notice    string
 }
 
-func uniRowOf(a university.Assignment, now time.Time) uniRow {
+// uniEntry is the address that opens target on the platform through its Vord entry: signed in it goes straight there, and with a Vord session it
+// signs in silently on the way, so the person never stops on a login page (apps ride the Vord session).
+func uniEntry(base, target string) string {
+	if base == "" {
+		return ""
+	}
+	return strings.TrimRight(base, "/") + "/api/method/emberops_vord.sso.start?redirect_to=" + url.QueryEscape(target)
+}
+
+func uniRowOf(a university.Assignment, now time.Time, base string) uniRow {
 	r := uniRow{ID: a.ID, Person: a.Person, Course: a.Course, CourseTitle: a.CourseTitle, AssignedBy: a.AssignedByN, Status: a.Status,
 		Certificate: a.Certificate, Error: a.EnrollError, Overdue: a.Overdue(now)}
 	if a.DueAt != nil {
@@ -56,6 +67,7 @@ func uniRowOf(a university.Assignment, now time.Time) uniRow {
 	if a.CompletedAt != nil {
 		r.CompletedOn = a.CompletedAt.Format("2006-01-02")
 	}
+	r.OpenHref = uniEntry(base, "/lms/courses/"+a.Course)
 	if a.DocumentID != "" {
 		r.TaskHref = "/documents/" + a.DocumentID
 	}
@@ -85,7 +97,7 @@ func (s *Server) getUniversity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := auth.From(r.Context())
-	v := &UniversityView{Available: s.uni.Available(), OpenURL: s.uniURL}
+	v := &UniversityView{Available: s.uni.Available(), OpenURL: uniEntry(s.uniURL, "/lms")}
 	now := time.Now()
 	mine, err := s.uni.ForPerson(r.Context(), id.OrgID, id.PrincipalID)
 	if err != nil {
@@ -94,13 +106,13 @@ func (s *Server) getUniversity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, a := range mine {
-		v.Mine = append(v.Mine, uniRowOf(a, now))
+		v.Mine = append(v.Mine, uniRowOf(a, now, s.uniURL))
 	}
 	v.CanAssign, _ = s.uni.IsAssigner(r.Context(), id.OrgID, id.PrincipalID)
 	if v.CanAssign {
 		if all, err := s.uni.Everyone(r.Context(), id.OrgID); err == nil {
 			for _, a := range all {
-				v.All = append(v.All, uniRowOf(a, now))
+				v.All = append(v.All, uniRowOf(a, now, s.uniURL))
 			}
 		}
 		if ppl, err := s.uni.People(r.Context(), id.OrgID); err == nil {

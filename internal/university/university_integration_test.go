@@ -212,3 +212,61 @@ func TestTheLastAssignerStays(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Everyone in Executive leadership is an admin of Executive > HR > Training; somebody who only works in Training keeps what they have.
+func TestExecutiveLeadershipAreTrainingAdmins(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	exec := func(q string, a ...any) {
+		t.Helper()
+		if _, err := f.pools.Web.Exec(ctx, q, a...); err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+	}
+	ex, fin, hr, tr := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	space := func(id, parent, name, kind string) {
+		var p any
+		if parent != "" {
+			p = parent
+		}
+		exec(`INSERT INTO spaces (id, org_id, parent_id, name, kind, created_by) VALUES ($1,$2,$3,$4,$5,$6)`, id, f.org, p, name, kind, f.boss)
+	}
+	space(ex, "", "Executive", "area")
+	space(fin, ex, "Finance", "area")
+	space(hr, ex, "HR", "area")
+	space(tr, hr, "Training", "folder")
+	grant := func(space, who, level string) {
+		exec(`INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by) VALUES (gen_random_uuid(),$1,'space',$2,$3,$4,$5)`,
+			f.org, space, "principal:"+who, level, f.boss)
+	}
+	grant(ex, f.boss, "edit") // in the Executive area
+	grant(fin, f.emp, "edit") // in a sub-area
+	third := uuid.NewString() // only works in Training
+	exec(`INSERT INTO principals (id, org_id, kind, display_name, handle) VALUES ($1,$2,'user','Third',$3)`, third, f.org, "third-"+third[:8])
+	grant(tr, third, "edit")
+	t.Cleanup(func() {
+		_, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM grants WHERE org_id=$1`, f.org)
+		_, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM spaces WHERE org_id=$1 AND parent_id IS NOT NULL AND name='Training'`, f.org)
+		_, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM spaces WHERE org_id=$1 AND parent_id IS NOT NULL`, f.org)
+		_, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM spaces WHERE org_id=$1`, f.org)
+		_, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM principals WHERE id=$1`, third)
+	})
+	level := func(who string) string {
+		var l string
+		if err := f.pools.Web.QueryRow(ctx, `SELECT level::text FROM grants WHERE entity_id=$1 AND subject_key=$2`, tr, "principal:"+who).Scan(&l); err != nil {
+			return "none"
+		}
+		return l
+	}
+	for i := 0; i < 2; i++ { // the second pass changes nothing
+		if _, err := f.svc.EnsureTrainingAdmins(ctx, f.org); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if level(f.boss) != "admin" || level(f.emp) != "admin" {
+		t.Fatalf("leadership: boss %s, emp %s, want admin on both", level(f.boss), level(f.emp))
+	}
+	if level(third) != "edit" {
+		t.Fatalf("a person who only works in Training should keep edit, has %s", level(third))
+	}
+}

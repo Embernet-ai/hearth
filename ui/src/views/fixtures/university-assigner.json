@@ -4,7 +4,7 @@
   "Uni": {
     "Available": true,
     "CanAssign": true,
-    "OpenURL": "https://university.example.com",
+    "OpenURL": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms",
     "Courses": [
       {
         "ID": "safety-101",
@@ -42,7 +42,8 @@
         "Status": "enrolled",
         "StatusLabel": "Overdue",
         "Overdue": true,
-        "TaskHref": "/documents/d1"
+        "TaskHref": "/documents/d1",
+        "OpenHref": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms%2Fcourses%2Fsafety-101"
       }
     ],
     "All": [
@@ -55,7 +56,8 @@
         "Due": "2026-12-01",
         "Status": "enrolled",
         "StatusLabel": "Overdue",
-        "Overdue": true
+        "Overdue": true,
+        "OpenHref": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms%2Fcourses%2Fsafety-101"
       },
       {
         "ID": "a2",
@@ -67,7 +69,8 @@
         "Status": "completed",
         "StatusLabel": "Done",
         "Certificate": "CERT-1",
-        "Overdue": false
+        "Overdue": false,
+        "OpenHref": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms%2Fcourses%2Fsafety-101"
       }
     ]
   }

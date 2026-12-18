@@ -160,6 +160,28 @@ func (s *Service) Orgs(ctx context.Context) ([]string, error) {
 	return out, rows.Err()
 }
 
+// EnsureTrainingAdmins makes everyone in Executive leadership an admin of Executive > HR > Training: whoever holds a grant on the Executive area or on
+// one of its sub-areas (Finance, Operations, HR). It only adds and raises, so a person's own grant is never lowered; taking somebody out of Executive
+// is done where Executive is kept, and their admin on Training is taken off there too. Idempotent, safe from every replica.
+func (s *Service) EnsureTrainingAdmins(ctx context.Context, orgID string) (int, error) {
+	tag, err := s.db.Exec(ctx, `
+		INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by)
+		SELECT gen_random_uuid(), t.org_id, 'space', t.id, g.subject_key, 'admin', substring(g.subject_key from 11)::uuid
+		  FROM spaces t
+		  JOIN spaces hr ON hr.id = t.parent_id AND lower(hr.name) = 'hr' AND hr.deleted_at IS NULL
+		  JOIN spaces ex ON ex.id = hr.parent_id AND lower(ex.name) = 'executive' AND ex.deleted_at IS NULL
+		  JOIN spaces area ON (area.id = ex.id OR area.parent_id = ex.id) AND area.deleted_at IS NULL
+		  JOIN grants g ON g.entity_type = 'space' AND g.entity_id = area.id AND g.subject_key LIKE 'principal:%'
+		 WHERE t.org_id = $1 AND lower(t.name) = 'training' AND t.deleted_at IS NULL
+		   AND (g.expires_at IS NULL OR g.expires_at > now())
+		ON CONFLICT (entity_type, entity_id, subject_key) DO UPDATE SET level = 'admin', expires_at = NULL, via_space_id = NULL
+		 WHERE grants.level <> 'admin'`, orgID)
+	if err != nil {
+		return 0, fmt.Errorf("university: training admins: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
+}
+
 // ---- who may assign ----
 
 // SeedAssigners makes sure the people with these emails are assigners. Run at start so Patrick, Eric and Yessid always are.
