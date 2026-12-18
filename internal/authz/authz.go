@@ -555,7 +555,7 @@ func VisibleFilter(idColumn string, entityType core.EntityType, subjects core.Su
 	// parameter after it by two.
 	only := ""
 	if p := subjects.Principal(); p != "" && (entityType == core.EntityDocument || entityType == core.EntitySpace) {
-		only = fmt.Sprintf(" AND hearth_restricted_ok('%s', %s, '%s')", entityType, idColumn, p)
+		only = " AND " + core.RestrictedOK(entityType, idColumn, "'"+p+"'")
 	}
 	if subjects.Super() {
 		return "(TRUE" + only + ")", []any{string(entityType), subjects.Keys()}

@@ -122,6 +122,7 @@
   "PrevWeek": "",
   "ReportDay": "2026-10-26",
   "ReportID": "",
+  "Stale": false,
   "Stats": {
    "Groups": [
     {

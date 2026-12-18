@@ -209,6 +209,23 @@ func (s Subjects) GrantKeys() []string {
 	return keys
 }
 
+// RestrictedOK is the filter that keeps a members_only space (Executive) closed to everybody who is not filed under it, for a
+// row whose id is idExpr and whose caller is principalExpr (a placeholder or a quoted literal, as text).
+//
+// It reads the closed spaces once per statement (hearth_closed_spaces, a few rows) and lets a row through when its space is not
+// among them. The check it replaces, hearth_restricted_ok, ran per row, and over the 7,700 documents a dashboard query looks at
+// that was 2.7 seconds a query. For anything that is not a document or a space it is true.
+func RestrictedOK(entityType EntityType, idExpr, principalExpr string) string {
+	switch entityType {
+	case EntitySpace:
+		return "(" + idExpr + " NOT IN (SELECT c.id FROM hearth_closed_spaces(" + principalExpr + ") c))"
+	case EntityDocument:
+		return "NOT EXISTS (SELECT 1 FROM documents rd WHERE rd.id = " + idExpr +
+			" AND rd.space_id IN (SELECT c.id FROM hearth_closed_spaces(" + principalExpr + ") c))"
+	}
+	return "TRUE"
+}
+
 // GrantsExists renders the permission filter every list query carries: an
 // EXISTS against grants, or TRUE for a super admin.
 //
@@ -227,7 +244,7 @@ func (s Subjects) GrantsExists(entityType EntityType, entityID string, arg func(
 	// no space is members_only.
 	only := ""
 	if entityType == EntityDocument || entityType == EntitySpace {
-		only = " AND hearth_restricted_ok('" + string(entityType) + "', " + entityID + ", " + arg(s.Principal()) + ")"
+		only = " AND " + RestrictedOK(entityType, entityID, arg(s.Principal()))
 	}
 	if s.Super() {
 		return "(TRUE" + only + ")"

@@ -173,7 +173,7 @@ type Server struct {
 	// remote archives and restores items kept in the forms, marketing and social apps.
 	remote *remotearchive.Service
 	// panel is the dashboard's team parts, shared for a few minutes (teampanel.go).
-	panel      panelCache
+	dash       dashCaches
 	github     *github.Service
 	forms      *forms.Client
 	social     *social.Client
