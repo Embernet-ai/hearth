@@ -128,6 +128,8 @@ type ReportFilter struct {
 	PersonID string
 	// DocID narrows to one report, for the single-report PDF.
 	DocID string
+	// DaysOnly leaves the report text out: a count of the days filed (the dashboard's tile) reads one row per day, not every body.
+	DaysOnly bool
 }
 
 // ReportEntry is one report as the roll-up and the PDF read it.
@@ -187,8 +189,12 @@ func (s *Service) Reports(ctx context.Context, orgID string, actor core.Subjects
 		where = append(where, fmt.Sprintf("d.created_by = $%d::uuid", len(args)))
 	}
 
+	bodyCol := "d.body"
+	if f.DaysOnly {
+		bodyCol = "''"
+	}
 	rows, err := s.db.Query(ctx, with+`
-		SELECT d.id::text, d.title, d.body, d.body_format, COALESCE(d.space_id::text, ''),
+		SELECT d.id::text, d.title, `+bodyCol+`, d.body_format, COALESCE(d.space_id::text, ''),
 		       COALESCE(d.report_date::text, ''), d.updated_at, d.created_by::text,
 		       COALESCE(NULLIF(p.display_name, ''), d.created_by::text)
 		  FROM documents d

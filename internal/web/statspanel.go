@@ -228,7 +228,10 @@ func (s *Server) statsFor(ctx context.Context, id *auth.Identity, asked string, 
 	run := func(i int, f func(p *statsPanel)) {
 		frags[i] = &statsPanel{}
 		wg.Add(1)
-		go func() { defer wg.Done(); f(frags[i]) }()
+		go func() {
+			defer wg.Done()
+			timeRead(ctx, [...]string{"s-hours", "s-work", "s-deals", "s-customers"}[i], func() { f(frags[i]) })
+		}()
 	}
 	run(0, func(p *statsPanel) {
 		// Hours.
@@ -313,7 +316,7 @@ func (s *Server) statsFor(ctx context.Context, id *auth.Identity, asked string, 
 			}
 			// Everyone files a daily report: how many of this month's working days have one.
 			if entries, err := s.docs.Reports(ctx, id.OrgID, id.Subjects, docs.ReportFilter{
-				From: docs.ReportDay(monthFrom), To: docs.ReportDay(now), PersonID: person}); err == nil {
+				From: docs.ReportDay(monthFrom), To: docs.ReportDay(now), PersonID: person, DaysOnly: true}); err == nil {
 				// A working day is Monday to Friday, and today is not owed until it is filed: counting it would
 				// read 16 of 17 at breakfast. A report filed on a weekend is welcome and counts as extra, so a
 				// Saturday never fills a Monday's gap and the tile can never read more than it asks for.

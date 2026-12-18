@@ -132,7 +132,7 @@ func (s *Server) getDashboard(w http.ResponseWriter, r *http.Request) {
 
 	// The four parts do not depend on each other, so they are read together: the page takes as long as the slowest
 	// one, not the sum of all of them. Server-Timing names each, so a slow part shows in the browser's own tools.
-	ctx := r.Context()
+	ctx, subs := withSubTimes(r.Context())
 	var (
 		wg                          sync.WaitGroup
 		d                           *dashboard
@@ -160,8 +160,8 @@ func (s *Server) getDashboard(w http.ResponseWriter, r *http.Request) {
 	go timed(&tTeam, func() { team, teamStale = s.teamCached(ctx, id) })
 	go timed(&tGith, func() { gh, ghStale = s.githubCached(ctx, id) })
 	wg.Wait()
-	w.Header().Set("Server-Timing", fmt.Sprintf("dash;dur=%d, stats;dur=%d, team;dur=%d, github;dur=%d",
-		tDash.Milliseconds(), tStats.Milliseconds(), tTeam.Milliseconds(), tGith.Milliseconds()))
+	w.Header().Set("Server-Timing", fmt.Sprintf("dash;dur=%d, stats;dur=%d, team;dur=%d, github;dur=%d, ",
+		tDash.Milliseconds(), tStats.Milliseconds(), tTeam.Milliseconds(), tGith.Milliseconds())+subs.header())
 	if stats == nil {
 		s.fail(w, r, status, why)
 		return
@@ -230,19 +230,25 @@ func (s *Server) buildDashboard(ctx context.Context, id *auth.Identity, picked t
 	wg.Add(3)
 	go func() { // my report, and my open work
 		defer wg.Done()
-		if rid, err := s.docs.ReportOn(ctx, id.OrgID, me, d.ReportDay); err == nil {
-			d.ReportID = rid
-		}
-		if rows, err := s.docs.Search(ctx, id.OrgID, id.Subjects, mine); err == nil {
-			d.Mine = rows
-		}
+		timeRead(ctx, "d-reporton", func() {
+			if rid, err := s.docs.ReportOn(ctx, id.OrgID, me, d.ReportDay); err == nil {
+				d.ReportID = rid
+			}
+		})
+		timeRead(ctx, "d-mine", func() {
+			if rows, err := s.docs.Search(ctx, id.OrgID, id.Subjects, mine); err == nil {
+				d.Mine = rows
+			}
+		})
 	}()
 	go func() { // the calendar: one read covers the month grid, the week strip and the fortnight list
 		defer wg.Done()
 		if s.calendar != nil {
-			if got, err := s.calendar.Between(ctx, id.OrgID, me, from, to); err == nil {
-				entries, calOK = got, true
-			}
+			timeRead(ctx, "d-calendar", func() {
+				if got, err := s.calendar.Between(ctx, id.OrgID, me, from, to); err == nil {
+					entries, calOK = got, true
+				}
+			})
 		}
 	}()
 	go func() { // things I follow
@@ -250,9 +256,11 @@ func (s *Server) buildDashboard(ctx context.Context, id *auth.Identity, picked t
 		// The watch table already holds 5,000+ rows imported from ClickUp, so this has content on the first
 		// morning rather than after somebody has clicked follow on things for a week.
 		q := docs.Query{Sorts: []docs.Sort{{Field: docs.Col("updated"), Desc: true}}, Limit: 12}
-		if rows, err := s.docs.SearchWatched(ctx, id.OrgID, id.Subjects, me, q); err == nil {
-			watching = rows
-		}
+		timeRead(ctx, "d-watching", func() {
+			if rows, err := s.docs.SearchWatched(ctx, id.OrgID, id.Subjects, me, q); err == nil {
+				watching = rows
+			}
+		})
 	}()
 	wg.Wait()
 	d.Watching = watching
