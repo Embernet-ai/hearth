@@ -1,6 +1,9 @@
 package core
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestAccessLevelOrdering(t *testing.T) {
 	// The ordering IS the model: effective access is the maximum across grants.
@@ -81,5 +84,20 @@ func TestParseSubjectRejectsGarbage(t *testing.T) {
 		if _, err := ParseSubject(bad); err == nil {
 			t.Errorf("ParseSubject(%q) should have failed", bad)
 		}
+	}
+}
+
+// Live 2026-12-18: the per-row hearth_restricted_ok took 2.7 s a dashboard query. The filter reads the closed spaces once per statement.
+func TestRestrictedOKReadsTheClosedSpacesOncePerStatement(t *testing.T) {
+	doc := RestrictedOK(EntityDocument, "d.id", "$3")
+	if !strings.Contains(doc, "hearth_closed_spaces($3)") || strings.Contains(doc, "hearth_restricted_ok") {
+		t.Errorf("document filter = %s", doc)
+	}
+	sp := RestrictedOK(EntitySpace, "s.id", "'p'")
+	if !strings.Contains(sp, "s.id NOT IN (SELECT c.id FROM hearth_closed_spaces('p') c)") {
+		t.Errorf("space filter = %s", sp)
+	}
+	if RestrictedOK(EntityType("channel"), "c.id", "$1") != "TRUE" {
+		t.Errorf("anything else is open")
 	}
 }

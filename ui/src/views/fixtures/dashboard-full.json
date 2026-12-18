@@ -602,6 +602,7 @@
   "PrevWeek": "/?day=2026-11-08",
   "ReportDay": "2026-11-21",
   "ReportID": "",
+  "Stale": false,
   "Stats": {
    "Groups": [
     {

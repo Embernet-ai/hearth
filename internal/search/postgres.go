@@ -293,7 +293,7 @@ func grantFilter(super bool, entityType, idExpr string) string {
 func grantFilterFor(super bool, principal, entityType, idExpr string) string {
 	only := ""
 	if _, err := uuid.Parse(principal); err == nil && entityType == "document" {
-		only = " AND hearth_restricted_ok('document', " + idExpr + ", '" + principal + "')"
+		only = " AND " + core.RestrictedOK(core.EntityDocument, idExpr, "'"+principal+"'")
 	}
 	if super {
 		return "(($2::text[] IS NOT NULL OR TRUE)" + only + ")"
