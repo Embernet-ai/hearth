@@ -45,6 +45,15 @@ type Security struct {
 	// to name that origin or every attachment and every direct upload is
 	// blocked. Empty leaves it out.
 	BlobOrigin string
+
+	// EmbedOrigins are the sites that may show the chat in a frame. EmberOps and Thoth carry Hearth's one chat this way. Only the
+	// chat routes (see Embeddable) are framed by them; every other page keeps frame-ancestors 'none'. Empty frames nothing.
+	EmbedOrigins []string
+}
+
+// Embeddable reports whether a path is part of the chat, the one part of Hearth another site may frame.
+func Embeddable(path string) bool {
+	return path == "/chat" || strings.HasPrefix(path, "/chat/")
 }
 
 // Headers sets the response headers on everything it wraps.
@@ -55,6 +64,12 @@ type Security struct {
 // should not depend on the handler having finished.
 func (s Security) Headers(next http.Handler) http.Handler {
 	csp := s.policy()
+	// The chat's policy: the same, with the embedding sites named in place of 'none'. X-Frame-Options has no allow list, so the
+	// chat routes leave it off and frame-ancestors, which every current browser honors, is the control.
+	chatCSP := csp
+	if len(s.EmbedOrigins) > 0 {
+		chatCSP = strings.Replace(csp, "frame-ancestors 'none'", "frame-ancestors 'self' "+strings.Join(s.EmbedOrigins, " "), 1)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 
@@ -77,7 +92,10 @@ func (s Security) Headers(next http.Handler) http.Handler {
 		// frame-ancestors in the policy below is the one browsers actually
 		// honour now. X-Frame-Options stays for the older ones, and the two
 		// agree.
-		h.Set("X-Frame-Options", "DENY")
+		framed := len(s.EmbedOrigins) > 0 && Embeddable(r.URL.Path)
+		if !framed {
+			h.Set("X-Frame-Options", "DENY")
+		}
 
 		// same-origin rather than the browser default of
 		// strict-origin-when-cross-origin. The default still sends the origin
@@ -98,7 +116,11 @@ func (s Security) Headers(next http.Handler) http.Handler {
 			"camera=(self), microphone=(self), geolocation=(self), "+
 				"payment=(), usb=(), magnetometer=(), gyroscope=()")
 
-		h.Set("Content-Security-Policy", csp)
+		if framed {
+			h.Set("Content-Security-Policy", chatCSP)
+		} else {
+			h.Set("Content-Security-Policy", csp)
+		}
 
 		next.ServeHTTP(w, r)
 	})

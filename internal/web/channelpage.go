@@ -374,3 +374,19 @@ func (s *Server) oldChannelURL(w http.ResponseWriter, r *http.Request) {
 	}
 	http.Redirect(w, r, to, http.StatusMovedPermanently)
 }
+
+// chatEmbed is where EmberOps and Thoth point the frame that shows this chat. It is a chain of redirects and draws nothing: a
+// person who already has a Hearth session goes to the chat, and one who does not goes through the single sign-in, which answers
+// from their Vord session and sends them back to the chat with no page in between. A frame cannot show a login page (the
+// identity provider refuses to be framed), so the sign-in page is never the answer here.
+func (s *Server) chatEmbed(w http.ResponseWriter, r *http.Request) {
+	if auth.From(r.Context()) != nil {
+		http.Redirect(w, r, "/chat", http.StatusSeeOther)
+		return
+	}
+	if s.oidc != nil {
+		http.Redirect(w, r, "/login/sso?next=%2Fchat", http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/login?next=%2Fchat", http.StatusSeeOther)
+}

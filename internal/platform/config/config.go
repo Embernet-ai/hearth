@@ -229,6 +229,10 @@ type Config struct {
 	// client address in X-Forwarded-For only when the TCP peer is one of these.
 	// Empty, the default, keys on the socket address as it always has.
 	TrustedProxies []string
+	// EmbedOrigins are the sites allowed to show Hearth's chat in a frame (HEARTH_EMBED_ORIGINS, comma separated, scheme and host).
+	// EmberOps and Thoth show the one chat this way, so the EmberOps address and the University's public address are always
+	// in the list when they are set. Only the chat routes are ever framed; every other page refuses it.
+	EmbedOrigins []string
 
 	// Backend selects where operational data lives. "postgres" (the default)
 	// is the standalone product, unchanged. "emberops" keeps tasks, work
@@ -608,6 +612,7 @@ func Load() (*Config, error) {
 
 	loadBackend(cfg, fail)
 	loadUniversity(cfg, fail)
+	cfg.EmbedOrigins = embedOrigins(cfg)
 	loadVordSync(cfg, fail)
 
 	d, err := time.ParseDuration(envOr("HEARTH_SHUTDOWN_TIMEOUT", "20s"))
@@ -940,4 +945,30 @@ func LoadStorage(prefix string) (blob.Config, error) {
 		return blob.Config{}, errors.Join(errs...)
 	}
 	return cfg.Blob(), nil
+}
+
+// embedOrigins is the list of sites that may frame the chat: the ones named in HEARTH_EMBED_ORIGINS plus the EmberOps address and
+// the University's public address, each reduced to its scheme and host. Anything that is not an absolute http or https address is
+// left out, because a frame-ancestors entry that is not an origin would be ignored by the browser or widen the policy.
+func embedOrigins(cfg *Config) []string {
+	var raw []string
+	raw = append(raw, splitList(os.Getenv("HEARTH_EMBED_ORIGINS"))...)
+	if cfg.EmberOPSURL != nil {
+		raw = append(raw, cfg.EmberOPSURL.String())
+	}
+	raw = append(raw, cfg.UniversityPublicURL)
+	var out []string
+	seen := map[string]bool{}
+	for _, v := range raw {
+		u, err := url.Parse(strings.TrimSpace(v))
+		if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+			continue
+		}
+		o := u.Scheme + "://" + u.Host
+		if !seen[o] {
+			seen[o] = true
+			out = append(out, o)
+		}
+	}
+	return out
 }
