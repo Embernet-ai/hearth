@@ -74,12 +74,9 @@ describe('suspended accounts on the people list', () => {
 describe('the approver picker', () => {
   // A suspended account is never offered as somebody's approver, unless it is the approver they already have.
   test('offers active people only', () => {
-    const base = { PrincipalID: 'p1', DisplayName: 'David', Status: 'active', Email: 'd@x', LastLoginAt: null };
-    const d = draw('person', page({
-      Title: 'David', IsAdmin: true, Person: base,
-      Persons: [base, { PrincipalID: 'p2', DisplayName: 'Yara', Status: 'active' }, { PrincipalID: 'p3', DisplayName: 'Hearth Proof-hp-sales', Status: 'suspended' }],
-      Chart: { p1: { ApproverID: '', Departments: [] } }, Grants: {}, SpaceGrants: {}, Grantable: [], Departments: [],
-    }));
+    const f: any = fixture('person-everything');
+    f.Persons = [...f.Persons, { PrincipalID: 'p3', DisplayName: 'Hearth Proof-hp-sales', Status: 'suspended' }];
+    const d = draw('person', f);
     const opts = [...d.querySelectorAll('select[name=approver] option')].map((o) => o.getAttribute('value'));
     expect(opts).toContain('p2');
     expect(opts).not.toContain('p3');
