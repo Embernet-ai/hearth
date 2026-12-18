@@ -15,6 +15,8 @@ package main
 //
 //	hearthctl doc-delete -source twenty -ids ID[,ID]            what would be removed
 //	hearthctl doc-delete -source twenty -ids ID[,ID] -go        remove them
+//	hearthctl doc-delete -source - -kind task -ids ID[,ID] -go  remove test and proof documents that carry no reference (a proof run's own
+//	                                                            work orders, a test ticket). The ids are named one by one, so nothing is guessed.
 
 import (
 	"context"
@@ -88,8 +90,8 @@ func runDocDelete(ctx context.Context, args []string) error {
 		err := pools.Web.QueryRow(ctx, `
 			SELECT d.kind, d.title FROM documents d
 			WHERE d.id::text=$1 AND d.org_id=$2 AND d.deleted_at IS NULL
-			  AND EXISTS (SELECT 1 FROM external_refs r
-			              WHERE r.org_id=d.org_id AND r.entity_id=d.id AND r.source=$3)`,
+			  AND ($3 = '-' OR EXISTS (SELECT 1 FROM external_refs r
+			              WHERE r.org_id=d.org_id AND r.entity_id=d.id AND r.source=$3))`,
 			id, orgID, *source).Scan(&t.kind, &t.title)
 		if err != nil {
 			return fmt.Errorf("document %s is not a live document with a %q reference, so nothing was removed: %w", id, *source, err)
