@@ -23,6 +23,7 @@
     <input  name="q"  value={S(dot?.SearchText)}  placeholder="Search by name or email"  aria-label="Search people"  style="max-width:20rem">
     <button  type="submit"  class="ghost small">Search</button>
     {#if F.t(dot?.SearchText)}<a  href={("/people")}  class="small">Show everybody</a>{/if}
+    {#if F.t(dot?.ShowSuspended)}<a  href="/people"  class="small"  data-suspended-filter>Hide suspended accounts</a>{:else if F.t(dot?.HiddenCount)}<a  href="/people?suspended=1"  class="small"  data-suspended-filter>Show {dot?.HiddenCount} suspended or removed</a>{/if}
   </form>
 
   {#if F.t(dot?.Persons)}

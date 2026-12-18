@@ -1,8 +1,10 @@
 // Command acceptance drives a running Hearth the way a person does, over HTTP,
 // against a real deployment.
 //
-// It is a shipped binary, versioned with the application, and it runs after
-// every deploy. That is deliberate: the predecessor carried this same list as a
+// It is a shipped binary, versioned with the application, and it runs in CI against a
+// server built from the same commit, and on a scratch rig. It refuses any host that is
+// not localhost or named in HEARTH_ACCEPTANCE_ALLOW_HOST, because it writes test people,
+// channels and departments and must never touch the live deployment. That is deliberate: the predecessor carried this same list as a
 // checklist in a runbook for months and never completed it, because a checklist
 // only runs when somebody remembers.
 //
@@ -119,6 +121,7 @@ func main() {
 	keep := flag.Bool("keep", false, "leave the created work order behind instead of deleting it")
 	inboundKey := flag.String("inbound-key", "", "the deployment's HEARTH_INBOUND_KEY, for the inbound mail checks")
 	flag.Parse()
+	refuseLiveTarget(*base)
 
 	if *email == "" || *password == "" {
 		fmt.Fprintln(os.Stderr, "acceptance: -email and -password are required")

@@ -116,6 +116,8 @@ Bars
 TimelineFrom
 TimelineTo
 Persons
+ShowSuspended
+HiddenCount
 Person
 PersonManaged
 AskDept
