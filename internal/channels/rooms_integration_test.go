@@ -297,3 +297,20 @@ func TestOnlyAdminsAndPeopleGrantedManageRoomsRunRooms(t *testing.T) {
 		t.Fatal("bob holds Manage rooms")
 	}
 }
+
+func TestTheOldMakeAChannelRouteTakesTheSameGate(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	if _, err := f.svc.CreateAs(ctx, f.org, f.bob, "side door", "", channels.Public); !errors.Is(err, channels.ErrNotRoomManager) {
+		t.Fatalf("a person with no permission makes a channel through the old route: %v", err)
+	}
+	f.grant(t, f.alice, "rooms")
+	c, err := f.svc.CreateAs(ctx, f.org, f.alice, "allowed", "", channels.Private)
+	if err != nil || !c.Member {
+		t.Fatalf("a granted person: %v", err)
+	}
+	// The code that makes channels on its own authority is not behind it.
+	if _, err := f.svc.Create(ctx, f.org, f.bob, "import", "", channels.Private); err != nil {
+		t.Fatalf("internal create: %v", err)
+	}
+}

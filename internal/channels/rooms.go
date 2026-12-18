@@ -71,6 +71,16 @@ func (s *Service) roomOf(ctx context.Context, orgID, actorID, channelID string) 
 	return slug, nil
 }
 
+// CreateAs makes a channel for a person acting through the interface (the POST /channels route): a channel is a room now, so it takes the
+// same Manage rooms or admin check as CreateRoom. Create itself stays ungated for the code that makes channels on its own authority (the
+// ClickUp import, departments through their own paths).
+func (s *Service) CreateAs(ctx context.Context, orgID, principalID, name, topic, visibility string) (*Channel, error) {
+	if err := s.requireRoomManager(ctx, orgID, principalID); err != nil {
+		return nil, err
+	}
+	return s.Create(ctx, orgID, principalID, name, topic, visibility)
+}
+
 // CreateRoom (room managers only) makes a private room named name, with the maker and the people chosen in it. A name somebody already used gets a number after
 // it, so making a room never tells anybody that a private room of that name exists.
 func (s *Service) CreateRoom(ctx context.Context, orgID, principalID, name string, people []string) (*Channel, error) {
