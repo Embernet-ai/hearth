@@ -1325,6 +1325,8 @@ func (s *Server) Routes() http.Handler {
 	// for data goes through the session and the permission checks of the page it stands for.
 	mux.Handle("GET /_astro/", builtFiles())
 	mux.Handle("GET /theme-next.js", builtFiles())
+	// The emoji pictures and the bundled emoji font, served from Hearth itself so chat works offline on a customer's box.
+	mux.Handle("GET /emoji/", builtFiles())
 	// The first release put the interface under /next/. Those addresses still work.
 	mux.HandleFunc("GET /next", movedFromNext)
 	mux.HandleFunc("GET /next/", movedFromNext)
@@ -1735,6 +1737,13 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /chat/api/channels/{id}/messages", s.chatPostMessage)
 	authed.HandleFunc("GET /chat/api/channels/{id}/posters", s.chatPosters)
 	authed.HandleFunc("PUT /chat/api/channels/{id}/posters", s.chatSetPosters)
+	// Rooms: custom channels any person makes. The same conversations as ever, under their new name.
+	authed.HandleFunc("POST /chat/api/rooms", s.chatCreateRoom)
+	authed.HandleFunc("GET /chat/api/channels/{id}/members", s.chatMembers)
+	authed.HandleFunc("POST /chat/api/channels/{id}/members", s.chatAddMembers)
+	authed.HandleFunc("POST /chat/api/channels/{id}/members/remove", s.chatRemoveMember)
+	authed.HandleFunc("POST /chat/api/channels/{id}/rename", s.chatRenameRoom)
+	authed.HandleFunc("POST /chat/api/channels/{id}/archived", s.chatSetArchived)
 	authed.HandleFunc("GET /chat/api/messages/{id}/replies", s.chatReplies)
 	authed.HandleFunc("POST /chat/api/messages/{id}/reactions", s.chatReact)
 	authed.HandleFunc("GET /chat/api/search", s.chatSearch)

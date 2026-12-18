@@ -351,7 +351,8 @@ func (s *Service) UnreadTotal(ctx context.Context, orgID, principalID string) (i
 	return n, err
 }
 
-// SetArchived archives a channel or brings it back. Nothing is deleted either way.
+// SetArchived archives a channel or brings it back. Nothing is deleted either way. A channel's admin does it, and so does any member of a
+// room, because a room's maker may have left and an archived room has to stay restorable.
 func (s *Service) SetArchived(ctx context.Context, orgID, principalID, channelID string, archived bool) error {
 	var system bool
 	if err := s.db.QueryRow(ctx, `SELECT system FROM channels WHERE id=$1 AND org_id=$2`, channelID, orgID).Scan(&system); err == nil && system {
@@ -360,7 +361,8 @@ func (s *Service) SetArchived(ctx context.Context, orgID, principalID, channelID
 	tag, err := s.db.Exec(ctx, `
 		UPDATE channels c SET archived_at = CASE WHEN $4 THEN now() ELSE NULL END, updated_at = now()
 		WHERE c.id = $1 AND c.org_id = $2
-		  AND EXISTS (SELECT 1 FROM channel_members m WHERE m.channel_id = c.id AND m.principal_id = $3 AND m.role = 'admin')`,
+		  AND EXISTS (SELECT 1 FROM channel_members m WHERE m.channel_id = c.id AND m.principal_id = $3
+		              AND (m.role = 'admin' OR (c.kind = 'channel' AND NOT c.post_restricted AND NOT c.auto_join AND c.slug NOT IN ('everyone', 'announcements'))))`,
 		channelID, orgID, principalID, archived)
 	if err != nil {
 		return err

@@ -35,7 +35,7 @@ var (
 	ErrNotFound  = errors.New("channel not found")
 	ErrNotMember = errors.New("you are not in that channel")
 	ErrEmpty     = errors.New("a message needs something in it")
-	ErrSlug      = errors.New("that channel name is already taken")
+	ErrSlug      = errors.New("that name is already taken")
 
 	// ErrDeleted means the message exists but has been removed -- restore it
 	// before editing it. Same rule timelog uses for a deleted time entry: an
@@ -98,6 +98,9 @@ type Channel struct {
 	Restricted bool
 	// CanPost is whether this person may post in it: always true unless the channel is Restricted and they are not on its list.
 	CanPost bool
+	// Room is a custom room: a conversation a person made and chose the people of. The company channels (Everyone, Announcements, The
+	// Machine), a department's channel and a direct message are not rooms, and the room actions refuse them.
+	Room bool
 }
 
 // Message is one thing somebody said.
@@ -161,12 +164,16 @@ func (s *Service) Create(ctx context.Context, orgID, principalID, name, topic, v
 	if name == "" {
 		return nil, errors.New("channels: a channel needs a name")
 	}
-	if visibility != Public && visibility != Private {
-		visibility = Private
-	}
 	slug := slugify(name)
 	if slug == "" {
 		slug = "channel"
+	}
+	return s.create(ctx, orgID, principalID, name, slug, topic, visibility)
+}
+
+func (s *Service) create(ctx context.Context, orgID, principalID, name, slug, topic, visibility string) (*Channel, error) {
+	if visibility != Public && visibility != Private {
+		visibility = Private
 	}
 
 	tx, err := s.db.Begin(ctx)
@@ -253,6 +260,7 @@ func (s *Service) list(ctx context.Context, orgID, principalID string, archived 
 			return nil, fmt.Errorf("channels: scan: %w", err)
 		}
 		c.LastLine = markdown.PlainSnippet(c.LastLine)
+		c.Room = isRoom(c.Kind, c.Slug, c.System, c.Restricted)
 		out = append(out, c)
 	}
 	return out, rows.Err()
@@ -291,6 +299,7 @@ func (s *Service) Get(ctx context.Context, orgID, principalID, id string) (*Chan
 		return nil, fmt.Errorf("channels: get %s: %w", id, err)
 	}
 	c.LastLine = markdown.PlainSnippet(c.LastLine)
+	c.Room = isRoom(c.Kind, c.Slug, c.System, c.Restricted)
 	return c, nil
 }
 

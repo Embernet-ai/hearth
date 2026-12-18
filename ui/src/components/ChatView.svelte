@@ -5,6 +5,7 @@
   import { layer, pasteTarget, shortcut } from '../lib/kbd';
   import EmojiPicker from './EmojiPicker.svelte';
   import { renderChat, wrapSelection, sizeSelection, SIZES, type Mark } from '../lib/chatfmt';
+  import { withEmoji, emojiImg, emojiOnly, textWithEmoji } from '../lib/emojiimg';
 
   let { dot }: { dot: any } = $props();
   const ch = $derived(dot?.Channel ?? {});
@@ -12,6 +13,8 @@
   const archived = $derived(!!ch?.ArchivedAt);
   const isDM = $derived(ch?.Kind === 'dm');
   const title = $derived(isDM ? (ch?.Peers ?? []).join(', ') || 'Direct message' : ch?.Name);
+  // A room is a custom channel any person made; the company channels, a department's and a direct message are not.
+  const isRoom = $derived(!!ch?.Room);
   // The Machine is locked: people read it and react to it, and only the system posts.
   const locked = $derived(!!ch?.System);
   // A restricted channel (Announcements) is read and reacted to by every member, and posted in only by the people on its list.
@@ -23,7 +26,7 @@
   let more = $state(false);
   let loading = $state(true);
   let err = $state('');
-  const fromPage = (l: any[]) => (l ?? []).map((c: any) => ({ id: c.ID, name: c.Name, topic: c.Topic, private: c.Visibility === 'private', member: c.Member, unread: c.Unread, kind: c.Kind, system: !!c.System, peers: c.Peers ?? [], slug: c.Slug, lastLine: c.LastLine, lastAt: c.LastAt }));
+  const fromPage = (l: any[]) => (l ?? []).map((c: any) => ({ id: c.ID, name: c.Name, topic: c.Topic, private: c.Visibility === 'private', member: c.Member, unread: c.Unread, kind: c.Kind, system: !!c.System, room: !!c.Room, restricted: !!c.Restricted, peers: c.Peers ?? [], slug: c.Slug, lastLine: c.LastLine, lastAt: c.LastAt }));
   let railList: any[] = $state(untrack(() => (dot?.ArchivedView ? [] : fromPage(dot?.Channels))));
   let thread: any = $state(null);
   let replies: any[] = $state([]);
@@ -112,6 +115,49 @@
   async function startDM() { if (!dmPick.length) return; try { const d = await j('/dm', { method: 'POST', body: JSON.stringify({ people: dmPick.map((p) => p.id) }) }); location.assign('/channels/' + d.id); } catch (e: any) { err = e.message; } }
   let sel: string | null = $state(null);
 
+  // ---- rooms: custom channels any person makes. Made from the plus beside Rooms; people are added and removed, and the room renamed and left,
+  // from the room's own header.
+  let newRoom = $state(false);
+  let roomName = $state('');
+  let roomQ = $state('');
+  let roomPick: any[] = $state([]);
+  let roomBusy = $state(false);
+  const roomMatches = $derived(people.filter((p) => !roomPick.some((x) => x.id === p.id) && (p.name + ' ' + p.handle).toLowerCase().includes(roomQ.toLowerCase())).slice(0, 8));
+  async function makeRoom() {
+    if (!roomName.trim() || roomBusy) return;
+    roomBusy = true;
+    try { const d = await j('/chat/api/rooms', { method: 'POST', body: JSON.stringify({ name: roomName, people: roomPick.map((p) => p.id) }) }); location.assign('/chat/' + d.id); } catch (e: any) { err = e.message; roomBusy = false; }
+  }
+  let archivedRooms: any[] | null = $state(null);
+  async function toggleArchivedRooms() {
+    if (archivedRooms) { archivedRooms = null; return; }
+    try { archivedRooms = fromPage((await j('/chat/api/channels?archived=1')).channels.map((c: any) => ({ ID: c.id, Name: c.name, Topic: c.topic, Visibility: c.private ? 'private' : 'public', Member: c.member, Unread: 0, Kind: c.kind, System: c.system, Room: c.room, Restricted: c.restricted, Peers: c.peers, Slug: c.slug, LastLine: c.lastLine, LastAt: c.lastAt }))).filter((c: any) => c.room && c.member); } catch (e: any) { err = e.message; }
+  }
+  // Who is in the room, kept fresh after an add or a remove without reloading the page.
+  let memberNow: any[] | null = $state(null);
+  $effect(() => { chId; memberNow = null; renaming = false; });
+  const memberList = $derived(memberNow ?? dot?.ChannelMembers ?? []);
+  let addPick = $state('');
+  let renaming = $state(false);
+  let renameTo = $state('');
+  const setMembers = (l: any[]) => { memberNow = l.map((m: any) => ({ PrincipalID: m.id, Name: m.name, Role: m.role })); };
+  async function addToRoom() {
+    if (!addPick) return;
+    try { setMembers((await j(`/chat/api/channels/${chId}/members`, { method: 'POST', body: JSON.stringify({ people: [addPick] }) })).members); addPick = ''; } catch (e: any) { err = e.message; }
+  }
+  async function removeFromRoom(p: any) {
+    try { await j(`/chat/api/channels/${chId}/members/remove`, { method: 'POST', body: JSON.stringify({ person: p.PrincipalID }) }); setMembers((await j(`/chat/api/channels/${chId}/members`)).members); } catch (e: any) { err = e.message; }
+  }
+  function openRename(e?: Event) { (e?.currentTarget as HTMLElement | null)?.closest('details')?.removeAttribute('open'); renameTo = ch.Name ?? ''; renaming = true; }
+  async function renameRoom() {
+    if (!renameTo.trim()) return;
+    try { await j(`/chat/api/channels/${chId}/rename`, { method: 'POST', body: JSON.stringify({ name: renameTo }) }); location.reload(); } catch (e: any) { err = e.message; }
+  }
+  async function archiveRoom(on: boolean, e?: Event) {
+    (e?.currentTarget as HTMLElement | null)?.closest('details')?.removeAttribute('open');
+    try { await j(`/chat/api/channels/${chId}/archived`, { method: 'POST', body: JSON.stringify({ archived: on }) }); location.assign(on ? '/chat' : '/chat/' + chId); } catch (er: any) { err = er.message; }
+  }
+
   const QUICK = ['👍', '❤️', '😂', '🎉', '👀', '🙏', '🔥', '✅'];
 
   async function j(url: string, init?: RequestInit) {
@@ -161,7 +207,7 @@
 
   // ---- text
   // Bold, italic, underline, strikethrough, size, code, links and mentions: lib/chatfmt.ts, the same marks the server renders.
-  const html = renderChat;
+  const html = (b: string) => withEmoji(renderChat(b));
   const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   function dayLabel(iso: string) {
     const d = new Date(iso), n = new Date();
@@ -186,19 +232,20 @@
   const hue = (n: string) => { let h = 0; for (const c of n || '?') h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
   const tint = (n: string) => `background: color-mix(in srgb, hsl(${hue(n)} 70% 50%) 28%, var(--panel)); color: var(--fg)`;
   const stamp = (iso: string | null) => { if (!iso) return ''; const d = new Date(iso), n = new Date(); return d.toDateString() === n.toDateString() ? clock(iso) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
-  const companyRows = $derived([...railList.filter((c) => c.slug === 'everyone' && !c.system), ...railList.filter((c) => c.system)]);
+  // Company: the channel everybody is in, Announcements (everybody reads it, a few post) and The Machine.
+  const companyRows = $derived([...railList.filter((c) => c.slug === 'everyone' && !c.system), ...railList.filter((c) => c.slug === 'announcements' && !c.system), ...railList.filter((c) => c.system)]);
   const departments = $derived(railList.filter((c) => c.kind === 'department' && c.slug !== 'everyone' && !c.system).sort((a, b) => a.name.localeCompare(b.name)));
-  const plainChannels = $derived(railList.filter((c) => c.kind !== 'dm' && c.kind !== 'department' && !c.system && c.slug !== 'everyone').sort((a, b) => a.name.localeCompare(b.name)));
+  const plainChannels = $derived(railList.filter((c) => c.kind !== 'dm' && c.kind !== 'department' && !c.system && c.slug !== 'everyone' && c.slug !== 'announcements').sort((a, b) => a.name.localeCompare(b.name)));
   const dmsSorted = $derived([...railList.filter((c) => c.kind === 'dm')].sort((a, b) => (b.lastAt || '').localeCompare(a.lastAt || '')));
   const showDepts = $derived(chip === 'all' || chip === 'unread' || chip === 'departments');
   const showDMs = $derived(chip === 'all' || chip === 'unread' || chip === 'people');
   const unreadOnly = (l: any[]) => (chip === 'unread' ? l.filter((c) => c.unread > 0) : l);
-  const memberNames = $derived((dot?.ChannelMembers ?? []).map((m: any) => m.Name as string));
+  const memberNames = $derived(memberList.map((m: any) => m.Name as string));
   function fmt(mark: Mark) { applyFmt(ta, () => draft, (v) => (draft = v), (t, a, b) => wrapSelection(t, a, b, mark)); }
   function addEmoji(e: string) {
     const a = ta?.selectionStart ?? draft.length, b = ta?.selectionEnd ?? draft.length;
     draft = draft.slice(0, a) + e + draft.slice(b); emojiOpen = false;
-    tick().then(() => { ta?.focus(); ta?.setSelectionRange(a + e.length, a + e.length); });
+    tick().then(() => { if (ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 200) + 'px'; ta.focus(); ta.setSelectionRange(a + e.length, a + e.length); } });
   }
   // The same formatting for the composer and the thread reply box: toolbar buttons and Ctrl/Cmd+B, I, U and Shift+X.
   function applyFmt(el: HTMLTextAreaElement | undefined, get: () => string, set: (v: string) => void, f: (t: string, a: number, b: number) => { text: string; start: number; end: number }) {
@@ -279,6 +326,7 @@
   $effect(() => { if (emojiOpen) return layer(() => (emojiOpen = false)); });
   $effect(() => { if (reactPicker) return layer(() => (reactPicker = null)); });
   $effect(() => { if (newDM) return layer(() => (newDM = false)); });
+  $effect(() => { if (newRoom) return layer(() => (newRoom = false)); });
   $effect(() => { if (showGifs) return layer(() => (showGifs = false)); });
   $effect(() => { if (showSettings) return layer(() => (showSettings = false)); });
   $effect(() => { if (thread) return layer(() => (thread = null)); });
@@ -410,21 +458,36 @@
             </a>
           {/each}
         {/if}
-        {#if showDepts && !archivedView && unreadOnly(plainChannels).length}
-          <p class="sec">Channels</p>
+        {#if showDepts && !archivedView && (chip !== 'unread' || unreadOnly(plainChannels).length)}
+          <p class="sec secrow">Rooms<button type="button" class="ib sm" aria-label="New room" title="New room" aria-expanded={newRoom} onclick={() => (newRoom = !newRoom)}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></p>
+          {#if newRoom}
+            <form class="dmnew roomnew" onsubmit={(e) => { e.preventDefault(); makeRoom(); }} aria-label="New room">
+              <input type="text" placeholder="Name the room" aria-label="Room name" maxlength="80" bind:value={roomName} />
+              <div class="pend">{#each roomPick as p}<span class="pchip">{p.name}<button type="button" aria-label={'Remove ' + p.name} onclick={() => (roomPick = roomPick.filter((x) => x.id !== p.id))}>×</button></span>{/each}</div>
+              <input type="search" placeholder="Add people" bind:value={roomQ} aria-label="Find a person to add" />
+              <ul class="dmlist">{#each roomMatches as p}<li><button type="button" onclick={() => { roomPick = [...roomPick, p]; roomQ = ''; }}>{p.name} <span class="muted">@{p.handle}</span></button></li>{/each}</ul>
+              <button type="submit" class="primary" disabled={!roomName.trim() || roomBusy}>Create room</button>
+            </form>
+          {/if}
           {#each unreadOnly(plainChannels) as c (c.id)}
             <a href={'/chat/' + c.id} class="crow" class:on={c.id === chId} class:hasnew={c.unread > 0}>
               <span class="hash">#</span><span class="nm">{c.name}</span>
               {#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}
             </a>
-          {/each}
+          {:else}{#if chip !== 'unread' && !newRoom}<p class="muted pad small">Make a room with the plus.</p>{/if}{/each}
+          <button type="button" class="archrow" aria-expanded={!!archivedRooms} onclick={toggleArchivedRooms}>{archivedRooms ? 'Hide archived rooms' : 'Archived rooms'}</button>
+          {#if archivedRooms}
+            {#each archivedRooms as c (c.id)}
+              <a href={'/chat/' + c.id} class="crow archived" class:on={c.id === chId}><span class="hash">#</span><span class="nm">{c.name}</span><span class="tag">archived</span></a>
+            {:else}<p class="muted pad small">No archived rooms.</p>{/each}
+          {/if}
         {/if}
         {#if showDMs && !archivedView && (chip !== 'unread' || unreadOnly(dmsSorted).length)}
           <p class="sec">Direct messages</p>
           {#each unreadOnly(dmsSorted) as c (c.id)}
             <a href={'/chat/' + c.id} class="crow dm" class:on={c.id === chId} class:hasnew={c.unread > 0}>
               {@render face(c.peers)}
-              <span class="two"><span class="nm">{c.peers.join(', ') || 'Direct message'}</span><span class="last">{c.lastLine || 'No messages yet'}</span></span>
+              <span class="two"><span class="nm">{c.peers.join(', ') || 'Direct message'}</span><span class="last">{#if c.lastLine}{@html textWithEmoji(c.lastLine)}{:else}No messages yet{/if}</span></span>
               <span class="when">{stamp(c.lastAt)}{#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}</span>
             </a>
           {:else}<p class="muted pad small">Start one with the pencil above.</p>{/each}
@@ -450,8 +513,11 @@
           </button>
             <div class="pop members" role="dialog" aria-label="Members" hidden={!membersOpen}>
               <p class="sec">Members</p>
-              <ul>{#each dot?.ChannelMembers ?? [] as p}<li><span class="av sm" style={tint(p.Name)} aria-hidden="true">{initials(p.Name)}</span>{p.Name}{#if p.Role === 'admin'} <span class="tag">admin</span>{/if}</li>{/each}</ul>
-              {#if ch.Member && !archived && !isDM && !locked}
+              <ul>{#each memberList as p}<li><span class="av sm" style={tint(p.Name)} aria-hidden="true">{initials(p.Name)}</span>{p.Name}{#if p.Role === 'admin' && !isRoom} <span class="tag">admin</span>{/if}{#if isRoom && ch.Member && !archived}<button type="button" class="ghost small rm" aria-label={'Remove ' + p.Name} onclick={() => removeFromRoom(p)}>Remove</button>{/if}</li>{/each}</ul>
+              {#if isRoom && ch.Member && !archived}
+                <div class="invite"><label for="addroom">Add somebody</label>
+                  <select id="addroom" bind:value={addPick}><option value="">Choose a person</option>{#each people.filter((x) => !memberList.some((m: any) => m.PrincipalID === x.id)) as p}<option value={p.id}>{p.name}</option>{/each}</select><button type="button" class="primary small" disabled={!addPick} onclick={addToRoom}>Add</button></div>
+              {:else if ch.Member && !archived && !isDM && !locked}
                 <form method="post" action={'/chat/' + chId + '/invite'} class="invite"><label for="principal">Add somebody</label>
                   <select id="principal" name="principal">{#each dot?.People ?? [] as p}<option value={p.ID}>{p.Name}</option>{/each}</select><button type="submit" class="primary small">Add</button></form>
               {/if}
@@ -464,7 +530,11 @@
             {#if locked && settings.admin}<button type="button" class="ghost" onclick={(e) => openMachine(e)}>Schedule and holidays</button>{/if}
             {#if restricted && settings.admin}<button type="button" class="ghost" onclick={(e) => openPosters(e)}>Who can post</button>{/if}
             {#if settings.admin && !locked}<button type="button" class="ghost" onclick={openSettings}>Chat settings</button>{/if}
-            {#if ch.Member && !isDM && ch.Kind !== 'department' && !locked}
+            {#if isRoom && ch.Member}
+              {#if !archived}<button type="button" class="ghost" onclick={(e) => openRename(e)}>Rename room</button>{/if}
+              {#if !archived}<form method="post" action={'/chat/' + chId + '/leave'} class="inline" data-confirm={'Leave ' + ch.Name + '? You lose access to everything attached to it.'}><button class="ghost" type="submit">Leave room</button></form>{/if}
+              <button type="button" class="ghost" onclick={(e) => archiveRoom(!archived, e)}>{archived ? 'Restore room' : 'Archive room'}</button>
+            {:else if ch.Member && !isDM && ch.Kind !== 'department' && !locked}
               <form method="post" action={'/chat/' + chId + '/leave'} class="inline" data-confirm={'Leave ' + ch.Name + '? You lose access to everything attached to it.'}><button class="ghost" type="submit">Leave</button></form>
               <form method="post" action={'/chat/' + chId + (archived ? '/unarchive' : '/archive')} class="inline"><button class="ghost" type="submit">{archived ? 'Restore channel' : 'Archive channel'}</button></form>
             {:else if !ch.Member && !archived}
@@ -473,6 +543,14 @@
           </div>
         </details>
       </header>
+
+      {#if renaming}
+        <form class="machpanel" onsubmit={(e) => { e.preventDefault(); renameRoom(); }} aria-label="Rename room">
+          <h3>Rename room</h3>
+          <div class="mrow"><label for="rn">Name</label><input id="rn" type="text" maxlength="80" bind:value={renameTo} /></div>
+          <div class="mfoot"><button type="button" class="ghost" onclick={() => (renaming = false)}>Cancel</button><button type="submit" class="primary" disabled={!renameTo.trim()}>Save</button></div>
+        </form>
+      {/if}
 
       {#if pPanel}
         <form class="machpanel" onsubmit={(e) => { e.preventDefault(); savePosters(); }} aria-label="Who can post">
@@ -528,6 +606,7 @@
             <div class="newline" role="separator"><span>New</span></div>
           {:else}
             {@const m = r.m}
+            {@const big = emojiOnly(m.body)}
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
             <article class="msg" class:joined={r.joined} class:own={m.mine} class:sel={sel === m.id} data-message={m.id} onclick={() => (sel = sel === m.id ? null : m.id)}>
               {#if !r.joined}{#if locked}<div class="av machine" aria-hidden="true">{@render robot()}</div>{:else}<div class="av" style={tint(m.author)} aria-hidden="true">{initials(m.author)}</div>{/if}{:else}<div class="av blank"></div>{/if}
@@ -536,7 +615,7 @@
                 {#if editing === m.id}
                   <textarea class="edit" bind:value={editText} rows="3"></textarea>
                   <div class="row"><button type="button" class="primary small" onclick={() => saveEdit(m)}>Save</button><button type="button" class="ghost small" onclick={() => (editing = null)}>Cancel</button></div>
-                {:else if html(m.body)}<p class="text">{@html html(m.body)}</p>{/if}
+                {:else if html(m.body)}<p class="text" class:jumbo={big > 0} class:jumbo1={big === 1}>{@html html(m.body)}</p>{/if}
                 {#each m.attachments as a (a.id)}
                   {#if a.kind === 'image'}
                     <button type="button" class="media img" onclick={() => (lightbox = a)}><img src={a.url} alt={a.name} loading="lazy" /></button>
@@ -564,12 +643,12 @@
                   {/if}
                 {/each}
                 {#if m.reactions.length}
-                  <div class="reacts">{#each m.reactions as rx}<button type="button" class="rx" class:mine={rx.mine} title={rx.people.join(', ')} onclick={() => react(m, rx.emoji)}>{rx.emoji} {rx.count}</button>{/each}</div>
+                  <div class="reacts">{#each m.reactions as rx}<button type="button" class="rx" class:mine={rx.mine} title={rx.people.join(', ')} onclick={() => react(m, rx.emoji)}>{@html emojiImg(rx.emoji)}<span class="n">{rx.count}</span></button>{/each}</div>
                 {/if}
                 {#if m.replies}<button type="button" class="threadlink" onclick={() => openThread(m)}>{m.replies} {m.replies === 1 ? 'reply' : 'replies'}{#if m.lastReplyAt}&nbsp;·&nbsp;last at {clock(m.lastReplyAt)}{/if}</button>{/if}
               </div>
               <div class="actions" role="toolbar" aria-label="Message actions">
-                {#each QUICK.slice(0, 3) as e}<button type="button" onclick={() => react(m, e)} aria-label={'React ' + e}>{e}</button>{/each}
+                {#each QUICK.slice(0, 3) as e}<button type="button" onclick={() => react(m, e)} aria-label={'React ' + e}>{@html emojiImg(e)}</button>{/each}
                 <div class="more"><button type="button" aria-label="More reactions" aria-expanded={reactPicker === m.id} onclick={() => (reactPicker = reactPicker === m.id ? null : m.id)}>☺</button>{#if reactPicker === m.id}<EmojiPicker below onpick={(e) => reactWith(m, e)} />{/if}</div>
                 {#if canPost}<button type="button" onclick={() => openThread(m)}>Reply</button>{/if}
                 {#if m.mine && !locked}<button type="button" onclick={() => startEdit(m)}>Edit</button>{/if}

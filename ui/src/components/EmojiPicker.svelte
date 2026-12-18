@@ -2,6 +2,7 @@
   // Every Unicode emoji, found by name or keyword in the browser's languages, with skin tones, recents and frequents. Used for the
   // message composer and for reactions. The data is bundled with the app (lib/emoji); nothing is fetched from anyone else.
   import { onMount } from 'svelte';
+  import { emojiImg } from '../lib/emojiimg';
   import { load, search, withTone, readPrefs, writePrefs, used, frequent, TONES, TONE_NAMES, GROUP_LABELS, GROUP_ICONS, type EmojiItem, type Prefs } from '../lib/emoji';
 
   let { onpick, below = false }: { onpick: (emoji: string) => void; below?: boolean } = $props();
@@ -54,14 +55,14 @@
   <div class="ephead">
     <input bind:this={searchEl} type="search" bind:value={q} placeholder="Search emoji" aria-label="Search emoji by name or keyword" onkeydown={submitFirst} autocomplete="off" />
     <div class="eptone">
-      <button type="button" class="ic" aria-label={'Skin tone: ' + TONE_NAMES[prefs.tone]} aria-expanded={tonesOpen} title="Skin tone" onclick={() => (tonesOpen = !tonesOpen)}>{prefs.tone ? '👋' + TONES[prefs.tone] : '👋'}</button>
-      {#if tonesOpen}<div class="eptones" role="listbox" aria-label="Skin tone">{#each TONES as t, n}<button type="button" role="option" aria-selected={prefs.tone === n} class:on={prefs.tone === n} title={TONE_NAMES[n]} aria-label={TONE_NAMES[n]} onclick={() => setTone(n)}>{'👋' + t}</button>{/each}</div>{/if}
+      <button type="button" class="ic" aria-label={'Skin tone: ' + TONE_NAMES[prefs.tone]} aria-expanded={tonesOpen} title="Skin tone" onclick={() => (tonesOpen = !tonesOpen)}>{@html emojiImg(prefs.tone ? '👋' + TONES[prefs.tone] : '👋')}</button>
+      {#if tonesOpen}<div class="eptones" role="listbox" aria-label="Skin tone">{#each TONES as t, n}<button type="button" role="option" aria-selected={prefs.tone === n} class:on={prefs.tone === n} title={TONE_NAMES[n]} aria-label={TONE_NAMES[n]} onclick={() => setTone(n)}>{@html emojiImg('👋' + t)}</button>{/each}</div>{/if}
     </div>
   </div>
   {#if !q.trim()}
     <div class="eptabs" role="tablist" aria-label="Emoji groups">
-      {#if recentItems.length}<button type="button" title="Recent" aria-label="Recent" onclick={() => jump('recent')}>🕘</button>{/if}
-      {#each groups as g}<button type="button" title={GROUP_LABELS[g] ?? g} aria-label={GROUP_LABELS[g] ?? g} onclick={() => jump(g)}>{GROUP_ICONS[g] ?? '•'}</button>{/each}
+      {#if recentItems.length}<button type="button" title="Recent" aria-label="Recent" onclick={() => jump('recent')}>{@html emojiImg('🕘')}</button>{/if}
+      {#each groups as g}<button type="button" title={GROUP_LABELS[g] ?? g} aria-label={GROUP_LABELS[g] ?? g} onclick={() => jump(g)}>{@html emojiImg(GROUP_ICONS[g] ?? '•')}</button>{/each}
     </div>
   {/if}
   <div class="epbody" bind:this={scroller}>
@@ -71,14 +72,14 @@
       <p class="muted small pad">Loading emoji</p>
     {:else if q.trim()}
       {#if hits.length}
-        <div class="epgrid">{#each hits as it (it.i)}<button type="button" onclick={() => pick(it)} title={it.label} aria-label={it.label}>{shown(it)}</button>{/each}</div>
+        <div class="epgrid">{#each hits as it (it.i)}<button type="button" onclick={() => pick(it)} title={it.label} aria-label={it.label}>{@html emojiImg(shown(it))}</button>{/each}</div>
       {:else}<p class="muted small pad">No emoji for that. Try another word.</p>{/if}
     {:else}
-      {#if recentItems.length}<p class="epgroup" data-group="recent">Recent</p><div class="epgrid">{#each recentItems as x (x.c)}<button type="button" onclick={() => pickKept(x)} title={x.it.label} aria-label={x.it.label}>{x.c}</button>{/each}</div>{/if}
-      {#if frequentItems.length}<p class="epgroup">Frequently used</p><div class="epgrid">{#each frequentItems as x (x.c)}<button type="button" onclick={() => pickKept(x)} title={x.it.label} aria-label={x.it.label}>{x.c}</button>{/each}</div>{/if}
+      {#if recentItems.length}<p class="epgroup" data-group="recent">Recent</p><div class="epgrid">{#each recentItems as x (x.c)}<button type="button" onclick={() => pickKept(x)} title={x.it.label} aria-label={x.it.label}>{@html emojiImg(x.c)}</button>{/each}</div>{/if}
+      {#if frequentItems.length}<p class="epgroup">Frequently used</p><div class="epgrid">{#each frequentItems as x (x.c)}<button type="button" onclick={() => pickKept(x)} title={x.it.label} aria-label={x.it.label}>{@html emojiImg(x.c)}</button>{/each}</div>{/if}
       {#each sections as s (s.key)}
         <p class="epgroup" data-group={s.key}>{GROUP_LABELS[s.key] ?? s.key}</p>
-        <div class="epgrid">{#each s.items as it (it.i)}<button type="button" onclick={() => pick(it)} title={it.label} aria-label={it.label}>{shown(it)}</button>{/each}</div>
+        <div class="epgrid">{#each s.items as it (it.i)}<button type="button" onclick={() => pick(it)} title={it.label} aria-label={it.label}>{@html emojiImg(shown(it))}</button>{/each}</div>
       {/each}
     {/if}
   </div>
