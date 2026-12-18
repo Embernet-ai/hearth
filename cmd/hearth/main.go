@@ -84,6 +84,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/university"
 	"github.com/Embernet-ai/hearth/internal/usearch"
 	"github.com/Embernet-ai/hearth/internal/views"
+	"github.com/Embernet-ai/hearth/internal/vordsync"
 	"github.com/Embernet-ai/hearth/internal/web"
 	"github.com/Embernet-ai/hearth/internal/workspace"
 )
@@ -632,6 +633,13 @@ func run() error {
 	} else if cfg.UniversityURL != nil {
 		log.Warn("HEARTH_UNIVERSITY_URL is set but there is no token endpoint (single sign-on is off and HEARTH_UNIVERSITY_TOKEN_URL is not set), so the University stays off")
 	}
+	// The Executive role in Vord follows Hearth's Executive org (internal/vordsync). On when HEARTH_VORD_SYNC_URL is set.
+	var vordSyncSvc *vordsync.Service
+	if cfg.VordSyncURL != "" {
+		vordSyncSvc = vordsync.New(pools.Web, vordsync.Config{AdminURL: cfg.VordSyncURL, Realm: cfg.VordSyncRealm, Role: cfg.VordSyncRole,
+			ClientID: cfg.VordSyncClientID, ClientSecret: cfg.VordSyncClientSecret, Keep: cfg.VordSyncKeep}, log)
+		log.Info("vord role sync enabled", "realm", cfg.VordSyncRealm, "role", cfg.VordSyncRole)
+	}
 	machineSvc := machine.New(pools.Web, channelsSvc, cfg.PublicBaseURL.String(), log)
 	apiSvc.WithMachine(machineSvc)
 	machineSvc.OnPost(func(channelID string) {
@@ -900,7 +908,7 @@ func run() error {
 		go keepClockTidy(ctx, schedSvc, log)
 		go machineSvc.Run(ctx)
 		if uniSvc != nil {
-			go keepUniversity(ctx, uniSvc, machineSvc, cfg.UniversityAssigners, cfg.UniversityPoll, log)
+			go keepUniversity(ctx, uniSvc, machineSvc, vordSyncSvc, cfg.UniversityAssigners, cfg.UniversityPoll, log)
 		}
 		go keepRetention(ctx, wsSvc, log)
 		if schedSync != nil {
@@ -1262,7 +1270,7 @@ func (a matterMail) SearchMail(ctx context.Context, orgID, principalID, text str
 // keepUniversity keeps the University honest: the people who may always assign are assigners (a person who had not signed in yet
 // when the process started is picked up on the next pass), and every few minutes the learning platform is asked who has finished.
 // Both are idempotent, so every replica may run them.
-func keepUniversity(ctx context.Context, svc *university.Service, m *machine.Service, assigners []string, every time.Duration, log *slog.Logger) {
+func keepUniversity(ctx context.Context, svc *university.Service, m *machine.Service, vs *vordsync.Service, assigners []string, every time.Duration, log *slog.Logger) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -1273,6 +1281,11 @@ func keepUniversity(ctx context.Context, svc *university.Service, m *machine.Ser
 		for _, org := range orgs {
 			if err := svc.SeedAssigners(ctx, org, assigners); err != nil {
 				log.Warn("university: assigners", "error", err)
+			}
+			if vs != nil {
+				if _, err := vs.Run(ctx, org); err != nil {
+					log.Warn("vordsync: Executive role", "error", err)
+				}
 			}
 			if _, err := svc.EnsureTrainingAdmins(ctx, org); err != nil {
 				log.Warn("university: training admins", "error", err)

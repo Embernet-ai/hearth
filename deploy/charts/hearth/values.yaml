@@ -608,6 +608,20 @@ university:
   webhookSecretName: hearth-university
   webhookSecretKey: webhook-secret
 
+# --- Executive role in Vord ---------------------------------------------------------
+# Who is in Executive lives in Hearth. This keeps one Vord realm role (role) in step with it through a Vord service client (the vord chart's
+# hearth-executive-sync), adding and removing that role only; people in keep are never removed. EmberOps maps the role to the LMS roles that run
+# EmberNet University, on every sign in. On whenever url is set (Vord's base, e.g. https://vord.example.com/id).
+vordSync:
+  enabled: true
+  url: ""
+  realm: fireball
+  role: fireball-executive
+  keep: []
+  secretName: hearth-vord-sync
+  clientIdKey: client-id
+  clientSecretKey: client-secret
+
 # --- CRM sync to EmberOps ---------------------------------------------------------
 # Copies Hearth's companies and contacts into EmberOps (Customer, Supplier,
 # Contact) on a schedule. See docs/crm-sync.md. Off until a person has read a dry

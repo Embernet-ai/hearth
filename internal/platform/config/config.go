@@ -273,6 +273,11 @@ type Config struct {
 	UniversityPoll          time.Duration
 	UniversityWebhookSecret string
 	UniversityAssigners     []string
+	// VordSync keeps one Vord realm role (default fireball-executive) in step with Hearth's Executive org. VordSyncURL is Vord's base (https://host/id),
+	// VordSyncClientID and VordSyncClientSecret a service client that may change role mappings, VordSyncKeep emails never removed from the role.
+	// Empty URL means it is off.
+	VordSyncURL, VordSyncClientID, VordSyncClientSecret, VordSyncRealm, VordSyncRole string
+	VordSyncKeep                                                                     []string
 	// UniversityPublicURL is where people open the courses, e.g. https://university.example.com.
 	UniversityPublicURL string
 }
@@ -603,6 +608,7 @@ func Load() (*Config, error) {
 
 	loadBackend(cfg, fail)
 	loadUniversity(cfg, fail)
+	loadVordSync(cfg, fail)
 
 	d, err := time.ParseDuration(envOr("HEARTH_SHUTDOWN_TIMEOUT", "20s"))
 	if err != nil {
@@ -752,6 +758,25 @@ func loadUniversity(cfg *Config, fail func(string, ...any)) {
 	cfg.UniversityURL = u
 	if !cfg.EmberOPSBackend() && (cfg.UniversityClientID == "" || cfg.UniversityClientSecret == "") {
 		fail("HEARTH_UNIVERSITY_CLIENT_ID and HEARTH_UNIVERSITY_CLIENT_SECRET are required with HEARTH_UNIVERSITY_URL")
+	}
+}
+
+// loadVordSync reads the Executive role sync's settings. On when HEARTH_VORD_SYNC_URL is set, and then the client is required.
+func loadVordSync(cfg *Config, fail func(string, ...any)) {
+	cfg.VordSyncURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_VORD_SYNC_URL")), "/")
+	cfg.VordSyncClientID = strings.TrimSpace(os.Getenv("HEARTH_VORD_SYNC_CLIENT_ID"))
+	cfg.VordSyncClientSecret = os.Getenv("HEARTH_VORD_SYNC_CLIENT_SECRET")
+	cfg.VordSyncRealm = envOr("HEARTH_VORD_SYNC_REALM", "fireball")
+	cfg.VordSyncRole = envOr("HEARTH_VORD_SYNC_ROLE", "fireball-executive")
+	cfg.VordSyncKeep = splitList(os.Getenv("HEARTH_VORD_SYNC_KEEP"))
+	if cfg.VordSyncURL == "" {
+		if cfg.VordSyncClientID != "" || cfg.VordSyncClientSecret != "" {
+			fail("HEARTH_VORD_SYNC_URL is required when HEARTH_VORD_SYNC_CLIENT_ID or HEARTH_VORD_SYNC_CLIENT_SECRET is set")
+		}
+		return
+	}
+	if cfg.VordSyncClientID == "" || cfg.VordSyncClientSecret == "" {
+		fail("HEARTH_VORD_SYNC_CLIENT_ID and HEARTH_VORD_SYNC_CLIENT_SECRET are required with HEARTH_VORD_SYNC_URL")
 	}
 }
 

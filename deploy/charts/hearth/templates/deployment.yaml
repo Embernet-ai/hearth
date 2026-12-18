@@ -335,6 +335,26 @@ spec:
                   name: {{ .Values.university.webhookSecretName }}
                   key: {{ .Values.university.webhookSecretKey }}
             {{- end }}
+            {{- if and .Values.vordSync.enabled .Values.vordSync.url }}
+            - name: HEARTH_VORD_SYNC_URL
+              value: {{ .Values.vordSync.url | quote }}
+            - name: HEARTH_VORD_SYNC_REALM
+              value: {{ .Values.vordSync.realm | quote }}
+            - name: HEARTH_VORD_SYNC_ROLE
+              value: {{ .Values.vordSync.role | quote }}
+            - name: HEARTH_VORD_SYNC_KEEP
+              value: {{ join "," .Values.vordSync.keep | quote }}
+            - name: HEARTH_VORD_SYNC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.vordSync.secretName }}
+                  key: {{ .Values.vordSync.clientIdKey }}
+            - name: HEARTH_VORD_SYNC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.vordSync.secretName }}
+                  key: {{ .Values.vordSync.clientSecretKey }}
+            {{- end }}
             {{- if .Values.trustedProxies }}
             - name: HEARTH_TRUSTED_PROXIES
               value: {{ .Values.trustedProxies | quote }}
