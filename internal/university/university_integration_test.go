@@ -213,8 +213,8 @@ func TestTheLastAssignerStays(t *testing.T) {
 	}
 }
 
-// Everyone in Executive leadership is an admin of Executive > HR > Training; somebody who only works in Training keeps what they have.
-func TestExecutiveLeadershipAreTrainingAdmins(t *testing.T) {
+// Training admin follows Executive both ways, and takes back only what the sync gave.
+func TestTrainingAdminFollowsExecutiveBothWays(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 	exec := func(q string, a ...any) {
@@ -223,6 +223,17 @@ func TestExecutiveLeadershipAreTrainingAdmins(t *testing.T) {
 			t.Fatalf("setup: %v", err)
 		}
 	}
+	person := func(name, email string) string {
+		id := uuid.NewString()
+		exec(`INSERT INTO principals (id, org_id, kind, display_name, handle) VALUES ($1,$2,'user',$3,$4)`, id, f.org, name, name+"-"+id[:8])
+		exec(`INSERT INTO local_credentials (principal_id, org_id, email, password_hash) VALUES ($1,$2,$3,'x')`, id, f.org, email)
+		return id
+	}
+	lead := person("Lead", "lead@example.invalid")    // joins Executive with edit on Training: raised, then restored
+	fresh := person("Fresh", "fresh@example.invalid") // joins with no Training grant: given, then removed
+	hand := person("Hand", "hand@example.invalid")    // admin by hand before joining: never touched
+	kept := person("Kept", "kept@example.invalid")    // on the keep list: never loses anything
+	stays := person("Stays", "stays@example.invalid") // stays in Executive throughout
 	ex, fin, hr, tr := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
 	space := func(id, parent, name, kind string) {
 		var p any
@@ -235,22 +246,10 @@ func TestExecutiveLeadershipAreTrainingAdmins(t *testing.T) {
 	space(fin, ex, "Finance", "area")
 	space(hr, ex, "HR", "area")
 	space(tr, hr, "Training", "folder")
-	grant := func(space, who, level string) {
-		exec(`INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by) VALUES (gen_random_uuid(),$1,'space',$2,$3,$4,$5)`,
-			f.org, space, "principal:"+who, level, f.boss)
+	grant := func(sp, who, level string) {
+		exec(`INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by) VALUES (gen_random_uuid(),$1,'space',$2,$3,$4,$5)`, f.org, sp, "principal:"+who, level, f.boss)
 	}
-	grant(ex, f.boss, "edit") // in the Executive area
-	grant(fin, f.emp, "edit") // in a sub-area
-	third := uuid.NewString() // only works in Training
-	exec(`INSERT INTO principals (id, org_id, kind, display_name, handle) VALUES ($1,$2,'user','Third',$3)`, third, f.org, "third-"+third[:8])
-	grant(tr, third, "edit")
-	t.Cleanup(func() {
-		_, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM grants WHERE org_id=$1`, f.org)
-		_, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM spaces WHERE org_id=$1 AND parent_id IS NOT NULL AND name='Training'`, f.org)
-		_, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM spaces WHERE org_id=$1 AND parent_id IS NOT NULL`, f.org)
-		_, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM spaces WHERE org_id=$1`, f.org)
-		_, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM principals WHERE id=$1`, third)
-	})
+	svc := university.New(university.Config{DB: f.pools.Web, Keep: []string{"KEPT@example.invalid"}})
 	level := func(who string) string {
 		var l string
 		if err := f.pools.Web.QueryRow(ctx, `SELECT level::text FROM grants WHERE entity_id=$1 AND subject_key=$2`, tr, "principal:"+who).Scan(&l); err != nil {
@@ -258,15 +257,65 @@ func TestExecutiveLeadershipAreTrainingAdmins(t *testing.T) {
 		}
 		return l
 	}
-	for i := 0; i < 2; i++ { // the second pass changes nothing
-		if _, err := f.svc.EnsureTrainingAdmins(ctx, f.org); err != nil {
-			t.Fatal(err)
+	run := func() {
+		t.Helper()
+		for i := 0; i < 2; i++ { // the second pass changes nothing
+			if _, err := svc.EnsureTrainingAdmins(ctx, f.org); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	if level(f.boss) != "admin" || level(f.emp) != "admin" {
-		t.Fatalf("leadership: boss %s, emp %s, want admin on both", level(f.boss), level(f.emp))
+	t.Cleanup(func() {
+		c := context.Background()
+		for _, q := range []string{`DELETE FROM university_training_admins WHERE org_id=$1`, `DELETE FROM grants WHERE org_id=$1`, `DELETE FROM spaces WHERE org_id=$1 AND parent_id IS NOT NULL AND name='Training'`,
+			`DELETE FROM spaces WHERE org_id=$1 AND parent_id IS NOT NULL`, `DELETE FROM spaces WHERE org_id=$1`} {
+			_, _ = f.pools.Web.Exec(c, q, f.org)
+		}
+		for _, id := range []string{lead, fresh, hand, kept, stays} {
+			_, _ = f.pools.Web.Exec(c, `DELETE FROM local_credentials WHERE principal_id=$1`, id)
+			_, _ = f.pools.Web.Exec(c, `DELETE FROM principals WHERE id=$1`, id)
+		}
+	})
+
+	grant(ex, stays, "edit")
+	grant(tr, lead, "edit")
+	grant(tr, hand, "admin")
+	grant(tr, kept, "edit")
+	grant(fin, lead, "edit")
+	grant(fin, fresh, "edit")
+	grant(hr, hand, "edit")
+	grant(fin, kept, "edit")
+	run()
+	for who, want := range map[string]string{stays: "admin", lead: "admin", fresh: "admin", hand: "admin", kept: "admin"} {
+		if got := level(who); got != want {
+			t.Fatalf("joined: %s has %s on Training, want %s", who, got, want)
+		}
 	}
-	if level(third) != "edit" {
-		t.Fatalf("a person who only works in Training should keep edit, has %s", level(third))
+
+	// They all leave Executive.
+	exec(`DELETE FROM grants WHERE entity_id IN ($1,$2)`, fin, hr)
+	run()
+	if got := level(lead); got != "edit" {
+		t.Errorf("a person who left should be back to what they held (edit), is %s", got)
+	}
+	if got := level(fresh); got != "none" {
+		t.Errorf("a person the sync gave Training to from nothing should have none after leaving, has %s", got)
+	}
+	if got := level(hand); got != "admin" {
+		t.Errorf("an admin given by hand was taken: %s", got)
+	}
+	if got := level(kept); got != "admin" {
+		t.Errorf("somebody on the keep list lost their Training admin: %s", got)
+	}
+	if got := level(stays); got != "admin" {
+		t.Errorf("somebody still in Executive lost it: %s", got)
+	}
+
+	// An Executive with nobody in it changes nothing.
+	exec(`DELETE FROM grants WHERE entity_id=$1`, ex)
+	before := level(stays)
+	run()
+	if level(stays) != before {
+		t.Errorf("an empty Executive changed a grant")
 	}
 }
