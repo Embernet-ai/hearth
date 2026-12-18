@@ -22,7 +22,7 @@ import (
 
 // MappableCapabilities are the capabilities a role map may name.
 var MappableCapabilities = []string{
-	string(authz.Finance), string(authz.TimeAll), string(authz.Audit), string(authz.People), string(authz.Agents),
+	string(authz.Finance), string(authz.TimeAll), string(authz.Audit), string(authz.People), string(authz.Agents), string(authz.Rooms),
 }
 
 // ApplyIdPRoles makes a person's provider-given capabilities exactly want.

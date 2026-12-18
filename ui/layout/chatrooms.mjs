@@ -212,6 +212,28 @@ export async function run(name, launcher, vp) {
   // Announcements: read-only composer for non-posters is covered server-side; here the poster sees the composer and the lock text is absent
   await page.goto(base + '/chat/' + ann.id); await page.waitForSelector('.msg'); await shot('12-announcements');
 
+  // ---- who runs rooms: a person with no permission reads and posts but has no room controls, and the server says 403; Manage rooms brings them back
+  sql(`DELETE FROM capability_grants WHERE org_id = '${org}' AND principal_id = '${me}'`);
+  await page.goto(base + '/chat/' + roomId); await page.waitForSelector('.msg'); await page.waitForTimeout(1000);
+  expect((await page.locator('button[aria-label="New room"]').count()) === 0, 'a person with no permission sees the new room button');
+  await page.click('.mstack');
+  expect((await page.locator('#addroom').count()) === 0 && (await page.locator('.pop.members .rm').count()) === 0, 'a person with no permission sees add and remove');
+  await page.keyboard.press('Escape');
+  await page.click('summary[aria-label=More]');
+  const menu = await page.locator('.toolmore .pop').innerText();
+  expect(!/Rename room|Archive room/.test(menu) && /Leave room/.test(menu), 'the menu of a person with no permission: ' + menu.replace(/\n/g, ' | '));
+  await shot('13-member-without-permission');
+  expect((await post('/chat/api/rooms', { name: 'sneaky', people: [] })).status === 403, 'the server lets a person with no permission make a room');
+  expect((await post(`/chat/api/channels/${roomId}/rename`, { name: 'sneaky' })).status === 403, 'the server lets a person with no permission rename');
+  expect((await post(`/chat/api/channels/${roomId}/archived`, { archived: true })).status === 403, 'the server lets a person with no permission archive');
+  expect((await post(`/chat/api/channels/${roomId}/messages`, { body: 'still posting', parent: '' })).status === 200, 'a member can still post');
+  sql(`INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ('${org}', '${me}', 'rooms', '${me}')`);
+  await page.goto(base + '/chat?list=1'); await page.waitForTimeout(1000);
+  if (!phone) { await page.goto(base + '/chat/' + roomId); await page.waitForSelector('.msg'); await page.waitForTimeout(800); }
+  expect((await post('/chat/api/rooms', { name: 'granted room', people: [] })).status === 200, 'the server refuses a person given Manage rooms');
+  await page.reload(); await page.waitForTimeout(1000);
+  if (phone) await toList();
+  expect((await page.locator('button[aria-label="New room"]').count()) === 1, 'a person given Manage rooms does not see the new room button');
   await browser.close();
   return problems;
 }

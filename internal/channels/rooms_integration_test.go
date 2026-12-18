@@ -25,6 +25,14 @@ func (f *fx) person(t *testing.T, name string) string {
 	return id
 }
 
+// grant gives somebody a capability the way the People page does: a row in capability_grants.
+func (f *fx) grant(t *testing.T, p, capability string) {
+	t.Helper()
+	if _, err := f.pools.Web.Exec(context.Background(), `INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,$3,$2)`, f.org, p, capability); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (f *fx) members(t *testing.T, ch string) map[string]bool {
 	t.Helper()
 	list, err := f.svc.Members(context.Background(), ch)
@@ -38,8 +46,10 @@ func (f *fx) members(t *testing.T, ch string) map[string]bool {
 	return out
 }
 
-func TestAnyoneMakesARoomWithTheirPeopleAndItListsAsARoom(t *testing.T) {
+func TestARoomManagerMakesARoomWithTheirPeopleAndItListsAsARoom(t *testing.T) {
 	f := setup(t)
+	f.grant(t, f.alice, "rooms")
+	f.grant(t, f.bob, "rooms")
 	ctx := context.Background()
 	c, err := f.svc.CreateRoom(ctx, f.org, f.alice, "  Plant 3 shutdown  ", []string{f.bob, f.alice})
 	if err != nil {
@@ -74,6 +84,8 @@ func TestAnyoneMakesARoomWithTheirPeopleAndItListsAsARoom(t *testing.T) {
 
 func TestRoomPeopleAreAddedRemovedAndLeaveAndOutsidersCannot(t *testing.T) {
 	f := setup(t)
+	f.grant(t, f.alice, "rooms")
+	f.grant(t, f.bob, "rooms")
 	ctx := context.Background()
 	carol := f.person(t, "Carol")
 	c, _ := f.svc.CreateRoom(ctx, f.org, f.alice, "ops", nil)
@@ -86,7 +98,7 @@ func TestRoomPeopleAreAddedRemovedAndLeaveAndOutsidersCannot(t *testing.T) {
 	if m := f.members(t, c.ID); len(m) != 3 {
 		t.Fatalf("members %v", m)
 	}
-	// Anybody in the room takes somebody out, and a person leaves by removing themselves.
+	// A room manager in the room takes somebody out, and a person leaves by removing themselves.
 	if err := f.svc.RemoveFromRoom(ctx, f.org, f.bob, c.ID, carol); err != nil {
 		t.Fatal(err)
 	}
@@ -103,6 +115,8 @@ func TestRoomPeopleAreAddedRemovedAndLeaveAndOutsidersCannot(t *testing.T) {
 
 func TestRenameKeepsTheAddressAndEveryMessage(t *testing.T) {
 	f := setup(t)
+	f.grant(t, f.alice, "rooms")
+	f.grant(t, f.bob, "rooms")
 	ctx := context.Background()
 	c, _ := f.svc.CreateRoom(ctx, f.org, f.alice, "old name", []string{f.bob})
 	if _, err := f.svc.Post(ctx, f.org, f.subj(t, f.alice), channels.PostParams{ChannelID: c.ID, Body: "still here"}); err != nil {
@@ -120,14 +134,16 @@ func TestRenameKeepsTheAddressAndEveryMessage(t *testing.T) {
 	}
 }
 
-func TestAnArchivedRoomIsRestorableByAnyMemberAndLosesNothing(t *testing.T) {
+func TestAnArchivedRoomIsRestorableByARoomManagerAndLosesNothing(t *testing.T) {
 	f := setup(t)
+	f.grant(t, f.alice, "rooms")
+	f.grant(t, f.bob, "rooms")
 	ctx := context.Background()
 	c, _ := f.svc.CreateRoom(ctx, f.org, f.alice, "temp", []string{f.bob})
 	if _, err := f.svc.Post(ctx, f.org, f.subj(t, f.bob), channels.PostParams{ChannelID: c.ID, Body: "keep me"}); err != nil {
 		t.Fatal(err)
 	}
-	// Bob is only a member, not the room's admin, and archives it all the same.
+	// Bob is only a member, not the room's admin, and archives it as a room manager.
 	if err := f.svc.SetArchived(ctx, f.org, f.bob, c.ID, true); err != nil {
 		t.Fatal(err)
 	}
@@ -155,6 +171,8 @@ func TestAnArchivedRoomIsRestorableByAnyMemberAndLosesNothing(t *testing.T) {
 
 func TestAChannelThatExistedBecomesARoomWithItsPeopleAndHistory(t *testing.T) {
 	f := setup(t)
+	f.grant(t, f.alice, "rooms")
+	f.grant(t, f.bob, "rooms")
 	ctx := context.Background()
 	old, _ := f.svc.Create(ctx, f.org, f.alice, "old team channel", "", channels.Public)
 	if err := f.svc.Invite(ctx, f.org, f.alice, old.ID, f.bob); err != nil {
@@ -181,6 +199,7 @@ func TestAChannelThatExistedBecomesARoomWithItsPeopleAndHistory(t *testing.T) {
 
 func TestAnnouncementsTheCompanyChannelsAndDirectMessagesAreNotRooms(t *testing.T) {
 	f := setup(t)
+	f.grant(t, f.alice, "rooms")
 	ctx := context.Background()
 	ann, _ := f.svc.Create(ctx, f.org, f.alice, "Announcements", "", channels.Public)
 	if _, err := f.pools.Web.Exec(ctx, `UPDATE channels SET post_restricted = true, auto_join = true WHERE id = $1`, ann.ID); err != nil {
@@ -209,5 +228,72 @@ func TestAnnouncementsTheCompanyChannelsAndDirectMessagesAreNotRooms(t *testing.
 	}
 	if err := f.svc.RenameRoom(ctx, f.org, f.alice, dm.ID, "x"); !errors.Is(err, channels.ErrNotRoom) {
 		t.Fatalf("rename a dm: %v", err)
+	}
+}
+
+func TestOnlyAdminsAndPeopleGrantedManageRoomsRunRooms(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	admin := f.person(t, "Ada")
+	granted := f.person(t, "Gus")
+	f.grant(t, admin, "super_admin")
+	f.grant(t, granted, "rooms")
+
+	// Somebody with neither makes nothing.
+	if _, err := f.svc.CreateRoom(ctx, f.org, f.bob, "bob's room", nil); !errors.Is(err, channels.ErrNotRoomManager) {
+		t.Fatalf("a person with no permission makes a room: %v", err)
+	}
+	// An admin does, and so does somebody granted Manage rooms.
+	room, err := f.svc.CreateRoom(ctx, f.org, admin, "admins' room", []string{f.bob})
+	if err != nil {
+		t.Fatalf("admin create: %v", err)
+	}
+	if _, err := f.svc.CreateRoom(ctx, f.org, granted, "granted room", nil); err != nil {
+		t.Fatalf("granted create: %v", err)
+	}
+	// Bob is in the room and reads and posts, but runs nothing in it.
+	if _, err := f.svc.Post(ctx, f.org, f.subj(t, f.bob), channels.PostParams{ChannelID: room.ID, Body: "hello"}); err != nil {
+		t.Fatalf("a member posts: %v", err)
+	}
+	if err := f.svc.RenameRoom(ctx, f.org, f.bob, room.ID, "mine now"); !errors.Is(err, channels.ErrNotRoomManager) {
+		t.Fatalf("a member renames: %v", err)
+	}
+	if err := f.svc.AddToRoom(ctx, f.org, f.bob, room.ID, []string{f.alice}); !errors.Is(err, channels.ErrNotRoomManager) {
+		t.Fatalf("a member adds: %v", err)
+	}
+	if err := f.svc.RemoveFromRoom(ctx, f.org, f.bob, room.ID, admin); !errors.Is(err, channels.ErrNotRoomManager) {
+		t.Fatalf("a member removes somebody else: %v", err)
+	}
+	if err := f.svc.SetArchived(ctx, f.org, f.bob, room.ID, true); !errors.Is(err, channels.ErrNotRoomManager) {
+		t.Fatalf("a member archives: %v", err)
+	}
+	// The admin and the granted person (once in the room) do all of it.
+	if err := f.svc.RenameRoom(ctx, f.org, admin, room.ID, "renamed by an admin"); err != nil {
+		t.Fatalf("admin rename: %v", err)
+	}
+	if err := f.svc.AddToRoom(ctx, f.org, admin, room.ID, []string{granted}); err != nil {
+		t.Fatalf("admin add: %v", err)
+	}
+	if err := f.svc.RenameRoom(ctx, f.org, granted, room.ID, "renamed by the granted"); err != nil {
+		t.Fatalf("granted rename: %v", err)
+	}
+	if err := f.svc.RemoveFromRoom(ctx, f.org, granted, room.ID, f.bob); err != nil {
+		t.Fatalf("granted remove: %v", err)
+	}
+	if err := f.svc.SetArchived(ctx, f.org, granted, room.ID, true); err != nil {
+		t.Fatalf("granted archive: %v", err)
+	}
+	if err := f.svc.SetArchived(ctx, f.org, granted, room.ID, false); err != nil {
+		t.Fatalf("granted restore: %v", err)
+	}
+	// Everybody in a room may leave it, with no permission at all.
+	if err := f.svc.AddToRoom(ctx, f.org, admin, room.ID, []string{f.bob}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.RemoveFromRoom(ctx, f.org, f.bob, room.ID, f.bob); err != nil {
+		t.Fatalf("a member leaves: %v", err)
+	}
+	if ok, _ := f.svc.MayManageRooms(ctx, f.org, f.bob); ok {
+		t.Fatal("bob holds Manage rooms")
 	}
 }

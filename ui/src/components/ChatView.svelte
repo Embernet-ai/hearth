@@ -49,8 +49,10 @@
   let recMs = $state(0);
   let recWave: number[] = $state([]);
   let undo: string | null = $state(null);
-  let settings: any = $state({ maxImageMb: 25, maxVideoMb: 500, maxVoiceSecs: 600, gifRating: 'r', gifEnabled: true, admin: false });
+  let settings: any = $state({ maxImageMb: 25, maxVideoMb: 500, maxVoiceSecs: 600, gifRating: 'r', gifEnabled: true, admin: false, canManageRooms: false });
   let showSettings = $state(false);
+  // Only a Hearth admin, or somebody given Manage rooms, makes and runs rooms; everybody in one reads it, posts in it and leaves it. The server refuses anybody else.
+  const runsRooms = $derived(!!settings.canManageRooms);
   let areas: any[] = $state([]);
   async function openSettings() { showSettings = !showSettings; if (showSettings && settings.admin && !areas.length) { try { areas = (await j('/chat/api/areas')).areas; } catch { /* the form stays empty */ } } }
   async function markDept(a: any) { try { await j(`/spaces/${a.id}/department`, { method: 'POST', body: new URLSearchParams({ department: a.department ? '' : 'on' }) }); a.department = !a.department; areas = [...areas]; await loadRail(); } catch (e: any) { err = e.message; } }
@@ -459,8 +461,8 @@
           {/each}
         {/if}
         {#if showDepts && !archivedView && (chip !== 'unread' || unreadOnly(plainChannels).length)}
-          <p class="sec secrow">Rooms<button type="button" class="ib sm" aria-label="New room" title="New room" aria-expanded={newRoom} onclick={() => (newRoom = !newRoom)}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></p>
-          {#if newRoom}
+          <p class="sec secrow">Rooms{#if runsRooms}<button type="button" class="ib sm" aria-label="New room" title="New room" aria-expanded={newRoom} onclick={() => (newRoom = !newRoom)}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>{/if}</p>
+          {#if newRoom && runsRooms}
             <form class="dmnew roomnew" onsubmit={(e) => { e.preventDefault(); makeRoom(); }} aria-label="New room">
               <input type="text" placeholder="Name the room" aria-label="Room name" maxlength="80" bind:value={roomName} />
               <div class="pend">{#each roomPick as p}<span class="pchip">{p.name}<button type="button" aria-label={'Remove ' + p.name} onclick={() => (roomPick = roomPick.filter((x) => x.id !== p.id))}>×</button></span>{/each}</div>
@@ -474,7 +476,7 @@
               <span class="hash">#</span><span class="nm">{c.name}</span>
               {#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}
             </a>
-          {:else}{#if chip !== 'unread' && !newRoom}<p class="muted pad small">Make a room with the plus.</p>{/if}{/each}
+          {:else}{#if chip !== 'unread' && !newRoom}<p class="muted pad small">{runsRooms ? 'Make a room with the plus.' : 'No rooms yet.'}</p>{/if}{/each}
           <button type="button" class="archrow" aria-expanded={!!archivedRooms} onclick={toggleArchivedRooms}>{archivedRooms ? 'Hide archived rooms' : 'Archived rooms'}</button>
           {#if archivedRooms}
             {#each archivedRooms as c (c.id)}
@@ -513,10 +515,10 @@
           </button>
             <div class="pop members" role="dialog" aria-label="Members" hidden={!membersOpen}>
               <p class="sec">Members</p>
-              <ul>{#each memberList as p}<li><span class="av sm" style={tint(p.Name)} aria-hidden="true">{initials(p.Name)}</span>{p.Name}{#if p.Role === 'admin' && !isRoom} <span class="tag">admin</span>{/if}{#if isRoom && ch.Member && !archived}<button type="button" class="ghost small rm" aria-label={'Remove ' + p.Name} onclick={() => removeFromRoom(p)}>Remove</button>{/if}</li>{/each}</ul>
-              {#if isRoom && ch.Member && !archived}
-                <div class="invite"><label for="addroom">Add somebody</label>
-                  <select id="addroom" bind:value={addPick}><option value="">Choose a person</option>{#each people.filter((x) => !memberList.some((m: any) => m.PrincipalID === x.id)) as p}<option value={p.id}>{p.name}</option>{/each}</select><button type="button" class="primary small" disabled={!addPick} onclick={addToRoom}>Add</button></div>
+              <ul>{#each memberList as p}<li><span class="av sm" style={tint(p.Name)} aria-hidden="true">{initials(p.Name)}</span>{p.Name}{#if p.Role === 'admin' && !isRoom} <span class="tag">admin</span>{/if}{#if isRoom && runsRooms && ch.Member && !archived}<button type="button" class="ghost small rm" aria-label={'Remove ' + p.Name} onclick={() => removeFromRoom(p)}>Remove</button>{/if}</li>{/each}</ul>
+              {#if isRoom}
+                {#if runsRooms && ch.Member && !archived}<div class="invite"><label for="addroom">Add somebody</label>
+                  <select id="addroom" bind:value={addPick}><option value="">Choose a person</option>{#each people.filter((x) => !memberList.some((m: any) => m.PrincipalID === x.id)) as p}<option value={p.id}>{p.name}</option>{/each}</select><button type="button" class="primary small" disabled={!addPick} onclick={addToRoom}>Add</button></div>{/if}
               {:else if ch.Member && !archived && !isDM && !locked}
                 <form method="post" action={'/chat/' + chId + '/invite'} class="invite"><label for="principal">Add somebody</label>
                   <select id="principal" name="principal">{#each dot?.People ?? [] as p}<option value={p.ID}>{p.Name}</option>{/each}</select><button type="submit" class="primary small">Add</button></form>
@@ -531,9 +533,9 @@
             {#if restricted && settings.admin}<button type="button" class="ghost" onclick={(e) => openPosters(e)}>Who can post</button>{/if}
             {#if settings.admin && !locked}<button type="button" class="ghost" onclick={openSettings}>Chat settings</button>{/if}
             {#if isRoom && ch.Member}
-              {#if !archived}<button type="button" class="ghost" onclick={(e) => openRename(e)}>Rename room</button>{/if}
+              {#if runsRooms && !archived}<button type="button" class="ghost" onclick={(e) => openRename(e)}>Rename room</button>{/if}
               {#if !archived}<form method="post" action={'/chat/' + chId + '/leave'} class="inline" data-confirm={'Leave ' + ch.Name + '? You lose access to everything attached to it.'}><button class="ghost" type="submit">Leave room</button></form>{/if}
-              <button type="button" class="ghost" onclick={(e) => archiveRoom(!archived, e)}>{archived ? 'Restore room' : 'Archive room'}</button>
+              {#if runsRooms}<button type="button" class="ghost" onclick={(e) => archiveRoom(!archived, e)}>{archived ? 'Restore room' : 'Archive room'}</button>{/if}
             {:else if ch.Member && !isDM && ch.Kind !== 'department' && !locked}
               <form method="post" action={'/chat/' + chId + '/leave'} class="inline" data-confirm={'Leave ' + ch.Name + '? You lose access to everything attached to it.'}><button class="ghost" type="submit">Leave</button></form>
               <form method="post" action={'/chat/' + chId + (archived ? '/unarchive' : '/archive')} class="inline"><button class="ghost" type="submit">{archived ? 'Restore channel' : 'Archive channel'}</button></form>

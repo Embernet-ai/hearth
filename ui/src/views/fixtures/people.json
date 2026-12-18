@@ -181,6 +181,11 @@
    "$": "agents",
    "Describes": "Agents, API tokens, webhooks.",
    "Label": "Agents and API"
+  },
+  {
+   "$": "rooms",
+   "Describes": "Making chat rooms, and renaming, filling and archiving them.",
+   "Label": "Manage rooms"
   }
  ],
  "Grants": {

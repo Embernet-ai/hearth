@@ -49,13 +49,17 @@ const (
 
 	// Agents is machine access: agents, API tokens, webhooks, the connector.
 	Agents Capability = "agents"
+
+	// Rooms is making and running chat rooms: creating one, renaming it, adding and removing its people, archiving and restoring it.
+	// Everybody in a room still reads it, posts in it and leaves it.
+	Rooms Capability = "rooms"
 )
 
 // Grantable is every capability a super admin can hand out, in the order a
 // page should list them. SuperAdmin is deliberately absent: making somebody a
 // super admin is not the same kind of act as letting them see the audit log,
 // and putting it in the same checklist invites it to be done by accident.
-var Grantable = []Capability{Finance, TimeAll, Audit, People, Agents}
+var Grantable = []Capability{Finance, TimeAll, Audit, People, Agents, Rooms}
 
 // Label is what to call this on a page.
 func (c Capability) Label() string {
@@ -72,6 +76,8 @@ func (c Capability) Label() string {
 		return "People and teams"
 	case Agents:
 		return "Agents and API"
+	case Rooms:
+		return "Manage rooms"
 	}
 	return string(c)
 }
@@ -93,6 +99,8 @@ func (c Capability) Describes() string {
 		return "Adding colleagues, managing teams, directory provisioning."
 	case Agents:
 		return "Agents, API tokens, webhooks."
+	case Rooms:
+		return "Making chat rooms, and renaming, filling and archiving them."
 	}
 	return ""
 }

@@ -78,6 +78,10 @@ func TestReactionsToggleAndFollowReadAccess(t *testing.T) {
 
 func TestArchivedChannelLeavesTheListAndSearchButStaysReadable(t *testing.T) {
 	f := setup(t)
+	// A plain channel is a room now, and rooms are archived by a room manager.
+	if _, err := f.pools.Web.Exec(context.Background(), `INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,'rooms',$2)`, f.org, f.alice); err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	ch, _ := f.svc.Create(ctx, f.org, f.alice, "old-chat", "", channels.Public)
 	if _, err := f.svc.Post(ctx, f.org, f.subj(t, f.alice), channels.PostParams{ChannelID: ch.ID, Body: "the hydraulic cooler failed"}); err != nil {

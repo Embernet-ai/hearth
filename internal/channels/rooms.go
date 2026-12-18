@@ -22,6 +22,29 @@ const MaxRoomName = 80
 // ErrNotRoom means the action is only for a custom room and this conversation is not one.
 var ErrNotRoom = errors.New("channels: that is not a room")
 
+// ErrNotRoomManager means the person is neither a Hearth admin nor holds Manage rooms. They still read, post in and leave their rooms.
+var ErrNotRoomManager = errors.New("channels: only a Hearth admin, or somebody given Manage rooms, can do that")
+
+// MayManageRooms is whether this person runs rooms: the Rooms capability, which a super admin holds through super_admin. It is Hearth's own
+// permission system (internal/authz/capability.go, Held.Has), granted on the person's page, with nothing of its own on top.
+func (s *Service) MayManageRooms(ctx context.Context, orgID, principalID string) (bool, error) {
+	if s.authz == nil {
+		return false, nil
+	}
+	return s.authz.HasCapability(ctx, orgID, principalID, "rooms")
+}
+
+func (s *Service) requireRoomManager(ctx context.Context, orgID, principalID string) error {
+	ok, err := s.MayManageRooms(ctx, orgID, principalID)
+	if err != nil {
+		return fmt.Errorf("channels: rooms capability: %w", err)
+	}
+	if !ok {
+		return ErrNotRoomManager
+	}
+	return nil
+}
+
 // isRoom is the rule for what a room is, in one place. It matches the SQL guard in roomOf.
 func isRoom(kind, slug string, system, restricted bool) bool {
 	return kind == "channel" && !system && !restricted && slug != "everyone" && slug != "announcements"
@@ -48,9 +71,12 @@ func (s *Service) roomOf(ctx context.Context, orgID, actorID, channelID string) 
 	return slug, nil
 }
 
-// CreateRoom makes a private room named name, with the maker and the people chosen in it. A name somebody already used gets a number after
+// CreateRoom (room managers only) makes a private room named name, with the maker and the people chosen in it. A name somebody already used gets a number after
 // it, so making a room never tells anybody that a private room of that name exists.
 func (s *Service) CreateRoom(ctx context.Context, orgID, principalID, name string, people []string) (*Channel, error) {
+	if err := s.requireRoomManager(ctx, orgID, principalID); err != nil {
+		return nil, err
+	}
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: a room needs a name", ErrEmpty)
@@ -87,7 +113,7 @@ func (s *Service) CreateRoom(ctx context.Context, orgID, principalID, name strin
 	return c, nil
 }
 
-// RenameRoom gives a room a new name. Its address and everything in it stay as they were.
+// RenameRoom (room managers only) gives a room a new name. Its address and everything in it stay as they were.
 func (s *Service) RenameRoom(ctx context.Context, orgID, actorID, channelID, name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -95,6 +121,9 @@ func (s *Service) RenameRoom(ctx context.Context, orgID, actorID, channelID, nam
 	}
 	if utf8.RuneCountInString(name) > MaxRoomName {
 		return fmt.Errorf("%w: a room's name is at most %d characters", ErrEmpty, MaxRoomName)
+	}
+	if err := s.requireRoomManager(ctx, orgID, actorID); err != nil {
+		return err
 	}
 	if _, err := s.roomOf(ctx, orgID, actorID, channelID); err != nil {
 		return err
@@ -108,6 +137,9 @@ func (s *Service) RenameRoom(ctx context.Context, orgID, actorID, channelID, nam
 
 // AddToRoom puts people in a room. Anybody in the room may.
 func (s *Service) AddToRoom(ctx context.Context, orgID, actorID, channelID string, people []string) error {
+	if err := s.requireRoomManager(ctx, orgID, actorID); err != nil {
+		return err
+	}
 	if _, err := s.roomOf(ctx, orgID, actorID, channelID); err != nil {
 		return err
 	}
@@ -119,9 +151,15 @@ func (s *Service) AddToRoom(ctx context.Context, orgID, actorID, channelID strin
 	return nil
 }
 
-// RemoveFromRoom takes somebody out of a room, and with them everything the room was granting them. Anybody in the room may, and the person
+// RemoveFromRoom takes somebody out of a room, and with them everything the room was granting them. A room manager may (a person may always leave), and the person
 // removed keeps nothing of the room but no history is lost: what they wrote stays in it.
 func (s *Service) RemoveFromRoom(ctx context.Context, orgID, actorID, channelID, principalID string) error {
+	// Leaving is every member's right; taking somebody else out is the room managers'.
+	if principalID != actorID {
+		if err := s.requireRoomManager(ctx, orgID, actorID); err != nil {
+			return err
+		}
+	}
 	if _, err := s.roomOf(ctx, orgID, actorID, channelID); err != nil {
 		return err
 	}

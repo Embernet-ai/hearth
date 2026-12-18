@@ -141,6 +141,8 @@ type Mention struct {
 type Authorizer interface {
 	Require(ctx context.Context, subjects core.Subjects, ref core.Ref, required core.AccessLevel) error
 	Grant(ctx context.Context, orgID string, ref core.Ref, subject core.Subject, level core.AccessLevel, grantedBy string) error
+	// HasCapability is whether somebody holds a capability, a super admin holding all of them (authz.Service, capability.go).
+	HasCapability(ctx context.Context, orgID, principalID, capability string) (bool, error)
 }
 
 type Service struct {
