@@ -86,6 +86,13 @@ function attach(box) {
       const c = editor.chain().focus()
       if (kind === 'bold') c.toggleBold().run()
       else if (kind === 'italic') c.toggleItalic().run()
+      else if (kind === 'underline') c.toggleUnderline().run()
+      else if (kind === 'strike') c.toggleStrike().run()
+      else if (kind.startsWith('size:')) {
+        const size = kind.slice(5)
+        if (size) c.setTextSize(size).run()
+        else c.unsetTextSize().run()
+      }
       else if (kind === 'list') c.toggleBulletList().run()
       else if (kind === 'checklist') c.toggleTaskList().run()
       else if (kind === 'heading') c.toggleHeading({ level: 2 }).run()

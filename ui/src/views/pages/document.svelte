@@ -193,8 +193,14 @@
 {/snippet}
 {#snippet mdbar(dot)}
 <div  class="mdbar"  role="toolbar"  aria-label="Formatting">
-  <button  type="button"  class="ghost small"  data-md="bold"  title="Bold"><strong>B</strong></button>
-  <button  type="button"  class="ghost small"  data-md="italic"  title="Italic"><em>I</em></button>
+  <button  type="button"  class="ghost small"  data-md="bold"  title="Bold (Ctrl+B)"><strong>B</strong></button>
+  <button  type="button"  class="ghost small"  data-md="italic"  title="Italic (Ctrl+I)"><em>I</em></button>
+  <button  type="button"  class="ghost small"  data-md="underline"  title="Underline (Ctrl+U)"><u>U</u></button>
+  <button  type="button"  class="ghost small"  data-md="strike"  title="Strikethrough (Ctrl+Shift+X)"><s>S</s></button>
+  <select  class="mdsize"  data-mdsize  aria-label="Text size"  title="Text size">
+    <option  value=""  selected  disabled  hidden>Size</option>
+    <option value="tiny">Tiny</option><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option><option value="xlarge">Extra large</option><option value="huge">Huge</option><option value="giant">Giant</option>
+  </select>
   <button  type="button"  class="ghost small"  data-md="link"  title="Link">Link</button>
   <button  type="button"  class="ghost small"  data-md="list"  title="List">&bull; List</button>
   <button  type="button"  class="ghost small"  data-md="checklist"  title="Checklist">&#9745; Checklist</button>

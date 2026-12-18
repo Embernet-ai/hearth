@@ -25,6 +25,12 @@ const same = [
   r`\- not a list`,
   r`1\. not a list`,
   r`\> not a quote`,
+  'a ++under++ and ~~gone~~ and [size=large]big[/size] text',
+  '[size=giant]**bold** and ++under++[/size]',
+  r`C\++ and C\++ are fine`,
+  'one ~tilde~ and 5~6 stay',
+  r`\++not underline\++ and \~~not struck\~~`,
+  r`\[size=large\]literal\[/size\]`,
 ]
 let bad = 0
 for (const s of same) {
@@ -43,6 +49,9 @@ const typed = [
   ['> not a quote', r`\> not a quote`],
   ['1. not a list', r`1\. not a list`],
   [r`C:\Users and \\server`, r`C:\Users and \\server`],
+  ['a++b++c and ~~x~~', r`a\++b\++c and \~~x\~~`],
+  ['C++', r`C\++`],
+  ['[size=large]x[/size]', r`\[size=large\]x\[/size\]`],
 ]
 for (const [t, want] of typed) {
   const out = m.serialize({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] })
@@ -50,6 +59,25 @@ for (const [t, want] of typed) {
     bad++
     console.log('TYPED', JSON.stringify(t), '=>', JSON.stringify(out), 'want', JSON.stringify(want))
   }
+}
+// What the editor makes of marks written by hand, or by the server's own rules.
+const marksOf = (md) => {
+  const found = new Set()
+  const walk = (n) => { (n.marks || []).forEach((k) => found.add(k.type)); (n.content || []).forEach(walk) }
+  walk(m.parse(md))
+  return [...found].sort().join(',')
+}
+for (const [md, want] of [
+  ['a ++under++ b', 'underline'],
+  ['a ~~gone~~ b', 'strike'],
+  ['[size=huge]big[/size]', 'textSize'],
+  ['++[a link](https://example.com)++', 'link,underline'],
+  ['C++ and C++ are fine', ''],
+  ['one ~tilde~ stays', ''],
+  ['[size=nope]x[/size]', ''],
+]) {
+  const got = marksOf(md)
+  if (got !== want) { bad++; console.log('MARKS', JSON.stringify(md), '=>', got, 'want', want) }
 }
 console.log(bad ? `${bad} problem(s)` : 'all round-trips ok')
 process.exit(bad ? 1 : 0)

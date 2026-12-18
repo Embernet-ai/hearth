@@ -25,7 +25,8 @@
 //   data-nav-key                  remember a sidebar section folded or open (this browser only)
 //   data-drag-handle              drag the popover it sits in (any popover also drags by its heading or background)
 //   any textarea                  grows as you type, so nothing hides behind a scrollbar
-//   data-md                       the formatting toolbar: bold, italic, link, list, Open big
+//   data-md                       the formatting toolbar: bold, italic, underline, strikethrough, link, list, Open big
+//   data-mdsize                   the text size menu in that toolbar
 //
 // Bound with delegated listeners on the document rather than by walking the
 // page at load, so anything drawn afterwards behaves the same as the markup
@@ -345,11 +346,22 @@
     if (!box.hasAttribute("data-md-touched")) { box.setSelectionRange(box.value.length, box.value.length); }
     var start = box.selectionStart, end = box.selectionEnd;
     var sel = box.value.slice(start, end);
-    if (kind === "bold" || kind === "italic") {
-      var mark = kind === "bold" ? "**" : "*";
-      var word = sel || (kind === "bold" ? "bold text" : "italic text");
+    if (kind === "bold" || kind === "italic" || kind === "underline" || kind === "strike") {
+      var mark = { bold: "**", italic: "*", underline: "++", strike: "~~" }[kind];
+      var word = sel || { bold: "bold text", italic: "italic text", underline: "underlined text", strike: "struck text" }[kind];
       put(box, mark + word + mark, start, end);
       box.setSelectionRange(start + mark.length, start + mark.length + word.length);
+    } else if (kind.indexOf("size:") === 0) {
+      // [size=large]text[/size]; Normal takes the size off text that already has one.
+      var size = kind.slice(5);
+      var inner = sel;
+      var span = /^\[size=[a-z]+\]([\s\S]*)\[\/size\]$/.exec(sel);
+      if (span) { inner = span[1]; }
+      inner = inner || "text";
+      var wrapped = size ? "[size=" + size + "]" + inner + "[/size]" : inner;
+      put(box, wrapped, start, end);
+      var lead = size ? ("[size=" + size + "]").length : 0;
+      box.setSelectionRange(start + lead, start + lead + inner.length);
     } else if (kind === "link") {
       var label = sel || "link text";
       put(box, "[" + label + "](https://)", start, end);
@@ -410,6 +422,17 @@
     } else {
       format(box, btn.getAttribute("data-md"));
     }
+  });
+  // The size menu in the toolbar: a select, so it is not a click on a [data-md] button.
+  document.addEventListener("change", function (ev) {
+    var sel = ev.target;
+    if (!sel.hasAttribute || !sel.hasAttribute("data-mdsize")) { return; }
+    var form = sel.closest("form");
+    var box = form && form.querySelector("textarea");
+    var kind = "size:" + (sel.value === "normal" ? "" : sel.value);
+    sel.selectedIndex = 0;
+    if (!box) { return; }
+    if (box.hearthRich && box.hidden) { box.hearthRich.format(kind); } else { box.focus(); format(box, kind); }
   });
   // Escape leaves the big editor first, rather than also closing the task
   // panel around it and losing the place.

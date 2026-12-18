@@ -298,11 +298,11 @@ func inline(s string, opts Options) string {
 			break
 		}
 		end += start + 1
-		b.WriteString(textEscapes.Replace(emphasis(linkify(escaped[:start], opts))))
+		b.WriteString(textEscapes.Replace(marksHTML(emphasis(linkify(markPlaceholders(escaped[:start]), opts)))))
 		b.WriteString("<code>" + codeEscapes.Replace(escaped[start+1:end]) + "</code>")
 		escaped = escaped[end+1:]
 	}
-	b.WriteString(textEscapes.Replace(emphasis(linkify(escaped, opts))))
+	b.WriteString(textEscapes.Replace(marksHTML(emphasis(linkify(markPlaceholders(escaped), opts)))))
 
 	// A single newline is a line break. See writeParagraph.
 	return strings.ReplaceAll(b.String(), "\n", "<br>\n")

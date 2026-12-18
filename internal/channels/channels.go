@@ -25,6 +25,7 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/jobs"
+	"github.com/Embernet-ai/hearth/internal/platform/markdown"
 )
 
 var (
@@ -244,6 +245,7 @@ func (s *Service) list(ctx context.Context, orgID, principalID string, archived 
 			&c.Member, &c.Members, &c.Unread, &c.Attached, &c.ArchivedAt, &c.Source, &c.Kind, &c.Peers, &c.LastLine, &c.LastAt, &c.LastRead, &c.System); err != nil {
 			return nil, fmt.Errorf("channels: scan: %w", err)
 		}
+		c.LastLine = markdown.PlainSnippet(c.LastLine)
 		out = append(out, c)
 	}
 	return out, rows.Err()
@@ -280,6 +282,7 @@ func (s *Service) Get(ctx context.Context, orgID, principalID, id string) (*Chan
 	case err != nil:
 		return nil, fmt.Errorf("channels: get %s: %w", id, err)
 	}
+	c.LastLine = markdown.PlainSnippet(c.LastLine)
 	return c, nil
 }
 
