@@ -10,12 +10,7 @@ DECLARE
     cand text;
     n int := 1;
 BEGIN
-    -- Accents and ligatures become plain letters first (Åsa Müller-Ek is asa.muller.ek), then every other run of characters is one dot.
-    base := replace(replace(replace(replace(replace(replace(replace(replace(coalesce(p_name, ''), 'ß', 'ss'), 'æ', 'ae'), 'Æ', 'ae'), 'œ', 'oe'), 'Œ', 'oe'), 'þ', 'th'), 'Þ', 'th'), 'ẞ', 'ss');
-    base := translate(base,
-        'àáâãäåāăąçćĉċčďđðèéêëēĕėęěĝğġģĥħìíîïĩīĭįıĵķĺļľłńņňñòóôõöøōŏőŕŗřśŝşšţťŧùúûüũūŭůűųŵýÿŷźżžÀÁÂÃÄÅĀĂĄÇĆĈĊČĎĐÐÈÉÊËĒĔĖĘĚĜĞĠĢĤĦÌÍÎÏĨĪĬĮIĴĶĹĻĽŁŃŅŇÑÒÓÔÕÖØŌŎŐŔŖŘŚŜŞŠŢŤŦÙÚÛÜŨŪŬŮŰŲŴÝŸŶŹŻŽ',
-        'aaaaaaaaacccccdddeeeeeeeeegggghhiiiiiiiiijkllllnnnnooooooooorrrsssstttuuuuuuuuuuwyyyzzzaaaaaaaaacccccdddeeeeeeeeegggghhiiiiiiiiijkllllnnnnooooooooorrrsssstttuuuuuuuuuuwyyyzzz');
-    base := trim(both '.' from regexp_replace(lower(base), '[^a-z0-9]+', '.', 'g'));
+    base := trim(both '.' from regexp_replace(lower(coalesce(p_name, '')), '[^a-z0-9]+', '.', 'g'));
     IF base = '' THEN base := 'person'; END IF;
     base := left(base, 56);
     cand := base;
