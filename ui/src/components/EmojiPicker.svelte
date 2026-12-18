@@ -25,10 +25,12 @@
     } catch { failed = true; }
   });
 
-  const byChar = $derived(new Map(items.map((i) => [i.char, i])));
+  // A recent or frequent emoji is kept exactly as it was sent, skin tone and all, so it is found by the base emoji or by any of its tones.
+  const byChar = $derived(new Map(items.flatMap((i) => [[i.char, i] as [string, EmojiItem], ...(i.tones ?? []).map((t) => [t, i] as [string, EmojiItem])])));
   const hits = $derived(ready && q.trim() ? search(items, q, wanted) : []);
-  const recentItems = $derived(prefs.recent.map((c) => byChar.get(c)).filter((x): x is EmojiItem => !!x).slice(0, 16));
-  const frequentItems = $derived(frequent(prefs, 16).map((c) => byChar.get(c)).filter((x): x is EmojiItem => !!x));
+  const known = (c: string) => { const it = byChar.get(c); return it ? { it, c } : null; };
+  const recentItems = $derived(prefs.recent.map(known).filter((x): x is { it: EmojiItem; c: string } => !!x).slice(0, 16));
+  const frequentItems = $derived(frequent(prefs, 16).map(known).filter((x): x is { it: EmojiItem; c: string } => !!x));
   const sections = $derived(groups.map((g, gi) => ({ key: g, items: items.filter((i) => i.group === gi) })));
 
   function pick(it: EmojiItem) {
@@ -36,6 +38,11 @@
     prefs = used(prefs, it.tones ? e : it.char);
     writePrefs(prefs);
     onpick(e);
+  }
+  function pickKept(x: { it: EmojiItem; c: string }) {
+    prefs = used(prefs, x.c);
+    writePrefs(prefs);
+    onpick(x.c);
   }
   function setTone(n: number) { prefs = { ...prefs, tone: n }; writePrefs(prefs); tonesOpen = false; }
   function jump(g: string) { scroller?.querySelector(`[data-group="${g}"]`)?.scrollIntoView({ block: 'start' }); }
@@ -67,8 +74,8 @@
         <div class="epgrid">{#each hits as it (it.i)}<button type="button" onclick={() => pick(it)} title={it.label} aria-label={it.label}>{shown(it)}</button>{/each}</div>
       {:else}<p class="muted small pad">No emoji for that. Try another word.</p>{/if}
     {:else}
-      {#if recentItems.length}<p class="epgroup" data-group="recent">Recent</p><div class="epgrid">{#each recentItems as it (it.i)}<button type="button" onclick={() => pick(it)} title={it.label} aria-label={it.label}>{shown(it)}</button>{/each}</div>{/if}
-      {#if frequentItems.length}<p class="epgroup">Frequently used</p><div class="epgrid">{#each frequentItems as it (it.i)}<button type="button" onclick={() => pick(it)} title={it.label} aria-label={it.label}>{shown(it)}</button>{/each}</div>{/if}
+      {#if recentItems.length}<p class="epgroup" data-group="recent">Recent</p><div class="epgrid">{#each recentItems as x (x.c)}<button type="button" onclick={() => pickKept(x)} title={x.it.label} aria-label={x.it.label}>{x.c}</button>{/each}</div>{/if}
+      {#if frequentItems.length}<p class="epgroup">Frequently used</p><div class="epgrid">{#each frequentItems as x (x.c)}<button type="button" onclick={() => pickKept(x)} title={x.it.label} aria-label={x.it.label}>{x.c}</button>{/each}</div>{/if}
       {#each sections as s (s.key)}
         <p class="epgroup" data-group={s.key}>{GROUP_LABELS[s.key] ?? s.key}</p>
         <div class="epgrid">{#each s.items as it (it.i)}<button type="button" onclick={() => pick(it)} title={it.label} aria-label={it.label}>{shown(it)}</button>{/each}</div>
