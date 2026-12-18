@@ -3858,8 +3858,8 @@ func (r *runner) theDirectoryCanProvisionAndRevoke(stamp string) {
 	  "Operations":[{"op":"replace","path":"active","value":"False"}]}`)
 	// The whole row, not the text after the first mention of the id: that
 	// mention is in the form at the end of the row and the status cell is
-	// before it.
-	their := personRow(r.get("/people"), personID)
+	// before it. A suspended account is out of the default list, so it is read under the admin filter.
+	their := personRow(r.get("/people?suspended=1"), personID)
 	r.check("the directory can deactivate somebody",
 		code == http.StatusOK && strings.Contains(their, "suspended"),
 		fmt.Sprintf("HTTP %d, and the account is not suspended", code))
