@@ -1,0 +1,56 @@
+{{- if .Values.backup.enabled }}
+# Gives the backup volume a first consumer before an upgrade. On a storage class that binds when a pod first uses a volume
+# (k3s local-path), the backups volume stays Pending until the nightly backup runs, and `helm upgrade --wait` calls a Pending
+# volume "not ready" and marks the release failed (hearth-private-ai-node-011 on the house cluster, 2026-12-18: every upgrade
+# failed with "PVC is not Bound" for the first night). This Job mounts it once, writes a probe file, and goes away. The volume
+# exists on every upgrade, since it is kept when a release goes (helm.sh/resource-policy: keep), and a fresh install has no
+# Pending wait to worry about, so this runs on upgrade only.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "hearth.fullname" . }}-backup-bind
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "hearth.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        {{- include "hearth.componentSelectorLabels" (dict "root" . "component" "backup-bind") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml (merge (dict "fsGroup" .Values.backup.fsGroup) .Values.podSecurityContext) | nindent 8 }}
+      containers:
+        - name: bind
+          image: {{ include "hearth.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - /usr/local/bin/hearthctl
+          args:
+            - bind
+            - -dir
+            - /backups
+          volumeMounts:
+            - name: backups
+              mountPath: /backups
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.backup.resources | nindent 12 }}
+      volumes:
+        - name: backups
+          persistentVolumeClaim:
+            claimName: {{ include "hearth.fullname" . }}-backups
+{{- end }}
