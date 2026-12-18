@@ -280,6 +280,7 @@
   "IsOwner": false,
   "LastLoginAt": null,
   "PrincipalID": "p1",
+  "ReportsExempt": false,
   "Status": "active"
  },
  "PersonManaged": null,
@@ -293,6 +294,7 @@
    "IsOwner": false,
    "LastLoginAt": null,
    "PrincipalID": "p1",
+   "ReportsExempt": false,
    "Status": "active"
   }
  ],

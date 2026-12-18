@@ -337,6 +337,7 @@
   "IsOwner": false,
   "LastLoginAt": null,
   "PrincipalID": "p1",
+  "ReportsExempt": false,
   "Status": "active"
  },
  "PersonManaged": [
@@ -355,6 +356,7 @@
    "IsOwner": false,
    "LastLoginAt": null,
    "PrincipalID": "p1",
+   "ReportsExempt": false,
    "Status": "active"
   }
  ],
