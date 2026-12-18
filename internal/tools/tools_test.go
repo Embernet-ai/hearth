@@ -22,3 +22,25 @@ func TestParseReadsCardsAndRefusesMistakes(t *testing.T) {
 		}
 	}
 }
+
+func TestWithPhoneAddsTheRungCard(t *testing.T) {
+	cards, _ := Parse(`[{"name":"Ops","description":"Orders","href":"https://ops.example"}]`)
+	got, err := WithPhone(cards, " https://phone.example/ ")
+	if err != nil || len(got) != 2 || got[1].Name != "Rung" || got[1].Href != "https://phone.example/" {
+		t.Fatalf("WithPhone = %+v, %v", got, err)
+	}
+	if got, err := WithPhone(nil, ""); err != nil || got != nil {
+		t.Errorf("no phone address = %v, %v, want the cards untouched", got, err)
+	}
+	// A card the installation already worded for that address is kept, not doubled.
+	own, _ := Parse(`[{"name":"Phone","description":"Our phone","href":"https://phone.example"}]`)
+	if got, _ := WithPhone(own, "https://phone.example"); len(got) != 1 || got[0].Name != "Phone" {
+		t.Errorf("own card = %+v, want it kept alone", got)
+	}
+	if _, err := WithPhone(nil, "javascript:alert(1)"); err == nil {
+		t.Error("a bad address must be refused at startup")
+	}
+	if PhoneBase(" https://phone.example/ ") != "https://phone.example" {
+		t.Error("PhoneBase should trim the slash")
+	}
+}

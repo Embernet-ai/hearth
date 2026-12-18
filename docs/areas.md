@@ -72,5 +72,9 @@ tools:
     note: Signs in with Vord.
 ```
 
+Set `HEARTH_PHONE_URL` (the chart's `phone.url`) to where Rung, the company phone, is, and Tools gets a Rung card that opens it. Rung signs in
+with the Vord session the person already has, so the card lands in the phone with no second sign-in. The same address turns a phone number on a
+contact or a company into a link that opens Rung with the number ready, and Rung places the call.
+
 A card needs a name and an `http` or `https` address, and the server refuses to start with a mistake in the list rather than show
 a dead card. With no list, the Tools entry is not in the rail.

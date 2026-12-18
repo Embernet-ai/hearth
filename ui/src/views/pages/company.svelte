@@ -1,6 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import { callHref } from '../../lib/phone';
   import { fieldspanel, emberopspanel, followupspanel, mailpanel, timeline, addactivity, ownerselect, favstar } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
@@ -171,7 +172,7 @@
           <a  href={("/contacts/" + S(d7?.ID))}>{d7?.Name}</a>
           {#if F.t(d7?.Title)}<span  class="muted small">{d7?.Title}</span>{/if}
           {#if F.t(d7?.Email)}<a  class="muted small"  href={("mailto:" + S(d7?.Email))}>{d7?.Email}</a>{/if}
-          {#if F.t(d7?.Phone)}<span  class="muted small">{d7?.Phone}</span>{/if}
+          {#if F.t(d7?.Phone)}{#if callHref(dot?.PhoneURL, d7?.Phone)}<a  class="muted small"  href={callHref(dot?.PhoneURL, d7?.Phone)}  target="_blank"  rel="noopener noreferrer"  data-call  title="Call with Rung">{d7?.Phone}</a>{:else}<span  class="muted small">{d7?.Phone}</span>{/if}{/if}
         </li>
       {/each}
     </ul>

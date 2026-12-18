@@ -201,6 +201,8 @@ type Config struct {
 	FormsURL, FormsAPIKey                                  string
 	SocialURL, SocialAPIKey                                string
 	ToolsJSON                                              string
+	// PhoneURL is where Rung, the company phone, is. It adds the Rung card to Tools and turns a person's phone number into a call.
+	PhoneURL string
 	// ConnectorsEvery is how often the connectors pull. Zero means every ten minutes.
 	ConnectorsEvery time.Duration
 
@@ -468,6 +470,7 @@ func Load() (*Config, error) {
 	cfg.SocialURL = strings.TrimSpace(os.Getenv("HEARTH_SOCIAL_URL"))
 	cfg.SocialAPIKey = os.Getenv("HEARTH_SOCIAL_API_KEY")
 	cfg.ToolsJSON = os.Getenv("HEARTH_TOOLS")
+	cfg.PhoneURL = strings.TrimSpace(os.Getenv("HEARTH_PHONE_URL"))
 	for _, a := range []struct{ name, url, cred string }{
 		{"MARKETING", cfg.MarketingURL, cfg.MarketingClientID + cfg.MarketingClientSecret},
 		{"FORMS", cfg.FormsURL, cfg.FormsAPIKey}, {"SOCIAL", cfg.SocialURL, cfg.SocialAPIKey},

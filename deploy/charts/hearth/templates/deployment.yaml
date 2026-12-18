@@ -184,6 +184,10 @@ spec:
                   key: {{ .apiKeyKey | default $.Values.secretKeys.socialAPIKey }}
             {{- end }}
             {{- end }}
+            {{- if .Values.phone.url }}
+            - name: HEARTH_PHONE_URL
+              value: {{ .Values.phone.url | quote }}
+            {{- end }}
             {{- if .Values.tools }}
             - name: HEARTH_TOOLS
               value: {{ .Values.tools | toJson | quote }}
