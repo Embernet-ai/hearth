@@ -63,8 +63,12 @@ func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusBadRequest, "malformed form")
 		return
 	}
-	c, err := s.channels.Create(r.Context(), id.OrgID, id.PrincipalID,
+	c, err := s.channels.CreateAs(r.Context(), id.OrgID, id.PrincipalID,
 		r.FormValue("name"), r.FormValue("topic"), r.FormValue("visibility"))
+	if errors.Is(err, channels.ErrNotRoomManager) {
+		s.fail(w, r, http.StatusForbidden, strings.TrimPrefix(err.Error(), "channels: "))
+		return
+	}
 	if err != nil {
 		list, _ := s.channels.List(r.Context(), id.OrgID, id.PrincipalID)
 		w.WriteHeader(http.StatusBadRequest)
