@@ -44,7 +44,9 @@ Copyright &copy; 2026 Fireball Industries.
 |---|---|---|
 | htmx | `internal/web/static/htmx.min.js` | Zero-Clause BSD |
 | The rich-text editor: Tiptap, ProseMirror, marked and their dependencies (35 packages) | `internal/web/static/editor.js`, built from `editor/` | MIT, each listed with its licence text in `internal/web/static/editor-licenses.txt` |
-| The emoji list, names and keywords: emojibase-data (Miles Johnson) and the Unicode CLDR annotations, in 14 languages | `ui/src/lib/emoji/*.json`, built by `ui/scripts/emoji-build.mjs` | MIT (emojibase-data) and Unicode License v3 (CLDR), both with their text in `internal/web/static/emoji-licenses.txt`. Emoji draw in the device's own emoji font (Apple Color Emoji, Segoe UI Emoji or Noto Color Emoji); no emoji artwork is bundled. |
+| The emoji list, names and keywords: emojibase-data (Miles Johnson) and the Unicode CLDR annotations, in 14 languages | `ui/src/lib/emoji/*.json`, built by `ui/scripts/emoji-build.mjs` | MIT (emojibase-data) and Unicode License v3 (CLDR), both with their text in `internal/web/static/emoji-licenses.txt`. |
+| The emoji pictures: Microsoft Fluent Emoji, the 3D set (github.com/microsoft/fluentui-emoji), 3,145 pictures at 96 px | `ui/public/emoji/img/*.webp`, built by `ui/scripts/emoji-images.mjs` | MIT, text in `internal/web/static/emoji-licenses.txt`. Bundled and served by Hearth itself; nothing is fetched from anyone else. |
+| The emoji the set has no picture for (country flags, families and couples, keycaps, the newest emoji): Noto Color Emoji 2.057, a subset | `ui/public/emoji/NotoEmojiGaps.woff2` | SIL Open Font License 1.1, text in `internal/web/static/emoji-licenses.txt`. |
 
 Tiptap also sells Pro extensions and a hosted service; neither is used. `editor/build.mjs` fails
 the build if anything it bundles is not MIT.

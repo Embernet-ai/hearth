@@ -88,6 +88,22 @@ func TestABuiltInterfaceIsServedWithTheRightCaching(t *testing.T) {
 	}
 }
 
+// The emoji pictures are bundled files served from Hearth itself (no CDN), cached for a day since a name never changes its picture.
+func TestTheBundledEmojiPicturesAreServedFromHearthItself(t *testing.T) {
+	h := serveBuilt(fstest.MapFS{
+		"emoji/img/1f44b-1f3fd.webp": {Data: []byte("RIFFxxxxWEBP")},
+		"emoji/NotoEmojiGaps.woff2":  {Data: []byte("wOF2")},
+	})
+	for _, p := range []string{"/emoji/img/1f44b-1f3fd.webp", "/emoji/NotoEmojiGaps.woff2"} {
+		if w := get(h, http.MethodGet, p); w.Code != 200 || w.Header().Get("Cache-Control") != "public, max-age=86400" {
+			t.Errorf("%s: %d %q", p, w.Code, w.Header().Get("Cache-Control"))
+		}
+	}
+	if w := get(h, http.MethodGet, "/emoji/img/1f600.webp"); w.Code != http.StatusNotFound {
+		t.Errorf("an emoji with no picture: %d", w.Code)
+	}
+}
+
 // The first release put the interface under /next/. Those addresses, with their queries, land at the root.
 func TestOldNextAddressesRedirectToTheSameAddressAtTheRoot(t *testing.T) {
 	for from, to := range map[string]string{

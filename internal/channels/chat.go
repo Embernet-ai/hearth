@@ -353,14 +353,23 @@ func (s *Service) UnreadTotal(ctx context.Context, orgID, principalID string) (i
 
 // SetArchived archives a channel or brings it back. Nothing is deleted either way.
 func (s *Service) SetArchived(ctx context.Context, orgID, principalID, channelID string, archived bool) error {
-	var system bool
-	if err := s.db.QueryRow(ctx, `SELECT system FROM channels WHERE id=$1 AND org_id=$2`, channelID, orgID).Scan(&system); err == nil && system {
+	var system, restricted, autoJoin bool
+	var kind, slug string
+	if err := s.db.QueryRow(ctx, `SELECT system, post_restricted, auto_join, kind, slug::text FROM channels WHERE id=$1 AND org_id=$2`, channelID, orgID).Scan(&system, &restricted, &autoJoin, &kind, &slug); err == nil && system {
 		return ErrLocked
+	}
+	// A room is archived and restored by the room managers (a Hearth admin or somebody given Manage rooms), who must be in it to see it.
+	// Any other channel keeps its own rule: its admin does it.
+	rule := `EXISTS (SELECT 1 FROM channel_members m WHERE m.channel_id = c.id AND m.principal_id = $3 AND m.role = 'admin')`
+	if isRoom(kind, slug, system, restricted) && !autoJoin {
+		if err := s.requireRoomManager(ctx, orgID, principalID); err != nil {
+			return err
+		}
+		rule = `EXISTS (SELECT 1 FROM channel_members m WHERE m.channel_id = c.id AND m.principal_id = $3)`
 	}
 	tag, err := s.db.Exec(ctx, `
 		UPDATE channels c SET archived_at = CASE WHEN $4 THEN now() ELSE NULL END, updated_at = now()
-		WHERE c.id = $1 AND c.org_id = $2
-		  AND EXISTS (SELECT 1 FROM channel_members m WHERE m.channel_id = c.id AND m.principal_id = $3 AND m.role = 'admin')`,
+		WHERE c.id = $1 AND c.org_id = $2 AND `+rule,
 		channelID, orgID, principalID, archived)
 	if err != nil {
 		return err

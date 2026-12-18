@@ -107,9 +107,9 @@ func (s *Server) chatErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, channels.ErrNotFound):
 		code = http.StatusNotFound
-	case errors.Is(err, channels.ErrNotMember), errors.Is(err, channels.ErrArchived), errors.Is(err, channels.ErrLocked), errors.Is(err, channels.ErrNotPoster):
+	case errors.Is(err, channels.ErrNotMember), errors.Is(err, channels.ErrArchived), errors.Is(err, channels.ErrLocked), errors.Is(err, channels.ErrNotPoster), errors.Is(err, channels.ErrNotRoomManager):
 		code = http.StatusForbidden
-	case errors.Is(err, channels.ErrEmpty), errors.Is(err, channels.ErrDeleted), errors.Is(err, channels.ErrDMPeople):
+	case errors.Is(err, channels.ErrEmpty), errors.Is(err, channels.ErrDeleted), errors.Is(err, channels.ErrDMPeople), errors.Is(err, channels.ErrNotRoom), errors.Is(err, channels.ErrSlug):
 		code = http.StatusBadRequest
 	}
 	msg := strings.TrimPrefix(err.Error(), "channels: ")
@@ -311,8 +311,9 @@ func (s *Server) chatSettingsGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	admin, _ := s.auth.IsAdmin(r.Context(), id.OrgID, id.PrincipalID)
+	canRooms, _ := s.channels.MayManageRooms(r.Context(), id.OrgID, id.PrincipalID)
 	s.writeJSON(w, http.StatusOK, map[string]any{"gifEnabled": st.GifEnabled && s.gifKey() != "", "gifRating": st.GifRating,
-		"maxImageMb": st.MaxImageMB, "maxVideoMb": st.MaxVideoMB, "maxVoiceSecs": st.MaxVoiceSecs, "admin": admin})
+		"maxImageMb": st.MaxImageMB, "maxVideoMb": st.MaxVideoMB, "maxVoiceSecs": st.MaxVoiceSecs, "admin": admin, "canManageRooms": canRooms})
 }
 
 func (s *Server) chatSettingsSave(w http.ResponseWriter, r *http.Request) {
@@ -785,7 +786,7 @@ func (s *Server) chatChannels(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(list))
 	for _, c := range list {
 		out = append(out, map[string]any{"id": c.ID, "name": c.Name, "topic": c.Topic, "private": c.Visibility == channels.Private,
-			"member": c.Member, "unread": c.Unread, "kind": c.Kind, "system": c.System, "restricted": c.Restricted, "canPost": c.CanPost, "peers": c.Peers, "slug": c.Slug,
+			"member": c.Member, "unread": c.Unread, "kind": c.Kind, "room": c.Room, "system": c.System, "restricted": c.Restricted, "canPost": c.CanPost, "peers": c.Peers, "slug": c.Slug,
 			"lastLine": c.LastLine, "lastAt": c.LastAt, "lastRead": c.LastRead})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"channels": out})

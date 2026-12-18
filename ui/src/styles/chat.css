@@ -193,11 +193,13 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
   .msg.own .actions { grid-column: 1; justify-self: end; }
   .msg.sel .actions { display: flex; }
   .composer { padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); }
-  .cbox { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "fmt text send"; align-items: center; }
+  .cbox { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "text send" "fmt fmt"; align-items: center; }
   .cbox .fmt { gap: 0; }
   .fmt .ic:not(.gifb) { display: none; }
-  .fmt .ic[aria-label^="Attach"], .fmt .ic[aria-label*="voice"], .fmt .ic[aria-label*="Voice"], .fmt .emowrap, .fmt .gifb { display: inline-grid; }
+  .fmt .ic[aria-label^="Attach"], .fmt .ic[aria-label*="voice"], .fmt .ic[aria-label*="Voice"], .fmt .emowrap, .fmt .emowrap .ic, .fmt .gifb { display: inline-grid; }
   .cbox .send { align-self: center; height: 44px; }
+  .fmt .sizesel { width: 60px; padding: 0 2px; }
+  .chatapp .emojipick, .chatapp .emojipick.below { position: fixed; left: 8px; right: 8px; width: auto; top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); height: min(420px, 55vh); }
   .pop { right: 0; max-width: calc(100vw - 24px); }
 }
 
@@ -281,10 +283,47 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .epbody { flex: 1; overflow-y: auto; padding: 4px 8px 8px; overscroll-behavior: contain; }
 .epgroup { margin: 8px 0 4px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; position: sticky; top: 0; background: var(--panel); }
 .epgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); }
-.epgrid button { background: none; border: 0; font-size: 22px; height: 38px; border-radius: 6px; cursor: pointer; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif; }
+.epgrid button { background: none; border: 0; padding: 0; height: 40px; border-radius: 8px; cursor: pointer; display: grid; place-items: center; line-height: 1; }
 .epgrid button:hover, .epgrid button:focus-visible { background: var(--hover); }
 .fmt .sizesel { height: 28px; min-width: 0; width: auto; padding: 0 4px; margin: 0 2px; font-size: 13px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg); color: var(--fg); }
 /* The chat shown inside EmberOps or Thoth: no menu or top bar of its own, so it takes the whole frame. */
 .app.embed { display: block; }
 .app.embed .chatapp { --topbar: 0px; }
 .app.embed .workspace > footer { display: none; }
+
+/* Emoji. Each one is a picture from the bundled set (public/emoji/img), scaled to the text around it, so it is never cut off by a line or a
+   button whatever the device's own emoji font does. The few the set has no picture for (flags, families, keycaps) come from the bundled
+   Noto Color Emoji font, sized the same way. */
+@font-face { font-family: "Hearth Emoji"; src: url(/emoji/NotoEmojiGaps.woff2) format("woff2"); font-display: swap; }
+.emj { display: inline-block; width: 1.3em; height: 1.3em; vertical-align: -0.3em; object-fit: contain; margin: 0 0.04em; flex: none; pointer-events: none; font-style: normal; }
+.emj-font { font-family: "Hearth Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-weight: 400; line-height: 1.3; width: auto; height: 1.3em; font-size: 1.05em; vertical-align: -0.28em; white-space: nowrap; overflow: visible; object-fit: initial; }
+/* a message that is only one to three emoji is large, like a text message */
+.msg .text.jumbo, .tmsg .text.jumbo { line-height: 1.15; margin: 4px 0; }
+.text.jumbo .emj:not(.emj-font) { width: 2.4em; height: 2.4em; vertical-align: -0.5em; margin: 0 0.08em; }
+.text.jumbo .emj-font { width: auto; height: auto; font-size: 2.2em; line-height: 1.15; vertical-align: -0.1em; }
+.text.jumbo1 .emj:not(.emj-font) { width: 3.1em; height: 3.1em; vertical-align: -0.6em; }
+.text.jumbo1 .emj-font { font-size: 2.9em; }
+/* reactions: the emoji and its count on one centered line */
+.chatapp button.rx { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; line-height: 1.4; }
+.rx .emj { width: 1.4em; height: 1.4em; vertical-align: 0; margin: 0; }
+.rx .emj-font { height: auto; line-height: 1.2; font-size: 1.15em; vertical-align: 0; }
+.rx .n { font-size: 13px; font-weight: 600; }
+.actions button { display: inline-flex; align-items: center; justify-content: center; }
+.actions button .emj { width: 1.35em; height: 1.35em; vertical-align: 0; margin: 0; }
+/* the picker */
+.epgrid .emj { width: 28px; height: 28px; vertical-align: 0; margin: 0; }
+.epgrid .emj-font { width: auto; height: auto; font-size: 24px; line-height: 1.2; vertical-align: 0; }
+.eptabs button, .eptones button, .ephead .eptone .ic { display: inline-grid; place-items: center; line-height: 1; }
+.eptabs button .emj, .eptones button .emj, .eptone .ic .emj { width: 22px; height: 22px; vertical-align: 0; margin: 0; }
+.eptone .ic .emj-font, .eptabs .emj-font, .eptones .emj-font { width: auto; height: auto; font-size: 20px; }
+/* the list's last line, and the composer, which is a text box and so draws emoji in the font, with a line tall enough that none is cut */
+.crow .last .emj { width: 1.2em; height: 1.2em; vertical-align: -0.25em; }
+.cbox textarea { line-height: 1.5; font-family: var(--en-font), "Hearth Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+.threply textarea { line-height: 1.5; font-family: var(--en-font), "Hearth Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+/* rooms */
+.sec.secrow { display: flex; align-items: center; justify-content: space-between; }
+.chatapp .ib.sm { width: 24px; height: 24px; padding: 0; display: inline-grid; place-items: center; }
+.roomnew { display: grid; gap: 6px; }
+.pop.members .rm { margin-left: auto; width: auto; flex: none; padding: 2px 10px; font-size: 12px; height: auto; }
+.pop.members li { white-space: nowrap; }
+.crow.archived { opacity: 0.75; }

@@ -855,7 +855,15 @@ func run() error {
 		authSvc.AssertionLogin(assertionV, authSvc.Middleware(siteHandler))))
 	mux.Handle("/scim/v2/", httpx.Limited(machines, proxies.ByIP,
 		http.StripPrefix("/scim/v2", scimSvc.Routes())))
-	mux.Handle("/", httpx.Limited(browsing, proxies.ByIP,
+	// The emoji pictures are static files that never change by name, and one open emoji picker asks for a screenful of them; they are
+	// not browsing, and counting them would throttle the person (and everyone behind the same proxy) for opening the picker.
+	browsingKey := func(r *http.Request) string {
+		if strings.HasPrefix(r.URL.Path, "/emoji/") {
+			return ""
+		}
+		return proxies.ByIP(r)
+	}
+	mux.Handle("/", httpx.Limited(browsing, browsingKey,
 		guard.SameOrigin(authSvc.AssertionLogin(assertionV, authSvc.Middleware(siteHandler)))))
 
 	srv := &http.Server{
