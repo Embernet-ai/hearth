@@ -1274,6 +1274,9 @@ func keepUniversity(ctx context.Context, svc *university.Service, m *machine.Ser
 			if err := svc.SeedAssigners(ctx, org, assigners); err != nil {
 				log.Warn("university: assigners", "error", err)
 			}
+			if _, err := svc.EnsureTrainingAdmins(ctx, org); err != nil {
+				log.Warn("university: training admins", "error", err)
+			}
 			if err := m.EnsureTrainingJob(ctx, org); err != nil {
 				log.Warn("university: The Machine's training job", "error", err)
 			}

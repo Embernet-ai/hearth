@@ -22,7 +22,7 @@ describe('the University', () => {
     expect([...d.querySelectorAll('table[data-university-mine] tbody tr')].map((r) => words(r))).toEqual([
       'Safety 101 2026-12-01 Overdue Ben Ray Open Task',
     ]);
-    expect(d.querySelector('a[href="https://university.example.com/lms/courses/safety-101"]')).not.toBeNull();
+    expect(d.querySelector('a[href="https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms%2Fcourses%2Fsafety-101"]')).not.toBeNull();
     expect(d.querySelector('a[href="/documents/d1"]')).not.toBeNull();
     expect(d.querySelector('form')).toBeNull();
   });

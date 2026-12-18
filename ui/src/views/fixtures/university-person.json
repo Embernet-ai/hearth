@@ -4,7 +4,7 @@
   "Uni": {
     "Available": true,
     "CanAssign": false,
-    "OpenURL": "https://university.example.com",
+    "OpenURL": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms",
     "Courses": [],
     "People": [],
     "Assigners": [],
@@ -18,7 +18,8 @@
         "Status": "enrolled",
         "StatusLabel": "Overdue",
         "Overdue": true,
-        "TaskHref": "/documents/d1"
+        "TaskHref": "/documents/d1",
+        "OpenHref": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms%2Fcourses%2Fsafety-101"
       }
     ],
     "All": []
