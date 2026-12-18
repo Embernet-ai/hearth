@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -184,5 +185,36 @@ func TestSpaceRemoveReachesEmberOps(t *testing.T) {
 	if err := fx.db.QueryRow(ctx,
 		`SELECT status FROM task_fields WHERE document_id = $1`, ids[0]).Scan(&status); err != nil || status != docs.StatusCancelled {
 		t.Errorf("the open task is %q (%v), want cancelled", status, err)
+	}
+}
+
+// A parent whose children have all been archived is as empty as one that never had any, so space-remove takes it; one with a live
+// child is still refused.
+func TestSpaceRemoveTakesAParentWhoseChildrenAreAllArchived(t *testing.T) {
+	fx := newRemoveFx(t)
+	ctx := context.Background()
+	parent, err := fx.pgSet.Plant.CreateSpace(ctx, fx.org, fx.actor, "Parent "+uuid.NewString()[:6], "folder", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := fx.pgSet.Plant.CreateSpace(ctx, fx.org, fx.actor, "Child", "folder", &parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, n, err := spaceHolds(ctx, fx.db, fx.org, parent.ID); err != nil || n != 1 {
+		t.Fatalf("a parent with a live child holds %d (%v), want 1", n, err)
+	}
+	if err := closeOutSpace(ctx, fx.pgSet.Docs, fx.pgSet.Plant, fx.az, fx.org, fx.admin, fx.actor, child.ID, nil, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, n, err := spaceHolds(ctx, fx.db, fx.org, parent.ID); err != nil || n != 0 {
+		t.Fatalf("a parent whose only child is archived holds %d (%v), want 0", n, err)
+	}
+	if err := closeOutSpace(ctx, fx.pgSet.Docs, fx.pgSet.Plant, fx.az, fx.org, fx.admin, fx.actor, parent.ID, nil, io.Discard); err != nil {
+		t.Fatalf("the parent was not archived: %v", err)
+	}
+	var gone *time.Time
+	if err := fx.db.QueryRow(ctx, `SELECT deleted_at FROM spaces WHERE id = $1`, parent.ID).Scan(&gone); err != nil || gone == nil {
+		t.Fatalf("parent deleted_at = %v (%v), want set", gone, err)
 	}
 }

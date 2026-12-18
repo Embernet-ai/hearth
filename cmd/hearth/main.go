@@ -1239,25 +1239,21 @@ func (f plantFolders) ShareFolder(ctx context.Context, orgID string, actor core.
 	return f.p.Delegate(ctx, orgID, actor, folderID, personID, core.AccessLevel(level), nil)
 }
 
-// matterMail lets a matter's search ask a person's mailbox on the company's mail server for the messages with its words. A person
+// matterMail lets a matter's search ask every folder of a person's mailbox on the company's mail server for the messages with its words. A person
 // with no mailbox, or an install with no mail server yet, has no mail to find, which is an empty answer and not an error.
 type matterMail struct{ m *hmail.Service }
 
 func (a matterMail) SearchMail(ctx context.Context, orgID, principalID, text string, from, to time.Time, limit int) ([]workspace.MailHit, error) {
+	found, err := a.m.SearchAll(ctx, orgID, principalID, text, from, to, limit)
+	switch {
+	case errors.Is(err, hmail.ErrNoMailbox), errors.Is(err, hmail.ErrNotConfigured):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
 	var out []workspace.MailHit
-	for _, folder := range []string{"Inbox", "Sent"} {
-		found, err := a.m.Search(ctx, orgID, principalID, folder, text, from, to, limit)
-		switch {
-		case errors.Is(err, hmail.ErrNoMailbox), errors.Is(err, hmail.ErrNotConfigured):
-			return nil, nil
-		case errors.Is(err, hmail.ErrNoFolder):
-			continue
-		case err != nil:
-			return nil, err
-		}
-		for _, f := range found {
-			out = append(out, workspace.MailHit{ID: folder + "/" + strconv.FormatUint(uint64(f.UID), 10), From: f.From, Subject: f.Subject, When: f.Date})
-		}
+	for _, f := range found {
+		out = append(out, workspace.MailHit{ID: f.Folder + "/" + strconv.FormatUint(uint64(f.UID), 10), From: f.From, Subject: f.Subject, When: f.Date})
 	}
 	return out, nil
 }

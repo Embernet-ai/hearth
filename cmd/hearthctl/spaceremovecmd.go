@@ -22,6 +22,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 	"io"
 	"os"
 	"strings"
@@ -58,11 +59,8 @@ func runSpaceRemove(ctx context.Context, args []string) error {
 		return err
 	}
 
-	var name, kind string
-	var children int
-	if err := pools.Web.QueryRow(ctx, `
-		SELECT name, kind, (SELECT count(*) FROM spaces c WHERE c.parent_id = s.id)
-		  FROM spaces s WHERE s.id::text = $1 AND s.org_id = $2`, *space, orgID).Scan(&name, &kind, &children); err != nil {
+	name, kind, children, err := spaceHolds(ctx, pools.Web, orgID, *space)
+	if err != nil {
 		return fmt.Errorf("space %s is not in this organisation: %w", *space, err)
 	}
 	if children > 0 {
@@ -168,4 +166,15 @@ func closeOutSpace(ctx context.Context, ds docs.Store, ps plant.Store, az admins
 		return fmt.Errorf("delete space %s: %w", space, err)
 	}
 	return nil
+}
+
+// spaceHolds reads a space's name and kind and how many spaces inside it are still live. An archived space inside it does not count:
+// a delete is an archive, so a parent whose children have all been removed is as empty as one that never had any.
+func spaceHolds(ctx context.Context, db interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, orgID, space string) (name, kind string, live int, err error) {
+	err = db.QueryRow(ctx, `
+		SELECT name, kind, (SELECT count(*) FROM spaces c WHERE c.parent_id = s.id AND c.deleted_at IS NULL)
+		  FROM spaces s WHERE s.id::text = $1 AND s.org_id = $2`, space, orgID).Scan(&name, &kind, &live)
+	return
 }
