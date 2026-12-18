@@ -78,33 +78,35 @@ func (a *slowHours) PersonHours(context.Context, string, string, string, time.Ti
 	return &timelog.PersonHours{Target: 2400, Set: true, WeekTarget: 2400}, nil
 }
 
-func TestDashboardNumbersAreKeptBetweenVisits(t *testing.T) {
-	h := &slowHours{wait: 200 * time.Millisecond}
+func TestDashboardNumbersAreReadEachVisitAndAKeptReadCoversASlowOne(t *testing.T) {
+	h := &slowHours{wait: 900 * time.Millisecond}
 	s := &Server{time: h, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	id := &auth.Identity{OrgID: "o", PrincipalID: "me"}
 	t0 := time.Now()
 	if p, _, status, _ := s.statsCached(context.Background(), id, "", false); p == nil || status != 0 {
 		t.Fatalf("first visit: %v %d", p, status)
 	}
-	if time.Since(t0) < 200*time.Millisecond {
+	if time.Since(t0) < 900*time.Millisecond {
 		t.Fatalf("first visit took %s, want the real read", time.Since(t0))
 	}
-	t1 := time.Now()
-	for i := 0; i < 5; i++ {
-		if p, stale, _, _ := s.statsCached(context.Background(), id, "", false); p == nil || stale {
-			t.Fatalf("return visit %d: %v stale=%v", i, p, stale)
+	// A return visit while the read is slow is the last read at once (inside the grace), marked stale, and joins one refresh.
+	for i := 0; i < 3; i++ {
+		t1 := time.Now()
+		p, stale, _, _ := s.statsCached(context.Background(), id, "", false)
+		if p == nil || !stale {
+			t.Fatalf("return visit %d: %v stale=%v, want the kept read marked stale", i, p, stale)
+		}
+		if d := time.Since(t1); d > 700*time.Millisecond {
+			t.Errorf("return visit %d took %s, want about the grace and not the read", i, d)
 		}
 	}
-	if d := time.Since(t1); d > 100*time.Millisecond {
-		t.Errorf("five return visits took %s, want them at once", d)
-	}
-	if n := h.calls.Load(); n != 1 {
-		t.Errorf("hours read %d times for six visits, want once", n)
+	if n := h.calls.Load(); n > 3 {
+		t.Errorf("hours read %d times for four visits, want the one refresh joined", n)
 	}
 	// Somebody else's numbers are their own read, never another person's kept panel.
-	other := &auth.Identity{OrgID: "o", PrincipalID: "you"}
-	s.statsCached(context.Background(), other, "", false)
-	if n := h.calls.Load(); n != 2 {
-		t.Errorf("hours read %d times after a second person, want 2", n)
+	before := h.calls.Load()
+	s.statsCached(context.Background(), &auth.Identity{OrgID: "o", PrincipalID: "you"}, "", false)
+	if h.calls.Load() <= before {
+		t.Errorf("a second person was served the first person's panel")
 	}
 }

@@ -29,13 +29,16 @@ type dashCaches struct {
 func (s *Server) caches() *dashCaches {
 	c := &s.dash
 	c.once.Do(func() {
-		c.stats = newSWR[statsKey, *statsPanel](15*time.Second, 15*time.Minute, 400*time.Millisecond, 90*time.Second)
+		c.stats = newSWR[statsKey, *statsPanel](0, 15*time.Minute, 400*time.Millisecond, 90*time.Second)
 		c.team = newSWR[string, *teamPanel](panelTTL, time.Hour, 400*time.Millisecond, 30*time.Second)
 		c.gh = newSWR[string, *teamSection](2*time.Minute, time.Hour, 400*time.Millisecond, 40*time.Second)
 	})
 	return c
 }
 
+// The numbers are read on every visit (a task made a moment ago must count), and the last read is what a visit gets when the new
+// one takes longer than the grace; it is marked stale and the page asks again. Nothing is shown from before a visit that could be current.
+//
 // statsCached is statsFor with the person's own numbers kept. stale says the numbers shown are older than the fresh
 // window and a newer read is on its way.
 func (s *Server) statsCached(ctx context.Context, id *auth.Identity, asked string, mine bool) (p *statsPanel, stale bool, status int, why string) {
