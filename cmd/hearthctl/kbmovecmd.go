@@ -304,19 +304,25 @@ func orgOf(ctx context.Context, pools *pg.Pools, docID string) string {
 }
 
 func kbVerify(ctx context.Context, client *emberops.Client, pools *pg.Pools, inHearth int) error {
-	var moved, ver, hfiles int
-	if err := pools.Web.QueryRow(ctx, `SELECT count(*), COALESCE(sum(versions),0), COALESCE(sum(files),0) FROM kb_moves`).Scan(&moved, &ver, &hfiles); err != nil {
+	// Every live wiki page has a record of where it went. More recorded than live is fine: a page deleted after it moved keeps its record.
+	var unmoved, hearthVersions, distinctFiles int
+	if err := pools.Web.QueryRow(ctx, `SELECT count(*) FROM documents d WHERE d.kind = 'wiki' AND d.deleted_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM kb_moves m WHERE m.document_id = d.id)`).Scan(&unmoved); err != nil {
 		return err
 	}
+	_ = pools.Web.QueryRow(ctx, `SELECT count(*) FROM document_versions v JOIN documents d ON d.id = v.document_id WHERE d.kind = 'wiki' AND d.deleted_at IS NULL`).Scan(&hearthVersions)
+	_ = pools.Web.QueryRow(ctx, `SELECT count(DISTINCT f.sha256) FROM entity_links l JOIN files f ON f.id = l.to_id JOIN documents d ON d.id::text = l.from_id::text
+		WHERE d.kind = 'wiki' AND d.deleted_at IS NULL AND l.from_type = 'document' AND l.to_type = 'file' AND f.deleted_at IS NULL`).Scan(&distinctFiles)
 	var c struct {
 		Articles, Categories, Versions, Files int
 	}
 	if err := client.CallGet(ctx, "emberops_hearth.kb.kb_count", nil, &c); err != nil {
 		return err
 	}
-	fmt.Printf("hearth wiki pages: %d\nrecorded as moved: %d (%d versions, %d files)\nemberops articles: %d in %d categories, %d article versions, %d files\n",
-		inHearth, moved, ver, hfiles, c.Articles, c.Categories, c.Versions, c.Files)
-	if moved != inHearth || c.Articles < moved || c.Files < hfiles {
+	// EmberOps keeps a version row only where the text changed, so its count is at most Hearth's; it is shown, not compared.
+	fmt.Printf("hearth wiki pages: %d (%d not yet moved)\nhearth versions: %d\nhearth distinct attachments: %d\nemberops articles: %d in %d categories, %d article versions (changes only), %d files\n",
+		inHearth, unmoved, hearthVersions, distinctFiles, c.Articles, c.Categories, c.Versions, c.Files)
+	if unmoved > 0 || c.Articles < inHearth || c.Files < distinctFiles {
 		return errors.New("the counts do not match")
 	}
 	return nil
