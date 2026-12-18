@@ -21,7 +21,9 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
@@ -65,6 +67,9 @@ type dashboard struct {
 	PrevWeek  string
 	NextWeek  string
 	Today     string
+
+	// Stale is true when part of the page is the last read and a newer one is on its way; the interface asks again in a moment.
+	Stale bool
 
 	// Team is the marketing, social and forms parts, for the people who work marketing and for super admins.
 	Team *teamPanel
@@ -125,19 +130,53 @@ func (s *Server) getDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	d := s.buildDashboard(r.Context(), id, pickedDay(r.URL.Query().Get("day")))
-	stats, status, why := s.statsFor(r.Context(), id, r.URL.Query().Get("person"), r.URL.Query().Get("deals") == "mine")
+	// The four parts do not depend on each other, so they are read together: the page takes as long as the slowest
+	// one, not the sum of all of them. Server-Timing names each, so a slow part shows in the browser's own tools.
+	ctx := r.Context()
+	var (
+		wg                          sync.WaitGroup
+		d                           *dashboard
+		stats                       *statsPanel
+		statsStale                  bool
+		status                      int
+		why                         string
+		team                        *teamPanel
+		teamStale                   bool
+		gh                          *teamSection
+		ghStale                     bool
+		tDash, tStats, tTeam, tGith time.Duration
+	)
+	timed := func(dst *time.Duration, f func()) {
+		defer wg.Done()
+		t0 := time.Now()
+		f()
+		*dst = time.Since(t0)
+	}
+	wg.Add(4)
+	go timed(&tDash, func() { d = s.buildDashboard(ctx, id, pickedDay(r.URL.Query().Get("day"))) })
+	go timed(&tStats, func() {
+		stats, statsStale, status, why = s.statsCached(ctx, id, r.URL.Query().Get("person"), r.URL.Query().Get("deals") == "mine")
+	})
+	go timed(&tTeam, func() { team, teamStale = s.teamCached(ctx, id) })
+	go timed(&tGith, func() { gh, ghStale = s.githubCached(ctx, id) })
+	wg.Wait()
+	w.Header().Set("Server-Timing", fmt.Sprintf("dash;dur=%d, stats;dur=%d, team;dur=%d, github;dur=%d",
+		tDash.Milliseconds(), tStats.Milliseconds(), tTeam.Milliseconds(), tGith.Milliseconds()))
 	if stats == nil {
 		s.fail(w, r, status, why)
 		return
 	}
 	d.Stats = stats
-	d.Team = s.teamParts(r.Context(), id)
-	if gh := s.githubSection(r.Context(), id); gh != nil {
-		if d.Team == nil {
-			d.Team = &teamPanel{}
+	d.Stale = statsStale || teamStale || ghStale
+	d.Team = team
+	if gh != nil {
+		// The cached panel is shared by everybody who sees it, so this page's copy is made before a section is added.
+		t := teamPanel{}
+		if d.Team != nil {
+			t = *d.Team
 		}
-		d.Team.Sections = append(append([]teamSection{}, d.Team.Sections...), *gh)
+		t.Sections = append(append([]teamSection{}, t.Sections...), *gh)
+		d.Team = &t
 	}
 	s.render(w, r, "dashboard", page{Title: "Dashboard", Dash: d})
 }
@@ -152,10 +191,6 @@ func (s *Server) buildDashboard(ctx context.Context, id *auth.Identity, picked t
 	me := id.PrincipalID
 
 	d.ReportDay = docs.ReportDay(time.Now())
-	if rid, err := s.docs.ReportOn(ctx, id.OrgID, me, d.ReportDay); err == nil {
-		d.ReportID = rid
-	}
-
 	open := []string{docs.StatusTodo, docs.StatusInProgress, docs.StatusBlocked}
 
 	// Assigned to me and not finished.
@@ -167,13 +202,63 @@ func (s *Server) buildDashboard(ctx context.Context, id *auth.Identity, picked t
 		Sorts: []docs.Sort{{Field: docs.Col("due"), Desc: false}},
 		Limit: 50,
 	}
-	if rows, err := s.docs.Search(ctx, id.OrgID, id.Subjects, mine); err == nil {
-		d.Mine = rows
+
+	// The calendar window needs the picked day and today only, so it is read beside the rest.
+	today := startOfDay(officeNow())
+	gridFrom := sundayOf(time.Date(picked.Year(), picked.Month(), 1, 0, 0, 0, 0, docs.OfficeZone()))
+	gridTo := sundayOf(time.Date(picked.Year(), picked.Month()+1, 0, 0, 0, 0, 0, docs.OfficeZone())).AddDate(0, 0, 7)
+	weekFrom := sundayOf(picked)
+	from, to := gridFrom, gridTo
+	if weekFrom.Before(from) {
+		from = weekFrom
 	}
+	if end := weekFrom.AddDate(0, 0, 7); end.After(to) {
+		to = end
+	}
+	if t14 := today.AddDate(0, 0, 14); t14.After(to) {
+		to = t14
+	}
+	if today.Before(from) {
+		from = today
+	}
+	var (
+		wg       sync.WaitGroup
+		entries  []cal.Entry
+		calOK    bool
+		watching []*docs.Row
+	)
+	wg.Add(3)
+	go func() { // my report, and my open work
+		defer wg.Done()
+		if rid, err := s.docs.ReportOn(ctx, id.OrgID, me, d.ReportDay); err == nil {
+			d.ReportID = rid
+		}
+		if rows, err := s.docs.Search(ctx, id.OrgID, id.Subjects, mine); err == nil {
+			d.Mine = rows
+		}
+	}()
+	go func() { // the calendar: one read covers the month grid, the week strip and the fortnight list
+		defer wg.Done()
+		if s.calendar != nil {
+			if got, err := s.calendar.Between(ctx, id.OrgID, me, from, to); err == nil {
+				entries, calOK = got, true
+			}
+		}
+	}()
+	go func() { // things I follow
+		defer wg.Done()
+		// The watch table already holds 5,000+ rows imported from ClickUp, so this has content on the first
+		// morning rather than after somebody has clicked follow on things for a week.
+		q := docs.Query{Sorts: []docs.Sort{{Field: docs.Col("updated"), Desc: true}}, Limit: 12}
+		if rows, err := s.docs.SearchWatched(ctx, id.OrgID, id.Subjects, me, q); err == nil {
+			watching = rows
+		}
+	}()
+	wg.Wait()
+	d.Watching = watching
 
 	// The week strip always runs Sunday to Saturday around the picked day (today until somebody picks another on
 	// the month calendar), and every day carries what is on it and what is due, so nothing hides behind a click.
-	today := startOfDay(officeNow())
 	d.Week = sundayWeek(picked, today, d.Mine)
 	for _, day := range d.Week {
 		d.DueThisWeek = append(d.DueThisWeek, day.Items...)
@@ -184,59 +269,28 @@ func (s *Server) buildDashboard(ctx context.Context, id *auth.Identity, picked t
 	d.NextWeek = dayLink(d.Week[0].Date.AddDate(0, 0, 7))
 	d.Month = &dashMonth{Names: []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}}
 
-	// The calendar, on the page everybody actually opens. One read covers the month grid, the week strip (a week
-	// can straddle two months) and the fortnight list; degrades to nothing, like every other region here.
-	gridFrom := sundayOf(time.Date(picked.Year(), picked.Month(), 1, 0, 0, 0, 0, docs.OfficeZone()))
-	gridTo := sundayOf(time.Date(picked.Year(), picked.Month()+1, 0, 0, 0, 0, 0, docs.OfficeZone())).AddDate(0, 0, 7)
-	from, to := gridFrom, gridTo
-	if d.Week[0].Date.Before(from) {
-		from = d.Week[0].Date
-	}
-	if end := d.Week[6].Date.AddDate(0, 0, 1); end.After(to) {
-		to = end
-	}
-	if t14 := today.AddDate(0, 0, 14); t14.After(to) {
-		to = t14
-	}
-	if today.Before(from) {
-		from = today
-	}
-	var entries []cal.Entry
-	if s.calendar != nil {
-		if got, err := s.calendar.Between(ctx, id.OrgID, me, from, to); err == nil {
-			entries = got
+	if calOK {
+		for _, e := range entries {
+			if e.EndsAt.After(today) && e.StartsAt.Before(today.AddDate(0, 0, 14)) {
+				d.Upcoming = append(d.Upcoming, e)
+			}
+		}
+		for i := range d.Week {
 			for _, e := range entries {
-				if e.EndsAt.After(today) && e.StartsAt.Before(today.AddDate(0, 0, 14)) {
-					d.Upcoming = append(d.Upcoming, e)
+				// Work already appears in the strip through Items, so only real events go here. Showing a
+				// due date twice on one day is how somebody concludes they have two jobs.
+				if e.Kind != cal.KindEvent && e.Kind != cal.KindGoogle {
+					continue
+				}
+				if eventOn(e, d.Week[i].Date) {
+					d.Week[i].Events = append(d.Week[i].Events, e)
 				}
 			}
-			for i := range d.Week {
-				for _, e := range entries {
-					// Work already appears in the strip through Items, so only real events go here. Showing a
-					// due date twice on one day is how somebody concludes they have two jobs.
-					if e.Kind != cal.KindEvent && e.Kind != cal.KindGoogle {
-						continue
-					}
-					if eventOn(e, d.Week[i].Date) {
-						d.Week[i].Events = append(d.Week[i].Events, e)
-					}
-				}
-				d.Week[i].Count += len(d.Week[i].Events)
-			}
+			d.Week[i].Count += len(d.Week[i].Events)
 		}
 	}
 	d.Month = buildMonth(picked, today, entries, d.Mine)
 
-	// Things I follow. The watch table already holds 5,000+ rows imported from
-	// ClickUp, so this has content on the first morning rather than after
-	// somebody has clicked follow on things for a week.
-	watching := docs.Query{
-		Sorts: []docs.Sort{{Field: docs.Col("updated"), Desc: true}},
-		Limit: 12,
-	}
-	if rows, err := s.docs.SearchWatched(ctx, id.OrgID, id.Subjects, me, watching); err == nil {
-		d.Watching = rows
-	}
 	return d
 }
 

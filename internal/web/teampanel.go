@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
@@ -43,13 +42,6 @@ type teamRow struct {
 // teamPanel is everything the dashboard's team parts show.
 type teamPanel struct {
 	Sections []teamSection
-}
-
-type panelCache struct {
-	mu   sync.Mutex
-	at   time.Time
-	org  string
-	data *teamPanel
 }
 
 const panelTTL = 5 * time.Minute
@@ -82,18 +74,13 @@ func (s *Server) worksMarketing(ctx context.Context, id *auth.Identity) bool {
 
 // teamParts builds the panel for a viewer who may see it, nil for everybody else and for an installation with none of the tools.
 func (s *Server) teamParts(ctx context.Context, id *auth.Identity) *teamPanel {
-	if s.marketing == nil && s.social == nil && s.forms == nil {
-		return nil
-	}
-	if !s.worksMarketing(ctx, id) {
-		return nil
-	}
-	c := &s.panel
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.data != nil && c.org == id.OrgID && time.Since(c.at) < panelTTL {
-		return c.data
-	}
+	p, _ := s.teamCached(ctx, id)
+	return p
+}
+
+// teamBuild reads the marketing, social and forms parts. It holds no lock: a read that takes twenty seconds (the
+// marketing and social tools are other services) used to stop every other dashboard behind it.
+func (s *Server) teamBuild(ctx context.Context) *teamPanel {
 	rctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	p := &teamPanel{}
@@ -106,7 +93,6 @@ func (s *Server) teamParts(ctx context.Context, id *auth.Identity) *teamPanel {
 	if s.forms != nil {
 		p.Sections = append(p.Sections, s.formsSection(rctx))
 	}
-	c.data, c.org, c.at = p, id.OrgID, time.Now()
 	return p
 }
 

@@ -9,6 +9,7 @@
   import { loadAssets } from '../lib/assets';
   import { tick } from 'svelte';
   import { bindInteractions, installInteractions } from '../lib/interact';
+  import { remember, recall, forgetAll, staleRetryMs } from '../lib/pagecache';
 
   let env = $state<Envelope | null>(null);
   // Changes whenever a different page, or the answer to a form, arrives, so a view is drawn fresh. A refresh in place does not
@@ -18,32 +19,59 @@
   let loading = $state(true);
 
   // Load the data for whatever the address bar says, and again whenever it changes.
+  //
+  // A page the person has already seen (the dashboard, which reads a dozen services) is drawn at once from what was
+  // last read, and the fresh read replaces it in place when it arrives. Without that, going back to the dashboard
+  // left the page you came from on the screen for as long as the server took, which read as a click that did nothing.
   $effect(() => {
     const want = router.current;
     const ctl = new AbortController();
-    loading = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const seen = recall(want);
+    if (seen) {
+      env = seen;
+      epoch++;
+      loadAssets(seen.assets);
+      loading = false;
+    } else {
+      loading = true;
+    }
     failure = null;
-    loadPage(want, ctl.signal)
-      .then(({ env: e, url }) => {
-        env = e;
-        epoch++;
-        loadAssets(e.assets);
-        // A signed-out request is redirected by the server; show the address it ended at.
-        if (url !== want) router.go(url, true);
-        askedFor = '';
-      })
-      .catch((err) => {
-        if (ctl.signal.aborted) return;
-        // The page could not be had as data. With no signal the service worker answers with the page it last saved (HTML) or its
-        // no-signal page; the server's own answer is what knows how to show those, so go there rather than leave a dead end.
-        // Once: a second failure for the same address is shown, not retried forever.
-        if (err instanceof PageError && /not page data/.test(err.message) && askedFor !== want) { askedFor = want; try { sessionStorage.setItem('hearth.asked', want); } catch { /* nothing remembered */ } location.replace(want); return; }
-        failure = err instanceof PageError ? err.message : 'Hearth could not be reached. Check the connection and try again.';
-      })
-      .finally(() => {
-        if (!ctl.signal.aborted) loading = false;
-      });
-    return () => ctl.abort();
+    const read = (tries: number) => {
+      loadPage(want, ctl.signal)
+        .then(({ env: e, url }) => {
+          if (ctl.signal.aborted) return;
+          const inPlace = !!seen && e.template === env?.template;
+          env = e;
+          if (!inPlace) epoch++;
+          remember(want, e);
+          loadAssets(e.assets);
+          // A signed-out request is redirected by the server; show the address it ended at.
+          if (url !== want) router.go(url, true);
+          askedFor = '';
+          // The server sent what it had last read while it reads again: ask once more in a moment.
+          const wait = staleRetryMs(e, tries);
+          if (wait) retry = setTimeout(() => read(tries + 1), wait);
+        })
+        .catch((err) => {
+          if (ctl.signal.aborted) return;
+          // A page already on the screen stays; the failure to refresh it is not shown over it.
+          if (seen) return;
+          // The page could not be had as data. With no signal the service worker answers with the page it last saved (HTML) or its
+          // no-signal page; the server's own answer is what knows how to show those, so go there rather than leave a dead end.
+          // Once: a second failure for the same address is shown, not retried forever.
+          if (err instanceof PageError && /not page data/.test(err.message) && askedFor !== want) { askedFor = want; try { sessionStorage.setItem('hearth.asked', want); } catch { /* nothing remembered */ } location.replace(want); return; }
+          failure = err instanceof PageError ? err.message : 'Hearth could not be reached. Check the connection and try again.';
+        })
+        .finally(() => {
+          if (!ctl.signal.aborted) loading = false;
+        });
+    };
+    read(0);
+    return () => {
+      ctl.abort();
+      clearTimeout(retry);
+    };
   });
 
   $effect(() => {
@@ -58,6 +86,8 @@
   });
 
   function setEnv(e: Envelope, url: string) {
+    // Something was saved, so what was kept of other pages may be old.
+    forgetAll();
     env = e;
     epoch++;
     loadAssets(e.assets);
@@ -77,6 +107,7 @@
       try {
         const { env: e } = await getPage(want);
         if (router.current === want && e.template === env?.template) {
+          remember(want, e);
           window.dispatchEvent(new Event('hearth:refresh-start'));
           env = e;
           await tick();
