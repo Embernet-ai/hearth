@@ -412,9 +412,17 @@ func (s *Service) EnsureEveryone(ctx context.Context, orgID, principalID string)
 	if cid == nil {
 		return nil
 	}
-	_, err := s.db.Exec(ctx, `
+	if _, err := s.db.Exec(ctx, `
 		INSERT INTO channel_members (channel_id, principal_id, role, last_read_at)
 		SELECT $1::uuid, p.id, 'member', now() FROM principals p WHERE p.id = $2::uuid AND p.kind = 'user' AND p.status = 'active'
-		ON CONFLICT DO NOTHING`, *cid, principalID)
+		ON CONFLICT DO NOTHING`, *cid, principalID); err != nil {
+		return err
+	}
+	// Channels everybody is in (Announcements): a person who has just joined is put in each of them, with nothing to set up.
+	_, err := s.db.Exec(ctx, `
+		INSERT INTO channel_members (channel_id, principal_id, role, last_read_at)
+		SELECT c.id, p.id, 'member', now() FROM channels c JOIN principals p ON p.org_id = c.org_id
+		 WHERE c.org_id = $1::uuid AND c.auto_join AND c.archived_at IS NULL AND p.id = $2::uuid AND p.kind = 'user' AND p.status = 'active'
+		ON CONFLICT DO NOTHING`, orgID, principalID)
 	return err
 }

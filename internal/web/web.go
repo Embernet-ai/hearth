@@ -1725,6 +1725,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /channels/{id}/unarchive", s.unarchiveChannel)
 	authed.HandleFunc("GET /chat/api/channels/{id}/messages", s.chatMessages)
 	authed.HandleFunc("POST /chat/api/channels/{id}/messages", s.chatPostMessage)
+	authed.HandleFunc("GET /chat/api/channels/{id}/posters", s.chatPosters)
+	authed.HandleFunc("PUT /chat/api/channels/{id}/posters", s.chatSetPosters)
 	authed.HandleFunc("GET /chat/api/messages/{id}/replies", s.chatReplies)
 	authed.HandleFunc("POST /chat/api/messages/{id}/reactions", s.chatReact)
 	authed.HandleFunc("GET /chat/api/search", s.chatSearch)

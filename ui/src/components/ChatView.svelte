@@ -14,7 +14,9 @@
   const title = $derived(isDM ? (ch?.Peers ?? []).join(', ') || 'Direct message' : ch?.Name);
   // The Machine is locked: people read it and react to it, and only the system posts.
   const locked = $derived(!!ch?.System);
-  const canPost = $derived(!!chId && !!ch?.Member && !archived && !locked);
+  // A restricted channel (Announcements) is read and reacted to by every member, and posted in only by the people on its list.
+  const restricted = $derived(!!ch?.Restricted);
+  const canPost = $derived(!!chId && !!ch?.Member && !archived && !locked && ch?.CanPost !== false);
   const archivedView = $derived(!!dot?.ArchivedView);
 
   let msgs: any[] = $state([]);
@@ -50,6 +52,19 @@
   async function openSettings() { showSettings = !showSettings; if (showSettings && settings.admin && !areas.length) { try { areas = (await j('/chat/api/areas')).areas; } catch { /* the form stays empty */ } } }
   async function markDept(a: any) { try { await j(`/spaces/${a.id}/department`, { method: 'POST', body: new URLSearchParams({ department: a.department ? '' : 'on' }) }); a.department = !a.department; areas = [...areas]; await loadRail(); } catch (e: any) { err = e.message; } }
   // The Machine's panel: when the daily report check runs, which days, the time zone, and the company holidays.
+  let pPanel = $state(false);
+  let posters: { id: string; name: string }[] = $state([]);
+  let pAdd = $state('');
+  let pMsg = $state('');
+  async function openPosters(e?: Event) {
+    (e?.currentTarget as HTMLElement | null)?.closest('details')?.removeAttribute('open'); pPanel = !pPanel; pMsg = '';
+    if (pPanel) { try { posters = (await j('/chat/api/channels/' + chId + '/posters')).posters; } catch (er: any) { pMsg = er.message; } }
+  }
+  async function savePosters() {
+    pMsg = '';
+    try { posters = (await j('/chat/api/channels/' + chId + '/posters', { method: 'PUT', body: JSON.stringify({ people: posters.map((p) => p.id) }) })).posters; pMsg = 'Saved.'; } catch (er: any) { pMsg = er.message; }
+  }
+  function addPoster() { const p = people.find((x) => x.id === pAdd); if (p && !posters.some((x) => x.id === p.id)) posters = [...posters, { id: p.id, name: p.name }]; pAdd = ''; }
   let mPanel = $state(false);
   let mach: any = $state(null);
   let mDays: boolean[] = $state([false, true, true, true, true, true, false]);
@@ -447,6 +462,7 @@
           <summary class="ib" aria-label="More">⋯</summary>
           <div class="pop">
             {#if locked && settings.admin}<button type="button" class="ghost" onclick={(e) => openMachine(e)}>Schedule and holidays</button>{/if}
+            {#if restricted && settings.admin}<button type="button" class="ghost" onclick={(e) => openPosters(e)}>Who can post</button>{/if}
             {#if settings.admin && !locked}<button type="button" class="ghost" onclick={openSettings}>Chat settings</button>{/if}
             {#if ch.Member && !isDM && ch.Kind !== 'department' && !locked}
               <form method="post" action={'/chat/' + chId + '/leave'} class="inline" data-confirm={'Leave ' + ch.Name + '? You lose access to everything attached to it.'}><button class="ghost" type="submit">Leave</button></form>
@@ -457,6 +473,16 @@
           </div>
         </details>
       </header>
+
+      {#if pPanel}
+        <form class="machpanel" onsubmit={(e) => { e.preventDefault(); savePosters(); }} aria-label="Who can post">
+          <h3>Who can post in {title}</h3>
+          <p class="muted small">Everybody in the channel reads it and can react. Only these people write in it.</p>
+          <div class="pend">{#each posters as p (p.id)}<span class="pchip">{p.name}<button type="button" aria-label={'Remove ' + p.name} onclick={() => (posters = posters.filter((x) => x.id !== p.id))}>×</button></span>{/each}</div>
+          <div class="mrow"><select bind:value={pAdd} aria-label="Add a person" onchange={addPoster}><option value="">Add a person</option>{#each people.filter((x) => !posters.some((p) => p.id === x.id)) as p}<option value={p.id}>{p.name}</option>{/each}</select></div>
+          <div class="mfoot">{#if pMsg}<span class="small muted" role="status">{pMsg}</span>{/if}<button type="button" class="ghost" onclick={() => (pPanel = false)}>Close</button><button type="submit" class="primary">Save</button></div>
+        </form>
+      {/if}
 
       {#if mPanel && mach}
         <form class="machpanel" onsubmit={(e) => { e.preventDefault(); saveMachine(); }} aria-label="The Machine's schedule">
@@ -602,6 +628,8 @@
             </div>
           {/if}
         </form>
+      {:else if restricted && ch?.Member && !archived}
+        <p class="ro locked">{@render lock()}<span>Only the people on the posting list write in {title}. You can read it and react to what is said.</span></p>
       {:else if locked}
         <p class="ro locked">{@render lock()}<span>The Machine speaks here and nobody else does. You can react to what it says.</span></p>
       {:else if archived}

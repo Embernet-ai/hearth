@@ -204,6 +204,15 @@ func (s *Service) authorisePost(ctx context.Context, actor core.Subjects, p Post
 			if system && !machine {
 				return core.Ref{}, ErrLocked
 			}
+			// A channel with a posting list (Announcements) is read and reacted to by every member, and posted in only by the list.
+			if !machine {
+				var restricted, listed bool
+				if err := s.db.QueryRow(ctx, `
+					SELECT c.post_restricted, EXISTS (SELECT 1 FROM channel_posters cp WHERE cp.channel_id = c.id AND cp.principal_id = $2::uuid)
+					  FROM channels c WHERE c.id = $1`, p.ChannelID, actor.Principal()).Scan(&restricted, &listed); err == nil && restricted && !listed {
+					return core.Ref{}, ErrNotPoster
+				}
+			}
 		}
 		return core.Ref{Type: core.EntityChannel, ID: p.ChannelID}, nil
 

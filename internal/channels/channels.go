@@ -44,6 +44,8 @@ var (
 
 	// ErrLocked means the channel is the system's alone: The Machine. People read it and react to it, and nothing else.
 	ErrLocked = errors.New("channels: that channel is locked, only the system posts in it")
+	// ErrNotPoster means the channel has a list of who may post (Announcements) and this person is not on it. They read and react.
+	ErrNotPoster = errors.New("channels: only the people on this channel's posting list can post in it")
 
 	// ErrArchived means the channel is archived: it can be read and searched, and nobody posts in it until it is restored.
 	ErrArchived = errors.New("channels: that channel is archived")
@@ -92,6 +94,10 @@ type Channel struct {
 	// System is a locked channel only the system posts in: The Machine. People can read it and react, and cannot post, edit,
 	// delete, leave or archive it.
 	System bool
+	// Restricted is a channel only some people post in (Announcements): everybody in it reads and reacts, and a list says who posts.
+	Restricted bool
+	// CanPost is whether this person may post in it: always true unless the channel is Restricted and they are not on its list.
+	CanPost bool
 }
 
 // Message is one thing somebody said.
@@ -226,7 +232,8 @@ func (s *Service) list(ctx context.Context, orgID, principalID string, archived 
 		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id AND pp.status = 'active' WHERE mm.channel_id = c.id AND mm.principal_id <> $2 ORDER BY 1) ELSE ARRAY[]::text[] END,
 		       COALESCE((SELECT left(regexp_replace(lm.body, E'[\\n\\r]+', ' ', 'g'), 90) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL ORDER BY lm.created_at DESC LIMIT 1), ''),
 		       (SELECT max(lm.created_at) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL),
-		       me.last_read_at, c.system
+		       me.last_read_at, c.system, c.post_restricted,
+		       (NOT c.post_restricted OR EXISTS (SELECT 1 FROM channel_posters cp WHERE cp.channel_id = c.id AND cp.principal_id = $2::uuid))
 		FROM channels c
 		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $2
 		WHERE c.org_id = $1 AND (c.archived_at IS NOT NULL) = $3
@@ -242,7 +249,7 @@ func (s *Service) list(ctx context.Context, orgID, principalID string, archived 
 		c := &Channel{}
 		if err := rows.Scan(&c.ID, &c.OrgID, &c.Slug, &c.Name, &c.Topic,
 			&c.Visibility, &c.CreatedBy, &c.CreatedAt,
-			&c.Member, &c.Members, &c.Unread, &c.Attached, &c.ArchivedAt, &c.Source, &c.Kind, &c.Peers, &c.LastLine, &c.LastAt, &c.LastRead, &c.System); err != nil {
+			&c.Member, &c.Members, &c.Unread, &c.Attached, &c.ArchivedAt, &c.Source, &c.Kind, &c.Peers, &c.LastLine, &c.LastAt, &c.LastRead, &c.System, &c.Restricted, &c.CanPost); err != nil {
 			return nil, fmt.Errorf("channels: scan: %w", err)
 		}
 		c.LastLine = markdown.PlainSnippet(c.LastLine)
@@ -267,7 +274,8 @@ func (s *Service) Get(ctx context.Context, orgID, principalID, id string) (*Chan
 		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id AND pp.status = 'active' WHERE mm.channel_id = c.id AND mm.principal_id <> $3 ORDER BY 1) ELSE ARRAY[]::text[] END,
 		       COALESCE((SELECT left(regexp_replace(lm.body, E'[\\n\\r]+', ' ', 'g'), 90) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL ORDER BY lm.created_at DESC LIMIT 1), ''),
 		       (SELECT max(lm.created_at) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL),
-		       me.last_read_at, c.system
+		       me.last_read_at, c.system, c.post_restricted,
+		       (NOT c.post_restricted OR EXISTS (SELECT 1 FROM channel_posters cp WHERE cp.channel_id = c.id AND cp.principal_id = $3::uuid))
 		FROM channels c
 		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $3
 		WHERE c.id = $1 AND c.org_id = $2
@@ -275,7 +283,7 @@ func (s *Service) Get(ctx context.Context, orgID, principalID, id string) (*Chan
 		id, orgID, principalID).
 		Scan(&c.ID, &c.OrgID, &c.Slug, &c.Name, &c.Topic, &c.Visibility,
 			&c.CreatedBy, &c.CreatedAt, &c.Member, &c.Members, &c.Unread, &c.Attached,
-			&c.ArchivedAt, &c.Source, &c.Kind, &c.Peers, &c.LastLine, &c.LastAt, &c.LastRead, &c.System)
+			&c.ArchivedAt, &c.Source, &c.Kind, &c.Peers, &c.LastLine, &c.LastAt, &c.LastRead, &c.System, &c.Restricted, &c.CanPost)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, ErrNotFound
