@@ -35,3 +35,12 @@ func TestVisibleAgentsHidesSuspendedUnlessAsked(t *testing.T) {
 		t.Fatalf("filtered agents = %d hidden %d", len(all), h)
 	}
 }
+
+// A picker (the team's add-a-member list, the person page's approver list) never offers a suspended or removed account.
+func TestActiveOnlyNeverOffersSuspended(t *testing.T) {
+	in := []auth.Person{{PrincipalID: "a", Status: "active"}, {PrincipalID: "b", Status: "suspended"}, {PrincipalID: "c", Status: "deleted"}}
+	got := activeOnly(in)
+	if len(got) != 1 || got[0].PrincipalID != "a" {
+		t.Fatalf("picker offers %v, want only the active account", got)
+	}
+}

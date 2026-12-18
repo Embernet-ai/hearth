@@ -122,6 +122,12 @@ func visiblePersons(in []auth.Person, showAll bool) ([]auth.Person, int) {
 	return out, len(in) - len(out)
 }
 
+// activeOnly is the people a picker may offer: suspended and removed accounts are never a choice.
+func activeOnly(in []auth.Person) []auth.Person {
+	out, _ := visiblePersons(in, false)
+	return out
+}
+
 func (s *Server) getPerson(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.peopleData(w, r)
 	if !ok {
