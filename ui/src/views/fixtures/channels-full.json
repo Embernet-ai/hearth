@@ -87,6 +87,7 @@
   {
    "ArchivedAt": null,
    "Attached": 22,
+   "CanPost": false,
    "CreatedAt": "0001-01-01T00:00:00Z",
    "CreatedBy": "",
    "ID": "ch1",
@@ -99,6 +100,7 @@
    "Name": "Line 3 maintenance",
    "OrgID": "",
    "Peers": null,
+   "Restricted": false,
    "Slug": "",
    "Source": "",
    "System": false,
@@ -109,6 +111,7 @@
   {
    "ArchivedAt": null,
    "Attached": 9,
+   "CanPost": false,
    "CreatedAt": "0001-01-01T00:00:00Z",
    "CreatedBy": "",
    "ID": "ch2",
@@ -121,6 +124,7 @@
    "Name": "Sales floor",
    "OrgID": "",
    "Peers": null,
+   "Restricted": false,
    "Slug": "",
    "Source": "",
    "System": false,
@@ -131,6 +135,7 @@
   {
    "ArchivedAt": null,
    "Attached": 31,
+   "CanPost": false,
    "CreatedAt": "0001-01-01T00:00:00Z",
    "CreatedBy": "",
    "ID": "ch3",
@@ -143,6 +148,7 @@
    "Name": "Shutdown planning",
    "OrgID": "",
    "Peers": null,
+   "Restricted": false,
    "Slug": "",
    "Source": "",
    "System": false,
@@ -153,6 +159,7 @@
   {
    "ArchivedAt": null,
    "Attached": 12,
+   "CanPost": false,
    "CreatedAt": "0001-01-01T00:00:00Z",
    "CreatedBy": "",
    "ID": "ch4",
@@ -165,6 +172,7 @@
    "Name": "Safety",
    "OrgID": "",
    "Peers": null,
+   "Restricted": false,
    "Slug": "",
    "Source": "",
    "System": false,

@@ -246,6 +246,7 @@
    "IsOwner": false,
    "LastLoginAt": null,
    "PrincipalID": "p1",
+   "ReportsExempt": false,
    "Status": "active"
   },
   {
@@ -257,6 +258,7 @@
    "IsOwner": false,
    "LastLoginAt": null,
    "PrincipalID": "p2",
+   "ReportsExempt": false,
    "Status": "active"
   },
   {
@@ -268,6 +270,7 @@
    "IsOwner": false,
    "LastLoginAt": null,
    "PrincipalID": "p3",
+   "ReportsExempt": false,
    "Status": "active"
   }
  ],

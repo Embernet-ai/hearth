@@ -463,6 +463,7 @@
     "IsOwner": false,
     "LastLoginAt": null,
     "PrincipalID": "u1",
+    "ReportsExempt": false,
     "Status": ""
    },
    {
@@ -474,6 +475,7 @@
     "IsOwner": false,
     "LastLoginAt": null,
     "PrincipalID": "u2",
+    "ReportsExempt": false,
     "Status": ""
    }
   ],

@@ -107,7 +107,7 @@ func (s *Server) chatErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, channels.ErrNotFound):
 		code = http.StatusNotFound
-	case errors.Is(err, channels.ErrNotMember), errors.Is(err, channels.ErrArchived), errors.Is(err, channels.ErrLocked):
+	case errors.Is(err, channels.ErrNotMember), errors.Is(err, channels.ErrArchived), errors.Is(err, channels.ErrLocked), errors.Is(err, channels.ErrNotPoster):
 		code = http.StatusForbidden
 	case errors.Is(err, channels.ErrEmpty), errors.Is(err, channels.ErrDeleted), errors.Is(err, channels.ErrDMPeople):
 		code = http.StatusBadRequest
@@ -785,7 +785,7 @@ func (s *Server) chatChannels(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(list))
 	for _, c := range list {
 		out = append(out, map[string]any{"id": c.ID, "name": c.Name, "topic": c.Topic, "private": c.Visibility == channels.Private,
-			"member": c.Member, "unread": c.Unread, "kind": c.Kind, "system": c.System, "peers": c.Peers, "slug": c.Slug,
+			"member": c.Member, "unread": c.Unread, "kind": c.Kind, "system": c.System, "restricted": c.Restricted, "canPost": c.CanPost, "peers": c.Peers, "slug": c.Slug,
 			"lastLine": c.LastLine, "lastAt": c.LastAt, "lastRead": c.LastRead})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"channels": out})
@@ -898,4 +898,39 @@ func (s *Server) chatAreas(w http.ResponseWriter, r *http.Request) {
 		out = append(out, map[string]any{"id": sid, "name": name, "department": dep})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"areas": out})
+}
+
+// chatPosters is who may post in a restricted channel (Announcements). Any member reads it; only a super admin changes it.
+func (s *Server) chatPosters(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	restricted, list, err := s.channels.Posters(r.Context(), id.OrgID, r.PathValue("id"))
+	if err != nil {
+		s.chatErr(w, err)
+		return
+	}
+	out := make([]map[string]string, 0, len(list))
+	for _, p := range list {
+		out = append(out, map[string]string{"id": p.ID, "name": p.Name})
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"restricted": restricted, "posters": out})
+}
+
+func (s *Server) chatSetPosters(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if admin, _ := s.auth.IsAdmin(r.Context(), id.OrgID, id.PrincipalID); !admin {
+		s.writeJSON(w, http.StatusForbidden, map[string]any{"error": "only a super admin changes who can post"})
+		return
+	}
+	var b struct {
+		People []string `json:"people"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]any{"error": "malformed body"})
+		return
+	}
+	if err := s.channels.SetPosters(r.Context(), id.OrgID, r.PathValue("id"), b.People); err != nil {
+		s.chatErr(w, err)
+		return
+	}
+	s.chatPosters(w, r)
 }

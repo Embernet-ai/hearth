@@ -332,6 +332,14 @@ func (s *Server) statsFor(ctx context.Context, id *auth.Identity, asked string, 
 					}
 				}
 				days := workingDaysBetween(monthFrom, today)
+				// Somebody exempt from daily reports owes none: the tile counts what they filed and asks for no number of days.
+				exempt := false
+				if s.auth != nil {
+					exempt, _ = s.auth.ReportsExempt(ctx, id.OrgID, person)
+				}
+				if exempt {
+					days = 0
+				}
 				if wd := today.Weekday(); wd != time.Saturday && wd != time.Sunday && !filed[docs.ReportDay(now)] {
 					days--
 				}
@@ -340,6 +348,9 @@ func (s *Server) statsFor(ctx context.Context, id *auth.Identity, asked string, 
 					Href: "/reports/daily?from=" + docs.ReportDay(monthFrom) + "&to=" + docs.ReportDay(now) + "&person=" + url.QueryEscape(person)}
 				if weekend > 0 {
 					t.Detail = fmt.Sprintf("+%d on a weekend", weekend)
+				}
+				if exempt {
+					t.Detail = strings.TrimSpace("not required. " + t.Detail)
 				}
 				if days > 0 {
 					t.Of, t.Percent, t.HasPercent = fmt.Sprintf("%d working days", days), percentOf(done, days), true

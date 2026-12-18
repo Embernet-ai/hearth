@@ -153,6 +153,9 @@ func (s *Server) postChannelMessage(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, channels.ErrLocked):
 		s.fail(w, r, http.StatusForbidden, "that channel is The Machine's. Only the system posts in it, and you can react to what it says")
 		return
+	case errors.Is(err, channels.ErrNotPoster):
+		s.fail(w, r, http.StatusForbidden, "only the people on this channel's posting list can post in it. You can read it and react to what is said")
+		return
 	case errors.Is(err, channels.ErrNotMember):
 		s.fail(w, r, http.StatusForbidden, "join the channel before posting in it")
 		return

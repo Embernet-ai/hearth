@@ -99,6 +99,26 @@ func (s *Server) postSpaceUndelegate(w http.ResponseWriter, r *http.Request) {
 }
 
 // postContractor marks an account as a contractor's, or clears it.
+func (s *Server) postReportsExempt(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	err := s.auth.SetReportsExempt(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), r.FormValue("exempt") == "on")
+	switch {
+	case err == nil:
+		http.Redirect(w, r, backTo(r, "/people/"+r.PathValue("id")), http.StatusSeeOther)
+	case errors.Is(err, auth.ErrNotOwner):
+		s.fail(w, r, http.StatusForbidden, "only the owner or a super admin can change that")
+	case errors.Is(err, auth.ErrNoPerson):
+		s.fail(w, r, http.StatusNotFound, "no such person")
+	default:
+		s.log.ErrorContext(r.Context(), "set reports exempt", "error", err)
+		s.fail(w, r, http.StatusInternalServerError, "could not change that")
+	}
+}
+
 func (s *Server) postContractor(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	if err := r.ParseForm(); err != nil {

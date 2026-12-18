@@ -303,6 +303,12 @@
         <button  type="submit"  class="ghost small">Save</button>
         <span  class="muted small">A contractor account reaches only the folders a manager gives it. It is in no department and does not see the daily reports department.</span>
       </form>
+      <form  method="post"  action={"/people/" + S(v_id) + "/reports-exempt"}  class="row">
+        <input  type="hidden"  name="back"  value={S(v_back)}>
+        <label  class="small"><input  type="checkbox"  name="exempt" {...(F.t(v_p?.ReportsExempt) ? {"checked": true} : {})}> Exempt from daily reports</label>
+        <button  type="submit"  class="ghost small">Save</button>
+        <span  class="muted small">The Machine never lists them as owing a report and no count names them. A report they do file still counts as filed.</span>
+      </form>
     </div>
   {/if}
 
