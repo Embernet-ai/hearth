@@ -36,6 +36,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/authz"
 	// Aliased: this package already has a function called calendar, which
 	// would shadow the package name at every use site.
+	"github.com/Embernet-ai/hearth/internal/audience"
 	"github.com/Embernet-ai/hearth/internal/auth"
 	cal "github.com/Embernet-ai/hearth/internal/calendar"
 	"github.com/Embernet-ai/hearth/internal/calls"
@@ -118,6 +119,8 @@ type Server struct {
 	crmOps *crmops.Service
 	// crmMkt is the contact page's Mautic panel.
 	crmMkt *crmmarketing.Service
+	// audience is the named lists a release or mailing goes to, on the contacts list and the lists page.
+	audience *audience.Service
 	// crmForms is the contact page's form responses.
 	crmForms *crmforms.Service
 	// crmViews are the saved views of the companies, contacts and deals lists. Nil switches the saving off.
@@ -290,6 +293,8 @@ type Deps struct {
 	Forms        *forms.Client
 	// Ops is the EmberOps client, nil when the installation does not run on EmberOps. The CRM reads quotes and call logs from it.
 	Ops crmops.Lister
+	// Audience keeps the named lists a press release or mailing goes to.
+	Audience *audience.Service
 	// CRMMarketing shows a contact's Mautic segments and campaigns on their page. Nil when Mautic is not connected.
 	CRMMarketing *crmmarketing.Service
 	// CRMForms shows a contact's Formbricks responses on their page. Nil when Formbricks is not connected.
@@ -359,6 +364,7 @@ func New(d Deps) (*Server, error) {
 		remote:     d.Remote,
 		crmOps:     newCRMOps(d.Ops),
 		crmMkt:     d.CRMMarketing,
+		audience:   d.Audience,
 		crmForms:   d.CRMForms,
 		forms:      d.Forms,
 		social:     d.Social,

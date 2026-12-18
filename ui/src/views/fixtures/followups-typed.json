@@ -130,6 +130,7 @@
  "DeptPending": 0,
  "DeptToDecide": null,
  "Desk": {
+  "Audiences": null,
   "CanManage": false,
   "Due": "",
   "DupType": "",
@@ -145,6 +146,7 @@
   "MauticChoices": null,
   "MauticNote": "",
   "Me": "",
+  "Notice": "",
   "PropDefs": null,
   "PropKind": "",
   "PropSel": "",

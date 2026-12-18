@@ -338,6 +338,15 @@
     </select>
     <button  type="submit"  formaction="/crm/mautic/enrol"  class="ghost small"  data-enrol>Enrol</button>
   {/if}
+  {#if type === "contact" && dot?.Desk?.Audiences?.length}
+    <span  class="muted small">Or put them on a list for a release or mailing:</span>
+    <select  name="list"  aria-label="Audience list"  data-audience-list>
+      {#each dot.Desk.Audiences as l}<option  value={l.Key}>{l.Name} ({l.Members})</option>{/each}
+    </select>
+    <button  type="submit"  formaction="/crm/audience/members"  name="action"  value="add"  class="ghost small"  data-audience-add>Add to list</button>
+    <button  type="submit"  formaction="/crm/audience/members"  name="action"  value="remove"  class="ghost small"  data-audience-remove>Take off list</button>
+    <a  href="/crm/audiences"  class="small">Manage lists</a>
+  {/if}
 </form>
 {/if}
 {/snippet}
