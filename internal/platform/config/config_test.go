@@ -477,3 +477,22 @@ func TestAClientWithNoPlatformIsAMistakeWorthStoppingOn(t *testing.T) {
 		t.Fatal("University credentials with no platform address were accepted")
 	}
 }
+
+func TestTheVordRoleSyncIsOffUntilAUrlIsSetAndThenNeedsItsClient(t *testing.T) {
+	validEnv(t)
+	cfg, err := Load()
+	if err != nil || cfg.VordSyncURL != "" {
+		t.Fatalf("off by default: %v %q", err, cfg.VordSyncURL)
+	}
+	t.Setenv("HEARTH_VORD_SYNC_URL", "https://vord.example.com/id/")
+	if _, err := Load(); err == nil {
+		t.Fatal("a sync with no client was accepted")
+	}
+	t.Setenv("HEARTH_VORD_SYNC_CLIENT_ID", "hearth-executive-sync")
+	t.Setenv("HEARTH_VORD_SYNC_CLIENT_SECRET", "s")
+	t.Setenv("HEARTH_VORD_SYNC_KEEP", "patrick@fireballz.ai, eric@fireballz.ai")
+	cfg, err = Load()
+	if err != nil || cfg.VordSyncURL != "https://vord.example.com/id" || cfg.VordSyncRole != "fireball-executive" || len(cfg.VordSyncKeep) != 2 {
+		t.Fatalf("read as %+v %v", cfg.VordSyncURL, err)
+	}
+}
