@@ -92,7 +92,7 @@
     root.appendChild(file);
     btn("Picture", "Add a picture", function () { file.click(); });
     group("Text");
-    var num = el("input", "dk-size"); num.type = "number"; num.min = 6; num.max = 400; num.title = "Text size"; num.setAttribute("aria-label", "Text size");
+    var num = el("input", "dk-size"); num.type = "number"; num.min = 6; num.max = 400; num.title = "Text size"; num.placeholder = "Size"; num.setAttribute("aria-label", "Text size");
     num.addEventListener("change", function () { if (st.sel) { put(st.sel, { size: Math.max(6, Math.min(400, +num.value || 24)) }); } });
     cur.appendChild(num);
     function tog(k) { return function () { var e = find(st.sel); if (e) { var p = {}; p[k] = !e[k]; put(e.id, p); } }; }
@@ -156,7 +156,7 @@
       });
       stageBox.textContent = "";
       if (!s) { stageBox.appendChild(el("p", "muted", canEdit ? "No slides. Add one." : "This deck has no slides.")); notes.value = ""; return; }
-      var avail = Math.max(320, Math.min(stageBox.clientWidth || 880, 980));
+      var avail = Math.max(240, Math.min(stageBox.clientWidth || 880, 980));
       stageScale = avail / deck.w;
       var frame = el("div", "dk-frame"); frame.style.width = avail + "px"; frame.style.height = (deck.h * stageScale) + "px";
       var canvas = drawSlide(deck, s); canvas.style.transform = "scale(" + stageScale + ")"; canvas.style.transformOrigin = "0 0";

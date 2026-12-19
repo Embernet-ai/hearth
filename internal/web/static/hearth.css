@@ -1350,7 +1350,7 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 .dk-strip { display: flex; flex-direction: column; gap: .4rem; width: 170px; max-height: 70vh; overflow: auto; flex: none; }
 .dk-tile { position: relative; padding: 4px; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; text-align: left; }
 .dk-tile.on { border-color: #1c7ed6; }
-.dk-n { position: absolute; left: 8px; top: 6px; font-size: .7rem; background: #0008; color: #fff; padding: 0 .3rem; border-radius: 3px; }
+.dk-n { position: absolute; left: 8px; bottom: 8px; font-size: .7rem; background: #0008; color: #fff; padding: 0 .3rem; border-radius: 3px; }
 .dk-dot { position: absolute; right: 8px; top: 8px; width: 10px; height: 10px; border-radius: 50%; }
 .dk-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .5rem; }
 .dk-notes { width: 100%; }
@@ -1366,6 +1366,13 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 .dk-h-nw { left: -11px; top: -11px; cursor: nwse-resize; } .dk-h-ne { right: -11px; top: -11px; cursor: nesw-resize; }
 .dk-h-sw { left: -11px; bottom: -11px; cursor: nesw-resize; } .dk-h-se { right: -11px; bottom: -11px; cursor: nwse-resize; }
 main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
+@media (max-width: 700px) {
+  /* A phone has no room for a strip beside the slide: the strip runs along the top and the slide fills the width */
+  .dk-body { flex-direction: column; align-items: stretch; }
+  .dk-strip { flex-direction: row; width: auto; max-height: none; overflow-x: auto; overflow-y: hidden; }
+  .dk-tile { flex: none; }
+  .dk-main { width: 100%; }
+}
 .dk-present { position: fixed; inset: 0; background: #000; z-index: 10000; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .dk-pstage { display: flex; align-items: center; justify-content: center; }
 .dk-pframe { position: relative; overflow: hidden; background: #fff; }
