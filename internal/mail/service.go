@@ -227,6 +227,18 @@ func (s *Service) List(ctx context.Context, org, principal, folder string, offse
 	return srv.List(a, p, folder, offset, limit)
 }
 
+// Peek opens one message for somebody other than its owner's eyes, and leaves it as unread as it was.
+func (s *Service) Peek(ctx context.Context, org, principal, folder string, uid uint32) (Message, error) {
+	srv, a, p, err := s.creds(ctx, org, principal)
+	if err != nil {
+		return Message{}, err
+	}
+	if folder == "" {
+		folder = "Inbox"
+	}
+	return srv.Peek(a, p, folder, uid)
+}
+
 // Read opens one message and marks it seen.
 func (s *Service) Read(ctx context.Context, org, principal, folder string, uid uint32) (Message, error) {
 	srv, a, p, err := s.creds(ctx, org, principal)

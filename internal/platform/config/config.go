@@ -224,8 +224,10 @@ type Config struct {
 	// Mox is the mail server app: Hearth fills in the mail settings from it, and manages its group addresses and aliases through its
 	// admin API. MoxAdminURL is http://mox.ns.svc:1080, MoxAdminPassword the admin password, MoxDomain the mail domain.
 	MoxIMAPHost, MoxSMTPHost, MoxAdminURL, MoxAdminPassword, MoxDomain string
-	AssistantModel                                                     string
-	AssistantAPIKey                                                    string
+	// AssistantEmbedModel is the model the Notebook embeds with, on the same server.
+	AssistantEmbedModel string
+	AssistantModel      string
+	AssistantAPIKey     string
 	// The Fireball Hub is the third way in to that endpoint: it signs a person in at its own door and calls
 	// /mcp as them with its own assertion (internal/hubassert). HubJWKSURL is the Hub core's key set
 	// (HEARTH_HUB_JWKS_URL); empty turns it off. HubAudience is the name Hearth has in the Hub, hearth by default.
@@ -585,6 +587,11 @@ func Load() (*Config, error) {
 	cfg.MoxAdminPassword = strings.TrimSpace(os.Getenv("HEARTH_MOX_ADMIN_PASSWORD"))
 	cfg.MoxDomain = strings.TrimSpace(os.Getenv("HEARTH_MOX_DOMAIN"))
 	cfg.AssistantAPIKey = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_API_KEY"))
+	// The Notebook's embedding model. nomic-embed-text is what the private model app carries for it.
+	cfg.AssistantEmbedModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_EMBED_MODEL"))
+	if cfg.AssistantEmbedModel == "" {
+		cfg.AssistantEmbedModel = "nomic-embed-text"
+	}
 	if cfg.AssistantBaseURL != "" {
 		if u, err := url.Parse(cfg.AssistantBaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			fail("HEARTH_ASSISTANT_BASE_URL must be an http or https address, got %q", cfg.AssistantBaseURL)
