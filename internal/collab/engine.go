@@ -120,6 +120,18 @@ func (e *Engine) Open(ctx context.Context, orgID string, actor core.Subjects, do
 	return &st, nil
 }
 
+// Rev is the revision the document is at now. The heartbeat carries it, so a browser that missed a live signal catches up on the next beat.
+func (e *Engine) Rev(ctx context.Context, orgID string, actor core.Subjects, docID string) (int64, error) {
+	if err := e.az.Require(ctx, actor, ref(docID), core.AccessView); err != nil {
+		return 0, ErrNotFound
+	}
+	var rev int64
+	if err := e.db.QueryRow(ctx, `SELECT collab_rev FROM documents WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, docID, orgID).Scan(&rev); err != nil {
+		return 0, ErrNotFound
+	}
+	return rev, nil
+}
+
 // Logged is one committed edit.
 type Logged struct {
 	Rev int64           `json:"rev"`

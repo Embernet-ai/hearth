@@ -198,7 +198,11 @@
     if (s.dead) { return; }
     var body = s.h.presence ? s.h.presence() : {};
     s.fetchJSON("/collab/" + s.id + "/presence", body).then(function (r) {
-      if (r.status === 200) { s.me = r.json.me || s.me; s.h.peers && s.h.peers(r.json.peers || [], s.me); }
+      if (r.status === 200) {
+        s.me = r.json.me || s.me; s.h.peers && s.h.peers(r.json.peers || [], s.me);
+        // The live signal can be missed (a dropped stream, a sleeping tab); the heartbeat says where the document is, so the next beat catches up.
+        if (r.json.rev > s.rev) { s.pull(); }
+      }
     }).catch(function () {});
   };
 
