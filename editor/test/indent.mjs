@@ -29,3 +29,12 @@ assert.equal(tabWidth(10, [{ p: 2, k: 'right' }], 60), 192 - 10 - 60)
 assert.equal(tabWidth(10, [{ p: 2, k: 'center' }], 60), 192 - 10 - 30)
 assert.equal(tabWidth(10, [{ p: 2, k: 'left' }], 60), 182)
 console.log('indent: attributes, snapping and tab widths hold')
+
+// tab leaders
+import { tabLeader, LEADERS } from '../src/indent.js'
+assert.deepEqual(LEADERS, ['none', 'dots', 'dashes', 'line'])
+assert.deepEqual(cleanTabs([{ p: 3, k: 'left', l: 'dots' }, 1]), [1, { p: 3, k: 'left', l: 'dots' }], 'a stop with a leader keeps its kind and leader; one without stays a bare number')
+assert.deepEqual(stopsOf([{ p: 2, k: 'right', l: 'bogus' }]), [{ p: 2, k: 'right' }], 'an unknown leader is no leader')
+assert.equal(tabLeader(10, [{ p: 2, k: 'left', l: 'dashes' }]), 'dashes')
+assert.equal(tabLeader(200, [{ p: 2, k: 'left', l: 'dashes' }]), 'none', 'past the last stop there is no leader')
+console.log('tab leaders hold')
