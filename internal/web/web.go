@@ -1804,6 +1804,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /sheets", s.postSheetCreate)
 	authed.HandleFunc("GET /sheets/{id}", s.getSheet)
 	authed.HandleFunc("GET /sheets/{id}/export/{ext}", s.getSheetExport)
+	authed.HandleFunc("GET /sheets/{id}/image", s.getSheetImage)
 	authed.HandleFunc("POST /sheets/{id}/title", s.postSheetTitle)
 	authed.HandleFunc("GET /slides", s.getDecks)
 	authed.HandleFunc("POST /slides", s.postDeckCreate)
