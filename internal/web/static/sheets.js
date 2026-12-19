@@ -231,7 +231,7 @@
   function shapeOf(root) {
     var t = tabList(root);
     // the rules ride with the shape: conditional formatting and validation read cells, so the engine needs them
-    function ruled(x) { return { id: x.id, name: x.name, rows: x.rows, cols: x.cols, cond: x.cond, valid: x.valid }; }
+    function ruled(x) { return { id: x.id, name: x.name, rows: x.rows, cols: x.cols, cond: x.cond, valid: x.valid, pivots: x.pivots }; }
     var top = ruled(root); delete top.id;
     top.tabs = t.slice(1).map(ruled);
     return JSON.stringify(top);
@@ -798,9 +798,10 @@
     moveMerges(g, row, op);
     moveRules(g, row, op);
     moveLayout(g, row, op);
+    movePivots(g, row, op.t === "del", op.at, op.n, true, selfName);
   }
   // apply returns a new grid; the one it is given is left as it was.
-  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0, filter: op.filter }; }
+  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0, filter: op.filter, pivot: op.pivot }; }
   // ---- merged blocks and the frozen edge ----
   // shiftSpan moves the span lo..hi for a row or column insert or delete; null when a delete takes all of it
   function shiftSpan(lo, hi, del, at, n) {
@@ -1017,6 +1018,27 @@
     }
     return out;
   }
+  // ---- pivot tables: the definitions (internal/sheets/pivot.go works the tables out) ----
+  var PIVOT_FNS = { SUM: 1, COUNT: 1, COUNTA: 1, COUNTUNIQUE: 1, AVERAGE: 1, MAX: 1, MIN: 1, MEDIAN: 1, PRODUCT: 1, STDEV: 1, STDEVP: 1, VAR: 1, VARP: 1 };
+  function pivotOk(p) {
+    if (!p || !p.id || p.id.length > 40 || !p.src || p.src.length > 200 || (p.rows || []).length > 8 || (p.cols || []).length > 8 || (p.vals || []).length > 20 || (p.filters || []).length > 50) { return false; }
+    return (p.vals || []).every(function (v) { return (!v.fn || PIVOT_FNS[v.fn.toUpperCase()]) && (!v.show || v.show === "row" || v.show === "col" || v.show === "all"); });
+  }
+  function setPivot(g, op) {
+    var id = op.id || (op.pivot && op.pivot.id) || "";
+    if (!id || id.length > 40 || (op.pivot && !pivotOk(op.pivot))) { throw new Error("bad edit"); }
+    var out = [], replaced = false;
+    (g.pivots || []).forEach(function (p) {
+      if (p.id !== id) { out.push(p); return; }
+      replaced = true;
+      if (op.pivot) { var np = clone(op.pivot); np.id = id; out.push(np); }
+    });
+    if (!replaced && op.pivot) { if (out.length >= 50) { throw new Error("bad edit"); } var np2 = clone(op.pivot); np2.id = id; out.push(np2); }
+    setList(g, "pivots", out);
+  }
+  function movePivots(g, row, del, at, n, selfIsTarget, target) {
+    (g.pivots || []).forEach(function (p) { p.src = rewriteRefs(p.src, row, del, at, n, selfIsTarget, target); });
+  }
   // setRule sets, replaces or (with no rule) removes the conditional formatting or validation rule with an ID
   function setRule(g, key, id, rule) {
     id = rule ? rule.id : id;
@@ -1144,12 +1166,14 @@
       case "fold": foldGroup(g, op); break;
       case "filter": setFilter(g, op); break;
       case "fview": setView(g, op); break;
+      case "pivot": setPivot(g, op); break;
       case "ins": case "del":
         if (!(op.n >= 1) || !(op.at >= 0) || (op.axis !== "r" && op.axis !== "c")) { throw new Error("bad edit"); }
         structure(g, op, tabName(g));
         allTabs(root).forEach(function (o) {
           if (o === g) { return; }
           var k2;
+          movePivots(o, op.axis === "r", op.t === "del", op.at, op.n, false, tabName(g));
           for (k2 in o.cells) { var c2 = o.cells[k2]; if (c2.v && c2.v[0] === "=") { c2.v = rewriteRefs(c2.v, op.axis === "r", op.t === "del", op.at, op.n, false, tabName(g)); } }
         });
         break;
@@ -1226,6 +1250,7 @@
       a.at = hs[0]; a.n = hs[1] - hs[0] + 1;
       return a;
     }
+    if (a.t === "pivot" && a.pivot) { a.pivot.src = rewriteRefs(a.pivot.src, b.axis === "r", b.t === "del", b.at, b.n); return a; }
     if ((a.t === "filter" || a.t === "fview") && a.filter) {
       var nf2 = shiftFilter(a.filter, b.axis === "r", b.t === "del", b.at, b.n);
       if (!nf2) { return { t: "noop" }; }
