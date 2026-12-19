@@ -78,6 +78,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/scim"
 	"github.com/Embernet-ai/hearth/internal/search"
 	"github.com/Embernet-ai/hearth/internal/sheets"
+	"github.com/Embernet-ai/hearth/internal/slides"
 	"github.com/Embernet-ai/hearth/internal/social"
 	"github.com/Embernet-ai/hearth/internal/teams"
 	"github.com/Embernet-ai/hearth/internal/timelog"
@@ -266,6 +267,7 @@ func run() error {
 	// Editing together: documents edit as text, sheets as a grid.
 	collabEngine := collab.New(pools.Web, azSvc, hub, log)
 	collabEngine.Register(docs.KindSheet, sheets.Kind{})
+	collabEngine.Register(docs.KindDeck, slides.Kind{})
 
 	// Single sign-on is optional. Discovery happens HERE, at startup, so a
 	// wrong issuer fails loudly now rather than on somebody's first login.
