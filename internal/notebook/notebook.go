@@ -160,7 +160,7 @@ func (s *Service) Ask(ctx context.Context, orgID, personID string, subjects core
 			ps[i].score = wordScore(terms, ps[i].text)
 		}
 	}
-	use := pick(ps)
+	use := pick(ps, ranked)
 	msgs := []assistant.Message{
 		{Role: "system", Content: "You answer a question for an employee from numbered sources taken from their company's documents and files. " +
 			"Use only the sources. Cite the sources you used with their numbers in square brackets, like [1] or [2][3]. " +
@@ -219,7 +219,7 @@ func (s *Service) candidates(ctx context.Context, orgID string, subjects core.Su
 			if len(body) > maxDocChars {
 				body = body[:maxDocChars]
 			}
-			out = append(out, candidate{src: Source{EntityType: "document", EntityID: d.ID, Title: titleOr(d.Title, "Untitled"), Link: "/documents/" + d.ID}, text: d.Title + "\n\n" + body})
+			out = append(out, candidate{src: Source{EntityType: "document", EntityID: d.ID, Title: titleOr(d.Title, "Untitled"), Link: "/documents/" + d.ID}, text: body})
 		case "file":
 			if h.ParentID == "" {
 				continue
@@ -434,11 +434,24 @@ func (s *Service) rankByMeaning(ctx context.Context, orgID, question string, ps 
 }
 
 // pick takes the best passages, a few from any one source, and numbers the sources in the order they first appear.
-func pick(ps []passage) []passage {
+func pick(ps []passage, byMeaning bool) []passage {
 	sort.SliceStable(ps, func(i, j int) bool { return ps[i].score > ps[j].score })
+	// A passage far behind the best one is not evidence, so it is left out: by meaning, anything under 85 percent of the best's closeness;
+	// by words, anything sharing no word with the question.
+	floor := 0.0
+	if len(ps) > 0 {
+		if byMeaning {
+			floor = ps[0].score * 0.85
+		} else {
+			floor = 0.0000001
+		}
+	}
 	var out []passage
 	per := map[string]int{}
 	for _, p := range ps {
+		if p.score < floor {
+			continue
+		}
 		k := p.src.EntityType + ":" + p.src.EntityID
 		if per[k] >= perSource || len(out) >= maxPassages {
 			continue
@@ -477,7 +490,12 @@ func buildSources(use []passage, answer string) []Source {
 	}
 	var out []Source
 	seen := map[int]bool{}
+	anyCited := len(cited) > 0
 	for _, p := range use {
+		// With citations, the sources are the ones the answer names; with none, everything it was shown, so the reader can still check.
+		if anyCited && !cited[p.src.N] {
+			continue
+		}
 		if seen[p.src.N] {
 			continue
 		}

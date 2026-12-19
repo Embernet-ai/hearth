@@ -57,8 +57,8 @@ func TestPickLimitsPerSourceAndNumbersInOrder(t *testing.T) {
 	for i := 0; i < 6; i++ {
 		ps = append(ps, passage{src: Source{EntityType: "document", EntityID: "a", Title: "A"}, text: "a", score: 0.9 - float64(i)/100})
 	}
-	ps = append(ps, passage{src: Source{EntityType: "file", EntityID: "f", Title: "F"}, text: "f", score: 0.5})
-	use := pick(ps)
+	ps = append(ps, passage{src: Source{EntityType: "file", EntityID: "f", Title: "F"}, text: "f", score: 0.8})
+	use := pick(ps, true)
 	per := map[int]int{}
 	for _, p := range use {
 		per[p.src.N]++
@@ -71,13 +71,26 @@ func TestPickLimitsPerSourceAndNumbersInOrder(t *testing.T) {
 func TestBuildSourcesMarksTheCitedOnes(t *testing.T) {
 	use := []passage{{src: Source{N: 1, Title: "A"}, text: "alpha"}, {src: Source{N: 2, Title: "B"}, text: "beta"}}
 	out := buildSources(use, "The answer is in the runbook [2].")
-	if len(out) != 2 || out[0].Cited || !out[1].Cited {
+	if len(out) != 1 || !out[0].Cited || out[0].N != 2 {
 		t.Fatalf("sources %+v", out)
+	}
+	if all := buildSources(use, "No numbers here."); len(all) != 2 {
+		t.Fatalf("with no citation every passage shown is listed: %+v", all)
 	}
 }
 
 func TestWordScore(t *testing.T) {
 	if wordScore([]string{"torque", "gearbox"}, "Check the gearbox torque") != 1 || wordScore([]string{"torque"}, "nothing here") != 0 {
 		t.Fatal("word score is wrong")
+	}
+}
+
+func TestPickDropsPassagesFarBehindTheBest(t *testing.T) {
+	ps := []passage{{src: Source{EntityType: "document", EntityID: "a"}, text: "a", score: 0.80}, {src: Source{EntityType: "document", EntityID: "b"}, text: "b", score: 0.45}}
+	if use := pick(ps, true); len(use) != 1 || use[0].src.EntityID != "a" {
+		t.Fatalf("picked %+v", use)
+	}
+	if use := pick([]passage{{src: Source{EntityID: "x"}, text: "x", score: 0}}, false); len(use) != 0 {
+		t.Fatalf("a passage sharing no word was picked: %+v", use)
 	}
 }
