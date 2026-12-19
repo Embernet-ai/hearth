@@ -1,0 +1,335 @@
+package docexport
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/xml"
+	"image"
+	"image/color"
+	"image/png"
+	"io"
+	"strings"
+	"testing"
+)
+
+type fakeImages map[string][]byte
+
+func (f fakeImages) Fetch(src string) ([]byte, string, bool) {
+	b, ok := f[src]
+	return b, "image/png", ok
+}
+
+func pngBytes() []byte {
+	im := image.NewRGBA(image.Rect(0, 0, 40, 20))
+	for x := 0; x < 40; x++ {
+		for y := 0; y < 20; y++ {
+			im.Set(x, y, color.RGBA{uint8(x * 6), 80, 160, 255})
+		}
+	}
+	var b bytes.Buffer
+	_ = png.Encode(&b, im)
+	return b.Bytes()
+}
+
+func tx(s string, marks ...Mark) *Node { return &Node{Type: "text", Text: s, Marks: marks} }
+func p(c ...*Node) *Node               { return &Node{Type: "paragraph", Content: c} }
+func mk(typ string) Mark               { return Mark{Type: typ} }
+
+// sample is a document that uses every kind of block and mark the editor makes.
+func sample() *Node {
+	page := map[string]any{
+		"view": "pages", "size": "a4", "orient": "landscape", "mt": 0.5, "mb": 0.75, "ml": 1.25, "mr": 1.0, "start": float64(3),
+		"header": map[string]any{"text": "Plant notes", "first": "FIRST", "diffFirst": true, "align": "right"},
+		"footer": map[string]any{"text": "Page {page} of {pages}", "align": "center"},
+	}
+	return &Node{Type: "doc", Attrs: map[string]any{"page": page}, Content: []*Node{
+		{Type: "heading", Attrs: map[string]any{"level": float64(1)}, Content: []*Node{tx("Plant notes")}},
+		p(tx("Plain "), tx("bold", mk("bold")), tx(" and "), tx("italic", mk("italic")), tx(" and "), tx("under", mk("underline")), tx(" and "), tx("struck", mk("strike")), tx(" and "),
+			tx("linked", Mark{Type: "link", Attrs: map[string]any{"href": "https://example.com/a"}}), tx(" and "),
+			tx("red", Mark{Type: "textStyle", Attrs: map[string]any{"color": "#ff0000", "fontSize": "14pt", "fontFamily": "Georgia"}}),
+			tx(" note"), &Node{Type: "footnote", Attrs: map[string]any{"text": "see the plan"}}),
+		{Type: "paragraph", Attrs: map[string]any{"textAlign": "center"}, Content: []*Node{tx("centered")}},
+		{Type: "bulletList", Content: []*Node{
+			{Type: "listItem", Content: []*Node{p(tx("one")), {Type: "orderedList", Content: []*Node{{Type: "listItem", Content: []*Node{p(tx("nested"))}}}}}},
+			{Type: "listItem", Content: []*Node{p(tx("two"))}},
+		}},
+		{Type: "orderedList", Attrs: map[string]any{"start": float64(1)}, Content: []*Node{{Type: "listItem", Content: []*Node{p(tx("first"))}}, {Type: "listItem", Content: []*Node{p(tx("second"))}}}},
+		{Type: "table", Content: []*Node{
+			{Type: "tableRow", Content: []*Node{{Type: "tableHeader", Content: []*Node{p(tx("Pump"))}}, {Type: "tableHeader", Content: []*Node{p(tx("Status"))}}}},
+			{Type: "tableRow", Content: []*Node{{Type: "tableCell", Content: []*Node{p(tx("P1"))}}, {Type: "tableCell", Content: []*Node{p(tx("running"))}}}},
+		}},
+		p(&Node{Type: "image", Attrs: map[string]any{"src": "/pic/1", "alt": "bars", "width": "50%"}}),
+		{Type: "pageBreak"},
+		{Type: "columns", Attrs: map[string]any{"count": float64(2), "gap": 0.5, "line": true}, Content: []*Node{p(tx("left column")), {Type: "columnBreak"}, p(tx("right column"))}},
+		{Type: "blockquote", Content: []*Node{p(tx("quoted"))}},
+		{Type: "codeBlock", Content: []*Node{tx("x := 1\ny := 2")}},
+		{Type: "horizontalRule"},
+		p(tx("last paragraph")),
+	}}
+}
+
+func wellFormed(t *testing.T, name string, b []byte) {
+	t.Helper()
+	d := xml.NewDecoder(bytes.NewReader(b))
+	for {
+		if _, err := d.Token(); err != nil {
+			if err == io.EOF {
+				return
+			}
+			t.Fatalf("%s is not well formed: %v", name, err)
+		}
+	}
+}
+
+func zipParts(t *testing.T, b []byte) map[string][]byte {
+	t.Helper()
+	files, err := unzip(b)
+	if err != nil {
+		t.Fatalf("zip: %v", err)
+	}
+	return files
+}
+
+var imgs = fakeImages{"/pic/1": pngBytes()}
+
+func words(n *Node) string { return strings.Join(strings.Fields(Text(n)), " ") }
+
+func TestDocxIsWellFormedAndReadsBack(t *testing.T) {
+	doc := sample()
+	b, err := DOCX(doc, "Plant notes", imgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := zipParts(t, b)
+	for name, data := range parts {
+		if strings.HasSuffix(name, ".xml") || strings.HasSuffix(name, ".rels") {
+			wellFormed(t, name, data)
+		}
+	}
+	for _, need := range []string{"word/document.xml", "word/styles.xml", "word/numbering.xml", "word/footnotes.xml", "word/header.xml", "word/footerF.xml", "word/media/image1.png"} {
+		if _, ok := parts[need]; !ok {
+			t.Errorf("missing %s", need)
+		}
+	}
+	back, err := FromDOCX(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkRoundTrip(t, "docx", doc, back)
+}
+
+func checkRoundTrip(t *testing.T, name string, doc *Node, back *Result) {
+	t.Helper()
+	// the words come back in order, footnote included
+	want := words(doc)
+	got := words(back.Doc)
+	for _, w := range []string{"Plant notes", "bold", "italic", "linked", "centered", "one", "nested", "two", "first", "second", "Pump", "running", "left column", "right column", "quoted", "last paragraph", "see the plan"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("%s: %q lost\nwant %q\ngot  %q", name, w, want, got)
+		}
+	}
+	kinds := map[string]bool{}
+	var walk func(n *Node)
+	walk = func(n *Node) {
+		kinds[n.Type] = true
+		for _, m := range n.Marks {
+			kinds["mark:"+m.Type] = true
+		}
+		for _, c := range n.Content {
+			walk(c)
+		}
+	}
+	walk(back.Doc)
+	for _, k := range []string{"heading", "bulletList", "orderedList", "table", "footnote", "mark:bold", "mark:italic", "mark:underline", "mark:link", "image", "pageBreak", "columns"} {
+		if !kinds[k] {
+			t.Errorf("%s: %s did not come back (have %v)", name, k, keys(kinds))
+		}
+	}
+	if len(back.Images) != 1 {
+		t.Errorf("%s: %d pictures came back, want 1", name, len(back.Images))
+	}
+	page, _ := back.Doc.Attrs["page"].(map[string]any)
+	if page == nil {
+		t.Fatalf("%s: no page setup came back", name)
+	}
+	if page["size"] != "a4" || page["orient"] != "landscape" {
+		t.Errorf("%s: page = %v, want A4 landscape", name, page)
+	}
+	if v, _ := page["ml"].(float64); v < 1.2 || v > 1.3 {
+		t.Errorf("%s: left margin = %v, want 1.25", name, page["ml"])
+	}
+	hdr, _ := page["header"].(map[string]any)
+	ftr, _ := page["footer"].(map[string]any)
+	if hdr["text"] != "Plant notes" || hdr["diffFirst"] != true || hdr["first"] != "FIRST" {
+		t.Errorf("%s: header = %v", name, hdr)
+	}
+	if ftr["text"] != "Page {page} of {pages}" {
+		t.Errorf("%s: footer = %v", name, ftr)
+	}
+}
+
+func keys(m map[string]bool) []string {
+	var o []string
+	for k := range m {
+		o = append(o, k)
+	}
+	return o
+}
+
+func TestOdtIsWellFormedAndReadsBack(t *testing.T) {
+	doc := sample()
+	b, err := ODT(doc, "Plant notes", imgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, _ := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if zr.File[0].Name != "mimetype" || zr.File[0].Method != zip.Store {
+		t.Fatal("mimetype must be the first entry and stored")
+	}
+	parts := zipParts(t, b)
+	for name, data := range parts {
+		if strings.HasSuffix(name, ".xml") {
+			wellFormed(t, name, data)
+		}
+	}
+	back, err := FromODT(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkRoundTrip(t, "odt", doc, back)
+}
+
+func TestRtfReadsBack(t *testing.T) {
+	doc := sample()
+	b := RTF(doc, imgs)
+	if !bytes.HasPrefix(b, []byte(`{\rtf1`)) {
+		t.Fatal("not rtf")
+	}
+	back, err := FromRTF(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := words(back.Doc)
+	for _, w := range []string{"Plant notes", "bold", "italic", "centered", "one", "first", "Pump", "running", "left column", "last paragraph"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("rtf: %q lost: %q", w, got)
+		}
+	}
+	var bold, table, brk bool
+	var walk func(n *Node)
+	walk = func(n *Node) {
+		if n.Type == "table" {
+			table = true
+		}
+		if n.Type == "pageBreak" {
+			brk = true
+		}
+		for _, m := range n.Marks {
+			if m.Type == "bold" && n.Text == "bold" {
+				bold = true
+			}
+		}
+		for _, c := range n.Content {
+			walk(c)
+		}
+	}
+	walk(back.Doc)
+	if !bold || !table || !brk {
+		t.Errorf("rtf: bold=%v table=%v pagebreak=%v", bold, table, brk)
+	}
+}
+
+func TestHtmlMarkdownTextEpubPdf(t *testing.T) {
+	doc := sample()
+	h := HTML(doc, "Plant notes", imgs)
+	if !bytes.Contains(h, []byte("data:image/png;base64,")) || !bytes.Contains(h, []byte("<strong>bold</strong>")) || !bytes.Contains(h, []byte("<table")) {
+		t.Fatalf("html lacks parts: %s", h)
+	}
+	back, err := FromHTML(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := words(back.Doc)
+	for _, w := range []string{"Plant notes", "bold", "nested", "Pump", "quoted", "last paragraph"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("html: %q lost: %q", w, got)
+		}
+	}
+	if len(back.Images) != 1 || back.Title != "Plant notes" {
+		t.Errorf("html: %d pictures, title %q", len(back.Images), back.Title)
+	}
+
+	md := Markdown(doc)
+	for _, w := range []string{"# Plant notes", "**bold**", "*italic*", "++under++", "~~struck~~", "[linked](https://example.com/a)", "^[see the plan]", "- one", "1. first", "| Pump | Status |", "> quoted", "```"} {
+		if !strings.Contains(md, w) {
+			t.Errorf("markdown lacks %q:\n%s", w, md)
+		}
+	}
+	tx := Text(doc)
+	if !strings.Contains(tx, "- one") || !strings.Contains(tx, "Pump\tStatus") || !strings.Contains(tx, "1. see the plan") {
+		t.Errorf("text: %s", tx)
+	}
+
+	e, err := EPUB(doc, "Plant notes", "0b6f9d2c-0000-4000-8000-000000000001", imgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, _ := zip.NewReader(bytes.NewReader(e), int64(len(e)))
+	if zr.File[0].Name != "mimetype" || zr.File[0].Method != zip.Store {
+		t.Fatal("epub: mimetype must be first and stored")
+	}
+	for name, data := range zipParts(t, e) {
+		if strings.HasSuffix(name, ".xml") || strings.HasSuffix(name, ".opf") || strings.HasSuffix(name, ".xhtml") {
+			wellFormed(t, name, data)
+		}
+	}
+
+	pdf, err := PDF(doc, "Plant notes", imgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(pdf, []byte("%PDF-")) || len(pdf) < 2000 {
+		t.Fatalf("pdf is %d bytes", len(pdf))
+	}
+}
+
+// A document longer than a page makes more than one page, and the page numbers in the footer are filled in.
+func TestPdfPaginatesAndNumbers(t *testing.T) {
+	doc := &Node{Type: "doc", Attrs: map[string]any{"page": map[string]any{"footer": map[string]any{"text": "Page {page} of {pages}"}}}}
+	for i := 0; i < 120; i++ {
+		doc.Content = append(doc.Content, p(tx("A line of text that fills the page, number "+strings.Repeat("x", 3))))
+	}
+	b, err := PDF(doc, "Long", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := bytes.Count(b, []byte("/Type /Page\n")) + bytes.Count(b, []byte("/Type /Page "))
+	if n < 2 {
+		t.Errorf("a 120 line document made %d page objects, want 2 or more", n)
+	}
+}
+
+func TestPageOfDefaultsAndLandscape(t *testing.T) {
+	p := PageOf(&Node{Type: "doc"})
+	if p.W != 8.5 || p.H != 11 || p.ML != 1 || p.Pageless {
+		t.Errorf("default page = %+v", p)
+	}
+	p = PageOf(&Node{Type: "doc", Attrs: map[string]any{"page": map[string]any{"size": "a4", "orient": "landscape", "view": "pageless"}}})
+	if p.W < 11.6 || p.W > 11.8 || p.H < 8.2 || p.H > 8.3 || !p.Landscape || !p.Pageless {
+		t.Errorf("a4 landscape = %+v", p)
+	}
+}
+
+func TestTextImportMakesParagraphs(t *testing.T) {
+	r := FromText([]byte("one\r\n\r\ntwo\nthree"))
+	if len(r.Doc.Content) != 3 || plain(r.Doc.Content[2]) != "three" {
+		t.Errorf("text import = %s", r.Doc.JSON())
+	}
+}
+
+func TestSuggestedDeletionsAreLeftOutOfExports(t *testing.T) {
+	doc := &Node{Type: "doc", Content: []*Node{p(tx("keep "), tx("gone", mk("suggestDelete")), tx(" this"))}}
+	if got := strings.TrimSpace(Text(doc)); got != "keep  this" {
+		t.Errorf("text = %q", got)
+	}
+}

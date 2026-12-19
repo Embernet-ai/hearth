@@ -1453,6 +1453,13 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /documents/{id}/history", s.getHistory)
 	authed.HandleFunc("POST /documents/{id}/restore/{version}", s.restoreVersion)
 	authed.HandleFunc("POST /documents/{id}/versions/{version}/name", s.nameVersion)
+	authed.HandleFunc("POST /documents/{id}/versions/{version}/copy", s.copyVersion)
+	authed.HandleFunc("GET /documents/{id}/export/{format}", s.getExport)
+	authed.HandleFunc("POST /documents/{id}/export/{format}", s.postExport)
+	authed.HandleFunc("POST /documents/import", s.postImport)
+	authed.HandleFunc("GET /documents/import", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/documents?kind=doc", http.StatusSeeOther)
+	})
 	authed.HandleFunc("POST /documents/{id}/versions", s.saveVersion)
 	authed.HandleFunc("GET /documents/{id}/versions/{version}/json", s.versionJSON)
 	authed.HandleFunc("POST /documents/{id}/checklist", s.addChecklistItem)

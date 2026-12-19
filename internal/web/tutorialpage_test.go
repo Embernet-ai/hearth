@@ -43,14 +43,16 @@ func TestThePlaygroundGuardCoversEveryRouteThatReachesOutside(t *testing.T) {
 	// be blocked, or be listed in judgedSafe with the reason it is.
 	risky := regexp.MustCompile(`(?i)token|webhook|mail|google|import|password|provision|scim|invite|reply|capabilit|feed|agent|sync|export|smtp|sms|send`)
 	judgedSafe := map[string]string{
-		"/book/cancel/{token}":   "a guest's cancel link: it ends one booking by its own token and sends nothing outside Hearth",
-		"/inbound/mail":          "the MTA delivering mail in, on a machine key with no session; a playground cannot own an inbound address (/settings/mail is blocked)",
-		"/time/imported/apply":   "moves imported hours between people inside the same organisation",
-		"/time/imported/{entry}": "moves one imported entry inside the same organisation",
-		"/offline/sync":          "a phone replaying offline work; offline accepts only photo, time, note and checklist tick, all internal",
-		"/channels/{id}/invite":  "adds a colleague to a channel; sends nothing",
-		"/crm/import":            "reads a CSV the person uploads and creates companies, contacts and deals inside the same organisation; it fetches and sends nothing",
-		"/set-password":          "outside the session wall, so no playground can reach it; it redeems one single-use token and touches only the account it was issued for",
+		"/book/cancel/{token}":            "a guest's cancel link: it ends one booking by its own token and sends nothing outside Hearth",
+		"/inbound/mail":                   "the MTA delivering mail in, on a machine key with no session; a playground cannot own an inbound address (/settings/mail is blocked)",
+		"/time/imported/apply":            "moves imported hours between people inside the same organisation",
+		"/time/imported/{entry}":          "moves one imported entry inside the same organisation",
+		"/offline/sync":                   "a phone replaying offline work; offline accepts only photo, time, note and checklist tick, all internal",
+		"/channels/{id}/invite":           "adds a colleague to a channel; sends nothing",
+		"/crm/import":                     "reads a CSV the person uploads and creates companies, contacts and deals inside the same organisation; it fetches and sends nothing",
+		"/documents/import":               "reads a Word, OpenDocument, Rich Text, web page, Markdown or text file the person uploads and makes a document in the same organisation; it fetches and sends nothing",
+		"/documents/{id}/export/{format}": "turns the document the person sends, or their own document, into a file for download; it fetches and sends nothing outside Hearth",
+		"/set-password":                   "outside the session wall, so no playground can reach it; it redeems one single-use token and touches only the account it was issued for",
 	}
 
 	checked := 0
