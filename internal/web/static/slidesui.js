@@ -99,17 +99,17 @@
     btn("B", "Bold", tog("b"), "tb-b"); btn("I", "Italic", tog("i"), "tb-i"); btn("U", "Underline", tog("u"), "tb-u");
     group("Align");
     btn("Left", "Align left", function () { if (st.sel) { put(st.sel, { al: "l" }); } });
-    btn("Centre", "Centre", function () { if (st.sel) { put(st.sel, { al: "c" }); } });
+    btn("Center", "Center", function () { if (st.sel) { put(st.sel, { al: "c" }); } });
     btn("Right", "Align right", function () { if (st.sel) { put(st.sel, { al: "r" }); } });
-    function colour(label, apply, def) {
+    function color(label, apply, def) {
       var l = el("label", "small sheet-color", label), i = el("input"); i.type = "color"; i.value = def;
       i.addEventListener("change", function () { if (canEdit) { apply(i.value); } }); l.appendChild(i); cur.appendChild(l);
     }
-    group("Colour");
-    colour("Text", function (v) { if (st.sel) { put(st.sel, { c: v }); } }, "#000000");
-    colour("Fill", function (v) { if (st.sel) { put(st.sel, { fill: v }); } }, "#1c7ed6");
-    colour("Line", function (v) { if (st.sel) { put(st.sel, { stroke: v, sw: (find(st.sel) || {}).sw || 3 }); } }, "#000000");
-    colour("Background", function (v) { send({ t: "s~", id: slide().id, bg: v }); }, "#ffffff");
+    group("Color");
+    color("Text", function (v) { if (st.sel) { put(st.sel, { c: v }); } }, "#000000");
+    color("Fill", function (v) { if (st.sel) { put(st.sel, { fill: v }); } }, "#1c7ed6");
+    color("Line", function (v) { if (st.sel) { put(st.sel, { stroke: v, sw: (find(st.sel) || {}).sw || 3 }); } }, "#000000");
+    color("Background", function (v) { send({ t: "s~", id: slide().id, bg: v }); }, "#ffffff");
     group("Arrange");
     btn("Front", "Bring to front", function () { if (st.sel) { send({ t: "ez", sid: slide().id, id: st.sel, z: "front" }); } });
     btn("Back", "Send to back", function () { if (st.sel) { send({ t: "ez", sid: slide().id, id: st.sel, z: "back" }); } });
