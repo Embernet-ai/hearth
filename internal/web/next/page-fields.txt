@@ -379,6 +379,7 @@ CanManageBlocklist
 WS
 Sheets
 Notebook
+Decks
 WSImport
 AI
 MX

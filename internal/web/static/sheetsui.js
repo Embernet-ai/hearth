@@ -83,8 +83,10 @@
           var a = S.addr(r, cc), cell = grid.cells[a], td = el("td", "sheet-cell");
           td.dataset.r = r; td.dataset.c = cc;
           var f = cell && cell.f;
-          if (cell && cell.v) {
-            var v = evaluator().cell(a);
+          var sv = null; // a cell an array formula filled
+          if (!(cell && cell.v) && evaluator().pre && evaluator().pre[a]) { sv = evaluator().cell(a); }
+          if ((cell && cell.v) || sv) {
+            var v = sv || evaluator().cell(a);
             td.textContent = S.display(v, f);
             if (v.k === "n") { td.classList.add("num"); }
             if (v.k === "e") { td.classList.add("err"); }

@@ -1,0 +1,673 @@
+{
+ "applies": [
+  {
+   "op": {
+    "t": "s+",
+    "at": 1,
+    "slide": {
+     "id": "s2",
+     "bg": "#fff3bf",
+     "els": [
+      {
+       "id": "a",
+       "t": "text",
+       "x": 80,
+       "y": 60,
+       "w": 600,
+       "h": 90,
+       "text": "Why now\nTwo lines",
+       "size": 40,
+       "b": true,
+       "c": "#1c7ed6",
+       "al": "l"
+      }
+     ]
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s1",
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Deck",
+        "size": 64,
+        "b": true,
+        "al": "c"
+       },
+       {
+        "id": "e2",
+        "t": "text",
+        "x": 100,
+        "y": 400,
+        "w": 1080,
+        "h": 70,
+        "text": "Click to add a subtitle",
+        "size": 28,
+        "c": "#666666",
+        "al": "c"
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "e",
+    "sid": "s1",
+    "el": {
+     "fill": "#2f9e44",
+     "h": 100,
+     "id": "e3",
+     "stroke": "#000000",
+     "sw": 3,
+     "t": "rect",
+     "w": 200,
+     "x": 40,
+     "y": 40
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s1",
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Deck",
+        "size": 64,
+        "b": true,
+        "al": "c"
+       },
+       {
+        "id": "e2",
+        "t": "text",
+        "x": 100,
+        "y": 400,
+        "w": 1080,
+        "h": 70,
+        "text": "Click to add a subtitle",
+        "size": 28,
+        "c": "#666666",
+        "al": "c"
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "e",
+    "sid": "s1",
+    "el": {
+     "i": true,
+     "id": "e1",
+     "text": "Quarterly review",
+     "u": true
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s1",
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c"
+       },
+       {
+        "id": "e2",
+        "t": "text",
+        "x": 100,
+        "y": 400,
+        "w": 1080,
+        "h": 70,
+        "text": "Click to add a subtitle",
+        "size": 28,
+        "c": "#666666",
+        "al": "c"
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "e-",
+    "id": "e2",
+    "sid": "s1"
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s1",
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c"
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "ez",
+    "id": "e3",
+    "sid": "s1",
+    "z": "back"
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s1",
+      "els": [
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3
+       },
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c"
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "s~",
+    "id": "s1",
+    "bg": "#e7f5ff",
+    "notes": "Open with the numbers."
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3
+       },
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c"
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "s\u003e",
+    "to": 1,
+    "id": "s1"
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3
+       },
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "s-",
+    "id": "gone"
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3
+       },
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "e",
+    "sid": "gone",
+    "el": {
+     "id": "x",
+     "t": "text"
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3
+       },
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "start": {
+  "v": 1,
+  "w": 1280,
+  "h": 720,
+  "slides": [
+   {
+    "id": "s1",
+    "els": [
+     {
+      "id": "e1",
+      "t": "text",
+      "x": 100,
+      "y": 250,
+      "w": 1080,
+      "h": 130,
+      "text": "Deck",
+      "size": 64,
+      "b": true,
+      "al": "c"
+     },
+     {
+      "id": "e2",
+      "t": "text",
+      "x": 100,
+      "y": 400,
+      "w": 1080,
+      "h": 70,
+      "text": "Click to add a subtitle",
+      "size": 28,
+      "c": "#666666",
+      "al": "c"
+     }
+    ]
+   }
+  ]
+ }
+}

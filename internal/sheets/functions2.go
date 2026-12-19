@@ -579,7 +579,6 @@ func registerMore() {
 		}
 	}
 	r["MAXA"], r["MINA"] = ext(true), ext(false)
-	r["MODE.MULT"] = r["MODE"]
 	pr := func(e *Eval, n *node, mode string) Val {
 		a, er := xs(e, n, 0)
 		if er != "" {
