@@ -197,6 +197,7 @@ func Writable(kind string) bool {
 type Authorizer interface {
 	Require(ctx context.Context, subjects core.Subjects, ref core.Ref, required core.AccessLevel) error
 	Grant(ctx context.Context, orgID string, ref core.Ref, subject core.Subject, level core.AccessLevel, grantedBy string) error
+	GrantUntil(ctx context.Context, orgID string, ref core.Ref, subject core.Subject, level core.AccessLevel, grantedBy string, expires *time.Time) error
 	Revoke(ctx context.Context, orgID string, ref core.Ref, subject core.Subject, actorID string) error
 }
 

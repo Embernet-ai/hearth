@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -256,6 +257,13 @@ func (s *Service) Require(ctx context.Context, subjects core.Subjects, ref core.
 // this table shows a complete history. A grant that was silently upgraded in
 // place leaves no trace of what it used to be.
 func (s *Service) Grant(ctx context.Context, orgID string, ref core.Ref, subject core.Subject, level core.AccessLevel, grantedBy string) error {
+	return s.GrantUntil(ctx, orgID, ref, subject, level, grantedBy, nil)
+}
+
+// GrantUntil is Grant with an end date. After it the grant stops counting on
+// every read (LevelFor and VisibleFilter already skip an expired row), so the
+// share ends without anyone having to remember to take it back.
+func (s *Service) GrantUntil(ctx context.Context, orgID string, ref core.Ref, subject core.Subject, level core.AccessLevel, grantedBy string, expires *time.Time) error {
 	if !level.Valid() {
 		return fmt.Errorf("authz: invalid access level %q", level)
 	}
@@ -271,9 +279,9 @@ func (s *Service) Grant(ctx context.Context, orgID string, ref core.Ref, subject
 		return fmt.Errorf("authz: clear existing grant: %w", err)
 	}
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by)
-		 VALUES (gen_random_uuid(), $1, $2, $3, $4, $5::access_level, $6)`,
-		orgID, string(ref.Type), ref.ID, subject.Key(), string(level), grantedBy); err != nil {
+		`INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by, expires_at)
+		 VALUES (gen_random_uuid(), $1, $2, $3, $4, $5::access_level, $6, $7)`,
+		orgID, string(ref.Type), ref.ID, subject.Key(), string(level), grantedBy, expires); err != nil {
 		return fmt.Errorf("authz: insert grant: %w", err)
 	}
 

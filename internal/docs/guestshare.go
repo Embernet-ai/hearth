@@ -15,6 +15,7 @@ package docs
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/Embernet-ai/hearth/internal/core"
 )
@@ -24,6 +25,8 @@ type Guest struct {
 	PersonID string
 	Name     string
 	Level    string
+	// ExpiresAt is when the share ends, or nil when it does not.
+	ExpiresAt *time.Time
 }
 
 // guestLevels are the levels a guest may be given. Admin is deliberately absent.
@@ -35,6 +38,15 @@ func guestLevel(l core.AccessLevel) bool {
 // Assigning someone already grants them edit, so sharing is for people who are
 // not on the task.
 func (s *Service) ShareWith(ctx context.Context, orgID string, actor core.Subjects, docID, personID string, level core.AccessLevel) error {
+	return s.ShareWithUntil(ctx, orgID, actor, docID, personID, level, nil)
+}
+
+// ShareWithUntil is ShareWith with a last moment. After it the person no longer
+// sees the task, because the grant stops counting on every read.
+func (s *Service) ShareWithUntil(ctx context.Context, orgID string, actor core.Subjects, docID, personID string, level core.AccessLevel, expires *time.Time) error {
+	if expires != nil && !expires.After(time.Now()) {
+		return fmt.Errorf("%w: the last day has to be in the future", ErrField)
+	}
 	if !guestLevel(level) {
 		return fmt.Errorf("%w: a guest can be a viewer, a commenter or an editor", ErrField)
 	}
@@ -54,8 +66,8 @@ func (s *Service) ShareWith(ctx context.Context, orgID string, actor core.Subjec
 	if !exists {
 		return fmt.Errorf("%w: person", ErrNotFound)
 	}
-	return s.authz.Grant(ctx, orgID, core.Ref{Type: core.EntityDocument, ID: docID},
-		core.Subject{Kind: core.SubjectPrincipal, ID: personID}, level, actor.Principal())
+	return s.authz.GrantUntil(ctx, orgID, core.Ref{Type: core.EntityDocument, ID: docID},
+		core.Subject{Kind: core.SubjectPrincipal, ID: personID}, level, actor.Principal(), expires)
 }
 
 // Unshare removes a guest. It refuses to touch the owner or an assignee, whose
@@ -88,7 +100,7 @@ func (s *Service) UnshareGuest(ctx context.Context, orgID string, actor core.Sub
 // who are neither its owner nor an assignee, so the list is purely the guests.
 func (s *Service) Guests(ctx context.Context, orgID, docID string) ([]Guest, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT p.id::text, COALESCE(NULLIF(p.display_name, ''), p.id::text), g.level::text
+		SELECT p.id::text, COALESCE(NULLIF(p.display_name, ''), p.id::text), g.level::text, g.expires_at
 		  FROM grants g
 		  JOIN principals p ON g.subject_key = 'principal:' || p.id::text AND p.status = 'active'
 		 WHERE g.entity_type = 'document' AND g.entity_id = $1::uuid AND g.org_id = $2
@@ -106,7 +118,7 @@ func (s *Service) Guests(ctx context.Context, orgID, docID string) ([]Guest, err
 	var out []Guest
 	for rows.Next() {
 		var g Guest
-		if err := rows.Scan(&g.PersonID, &g.Name, &g.Level); err != nil {
+		if err := rows.Scan(&g.PersonID, &g.Name, &g.Level, &g.ExpiresAt); err != nil {
 			return nil, err
 		}
 		out = append(out, g)

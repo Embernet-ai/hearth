@@ -6,6 +6,8 @@ package web
 import (
 	"errors"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/core"
@@ -19,8 +21,22 @@ func (s *Server) shareGuest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	docID := r.PathValue("id")
-	err := s.docs.ShareWith(r.Context(), id.OrgID, id.Subjects, docID,
-		r.FormValue("person"), core.AccessLevel(r.FormValue("level")))
+	var expires *time.Time
+	if day := strings.TrimSpace(r.FormValue("expires")); day != "" {
+		loc, lerr := time.LoadLocation(accessZone)
+		if lerr != nil {
+			loc = time.UTC
+		}
+		d, perr := time.ParseInLocation("2006-01-02", day, loc)
+		if perr != nil {
+			s.fail(w, r, http.StatusBadRequest, "that last day is not a date, use year-month-day")
+			return
+		}
+		end := d.AddDate(0, 0, 1).Add(-time.Second)
+		expires = &end
+	}
+	err := s.docs.ShareWithUntil(r.Context(), id.OrgID, id.Subjects, docID,
+		r.FormValue("person"), core.AccessLevel(r.FormValue("level")), expires)
 	s.afterGuestChange(w, r, docID, err)
 }
 
