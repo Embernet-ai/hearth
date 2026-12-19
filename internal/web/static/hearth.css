@@ -1300,7 +1300,12 @@ form.quick.sending label{opacity:.6;pointer-events:none}
 .sheet-fx { flex: 1; font-family: ui-monospace, monospace; }
 .sheet-peers { margin-left: auto; align-self: center; }
 @media (max-width: 700px) {
-  .sheet-tools { gap: .5rem .9rem; padding: .5rem; }
+  /* One scrolling strip of tools, so the grid is what you see first */
+  .sheet-tools { flex-wrap: nowrap; overflow-x: auto; gap: .5rem 1rem; padding: .4rem .5rem; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .sheet-group, .sheet-group-row { flex: none; }
+  .sheet-group-row { flex-wrap: nowrap; }
+  .sheet-peers { margin-left: 0; }
+  .sheet-page .sheet-head .row.small { gap: .35rem; }
 }
 .sheet-scroll { position: relative; overflow: auto; height: min(68vh, 40rem); border: 1px solid var(--line, #8886); border-radius: 6px; outline: none; background: var(--bg, #fff); }
 .sheet-scroll:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
