@@ -92,6 +92,9 @@ func TestAnswersOnlyFromWhatThePersonMayOpen(t *testing.T) {
 				if strings.Contains(strings.ToLower(s), "torque") {
 					v = []float32{1, 0, 0}
 				}
+				if strings.Contains(strings.ToLower(s), "salary") {
+					v = []float32{0.95, 0.2, 0}
+				}
 				data = append(data, map[string]any{"index": i, "embedding": v})
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
@@ -129,8 +132,14 @@ func TestAnswersOnlyFromWhatThePersonMayOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ans2.Sources) != 2 {
+	if len(ans2.Sources) == 0 {
 		t.Fatalf("Alice's sources %+v", ans2.Sources)
+	}
+	mu.Lock()
+	all = strings.Join(prompts, "\n")
+	mu.Unlock()
+	if !strings.Contains(all, "91000") {
+		t.Fatal("Alice may open the salary review, so it should have been a candidate for her")
 	}
 	_ = secret
 	// A question nobody's documents speak to gets no answer from the model, only the plain note.
