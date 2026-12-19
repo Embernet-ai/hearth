@@ -43,6 +43,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/canvas"
 	"github.com/Embernet-ai/hearth/internal/channels"
 	"github.com/Embernet-ai/hearth/internal/collab"
+	"github.com/Embernet-ai/hearth/internal/comments"
 	"github.com/Embernet-ai/hearth/internal/connect"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
@@ -202,6 +203,7 @@ type Server struct {
 	relay      *jobs.Relay
 	hub        *realtime.Hub
 	collab     *collab.Engine
+	comments   *comments.Service
 	oidc       *auth.OIDC
 	oidcName   string
 	// hideLocalLogin leaves the email and password form off the sign-in page.
@@ -290,6 +292,7 @@ type Deps struct {
 	Canvas       canvas.Store
 	// Collab lets several people edit one document at once. Nil switches it off.
 	Collab    *collab.Engine
+	Comments  *comments.Service
 	API       *api.Service
 	Offline   *offline.Service
 	Teams     teams.Store
@@ -395,7 +398,7 @@ func New(d Deps) (*Server, error) {
 		scim:       d.SCIM,
 		inboundKey: d.InboundKey, mailReady: d.MailReady, baseURL: d.BaseURL,
 		version: d.Version,
-		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, oidc: d.OIDC,
+		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, comments: d.Comments, oidc: d.OIDC,
 		oidcName: d.OIDCName, hideLocalLogin: d.HideLocalLogin,
 		notifyDB: d.NotifyDB, searchDB: d.NotifyDB, workerOn: d.WorkerOn, log: d.Log,
 	}
@@ -1812,6 +1815,9 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /collab/{id}/ops", s.collabSubmit)
 	authed.HandleFunc("POST /collab/{id}/presence", s.collabPresence)
 	authed.HandleFunc("POST /collab/{id}/convert", s.collabConvert)
+	authed.HandleFunc("GET /comments/{id}", s.commentsList)
+	authed.HandleFunc("POST /comments/{id}", s.commentsCreate)
+	authed.HandleFunc("POST /comments/{id}/{cid}", s.commentsAct)
 	authed.HandleFunc("GET /chat/api/areas", s.chatAreas)
 	authed.HandleFunc("GET /search/unified", s.getUnifiedSearch)
 	authed.HandleFunc("GET /chat/api/channels", s.chatChannels)

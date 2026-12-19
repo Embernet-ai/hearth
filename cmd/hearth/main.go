@@ -37,6 +37,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/canvas"
 	"github.com/Embernet-ai/hearth/internal/channels"
 	"github.com/Embernet-ai/hearth/internal/collab"
+	"github.com/Embernet-ai/hearth/internal/comments"
 	"github.com/Embernet-ai/hearth/internal/connect"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
@@ -272,6 +273,7 @@ func run() error {
 	collabEngine := collab.New(pools.Web, azSvc, hub, log)
 	collabEngine.Register(docs.KindSheet, sheets.Kind{})
 	collabEngine.Register(docs.KindDeck, slides.Kind{})
+	commentSvc := comments.New(pools.Web, azSvc, hub)
 
 	// Single sign-on is optional. Discovery happens HERE, at startup, so a
 	// wrong issuer fails loudly now rather than on somebody's first login.
@@ -741,7 +743,7 @@ func run() error {
 		Teams:        set.Teams, Audit: auditSvc, SCIM: scimSvc, Authz: azSvc,
 		CRMForms: crmFormsFor(formsClient), CRMMarketing: crmMarketingFor(pools, marketingClient), Audience: audSvc, MailTools: mailToolsSvc, Marketing: marketingClient, Remote: remoteArchive, Forms: formsClient, Social: socialClient, GitHub: github.NewService(pools.Web, githubSealer(box), nil), Tools: toolCards, PhoneURL: tools.PhoneBase(cfg.PhoneURL),
 		Calendar: set.Calendar, Google: googleSvc, Microsoft: msSvc, Connect: connectSvc, Box: sealerOf(box),
-		Queue: queue, Relay: relay, Hub: hub, Collab: collabEngine, OIDC: oidcRP,
+		Queue: queue, Relay: relay, Hub: hub, Collab: collabEngine, Comments: commentSvc, OIDC: oidcRP,
 		OIDCName: cfg.OIDCName, HideLocalLogin: !cfg.LocalLoginForm,
 		NotifyDB: pools.Web, WorkerOn: cfg.WorkerEnabled,
 		Version:    cfg.Version,
