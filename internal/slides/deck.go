@@ -7,8 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
+	"unicode/utf16"
 )
 
 const (
@@ -40,6 +43,213 @@ type El struct {
 	Stroke string  `json:"stroke,omitempty"`
 	SW     float64 `json:"sw,omitempty"`
 	Src    string  `json:"src,omitempty"` // a picture, as a data: address
+	Rot    float64 `json:"rot,omitempty"` // degrees, clockwise
+	Op     float64 `json:"op,omitempty"`  // opacity 0 to 1; 0 means fully opaque (unset)
+	Font   string  `json:"font,omitempty"`
+	St     bool    `json:"st,omitempty"`   // strikethrough
+	LS     float64 `json:"ls,omitempty"`   // line spacing, a multiple of the text size
+	List   string  `json:"list,omitempty"` // ul or ol
+	VA     string  `json:"va,omitempty"`   // t, m or b
+	Link   string  `json:"link,omitempty"` // an address, mailto: or #slide:<id>
+	Alt    string  `json:"alt,omitempty"`  // text for a screen reader
+	Dash   string  `json:"dash,omitempty"` // dash or dot
+	AH     bool    `json:"ah,omitempty"`   // arrowhead at the end of a line
+	AT     bool    `json:"at,omitempty"`   // arrowhead at the start of a line
+	FX     bool    `json:"fx,omitempty"`   // flipped across
+	FY     bool    `json:"fy,omitempty"`   // flipped down
+	Cr     string  `json:"cr,omitempty"`   // a picture's crop as "left,top,right,bottom", each 0 to 0.9 of its size
+	Mask   string  `json:"mask,omitempty"` // a picture shown through a shape
+	Br     float64 `json:"br,omitempty"`   // brightness, -1 to 1
+	Ct     float64 `json:"ct,omitempty"`   // contrast, -1 to 1
+	Gs     bool    `json:"gs,omitempty"`   // shown in gray
+	Sh     bool    `json:"sh,omitempty"`   // drop shadow
+	Tbl    string  `json:"tbl,omitempty"`  // a table's rows, as JSON: {"rows":[["a","b"]],"head":true,"cw":[1,2]}
+	URL    string  `json:"url,omitempty"`  // a video or audio address: https, or a path on this site
+	VS     float64 `json:"vs,omitempty"`   // seconds into the media to start
+	VE     float64 `json:"ve,omitempty"`   // seconds into the media to stop; 0 plays to the end
+	Auto   bool    `json:"auto,omitempty"` // starts by itself when the slide shows
+	Loop   bool    `json:"loop,omitempty"`
+	Sheet  string  `json:"sheet,omitempty"` // a chart's source: the Sheets document it was made from
+	CID    string  `json:"cid,omitempty"`   // and the chart's id inside that sheet
+	Snap   string  `json:"snap,omitempty"`  // the chart's data as last read from the sheet, as JSON
+	Runs   []Run   `json:"runs,omitempty"`  // formatting of stretches of the text, over the text's UTF-16 positions
+	G      string  `json:"g,omitempty"`     // the group it belongs to; items with the same g move and select together
+}
+
+// Run is one stretch of an item's text, from position S up to E in UTF-16 units, that differs from the item's own style. A field left empty
+// means the stretch keeps the item's own.
+type Run struct {
+	S    int     `json:"s"`
+	E    int     `json:"e"`
+	B    *bool   `json:"b,omitempty"`
+	I    *bool   `json:"i,omitempty"`
+	U    *bool   `json:"u,omitempty"`
+	St   *bool   `json:"st,omitempty"`
+	C    string  `json:"c,omitempty"`
+	Size float64 `json:"size,omitempty"`
+	Font string  `json:"font,omitempty"`
+	Link string  `json:"link,omitempty"`
+}
+
+const maxRuns = 400
+
+func validRuns(rs []Run) bool {
+	if len(rs) > maxRuns {
+		return false
+	}
+	for _, r := range rs {
+		if r.S < 0 || r.E <= r.S || r.E > 20000 || (r.C != "" && !colorRE.MatchString(r.C)) || (r.Size != 0 && (r.Size < 6 || r.Size > 400)) || (r.Font != "" && !fontRE.MatchString(r.Font)) || !validLink(r.Link) {
+			return false
+		}
+	}
+	return true
+}
+
+// Anim is one object animation: which item, how it arrives, and what starts it.
+type Anim struct {
+	ID string `json:"id"`
+	Fx string `json:"fx"` // appear, fade, fly, zoom, spin
+	On string `json:"on"` // click, with (the one before) or after (the one before)
+}
+
+var animFx = map[string]bool{"appear": true, "fade": true, "fly": true, "zoom": true, "spin": true}
+
+// ElTypes are the kinds of item a slide holds.
+var ElTypes = map[string]bool{"text": true, "rect": true, "ellipse": true, "img": true, "round": true, "tri": true, "diamond": true, "star": true,
+	"rarrow": true, "larrow": true, "line": true, "arrow": true, "table": true, "video": true, "audio": true, "chart": true}
+
+var transitions = map[string]bool{"": true, "none": true, "fade": true, "slide": true, "zoom": true, "flip": true, "cube": true, "gallery": true, "dissolve": true}
+
+// validMedia accepts an https address or a path on this site, and nothing that could break out of an attribute.
+func validMedia(s string) bool {
+	if s == "" {
+		return true
+	}
+	if len(s) > 2000 || strings.ContainsAny(s, "\\\"'<> \n\r") {
+		return false
+	}
+	return strings.HasPrefix(s, "https://") || (strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "//"))
+}
+
+// ChartSnap is a chart's data, kept in the deck so it draws without the sheet and goes into files.
+type ChartSnap struct {
+	Type   string   `json:"type"` // bar, line or pie
+	Title  string   `json:"title,omitempty"`
+	Labels []string `json:"labels"`
+	Series []struct {
+		Name string    `json:"name"`
+		V    []float64 `json:"v"`
+	} `json:"series"`
+}
+
+func validSnap(s string) bool {
+	if s == "" {
+		return true
+	}
+	if len(s) > 40000 {
+		return false
+	}
+	var c ChartSnap
+	if json.Unmarshal([]byte(s), &c) != nil || (c.Type != "bar" && c.Type != "line" && c.Type != "pie") || len(c.Labels) > 200 || len(c.Series) < 1 || len(c.Series) > 12 {
+		return false
+	}
+	for _, sr := range c.Series {
+		if len(sr.V) != len(c.Labels) || len(sr.Name) > 200 {
+			return false
+		}
+	}
+	for _, l := range c.Labels {
+		if len(l) > 200 {
+			return false
+		}
+	}
+	return true
+}
+
+var masks = map[string]bool{"": true, "ellipse": true, "round": true, "tri": true, "diamond": true, "star": true}
+
+// validCrop reads "l,t,r,b": four fractions, each 0 to 0.9, with the sides on each axis leaving at least a tenth of the picture.
+func validCrop(s string) bool {
+	if s == "" {
+		return true
+	}
+	parts := strings.Split(s, ",")
+	if len(parts) != 4 {
+		return false
+	}
+	var v [4]float64
+	for i, p := range parts {
+		f, err := strconv.ParseFloat(p, 64)
+		if err != nil || f < 0 || f > 0.9 {
+			return false
+		}
+		v[i] = f
+	}
+	return v[0]+v[2] <= 0.9 && v[1]+v[3] <= 0.9
+}
+
+// Table is what an item of kind table holds.
+type Table struct {
+	Rows [][]string `json:"rows"`
+	Head bool       `json:"head,omitempty"`
+	CW   []float64  `json:"cw,omitempty"` // column widths as proportions
+}
+
+const (
+	maxTblRows, maxTblCols, maxTblCell, maxTblBytes = 50, 20, 2000, 60000
+)
+
+// ParseTable reads a table's JSON.
+func ParseTable(s string) (*Table, error) {
+	var t Table
+	if err := json.Unmarshal([]byte(s), &t); err != nil {
+		return nil, ErrBad
+	}
+	return &t, nil
+}
+
+func validTable(s string) bool {
+	if s == "" {
+		return true
+	}
+	if len(s) > maxTblBytes {
+		return false
+	}
+	t, err := ParseTable(s)
+	if err != nil || len(t.Rows) < 1 || len(t.Rows) > maxTblRows {
+		return false
+	}
+	cols := len(t.Rows[0])
+	if cols < 1 || cols > maxTblCols {
+		return false
+	}
+	for _, r := range t.Rows {
+		if len(r) != cols {
+			return false
+		}
+		for _, c := range r {
+			if len(c) > maxTblCell {
+				return false
+			}
+		}
+	}
+	if len(t.CW) != 0 {
+		if len(t.CW) != cols {
+			return false
+		}
+		for _, w := range t.CW {
+			if !(w > 0 && w < 1000) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+var fontRE = regexp.MustCompile(`^[A-Za-z0-9 ._-]{1,60}$`)
+
+func validLink(s string) bool {
+	return s == "" || (len(s) <= 2000 && (strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "mailto:") || strings.HasPrefix(s, "#slide:")) && !strings.ContainsAny(s, "\\\"<> \n"))
 }
 
 // Slide is one slide.
@@ -47,6 +257,9 @@ type Slide struct {
 	ID    string `json:"id"`
 	Bg    string `json:"bg,omitempty"`
 	Notes string `json:"notes,omitempty"`
+	An    []Anim `json:"an,omitempty"`   // object animations, in the order they play
+	Tr    string `json:"tr,omitempty"`   // transition into this slide
+	Skip  bool   `json:"skip,omitempty"` // left out when presenting
 	Els   []El   `json:"els"`
 }
 
@@ -56,6 +269,9 @@ type Deck struct {
 	W      int     `json:"w"`
 	H      int     `json:"h"`
 	Slides []Slide `json:"slides"`
+	// Master is the slide every slide sits on: its items show behind each slide's own, and its background is the one a slide with none uses.
+	// "{n}" in a master text is each slide's number.
+	Master *Slide `json:"master,omitempty"`
 }
 
 // New is a deck with one title slide.
@@ -98,7 +314,12 @@ type Op struct {
 	El    map[string]any `json:"el,omitempty"`
 	Bg    *string        `json:"bg,omitempty"`
 	Notes *string        `json:"notes,omitempty"`
-	Z     string         `json:"z,omitempty"` // front or back
+	Z     string         `json:"z,omitempty"`  // front, back, fwd or bwd
+	An    []Anim         `json:"an,omitempty"` // an: the slide's whole animation list
+	W     int            `json:"w,omitempty"`  // sz: the new slide size
+	H     int            `json:"h,omitempty"`
+	Tr    *string        `json:"tr,omitempty"`
+	Skip  *bool          `json:"skip,omitempty"`
 }
 
 // Kind is the editing layer's view of a deck.
@@ -219,6 +440,177 @@ func (e *El) set(k string, v any) error {
 			return ErrBad
 		}
 		e.Al = s
+	case "rot":
+		f, ok := num(v, -360, 360)
+		if !ok {
+			return ErrBad
+		}
+		e.Rot = f
+	case "op":
+		f, ok := num(v, 0, 1)
+		if !ok {
+			return ErrBad
+		}
+		e.Op = f
+	case "ls":
+		f, ok := num(v, 0, 4)
+		if !ok {
+			return ErrBad
+		}
+		e.LS = f
+	case "font":
+		s, ok := v.(string)
+		if !ok || (s != "" && !fontRE.MatchString(s)) {
+			return ErrBad
+		}
+		e.Font = s
+	case "st", "ah", "at", "fx", "fy":
+		b, ok := v.(bool)
+		if !ok {
+			return ErrBad
+		}
+		switch k {
+		case "st":
+			e.St = b
+		case "ah":
+			e.AH = b
+		case "at":
+			e.AT = b
+		case "fx":
+			e.FX = b
+		default:
+			e.FY = b
+		}
+	case "list", "va", "dash":
+		s, ok := v.(string)
+		if !ok {
+			return ErrBad
+		}
+		switch k {
+		case "list":
+			if s != "" && s != "ul" && s != "ol" {
+				return ErrBad
+			}
+			e.List = s
+		case "va":
+			if s != "" && s != "t" && s != "m" && s != "b" {
+				return ErrBad
+			}
+			e.VA = s
+		default:
+			if s != "" && s != "dash" && s != "dot" {
+				return ErrBad
+			}
+			e.Dash = s
+		}
+	case "br", "ct":
+		f, ok := num(v, -1, 1)
+		if !ok {
+			return ErrBad
+		}
+		if k == "br" {
+			e.Br = f
+		} else {
+			e.Ct = f
+		}
+	case "gs", "sh":
+		b, ok := v.(bool)
+		if !ok {
+			return ErrBad
+		}
+		if k == "gs" {
+			e.Gs = b
+		} else {
+			e.Sh = b
+		}
+	case "mask":
+		s, ok := v.(string)
+		if !ok || !masks[s] {
+			return ErrBad
+		}
+		e.Mask = s
+	case "cr":
+		s, ok := v.(string)
+		if !ok || !validCrop(s) {
+			return ErrBad
+		}
+		e.Cr = s
+	case "url":
+		s, ok := v.(string)
+		if !ok || !validMedia(s) {
+			return ErrBad
+		}
+		e.URL = s
+	case "vs", "ve":
+		f, ok := num(v, 0, 86400)
+		if !ok {
+			return ErrBad
+		}
+		if k == "vs" {
+			e.VS = f
+		} else {
+			e.VE = f
+		}
+	case "auto", "loop":
+		b, ok := v.(bool)
+		if !ok {
+			return ErrBad
+		}
+		if k == "auto" {
+			e.Auto = b
+		} else {
+			e.Loop = b
+		}
+	case "sheet", "cid":
+		s, ok := v.(string)
+		if !ok || (s != "" && !validID(s)) {
+			return ErrBad
+		}
+		if k == "sheet" {
+			e.Sheet = s
+		} else {
+			e.CID = s
+		}
+	case "snap":
+		s, ok := v.(string)
+		if !ok || !validSnap(s) {
+			return ErrBad
+		}
+		e.Snap = s
+	case "runs":
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return ErrBad
+		}
+		var rs []Run
+		if v != nil && (json.Unmarshal(raw, &rs) != nil || !validRuns(rs)) {
+			return ErrBad
+		}
+		e.Runs = rs
+	case "tbl":
+		s, ok := v.(string)
+		if !ok || !validTable(s) {
+			return ErrBad
+		}
+		e.Tbl = s
+	case "g":
+		s, ok := v.(string)
+		if !ok || (s != "" && !validID(s)) {
+			return ErrBad
+		}
+		e.G = s
+	case "link":
+		s, ok := v.(string)
+		if !ok || !validLink(s) {
+			return ErrBad
+		}
+		e.Link = s
+	case "alt":
+		s, ok := v.(string)
+		if !ok || len(s) > 500 {
+			return ErrBad
+		}
+		e.Alt = s
 	case "src":
 		s, ok := v.(string)
 		if !ok || len(s) > maxPictureBytes || (s != "" && !strings.HasPrefix(s, "data:image/")) {
@@ -242,10 +634,9 @@ func (d *Deck) Apply(op Op) error {
 			return nil
 		}
 		s := *op.Slide
-		if s.Els == nil {
-			s.Els = []El{}
-		}
-		if s.Bg != "" && !colorRE.MatchString(s.Bg) {
+		s.Els = append([]El{}, op.Slide.Els...) // our own copy, so a later edit never reaches back into the op
+
+		if s.Bg != "" && !colorRE.MatchString(s.Bg) || !transitions[s.Tr] {
 			return ErrBad
 		}
 		for _, e := range s.Els {
@@ -257,6 +648,35 @@ func (d *Deck) Apply(op Op) error {
 		d.Slides = append(d.Slides, Slide{})
 		copy(d.Slides[at+1:], d.Slides[at:])
 		d.Slides[at] = s
+	case "an":
+		i := d.slide(op.ID)
+		if i < 0 {
+			return nil
+		}
+		if len(op.An) > maxEls {
+			return ErrBad
+		}
+		seen := map[string]bool{}
+		for _, a := range op.An {
+			if !validID(a.ID) || !animFx[a.Fx] || (a.On != "click" && a.On != "with" && a.On != "after") || seen[a.ID] {
+				return ErrBad
+			}
+			seen[a.ID] = true
+		}
+		d.Slides[i].An = append([]Anim(nil), op.An...)
+	case "sz":
+		if op.W < 400 || op.W > 4000 || op.H < 300 || op.H > 4000 {
+			return ErrBad
+		}
+		kx, ky := float64(op.W)/float64(d.W), float64(op.H)/float64(d.H)
+		r1 := func(v float64) float64 { return math.Round(v*10) / 10 }
+		for i := range d.Slides {
+			for k := range d.Slides[i].Els {
+				e := &d.Slides[i].Els[k]
+				e.X, e.W, e.Y, e.H = r1(e.X*kx), r1(e.W*kx), r1(e.Y*ky), r1(e.H*ky)
+			}
+		}
+		d.W, d.H = op.W, op.H
 	case "s-":
 		if i := d.slide(op.ID); i >= 0 {
 			d.Slides = append(d.Slides[:i], d.Slides[i+1:]...)
@@ -271,6 +691,18 @@ func (d *Deck) Apply(op Op) error {
 			d.Slides[to] = s
 		}
 	case "s~":
+		if op.ID == "master" {
+			if op.Bg != nil {
+				if *op.Bg != "" && !colorRE.MatchString(*op.Bg) {
+					return ErrBad
+				}
+				if d.Master == nil {
+					d.Master = &Slide{ID: "master", Els: []El{}}
+				}
+				d.Master.Bg = *op.Bg
+			}
+			return nil
+		}
 		i := d.slide(op.ID)
 		if i < 0 {
 			return nil
@@ -287,12 +719,29 @@ func (d *Deck) Apply(op Op) error {
 			}
 			d.Slides[i].Notes = *op.Notes
 		}
-	case "e", "e-", "ez":
-		i := d.slide(op.SID)
-		if i < 0 {
-			return nil
+		if op.Tr != nil {
+			if !transitions[*op.Tr] {
+				return ErrBad
+			}
+			d.Slides[i].Tr = *op.Tr
 		}
-		s := &d.Slides[i]
+		if op.Skip != nil {
+			d.Slides[i].Skip = *op.Skip
+		}
+	case "e", "e-", "ez":
+		var s *Slide
+		if op.SID == "master" {
+			if d.Master == nil {
+				d.Master = &Slide{ID: "master", Els: []El{}}
+			}
+			s = d.Master
+		} else {
+			i := d.slide(op.SID)
+			if i < 0 {
+				return nil
+			}
+			s = &d.Slides[i]
+		}
 		id, _ := op.El["id"].(string)
 		if op.T != "e" {
 			id = op.ID
@@ -312,9 +761,19 @@ func (d *Deck) Apply(op Op) error {
 			if at >= 0 {
 				e := s.Els[at]
 				s.Els = append(s.Els[:at], s.Els[at+1:]...)
-				if op.Z == "back" {
+				switch op.Z {
+				case "back":
 					s.Els = append([]El{e}, s.Els...)
-				} else {
+				case "bwd", "fwd":
+					to := at - 1
+					if op.Z == "fwd" {
+						to = at + 1
+					}
+					to = clamp(to, 0, len(s.Els))
+					s.Els = append(s.Els, El{})
+					copy(s.Els[to+1:], s.Els[to:])
+					s.Els[to] = e
+				default:
 					s.Els = append(s.Els, e)
 				}
 			}
@@ -327,7 +786,7 @@ func (d *Deck) Apply(op Op) error {
 				e = s.Els[at]
 			} else {
 				t, _ := op.El["t"].(string)
-				if t != "text" && t != "rect" && t != "ellipse" && t != "img" || len(s.Els) >= maxEls {
+				if !ElTypes[t] || len(s.Els) >= maxEls {
 					return ErrBad
 				}
 				e = El{ID: id, T: t, W: 100, H: 60}
@@ -347,4 +806,141 @@ func (d *Deck) Apply(op Op) error {
 		return ErrBad
 	}
 	return nil
+}
+
+// mediaText is how a video or audio item travels into a file format that has no place for one: a text box holding its address.
+func mediaText(e El) El {
+	if e.T == "chart" {
+		return chartTable(e)
+	}
+	if e.T != "video" && e.T != "audio" {
+		return e
+	}
+	return El{ID: e.ID, T: "text", X: e.X, Y: e.Y, W: e.W, H: e.H, Text: e.URL, Size: 20, C: "#1c7ed6", U: true, Alt: e.Alt}
+}
+
+// chartTable is how a chart travels into a file format that has no place for one: a table of the numbers it shows.
+func chartTable(e El) El {
+	var c ChartSnap
+	if json.Unmarshal([]byte(e.Snap), &c) != nil || len(c.Series) == 0 {
+		return El{ID: e.ID, T: "text", X: e.X, Y: e.Y, W: e.W, H: e.H, Text: "Chart", Size: 20}
+	}
+	head := []string{""}
+	for _, sr := range c.Series {
+		head = append(head, sr.Name)
+	}
+	rows := [][]string{head}
+	for i, l := range c.Labels {
+		row := []string{l}
+		for _, sr := range c.Series {
+			row = append(row, strconv.FormatFloat(sr.V[i], 'f', -1, 64))
+		}
+		rows = append(rows, row)
+		if len(rows) >= maxTblRows {
+			break
+		}
+	}
+	b, _ := json.Marshal(Table{Rows: rows, Head: true})
+	return El{ID: e.ID, T: "table", X: e.X, Y: e.Y, W: e.W, H: e.H, Size: 18, Tbl: string(b), Alt: e.Alt}
+}
+
+// Seg is a stretch of one line of text with one style.
+type Seg struct {
+	Text string
+	El   El // the item's own style with the stretch's changes laid over it
+}
+
+// Segments splits the text into lines and each line into stretches, laying each run over the item's own style. A run that reaches past the
+// text is clipped, so text edited somewhere else never breaks the file.
+func (e El) Segments() [][]Seg {
+	units := utf16.Encode([]rune(e.Text))
+	at := func(p int) El {
+		v := e
+		v.Runs = nil
+		for _, r := range e.Runs {
+			if p < r.S || p >= r.E {
+				continue
+			}
+			if r.B != nil {
+				v.B = *r.B
+			}
+			if r.I != nil {
+				v.I = *r.I
+			}
+			if r.U != nil {
+				v.U = *r.U
+			}
+			if r.St != nil {
+				v.St = *r.St
+			}
+			if r.C != "" {
+				v.C = r.C
+			}
+			if r.Size != 0 {
+				v.Size = r.Size
+			}
+			if r.Font != "" {
+				v.Font = r.Font
+			}
+			if r.Link != "" {
+				v.Link = r.Link
+			}
+		}
+		return v
+	}
+	var out [][]Seg
+	var line []Seg
+	start := 0
+	flush := func(to int) {
+		// split units[start:to] where the style changes
+		from := start
+		for from < to {
+			st := at(from)
+			end := from + 1
+			for end < to && sameStyle(at(end), st) {
+				end++
+			}
+			line = append(line, Seg{Text: string(utf16.Decode(units[from:end])), El: st})
+			from = end
+		}
+	}
+	for i := 0; i <= len(units); i++ {
+		if i == len(units) || units[i] == '\n' {
+			flush(i)
+			out = append(out, line)
+			line = nil
+			start = i + 1
+		}
+	}
+	return out
+}
+
+func sameStyle(a, b El) bool {
+	return a.B == b.B && a.I == b.I && a.U == b.U && a.St == b.St && a.C == b.C && a.Size == b.Size && a.Font == b.Font && a.Link == b.Link
+}
+
+// Baked is the deck with its master laid onto every slide, for a file format that has no master of ours.
+func (d *Deck) Baked() *Deck {
+	if d.Master == nil || (len(d.Master.Els) == 0 && d.Master.Bg == "") {
+		return d
+	}
+	c := *d
+	c.Slides = make([]Slide, len(d.Slides))
+	for i, sl := range d.Slides {
+		n := sl
+		if n.Bg == "" {
+			n.Bg = d.Master.Bg
+		}
+		els := make([]El, 0, len(d.Master.Els)+len(sl.Els))
+		for _, m := range d.Master.Els {
+			m.ID = "m" + m.ID
+			m.Text = strings.ReplaceAll(m.Text, "{n}", strconv.Itoa(i+1))
+			m.Runs = nil
+			els = append(els, m)
+		}
+		n.Els = append(els, sl.Els...)
+		c.Slides[i] = n
+	}
+	c.Master = nil
+	return &c
 }

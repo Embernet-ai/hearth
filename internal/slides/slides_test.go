@@ -19,12 +19,31 @@ func sampleOps() []Op {
 		{T: "ez", SID: "s1", ID: "e3", Z: "back"},
 		{T: "s~", ID: "s1", Bg: ptr("#e7f5ff"), Notes: ptr("Open with the numbers.")},
 		{T: "s>", ID: "s1", To: 1},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "ln", "t": "arrow", "x": 100.0, "y": 500.0, "w": 400.0, "h": 4.0, "stroke": "#1c7ed6", "sw": 4.0, "ah": true, "dash": "dash"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e3", "t": "rect", "rot": 15.0, "op": 0.5, "alt": "A green box", "link": "https://hearth.example/x"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "font": "Georgia", "st": true, "ls": 1.5, "list": "ul", "va": "m", "link": "#slide:s2"})},
+		{T: "ez", SID: "s1", ID: "e3", Z: "fwd"},
+		{T: "ez", SID: "s1", ID: "ln", Z: "bwd"},
+		{T: "s~", ID: "s2", Tr: ptr("fade"), Skip: &yes},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "g": "grp1"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "pic", "t": "img", "x": 10.0, "y": 10.0, "w": 100.0, "h": 100.0, "src": "data:image/png;base64,AAAA", "cr": "0.1,0.1,0.2,0.2", "mask": "ellipse", "br": 0.2, "ct": -0.3, "gs": true, "sh": true})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "tb", "t": "table", "x": 60.0, "y": 300.0, "w": 600.0, "h": 150.0, "size": 22.0, "tbl": `{"rows":[["Item","Qty"],["Pumps","4"]],"head":true,"cw":[2,1]}`})},
+		{T: "an", ID: "s1", An: []Anim{{ID: "e1", Fx: "fade", On: "click"}, {ID: "ln", Fx: "fly", On: "with"}}},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "t": "video", "x": 20.0, "y": 20.0, "w": 320.0, "h": 180.0, "url": "https://www.youtube.com/watch?v=abc123", "vs": 5.0, "ve": 20.0, "auto": true, "loop": true})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "au", "t": "audio", "x": 20.0, "y": 220.0, "w": 320.0, "h": 40.0, "url": "/files/theme.mp3"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "ch", "t": "chart", "x": 400.0, "y": 20.0, "w": 400.0, "h": 250.0, "sheet": "sheet1", "cid": "c1", "snap": `{"type":"bar","title":"Sales","labels":["Q1","Q2"],"series":[{"name":"North","v":[3,5.5]},{"name":"South","v":[2,4]}]}`})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "runs": []any{map[string]any{"s": 0.0, "e": 4.0, "b": true, "c": "#d9480f"}, map[string]any{"s": 5.0, "e": 8.0, "i": true, "size": 40.0, "font": "Georgia"}}})},
+		{T: "e", SID: "master", El: el(map[string]any{"id": "ft", "t": "text", "x": 40.0, "y": 650.0, "w": 300.0, "h": 40.0, "text": "Hearth {n}", "size": 18.0})},
+		{T: "s~", ID: "master", Bg: ptr("#f1f3f5")},
+		{T: "sz", W: 1024, H: 768},
 		{T: "s-", ID: "gone"},
 		{T: "e", SID: "gone", El: el(map[string]any{"id": "x", "t": "text"})},
 	}
 }
 
 func ptr(s string) *string { return &s }
+
+var yes = true
 
 func TestOpsApply(t *testing.T) {
 	d := New("Deck")
@@ -37,7 +56,7 @@ func TestOpsApply(t *testing.T) {
 		t.Fatalf("order %v", d.Slides)
 	}
 	s1 := d.Slides[1]
-	if s1.Bg != "#e7f5ff" || s1.Notes == "" || len(s1.Els) != 2 || s1.Els[0].ID != "e3" || s1.Els[1].Text != "Quarterly review" || !s1.Els[1].I {
+	if s1.Bg != "#e7f5ff" || s1.Notes == "" || len(s1.Els) != 8 || s1.Els[0].ID != "e1" || s1.Els[1].ID != "ln" || s1.Els[2].ID != "e3" || s1.Els[0].Text != "Quarterly review" || !s1.Els[0].I {
 		t.Fatalf("%+v", s1)
 	}
 }
@@ -51,6 +70,29 @@ func TestBadEditsAreRefused(t *testing.T) {
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "src": "http://x/y.png"})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "script": "x"})},
 		{T: "s+", Slide: &Slide{ID: "has space"}},
+		{T: "s+", Slide: &Slide{ID: "ok", Tr: "spin"}},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "cr": "0.6,0,0.6,0"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "mask": "bomb"})},
+		{T: "sz", W: 10, H: 10},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "runs": []any{map[string]any{"s": 4.0, "e": 2.0}}})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "runs": []any{map[string]any{"s": 0.0, "e": 2.0, "c": "red"}}})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "ch", "snap": `{"type":"radar","labels":[],"series":[]}`})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "ch", "snap": `{"type":"bar","labels":["a","b"],"series":[{"name":"x","v":[1]}]}`})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "ch", "sheet": "has space"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "url": "javascript:alert(1)"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "url": "//evil.example/x.mp4"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "url": "https://a.example/x\"onload=1"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "ve": -3.0})},
+		{T: "an", ID: "s1", An: []Anim{{ID: "e1", Fx: "spiral", On: "click"}}},
+		{T: "an", ID: "s1", An: []Anim{{ID: "e1", Fx: "fade", On: "click"}, {ID: "e1", Fx: "zoom", On: "with"}}},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "tb", "t": "table", "tbl": `{"rows":[["a","b"],["c"]]}`})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "tb", "t": "table", "tbl": `not json`})},
+		{T: "s~", ID: "s1", Tr: ptr("spin")},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "link": "javascript:alert(1)"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "rot": 900.0})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "font": "a;b"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "list": "roman"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "op": 2.0})},
 	} {
 		if err := New("x").Apply(op); err == nil {
 			t.Errorf("%+v was accepted", op)
@@ -106,6 +148,7 @@ func TestPPTXRoundTrip(t *testing.T) {
 	if len(notes) != 0 {
 		t.Fatal(notes)
 	}
+	d = d.Baked() // a file has no master of ours, so it carries the master on every slide
 	if len(back.Slides) != len(d.Slides) {
 		t.Fatalf("%d slides, want %d", len(back.Slides), len(d.Slides))
 	}
@@ -118,6 +161,7 @@ func TestPPTXRoundTrip(t *testing.T) {
 			t.Fatalf("slide %d: %d elements, want %d", i, len(b.Els), len(s.Els))
 		}
 		for j, e := range s.Els {
+			e = mediaText(e)
 			g := b.Els[j]
 			wantC, wantAl := e.C, e.Al
 			if e.T == "text" && wantC == "" {
@@ -126,7 +170,11 @@ func TestPPTXRoundTrip(t *testing.T) {
 			if wantAl == "l" {
 				wantAl = ""
 			}
-			if g.T != e.T || g.Text != e.Text || g.B != e.B || g.I != e.I || g.U != e.U || g.Fill != e.Fill || (e.T == "text" && g.C != wantC) || g.Al != wantAl {
+			wantT := e.T
+			if wantT == "arrow" {
+				wantT = "line"
+			}
+			if g.T != wantT || g.Text != e.Text || g.B != e.B || g.I != e.I || g.U != e.U || g.Fill != e.Fill || (e.T == "text" && g.C != wantC) || g.Al != wantAl {
 				t.Errorf("slide %d element %d: got %+v want %+v", i, j, g, e)
 			}
 			if math.Abs(g.X-e.X) > 1 || math.Abs(g.Y-e.Y) > 1 || math.Abs(g.W-e.W) > 1 || math.Abs(g.H-e.H) > 1 || math.Abs(g.Size-e.Size) > 0.6 {
@@ -142,5 +190,188 @@ func TestPPTXRoundTrip(t *testing.T) {
 	}
 	if pics != 1 {
 		t.Errorf("the picture was lost: %d", pics)
+	}
+}
+
+func TestPPTXKeepsTheNewFormatting(t *testing.T) {
+	d := New("x")
+	for _, op := range []Op{
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "r", "t": "round", "x": 50.0, "y": 50.0, "w": 200.0, "h": 100.0, "fill": "#2f9e44", "rot": 30.0, "alt": "Green card", "text": "Hi", "va": "m", "size": 30.0})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "t", "t": "text", "x": 50.0, "y": 300.0, "w": 400.0, "h": 100.0, "text": "one\ntwo", "size": 30.0, "font": "Georgia", "st": true, "list": "ul", "ls": 1.5})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "a", "t": "arrow", "x": 100.0, "y": 500.0, "w": 400.0, "h": 40.0, "stroke": "#1c7ed6", "sw": 4.0, "dash": "dot", "fx": true})},
+	} {
+		if err := d.Apply(op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, err := d.PPTX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, _, err := FromPPTX(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Apply(Op{T: "e", SID: "s1", El: el(map[string]any{"id": "pc", "t": "img", "x": 700.0, "y": 100.0, "w": 300.0, "h": 200.0, "rot": 10.0, "alt": "Plant", "cr": "0.1,0.2,0.1,0", "mask": "ellipse",
+		"src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="})}); err != nil {
+		t.Fatal(err)
+	}
+	data, err = d.PPTX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, _, err = FromPPTX(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r, tx, a, pc El
+	for _, e := range back.Slides[0].Els {
+		switch {
+		case e.Alt == "Green card":
+			r = e
+		case e.Font == "Georgia":
+			tx = e
+		case e.T == "line":
+			a = e
+		case e.T == "img":
+			pc = e
+		}
+	}
+	if r.T != "round" || r.Rot != 30 || r.VA != "m" {
+		t.Errorf("shape %+v", r)
+	}
+	if !tx.St || tx.List != "ul" || tx.LS != 1.5 {
+		t.Errorf("text %+v", tx)
+	}
+	if pc.Cr != "0.1,0.2,0.1,0" || pc.Mask != "ellipse" || pc.Alt != "Plant" || pc.Rot != 10 {
+		t.Errorf("picture %+v", pc)
+	}
+	if !a.AH || a.Dash != "dot" || !a.FX || a.Stroke != "#1c7ed6" {
+		t.Errorf("line %+v", a)
+	}
+}
+
+func TestPPTXTableRoundTrip(t *testing.T) {
+	d := New("x")
+	tbl := `{"rows":[["Item","Qty"],["Pumps","4"],["Valves, \"big\"","12\nunits"]],"head":true,"cw":[66.67,33.33]}`
+	if err := d.Apply(Op{T: "e", SID: "s1", El: el(map[string]any{"id": "tb", "t": "table", "x": 60.0, "y": 300.0, "w": 600.0, "h": 150.0, "size": 22.0, "tbl": tbl})}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := d.PPTX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, notes, err := FromPPTX(data)
+	if err != nil || len(notes) != 0 {
+		t.Fatal(err, notes)
+	}
+	var got El
+	for _, e := range back.Slides[0].Els {
+		if e.T == "table" {
+			got = e
+		}
+	}
+	a, _ := ParseTable(got.Tbl)
+	if a == nil || !a.Head || len(a.Rows) != 3 || a.Rows[2][0] != `Valves, "big"` || a.Rows[2][1] != "12\nunits" || math.Abs(a.CW[0]-66.67) > 0.1 {
+		t.Fatalf("table came back as %+v", got)
+	}
+}
+
+func TestODPRoundTrip(t *testing.T) {
+	d := New("Quarterly review")
+	for _, op := range sampleOps() {
+		_ = d.Apply(op)
+	}
+	png := "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+	for _, op := range []Op{
+		{T: "e", SID: "s2", El: el(map[string]any{"id": "p", "t": "img", "x": 700.0, "y": 100.0, "w": 300.0, "h": 200.0, "src": png, "alt": "A pixel"})},
+		{T: "e", SID: "s2", El: el(map[string]any{"id": "r", "t": "round", "x": 50.0, "y": 400.0, "w": 300.0, "h": 120.0, "fill": "#2f9e44", "rot": 20.0, "text": "Hi", "size": 30.0, "c": "#ffffff", "va": "m"})},
+		{T: "e", SID: "s2", El: el(map[string]any{"id": "l", "t": "arrow", "x": 100.0, "y": 600.0, "w": 400.0, "h": 40.0, "stroke": "#1c7ed6", "sw": 4.0, "fy": true})},
+		{T: "e", SID: "s2", El: el(map[string]any{"id": "tx", "t": "text", "x": 400.0, "y": 300.0, "w": 400.0, "h": 120.0, "text": "one\ntwo", "size": 28.0, "list": "ol", "font": "Georgia", "st": true})},
+		{T: "e", SID: "s2", El: el(map[string]any{"id": "tb", "t": "table", "x": 60.0, "y": 150.0, "w": 600.0, "h": 120.0, "size": 20.0, "tbl": `{"rows":[["Item","Qty"],["Pumps","4"]],"head":true,"cw":[66.67,33.33]}`})},
+	} {
+		if err := d.Apply(op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, err := d.ODP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, notes, err := FromODP(data)
+	if err != nil || len(notes) != 0 {
+		t.Fatal(err, notes)
+	}
+	d = d.Baked()
+	if len(back.Slides) != len(d.Slides) || back.W != d.W || back.H != d.H {
+		t.Fatalf("%d slides %dx%d, want %d %dx%d", len(back.Slides), back.W, back.H, len(d.Slides), d.W, d.H)
+	}
+	for i, s := range d.Slides {
+		b := back.Slides[i]
+		if b.Bg != s.Bg || b.Notes != s.Notes || b.Skip != s.Skip || len(b.Els) != len(s.Els) {
+			t.Fatalf("slide %d: %+v want %+v", i, b, s)
+		}
+		for j, e := range s.Els {
+			e = mediaText(e)
+			g := b.Els[j]
+			want := e.T
+			if want == "arrow" {
+				want = "line"
+			}
+			if g.T != want || g.Text != e.Text || g.Fill != e.Fill || g.B != e.B || g.I != e.I || g.U != e.U || g.St != e.St || g.List != e.List || g.Font != e.Font || g.Alt != e.Alt || g.Rot != e.Rot {
+				t.Errorf("slide %d element %d: got %+v want %+v", i, j, g, e)
+			}
+			if math.Abs(g.X-e.X) > 1.5 || math.Abs(g.Y-e.Y) > 1.5 || math.Abs(g.W-e.W) > 1.5 || math.Abs(g.H-e.H) > 1.5 {
+				t.Errorf("slide %d element %d: placed %+v want %+v", i, j, g, e)
+			}
+		}
+	}
+	if _, _, err := FromODP([]byte("not a zip")); err == nil {
+		t.Error("a non file was accepted")
+	}
+}
+
+func TestPPTXKeepsRunsOfText(t *testing.T) {
+	d := New("x")
+	bt := true
+	if err := d.Apply(Op{T: "e", SID: "s1", El: el(map[string]any{"id": "rt", "t": "text", "x": 50.0, "y": 300.0, "w": 700.0, "h": 200.0, "text": "Hello big world\nsecond line", "size": 30.0,
+		"runs": []any{map[string]any{"s": 6.0, "e": 9.0, "b": true, "c": "#d9480f", "size": 48.0}, map[string]any{"s": 16.0, "e": 22.0, "i": true}}})}); err != nil {
+		t.Fatal(err)
+	}
+	_ = bt
+	segs := d.Slides[0].Els[len(d.Slides[0].Els)-1].Segments()
+	if len(segs) != 2 || len(segs[0]) != 3 || segs[0][1].Text != "big" || !segs[0][1].El.B || segs[0][1].El.Size != 48 || segs[1][0].Text != "second" || !segs[1][0].El.I {
+		t.Fatalf("segments %+v", segs)
+	}
+	data, err := d.PPTX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, _, err := FromPPTX(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got El
+	for _, e := range back.Slides[0].Els {
+		if strings.HasPrefix(e.Text, "Hello") {
+			got = e
+		}
+	}
+	if got.Text != "Hello big world\nsecond line" || len(got.Runs) != 2 || got.Runs[0].S != 6 || got.Runs[0].E != 9 || got.Runs[0].B == nil || !*got.Runs[0].B || got.Runs[0].C != "#d9480f" || got.Runs[1].S != 16 || got.Runs[1].I == nil || !*got.Runs[1].I {
+		t.Fatalf("runs came back as %+v (%q)", got.Runs, got.Text)
+	}
+}
+
+func TestMasterIsBakedIntoEverySlide(t *testing.T) {
+	d := New("x")
+	_ = d.Apply(Op{T: "s+", At: 1, Slide: &Slide{ID: "s2", Els: []El{}}})
+	_ = d.Apply(Op{T: "e", SID: "master", El: el(map[string]any{"id": "ft", "t": "text", "x": 40.0, "y": 650.0, "w": 300.0, "h": 40.0, "text": "Page {n}", "size": 18.0})})
+	_ = d.Apply(Op{T: "s~", ID: "master", Bg: ptr("#f1f3f5")})
+	b := d.Baked()
+	if b.Master != nil || len(b.Slides) != 2 || b.Slides[0].Els[0].Text != "Page 1" || b.Slides[1].Els[0].Text != "Page 2" || b.Slides[1].Bg != "#f1f3f5" || len(d.Slides[1].Els) != 0 {
+		t.Fatalf("%+v / %+v", b.Slides, d.Slides)
+	}
+	if (&Deck{V: 1, W: 1280, H: 720}).Baked().Master != nil {
+		t.Fatal("a deck with no master changed")
 	}
 }
