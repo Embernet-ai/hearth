@@ -1,0 +1,621 @@
+// Package sheets is Hearth's spreadsheet: a grid of cells with formulas, kept as a document of kind sheet, so folder
+// access, history, archive and search are the ones every document has. Several people edit one sheet at once through
+// internal/collab; this package is the Kind that layer calls to apply and rebase their edits.
+package sheets
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+const (
+	// MaxRows and MaxCols bound a sheet so one body stays a size a browser can hold and the server can rewrite.
+	MaxRows = 5000
+	MaxCols = 104 // A to CZ
+	// StartRows and StartCols are what a new sheet shows.
+	StartRows = 100
+	StartCols = 26
+)
+
+var ErrBad = errors.New("that edit does not fit the sheet")
+
+// Format is how a cell looks. A cell's value never depends on it.
+type Format struct {
+	B   bool   `json:"b,omitempty"`
+	I   bool   `json:"i,omitempty"`
+	U   bool   `json:"u,omitempty"`
+	Fmt string `json:"fmt,omitempty"` // number format: 0, 0.00, #,##0, #,##0.00, 0%, 0.00%, $#,##0.00, yyyy-mm-dd
+	Bg  string `json:"bg,omitempty"`
+	Fg  string `json:"fg,omitempty"`
+	Al  string `json:"al,omitempty"` // l, c, r
+}
+
+// Cell is one cell: what was typed, and how it looks.
+type Cell struct {
+	V string  `json:"v,omitempty"`
+	F *Format `json:"f,omitempty"`
+}
+
+// Chart is a chart drawn from a range of the sheet.
+type Chart struct {
+	ID    string `json:"id"`
+	Type  string `json:"type"` // bar, line, pie
+	Title string `json:"title,omitempty"`
+	Range string `json:"range"` // A1:C6; the first row and first column are labels
+}
+
+// Grid is the body of a sheet.
+type Grid struct {
+	Rows   int              `json:"rows"`
+	Cols   int              `json:"cols"`
+	Cells  map[string]*Cell `json:"cells"`
+	W      map[string]int   `json:"w,omitempty"`
+	Charts []Chart          `json:"charts,omitempty"`
+}
+
+// New is an empty sheet.
+func New() *Grid { return &Grid{Rows: StartRows, Cols: StartCols, Cells: map[string]*Cell{}} }
+
+// Parse reads a body. An empty body is a new sheet.
+func Parse(body string) (*Grid, error) {
+	if strings.TrimSpace(body) == "" {
+		return New(), nil
+	}
+	g := &Grid{}
+	if err := json.Unmarshal([]byte(body), g); err != nil {
+		return nil, fmt.Errorf("sheets: %w", err)
+	}
+	if g.Cells == nil {
+		g.Cells = map[string]*Cell{}
+	}
+	if g.Rows < 1 {
+		g.Rows = StartRows
+	}
+	if g.Cols < 1 {
+		g.Cols = StartCols
+	}
+	return g, nil
+}
+
+// String writes the body. Keys sort, so the same sheet is the same text.
+func (g *Grid) String() string {
+	b, _ := json.Marshal(g)
+	return string(b)
+}
+
+// ---- addresses ----
+
+// ColName is the letters of a column, 0 is A.
+func ColName(c int) string {
+	s := ""
+	for c >= 0 {
+		s = string(rune('A'+c%26)) + s
+		c = c/26 - 1
+	}
+	return s
+}
+
+// ColIndex reads letters back; -1 when they are not a column.
+func ColIndex(s string) int {
+	if s == "" {
+		return -1
+	}
+	n := 0
+	for _, r := range s {
+		if r < 'A' || r > 'Z' {
+			return -1
+		}
+		n = n*26 + int(r-'A') + 1
+	}
+	return n - 1
+}
+
+var addrRE = regexp.MustCompile(`^([A-Z]{1,3})([0-9]{1,5})$`)
+
+// ParseAddr reads A1 into zero based row and column.
+func ParseAddr(a string) (row, col int, ok bool) {
+	m := addrRE.FindStringSubmatch(a)
+	if m == nil {
+		return 0, 0, false
+	}
+	r, _ := strconv.Atoi(m[2])
+	c := ColIndex(m[1])
+	if r < 1 || c < 0 {
+		return 0, 0, false
+	}
+	return r - 1, c, true
+}
+
+// Addr writes zero based row and column as A1.
+func Addr(row, col int) string { return ColName(col) + strconv.Itoa(row+1) }
+
+// ---- edits ----
+
+// SetCell changes one cell. V present sets the value (empty clears it); F present sets the look (null clears it).
+type SetCell struct {
+	C string          `json:"c"`
+	V *string         `json:"v,omitempty"`
+	F json.RawMessage `json:"f,omitempty"`
+}
+
+// Op is one edit of a sheet.
+type Op struct {
+	T     string    `json:"t"` // set, ins, del, w, chart
+	Cells []SetCell `json:"cells,omitempty"`
+	Axis  string    `json:"axis,omitempty"` // r or c
+	At    int       `json:"at,omitempty"`
+	N     int       `json:"n,omitempty"`
+	Col   string    `json:"col,omitempty"`
+	Px    int       `json:"px,omitempty"`
+	Chart *Chart    `json:"chart,omitempty"`
+	ID    string    `json:"id,omitempty"`
+}
+
+// Kind is the editing layer's view of a sheet.
+type Kind struct{}
+
+func (Kind) Name() string { return "grid" }
+
+func (Kind) Apply(body string, raw json.RawMessage) (string, error) {
+	g, err := Parse(body)
+	if err != nil {
+		return "", err
+	}
+	var op Op
+	if err := json.Unmarshal(raw, &op); err != nil {
+		return "", fmt.Errorf("%w: %v", ErrBad, err)
+	}
+	if err := g.Apply(op); err != nil {
+		return "", err
+	}
+	return g.String(), nil
+}
+
+func (Kind) Transform(raw, done json.RawMessage) (json.RawMessage, error) {
+	var a, b Op
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrBad, err)
+	}
+	if err := json.Unmarshal(done, &b); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrBad, err)
+	}
+	return json.Marshal(TransformOp(a, b))
+}
+
+// Apply changes the sheet.
+func (g *Grid) Apply(op Op) error {
+	switch op.T {
+	case "set":
+		for _, s := range op.Cells {
+			r, c, ok := ParseAddr(s.C)
+			if !ok || r >= MaxRows || c >= MaxCols {
+				return ErrBad
+			}
+			cell := g.Cells[s.C]
+			if cell == nil {
+				cell = &Cell{}
+			}
+			if s.V != nil {
+				if len(*s.V) > 20000 {
+					return ErrBad
+				}
+				cell.V = *s.V
+			}
+			if len(s.F) > 0 {
+				if string(s.F) == "null" {
+					cell.F = nil
+				} else {
+					var f Format
+					if err := json.Unmarshal(s.F, &f); err != nil {
+						return ErrBad
+					}
+					if f == (Format{}) {
+						cell.F = nil
+					} else {
+						cell.F = &f
+					}
+				}
+			}
+			if cell.V == "" && cell.F == nil {
+				delete(g.Cells, s.C)
+			} else {
+				g.Cells[s.C] = cell
+			}
+			if r >= g.Rows {
+				g.Rows = r + 1
+			}
+			if c >= g.Cols {
+				g.Cols = c + 1
+			}
+		}
+	case "ins", "del":
+		if op.N < 1 || op.At < 0 || (op.Axis != "r" && op.Axis != "c") {
+			return ErrBad
+		}
+		return g.structure(op)
+	case "w":
+		if ColIndex(op.Col) < 0 || op.Px < 0 || op.Px > 2000 {
+			return ErrBad
+		}
+		if op.Px == 0 {
+			delete(g.W, op.Col)
+		} else {
+			if g.W == nil {
+				g.W = map[string]int{}
+			}
+			g.W[op.Col] = op.Px
+		}
+	case "chart":
+		if op.ID == "" {
+			return ErrBad
+		}
+		out := g.Charts[:0:0]
+		replaced := false
+		for _, c := range g.Charts {
+			if c.ID == op.ID {
+				replaced = true
+				if op.Chart != nil {
+					nc := *op.Chart
+					nc.ID = op.ID
+					out = append(out, nc)
+				}
+				continue
+			}
+			out = append(out, c)
+		}
+		if !replaced && op.Chart != nil {
+			nc := *op.Chart
+			nc.ID = op.ID
+			out = append(out, nc)
+		}
+		g.Charts = out
+	default:
+		return ErrBad
+	}
+	return nil
+}
+
+func (g *Grid) structure(op Op) error {
+	row := op.Axis == "r"
+	limit := MaxCols
+	if row {
+		limit = MaxRows
+	}
+	size := g.Cols
+	if row {
+		size = g.Rows
+	}
+	if op.T == "ins" && size+op.N > limit {
+		return ErrBad
+	}
+	moved := map[string]*Cell{}
+	for k, c := range g.Cells {
+		r, col, _ := ParseAddr(k)
+		idx := col
+		if row {
+			idx = r
+		}
+		switch {
+		case idx < op.At:
+		case op.T == "ins":
+			idx += op.N
+		case idx < op.At+op.N:
+			continue // deleted
+		default:
+			idx -= op.N
+		}
+		if row {
+			r = idx
+		} else {
+			col = idx
+		}
+		moved[Addr(r, col)] = c
+	}
+	g.Cells = moved
+	if op.T == "ins" {
+		size += op.N
+	} else {
+		size = max(size-op.N, 1)
+		if !row && size < 1 {
+			size = 1
+		}
+	}
+	if row {
+		g.Rows = size
+	} else {
+		g.Cols = size
+	}
+	if !row && g.W != nil {
+		w := map[string]int{}
+		for k, px := range g.W {
+			i := ColIndex(k)
+			switch {
+			case i < op.At:
+			case op.T == "ins":
+				i += op.N
+			case i < op.At+op.N:
+				continue
+			default:
+				i -= op.N
+			}
+			w[ColName(i)] = px
+		}
+		g.W = w
+	}
+	for _, c := range g.Cells {
+		if strings.HasPrefix(c.V, "=") {
+			c.V = RewriteRefs(c.V, row, op.T == "del", op.At, op.N)
+		}
+	}
+	for i := range g.Charts {
+		g.Charts[i].Range = RewriteRefs(g.Charts[i].Range, row, op.T == "del", op.At, op.N)
+	}
+	return nil
+}
+
+// TransformOp rebases a over b, which was committed first. Two edits of one cell end with the later one, so a set needs
+// no change; what moves is what a row or column change carries along. A browser rebases its unsent edits over what it
+// receives the same way, then replays them on the settled sheet, so every copy is the server's sheet plus its own edits.
+func TransformOp(a, b Op) Op {
+	switch b.T {
+	case "ins", "del":
+		switch a.T {
+		case "set":
+			var kept []SetCell
+			for _, s := range a.Cells {
+				r, c, ok := ParseAddr(s.C)
+				if !ok {
+					continue
+				}
+				idx := c
+				if b.Axis == "r" {
+					idx = r
+				}
+				switch {
+				case idx < b.At:
+				case b.T == "ins":
+					idx += b.N
+				case idx < b.At+b.N:
+					continue
+				default:
+					idx -= b.N
+				}
+				if b.Axis == "r" {
+					r = idx
+				} else {
+					c = idx
+				}
+				s.C = Addr(r, c)
+				// a formula typed before the rows moved still points where the person saw it
+				if s.V != nil && strings.HasPrefix(*s.V, "=") {
+					v := RewriteRefs(*s.V, b.Axis == "r", b.T == "del", b.At, b.N)
+					s.V = &v
+				}
+				kept = append(kept, s)
+			}
+			a.Cells = kept
+		case "w":
+			if b.Axis == "c" {
+				i := ColIndex(a.Col)
+				switch {
+				case i < b.At:
+				case b.T == "ins":
+					i += b.N
+				case i < b.At+b.N:
+					return Op{T: "set"} // the column is gone
+				default:
+					i -= b.N
+				}
+				a.Col = ColName(i)
+			}
+		case "ins", "del":
+			if a.Axis != b.Axis {
+				return a
+			}
+			a = transformStructure(a, b)
+		}
+	}
+	return a
+}
+
+func transformStructure(a, b Op) Op {
+	switch {
+	case a.T == "ins" && b.T == "ins":
+		if b.At <= a.At {
+			a.At += b.N
+		}
+	case a.T == "ins" && b.T == "del":
+		switch {
+		case b.At+b.N <= a.At:
+			a.At -= b.N
+		case b.At < a.At:
+			a.N = 0 // the rows it would have gone between are being removed
+		}
+	case a.T == "del" && b.T == "ins":
+		switch {
+		case b.At <= a.At:
+			a.At += b.N
+		case b.At < a.At+a.N:
+			a.N += b.N
+		}
+	case a.T == "del" && b.T == "del":
+		s, e := a.At, a.At+a.N
+		bs, be := b.At, b.At+b.N
+		ov := max(0, min(e, be)-max(s, bs))
+		a.N -= ov
+		switch {
+		case a.N == 0:
+		case e <= bs:
+		case s >= be:
+			a.At -= b.N
+		default:
+			a.At = min(s, bs)
+		}
+	}
+	if (a.T == "ins" || a.T == "del") && a.N < 1 {
+		return Op{T: "set"} // everything it would have removed is already gone
+	}
+	return a
+}
+
+// ---- references in formulas ----
+
+var refRE = regexp.MustCompile(`(?i)(\$?)([A-Z]{1,3})(\$?)([0-9]{1,5})(?::(\$?)([A-Z]{1,3})(\$?)([0-9]{1,5}))?`)
+
+func identChar(b byte) bool {
+	return b == '_' || b == '.' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+}
+
+// RewriteRefs moves the cell references of a formula when rows or columns are inserted or removed, the way a
+// spreadsheet does: a reference past the change follows its cell, a reference to a removed cell becomes #REF!.
+func RewriteRefs(f string, row, del bool, at, n int) string {
+	var out strings.Builder
+	i := 0
+	for i < len(f) {
+		if f[i] == '"' { // a string literal is not a reference
+			j := i + 1
+			for j < len(f) {
+				if f[j] == '"' {
+					if j+1 < len(f) && f[j+1] == '"' {
+						j += 2
+						continue
+					}
+					break
+				}
+				j++
+			}
+			if j >= len(f) {
+				j = len(f) - 1
+			}
+			out.WriteString(f[i : j+1])
+			i = j + 1
+			continue
+		}
+		loc := refRE.FindStringSubmatchIndex(f[i:])
+		if loc == nil {
+			out.WriteString(f[i:])
+			break
+		}
+		// do not look past the next string literal
+		if q := strings.IndexByte(f[i:], '"'); q >= 0 && q < loc[0] {
+			out.WriteString(f[i : i+q])
+			i += q
+			continue
+		}
+		s, e := i+loc[0], i+loc[1]
+		boundOK := (s == 0 || !identChar(f[s-1])) && (e >= len(f) || (!identChar(f[e]) && f[e] != '('))
+		if !boundOK {
+			out.WriteString(f[i:e])
+			i = e
+			continue
+		}
+		out.WriteString(f[i:s])
+		m := refRE.FindStringSubmatch(f[s:e])
+		out.WriteString(moveRef(m, row, del, at, n))
+		i = e
+	}
+	return out.String()
+}
+
+func moveRef(m []string, row, del bool, at, n int) string {
+	type pt struct {
+		cabs, rabs string
+		col        string
+		row        int
+	}
+	read := func(ca, c, ra, r string) pt {
+		rr, _ := strconv.Atoi(r)
+		return pt{ca, ra, c, rr - 1}
+	}
+	a := read(m[1], strings.ToUpper(m[2]), m[3], m[4])
+	idx := func(p pt) int {
+		if row {
+			return p.row
+		}
+		return ColIndex(p.col)
+	}
+	set := func(p pt, v int) pt {
+		if row {
+			p.row = v
+		} else {
+			p.col = ColName(v)
+		}
+		return p
+	}
+	write := func(p pt) string { return p.cabs + p.col + p.rabs + strconv.Itoa(p.row+1) }
+	if m[6] == "" { // one cell
+		v := idx(a)
+		switch {
+		case v < at:
+		case !del:
+			v += n
+		case v < at+n:
+			return "#REF!"
+		default:
+			v -= n
+		}
+		return write(set(a, v))
+	}
+	b := read(m[5], strings.ToUpper(m[6]), m[7], m[8])
+	lo, hi := idx(a), idx(b)
+	if lo > hi {
+		lo, hi = hi, lo
+		a, b = b, a
+	}
+	if !del {
+		if lo >= at {
+			lo += n
+		}
+		if hi >= at {
+			hi += n
+		}
+	} else {
+		if lo >= at && hi < at+n {
+			return "#REF!"
+		}
+		shift := func(v int, isHi bool) int {
+			switch {
+			case v < at:
+				return v
+			case v < at+n:
+				if isHi {
+					return at - 1
+				}
+				return at
+			default:
+				return v - n
+			}
+		}
+		lo, hi = shift(lo, false), shift(hi, true)
+	}
+	return write(set(a, lo)) + ":" + write(set(b, hi))
+}
+
+// SortedKeys lists the occupied cells in reading order.
+func (g *Grid) SortedKeys() []string {
+	type k struct {
+		s    string
+		r, c int
+	}
+	var ks []k
+	for a := range g.Cells {
+		r, c, _ := ParseAddr(a)
+		ks = append(ks, k{a, r, c})
+	}
+	sort.Slice(ks, func(i, j int) bool {
+		if ks[i].r != ks[j].r {
+			return ks[i].r < ks[j].r
+		}
+		return ks[i].c < ks[j].c
+	})
+	out := make([]string, len(ks))
+	for i := range ks {
+		out[i] = ks[i].s
+	}
+	return out
+}
