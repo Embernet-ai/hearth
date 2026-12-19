@@ -10,9 +10,11 @@ import (
 
 // Val is what a cell holds once it is worked out.
 type Val struct {
-	K byte // 0 empty, 'n' number, 's' text, 'b' boolean, 'e' error
+	K byte // 0 empty, 'n' number, 's' text, 'b' boolean, 'e' error, 'a' array, 'l' lambda
 	N float64
 	S string
+	A *Arr
+	L *lambda
 }
 
 func num(n float64) Val { return Val{K: 'n', N: n} }
@@ -134,6 +136,9 @@ type node struct {
 	args []*node
 	r1   string // ref or range ends
 	r2   string
+	val  Val // a worked out value standing in the tree
+	nr   int // rows of an array written in braces
+	nc   int
 }
 
 type parser struct {
@@ -279,6 +284,33 @@ func (p *parser) atom() *node {
 		p.err = true
 		p.i = len(p.s)
 		return &node{k: 's'}
+	case rest[0] == '{':
+		p.i++
+		n := &node{k: 'A', nr: 1, nc: 1}
+		col, cols := 1, 1
+		for {
+			n.args = append(n.args, p.cmp())
+			if p.eat(",") {
+				col++
+				continue
+			}
+			if p.eat(";") {
+				cols = max(cols, col)
+				col = 1
+				n.nr++
+				continue
+			}
+			if !p.eat("}") {
+				p.err = true
+			}
+			break
+		}
+		cols = max(cols, col)
+		n.nc = cols
+		if len(n.args) != n.nr*n.nc {
+			p.err = true
+		}
+		return n
 	case strings.HasPrefix(rest, "#REF!"):
 		p.i += 5
 		return &node{k: 'x', s: ErrRef}
@@ -327,7 +359,7 @@ func (p *parser) atom() *node {
 		case "FALSE":
 			return &node{k: 'b'}
 		}
-		return &node{k: 'x', s: ErrName}
+		return &node{k: 'v', s: m}
 	}
 	p.err = true
 	p.i = len(p.s)
@@ -346,6 +378,10 @@ type Eval struct {
 	memo  map[string]Val
 	stack map[string]bool
 	asts  map[string]*node
+	env   []map[string]Val // the names a LAMBDA or LET has bound, innermost last
+	spill map[string]Val   // cells an array formula filled beside its own
+	arr   int              // above 0 while inside ARRAYFORMULA, where a range is an array
+	prep  bool
 }
 
 // NewEval starts working out g.
@@ -355,11 +391,18 @@ func NewEval(g *Grid) *Eval {
 
 // Cell is the worked out value at an address.
 func (e *Eval) Cell(a string) Val {
+	if !e.prep {
+		e.prep = true
+		e.prepare()
+	}
 	if v, ok := e.memo[a]; ok {
 		return v
 	}
 	c := e.g.Cells[a]
 	if c == nil || c.V == "" {
+		if v, ok := e.spill[a]; ok {
+			return v
+		}
 		return Val{}
 	}
 	if !strings.HasPrefix(c.V, "=") {
@@ -373,6 +416,12 @@ func (e *Eval) Cell(a string) Val {
 	e.stack[a] = true
 	v := e.formula(c.V[1:])
 	delete(e.stack, a)
+	if v.K == 'a' {
+		v = e.spillOut(a, v.A)
+	}
+	if v.K == 'l' {
+		v = errv(ErrValue)
+	}
 	if v.K == 0 { // a formula that points at an empty cell shows 0
 		v = num(0)
 	}
@@ -391,6 +440,10 @@ func (e *Eval) formula(src string) Val {
 		}
 		e.asts[src] = n
 	}
+	if n.k == 'g' { // a bare range as a formula shows the whole block
+		e.arr++
+		defer func() { e.arr-- }()
+	}
 	return e.eval(n)
 }
 
@@ -407,9 +460,37 @@ func (e *Eval) eval(n *node) Val {
 	case 'r':
 		return e.Cell(n.r1)
 	case 'g':
+		if e.arr > 0 {
+			vs, r, c := e.cells(n)
+			return Val{K: 'a', A: &Arr{R: r, C: c, V: vs}}
+		}
 		return errv(ErrValue)
+	case 'A':
+		vs := make([]Val, len(n.args))
+		for i, a := range n.args {
+			vs[i] = e.eval(a)
+		}
+		return Val{K: 'a', A: &Arr{R: n.nr, C: n.nc, V: vs}}
+	case 'V':
+		return n.val
+	case 'v':
+		for i := len(e.env) - 1; i >= 0; i-- {
+			if v, ok := e.env[i][strings.ToUpper(n.s)]; ok {
+				return v
+			}
+		}
+		return errv(ErrName)
 	case 'p':
 		v := e.eval(n.a)
+		if v.K == 'a' {
+			return mapArr(v.A, func(x Val) Val {
+				f, er := x.number()
+				if er != "" {
+					return errv(er)
+				}
+				return num(f / 100)
+			})
+		}
 		f, er := v.number()
 		if er != "" {
 			return errv(er)
@@ -417,6 +498,15 @@ func (e *Eval) eval(n *node) Val {
 		return num(f / 100)
 	case 'u':
 		v := e.eval(n.a)
+		if v.K == 'a' {
+			return mapArr(v.A, func(x Val) Val {
+				f, er := x.number()
+				if er != "" {
+					return errv(er)
+				}
+				return num(-f)
+			})
+		}
 		f, er := v.number()
 		if er != "" {
 			return errv(er)
@@ -465,12 +555,20 @@ func cmpF(a, b float64) int {
 
 func (e *Eval) binary(n *node) Val {
 	a, b := e.eval(n.a), e.eval(n.b)
+	if a.K == 'a' || b.K == 'a' {
+		return broadcast(a, b, func(x, y Val) Val { return e.binaryVals(n.s, x, y) })
+	}
+	return e.binaryVals(n.s, a, b)
+}
+
+func (e *Eval) binaryVals(op string, a, b Val) Val {
 	if a.K == 'e' {
 		return a
 	}
 	if b.K == 'e' {
 		return b
 	}
+	n := &node{s: op}
 	switch n.s {
 	case "&":
 		return txt(a.Text() + b.Text())
@@ -566,6 +664,21 @@ func (e *Eval) flat(args []*node, nums bool) ([]Val, string) {
 			continue
 		}
 		v := e.eval(a)
+		if v.K == 'a' {
+			for _, x := range v.A.V {
+				if x.K == 'e' {
+					return nil, x.S
+				}
+				if nums && x.K != 'n' {
+					continue
+				}
+				if !nums && x.K == 0 {
+					continue
+				}
+				out = append(out, x)
+			}
+			continue
+		}
 		if v.K == 'e' {
 			return nil, v.S
 		}
@@ -592,6 +705,11 @@ func (e *Eval) call(n *node) Val {
 			return n.args[i]
 		}
 		return nil
+	}
+	if e.arr > 0 && liftable[n.s] {
+		if v, ok := e.lift(n); ok {
+			return v
+		}
 	}
 	switch n.s {
 	case "SUM", "AVERAGE", "MIN", "MAX", "PRODUCT", "MEDIAN", "COUNT", "COUNTA":
@@ -1017,6 +1135,13 @@ func FormulaValues(g *Grid) map[string]Val {
 	out := make(map[string]Val, len(order))
 	for _, o := range order {
 		out[o.a] = e.Cell(o.a)
+	}
+	for a, v := range e.spill {
+		if _, taken := out[a]; !taken {
+			if c := g.Cells[a]; c == nil || c.V == "" {
+				out[a] = v
+			}
+		}
 	}
 	return out
 }
