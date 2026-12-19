@@ -173,7 +173,10 @@ func (s Security) policy() string {
 		// are answered with a redirect to the provider's consent page. The browser checks every hop of that redirect against this
 		// directive, so the two sign-in hosts are named, and nothing else is.
 		"form-action 'self' https://accounts.google.com https://login.microsoftonline.com",
-		"script-src 'self'",
+		// 'wasm-unsafe-eval' lets the page compile WebAssembly and nothing else: no eval, no inline script. Sheets runs its
+		// formula engine in the page as a WebAssembly module (cmd/sheetswasm), and without this keyword the browser refuses
+		// to compile it and the page quietly falls back to the small built in engine.
+		"script-src 'self' 'wasm-unsafe-eval'",
 		"style-src 'self' 'unsafe-inline'",
 		"img-src " + strings.Join(img, " "),
 		"media-src " + strings.Join(media, " "),
