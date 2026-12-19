@@ -776,6 +776,13 @@
       var c = el("button", "ghost small", "Close"); c.type = "button"; c.addEventListener("click", function () { o.remove(); }); box.appendChild(c);
       o.appendChild(box); o.addEventListener("click", function (e) { if (e.target === o) { o.remove(); } }); document.body.appendChild(o);
     }
+    btn(tools, "High contrast", "Draw the menus, toolbar and focus marks in high contrast", function () { root.classList.toggle("dk-hc"); try { window.localStorage.setItem("hearth.hc", root.classList.contains("dk-hc") ? "1" : "0"); } catch (x) { /* storage off */ } st.status = root.classList.contains("dk-hc") ? "High contrast is on." : "High contrast is off."; draw(); }, "", true);
+    if (window.localStorage && window.localStorage.getItem("hearth.hc") === "1") { root.classList.add("dk-hc"); }
+    btn(tools, "Accessibility check", "List the pictures and shapes that have no description for a screen reader", function () {
+      var missing = []; deck.slides.forEach(function (sl, i) { (sl.els || []).forEach(function (e) { if ((e.t === "img" || e.t === "chart" || e.t === "video") && !e.alt) { missing.push({ i: i, id: e.id }); } }); });
+      if (!missing.length) { st.status = "Every picture, chart and video has a description."; draw(); return; }
+      st.cur = missing[0].i; st.ids = [missing[0].id]; st.status = missing.length + " picture, chart or video item" + (missing.length === 1 ? " has" : "s have") + " no description. The first is selected; use Format > Alt text."; draw();
+    }, "", true);
     btn(tools, "Suggesting", "Suggesting mode: edits to items already on a slide are saved as suggestions instead of changes", function () { st.suggest = !st.suggest; st.status = st.suggest ? "Suggesting: your edits to items on a slide are proposals until someone accepts them." : "Editing: your changes apply at once."; if (st.suggest) { sgPanel.hidden = false; } draw(); }, "", true);
     btn(tools, "Review suggestions", "Show the suggestions on this slide to accept or reject", function () { sgPanel.hidden = !sgPanel.hidden; draw(); }, "", true);
     btn(tools, "Special characters", "Arrows, math signs, Greek letters, marks and emoji", function () { symbolDialog(); });
@@ -1090,12 +1097,12 @@
     var MENUS = [
       ["File", ["Templates", "Publish to the web", "Download"]],
       ["Edit", ["Copy", "Cut", "Paste", "Remove", "Find"]],
-      ["View", ["Comments", "Sorter", "Master", "From start", "Presenter view", "Questions", "Suggesting", "Review suggestions"]],
+      ["View", ["Comments", "Sorter", "Master", "From start", "Presenter view", "Questions", "Suggesting", "Review suggestions", "High contrast"]],
       ["Insert", ["Comment", "Text", "Shape", "Line", "Arrow", "Picture", "By link", "Video", "Audio", "Insert table", "From Sheets", "Diagram", "Word art", "Equation", "Special characters", "Slide number"]],
       ["Format", ["Top", "Middle", "Bottom", "Text fit", "Spacing", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "Gradient", "L:Gradient end", "L:Background", "All slides", "Image mask", "Crop", "Crop handles", "Brightness", "Contrast", "Gray", "Alt text", "Edit equation", "Autoplay", "Loop", "Start/stop", "Merge right", "Merge down", "Unmerge", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row"]],
       ["Slide", ["+ Slide", "New slide with layout", "Duplicate", "Delete slide", "Move up", "Move down", "Skip", "Theme", "Slide size", "Transition", "Animation", "Start"]],
       ["Arrange", ["Rotate", "Flip", "Flip down", "Front", "Forward", "Backward", "Back", "Align", "Group", "Ungroup"]],
-      ["Tools", ["Spelling", "Underline misspellings", "Update charts", "Shortcuts"]]
+      ["Tools", ["Accessibility check", "Spelling", "Underline misspellings", "Update charts", "Shortcuts"]]
     ];
     var CTX = ["Undo", "Redo", "|", "Font", "Text size", "B", "I", "U", "S", "L:Text", "L:Fill", "L:Line", "|", "Left", "Center", "Right", "Bullets", "Numbers", "Link"];
     var CTXSLIDE = ["L:Background"], CTXIMAGE = ["Image mask", "Crop", "Crop handles"];
@@ -1137,6 +1144,20 @@
       });
       b.addEventListener("mouseenter", function () { if (openMenu && openMenu.panel !== panel) { closeMenus(); panel.hidden = false; b.classList.add("on"); openMenu = { panel: panel, btn: b }; placePanel(panel, b); } });
       wrap.appendChild(b); wrap.appendChild(panel); menubar.appendChild(wrap);
+    });
+    // the menus by keyboard: Left and Right move along the bar, Down opens a menu, Up and Down move inside it, Escape closes and comes back
+    menubar.addEventListener("keydown", function (e) {
+      var btns = Array.prototype.slice.call(menubar.querySelectorAll(".dk-menubtn")), at = btns.indexOf(document.activeElement);
+      if (at >= 0) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); var nb = btns[(at + (e.key === "ArrowRight" ? 1 : btns.length - 1)) % btns.length]; nb.focus(); if (openMenu) { nb.click(); } }
+        else if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") { e.preventDefault(); if (!openMenu || openMenu.btn !== document.activeElement) { document.activeElement.click(); } var f = openMenu && openMenu.panel.querySelector("button, select, input"); if (f) { f.focus(); } }
+        return;
+      }
+      if (!openMenu || !openMenu.panel.contains(document.activeElement)) { return; }
+      var items = Array.prototype.slice.call(openMenu.panel.querySelectorAll("button, select, input")).filter(function (x) { return !x.disabled && x.offsetParent !== null; }), k = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); items[(k + 1) % items.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); items[(k + items.length - 1) % items.length].focus(); }
+      else if (e.key === "Escape") { var b0 = openMenu.btn; closeMenus(); b0.focus(); }
     });
     document.addEventListener("click", function (e) { if (openMenu && !menubar.contains(e.target)) { closeMenus(); } });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && openMenu) { closeMenus(); } });
@@ -1569,7 +1590,7 @@
       var s = slide();
       strip.textContent = "";
       deck.slides.forEach(function (sl, i) {
-        var t = el("button", "dk-tile" + (i === st.cur ? " on" : "") + (sl.skip ? " skipped" : "")); t.type = "button"; t.setAttribute("aria-label", "Slide " + (i + 1) + (sl.skip ? ", skipped" : ""));
+        var t = el("button", "dk-tile" + (i === st.cur ? " on" : "") + (sl.skip ? " skipped" : "")); t.type = "button"; t.setAttribute("aria-label", "Slide " + (i + 1) + (slideTitle(sl) ? ": " + slideTitle(sl) : "") + (sl.skip ? ", skipped" : "")); if (i === st.cur) { t.setAttribute("aria-current", "true"); }
         t.appendChild(scaled(deck, sl, 150)); t.appendChild(el("span", "dk-n", String(i + 1)));
         var nc = cmRoots().filter(function (c) { return !c.resolved_at && cmSlideIndex(c.anchor) === i; }).length;
         if (nc) { var bd = el("span", "dk-cmn", String(nc)); bd.title = nc + " open comment" + (nc > 1 ? "s" : ""); t.appendChild(bd); }
@@ -1590,6 +1611,7 @@
         });
         status.textContent = st.status; return;
       }
+      var focusId = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("dk-el") && stageBox.contains(document.activeElement) ? document.activeElement.dataset.id : "";
       stageBox.textContent = "";
       if (!s) { stageBox.appendChild(el("p", "muted", canEdit ? "No slides. Add one." : "This deck has no slides.")); notes.value = ""; return; }
       var avail = Math.max(240, Math.min(stageBox.clientWidth || 880, 1280));
@@ -1621,6 +1643,15 @@
       if (document.activeElement !== notes) { notes.value = s.notes || ""; }
       status.textContent = (st.master ? "Editing the master. Items here show on every slide; {n} is the slide number. " : "") + st.status + (s.skip ? " This slide is skipped when presenting." : "") + (s.tr ? " Transition: " + s.tr + "." : "");
       stageBox.dataset.canvas = "1"; st.canvas = canvas;
+      // every item can be reached with Tab, in the order they stack, announced by what it is; focus selects it, Enter edits it
+      Array.prototype.forEach.call(canvas.querySelectorAll(".dk-el:not(.dk-m)"), function (n) {
+        var it = find(n.dataset.id); if (!it) { return; }
+        n.tabIndex = 0; n.setAttribute("aria-label", itemLabel(it)); if (!n.getAttribute("role")) { n.setAttribute("role", "group"); }
+        n.addEventListener("focus", function () { if (st.ids.indexOf(it.id) < 0 || st.ids.length > 1) { st.ids = [it.id]; st.keepFocus = it.id; draw(); } });
+        n.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && !st.busy && canEdit && ev.target === n) { ev.preventDefault(); beginEdit({ target: n }); } });
+      });
+      var fid = st.keepFocus || focusId; st.keepFocus = "";
+      if (fid) { var fn = canvas.querySelector('[data-id="' + fid + '"]'); if (fn && !st.busy) { fn.focus({ preventScroll: true }); } }
       spellPass(canvas); sgRender();
     }
     window.addEventListener("resize", draw);
@@ -1739,6 +1770,13 @@
     // a second press on the same item starts typing. This is read from the presses, not the browser's double click, because the first
     // release repaints the stage and a double click is lost when the item under the pointer is a new one.
     stageBox.addEventListener("dblclick", function (e) { beginEdit(e); });
+    // a slide's name for a screen reader: its first line of text
+    function slideTitle(sl) { var e = (sl.els || []).filter(function (x) { return typeof x.text === "string" && x.text.trim() && !/^Click to add/.test(x.text); })[0]; return e ? e.text.split("\n")[0].slice(0, 60) : ""; }
+    function itemLabel(e) {
+      var kind = { text: "Text box", rect: "Rectangle", ellipse: "Ellipse", round: "Rounded rectangle", tri: "Triangle", diamond: "Diamond", star: "Star", rarrow: "Right arrow", larrow: "Left arrow", line: "Line", arrow: "Arrow", img: "Picture", table: "Table", video: "Video", audio: "Audio", chart: "Chart", eq: "Equation" }[e.t] || "Item";
+      var what = e.alt || (typeof e.text === "string" ? e.text.split("\n")[0].slice(0, 60) : "");
+      return kind + (what ? ": " + what : "") + (e.t === "img" && !e.alt ? " (no description)" : "");
+    }
     function stripZW(root) { var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n; while ((n = w.nextNode())) { if (n.textContent.indexOf("\u200b") >= 0) { n.textContent = n.textContent.replace(/\u200b/g, ""); } } }
     function beginEdit(e) {
       if (st.busy) { return; }
