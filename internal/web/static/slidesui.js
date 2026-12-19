@@ -301,7 +301,12 @@
         var n = drawEl(c, live); n.classList.add("dk-m"); n.dataset.id = "m-" + e.id; box.appendChild(n);
       });
     }
-    (slide.els || []).forEach(function (e) { box.appendChild(drawEl(e, live)); });
+    // a placeholder's "Click to add" hint hides once another object sits on it, as in Google Slides
+    var all = slide.els || [];
+    function covered(e) {
+      return all.some(function (o) { return o !== e && o.x < e.x + e.w && o.x + o.w > e.x && o.y < e.y + e.h && o.y + o.h > e.y && !/^Click to add/.test(o.text || ""); });
+    }
+    all.forEach(function (e) { if (e.t === "text" && /^Click to add/.test(e.text || "") && !e.runs && covered(e)) { return; } box.appendChild(drawEl(e, live)); });
     if ((slide.els || []).some(function (e) { return e.fit === "shrink"; }) || (m && (m.els || []).some(function (e) { return e.fit === "shrink"; }))) { requestAnimationFrame(function () { fitText(box); }); }
     return box;
   }
