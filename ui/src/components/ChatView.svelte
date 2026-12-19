@@ -49,7 +49,7 @@
   let recMs = $state(0);
   let recWave: number[] = $state([]);
   let undo: string | null = $state(null);
-  let settings: any = $state({ maxImageMb: 25, maxVideoMb: 500, maxVoiceSecs: 600, gifRating: 'r', gifEnabled: true, admin: false, canManageRooms: false });
+  let settings: any = $state({ maxImageMb: 25, maxVideoMb: 500, maxVoiceSecs: 600, gifRating: 'r', gifEnabled: true, admin: false, canManageRooms: false, meetings: false });
   let showSettings = $state(false);
   // Only a Hearth admin, or somebody given Manage rooms, makes and runs rooms; everybody in one reads it, posts in it and leaves it. The server refuses anybody else.
   const runsRooms = $derived(!!settings.canManageRooms);
@@ -508,6 +508,7 @@
         <div class="ttl"><h2>{#if locked}<span class="mico lg" aria-hidden="true">{@render robot()}</span>{:else if !isDM}# {/if}{title}{#if locked}<span class="lockic" title="Locked: only the system posts here" aria-label="Locked">{@render lock()}</span>{/if}</h2>{#if ch.Topic && !isDM}<p class="muted">{ch.Topic}</p>{/if}</div>
         {#if archived}<span class="tag">archived</span>{/if}
         <span class="grow"></span>
+        {#if settings.meetings && ch.Member && !archived && !locked}<form method="post" action="/meetings" class="inline" data-room-meeting><input type="hidden" name="channel" value={chId}><button type="submit" class="ghost small" title="Start a video meeting with this conversation">Meeting</button></form>{/if}
         <div class="memwrap">
           <button type="button" class="mstack" aria-expanded={membersOpen} aria-label={'Members, ' + memberNames.length} onclick={() => (membersOpen = !membersOpen)}>
             {#each memberNames.slice(0, 3) as n}<span class="av sm" style={tint(n)} aria-hidden="true">{initials(n)}</span>{/each}

@@ -14,11 +14,11 @@
     <p class="muted" data-lists-off>Group addresses need the mail server app. An admin installs it from the Store beside Hearth and this page fills in.</p>
   {:else}
     <table class="list" data-mail-lists>
-      <thead><tr><th>Address</th><th>Name</th><th>Members</th><th>From</th><th></th></tr></thead>
+      <thead><tr><th>Address</th><th>Name</th><th>Members</th><th>Kept up to date from</th><th></th></tr></thead>
       <tbody>
         {#each F.rng(mx?.Lists) as [k1, l]}
         <tr data-list={S(l?.ID)}>
-          <td>{l?.Address}{#if F.t(l?.Archived)} <span class="tag">archived</span>{/if}</td><td>{l?.Name}</td><td>{F.len(l?.Members)}</td><td class="muted small">{l?.Source}</td>
+          <td>{l?.Address}{#if F.t(l?.Archived)} <span class="tag">archived</span>{/if}</td><td>{l?.Name}</td><td>{F.len(l?.Members)} {F.len(l?.Members) === 1 ? "member" : "members"}</td><td class="muted small">{#if S(l?.Source).startsWith("team:")}From a team{:else if S(l?.Source).startsWith("audience:")}From an audience list{:else}Typed addresses{/if}</td>
           <td>
             {#if F.t(mx?.Admin)}
               {#if F.t(l?.Archived)}

@@ -13,7 +13,7 @@
       <MeetingRoom url={S(j.URL)} token={S(j.Token)} name={S(pg?.Identity?.DisplayName)} />
     {/key}
     {#if j.Host}
-      <div class="row wrap" data-host-controls>
+      <div class="row wrap" style="gap:.5rem;margin-top:.5rem" data-host-controls><span class="muted small">As the host:</span>
         {#if j.Recording}
           <form method="post" action={"/meetings/" + S(j.ID) + "/record-stop"}><button type="submit" class="ghost">Stop recording</button></form>
         {:else}
@@ -23,7 +23,7 @@
       </div>
     {/if}
     {#if j.DialIn && j.Pin}
-      <p class="muted small" data-dialin>Join by phone: call {j.DialIn} and enter {j.Pin}.</p>
+      <p class="muted small" style="margin-top:.75rem" data-dialin>Join by phone: call {j.DialIn} and enter {j.Pin}.</p>
     {/if}
   {/if}
 </section>

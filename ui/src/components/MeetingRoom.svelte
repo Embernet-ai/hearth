@@ -82,7 +82,7 @@
     <p class="muted">You left the meeting. <a href="/meetings">Back to meetings</a></p>
   {:else}
     <div class="stage" bind:this={stage} data-stage></div>
-    <p class="muted small" data-people>In the meeting: {people.join(', ') || name}</p>
+    <p class="muted small" style="margin:.5rem 0" data-people>In the meeting: {people.join(', ') || name}</p>
     <div class="row wrap controls">
       <button type="button" class="ghost" aria-pressed={mic} onclick={toggleMic}>{mic ? 'Mute' : 'Unmute'}</button>
       <button type="button" class="ghost" aria-pressed={cam} onclick={toggleCam}>{cam ? 'Camera off' : 'Camera on'}</button>
@@ -93,9 +93,9 @@
 </div>
 
 <style>
-  .stage { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0.5rem; }
+  .stage { min-height: 50vh; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0.5rem; }
   .stage :global(.tile) { position: relative; background: #000; border-radius: 6px; overflow: hidden; aspect-ratio: 16 / 9; }
   .stage :global(.tile video) { width: 100%; height: 100%; object-fit: cover; }
   .stage :global(.cap) { position: absolute; left: 0.5rem; bottom: 0.5rem; z-index: 1; color: #fff; font-size: 0.8rem; text-shadow: 0 0 4px #000; }
-  .controls { margin-top: 0.75rem; }
+  .controls { margin-top: 0.75rem; gap: 0.5rem; }
 </style>
