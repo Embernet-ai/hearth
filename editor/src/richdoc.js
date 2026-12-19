@@ -442,6 +442,8 @@ function select(cls, title, options, onChange) {
 }
 
 function toolbar(s) {
+  // at phone width the three lists carry short labels so none is cut off
+  const small = window.matchMedia && window.matchMedia('(max-width: 640px)').matches
   const e = () => s.editor.chain().focus()
   const tb = document.createElement('div')
   tb.className = 'rd-toolbar'
@@ -457,8 +459,8 @@ function toolbar(s) {
     btn('&#8630;', 'Undo (Ctrl+Z)', () => e().undo().run()),
     btn('&#8631;', 'Redo (Ctrl+Y)', () => e().redo().run()),
     sep(),
-    select('data-style', 'Paragraph style', [['p', 'Normal text'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3'], ['h4', 'Heading 4'], ['h5', 'Heading 5'], ['h6', 'Heading 6']], (v) => (v === 'p' ? e().setParagraph().run() : e().toggleHeading({ level: +v[1] }).run())),
-    select('data-font', 'Font', [['', 'Default font'], ...FONTS.map((f) => [f, f])], (v) => (v ? e().setFontFamily(v).run() : e().unsetFontFamily().run())),
+    select('data-style', 'Paragraph style', [['p', small ? 'Normal' : 'Normal text'], ...[1, 2, 3, 4, 5, 6].map((n) => ['h' + n, small ? 'H' + n : 'Heading ' + n])], (v) => (v === 'p' ? e().setParagraph().run() : e().toggleHeading({ level: +v[1] }).run())),
+    select('data-font', 'Font', [['', small ? 'Font' : 'Default font'], ...FONTS.map((f) => [f, f])], (v) => (v ? e().setFontFamily(v).run() : e().unsetFontFamily().run())),
     select('data-size', 'Font size', [['', 'Size'], ...SIZES.map((n) => [String(n), String(n)])], (v) => (v ? e().setFontSize(v + 'pt').run() : e().unsetFontSize().run())),
     sep(),
     btn('<b>B</b>', 'Bold (Ctrl+B)', () => e().toggleBold().run(), 'bold'),

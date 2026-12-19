@@ -25,7 +25,18 @@ const same = [
   'one ~tilde~ and 5~6 stay',
   r`\++not underline\++ and \~~not struck\~~`,
   r`\[size=large\]literal\[/size\]`,
+  '1. **Direct:** x | [a@b.com](mailto:a@b.com)\n2. **Dist:** y',
+  'Address:\n\nLic. Marco Jaramillo <m.j@x.com>',
+  'competitor at this layer.\nvs. EmberRTOS (edge OS)',
+  '1. Dismantle  \na. Cameras\nb. Other',
+  'x <a href="mailto:a@b.com" rel="n">hi</a> y',
+  '[site](https://x.com/a%28b%29) and [https://youtu.be/a_b](https://youtu.be/a_b)',
+  '\\### 1. Core',
+  'Messaging line:\n\\> quoted looking',
 ]
+// A pasted program listing becomes a code block, and a pipe table is written with its columns padded: both are written differently, on purpose
+const listing = markdownToRich('text\n\n    x = f(1)\n    # 1. step\n    y = g(2)\n\nmore')
+if (!listing.content.some((n) => n.type === 'codeBlock')) { console.log('NOT A CODE BLOCK'); process.exit(1) }
 let bad = 0
 for (const s of same) {
   const { ok, back } = roundTrips(s)

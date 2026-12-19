@@ -169,6 +169,8 @@ function encodeText(text, node, parent) {
     out = out.replace(/^(\s*\d+)([.)])(?=\s)/, '$1\\$2')
     out = out.replace(/^(\s*)(---|\*\*\*|___)\s*$/, '$1\\$2')
   }
+  // The same holds after a line break inside the paragraph: a line that begins "> ", "- ", "# " or "3. " would start a quote, list or heading.
+  out = out.replace(/(\n\s*)(#{1,6}|[>+-])(?=\s|$)/g, '$1\\$2').replace(/(\n\s*\d+)([.)])(?=\s)/g, '$1\\$2')
   return out
 }
 

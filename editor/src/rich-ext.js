@@ -47,7 +47,9 @@ const RichLink = HearthLink.extend({
   },
   renderMarkdown(node, h, ctx) {
     const href = (node.attrs && node.attrs.href) || ''
-    if (node.attrs && node.attrs.bracket) return `[${h.renderChildren(node)}](${href})`
+    // an address with brackets or spaces in it cannot sit bare inside (), so it is written percent-encoded the way a browser reads it
+    const safe = href.replace(/[() ]/g, (c) => ({ '(': '%28', ')': '%29', ' ': '%20' })[c])
+    if (safe !== href || (node.attrs && node.attrs.bracket)) return `[${h.renderChildren(node)}](${safe})`
     return this.parent?.(node, h, ctx)
   },
 })
@@ -57,7 +59,15 @@ export function richExtensions(opts = {}) {
     StarterKit.configure({ strike: false, underline: false, link: false, orderedList: false, heading: { levels: [1, 2, 3, 4, 5, 6] } }),
     // Tiptap also reads "a.", "i." and "Lic." or "vs." at the start of a line as list markers; Hearth's renderer reads digits only, so only
     // digits start a list here too, and a line that begins with an abbreviation stays a line.
-    OrderedList.extend({ markdownTokenizer: { name: 'orderedList', level: 'block', start: () => -1, tokenize: () => undefined } }),
+    OrderedList.extend({
+      markdownTokenizer: {
+        ...OrderedList.config.markdownTokenizer,
+        // Tiptap's own reader, but only where the list starts with a number
+        tokenize(src, tokens, lexer) {
+          return /^\s*\d+[.)]\s/.test(src) ? OrderedList.config.markdownTokenizer.tokenize(src, tokens, lexer) : undefined
+        },
+      },
+    }),
     HearthUnderline,
     HearthStrike,
     TextSize,
@@ -82,7 +92,7 @@ export function richExtensions(opts = {}) {
     TableRow,
     TableHeader,
     TableCell,
-    HearthImage.configure({ inline: false, allowBase64: false }),
+    HearthImage.configure({ inline: true, allowBase64: false }),
     CharacterCount,
     Find,
     TableOfContents,

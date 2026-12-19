@@ -28,7 +28,7 @@ var tokens = regexp.MustCompile(`[\p{L}\p{N}]+`)
 
 var tagRe = regexp.MustCompile(`<(/?)([A-Za-z0-9]+)([^>]*)>`)
 var urlRe = regexp.MustCompile(`https?://\S+`)
-var markerRe = regexp.MustCompile(`(?m)^[ \t]*\d+[.)][ \t]+`)
+var markerRe = regexp.MustCompile(`(?m)^[ \t]*(?:#+[ \t]+)?\d+[.)][ \t]+`)
 var blockTags = map[string]bool{"p": true, "li": true, "ul": true, "ol": true, "br": true, "h1": true, "h2": true, "h3": true, "h4": true, "h5": true, "h6": true, "div": true, "blockquote": true, "tr": true, "td": true, "th": true, "pre": true, "hr": true, "table": true}
 
 // words is what a reader reads off the drawn page: the words and numbers in order. Tags are gone; entities are turned into the characters they
