@@ -228,6 +228,8 @@
       try { box.setSelectionRange(Math.min(a, md.length), Math.min(b, md.length)); } catch (e) { /* not focused */ }
       return;
     }
+    // The editor changes only what differs and keeps the caret where it is; the old whole-text swap below is the way out.
+    if (rich.applyRemote && rich.applyRemote(md)) { return; }
     var ed = rich.editor, st = ed.state.selection;
     var oldPlain = plain(ed), from = plainAt(ed, st.from), to = plainAt(ed, st.to), focused = ed.isFocused;
     ed.commands.setContent(md, { contentType: "markdown", emitUpdate: false });

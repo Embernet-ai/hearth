@@ -14,6 +14,7 @@ import { Markdown } from '@tiptap/markdown'
 import { Placeholder } from '@tiptap/extensions'
 import { Marked } from 'marked'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Node as PMNode } from '@tiptap/pm/model'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { extensions, patchManager, hearthMarked } from './hearth-md.js'
 
@@ -153,6 +154,23 @@ function attach(box) {
       holder.hidden = false
       editor.commands.focus('end')
       return false
+    },
+    // Somebody else's edit arrived as new Markdown: change only the stretch of the document that differs, as one transaction that
+    // does not count as typing, so the caret and a half-typed word stay where they are. Returns false when it could not.
+    applyRemote(md) {
+      try {
+        const json = editor.markdown.parse(md)
+        const next = PMNode.fromJSON(editor.schema, json.type === 'doc' ? json : { type: 'doc', content: json.content || [] })
+        const cur = editor.state.doc
+        const start = cur.content.findDiffStart(next.content)
+        if (start === null) return true
+        const end = cur.content.findDiffEnd(next.content)
+        let { a, b } = end
+        const overlap = start - Math.min(a, b)
+        if (overlap > 0) { a += overlap; b += overlap }
+        editor.view.dispatch(editor.state.tr.replace(start, a, next.slice(start, b)).setMeta('preventUpdate', true).setMeta('addToHistory', false))
+        return true
+      } catch (e) { return false }
     },
     // carets: [{from, to, color, name}] as editor positions; an empty list clears them.
     setCarets(list) {
