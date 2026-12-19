@@ -916,6 +916,11 @@ class Session {
     }
     const ff = tb.querySelector('[data-font]')
     if (ff) ff.value = e.getAttributes('textStyle').fontFamily || ''
+    const sp = tb.querySelector('[data-spacing]')
+    if (sp) {
+      const lh = e.state.selection.$from.parent.attrs.lineHeight
+      sp.value = lh && [...sp.options].some((o) => o.value === String(lh)) ? String(lh) : ''
+    }
     const fs = tb.querySelector('[data-size]')
     if (fs) fs.value = (e.getAttributes('textStyle').fontSize || '').replace('pt', '')
   }
@@ -1378,6 +1383,15 @@ function toolbar(s) {
     sep(),
     select('data-style', 'Paragraph style', [['p', small ? 'Normal' : 'Normal text'], ...[1, 2, 3, 4, 5, 6].map((n) => ['h' + n, small ? 'H' + n : 'Heading ' + n])], (v) => (v === 'p' ? e().setParagraph().run() : e().toggleHeading({ level: +v[1] }).run())),
     select('data-font', 'Font', [['', small ? 'Font' : 'Default font'], ...FONTS.map((f) => [f, f])], (v) => (v ? e().setFontFamily(v).run() : e().unsetFontFamily().run())),
+    select('data-spacing', 'Line spacing', [['', 'Spacing'], ['1', 'Single'], ['1.15', '1.15'], ['1.5', '1.5'], ['2', 'Double'], ['2.5', '2.5'], ['3', 'Triple']], (v) => e().setParaFormat({ lineHeight: v ? +v : null }).run()),
+    btn('1', 'Line spacing: single', () => e().setParaFormat({ lineHeight: null }).run()),
+    btn('1.15', 'Line spacing: 1.15', () => e().setParaFormat({ lineHeight: 1.15 }).run()),
+    btn('1.5', 'Line spacing: 1.5', () => e().setParaFormat({ lineHeight: 1.5 }).run()),
+    btn('2', 'Line spacing: double', () => e().setParaFormat({ lineHeight: 2 }).run()),
+    btn('+', 'Add space before paragraph', () => e().setParaFormat({ spaceBefore: 12 }).run()),
+    btn('-', 'Remove space before paragraph', () => e().setParaFormat({ spaceBefore: null }).run()),
+    btn('+', 'Add space after paragraph', () => e().setParaFormat({ spaceAfter: 12 }).run()),
+    btn('-', 'Remove space after paragraph', () => e().setParaFormat({ spaceAfter: null }).run()),
     select('data-size', 'Font size', [['', 'Size'], ...SIZES.map((n) => [String(n), String(n)])], (v) => (v ? e().setFontSize(v + 'pt').run() : e().unsetFontSize().run())),
     sep(),
     btn('<b>B</b>', 'Bold (Ctrl+B)', () => e().toggleBold().run(), 'bold'),
@@ -1528,7 +1542,7 @@ function arrange(flat, s) {
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler']],
     ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Describe the picture for screen readers']],
-    ['Format', ['One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Tab in a list)', 'Decrease indent (Shift+Tab in a list)', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
+    ['Format', ['One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
     ['Tools', []],
   ]
   const panels = menus.map(([name, keys]) => {
@@ -1585,7 +1599,7 @@ function arrange(flat, s) {
   const putRow = (...keys) => keys.forEach((k) => { const n = take(k); if (n) row.appendChild(n) })
   putRow('#data-mode-select', 'Undo (Ctrl+Z)', 'Redo (Ctrl+Y)')
   sep()
-  putRow('#data-style', '#data-font', '#data-size')
+  putRow('#data-style', '#data-font', '#data-size', '#data-spacing')
   sep()
   putRow('Bold (Ctrl+B)', 'Italic (Ctrl+I)', 'Underline (Ctrl+U)', '#Text color', '#Highlight color')
   sep()

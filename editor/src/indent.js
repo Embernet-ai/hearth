@@ -2,6 +2,8 @@
 //   indent      inches from the left margin to every line,
 //   firstLine   inches from the left margin to the first line (so a hanging indent is firstLine below indent),
 //   rightIndent inches from the right margin,
+//   lineHeight  line spacing as a multiple of the type size (1, 1.15, 1.5, 2),
+//   spaceBefore, spaceAfter  points of space above and below the paragraph,
 //   tabs        sorted left tab stops, inches from the left margin.
 // Every attribute is optional and a paragraph with none of them is drawn exactly as before. A tab character in the text moves to the next stop, or to the next half inch
 // when the paragraph has no stop past it.
@@ -57,6 +59,21 @@ export const ParaFormat = Extension.create({
             default: null,
             parseHTML: (el) => num(parseFloat(el.getAttribute('data-right'))),
             renderHTML: (a) => (num(a.rightIndent) !== null && a.rightIndent > 0 ? { 'data-right': String(a.rightIndent), style: `margin-right:${a.rightIndent}in` } : {}),
+          },
+          lineHeight: {
+            default: null,
+            parseHTML: (el) => num(parseFloat(el.getAttribute('data-lh'))),
+            renderHTML: (a) => (num(a.lineHeight) !== null && a.lineHeight > 0 ? { 'data-lh': String(a.lineHeight), style: `line-height:${a.lineHeight}` } : {}),
+          },
+          spaceBefore: {
+            default: null,
+            parseHTML: (el) => num(parseFloat(el.getAttribute('data-sb'))),
+            renderHTML: (a) => (num(a.spaceBefore) !== null && a.spaceBefore >= 0 ? { 'data-sb': String(a.spaceBefore), style: `margin-top:${a.spaceBefore}pt` } : {}),
+          },
+          spaceAfter: {
+            default: null,
+            parseHTML: (el) => num(parseFloat(el.getAttribute('data-sa'))),
+            renderHTML: (a) => (num(a.spaceAfter) !== null && a.spaceAfter >= 0 ? { 'data-sa': String(a.spaceAfter), style: `margin-bottom:${a.spaceAfter}pt` } : {}),
           },
           tabs: {
             default: null,
