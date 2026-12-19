@@ -1627,3 +1627,4 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .sheet-pivot-area { display: flex; flex-direction: column; gap: .3rem; padding: .4rem .6rem; border: 1px solid var(--line, #8886); border-radius: 8px; flex: 1 1 16rem; min-width: 0; }
 .sheet-pivot select { width: auto; max-width: 100%; min-height: 1.9rem; }
 .sheet-pivot .sheet-field input[type=checkbox] { width: auto; min-height: 0; }
+.sheet-chart-table { width: 100%; font-size: 11px; border-collapse: collapse; } .sheet-chart-table th, .sheet-chart-table td { border: 1px solid var(--line, #8886); padding: 1px 4px; text-align: left; }
