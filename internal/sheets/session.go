@@ -1,6 +1,7 @@
 package sheets
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 )
@@ -189,4 +190,35 @@ func (s *Session) GetMany(tab, addrs string) string {
 		b.WriteByte(sepRecord)
 	}
 	return b.String()
+}
+
+// Look is the conditional formatting look of one cell as JSON, "" when no rule touches it.
+func (s *Session) Look(tab, a string) string {
+	g := s.root.Tab(tab)
+	if g == nil || len(g.Cond) == 0 {
+		return ""
+	}
+	l := s.ts.eval(g).Look(a)
+	if l == nil {
+		return ""
+	}
+	b, _ := json.Marshal(l)
+	return string(b)
+}
+
+// Check answers whether text may go in a cell: "ok", "warn" for text a lenient rule marks, or "no" for a strict rule that
+// refuses it; then a tab character and the rule's help text.
+func (s *Session) Check(tab, a, text string) string {
+	g := s.root.Tab(tab)
+	if g == nil {
+		return "ok"
+	}
+	ok, rule := s.ts.eval(g).Check(a, text)
+	switch {
+	case ok:
+		return "ok"
+	case rule != nil && rule.Strict:
+		return "no\t" + rule.Help
+	}
+	return "warn\t" + rule.Help
 }

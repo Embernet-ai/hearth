@@ -82,6 +82,49 @@
       if (f.bb) { td.style.borderBottom = borderCss(f.bb); }
       if (f.bl) { td.style.borderLeft = borderCss(f.bl); }
     }
+    // a cell under a validation rule: a checkbox, a dropdown arrow, or a mark when what it holds breaks the rule
+    function decorate(td, rule, a, cell, shown) {
+      var val = (cell && cell.v) || "";
+      if (rule.kind === "checkbox") {
+        var on = rule.on || "TRUE", off = rule.off || "FALSE", box = el("input"); box.type = "checkbox"; box.checked = val.toLowerCase() === on.toLowerCase(); box.disabled = !canEdit;
+        box.setAttribute("aria-label", "Checkbox " + a);
+        box.addEventListener("mousedown", function (e) { e.stopPropagation(); });
+        box.addEventListener("click", function (e) { e.stopPropagation(); });
+        box.addEventListener("change", function () { setCells([{ c: a, v: box.checked ? on : off }]); });
+        td.textContent = ""; td.appendChild(box); td.classList.add("checkbox"); td.style.textAlign = "center";
+        return;
+      }
+      if ((rule.kind === "list" || rule.kind === "listrange") && !rule.nodrop && canEdit) {
+        var caret = el("span", "sheet-drop", "\u25BE"); caret.setAttribute("role", "button"); caret.setAttribute("aria-label", "Choose a value for " + a);
+        caret.addEventListener("mousedown", function (e) { e.preventDefault(); e.stopPropagation(); openDrop(td, rule, a); });
+        td.appendChild(caret); td.classList.add("has-drop");
+      }
+      if (val && val[0] !== "=" && evaluator().pre) {
+        var ck = evaluator().pre.check(a, val);
+        if (ck.s !== "ok") { td.classList.add("invalid"); td.title = ck.help || "This value is not allowed here."; }
+      }
+    }
+    function dropItems(rule) {
+      if (rule.kind === "list") { return rule.items || []; }
+      var out = [], e = evaluator();
+      S.rangesOf(rule.v1).forEach(function (x) { for (var r = x.r1; r <= x.r2; r++) { for (var c = x.c1; c <= x.c2; c++) { var t = S.text(e.cell(S.addr(r, c))); if (t) { out.push(t); } } } });
+      return out;
+    }
+    var dropEl = null;
+    function closeDrop() { if (dropEl) { dropEl.remove(); dropEl = null; } }
+    function openDrop(td, rule, a) {
+      closeDrop();
+      var box = el("div", "sheet-dropdown"); box.setAttribute("role", "listbox");
+      dropItems(rule).forEach(function (it) {
+        var o = el("div", "sheet-dropdown-item", it); o.setAttribute("role", "option");
+        o.addEventListener("mousedown", function (e) { e.preventDefault(); setCells([{ c: a, v: it }]); closeDrop(); scroller.focus(); });
+        box.appendChild(o);
+      });
+      var rect = td.getBoundingClientRect(), host = scroller.getBoundingClientRect();
+      box.style.left = (rect.left - host.left + scroller.scrollLeft) + "px"; box.style.top = (rect.bottom - host.top + scroller.scrollTop) + "px"; box.style.minWidth = rect.width + "px";
+      scroller.appendChild(box); dropEl = box;
+    }
+    document.addEventListener("mousedown", function (e) { if (dropEl && !dropEl.contains(e.target)) { closeDrop(); } });
     function paint() {
       ev = null;
       drawTabs();
@@ -143,7 +186,11 @@
             if (v.k === "n") { td.classList.add("num"); }
             if (v.k === "e") { td.classList.add("err"); }
           }
+          var look = (grid.cond && grid.cond.length && evaluator().pre) ? evaluator().pre.look(a) : null;
           if (f) { style(td, f, color); }
+          if (look) { style(td, look, color); }
+          var rule = (grid.valid && grid.valid.length) ? S.ruleAt(grid, ar, ac) : null;
+          if (rule) { decorate(td, rule, a, cell, shown); }
           var wide = 0;
           if (mg) { for (var wcI = mg.c1; wcI <= mg.c2; wcI++) { wide += colW(wcI); } }
           if (r < fr || cc < fc) { td.classList.add("frozen"); td.style.zIndex = r < fr && cc < fc ? 3 : 2; }
@@ -305,7 +352,12 @@
       if (state.editing === null) { return; }
       var a = state.editing; state.editing = null;
       var v = fx.value;
-      if ((cellOf(a).v || "") !== v) { setCells([{ c: a, v: v }]); }
+      if ((cellOf(a).v || "") !== v) {
+        var ck = evaluator().pre ? evaluator().pre.check(a, v) : { s: "ok" };
+        if (ck.s === "no") { state.status = ck.help || "That value is not allowed in " + a + "."; scroller.focus(); draw(); return; }
+        if (ck.s === "warn") { state.status = ck.help || "That value does not fit the rule for " + a + "."; }
+        setCells([{ c: a, v: v }]);
+      }
       scroller.focus();
       if (move) { go(move.r, move.c); } else { draw(); }
     }
@@ -471,6 +523,80 @@
     }
     group("Color");
     colorPick("Fill", "bg"); colorPick("Text", "fg");
+    group("Rules");
+    var panel = el("div", "sheet-panel card"); panel.hidden = true; root.insertBefore(panel, bar);
+    function ruleId() { return "r" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); }
+    function selRange() { var s = norm(state.sel), a = S.addr(s.r1, s.c1), b = S.addr(s.r2, s.c2); return a === b ? a : a + ":" + b; }
+    function field(label, node) { var l = el("label", "small sheet-field", label + " "); l.appendChild(node); return l; }
+    function input(val, ph) { var i = el("input"); i.type = "text"; i.value = val || ""; if (ph) { i.placeholder = ph; } return i; }
+    function choose(options, val) { var s = el("select", "small"); options.forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; s.appendChild(op); }); s.value = val; return s; }
+    function colorIn(val) { var i = el("input"); i.type = "color"; i.value = val; return i; }
+    var COND_KINDS = [["gt", "Greater than"], ["gte", "Greater than or equal to"], ["lt", "Less than"], ["lte", "Less than or equal to"], ["eq", "Is equal to"], ["ne", "Is not equal to"], ["between", "Is between"], ["nbetween", "Is not between"],
+      ["contains", "Text contains"], ["ncontains", "Text does not contain"], ["begins", "Text starts with"], ["ends", "Text ends with"], ["empty", "Is empty"], ["nempty", "Is not empty"], ["formula", "Custom formula is"], ["scale", "Color scale"]];
+    function openCondPanel() {
+      panel.textContent = ""; panel.hidden = false;
+      panel.appendChild(el("strong", "", "Conditional formatting"));
+      var rng = input(selRange()), kind = choose(COND_KINDS, "gt"), v1 = input("", "value or formula"), v2 = input("", "and"), bg = colorIn("#ffc9c9"), fg = colorIn("#c92a2a"), bold = el("input");
+      bold.type = "checkbox"; var lo = colorIn("#ffffff"), mid = colorIn("#ffd43b"), hi = colorIn("#2f9e44"), useMid = el("input"); useMid.type = "checkbox";
+      var row = el("div", "sheet-panel-row");
+      [field("Apply to", rng), field("Format cells if", kind), field("", v1), field("", v2), field("Fill", bg), field("Text", fg), field("Bold", bold), field("Low", lo), field("Middle", mid), field("", useMid), field("High", hi)].forEach(function (n) { row.appendChild(n); });
+      panel.appendChild(row);
+      function sync() { var sc = kind.value === "scale", one = ["empty", "nempty", "scale"].indexOf(kind.value) >= 0; v1.hidden = one; v2.hidden = kind.value !== "between" && kind.value !== "nbetween"; [bg, fg, bold].forEach(function (n) { n.parentNode.hidden = sc; }); [lo, mid, useMid, hi].forEach(function (n) { n.parentNode.hidden = !sc; }); }
+      kind.addEventListener("change", sync); sync();
+      var add = el("button", "ghost small primary", "Done"); add.type = "button";
+      add.addEventListener("click", function () {
+        var r = { id: ruleId(), range: rng.value.trim().toUpperCase(), kind: kind.value };
+        if (!S.rangesOf(r.range).length) { state.status = "Write the range like A1:B9."; draw(); return; }
+        if (r.kind === "scale") { r.scale = [{ k: "min", c: lo.value }].concat(useMid.checked ? [{ k: "percentile", v: "50", c: mid.value }] : [], [{ k: "max", c: hi.value }]); }
+        else { r.v1 = v1.value; r.v2 = v2.value; r.look = { bg: bg.value, fg: fg.value, b: bold.checked || undefined }; if (!r.look.b) { delete r.look.b; } }
+        send({ t: "cf", cond: r }); panel.hidden = true;
+      });
+      panel.appendChild(add);
+      (grid.cond || []).forEach(function (c) {
+        var line = el("div", "small sheet-rule", c.range + "  " + (COND_KINDS.filter(function (k) { return k[0] === c.kind; })[0] || ["", c.kind])[1] + (c.v1 ? " " + c.v1 : "") + "  ");
+        var x = el("button", "ghost small", "Remove"); x.type = "button"; x.addEventListener("click", function () { send({ t: "cf", id: c.id }); panel.hidden = true; });
+        line.appendChild(x); panel.appendChild(line);
+      });
+    }
+    var DV_KINDS = [["list", "Dropdown"], ["listrange", "Dropdown from a range"], ["number", "Number"], ["text", "Text"], ["date", "Date"], ["email", "Email address"], ["url", "Link"], ["checkbox", "Checkbox"], ["custom", "Custom formula"]];
+    function openValidPanel() {
+      panel.textContent = ""; panel.hidden = false;
+      panel.appendChild(el("strong", "", "Data validation"));
+      var rng = input(selRange()), kind = choose(DV_KINDS, "list"), op = choose([["gt", "greater than"], ["gte", "greater than or equal to"], ["lt", "less than"], ["lte", "less than or equal to"], ["eq", "equal to"], ["ne", "not equal to"], ["between", "between"], ["nbetween", "not between"], ["contains", "contains"], ["ncontains", "does not contain"]], "between");
+      var items = input("", "Open, Closed, On hold"), v1 = input("", "value, range or formula"), v2 = input("", "and"), strict = el("input"), help = input("", "Help text"), on = input("", "TRUE"), off = input("", "FALSE");
+      strict.type = "checkbox"; strict.checked = true;
+      var row = el("div", "sheet-panel-row");
+      [field("Apply to", rng), field("Criteria", kind), field("", op), field("Items", items), field("", v1), field("", v2), field("Checked", on), field("Unchecked", off), field("Refuse bad input", strict), field("Help", help)].forEach(function (n) { row.appendChild(n); });
+      panel.appendChild(row);
+      function sync() {
+        var k = kind.value, cmp = k === "number" || k === "date" || k === "text";
+        items.parentNode.hidden = k !== "list"; op.hidden = !cmp; v1.hidden = !(cmp || k === "listrange" || k === "custom"); v2.hidden = !(cmp && /between/.test(op.value));
+        on.parentNode.hidden = off.parentNode.hidden = k !== "checkbox";
+        if (k === "text") { Array.prototype.forEach.call(op.options, function (o) { o.hidden = ["contains", "ncontains", "eq"].indexOf(o.value) < 0; }); if (["contains", "ncontains", "eq"].indexOf(op.value) < 0) { op.value = "contains"; } }
+        else { Array.prototype.forEach.call(op.options, function (o) { o.hidden = o.value === "contains" || o.value === "ncontains"; }); if (op.value === "contains" || op.value === "ncontains") { op.value = "between"; } }
+      }
+      kind.addEventListener("change", sync); op.addEventListener("change", sync); sync();
+      var add = el("button", "ghost small primary", "Done"); add.type = "button";
+      add.addEventListener("click", function () {
+        var r = { id: ruleId(), range: rng.value.trim().toUpperCase(), kind: kind.value };
+        if (!S.rangesOf(r.range).length) { state.status = "Write the range like A1:B9."; draw(); return; }
+        if (r.kind === "list") { r.items = items.value.split(",").map(function (x) { return x.trim(); }).filter(Boolean); }
+        else if (r.kind === "checkbox") { if (on.value) { r.on = on.value; } if (off.value) { r.off = off.value; } }
+        else { r.v1 = v1.value; if (!v2.hidden) { r.v2 = v2.value; } if (!op.hidden) { r.op = op.value; } }
+        if (strict.checked) { r.strict = true; }
+        if (help.value) { r.help = help.value; }
+        send({ t: "dv", rule: r }); panel.hidden = true;
+      });
+      panel.appendChild(add);
+      (grid.valid || []).forEach(function (c) {
+        var line = el("div", "small sheet-rule", c.range + "  " + (DV_KINDS.filter(function (k) { return k[0] === c.kind; })[0] || ["", c.kind])[1] + "  ");
+        var x = el("button", "ghost small", "Remove"); x.type = "button"; x.addEventListener("click", function () { send({ t: "dv", id: c.id }); panel.hidden = true; });
+        line.appendChild(x); panel.appendChild(line);
+      });
+    }
+    btn("Format rules", "Conditional formatting rules for the selected cells", openCondPanel);
+    btn("Validation", "Data validation: dropdowns, checkboxes and limits on what a cell takes", openValidPanel);
+    btn("Close panel", "Close the rules panel", function () { panel.hidden = true; });
     group("Rows");
     btn("Insert above", "Insert a row above", function () { structure({ t: "ins", axis: "r", at: norm(state.sel).r1, n: 1 }); });
     btn("Insert below", "Insert a row below", function () { structure({ t: "ins", axis: "r", at: norm(state.sel).r2 + 1, n: 1 }); });
