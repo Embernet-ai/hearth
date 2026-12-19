@@ -380,6 +380,7 @@
 
     // every edit goes through run, which keeps what undoing it takes
     function run(ops, record) {
+      if (st.offline && ops.length) { st.status = "You are offline. This copy is for reading and presenting until the connection is back."; draw(); return []; }
       if (!canEdit || !session || !ops.length) { return []; }
       var cur = deck, invs = [];
       ops.forEach(function (op) {
@@ -1285,8 +1286,8 @@
     var lastPing = 0;
     function ping() { var n = Date.now(); if (n - lastPing > 700 && session) { lastPing = n; session.ping(); } }
     session = new C.Session(docId, { replay: true, parse: D.parse, apply: D.apply, transform: D.transform, empty: function () { return false; }, diff: function () { return {}; } }, {
-      opened: function (m) { deck = m; draw(); },
-      remote: function (m) { deck = m; draw(); },
+      opened: function (m) { deck = m; keepCopy(); draw(); },
+      remote: function (m) { deck = m; keepCopy(); draw(); },
       peers: function (peers, me) {
         st.peers = peers; st.me = me; peersEl.textContent = "";
         peers.filter(function (p) { return p.id !== me; }).forEach(function (p) { var c = el("span", "collab-chip", p.name); c.style.borderColor = p.color; peersEl.appendChild(c); });
@@ -1296,7 +1297,23 @@
       error: function (m) { st.status = m || "That change was not accepted."; draw(); },
       lost: function () { window.location.reload(); }
     });
-    session.start().then(draw).catch(function (e) { st.status = "Could not open the deck: " + e.message; draw(); });
+    // the last copy seen is kept in the browser, so a deck still opens to read and present when the connection is gone
+    var copyKey = "hearth.deck.copy." + docId, copyTimer;
+    function keepCopy() {
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(function () {
+        try { var raw = JSON.stringify({ at: Date.now(), deck: deck }); if (raw.length < 4 * 1024 * 1024) { window.localStorage.setItem(copyKey, raw); } } catch (x) { /* storage full or off */ }
+      }, 1500);
+    }
+    session.start().then(draw).catch(function (e) {
+      var saved = null;
+      try { saved = JSON.parse(window.localStorage.getItem(copyKey) || "null"); } catch (x) { saved = null; }
+      if (saved && saved.deck && saved.deck.slides) {
+        deck = saved.deck; st.offline = true;
+        st.status = "You are offline. Showing the copy saved " + new Date(saved.at).toLocaleString([], { hour12: false }) + ". You can read and present it.";
+      } else { st.status = "Could not open the deck: " + e.message; }
+      draw();
+    });
     draw();
     root.hearthDeckApi = { run: run, undo: undo, redo: redo, state: st, deck: function () { return deck; }, present: present };
   }
