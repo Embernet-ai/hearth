@@ -217,8 +217,12 @@ func (s *Server) postImport(w http.ResponseWriter, r *http.Request) {
 		res, err = docexport.FromRTF(data)
 	case "html", "htm":
 		res, err = docexport.FromHTML(data)
+	case "pdf":
+		res, err = docexport.FromPDF(data)
+	case "epub":
+		res, err = docexport.FromEPUB(data)
 	default:
-		s.fail(w, r, http.StatusBadRequest, "Hearth opens .docx, .odt, .rtf, .html, .md and .txt files")
+		s.fail(w, r, http.StatusBadRequest, "Hearth opens .docx, .odt, .rtf, .epub, .pdf, .html, .md and .txt files")
 		return
 	}
 	if err != nil {
@@ -226,7 +230,7 @@ func (s *Server) postImport(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusBadRequest, "that file could not be read as a "+ext+" document")
 		return
 	}
-	if res.Title != "" && (ext == "odt" || ext == "html" || ext == "htm") {
+	if res.Title != "" && (ext == "odt" || ext == "html" || ext == "htm" || ext == "epub") {
 		title = res.Title
 	}
 	d, err := s.docs.CreateRich(r.Context(), id.OrgID, id.Subjects, title)
