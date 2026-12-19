@@ -26,7 +26,7 @@
     var table = el("table", "sheet-grid");
     scroller.appendChild(spacer); scroller.appendChild(table);
     var charts = el("div", "sheet-charts");
-    bar.appendChild(cellBox); bar.appendChild(fx);
+    bar.appendChild(cellBox); bar.appendChild(el("span", "sheet-fxl", "fx")); bar.appendChild(fx);
     root.textContent = "";
     root.appendChild(tools); root.appendChild(bar); root.appendChild(scroller); root.appendChild(charts); root.appendChild(statusEl);
     if (!canEdit) { fx.readOnly = true; }
@@ -35,9 +35,15 @@
       var b = el("button", "ghost small " + (cls || ""), label); b.type = "button"; b.title = title; b.setAttribute("aria-label", title);
       b.addEventListener("mousedown", function (e) { e.preventDefault(); });
       b.addEventListener("click", function () { if (canEdit || fn.readonly) { fn(); } });
-      tools.appendChild(b); return b;
+      cur.appendChild(b); return b;
     }
-    function sep() { tools.appendChild(el("span", "sheet-sep")); }
+    // A captioned group of controls in the toolbar: the caption says what the buttons act on.
+    var cur = tools;
+    function group(caption) {
+      var g = el("div", "sheet-group"), row = el("div", "sheet-group-row");
+      g.appendChild(row); g.appendChild(el("span", "sheet-cap", caption));
+      tools.appendChild(g); cur = row;
+    }
 
     // ---- reading the sheet ----
     var ev = null;
@@ -297,34 +303,37 @@
     });
 
     // ---- toolbar ----
+    group("Text");
     btn("B", "Bold (Ctrl+B)", function () { formatSel({ b: "toggle" }); }, "tb-b");
     btn("I", "Italic (Ctrl+I)", function () { formatSel({ i: "toggle" }); }, "tb-i");
     btn("U", "Underline (Ctrl+U)", function () { formatSel({ u: "toggle" }); }, "tb-u");
-    sep();
+    group("Align");
     btn("Left", "Align left", function () { formatSel({ al: "l" }); });
     btn("Centre", "Centre", function () { formatSel({ al: "c" }); });
     btn("Right", "Align right", function () { formatSel({ al: "r" }); });
-    sep();
+    group("Number");
     var fmtSel = el("select", "small"); fmtSel.setAttribute("aria-label", "Number format");
     [["", "Automatic"], ["0", "1235"], ["0.00", "1234.50"], ["#,##0", "1,235"], ["#,##0.00", "1,234.50"], ["0%", "12%"], ["0.00%", "12.35%"], ["$#,##0.00", "$1,234.50"]].forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; fmtSel.appendChild(op); });
     fmtSel.addEventListener("change", function () { formatSel({ fmt: fmtSel.value }); scroller.focus(); });
-    tools.appendChild(fmtSel);
+    cur.appendChild(fmtSel);
     function colorPick(label, key) {
       var l = el("label", "small sheet-color", label), i = el("input"); i.type = "color"; i.value = key === "bg" ? "#fff3bf" : "#c92a2a";
       i.addEventListener("change", function () { var o = {}; o[key] = i.value; formatSel(o); });
-      l.appendChild(i); tools.appendChild(l);
+      l.appendChild(i); cur.appendChild(l);
     }
-    colorPick("Fill ", "bg"); colorPick("Text ", "fg");
-    sep();
-    btn("+ Row above", "Insert a row above", function () { structure({ t: "ins", axis: "r", at: norm(state.sel).r1, n: 1 }); });
-    btn("+ Row below", "Insert a row below", function () { structure({ t: "ins", axis: "r", at: norm(state.sel).r2 + 1, n: 1 }); });
-    btn("Delete row", "Delete the selected rows", function () { var s = norm(state.sel); structure({ t: "del", axis: "r", at: s.r1, n: s.r2 - s.r1 + 1 }); });
-    btn("+ Column left", "Insert a column to the left", function () { structure({ t: "ins", axis: "c", at: norm(state.sel).c1, n: 1 }); });
-    btn("+ Column right", "Insert a column to the right", function () { structure({ t: "ins", axis: "c", at: norm(state.sel).c2 + 1, n: 1 }); });
-    btn("Delete column", "Delete the selected columns", function () { var s = norm(state.sel); structure({ t: "del", axis: "c", at: s.c1, n: s.c2 - s.c1 + 1 }); });
-    sep();
+    group("Colour");
+    colorPick("Fill", "bg"); colorPick("Text", "fg");
+    group("Rows");
+    btn("Insert above", "Insert a row above", function () { structure({ t: "ins", axis: "r", at: norm(state.sel).r1, n: 1 }); });
+    btn("Insert below", "Insert a row below", function () { structure({ t: "ins", axis: "r", at: norm(state.sel).r2 + 1, n: 1 }); });
+    btn("Delete", "Delete the selected rows", function () { var s = norm(state.sel); structure({ t: "del", axis: "r", at: s.r1, n: s.r2 - s.r1 + 1 }); });
+    group("Columns");
+    btn("Insert left", "Insert a column to the left", function () { structure({ t: "ins", axis: "c", at: norm(state.sel).c1, n: 1 }); });
+    btn("Insert right", "Insert a column to the right", function () { structure({ t: "ins", axis: "c", at: norm(state.sel).c2 + 1, n: 1 }); });
+    btn("Delete", "Delete the selected columns", function () { var s = norm(state.sel); structure({ t: "del", axis: "c", at: s.c1, n: s.c2 - s.c1 + 1 }); });
+    group("Chart the selection");
     ["bar", "line", "pie"].forEach(function (t) {
-      btn("Chart: " + t, "Chart the selected cells as a " + t + " chart (first row and column are labels)", function () {
+      btn(t.charAt(0).toUpperCase() + t.slice(1), "Chart the selected cells as a " + t + " chart (first row and column are labels)", function () {
         var s = norm(state.sel);
         if (s.r1 === s.r2 || s.c1 === s.c2) { state.status = "Select a block with labels in the first row and column."; draw(); return; }
         send({ t: "chart", id: "c" + Date.now().toString(36), chart: { id: "", type: t, title: "", range: S.addr(s.r1, s.c1) + ":" + S.addr(s.r2, s.c2) } });

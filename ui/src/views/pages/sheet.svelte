@@ -7,7 +7,7 @@
 
 {#snippet content(dot: any)}
 <section  class="sheet-page">
-  <div  class="row spread">
+  <div  class="row spread sheet-head">
     {#if F.t(dot?.Sheets?.CanEdit)}
     <form  method="post"  action={"/sheets/" + S(dot?.Sheets?.Doc?.ID) + "/title"}  class="row"><input  name="title"  class="sheet-title"  value={S(dot?.Sheets?.Doc?.Title)}  aria-label="Name of the sheet"><button  type="submit"  class="ghost small">Rename</button></form>
     {:else}

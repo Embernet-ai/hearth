@@ -9,7 +9,7 @@
 <section  class="sheets">
   <div  class="row spread"><h1>Sheets</h1></div>
   {#if F.t(dot?.Sheets?.Error)}<p  class="notice">{dot?.Sheets?.Error}</p>{/if}
-  <div  class="row wrap top">
+  <div  class="sheets-new">
     <form  method="post"  action="/sheets"  class="card stack"  data-sheet-new>
       <h2>New sheet</h2>
       <label  for="sheet-title">Name</label><input  id="sheet-title"  name="title"  placeholder="Untitled sheet">
