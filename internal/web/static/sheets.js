@@ -195,14 +195,15 @@
   }
 
   // The formula engine is the Go one, the same code the server runs, compiled for the browser (cmd/sheetswasm). Until it
-  // has loaded, or where it cannot (an old browser), the engine below answers; a grid is worked out once by the Go
-  // engine and the answers are kept against that grid, which an edit replaces and never changes.
-  var engine = { ready: false, loading: false, waiting: [], cache: typeof WeakMap !== "undefined" ? new WeakMap() : null, base: "" };
+  // has loaded, or where it cannot (an old browser), the engine below answers. The Go side keeps one sheet open: it is
+  // sent whole once, then only the cells an edit changed (found by comparing the new grid with the one it last saw; a
+  // grid is replaced by an edit and never changed), and the page asks it for the cells it is drawing, one at a time.
+  var engine = { ready: false, loading: false, waiting: [], base: "", root: null, shape: "", spills: 0 };
   try { var me = document.currentScript; if (me && me.src) { engine.base = me.src.slice(0, me.src.lastIndexOf("/") + 1); } } catch (_) { /* a page with no current script keeps the fallback */ }
   function loadEngine(cb) {
     if (engine.ready) { if (cb) { cb(); } return; }
     if (cb) { engine.waiting.push(cb); }
-    if (engine.loading || !engine.base || typeof WebAssembly === "undefined" || !engine.cache) { return; }
+    if (engine.loading || !engine.base || typeof WebAssembly === "undefined") { return; }
     engine.loading = true;
     var tag = document.createElement("script");
     tag.src = engine.base + "wasm_exec.js";
@@ -212,7 +213,7 @@
       var inst = WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetched, go.importObject) : fetched.then(function (r) { return r.arrayBuffer(); }).then(function (b) { return WebAssembly.instantiate(b, go.importObject); });
       inst.then(function (r) {
         go.run(r.instance);
-        engine.ready = typeof window.hearthSheetsEval === "function";
+        engine.ready = typeof window.hearthSheetsOpen === "function";
         var w = engine.waiting; engine.waiting = [];
         if (engine.ready) { w.forEach(function (f) { f(); }); }
       }).catch(function () { engine.loading = false; });
@@ -220,28 +221,94 @@
     tag.onerror = function () { engine.loading = false; };
     document.head.appendChild(tag);
   }
-  function engineValues(g) {
-    if (!engine.ready) { return null; }
-    var hit = engine.cache.get(g);
-    if (hit) { return hit; }
-    var out;
-    try { out = JSON.parse(window.hearthSheetsEval(JSON.stringify(g))); } catch (_) { return null; }
-    engine.cache.set(g, out);
-    return out;
+  var SEP_REC = "\x1e", SEP_FLD = "\x1f", escRE = /[\x1d-\x1f]/, escAll = /[\x1d-\x1f]/g;
+  function escCompact(v) { return escRE.test(v) ? v.replace(escAll, function (ch) { return "\x1d" + (ch === "\x1d" ? "0" : ch === "\x1e" ? "1" : "2"); }) : v; }
+  function tabList(root) { return [root].concat(root.tabs || []); }
+  function shapeOf(root) {
+    var t = tabList(root);
+    return JSON.stringify({ rows: root.rows, cols: root.cols, name: root.name, tabs: t.slice(1).map(function (x) { return { id: x.id, name: x.name, rows: x.rows, cols: x.cols }; }) });
+  }
+  function allCells(root) {
+    var out = [];
+    tabList(root).forEach(function (t, i) {
+      var id = i === 0 ? "" : t.id;
+      for (var k in t.cells) { var v = t.cells[k].v; if (v) { out.push(id + SEP_FLD + k + SEP_FLD + escCompact(v) + SEP_REC); } }
+    });
+    return out.join("");
+  }
+  // the cells whose text differs between the grid the engine holds and this one
+  function changedCells(was, now) {
+    var out = [], prev = {};
+    tabList(was).forEach(function (t, i) { prev[i === 0 ? "" : t.id] = t; });
+    tabList(now).forEach(function (t, i) {
+      var id = i === 0 ? "" : t.id, p = prev[id] ? prev[id].cells : {}, k, v;
+      for (k in t.cells) { v = t.cells[k].v || ""; if ((p[k] ? p[k].v || "" : "") !== v) { out.push(id + SEP_FLD + k + SEP_FLD + escCompact(v) + SEP_REC); } }
+      for (k in p) { if (!t.cells[k] && p[k].v) { out.push(id + SEP_FLD + k + SEP_FLD + SEP_REC); } }
+    });
+    return out.join("");
+  }
+  // sync makes the Go side hold root, sending the whole sheet when its shape changed and the changed cells when not
+  function sync(root) {
+    if (engine.root === root) { return true; }
+    var shape = shapeOf(root), r;
+    try {
+      if (engine.root && engine.shape === shape) { r = window.hearthSheetsPatch(root._delta && root._delta.from === engine.root ? root._delta.text : changedCells(engine.root, root)); }
+      else { r = window.hearthSheetsOpen(shape, allCells(root)); }
+    } catch (_) { engine.root = null; return false; }
+    if (r === "!") { engine.root = null; return false; }
+    engine.root = root; engine.shape = shape; engine.spills = parseInt(r, 10) || 0;
+    return true;
+  }
+  // handle is what an Eval asks one tab of one sheet through; null where the engine is not there
+  function engineValue(r) {
+    if (r === "") { return null; }
+    var k = r.charAt(0), rest = r.slice(1);
+    if (k === "n") { var f = parseFloat(rest); return isNaN(f) ? err(E.NUM) : num(f); }
+    if (k === "s") { return txt(rest); }
+    if (k === "b") { return bool(rest === "1"); }
+    return err(rest);
+  }
+  function engineHandle(root, tab) {
+    if (!engine.ready || !sync(root)) { return null; }
+    return {
+      // get is the worked out cell, or null for an empty one; any says whether array formulas filled cells beside their own
+      get: function (a) {
+        if (!sync(root)) { return undefined; }
+        return engineValue(window.hearthSheetsGet(tab, a));
+      },
+      // many is a list of addresses worked out in one crossing; an answer is null for an empty cell
+      many: function (addrs) {
+        if (!sync(root)) { return null; }
+        var parts = window.hearthSheetsGetMany(tab, addrs.join(" ")).split(SEP_REC), out = new Array(addrs.length);
+        for (var i = 0; i < addrs.length; i++) { out[i] = engineValue(parts[i]); }
+        return out;
+      },
+      any: function () { return sync(root) && engine.spills > 0; }
+    };
   }
 
   // Eval works out one tab: g is that tab's grid; root and tab say where it sits when the sheet has several, so the
-// Go engine's answers for that tab are the ones used.
-  function Eval(g, root, tab) { this.g = g; this.memo = {}; this.stack = {}; this.asts = {}; var all = engineValues(root || g); this.pre = all ? all[tab || ""] || null : null; }
+  // Go engine's answers for that tab are the ones used.
+  function Eval(g, root, tab) { this.g = g; this.memo = {}; this.stack = {}; this.asts = {}; this.pre = engineHandle(root || g, tab || ""); }
+  // warm works out a list of cells in one go and keeps the answers, so drawing them does not cross into the engine once each
+  Eval.prototype.warm = function (addrs) {
+    if (!this.pre) { return; }
+    var want = [], self = this;
+    addrs.forEach(function (a) { var c = self.g.cells[a]; if (c && c.v && c.v[0] === "=" && !Object.prototype.hasOwnProperty.call(self.memo, a)) { want.push(a); } });
+    if (!want.length) { return; }
+    var got = this.pre.many(want);
+    if (!got) { return; }
+    for (var i = 0; i < want.length; i++) { if (got[i] !== undefined) { this.memo[want[i]] = got[i] === null ? num(0) : got[i]; } }
+  };
   Eval.prototype.cell = function (a) {
     if (Object.prototype.hasOwnProperty.call(this.memo, a)) { return this.memo[a]; }
     var c = this.g.cells[a];
     if (!c || !c.v) { // an empty cell may still hold what an array formula above or beside it spilled
-      if (this.pre && this.pre[a]) { var sp = this.pre[a]; return { k: sp.k, n: sp.n || 0, s: sp.s || "" }; }
+      if (this.pre && this.pre.any()) { var sp = this.pre.get(a); if (sp) { return sp; } }
       return EMPTY;
     }
     if (c.v[0] !== "=") { var t = fromTyped(c.v); this.memo[a] = t; return t; }
-    if (this.pre && this.pre[a]) { var p = this.pre[a]; var w = p.k === "" ? num(0) : { k: p.k, n: p.n || 0, s: p.s || "" }; this.memo[a] = w; return w; }
+    if (this.pre) { var p = this.pre.get(a); if (p !== undefined) { var w = p === null ? num(0) : p; this.memo[a] = w; return w; } }
     if (this.stack[a]) { return err(E.CIRC); }
     this.stack[a] = true;
     var v = this.formula(c.v.slice(1));
@@ -702,7 +769,18 @@
   }
   // apply returns a new grid; the one it is given is left as it was.
   function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name }; }
+  // apply is the edit; a plain cell edit also notes which cells it changed, on the grid it returns where JSON does not
+  // carry it, so the formula engine is sent those cells and nothing else.
   function apply(g0, op0) {
+    var out = applyOp(g0, op0);
+    if (op0.t === "set" && out !== g0 && tabOf(out, op0.tab || "")) {
+      var id = op0.tab || "", d = [];
+      (op0.cells || []).forEach(function (c) { if (c.v !== undefined && c.v !== null) { d.push(id + SEP_FLD + c.c + SEP_FLD + escCompact(String(c.v)) + SEP_REC); } });
+      Object.defineProperty(out, "_delta", { value: { from: g0, text: d.join("") }, enumerable: false });
+    }
+    return out;
+  }
+  function applyOp(g0, op0) {
     var root = clone(g0), op = norm(op0);
     if (tabOp(root, op)) { return root; }
     var g = tabOf(root, op.tab);

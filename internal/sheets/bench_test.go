@@ -57,3 +57,16 @@ func BenchmarkRecalc10k(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkFormulaValues30k(b *testing.B) {
+	g := perfSheet()
+	for k := range g.Cells {
+		if k[0] == 'F' {
+			delete(g.Cells, k)
+		}
+	}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		FormulaValues(g)
+	}
+}

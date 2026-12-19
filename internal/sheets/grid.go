@@ -158,20 +158,27 @@ func ColIndex(s string) int {
 	return n - 1
 }
 
-var addrRE = regexp.MustCompile(`^([A-Z]{1,3})([0-9]{1,5})$`)
-
 // ParseAddr reads A1 into zero based row and column.
 func ParseAddr(a string) (row, col int, ok bool) {
-	m := addrRE.FindStringSubmatch(a)
-	if m == nil {
+	i, c := 0, 0
+	for i < len(a) && i < 3 && a[i] >= 'A' && a[i] <= 'Z' {
+		c = c*26 + int(a[i]-'A') + 1
+		i++
+	}
+	if i == 0 || i == len(a) || len(a)-i > 5 {
 		return 0, 0, false
 	}
-	r, _ := strconv.Atoi(m[2])
-	c := ColIndex(m[1])
-	if r < 1 || c < 0 {
+	r := 0
+	for j := i; j < len(a); j++ {
+		if !isDigit(a[j]) {
+			return 0, 0, false
+		}
+		r = r*10 + int(a[j]-'0')
+	}
+	if r < 1 {
 		return 0, 0, false
 	}
-	return r - 1, c, true
+	return r - 1, c - 1, true
 }
 
 // Addr writes zero based row and column as A1.
