@@ -117,6 +117,8 @@ class Session {
     window.addEventListener('hearth:collab', (this.onLive = (ev) => this.live(ev.detail || {})))
     this.beat = setInterval(() => this.ping(), 4000)
     this.ping()
+    window.addEventListener('beforeprint', (this.onBefore = () => this.beforePrint()))
+    window.addEventListener('afterprint', (this.onAfter = () => this.afterPrint()))
   }
 
   build(doc) {
@@ -454,6 +456,119 @@ class Session {
       else if (tries++ < 20) setTimeout(go, 60)
     }
     setTimeout(go, 60)
+  }
+
+  // ---- files: download, import, print ----
+  async download(format) {
+    if (!this.editor) return
+    this.setSaved('Making the file')
+    let r
+    try {
+      r = await fetch(`/documents/${this.id}/export/${format}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(this.editor.state.doc.toJSON()) })
+    } catch (e) {
+      this.setSaved('The file could not be made')
+      return
+    }
+    if (!r.ok) {
+      this.setSaved('The file could not be made')
+      return
+    }
+    const name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'document.' + format
+    const url = URL.createObjectURL(await r.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10000)
+    this.setSaved('Downloaded ' + name)
+  }
+
+  // A file becomes a new document; the browser follows the redirect to it.
+  pickImport() {
+    const i = document.createElement('input')
+    i.type = 'file'
+    i.accept = '.docx,.odt,.rtf,.html,.htm,.md,.markdown,.txt'
+    i.addEventListener('change', async () => {
+      if (!i.files.length) return
+      this.setSaved('Importing ' + i.files[0].name)
+      const fd = new FormData()
+      fd.append('file', i.files[0])
+      try {
+        const r = await fetch('/documents/import', { method: 'POST', body: fd, credentials: 'same-origin' })
+        if (r.ok && /\/write\//.test(r.url)) {
+          window.location.href = r.url
+          return
+        }
+        this.setSaved('That file could not be imported')
+      } catch (e) {
+        this.setSaved('That file could not be imported')
+      }
+    })
+    i.click()
+  }
+
+  // The page setup as CSS for the browser's own print: paper size, margins, and the header and footer in the page margins, with the page
+  // number and count where the words say {page} and {pages}.
+  printCSS() {
+    const p = this.page()
+    const g = geometry(p)
+    const cssStr = (t) => {
+      const parts = []
+      for (const piece of String(t || '').split(/(\{pages?\})/i)) {
+        if (/^\{page\}$/i.test(piece)) parts.push('counter(page)')
+        else if (/^\{pages\}$/i.test(piece)) parts.push('counter(pages)')
+        else if (piece) parts.push('"' + piece.replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ') + '"')
+      }
+      return parts.length ? parts.join(' ') : '""'
+    }
+    const box = (kind, b, text) => {
+      const pos = { left: kind + '-left', center: kind + '-center', right: kind + '-right' }[b.align]
+      const slot = kind === 'top' ? 'top' : 'bottom'
+      const name = { left: '@' + slot + '-left', center: '@' + slot + '-center', right: '@' + slot + '-right' }[b.align]
+      return pos ? `${name} { content: ${cssStr(text)}; font: 9pt Arial, sans-serif; color: #5f6368; }` : ''
+    }
+    const rules = (hdr, ftr) => box('top', p.header, hdr) + ' ' + box('bottom', p.footer, ftr)
+    let css = `@page { size: ${g.W}px ${g.H}px; margin: ${g.MT}px ${g.MR}px ${g.MB}px ${g.ML}px; ${rules(p.header.text, p.footer.text)} }\n`
+    if (p.header.diffFirst || p.footer.diffFirst) css += `@page :first { ${rules(p.header.diffFirst ? p.header.first : p.header.text, p.footer.diffFirst ? p.footer.first : p.footer.text)} }\n`
+    if (p.header.oddEven || p.footer.oddEven) css += `@page :left { ${rules(p.header.oddEven ? p.header.even : p.header.text, p.footer.oddEven ? p.footer.even : p.footer.text)} }\n`
+    return css
+  }
+
+  beforePrint() {
+    if (!this.editor || this.printing) return
+    this.printing = true
+    const st = document.createElement('style')
+    st.id = 'rd-print-page'
+    st.textContent = this.printCSS()
+    document.head.appendChild(st)
+    const notes = footnotesOf(this.editor.state.doc)
+    if (notes.length && this.pageEl) {
+      const sec = document.createElement('section')
+      sec.className = 'rd-print-notes'
+      const h = document.createElement('h3')
+      h.textContent = 'Notes'
+      sec.appendChild(h)
+      notes.forEach((t, i) => {
+        const l = document.createElement('div')
+        l.textContent = `${i + 1}. ${t}`
+        sec.appendChild(l)
+      })
+      this.pageEl.appendChild(sec)
+    }
+  }
+
+  afterPrint() {
+    this.printing = false
+    const st = document.getElementById('rd-print-page')
+    if (st) st.remove()
+    for (const n of this.host.querySelectorAll('.rd-print-notes')) n.remove()
+  }
+
+  print() {
+    this.beforePrint()
+    window.print()
   }
 
   dialog(title, body, apply) {
@@ -1024,8 +1139,20 @@ class Session {
     this.dead = true
     clearInterval(this.beat)
     window.removeEventListener('hearth:collab', this.onLive)
+    window.removeEventListener('beforeprint', this.onBefore)
+    window.removeEventListener('afterprint', this.onAfter)
     this.editor && this.editor.destroy()
   }
+}
+
+// the text of every footnote in the document, in order
+function footnotesOf(doc) {
+  const out = []
+  doc.descendants((node) => {
+    if (node.type.name === 'footnote') out.push(node.attrs.text || '')
+    return !node.isLeaf
+  })
+  return out
 }
 
 // which footnote of the document the caret has just passed: the number its text carries at the foot of the page
@@ -1179,6 +1306,16 @@ function toolbar(s) {
     btn('History', 'Version history', () => { window.location.href = `/documents/${s.id}/history` }),
     btn('Contents', 'Insert a table of contents', () => e().insertTableOfContents().run()),
     btn('Page setup', 'Page setup', () => s.pageSetupDialog()),
+    btn('Import', 'Import a file as a new document', () => s.pickImport()),
+    btn('Print', 'Print (Ctrl+P)', () => s.print()),
+    btn('.docx', 'Download as Word (.docx)', () => s.download('docx')),
+    btn('.odt', 'Download as OpenDocument (.odt)', () => s.download('odt')),
+    btn('.rtf', 'Download as Rich Text (.rtf)', () => s.download('rtf')),
+    btn('.epub', 'Download as EPUB (.epub)', () => s.download('epub')),
+    btn('.html', 'Download as web page (.html)', () => s.download('html')),
+    btn('.md', 'Download as Markdown (.md)', () => s.download('md')),
+    btn('.txt', 'Download as plain text (.txt)', () => s.download('txt')),
+    btn('.pdf', 'Download as PDF (.pdf)', () => s.download('pdf')),
     btn('Pages', 'Switch between pages and pageless', () => s.togglePages()),
     btn('Ruler', 'Show or hide the ruler', () => s.toggleRuler()),
     btn('Headers', 'Headers, footers and page numbers', () => s.headerFooterDialog()),
@@ -1258,7 +1395,7 @@ function arrange(flat, s) {
     Object.assign(panel.style, { position: 'fixed', top: r.bottom + 'px', left: '8px', width: window.innerWidth - 16 + 'px', maxHeight: window.innerHeight - r.bottom - 12 + 'px' })
   }
   const menus = [
-    ['File', ['Save the document as a named version', 'Version history', '|', 'Page setup']],
+    ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', '|', 'Page setup', 'Print (Ctrl+P)']],
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler']],
     ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Describe the picture for screen readers']],
@@ -1406,6 +1543,9 @@ function viewBar(s) {
   b.appendChild(btn('Outline', 'Show or hide the outline', () => s.toggleOutline(), 'outline-toggle'))
   b.appendChild(btn('Suggestions', 'Show or hide the suggestions', () => s.toggleSuggestions(), 'suggest-toggle'))
   b.appendChild(btn('Find', 'Find (Ctrl+F)', () => s.openFind()))
+  b.appendChild(btn('.docx', 'Download as Word (.docx)', () => s.download('docx')))
+  b.appendChild(btn('.pdf', 'Download as PDF (.pdf)', () => s.download('pdf')))
+  b.appendChild(btn('Print', 'Print (Ctrl+P)', () => s.print()))
   return b
 }
 
@@ -1434,6 +1574,11 @@ export function mount(host) {
       s.editor.on('update', () => s.outlineSoon())
       s.loadComments()
       s.restoreFromHistory()
+      const ex = /[?&]export=([a-z]+)/.exec(window.location.search)
+      if (ex) {
+        window.history.replaceState(null, '', window.location.pathname)
+        setTimeout(() => s.download(ex[1]), 400)
+      }
       s.host.addEventListener('keydown', (ev) => {
         if ((ev.ctrlKey || ev.metaKey) && ev.altKey && (ev.key === 'm' || ev.key === 'M')) {
           ev.preventDefault()

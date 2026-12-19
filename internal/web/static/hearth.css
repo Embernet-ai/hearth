@@ -1491,7 +1491,7 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .rd-columns > * { break-inside: auto; }
 .rd-columns .rd-colbreak { break-after: column; margin: 0; border: 0; height: 0; }
 .rd-columns .rd-colbreak > span { display: none; }
-.rd-ruler { position: sticky; top: 0; z-index: 4; height: 22px; margin: 0 auto; flex: none; box-sizing: border-box; border: 1px solid var(--line, #d0d4da); border-bottom: 0; background: var(--panel, #fff); font-size: 10px; color: #5f6368; overflow: visible; user-select: none;
+.rd-ruler { position: sticky; top: 0; z-index: 2; height: 22px; margin: 0 auto; flex: none; box-sizing: border-box; border: 1px solid var(--line, #d0d4da); border-bottom: 0; background: var(--panel, #fff); font-size: 10px; color: #5f6368; overflow: visible; user-select: none;
   background-image: linear-gradient(90deg, #9aa0a6 1px, transparent 1px), linear-gradient(90deg, #c4c7c5 1px, transparent 1px); background-size: 96px 6px, 12px 4px; background-position: var(--rd-ml) 100%, var(--rd-ml) 100%; background-repeat: repeat-x; }
 .rd-ruler::before, .rd-ruler::after { content: ""; position: absolute; top: 0; bottom: 0; background: #8884; pointer-events: none; }
 .rd-ruler::before { left: 0; width: var(--rd-ml); }
@@ -1509,7 +1509,23 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .rd-field { display: grid; grid-template-columns: 11rem 1fr; align-items: center; gap: .5rem; }
 .rd-dialog-row { margin-top: .8rem; display: flex; gap: .5rem; }
 @media (max-width: 640px) { .rd-field { grid-template-columns: 1fr; gap: .15rem; } }
-@media print { .rd-ruler, .rd-bar, .rd-toolbar, .rd-find-bar { display: none !important; } }
+/* print: only the page, flowing the way the browser breaks pages, with the size, margins, header and footer from the page setup (richdoc.js writes the @page rules) */
+@media print {
+  .rd-ruler, .rd-bar, .rd-toolbar, .rd-find-bar, .rd-status, .rd-outline, .rd-comments, .rd-suggest { display: none !important; }
+  body * { visibility: hidden; }
+  .rd-page, .rd-page * { visibility: visible; }
+  html, body, .rd, .rd-body, .rd-scroll { height: auto !important; max-height: none !important; overflow: visible !important; position: static !important; }
+  .rd-page { position: absolute !important; left: 0; top: 0; width: 100% !important; max-width: none !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
+  .rd-pgw { display: none !important; }
+  .rd-doc { min-height: 0 !important; }
+  .rd-doc p, .rd-doc li, .rd-doc tr, .rd-doc img { break-inside: avoid; }
+  .rd-doc h1, .rd-doc h2, .rd-doc h3, .rd-doc h4 { break-after: avoid; }
+  .rd-pagebreak { break-after: page; border: 0; height: 0; margin: 0; }
+  .rd-pagebreak > span, .rd-colbreak > span { display: none; }
+  .rd-fn { color: inherit; }
+}
+.rd-print-notes { margin-top: 1.5rem; border-top: 1px solid #9aa0a6; padding-top: .4rem; font-size: 10pt; }
+.rd-print-notes h3 { margin: 0 0 .3rem; font-size: 11pt; }
 .rd-body { display: flex; gap: .75rem; align-items: stretch; min-height: 0; flex: 1; }
 .rd-outline { width: 15rem; flex: none; padding: .75rem; border: 1px solid var(--line, #d0d4da); border-radius: .5rem; background: var(--panel, #fff); max-height: 70vh; overflow: auto; position: sticky; top: 3.5rem; align-self: flex-start; }
 .rd-outline[hidden] { display: none; }

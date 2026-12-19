@@ -515,3 +515,33 @@ func TestAVersionCanBeCopiedToANewDocument(t *testing.T) {
 		t.Fatalf("the copy's first version = %+v, %v; want the rich body", hv, err)
 	}
 }
+
+// An imported file becomes a document that is rich from its first version, and an import can never overwrite work already in a document.
+func TestAnImportedBodyIsRichFromTheFirstVersion(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	alice := f.subj(t, f.alice)
+	d, err := f.svc.CreateRich(ctx, f.org, alice, "From a Word file")
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	rich := `{"type":"doc","attrs":{"page":{"size":"a4"}},"content":[{"type":"paragraph","content":[{"type":"text","text":"Imported"}]}]}`
+	if err := f.svc.SetRichBody(ctx, f.org, alice, d.ID, rich); err != nil {
+		t.Fatalf("set body: %v", err)
+	}
+	got, err := f.svc.Get(ctx, f.org, alice, d.ID)
+	if err != nil || got.BodyFormat != docs.BodyRich || got.Body != rich {
+		t.Fatalf("document = %+v, %v; want the rich body", got, err)
+	}
+	v, err := f.svc.VersionAt(ctx, f.org, alice, d.ID, 1)
+	if err != nil || v.BodyFormat != docs.BodyRich || v.Body != rich {
+		t.Fatalf("version 1 = %+v, %v; want the rich body", v, err)
+	}
+	// a second import into the same document is refused: its body is now somebody's
+	if err := f.svc.SetRichBody(ctx, f.org, alice, d.ID, rich); err == nil {
+		t.Error("a document that already has a body was overwritten")
+	}
+	if err := f.svc.SetRichBody(ctx, f.org, f.subj(t, f.dave), d.ID, rich); err == nil {
+		t.Error("a stranger set a body")
+	}
+}

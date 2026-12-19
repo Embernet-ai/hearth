@@ -499,3 +499,37 @@ func (s *Service) CopyVersion(ctx context.Context, orgID string, actor core.Subj
 	d.Body, d.BodyFormat = v.Body, BodyRich
 	return d, nil
 }
+
+// CreateRich makes a new document whose body is a rich one, from a file somebody imported. The body may name pictures that are attached
+// afterwards: Create makes the document empty first so there is an id to attach them to, and SetRichBody puts the finished body in.
+func (s *Service) CreateRich(ctx context.Context, orgID string, actor core.Subjects, title string) (*Document, error) {
+	return s.Create(ctx, orgID, actor, CreateParams{Kind: KindDoc, Title: title})
+}
+
+// SetRichBody gives a document that has never been edited its rich body, as its first version. It refuses a document that has moved on,
+// so an import can never overwrite somebody's work.
+func (s *Service) SetRichBody(ctx context.Context, orgID string, actor core.Subjects, docID, body string) error {
+	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessEdit); err != nil {
+		return ErrNotFound
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("docs: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var version int64
+	var cur string
+	if err := tx.QueryRow(ctx, `SELECT version, body FROM documents WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL FOR UPDATE`, docID, orgID).Scan(&version, &cur); err != nil {
+		return ErrNotFound
+	}
+	if version != 1 || cur != "" {
+		return fmt.Errorf("%w: the document has already been edited", ErrField)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE documents SET body=$1, body_format='rich' WHERE id=$2`, body, docID); err != nil {
+		return fmt.Errorf("docs: set body: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE document_versions SET body=$1, body_format='rich' WHERE document_id=$2 AND version=1`, body, docID); err != nil {
+		return fmt.Errorf("docs: set version: %w", err)
+	}
+	return tx.Commit(ctx)
+}
