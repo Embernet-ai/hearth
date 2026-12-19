@@ -12,6 +12,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   check:
@@ -327,6 +328,10 @@ jobs:
         run: |
           git fetch -q origin main
           scripts/check-migration-numbers.sh origin/main
+      - name: no other open pull request takes the same number
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-migration-open-prs.sh ${{ github.event.pull_request.number }}
 
   secrets:
     runs-on: ubuntu-latest
