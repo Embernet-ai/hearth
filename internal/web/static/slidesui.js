@@ -104,7 +104,7 @@
         if (cw) { cw.forEach(function (w) { tot += w; }); var cg = el("colgroup"); cw.forEach(function (w) { var c = el("col"); c.style.width = (100 * w / tot) + "%"; cg.appendChild(c); }); tab.appendChild(cg); }
         tb.rows.forEach(function (r, ri) {
           var tr = el("tr");
-          r.forEach(function (c) { var td = el(tb.head && ri === 0 ? "th" : "td", "", c); td.style.border = "1px solid " + line; td.style.padding = "4px 8px"; td.style.whiteSpace = "pre-wrap"; if (tb.head && ri === 0) { td.style.background = e.fill || "#e9ecef"; td.style.textAlign = "left"; } tr.appendChild(td); });
+          r.forEach(function (c, ci) { var td = el(tb.head && ri === 0 ? "th" : "td", "", c); td.dataset.r = ri; td.dataset.c = ci; td.style.border = "1px solid " + line; td.style.padding = "4px 8px"; td.style.whiteSpace = "pre-wrap"; if (tb.head && ri === 0) { td.style.background = e.fill || "#e9ecef"; td.style.textAlign = "left"; } tr.appendChild(td); });
           tab.appendChild(tr);
         });
       }
@@ -371,6 +371,28 @@
     btn(tools2, "Paste", "Paste (Ctrl+V)", function () { pasteClip(); });
     btn(tools2, "Remove", "Remove the selected items (Delete)", function () { removeSel(); });
     sep(tools2);
+    tools2 = grp(bar2, "Table");
+    pick(tools2, "Insert table", [["2x2", "2 by 2"], ["3x3", "3 by 3"], ["4x4", "4 by 4"], ["5x3", "5 rows by 3"], ["3x5", "3 rows by 5"]], function (v) {
+      var p = v.split("x"), r = +p[0], c = +p[1], rows = [];
+      for (var i = 0; i < r; i++) { var row = []; for (var j = 0; j < c; j++) { row.push(i === 0 ? "Header " + (j + 1) : ""); } rows.push(row); }
+      addEl("table", { size: 22, w: 700, h: r * 56, x: 140, y: 120, tbl: JSON.stringify({ rows: rows, head: true }) });
+    });
+    function tableEdit(fn) {
+      var e = selEls()[0]; if (!e || e.t !== "table") { return; }
+      var t; try { t = JSON.parse(e.tbl); } catch (x) { return; }
+      var cell = st.cell && st.cell.id === e.id ? st.cell : { r: t.rows.length - 1, c: t.rows[0].length - 1 }, rowH = e.h / t.rows.length;
+      var patch = {}; fn(t, cell, patch);
+      patch.tbl = JSON.stringify(t); patch.h = Math.max(30, Math.round(rowH * t.rows.length));
+      if (patch.tbl.length > 60000) { st.status = "That table is too large."; draw(); return; }
+      run([put(e.id, patch)]);
+    }
+    btn(tools2, "Row above", "Insert a row above the selected cell", function () { tableEdit(function (t, c) { t.rows.splice(t.head && c.r === 0 ? 1 : c.r, 0, t.rows[0].map(function () { return ""; })); }); });
+    btn(tools2, "Row below", "Insert a row below the selected cell", function () { tableEdit(function (t, c) { if (t.rows.length < 50) { t.rows.splice(c.r + 1, 0, t.rows[0].map(function () { return ""; })); } }); });
+    btn(tools2, "Column left", "Insert a column left of the selected cell", function () { tableEdit(function (t, c) { if (t.rows[0].length < 20) { t.rows.forEach(function (r) { r.splice(c.c, 0, ""); }); if (t.cw) { t.cw.splice(c.c, 0, t.cw[c.c] || 1); } } }); });
+    btn(tools2, "Column right", "Insert a column right of the selected cell", function () { tableEdit(function (t, c) { if (t.rows[0].length < 20) { t.rows.forEach(function (r) { r.splice(c.c + 1, 0, ""); }); if (t.cw) { t.cw.splice(c.c + 1, 0, t.cw[c.c] || 1); } } }); });
+    btn(tools2, "Delete row", "Delete the selected cell's row", function () { tableEdit(function (t, c) { if (t.rows.length > 1) { t.rows.splice(c.r, 1); } }); });
+    btn(tools2, "Delete column", "Delete the selected cell's column", function () { tableEdit(function (t, c) { if (t.rows[0].length > 1) { t.rows.forEach(function (r) { r.splice(c.c, 1); }); if (t.cw) { t.cw.splice(c.c, 1); } } }); });
+    btn(tools2, "Header row", "Style the first row as a header, or not", function () { tableEdit(function (t) { t.head = !t.head; }); });
     tools2 = grp(bar2, "Picture");
     pick(tools2, "Image mask", [["none", "None"], ["ellipse", "Ellipse"], ["round", "Rounded"], ["tri", "Triangle"], ["diamond", "Diamond"], ["star", "Star"]], function (v) { putSel({ mask: v === "none" ? "" : v }); });
     pick(tools2, "Crop", [["reset", "Reset"], ["0.1,0.1,0.1,0.1", "10% each side"], ["0.2,0,0.2,0", "Narrow"], ["0,0.2,0,0.2", "Wide"], ["0.25,0.25,0.25,0.25", "Center square"]], function (v) { putSel({ cr: v === "reset" ? "" : v }); });
@@ -560,7 +582,7 @@
     function shortcuts() {
       var o = el("div", "dk-help"), box = el("div", "dk-helpbox");
       box.appendChild(el("h3", "", "Slides keyboard shortcuts"));
-      [["Ctrl+Z, Ctrl+Y", "Undo, redo"], ["Ctrl+C, Ctrl+X, Ctrl+V", "Copy, cut, paste items"], ["Ctrl+D", "Duplicate the selected items"], ["Ctrl+A", "Select every item on the slide"], ["Shift+click", "Add an item to the selection"],
+      [["Ctrl+Z, Ctrl+Y", "Undo, redo"], ["Double-click a table cell", "Edit it"], ["Ctrl+C, Ctrl+X, Ctrl+V", "Copy, cut, paste items"], ["Ctrl+D", "Duplicate the selected items"], ["Ctrl+A", "Select every item on the slide"], ["Shift+click", "Add an item to the selection"],
         ["Ctrl+G, Ctrl+Shift+G", "Group, ungroup"], ["Ctrl+B, Ctrl+I, Ctrl+U", "Bold, italic, underline"], ["Ctrl+K", "Link"], ["Ctrl+H", "Find and replace"], ["Ctrl+M", "New slide"], ["Ctrl+Up, Ctrl+Down", "Bring forward, send backward"],
         ["Arrows, Shift+arrows", "Nudge 1 or 10 pixels"], ["Delete", "Remove the selection"], ["Esc", "Clear the selection"], ["Ctrl+Enter", "Present"], ["In present: arrows, space, click", "Move"], ["In present: B, W", "Black screen, white screen"], ["In present: L", "Laser pointer"], ["In present: P", "Presenter window"], ["In present: a number, then Enter", "Go to that slide"], ["In present: Esc", "End the presentation"]].forEach(function (r) {
         var p = el("p", "small"); p.appendChild(el("b", "", r[0] + "  ")); p.appendChild(document.createTextNode(r[1])); box.appendChild(p);
@@ -670,8 +692,10 @@
         document.addEventListener("mousemove", move0); document.addEventListener("mouseup", up0);
         return;
       }
-      if (node.querySelector(".dk-text[contenteditable]")) { return; }
+      if (node.querySelector(".dk-text[contenteditable]") || node.querySelector("[contenteditable]")) { return; }
       var id = node.dataset.id;
+      var tc = e.target.closest && e.target.closest("td,th");
+      if (tc && tc.dataset.r !== undefined) { st.cell = { id: id, r: +tc.dataset.r, c: +tc.dataset.c }; }
       if (e.shiftKey) { if (isSel(id)) { st.ids = st.ids.filter(function (x) { return x !== id; }); } else { select([id], true); } draw(); ping(); return; }
       if (!isSel(id)) { select([id]); }
       ping();
@@ -725,6 +749,24 @@
       var node = e.target.closest && e.target.closest(".dk-el");
       if (!node || !canEdit) { return; }
       var item = find(node.dataset.id), t = node.querySelector(".dk-text");
+      var cellNode = e.target.closest && e.target.closest("td,th");
+      if (item && item.t === "table" && cellNode) {
+        st.busy = true; st.ids = [item.id]; st.cell = { id: item.id, r: +cellNode.dataset.r, c: +cellNode.dataset.c };
+        cellNode.contentEditable = "true"; cellNode.spellcheck = true; cellNode.focus();
+        var rg = document.createRange(); rg.selectNodeContents(cellNode); var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(rg);
+        var finish = function () {
+          cellNode.removeEventListener("blur", finish); st.busy = false;
+          var v = cellNode.innerText.replace(/\n$/, ""), tb; cellNode.removeAttribute("contenteditable");
+          try { tb = JSON.parse(item.tbl); } catch (x) { draw(); return; }
+          if (v !== tb.rows[st.cell.r][st.cell.c]) { tb.rows[st.cell.r][st.cell.c] = v.slice(0, 2000); run([put(item.id, { tbl: JSON.stringify(tb) })]); } else { draw(); }
+        };
+        cellNode.addEventListener("blur", finish);
+        cellNode.addEventListener("keydown", function (ev) {
+          if (ev.key === "Escape") { cellNode.innerText = (JSON.parse(item.tbl).rows[st.cell.r][st.cell.c]); cellNode.blur(); }
+          else if (ev.key === "Tab") { ev.preventDefault(); cellNode.blur(); }
+        });
+        return;
+      }
       if (!item || !t) { return; }
       st.busy = true; st.ids = [item.id];
       t.contentEditable = "true"; t.spellcheck = true;
