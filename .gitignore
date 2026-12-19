@@ -75,3 +75,5 @@ Thumbs.db
 
 # Dependencies come from the module proxy, pinned by go.sum. Nothing of them is committed.
 /vendor/
+/internal/web/static/sheets.wasm
+/internal/web/static/wasm_exec.js
