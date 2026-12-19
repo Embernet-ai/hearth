@@ -714,6 +714,22 @@ function select(cls, title, options, onChange) {
   return el
 }
 
+// small line icons for the table bar: a grid, with a plus, minus or arrows where the action is
+const svg = (inner) => `<svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">${inner}</svg>`
+const GRID = '<rect x="2" y="2" width="14" height="14" rx="1"/><path d="M2 9h14M9 2v14" opacity=".45"/>'
+const ICON = {
+  rowAbove: svg('<rect x="2" y="8" width="14" height="8" rx="1"/><path d="M9 2v4M7 4h4"/>'),
+  rowBelow: svg('<rect x="2" y="2" width="14" height="8" rx="1"/><path d="M9 12v4M7 14h4"/>'),
+  colLeft: svg('<rect x="8" y="2" width="8" height="14" rx="1"/><path d="M2 9h4M4 7v4"/>'),
+  colRight: svg('<rect x="2" y="2" width="8" height="14" rx="1"/><path d="M12 9h4M14 7v4"/>'),
+  delRow: svg('<rect x="2" y="5" width="14" height="8" rx="1"/><path d="M6 9h6"/>'),
+  delCol: svg('<rect x="5" y="2" width="8" height="14" rx="1"/><path d="M9 6v6" opacity="0"/><path d="M7 9h4"/>'),
+  merge: svg('<rect x="2" y="2" width="14" height="14" rx="1"/><path d="M6 9h6M8 7l-2 2 2 2M10 7l2 2-2 2"/>'),
+  split: svg('<rect x="2" y="2" width="14" height="14" rx="1"/><path d="M9 2v14M5 9h2M11 9h2"/>'),
+  header: svg('<rect x="2" y="2" width="14" height="14" rx="1"/><path d="M2 7h14M2 7V2h14v5" stroke-width="2.4"/>'),
+  delTable: svg(GRID + '<path d="M6 6l6 6M12 6l-6 6"/>'),
+}
+
 function toolbar(s) {
   // at phone width the three lists carry short labels so none is cut off
   const small = window.matchMedia && window.matchMedia('(max-width: 640px)').matches
@@ -807,14 +823,16 @@ function toolbar(s) {
     btn('&lt;/&gt;', 'Code block', () => e().toggleCodeBlock().run(), 'codeBlock'),
     sep(),
     btn('Table', 'Insert table', () => e().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()),
-    btn('+Row', 'Add row below', () => e().addRowAfter().run()),
-    btn('+Col', 'Add column right', () => e().addColumnAfter().run()),
-    btn('-Row', 'Delete row', () => e().deleteRow().run()),
-    btn('-Col', 'Delete column', () => e().deleteColumn().run()),
-    btn('Merge', 'Merge cells', () => e().mergeCells().run()),
-    btn('Split', 'Split cell', () => e().splitCell().run()),
-    btn('Hdr', 'Toggle header row', () => e().toggleHeaderRow().run()),
-    btn('-Table', 'Delete table', () => e().deleteTable().run()),
+    btn(ICON.rowAbove, 'Insert row above', () => e().addRowBefore().run()),
+    btn(ICON.rowBelow, 'Add row below', () => e().addRowAfter().run()),
+    btn(ICON.colLeft, 'Insert column left', () => e().addColumnBefore().run()),
+    btn(ICON.colRight, 'Add column right', () => e().addColumnAfter().run()),
+    btn(ICON.delRow, 'Delete row', () => e().deleteRow().run()),
+    btn(ICON.delCol, 'Delete column', () => e().deleteColumn().run()),
+    btn(ICON.merge, 'Merge cells', () => e().mergeCells().run()),
+    btn(ICON.split, 'Split cell', () => e().splitCell().run()),
+    btn(ICON.header, 'Toggle header row', () => e().toggleHeaderRow().run()),
+    btn(ICON.delTable, 'Delete table', () => e().deleteTable().run()),
   )
   return tb
 }
@@ -860,10 +878,10 @@ function arrange(flat, s) {
   }
   const menus = [
     ['File', ['Save the document as a named version', 'Version history']],
-    ['Edit', ['Find and replace (Ctrl+H)', 'Clear formatting (Ctrl+\\)']],
+    ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions']],
-    ['Insert', ['Insert table', 'Insert a table of contents', 'Horizontal line', 'Quote', 'Code block', 'Describe the picture for screen readers']],
-    ['Format', ['Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', 'Increase indent (Tab in a list)', 'Decrease indent (Shift+Tab in a list)', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
+    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Describe the picture for screen readers']],
+    ['Format', ['Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Tab in a list)', 'Decrease indent (Shift+Tab in a list)', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
     ['Tools', []],
   ]
   const panels = menus.map(([name, keys]) => {
@@ -875,17 +893,23 @@ function arrange(flat, s) {
     panel.hidden = true
     panel.setAttribute('role', 'menu')
     const add = (n) => {
+      if (n === '|') {
+        panel.appendChild(el('div', 'dk-msep'))
+        return
+      }
       if (!n) return
       const row = el('div', 'dk-mi')
       if (n.tagName === 'BUTTON') {
+        const m = /^(.*?)\s*\(([^()]+)\)$/.exec(n.title)
         n.innerHTML = ''
-        n.textContent = n.title
+        n.appendChild(el('span', 'dk-mi-label', m ? m[1] : n.title))
+        if (m) n.appendChild(el('span', 'dk-mi-key', m[2]))
         n.addEventListener('click', close)
       }
       row.appendChild(n)
       panel.appendChild(row)
     }
-    keys.forEach((k) => add(take(k)))
+    keys.forEach((k) => add(k === '|' ? '|' : take(k)))
     b.addEventListener('mousedown', (ev) => ev.preventDefault())
     b.addEventListener('click', (ev) => {
       ev.stopPropagation()

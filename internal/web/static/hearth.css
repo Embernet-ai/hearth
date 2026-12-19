@@ -1497,6 +1497,7 @@ form[aria-label="Compare two versions"] select { min-width: 13rem; }
 .rd-tools .dk-mi > button { min-width: 0; }
 @media (max-width: 640px) { .rd-tools .rd-row { flex-wrap: nowrap; overflow-x: auto; } .rd-tools .dk-menubar { flex-wrap: nowrap; overflow-x: auto; } .rd-tools .dk-menubar > * { flex: none; } }
 .rd-tools .rd-row > button { min-width: 1.7rem; padding: .15rem .3rem; }
+.rd-ctx > button { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 1.9rem; padding: 0; }
 .rd-tools .rd-row > select { padding: .15rem .25rem; font-size: .85rem; }
 .rd-tools .rd-row > .rd-select { max-width: 8.5rem; }
 .rd-tools .rd-row > .rd-color { width: 1.6rem; height: 1.5rem; }
@@ -1593,7 +1594,10 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .dk-menupanel { position: absolute; left: 0; top: 100%; z-index: 30; min-width: 15rem; max-height: 70vh; overflow: auto; background: var(--bg, #fff); color: var(--fg, #111); border: 1px solid #8886; border-radius: 6px; box-shadow: 0 6px 22px #0004; padding: .25rem; display: flex; flex-direction: column; gap: .1rem; }
 .dk-menupanel[hidden] { display: none; }
 .dk-mi { display: block; }
-.dk-mi > button { width: 100%; text-align: left; }
+.dk-mi > button { width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 1.5rem; align-items: center; border: 0; border-radius: 4px; background: transparent; box-shadow: none; padding: .35rem .6rem; font-weight: 400; color: inherit; }
+.dk-mi > button:hover, .dk-mi > button:focus-visible { background: #1c7ed61f; }
+.dk-mi-key { color: #8a8f98; font-size: .8rem; white-space: nowrap; }
+.dk-msep { height: 1px; background: #8884; margin: .2rem .25rem; }
 .dk-mi > select, .dk-mi > input { width: 100%; max-width: none; }
 .dk-mi.lbl > label { display: flex; justify-content: space-between; align-items: center; width: 100%; }
 .dk-ctxbar { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; min-height: 2.2rem; }
