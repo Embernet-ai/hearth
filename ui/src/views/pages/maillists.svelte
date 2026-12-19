@@ -18,13 +18,14 @@
       <tbody>
         {#each F.rng(mx?.Lists) as [k1, l]}
         <tr data-list={S(l?.ID)}>
-          <td>{l?.Address}{#if F.t(l?.Archived)} <span class="tag">archived</span>{/if}</td><td>{l?.Name}</td><td>{F.len(l?.Members)} {F.len(l?.Members) === 1 ? "member" : "members"}</td><td class="muted small">{#if S(l?.Source).startsWith("team:")}From a team{:else if S(l?.Source).startsWith("audience:")}From an audience list{:else}Typed addresses{/if}</td>
+          <td>{l?.Address}{#if F.t(l?.Archived)} <span class="tag">archived</span>{/if}</td><td>{l?.Name}</td><td><button type="button" class="linkbtn" popovertarget={"mem-" + S(l?.ID)}>{F.len(l?.Members)} {F.len(l?.Members) === 1 ? "member" : "members"}</button>
+            <div popover="auto" id={"mem-" + S(l?.ID)} class="mempop"><h4>{l?.Address}</h4><ul>{#each F.rng(l?.Members) as [km, a]}<li>{a}</li>{/each}</ul></div></td><td class="muted small">{#if S(l?.Source).startsWith("team:")}From a team{:else if S(l?.Source).startsWith("audience:")}From an audience list{:else}Typed addresses{/if}</td>
           <td>
             {#if F.t(mx?.Admin)}
               {#if F.t(l?.Archived)}
                 <form method="post" action={"/mail/lists/" + S(l?.ID) + "/restore"}><button type="submit" class="ghost small">Restore</button></form>
               {:else}
-                <span class="row">
+                <span class="acts">
                   <form method="post" action={"/mail/lists/" + S(l?.ID) + "/sync"}><button type="submit" class="ghost small">Update members</button></form>
                   <form method="post" action={"/mail/lists/" + S(l?.ID) + "/archive"} data-confirm="Take this address off the mail server? It can be restored."><button type="submit" class="ghost small">Archive</button></form>
                 </span>
@@ -74,3 +75,14 @@
     {/if}
   {/if}
 </section>
+
+<style>
+  .acts { display: inline-flex; gap: 0.4rem; align-items: center; }
+  .acts :global(form) { margin: 0; display: inline-flex; }
+  .acts :global(button), :global(table[data-mail-lists] td button.ghost) { height: 2rem; padding-top: 0; padding-bottom: 0; }
+  :global(table[data-mail-lists] td) { vertical-align: middle; }
+  .linkbtn { background: none; border: 0; padding: 0; height: auto; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline dotted; }
+  .mempop { margin: auto; min-width: min(20rem, 90vw); max-height: 70vh; overflow: auto; padding: 0.9rem 1.1rem; background: var(--panel); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 10px; }
+  .mempop h4 { margin: 0 0 0.4rem; }
+  .mempop ul { margin: 0; padding-left: 1.1rem; }
+</style>

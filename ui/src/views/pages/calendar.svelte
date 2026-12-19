@@ -3,6 +3,13 @@
   import { F, S, A } from '../../lib/gofuncs';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
+  const palette = ['#60a5fa', '#34d399', '#c084fc', '#f472b6', '#22d3ee', '#fbbf24'];
+  const colorFor = (e: any) => {
+    if (!e?.Shared) return 'var(--accent)';
+    const i = (dot?.Sharing?.Others ?? []).findIndex((o: any) => o.OwnerName === e.OwnerName);
+    return palette[(i < 0 ? 0 : i) % palette.length];
+  };
+  const ownerColor = (i: number) => palette[i % palette.length];
   const withQ = $derived((dot?.Sharing?.With ?? []).map((w) => "&with=" + encodeURIComponent(w)).join(""));
 </script>
 
@@ -24,24 +31,22 @@
   </div>
 
   {#if dot?.Sharing}
-  <div  class="card"  data-calendars>
-    <h3>Calendars</h3>
-    <form  method="get"  action="/calendar"  class="row wrap">
-      <span  class="muted small">Show also:</span>
-      {#each F.rng(dot?.Sharing?.Others) as [ko, o]}
-        <label  class="row"><input  type="checkbox"  name="with"  value={S(o?.OwnerID)}  checked={(dot?.Sharing?.With ?? []).includes(o?.OwnerID)}> {o?.OwnerName}{#if F.t(o?.CanEdit)} <span  class="tag">can edit</span>{/if}</label>
-      {:else}
-        <span  class="muted small">Nobody has shared a calendar with you yet.</span>
-      {/each}
-      {#if F.len(dot?.Sharing?.Others) > 0}<button  type="submit"  class="ghost small">Show</button>{/if}
-    </form>
-    <h4>Who can see my calendar</h4>
-    <ul  data-my-shares  style="list-style:none;padding:0">
+  <form  method="get"  action="/calendar"  class="row wrap legend"  data-calendars  aria-label="Calendars shown">
+    <span  class="key"><i  style="background:var(--accent)"></i>Mine</span>
+    {#each F.rng(dot?.Sharing?.Others) as [ko, o]}
+      <label  class="key"><input  type="checkbox"  name="with"  value={S(o?.OwnerID)}  style={"accent-color:" + ownerColor(Number(ko))}  checked={(dot?.Sharing?.With ?? []).includes(o?.OwnerID)}  onchange={(e) => e.currentTarget.form.requestSubmit()}><i  style={"background:" + ownerColor(Number(ko))}></i>{o?.OwnerName}{#if F.t(o?.CanEdit)} <span  class="tag">can edit</span>{/if}</label>
+    {/each}
+    <noscript><button  type="submit"  class="ghost small">Show</button></noscript>
+    <input  type="hidden"  name="month"  value={F.dateonly(dot?.Month).slice(0, 7)}>
+  </form>
+  <details  class="card sharing"  data-sharing>
+    <summary>Sharing <span  class="muted small">{#if F.len(dot?.Sharing?.Mine) > 0}with {F.len(dot?.Sharing?.Mine)} {F.len(dot?.Sharing?.Mine) === 1 ? "person or team" : "people and teams"}{:else}only you{/if}</span></summary>
+    <ul  data-my-shares  class="shares">
       {#each F.rng(dot?.Sharing?.Mine) as [km, m]}
-      <li>{m?.GranteeName} <span  class="muted small">{#if F.eq(m?.Kind, "team")}team, {/if}{#if F.t(m?.CanEdit)}can add and remove events{:else}can see it{/if}</span>
-        <form  method="post"  action={"/calendar/share/" + S(m?.ID) + "/remove"}  style="display:inline"><button  type="submit"  class="ghost small">Stop sharing</button></form></li>
+      <li><span>{m?.GranteeName}{#if F.eq(m?.Kind, "team")} <span  class="tag">team</span>{/if} <span  class="muted small">{#if F.t(m?.CanEdit)}can add and remove events{:else}can see it{/if}</span></span>
+        <form  method="post"  action={"/calendar/share/" + S(m?.ID) + "/remove"}><button  type="submit"  class="ghost small">Stop sharing</button></form></li>
       {:else}
-      <li  class="muted">Only you.</li>
+      <li  class="muted">Your calendar is only yours.</li>
       {/each}
     </ul>
     <form  method="post"  action="/calendar/share"  class="row wrap"  data-share>
@@ -50,7 +55,7 @@
       <select  name="edit"  aria-label="What they may do"><option  value="">See my events</option><option  value="1">See, add and remove events</option></select>
       <button  type="submit">Share</button>
     </form>
-  </div>
+  </details>
   {/if}
 
   <table  class="list calendar">
@@ -73,11 +78,18 @@
                   
                   <a  class="tag"  href={(S(d3?.Link))}  title="from Google">{d3?.Title}</a>
                 {:else}
-                  <div  class="tag"  title={S(d3?.Notes)}>{d3?.Title}</div>
-                  {#if F.t(d3?.ID) && S(d3?.Kind) === "event" && !S(d3?.Title).startsWith("Out: ") && (!F.t(d3?.Shared) || F.t(d3?.Editable))}
-                    <form  method="post"  action={"/calendar/" + S(d3?.ID) + "/delete"}  data-confirm="Delete this event?"  data-event-delete={S(d3?.ID)}><button  class="ghost small">Delete</button></form>
-                    {#if F.t(dot?.Meet?.On)}<form  method="post"  action="/meetings"  data-event-meeting={S(d3?.ID)}><input  type="hidden"  name="event"  value={S(d3?.ID)}><button  class="ghost small"  title="Start a video meeting for this event">Meeting</button></form>{/if}
-                  {/if}
+                  <button  type="button"  class="evchip"  popovertarget={"ev-" + S(d3?.ID || k3)}  style={"--c:" + colorFor(d3)}  title={S(d3?.Title)}>{d3?.Title}</button>
+                  <div  popover="auto"  id={"ev-" + S(d3?.ID || k3)}  class="evpop"  style={"--c:" + colorFor(d3)}>
+                    <h4>{d3?.Title}</h4>
+                    <p  class="muted small">{F.date(d3?.StartsAt)}{#if !F.t(d3?.AllDay)}, {F.timeofday(d3?.StartsAt)} to {F.timeofday(d3?.EndsAt)}{/if}{#if F.t(d3?.OwnerName)}<br>{d3?.OwnerName}{/if}{#if F.t(d3?.Place)}<br>{d3?.Place}{/if}</p>
+                    {#if F.t(d3?.Notes)}<p  class="small">{d3?.Notes}</p>{/if}
+                    {#if F.t(d3?.ID) && S(d3?.Kind) === "event" && !S(d3?.Title).startsWith("Out: ")}
+                    <div  class="row">
+                      {#if F.t(dot?.Meet?.On)}<form  method="post"  action="/meetings"  data-event-meeting={S(d3?.ID)}><input  type="hidden"  name="event"  value={S(d3?.ID)}><button  class="small"  title="Start or join the video meeting for this event">Join meeting</button></form>{/if}
+                      {#if !F.t(d3?.Shared) || F.t(d3?.Editable)}<form  method="post"  action={"/calendar/" + S(d3?.ID) + "/delete"}  data-confirm="Delete this event?"  data-event-delete={S(d3?.ID)}><button  class="ghost small">Delete</button></form>{/if}
+                    </div>
+                    {/if}
+                  </div>
                 {/if}
               {/each}
             </td>
@@ -147,3 +159,20 @@
 </section>
 {/snippet}
 {@render content(dot)}
+
+<style>
+  .legend { gap: 0.9rem; margin: 0.5rem 0 0.75rem; align-items: center; }
+  .key { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; }
+  .key i { width: 0.7rem; height: 0.7rem; border-radius: 3px; display: inline-block; }
+  .sharing { margin-bottom: 1rem; padding: 0.6rem 0.9rem; }
+  .sharing summary { cursor: pointer; font-weight: 600; }
+  .sharing .shares { list-style: none; padding: 0; margin: 0.75rem 0; display: grid; gap: 0.4rem; }
+  .sharing .shares li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+  :global(table.calendar td.calcell) { vertical-align: top; padding: 0.55rem 0.5rem; min-height: 6.5rem; height: 6.5rem; }
+  :global(table.calendar td.calcell .small) { margin-bottom: 0.3rem; }
+  .evchip { display: block; width: 100%; text-align: left; margin: 0 0 0.25rem; padding: 0.12rem 0.45rem; font-size: 0.78rem; font-weight: 500; line-height: 1.3; color: var(--fg); background: color-mix(in srgb, var(--c) 20%, transparent); border: 0; border-left: 3px solid var(--c); border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .evchip:hover { background: color-mix(in srgb, var(--c) 32%, transparent); }
+  .evpop { margin: auto; min-width: min(20rem, 90vw); padding: 0.9rem 1.1rem; background: var(--panel); color: var(--fg); border: 1px solid var(--line-strong); border-top: 3px solid var(--c); border-radius: 10px; }
+  .evpop h4 { margin: 0 0 0.3rem; }
+  .evpop .row { gap: 0.5rem; margin-top: 0.6rem; }
+</style>
