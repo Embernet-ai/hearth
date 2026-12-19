@@ -114,7 +114,7 @@ func (d *Deck) ODP() ([]byte, error) {
 				ends += ` draw:marker-start="Arrow" draw:marker-start-width="0.12in"`
 			}
 			if e.Fit == "shrink" {
-				ends += ` style:shrink-to-fit="true"`
+				ends += ` draw:auto-grow-height="false" draw:fit-to-size="false" style:shrink-to-fit="true"`
 			}
 			st.add(gs, "graphic", fmt.Sprintf(`<style:graphic-properties %s %s%s draw:textarea-vertical-align="%s" draw:textarea-horizontal-align="%s" fo:padding="0.04in"/>`, fill, stroke, ends, va, "justify"))
 			align := map[string]string{"c": "center", "r": "end"}[e.Al]
@@ -238,14 +238,19 @@ func (d *Deck) ODP() ([]byte, error) {
 				}
 				cell := next("ce")
 				line := orStr(e.Stroke, "#868e96")
-				st.add(cell, "table-cell", fmt.Sprintf(`<style:table-cell-properties fo:border="0.0139in solid %s" fo:padding="0.05in"/>`, line))
+				st.add(cell, "table-cell", fmt.Sprintf(`<style:table-cell-properties fo:background-color="transparent" fo:border="0.0139in solid %s" fo:padding="0.05in"/>`, line))
 				head := next("ch")
 				st.add(head, "table-cell", fmt.Sprintf(`<style:table-cell-properties fo:background-color="%s" fo:border="0.0139in solid %s" fo:padding="0.05in"/>`, orStr(e.Fill, "#e9ecef"), line))
 				for ri, r := range t.Rows {
+					// LibreOffice 26.8 leaves a table:table-header-rows block out of the drawing, so the header row is a plain row that carries
+					// a style named for it, which is how this reader knows it again
 					if t.Head && ri == 0 {
-						body.WriteString(`<table:table-header-rows>`)
+						hr := next("hearthhead")
+						st.add(hr, "table-row", `<style:table-row-properties style:use-optimal-row-height="true"/>`)
+						fmt.Fprintf(&body, `<table:table-row table:style-name="%s">`, hr)
+					} else {
+						body.WriteString(`<table:table-row>`)
 					}
-					body.WriteString(`<table:table-row>`)
 					for ci, c := range r {
 						cs := cell
 						if t.Head && ri == 0 {
@@ -265,9 +270,6 @@ func (d *Deck) ODP() ([]byte, error) {
 						body.WriteString(`</table:table-cell>`)
 					}
 					body.WriteString(`</table:table-row>`)
-					if t.Head && ri == 0 {
-						body.WriteString(`</table:table-header-rows>`)
-					}
 				}
 				body.WriteString(`</table:table></draw:frame>`)
 			default:
@@ -1025,7 +1027,7 @@ func odpTable(t *onode, _ struct{ gfx, para, text, page, cell, col *onode }, col
 	if len(tb.Rows) == 0 {
 		return ""
 	}
-	tb.Head = t.find("table:table-header-rows") != nil
+	tb.Head = t.find("table:table-header-rows") != nil || (len(rows) > 0 && strings.HasPrefix(rows[0].Attr["table:style-name"], "hearthhead"))
 	for i, m := range tb.MG {
 		m[2], m[3] = min(m[2], len(tb.Rows)-m[0]), min(m[3], ncols-m[1])
 		tb.MG[i] = m
