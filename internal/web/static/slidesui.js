@@ -151,7 +151,7 @@
       if (e.auto) { q.push("autoplay=1", "mute=1"); }
       if (e.loop) { q.push("loop=1", "playlist=" + m[1]); }
       f.src = "https://www.youtube-nocookie.com/embed/" + m[1] + "?" + q.join("&");
-      f.allow = "autoplay; fullscreen; picture-in-picture"; f.setAttribute("allowfullscreen", ""); f.setAttribute("title", e.alt || "Video"); f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
+      f.referrerPolicy = "strict-origin-when-cross-origin"; f.allow = "autoplay; fullscreen; picture-in-picture"; f.setAttribute("allowfullscreen", ""); f.setAttribute("title", e.alt || "Video"); f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
       box.appendChild(f); return box;
     }
     var v = el(e.t === "audio" ? "audio" : "video"); v.controls = true; v.preload = "metadata"; v.loop = !!e.loop;
