@@ -99,6 +99,8 @@ type Grid struct {
 	Name string  `json:"name,omitempty"`
 	ID   string  `json:"id,omitempty"`
 	Tabs []*Grid `json:"tabs,omitempty"`
+	// Names are the sheet's named ranges; the first tab holds them for every tab.
+	Names []Named `json:"names,omitempty"`
 }
 
 // MaxTabs bounds how many tabs one sheet holds.
@@ -241,8 +243,9 @@ type Op struct {
 	Px    int       `json:"px,omitempty"`
 	Chart *Chart    `json:"chart,omitempty"`
 	ID    string    `json:"id,omitempty"`
-	Tab   string    `json:"tab,omitempty"`  // which tab a cell, row, column or chart edit is for; empty is the first
-	Name  string    `json:"name,omitempty"` // the name of a tab being added or renamed
+	Named *Named    `json:"named,omitempty"` // the named range a name edit sets; absent, the edit removes the one with ID
+	Tab   string    `json:"tab,omitempty"`   // which tab a cell, row, column or chart edit is for; empty is the first
+	Name  string    `json:"name,omitempty"`  // the name of a tab being added or renamed
 	// Merge is the block a merge or unmerge edit is for; Un makes it an unmerge; Rows and Cols of a freeze edit are how
 	// many to keep in view (a freeze edit sets both, so none is zero to unfreeze).
 	Merge *Merge `json:"merge,omitempty"`
@@ -311,9 +314,31 @@ func (g *Grid) Apply(op Op) error {
 		old := t.TabName()
 		t.Name = op.Name
 		g.renameRefs(old, op.Name)
+		for i := range g.Names {
+			g.Names[i].Range = mapQualified(g.Names[i].Range, func(q, ref string) (string, bool) {
+				if strings.EqualFold(q, old) {
+					return quoteTab(op.Name) + "!" + ref, true
+				}
+				return "", false
+			})
+		}
 		return nil
 	case "deltab":
-		return g.delTab(op.Tab)
+		gone := ""
+		if t := g.Tab(op.Tab); t != nil {
+			gone = t.TabName()
+		}
+		if err := g.delTab(op.Tab); err != nil {
+			return err
+		}
+		var keep []Named
+		for _, x := range g.Names {
+			if !strings.EqualFold(strings.Trim(strings.SplitN(x.Range, "!", 2)[0], "'"), gone) {
+				keep = append(keep, x)
+			}
+		}
+		g.Names = keep
+		return nil
 	case "mvtab":
 		for i, t := range g.Tabs {
 			if t.ID == op.Tab {
@@ -326,6 +351,8 @@ func (g *Grid) Apply(op Op) error {
 		return nil
 	case "noop":
 		return nil
+	case "name":
+		return g.setNamed(op)
 	}
 	t := g.Tab(op.Tab)
 	if t == nil {
@@ -337,6 +364,7 @@ func (g *Grid) Apply(op Op) error {
 	}
 	if op.T == "ins" || op.T == "del" {
 		// other tabs may point into the tab that moved
+		g.moveNames(op.Axis == "r", op.T == "del", op.At, op.N, t.TabName())
 		for _, o := range g.All() {
 			if o == t {
 				continue

@@ -232,7 +232,7 @@
     var t = tabList(root);
     // the rules ride with the shape: conditional formatting and validation read cells, so the engine needs them
     function ruled(x) { return { id: x.id, name: x.name, rows: x.rows, cols: x.cols, cond: x.cond, valid: x.valid, pivots: x.pivots }; }
-    var top = ruled(root); delete top.id;
+    var top = ruled(root); delete top.id; top.names = root.names;
     top.tabs = t.slice(1).map(ruled);
     return JSON.stringify(top);
   }
@@ -734,6 +734,7 @@
         var old = tabName(t);
         t.name = op.name;
         eachFormula(root, function (f) { return mapQualified(f, function (q, ref) { return q.toLowerCase() === old.toLowerCase() ? quoteTab(op.name) + "!" + ref : null; }); });
+        (root.names || []).forEach(function (x) { x.range = mapQualified(x.range, function (q, ref) { return q.toLowerCase() === old.toLowerCase() ? quoteTab(op.name) + "!" + ref : null; }); });
         return true;
       }
       case "deltab": {
@@ -743,7 +744,9 @@
         var gone = tabName(t);
         if (!op.tab) {
           var next = root.tabs[0], rest = root.tabs.slice(1);
+          var keptNames = root.names;
           for (k in root) { delete root[k]; }
+          if (keptNames) { root.names = keptNames; }
           root.rows = next.rows; root.cols = next.cols; root.cells = next.cells;
           if (next.w) { root.w = next.w; }
           if (next.charts) { root.charts = next.charts; }
@@ -754,6 +757,7 @@
           if (!root.tabs.length) { delete root.tabs; }
         }
         eachFormula(root, function (f) { return mapQualified(f, function (q) { return q.toLowerCase() === gone.toLowerCase() ? "#REF!" : null; }); });
+        setList(root, "names", (root.names || []).filter(function (x) { return String(x.range).split("!")[0].replace(/^'|'$/g, "").toLowerCase() !== gone.toLowerCase(); }));
         return true;
       }
       case "mvtab": {
@@ -767,6 +771,7 @@
         }
         return true;
       }
+      case "name": setNamed(root, op); return true;
       case "noop": return true;
     }
     return false;
@@ -801,7 +806,7 @@
     movePivots(g, row, op.t === "del", op.at, op.n, true, selfName);
   }
   // apply returns a new grid; the one it is given is left as it was.
-  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0, filter: op.filter, pivot: op.pivot }; }
+  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0, filter: op.filter, pivot: op.pivot, named: op.named }; }
   // ---- merged blocks and the frozen edge ----
   // shiftSpan moves the span lo..hi for a row or column insert or delete; null when a delete takes all of it
   function shiftSpan(lo, hi, del, at, n) {
@@ -1039,6 +1044,29 @@
   function movePivots(g, row, del, at, n, selfIsTarget, target) {
     (g.pivots || []).forEach(function (p) { p.src = rewriteRefs(p.src, row, del, at, n, selfIsTarget, target); });
   }
+  // ---- named ranges ----
+  function validName(s) {
+    if (!s || s.length > 250 || !/^[A-Za-z_][A-Za-z0-9_.]*$/.test(s) || /^\$?[A-Za-z]{1,3}\$?[0-9]{1,5}$/.test(s)) { return false; }
+    var u = s.toUpperCase(); return u !== "TRUE" && u !== "FALSE";
+  }
+  function setNamed(root, op) {
+    var id = op.id || (op.named && op.named.id) || "";
+    if (!id || id.length > 40) { throw new Error("bad edit"); }
+    if (op.named) {
+      var rg = String(op.named.range || ""); rg = rg.slice(rg.lastIndexOf("!") + 1);
+      if (!validName(op.named.name) || rangesOf(rg).length !== 1) { throw new Error("bad edit"); }
+      (root.names || []).forEach(function (x) { if (x.id !== id && x.name.toLowerCase() === op.named.name.toLowerCase()) { throw new Error("bad edit"); } });
+    }
+    var out = [], replaced = false;
+    (root.names || []).forEach(function (x) { if (x.id !== id) { out.push(x); return; } replaced = true; if (op.named) { var nn = clone(op.named); nn.id = id; out.push(nn); } });
+    if (!replaced && op.named) { if (out.length >= 500) { throw new Error("bad edit"); } var n2 = clone(op.named); n2.id = id; out.push(n2); }
+    setList(root, "names", out);
+  }
+  function moveNames(root, row, del, at, n, tab) {
+    var out = [];
+    (root.names || []).forEach(function (x) { x.range = rewriteRefs(x.range, row, del, at, n, false, tab); if (x.range.indexOf("#REF!") < 0) { out.push(x); } });
+    setList(root, "names", out);
+  }
   // setRule sets, replaces or (with no rule) removes the conditional formatting or validation rule with an ID
   function setRule(g, key, id, rule) {
     id = rule ? rule.id : id;
@@ -1170,6 +1198,7 @@
       case "ins": case "del":
         if (!(op.n >= 1) || !(op.at >= 0) || (op.axis !== "r" && op.axis !== "c")) { throw new Error("bad edit"); }
         structure(g, op, tabName(g));
+        moveNames(root, op.axis === "r", op.t === "del", op.at, op.n, tabName(g));
         allTabs(root).forEach(function (o) {
           if (o === g) { return; }
           var k2;
@@ -1408,7 +1437,7 @@
   window.HearthSheets = {
     colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
     Eval: Eval, loadEngine: loadEngine, fromTyped: fromTyped, text: text, display: display, formatted: formatted, drawnOf: drawnOf, rangesOf: rangesOf, ruleAt: ruleAt, shiftFormula: shiftFormula, fillSeries: fillSeries, smartFill: smartFill,
-    rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, emptyGrid: emptyGrid,
+    rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, validName: validName, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, emptyGrid: emptyGrid,
     MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
   };
 })();

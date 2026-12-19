@@ -449,6 +449,7 @@ type Eval struct {
 	spill map[string]Val   // cells an array formula filled beside its own
 	arr   int              // above 0 while inside ARRAYFORMULA, where a range is an array
 	prep  bool
+	nm    map[*node]*node // formula trees with the sheet's names put in
 	// makers, when set, lists the cells whose formulas fill others, so prepare need not look at every cell
 	makers map[string]bool
 }
@@ -529,6 +530,7 @@ func (e *Eval) formula(src string) Val {
 		}
 		e.asts[src] = n
 	}
+	n = e.resolveNames(n)
 	if n.k == 'g' { // a bare range as a formula shows the whole block
 		e.arr++
 		defer func() { e.arr-- }()
