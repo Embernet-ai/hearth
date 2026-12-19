@@ -45,6 +45,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/crmforms"
 	"github.com/Embernet-ai/hearth/internal/crmmarketing"
 	"github.com/Embernet-ai/hearth/internal/crmops"
+	"github.com/Embernet-ai/hearth/internal/dav"
 	"github.com/Embernet-ai/hearth/internal/deckpub"
 	"github.com/Embernet-ai/hearth/internal/deckqa"
 	"github.com/Embernet-ai/hearth/internal/deptreq"
@@ -750,6 +751,11 @@ func run() error {
 	if cfg.EmberOPSBackend() {
 		kbBase = cfg.EmberOPSURL.String()
 	}
+	// CalDAV and CardDAV: a phone's calendar and contacts apps, signing in with app passwords, reading and writing through the same
+	// stores the pages use.
+	davPW := dav.NewPasswords(pools.Web)
+	davShare, _ := set.Calendar.(calendar.Sharing)
+	davServer := dav.New(pools.Web, davPW, set.Calendar, davShare, set.CRM, azSvc, log)
 	site, err := web.New(web.Deps{
 		KBBase:  kbBase,
 		Mailbox: mailboxSvc, Assistant: aiSvc, Notebook: notebookSvc, AssistantKeySet: cfg.AssistantAPIKey != "", AssistantAudit: aiAudit,
@@ -763,7 +769,7 @@ func run() error {
 		DeptRequests: set.DeptReqs,
 		Teams:        set.Teams, Audit: auditSvc, SCIM: scimSvc, Authz: azSvc,
 		CRMForms: crmFormsFor(formsClient), CRMMarketing: crmMarketingFor(pools, marketingClient), Audience: audSvc, MailTools: mailToolsSvc, Marketing: marketingClient, Remote: remoteArchive, Forms: formsClient, Social: socialClient, GitHub: github.NewService(pools.Web, githubSealer(box), nil), Tools: toolCards, PhoneURL: tools.PhoneBase(cfg.PhoneURL),
-		Calendar: set.Calendar, Google: googleSvc, Microsoft: msSvc, Connect: connectSvc, Box: sealerOf(box),
+		Calendar: set.Calendar, DAV: davPW, DAVServer: davServer, Google: googleSvc, Microsoft: msSvc, Connect: connectSvc, Box: sealerOf(box),
 		Queue: queue, Relay: relay, Hub: hub, Collab: collabEngine, Comments: commentSvc, DeckQA: deckQASvc, DeckPub: deckPubSvc, OIDC: oidcRP,
 		OIDCName: cfg.OIDCName, HideLocalLogin: !cfg.LocalLoginForm,
 		NotifyDB: pools.Web, WorkerOn: cfg.WorkerEnabled,

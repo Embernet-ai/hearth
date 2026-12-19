@@ -52,6 +52,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/crmforms"
 	"github.com/Embernet-ai/hearth/internal/crmmarketing"
 	"github.com/Embernet-ai/hearth/internal/crmops"
+	"github.com/Embernet-ai/hearth/internal/dav"
 	"github.com/Embernet-ai/hearth/internal/deckpub"
 	"github.com/Embernet-ai/hearth/internal/deckqa"
 	"github.com/Embernet-ai/hearth/internal/deptreq"
@@ -176,6 +177,9 @@ type Server struct {
 	// calendar is events plus the subscribable feed. Held here because the
 	// feed handler is registered outside the authenticated mux.
 	calendar cal.Store
+	// davPW is the app passwords and davServer the endpoint they sign in to. Nil leaves both out.
+	davPW     *dav.Passwords
+	davServer *dav.Server
 	// google is per-person, and nil when the integration is unconfigured.
 	google *google.Service
 	// microsoft and connect are the Microsoft 365 connection and the connectors that run on both providers. Nil
@@ -301,16 +305,19 @@ type Deps struct {
 	Connector    *agents.Connector
 	Canvas       canvas.Store
 	// Collab lets several people edit one document at once. Nil switches it off.
-	Collab    *collab.Engine
-	Comments  *comments.Service
-	DeckQA    *deckqa.Service
-	DeckPub   *deckpub.Service
-	API       *api.Service
-	Offline   *offline.Service
-	Teams     teams.Store
-	Audit     *audit.Service
-	Authz     *authz.Service
-	Calendar  cal.Store
+	Collab   *collab.Engine
+	Comments *comments.Service
+	DeckQA   *deckqa.Service
+	DeckPub  *deckpub.Service
+	API      *api.Service
+	Offline  *offline.Service
+	Teams    teams.Store
+	Audit    *audit.Service
+	Authz    *authz.Service
+	Calendar cal.Store
+	// DAV and DAVServer are the CalDAV and CardDAV endpoint and the app passwords that sign in to it. Nil leaves them out.
+	DAV       *dav.Passwords
+	DAVServer *dav.Server
 	Google    *google.Service
 	Microsoft *m365.Service
 	Connect   *connect.Service
@@ -390,6 +397,8 @@ func New(d Deps) (*Server, error) {
 		audit:      d.Audit,
 		az:         d.Authz,
 		calendar:   d.Calendar,
+		davPW:      d.DAV,
+		davServer:  d.DAVServer,
 		google:     d.Google,
 		microsoft:  d.Microsoft,
 		marketing:  d.Marketing,
@@ -1007,6 +1016,8 @@ type page struct {
 	Meet *MeetPage
 	// Sharing is the calendar's sharing section: shared calendars to draw, and who this person has shared theirs with.
 	Sharing *CalSharePage
+	// DAV is the calendar's section for a phone or desktop app: the addresses and the app passwords.
+	DAV *DAVPage
 	// AI is the data of the assistant pages.
 	AI *AIPage
 	// WS is the data of the workspace pages.
@@ -1395,6 +1406,10 @@ func (s *Server) Routes() http.Handler {
 	// credential, the feed is read only, and it covers only what that one
 	// person can already see.
 	mux.HandleFunc("GET /calendar/feed/{token}", s.getCalendarFeed)
+	// CalDAV and CardDAV: a phone's calendar and contacts apps sign in with an app password, not a cookie.
+	if s.davServer != nil {
+		s.davServer.Register(mux)
+	}
 	// A booking page and a published wiki page are for people with no session. The slug, the cancel token and the page id are
 	// the only credential, and each shows what its link was made to show.
 	mux.HandleFunc("GET /book/cancel/{token}", s.getBookCancel)
@@ -1732,6 +1747,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /calendar", s.postCalendarEvent)
 	authed.HandleFunc("POST /calendar/{id}/delete", s.deleteCalendarEvent)
 	authed.HandleFunc("POST /calendar/feed", s.postCalendarFeed)
+	authed.HandleFunc("POST /calendar/dav", s.postCalendarDAV)
+	authed.HandleFunc("POST /calendar/dav/{id}/remove", s.postCalendarDAVRemove)
 	authed.HandleFunc("POST /calendar/share", s.postCalendarShare)
 	authed.HandleFunc("POST /calendar/share/{id}/remove", s.postCalendarUnshare)
 	authed.HandleFunc("GET /time/approvals", s.getApprovals)

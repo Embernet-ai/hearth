@@ -17,6 +17,7 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/auth"
 	cal "github.com/Embernet-ai/hearth/internal/calendar"
+	"github.com/Embernet-ai/hearth/internal/dav"
 	"github.com/Embernet-ai/hearth/internal/plant"
 )
 
@@ -32,7 +33,10 @@ func monthOf(r *http.Request) time.Time {
 	return first
 }
 
-func (s *Server) getCalendar(w http.ResponseWriter, r *http.Request) {
+func (s *Server) getCalendar(w http.ResponseWriter, r *http.Request) { s.calendarPage(w, r, nil) }
+
+// calendarPage draws the calendar. fresh is an app password just made, shown once on this render and nowhere else.
+func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAVNew) {
 	id := auth.From(r.Context())
 
 	from := monthOf(r)
@@ -89,6 +93,7 @@ func (s *Server) getCalendar(w http.ResponseWriter, r *http.Request) {
 		BaseURL:   s.baseURL,
 		Meet:      &MeetPage{On: s.meetOn()},
 		Sharing:   sharing,
+		DAV:       s.davPage(r, fresh),
 	})
 }
 
@@ -384,6 +389,72 @@ func (s *Server) postCalendarUnshare(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	if err := sh.Unshare(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id")); err != nil {
 		s.fail(w, r, http.StatusNotFound, "that share is not there")
+		return
+	}
+	http.Redirect(w, r, "/calendar", http.StatusSeeOther)
+}
+
+// DAVPage is the section for a phone or desktop calendar app: the address to give it and the app passwords made so far.
+type DAVPage struct {
+	// On is false when this deployment has no CalDAV endpoint.
+	On        bool
+	CalURL    string
+	CardURL   string
+	Passwords []dav.Password
+	// New is the app password just made. Its secret is shown once.
+	New *DAVNew
+}
+
+// DAVNew is a user name and secret that exist in the clear only on the page that made them.
+type DAVNew struct{ Label, Username, Secret string }
+
+func (s *Server) davPage(r *http.Request, fresh *DAVNew) *DAVPage {
+	if s.davPW == nil {
+		return &DAVPage{}
+	}
+	id := auth.From(r.Context())
+	list, err := s.davPW.List(r.Context(), id.PrincipalID)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "dav passwords", "error", err)
+	}
+	return &DAVPage{On: true, CalURL: s.baseURL + dav.CalPrefix + "/", CardURL: s.baseURL + dav.CardPrefix + "/", Passwords: list, New: fresh}
+}
+
+// postCalendarDAV makes an app password for one device. The page it answers with is the only place the secret is ever shown.
+func (s *Server) postCalendarDAV(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if s.davPW == nil {
+		s.fail(w, r, http.StatusNotFound, "no such page")
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	label := strings.TrimSpace(r.FormValue("label"))
+	user, secret, err := s.davPW.Issue(r.Context(), id.OrgID, id.PrincipalID, label)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "issue dav password", "error", err)
+		s.fail(w, r, http.StatusInternalServerError, "could not make an app password")
+		return
+	}
+	if label == "" {
+		label = "My phone"
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	s.calendarPage(w, r, &DAVNew{Label: label, Username: user, Secret: secret})
+}
+
+// postCalendarDAVRemove ends one device's app password.
+func (s *Server) postCalendarDAVRemove(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if s.davPW == nil {
+		s.fail(w, r, http.StatusNotFound, "no such page")
+		return
+	}
+	if err := s.davPW.Revoke(r.Context(), id.PrincipalID, r.PathValue("id")); err != nil {
+		s.log.ErrorContext(r.Context(), "revoke dav password", "error", err)
+		s.fail(w, r, http.StatusInternalServerError, "could not remove that")
 		return
 	}
 	http.Redirect(w, r, "/calendar", http.StatusSeeOther)
