@@ -1460,3 +1460,49 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .rd-new-comment textarea, .rd-thread input[type="text"] { width: 100%; }
 .rd-thread .row { display: flex; gap: .3rem; flex-wrap: wrap; align-items: center; }
 @media (max-width: 640px) { .rd-comments { width: auto; max-height: 40vh; position: static; } }
+
+/* Slides parity (slidesui.js) */
+.dk-tools { row-gap: .25rem; }
+.dk-pick { max-width: 11rem; font-size: .8rem; padding: .15rem .3rem; }
+.sheet-tools .tb-s { text-decoration: line-through; }
+.dk-tile.skipped { opacity: .45; }
+.dk-tile.big { margin: .2rem; }
+.dk-sorter { display: flex; flex-wrap: wrap; gap: .4rem; align-items: flex-start; }
+.dk-find { padding: .3rem; border: 1px solid #8884; border-radius: 6px; }
+.dk-el .dk-list { margin: 0; padding-left: 1.4em; }
+.dk-el svg { display: block; }
+.dk-guide { position: absolute; background: #e8590c; z-index: 5; pointer-events: none; }
+.dk-guide.v { top: 0; width: 1px; } .dk-guide.h { left: 0; height: 1px; }
+.dk-marquee { position: absolute; border: 2px dashed #1c7ed6; background: #1c7ed61f; z-index: 6; pointer-events: none; }
+.dk-help { position: fixed; inset: 0; background: #0008; z-index: 10001; display: flex; align-items: center; justify-content: center; }
+.dk-helpbox { background: var(--bg, #fff); color: var(--fg, #111); padding: 1rem 1.2rem; border-radius: 8px; max-height: 85vh; overflow: auto; max-width: 92vw; }
+.dk-helpbox p { margin: .15rem 0; }
+.dk-laser { position: fixed; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: radial-gradient(#ff2d2d 30%, #ff2d2d55 70%, transparent 72%); pointer-events: none; z-index: 3; }
+.dk-cover { position: absolute; inset: 0; z-index: 2; }
+.dk-present .dk-hint { z-index: 4; }
+@keyframes dk-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dk-slide { from { transform: translateX(8%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dk-zoom { from { transform: scale(.82); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dk-flip { from { transform: perspective(1400px) rotateY(-80deg); opacity: 0; } to { transform: perspective(1400px) none; opacity: 1; } }
+@keyframes dk-cube { from { transform: perspective(1400px) translateX(30%) rotateY(70deg); opacity: .2; } to { transform: perspective(1400px) none; opacity: 1; } }
+@keyframes dk-gallery { from { transform: translateX(-20%) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dk-dissolve { from { opacity: 0; filter: blur(14px); } to { opacity: 1; filter: none; } }
+.dk-pframe.tr-fade { animation: dk-fade .45s ease both; } .dk-pframe.tr-slide { animation: dk-slide .4s ease both; } .dk-pframe.tr-zoom { animation: dk-zoom .4s ease both; }
+.dk-pframe.tr-flip { animation: dk-flip .55s ease both; } .dk-pframe.tr-cube { animation: dk-cube .6s ease both; } .dk-pframe.tr-gallery { animation: dk-gallery .5s ease both; } .dk-pframe.tr-dissolve { animation: dk-dissolve .6s ease both; }
+@media (prefers-reduced-motion: reduce) { .dk-pframe[class*="tr-"] { animation: none; } }
+body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .8rem; background: #111; color: #eee; font-family: sans-serif; }
+.dk-pv-bar { display: flex; gap: .5rem; align-items: center; margin-top: .6rem; flex-wrap: wrap; }
+.dk-pv-clock { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.dk-pv-notes { margin-top: .8rem; font-size: 1.25rem; line-height: 1.4; white-space: pre-wrap; max-height: 55vh; overflow: auto; }
+.dk-print { display: none; }
+@media print {
+  body.dk-printing > *:not(.dk-print) { display: none !important; }
+  body.dk-printing .dk-print { display: block; }
+  .dk-pp { break-after: page; page-break-after: always; }
+  .dk-pp.full { width: 1280px; }
+  .dk-pp .dk-slide { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .dk-pp.handout { display: grid; gap: .3in; justify-items: center; }
+  .dk-pp.h2 { grid-template-columns: 1fr; } .dk-pp.h4 { grid-template-columns: 1fr 1fr; } .dk-pp.h6 { grid-template-columns: 1fr 1fr; }
+  .dk-pnotes { white-space: pre-wrap; font-size: 11pt; margin-top: .2in; }
+}
+@media (max-width: 700px) { .dk-body { flex-direction: column; } .dk-strip { flex-direction: row; width: 100%; max-height: none; } .dk-pick { max-width: 8rem; } }
