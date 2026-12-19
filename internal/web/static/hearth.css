@@ -1595,6 +1595,7 @@ form[aria-label="Compare two versions"] select { min-width: 13rem; }
 @media (max-width: 640px) { .rd-suggest { width: auto; max-height: 40vh; position: static; } .rd-comments { width: auto; max-height: 40vh; position: static; } }
 
 /* Slides parity (slidesui.js) */
+::highlight(dk-misspelled) { text-decoration: underline wavy #e03131; text-decoration-skip-ink: none; }
 .dk-wa-outline { -webkit-text-stroke: 3px currentColor; -webkit-text-fill-color: transparent; }
 .dk-wa-shadow { text-shadow: 5px 6px 0 rgba(0,0,0,.35); }
 .dk-wa-glow { text-shadow: 0 0 10px currentColor, 0 0 26px currentColor; }
