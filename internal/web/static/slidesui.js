@@ -132,6 +132,7 @@
     if (e.ls) { t.style.lineHeight = String(e.ls); }
     t.style.textAlign = e.al === "c" ? "center" : e.al === "r" ? "right" : "left";
     if (e.t !== "text") { t.style.textAlign = e.al === "l" ? "left" : e.al === "r" ? "right" : "center"; }
+    if (e.wa) { t.classList.add("dk-wa", "dk-wa-" + e.wa); }
     fillText(t, e);
     return t;
   }
@@ -203,6 +204,94 @@
     });
     return box;
   }
+  // ---- equations: KaTeX (MIT), loaded the first time a deck holds one ----
+  var MATHBASE = (document.currentScript && document.currentScript.src) ? document.currentScript.src.replace(/[^\/]*$/, "") : "/static/";
+  var mathWait = [], mathState = "", mathHooks = [];
+  function needMath(fn) {
+    if (window.hearthMath) { fn(); return; }
+    mathWait.push(fn);
+    if (mathState) { return; }
+    mathState = "loading";
+    var l = el("link"); l.rel = "stylesheet"; l.href = MATHBASE + "katex/katex.css"; document.head.appendChild(l);
+    var s = el("script"); s.src = MATHBASE + "math.js"; s.async = true;
+    s.onload = function () { mathState = "ready"; var w = mathWait; mathWait = []; w.forEach(function (f) { f(); }); mathHooks.forEach(function (h) { h(); }); };
+    s.onerror = function () { mathState = ""; };
+    document.head.appendChild(s);
+  }
+  function eqNode(e) {
+    var box = el("div", "dk-eqbox"), inner = el("div", "dk-eqin");
+    box.style.fontSize = (e.size || 36) + "px"; box.style.color = e.c || "#000000";
+    box.style.justifyContent = e.al === "l" ? "flex-start" : e.al === "r" ? "flex-end" : "center";
+    inner.textContent = e.text || ""; box.appendChild(inner);
+    needMath(function () { window.hearthMath.render(e.text || "", inner, true); });
+    return box;
+  }
+  // ---- templates: our own decks, drawn from items every deck already has (text, shapes, lines), in Hearth's colors ----
+  var TEMPLATES = [
+    { key: "pitch", name: "Pitch", note: "Problem, answer, numbers, the ask", bg: "#1e1e24", ink: "#f1f3f5", acc: "#fb923c" },
+    { key: "status", name: "Project status", note: "Where it stands, what is next", bg: "#ffffff", ink: "#212529", acc: "#1c7ed6" },
+    { key: "training", name: "Training", note: "Agenda, lessons and a recap", bg: "#e7f5ff", ink: "#0b3d66", acc: "#0b7285" },
+    { key: "report", name: "Quarterly report", note: "Highlights, numbers, outlook", bg: "#fff4e6", ink: "#5f2a00", acc: "#c2410c" },
+    { key: "intro", name: "Team intro", note: "Who we are and how we work", bg: "#f8f4e8", ink: "#2b2b2b", acc: "#2f9e44" }
+  ];
+  // returns the slides of one template, in the deck's own 1280 by 720 units
+  function templateSlides(key, uidf) {
+    var t = TEMPLATES.filter(function (x) { return x.key === key; })[0]; if (!t) { return []; }
+    function tx(x, y, w, h, text, size, o) { var e = { id: uidf("e"), t: "text", x: x, y: y, w: w, h: h, text: text, size: size, c: t.ink }; for (var k in (o || {})) { e[k] = o[k]; } return e; }
+    function bx(kind, x, y, w, h, fill, text, o) { var e = { id: uidf("e"), t: kind, x: x, y: y, w: w, h: h, fill: fill }; if (text) { e.text = text; e.size = 28; e.c = "#ffffff"; e.al = "c"; e.b = true; } for (var k in (o || {})) { e[k] = o[k]; } return e; }
+    function bar(sl) { sl.push(bx("rect", 0, 0, 1280, 14, t.acc)); return sl; }
+    function title(txt, sub) { return bar([tx(100, 230, 1080, 150, txt, 66, { b: true, al: "l", font: "Georgia" }), bx("rect", 100, 400, 160, 6, t.acc), tx(100, 430, 1080, 70, sub, 28, { al: "l" })]); }
+    function head(txt) { return bar([tx(80, 50, 1120, 90, txt, 44, { b: true, al: "l", font: "Georgia" }), bx("rect", 80, 142, 120, 5, t.acc)]); }
+    var S = [];
+    function slide(els, notes) { S.push({ id: uidf("s"), bg: t.bg, els: els, notes: notes || "" }); }
+    if (key === "pitch") {
+      slide(title("Your company, in one line", "Your name, the date"), "Open with the line you want them to repeat.");
+      var a = head("The problem"); a.push(tx(80, 190, 1120, 420, "Who has it\nWhat it costs them today\nWhy now", 34, { list: "ul", al: "l" })); slide(a);
+      a = head("The answer"); a.push(bx("round", 80, 200, 340, 300, t.acc, "What we built"), bx("round", 470, 200, 340, 300, "#c2410c", "Why it works"), bx("round", 860, 200, 340, 300, "#7048e8", "Who it is for")); slide(a);
+      a = head("The numbers"); a.push(tx(80, 230, 340, 130, "0", 110, { b: true, c: t.acc, al: "c" }), tx(80, 370, 340, 60, "customers", 28, { al: "c" }), tx(470, 230, 340, 130, "0%", 110, { b: true, c: t.acc, al: "c" }), tx(470, 370, 340, 60, "growth", 28, { al: "c" }), tx(860, 230, 340, 130, "0", 110, { b: true, c: t.acc, al: "c" }), tx(860, 370, 340, 60, "months of runway", 28, { al: "c" })); slide(a);
+      a = head("The ask"); a.push(tx(80, 200, 1120, 120, "What you need from them, and what it unlocks", 40, { al: "l" }), bx("round", 80, 400, 520, 110, t.acc, "Next step")); slide(a);
+    } else if (key === "status") {
+      slide(title("Project name: status", "Week of, owner"));
+      var b = head("Where it stands"); b.push(bx("round", 80, 200, 340, 120, "#2f9e44", "On track"), bx("round", 470, 200, 340, 120, "#e67700", "At risk"), bx("round", 860, 200, 340, 120, "#e03131", "Blocked"), tx(80, 350, 340, 250, "Done and shipping", 28, { list: "ul", al: "l" }), tx(470, 350, 340, 250, "Needs a decision", 28, { list: "ul", al: "l" }), tx(860, 350, 340, 250, "Waiting on someone", 28, { list: "ul", al: "l" })); slide(b);
+      b = head("Timeline"); b.push({ id: uidf("e"), t: "line", x: 100, y: 360, w: 1080, h: 1, stroke: t.acc, sw: 6 });
+      ["Kickoff", "Design", "Build", "Test", "Launch"].forEach(function (m, i) { var cx = 130 + i * 255; b.push(bx("ellipse", cx - 20, 340, 40, 40, i < 2 ? "#2f9e44" : t.acc), tx(cx - 90, i % 2 ? 390 : 270, 180, 60, m, 26, { al: "c", b: true })); }); slide(b);
+      b = head("Next steps"); b.push(tx(80, 190, 1120, 420, "What happens this week, who owns it, and by when", 34, { list: "ol", al: "l" })); slide(b);
+    } else if (key === "training") {
+      slide(title("Course title", "Presenter, date"));
+      var c = head("Agenda"); c.push(tx(80, 190, 1120, 420, "What you will learn\nHow we will do it\nWhat you can do afterward", 36, { list: "ol", al: "l" })); slide(c);
+      c = head("Lesson one"); c.push(tx(80, 190, 600, 420, "The idea in a sentence\nAn example from the job\nWhat to watch for", 30, { list: "ul", al: "l" }), bx("round", 740, 190, 460, 380, t.acc, "Picture or demo")); slide(c);
+      c = head("Check yourself"); c.push(tx(80, 200, 1120, 120, "Question for the room", 40, { b: true, al: "l" }), bx("round", 80, 360, 540, 100, t.acc, "Answer A"), bx("round", 660, 360, 540, 100, "#c2410c", "Answer B")); slide(c);
+      c = head("Recap"); c.push(tx(80, 190, 1120, 420, "Three things to remember", 36, { list: "ul", al: "l" })); slide(c);
+    } else if (key === "report") {
+      slide(title("Quarterly report", "Quarter and year, team"));
+      var d = head("Highlights"); d.push(tx(80, 190, 1120, 420, "The biggest win\nWhat moved the numbers\nWhat we learned", 36, { list: "ul", al: "l" })); slide(d);
+      d = head("By the numbers"); d.push({ id: uidf("e"), t: "table", x: 80, y: 190, w: 1120, h: 300, size: 26, c: t.ink, tbl: JSON.stringify({ rows: [["Measure", "Last quarter", "This quarter", "Change"], ["Revenue", "0", "0", "0%"], ["Customers", "0", "0", "0%"], ["Support time", "0", "0", "0%"]], head: true }) }); slide(d);
+      d = head("Outlook"); d.push(bx("round", 80, 200, 540, 300, t.acc, "Next quarter"), tx(660, 200, 540, 300, "What we will do\nWhat could change it", 32, { list: "ul", al: "l" })); slide(d);
+    } else {
+      slide(title("Meet the team", "Who we are"));
+      var f = head("What we do"); f.push(tx(80, 190, 1120, 420, "Our work in one sentence\nWho it helps\nWhy we love it", 36, { list: "ul", al: "l" })); slide(f);
+      f = head("The people"); [0, 1, 2].forEach(function (i) { f.push(bx("ellipse", 120 + i * 380, 200, 220, 220, ["#2f9e44", t.acc, "#7048e8"][i], "Name"), tx(90 + i * 380, 440, 280, 60, "Role", 28, { al: "c" })); }); slide(f);
+      f = head("How to reach us"); f.push(tx(80, 200, 1120, 300, "Email\nChat\nOffice hours", 36, { list: "ul", al: "l" })); slide(f);
+    }
+    return S;
+  }
+  function templateGallery(deckW, deckH, uidf, onPick, scaledf) {
+    var o = el("div", "dk-help"), box = el("div", "dk-helpbox dk-gallery");
+    box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Templates");
+    box.appendChild(el("h3", "", "Templates"));
+    box.appendChild(el("p", "small", "Pick one. A new, empty deck becomes the template; otherwise its slides are added after your last slide."));
+    var grid = el("div", "dk-gal");
+    TEMPLATES.forEach(function (t) {
+      var card = el("button", "ghost dk-galcard"); card.type = "button"; card.setAttribute("data-tpl", t.key);
+      var sl = templateSlides(t.key, uidf), fake = { w: deckW, h: deckH, slides: sl };
+      card.appendChild(scaledf(fake, sl[1] || sl[0], 220)); card.appendChild(el("b", "", t.name)); card.appendChild(el("span", "small", t.note));
+      card.addEventListener("click", function () { o.remove(); onPick(t.key); });
+      grid.appendChild(card);
+    });
+    box.appendChild(grid);
+    var c = el("button", "ghost small", "Close"); c.type = "button"; c.addEventListener("click", function () { o.remove(); }); box.appendChild(c);
+    o.appendChild(box); o.addEventListener("click", function (e) { if (e.target === o) { o.remove(); } }); document.body.appendChild(o); c.focus();
+  }
   function drawEl(e, live) {
     var n = el("div", "dk-el dk-" + e.t);
     n.dataset.id = e.id;
@@ -213,6 +302,7 @@
     if (e.sh) { n.style.filter = "drop-shadow(4px 6px 8px rgba(0,0,0,.4))"; }
     var sx = e.fx ? -1 : 1, sy = e.fy ? -1 : 1;
     if (e.t === "video" || e.t === "audio") { n.appendChild(mediaNode(e, live)); return n; }
+    if (e.t === "eq") { n.appendChild(eqNode(e)); return n; }
     if (e.t === "chart") { n.appendChild(chartNode(e)); return n; } // no background of its own: what sits behind it shows through, as in Google Slides
     if (e.t === "img") {
       var im = el("img"); im.src = e.src || ""; im.alt = e.alt || ""; im.draggable = false;
@@ -506,6 +596,117 @@
       fetch(u, { mode: "cors" }).then(function (r) { if (!r.ok) { throw new Error("no"); } return r.blob(); }).then(function (b) { pictureFrom(b); }).catch(function () { st.status = "That site does not let the picture be copied. Save it and add it from your computer."; draw(); });
     });
     sep(tools);
+    // ---- diagrams, word art, equations, special characters, templates ----
+    mathHooks.push(function () { draw(); });
+    var DIAGRAMS = [["process", "Process"], ["cycle", "Cycle"], ["hierarchy", "Hierarchy"], ["timeline", "Timeline"], ["grid", "Grid"], ["relationship", "Relationship"]];
+    var DCOL = ["#c2410c", "#1c7ed6", "#2f9e44", "#7048e8", "#0b7285", "#a61e4d"];
+    // a diagram is a group of ordinary shapes, lines and text, so it edits, exports and prints like everything else on the slide
+    function diagramEls(kind) {
+      var out = [], X0 = 100, Y0 = 150, W = deck.w - 200, H = deck.h - 260, cx = deck.w / 2, cy = Y0 + H / 2;
+      function node(shape, x, y, w, h, i, label, o) { var e = { t: shape, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), fill: DCOL[i % DCOL.length], text: label, size: 28, c: "#ffffff", al: "c", b: true }; for (var k in (o || {})) { e[k] = o[k]; } out.push(e); return e; }
+      function vec(x1, y1, x2, y2) { out.push({ t: "arrow", x: Math.round(Math.min(x1, x2)), y: Math.round(Math.min(y1, y2)), w: Math.max(1, Math.round(Math.abs(x2 - x1))), h: Math.max(1, Math.round(Math.abs(y2 - y1))), stroke: "#868e96", sw: 4, ah: true, fx: x2 < x1, fy: y2 < y1 }); }
+      function ln(x, y, w, h) { out.push({ t: "line", x: Math.round(x), y: Math.round(y), w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)), stroke: "#868e96", sw: 4 }); }
+      var i;
+      if (kind === "process") {
+        var gap = 56, bw = (W - 3 * gap) / 4;
+        for (i = 0; i < 4; i++) { node("round", X0 + i * (bw + gap), cy - 70, bw, 140, i, "Step " + (i + 1)); if (i < 3) { vec(X0 + i * (bw + gap) + bw + 6, cy, X0 + (i + 1) * (bw + gap) - 6, cy); } }
+      } else if (kind === "cycle") {
+        var rx = Math.min(W / 3, 330), ry = Math.min(H / 2 - 50, 170), pts = [];
+        for (i = 0; i < 4; i++) { var a = -Math.PI / 2 + i * Math.PI / 2; pts.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]); }
+        for (i = 0; i < 4; i++) { var p = pts[i], q = pts[(i + 1) % 4]; vec(p[0] + (q[0] - p[0]) * 0.32, p[1] + (q[1] - p[1]) * 0.32, p[0] + (q[0] - p[0]) * 0.68, p[1] + (q[1] - p[1]) * 0.68); }
+        for (i = 0; i < 4; i++) { node("ellipse", pts[i][0] - 110, pts[i][1] - 50, 220, 100, i, "Stage " + (i + 1)); }
+      } else if (kind === "hierarchy") {
+        var kw = 260, kg = (W - 3 * kw) / 2, ty = Y0 + 10, ky = Y0 + 250;
+        ln(cx, ty + 100, 1, 70); ln(X0 + kw / 2, ty + 170, 2 * (kw + kg), 1);
+        for (i = 0; i < 3; i++) { ln(X0 + i * (kw + kg) + kw / 2, ty + 170, 1, ky - ty - 170); node("round", X0 + i * (kw + kg), ky, kw, 100, i + 1, "Team " + (i + 1)); }
+        node("round", cx - 150, ty, 300, 100, 0, "Leader");
+      } else if (kind === "timeline") {
+        ln(X0, cy, W, 1); out[out.length - 1].sw = 6;
+        for (i = 0; i < 5; i++) {
+          var mx = X0 + 40 + i * ((W - 80) / 4);
+          node("ellipse", mx - 18, cy - 18, 36, 36, i, "");
+          out.push({ t: "text", x: Math.round(mx - 100), y: Math.round(i % 2 ? cy + 40 : cy - 130), w: 200, h: 90, text: "Milestone " + (i + 1) + "\nDate", size: 24, al: "c", c: "#212529" });
+        }
+      } else if (kind === "grid") {
+        var cw = (W - 2 * 30) / 3, ch = (H - 30) / 2;
+        for (i = 0; i < 6; i++) { node("round", X0 + (i % 3) * (cw + 30), Y0 + Math.floor(i / 3) * (ch + 30), cw, ch, i, "Item " + (i + 1)); }
+      } else {
+        var r = 150, d = 85;
+        node("ellipse", cx - d - r, cy + 49 - r, 2 * r, 2 * r, 1, "A", { op: 0.6, size: 40 });
+        node("ellipse", cx + d - r, cy + 49 - r, 2 * r, 2 * r, 3, "B", { op: 0.6, size: 40 });
+        node("ellipse", cx - r, cy - 98 - r, 2 * r, 2 * r, 0, "C", { op: 0.6, size: 40 });
+      }
+      return out;
+    }
+    pick(tools, "Diagram", DIAGRAMS, function (v) {
+      var g = uid("g"), ids = [], ops = diagramEls(v).map(function (e) { e.id = uid("e"); e.g = g; ids.push(e.id); return { t: "e", sid: slide().id, el: e }; });
+      run(ops); st.ids = ids;
+    });
+    var WORDART = [["outline", "Outline"], ["shadow", "Shadow"], ["glow", "Glow"], ["gradient", "Gradient"], ["neon", "Neon"], ["retro", "Retro"], ["none", "Plain"]];
+    var WACOL = { outline: "#c2410c", shadow: "#212529", glow: "#1c7ed6", gradient: "#c2410c", neon: "#e64980", retro: "#c2410c" };
+    pick(tools, "Word art", WORDART, function (v) {
+      var texts = selEls().filter(function (e) { return e.t === "text"; });
+      if (texts.length) { run(texts.map(function (e) { return put(e.id, { wa: v === "none" ? "" : v }); })); return; }
+      if (v === "none") { return; }
+      addEl("text", { text: "Word art", size: 96, b: true, al: "c", w: 760, h: 150, x: Math.round(deck.w / 2 - 380), y: Math.round(deck.h / 2 - 75), wa: v, c: WACOL[v], font: "Impact" });
+    });
+    function eqDialog(item) {
+      var o = el("div", "dk-help"), box = el("div", "dk-helpbox dk-eqdlg"), ta = el("textarea"), prev = el("div", "dk-eqprev");
+      box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Equation");
+      box.appendChild(el("h3", "", item ? "Edit equation" : "Insert equation"));
+      box.appendChild(el("p", "small", "Write it as LaTeX. The preview shows what lands on the slide."));
+      ta.value = item ? item.text : "x = \\frac{-b \\pm \\sqrt{b^{2} - 4ac}}{2a}"; ta.rows = 3; ta.setAttribute("aria-label", "LaTeX"); ta.spellcheck = false; box.appendChild(ta);
+      var quick = el("div", "dk-eqquick");
+      [["Fraction", "\\frac{a}{b}"], ["Root", "\\sqrt{x}"], ["Power", "x^{2}"], ["Index", "x_{i}"], ["Sum", "\\sum_{i=1}^{n} x_i"], ["Integral", "\\int_{a}^{b} f(x)\\,dx"], ["Limit", "\\lim_{x \\to \\infty} f(x)"], ["Greek", "\\alpha\\ \\beta\\ \\gamma\\ \\pi\\ \\theta"], ["Matrix", "\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}"], ["Plus minus", "\\pm"], ["Arrow", "\\rightarrow"], ["Not equal", "\\neq"]].forEach(function (q) {
+        var b = el("button", "ghost small", q[0]); b.type = "button"; b.addEventListener("click", function () { var s = ta.selectionStart, e = ta.selectionEnd; ta.value = ta.value.slice(0, s) + q[1] + ta.value.slice(e); ta.focus(); ta.selectionStart = ta.selectionEnd = s + q[1].length; show(); }); quick.appendChild(b);
+      });
+      box.appendChild(quick); box.appendChild(prev);
+      function show() { prev.textContent = ta.value; needMath(function () { window.hearthMath.render(ta.value, prev, true); }); }
+      ta.addEventListener("input", show); show();
+      var ok = el("button", "primary small", item ? "Update" : "Insert"), no = el("button", "ghost small", "Cancel"); ok.type = "button"; no.type = "button";
+      ok.addEventListener("click", function () {
+        var v = ta.value.trim().slice(0, 2000); o.remove(); if (!v) { return; }
+        if (item) { run([put(item.id, { text: v })]); } else { addEl("eq", { text: v, size: 44, al: "c", c: "#000000", w: 640, h: 130, x: Math.round(deck.w / 2 - 320), y: Math.round(deck.h / 2 - 65) }); }
+      });
+      no.addEventListener("click", function () { o.remove(); });
+      var row = el("div", "dk-eqrow"); row.appendChild(ok); row.appendChild(no); box.appendChild(row);
+      o.appendChild(box); o.addEventListener("click", function (e) { if (e.target === o) { o.remove(); } }); document.body.appendChild(o); ta.focus();
+    }
+    btn(tools, "Equation", "Insert an equation written in LaTeX", function () { eqDialog(null); });
+    btn(tools, "Edit equation", "Change the selected equation", function () { var e = selEls()[0]; if (e && e.t === "eq") { eqDialog(e); } });
+    var SYMS = [["Arrows", "\u2190 \u2192 \u2191 \u2193 \u2194 \u21D2 \u21D4 \u21A9 \u2197 \u2198"], ["Math", "\u00B1 \u00D7 \u00F7 \u2260 \u2248 \u2264 \u2265 \u221E \u221A \u2211 \u220F \u222B \u2202 \u2206 \u00B0 \u00B5 \u2030 \u00B2 \u00B3"], ["Greek", "\u03B1 \u03B2 \u03B3 \u03B4 \u03B5 \u03B8 \u03BB \u03BC \u03C0 \u03C3 \u03C6 \u03C9 \u0394 \u03A3 \u03A9"], ["Marks", "\u2022 \u25E6 \u25AA \u2605 \u2606 \u2713 \u2717 \u00A7 \u00B6 \u2020 \u00A9 \u00AE \u2122 \u2026 \u2014"], ["Money", "$ \u20AC \u00A3 \u00A5 \u00A2 \u20B9 \u20A9"], ["Emoji", "\uD83D\uDE00 \uD83D\uDE0A \uD83D\uDE0D \uD83E\uDD14 \uD83D\uDC4D \uD83D\uDC4F \uD83D\uDE4C \uD83D\uDD25 \u2B50 \u2705 \u274C \u26A0\uFE0F \uD83D\uDCA1 \uD83C\uDFAF \uD83D\uDE80 \uD83D\uDCC8 \uD83D\uDCC5 \uD83D\uDCCE \uD83D\uDD12 \uD83C\uDF89"]];
+    function symbolDialog() {
+      var o = el("div", "dk-help"), box = el("div", "dk-helpbox dk-symdlg"), ed = document.activeElement && document.activeElement.isContentEditable ? document.activeElement : null, saved = null;
+      if (ed && window.getSelection().rangeCount) { saved = window.getSelection().getRangeAt(0).cloneRange(); }
+      box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Special characters");
+      box.appendChild(el("h3", "", "Special characters"));
+      box.appendChild(el("p", "small", ed ? "Click one to put it in the text you are editing." : "Click one to add it on the slide as text."));
+      SYMS.forEach(function (g) {
+        box.appendChild(el("b", "small", g[0])); var row = el("div", "dk-symrow");
+        g[1].split(" ").forEach(function (ch) {
+          var b = el("button", "ghost", ch); b.type = "button"; b.setAttribute("aria-label", "Insert " + ch);
+          b.addEventListener("mousedown", function (e) { e.preventDefault(); });
+          b.addEventListener("click", function () {
+            if (ed && document.body.contains(ed)) { ed.focus(); if (saved) { var s = window.getSelection(); s.removeAllRanges(); s.addRange(saved); } document.execCommand("insertText", false, ch); saved = window.getSelection().rangeCount ? window.getSelection().getRangeAt(0).cloneRange() : saved; }
+            else { o.remove(); addEl("text", { text: ch, size: 96, al: "c", w: 200, h: 140 }); }
+          });
+          row.appendChild(b);
+        });
+        box.appendChild(row);
+      });
+      var c = el("button", "ghost small", "Close"); c.type = "button"; c.addEventListener("click", function () { o.remove(); }); box.appendChild(c);
+      o.appendChild(box); o.addEventListener("click", function (e) { if (e.target === o) { o.remove(); } }); document.body.appendChild(o);
+    }
+    btn(tools, "Special characters", "Arrows, math signs, Greek letters, marks and emoji", function () { symbolDialog(); });
+    function useTemplate(key) {
+      var fresh = deck.slides.length === 1 && deck.slides[0].els.every(function (e) { return e.t === "text" && e.w >= 1000 && (e.size === 64 || e.size === 28); }) && !deck.slides[0].notes;
+      var sls = templateSlides(key, uid), sx = deck.w / 1280, sy = deck.h / 720;
+      if (sx !== 1 || sy !== 1) { sls.forEach(function (s) { s.els.forEach(function (e) { e.x = Math.round(e.x * sx); e.w = Math.max(1, Math.round(e.w * sx)); e.y = Math.round(e.y * sy); e.h = Math.max(1, Math.round(e.h * sy)); }); }); }
+      var at = fresh ? 1 : deck.slides.length, ops = sls.map(function (s, i) { return { t: "s+", at: at + i, slide: s }; });
+      if (fresh) { ops.push({ t: "s-", id: deck.slides[0].id }); }
+      st.ids = []; run(ops); st.cur = fresh ? 0 : at; st.status = "Template added: " + sls.length + " slides."; draw();
+    }
+    btn(tools, "Templates", "Start from one of our own decks", function () { templateGallery(deck.w, deck.h, uid, useTemplate, function (d, s, w) { return scaled(d, s, w); }); });
     tools = grp(bar1, "Edit");
     btn(tools, "Undo", "Undo (Ctrl+Z)", undo); btn(tools, "Redo", "Redo (Ctrl+Y)", redo);
     btn(tools, "Find", "Find and replace (Ctrl+H)", function () { toggleFind(); });
@@ -725,11 +926,11 @@
     pick(tools2, "Download", [["pptx", "PowerPoint (.pptx)"], ["odp", "OpenDocument (.odp)"], ["png", "This slide as PNG"], ["svg", "This slide as SVG"], ["pdf", "PDF (print every slide)"], ["notes", "Slides with notes"], ["h2", "Handout, 2 per page"], ["h4", "Handout, 4 per page"], ["h6", "Handout, 6 per page"]], function (v) { exportAs(v); }, true);
     // ---- the menu bar and the one context toolbar: every control above is moved into one of them, so every action stays reachable ----
     var MENUS = [
-      ["File", ["Download"]],
+      ["File", ["Templates", "Download"]],
       ["Edit", ["Copy", "Cut", "Paste", "Remove", "Find"]],
       ["View", ["Comments", "Sorter", "Master", "From start", "Presenter view", "Questions"]],
-      ["Insert", ["Comment", "Text", "Shape", "Line", "Arrow", "Picture", "By link", "Video", "Audio", "Insert table", "From Sheets", "Slide number"]],
-      ["Format", ["Top", "Middle", "Bottom", "Text fit", "Spacing", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "L:Background", "All slides", "Image mask", "Crop", "Crop handles", "Brightness", "Contrast", "Gray", "Alt text", "Autoplay", "Loop", "Start/stop", "Merge right", "Merge down", "Unmerge", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row"]],
+      ["Insert", ["Comment", "Text", "Shape", "Line", "Arrow", "Picture", "By link", "Video", "Audio", "Insert table", "From Sheets", "Diagram", "Word art", "Equation", "Special characters", "Slide number"]],
+      ["Format", ["Top", "Middle", "Bottom", "Text fit", "Spacing", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "L:Background", "All slides", "Image mask", "Crop", "Crop handles", "Brightness", "Contrast", "Gray", "Alt text", "Edit equation", "Autoplay", "Loop", "Start/stop", "Merge right", "Merge down", "Unmerge", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row"]],
       ["Slide", ["+ Slide", "New slide with layout", "Duplicate", "Delete slide", "Move up", "Move down", "Skip", "Theme", "Slide size", "Transition", "Animation", "Start"]],
       ["Arrange", ["Rotate", "Flip", "Flip down", "Front", "Forward", "Backward", "Back", "Align", "Group", "Ungroup"]],
       ["Tools", ["Update charts", "Shortcuts"]]
@@ -1307,6 +1508,7 @@
       if (!node || !canEdit) { return; }
       var item = find(node.dataset.id), t = node.querySelector(".dk-text");
       var cellNode = e.target.closest && e.target.closest("td,th");
+      if (item && item.t === "eq") { eqDialog(item); return; }
       if (item && item.t === "table" && cellNode) {
         st.busy = true; st.ids = [item.id]; st.cell = { id: item.id, r: +cellNode.dataset.r, c: +cellNode.dataset.c };
         cellNode.contentEditable = "true"; cellNode.spellcheck = true; cellNode.focus(); st.edit = { node: cellNode };
