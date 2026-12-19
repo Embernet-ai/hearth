@@ -378,6 +378,7 @@ BlocklistRemoved
 CanManageBlocklist
 WS
 Sheets
+Notebook
 WSImport
 AI
 MX

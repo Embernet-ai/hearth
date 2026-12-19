@@ -218,8 +218,10 @@ type Config struct {
 	// The assistant inside Hearth talks to a model the customer runs, over the OpenAI-compatible API. Empty AssistantBaseURL
 	// turns it off and the page says so: there is no default and never a cloud one. AssistantAPIKey is optional.
 	AssistantBaseURL string
-	AssistantModel   string
-	AssistantAPIKey  string
+	// AssistantEmbedModel is the model the Notebook embeds with, on the same server.
+	AssistantEmbedModel string
+	AssistantModel      string
+	AssistantAPIKey     string
 	// The Fireball Hub is the third way in to that endpoint: it signs a person in at its own door and calls
 	// /mcp as them with its own assertion (internal/hubassert). HubJWKSURL is the Hub core's key set
 	// (HEARTH_HUB_JWKS_URL); empty turns it off. HubAudience is the name Hearth has in the Hub, hearth by default.
@@ -566,6 +568,11 @@ func Load() (*Config, error) {
 	cfg.AssistantBaseURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_BASE_URL")), "/")
 	cfg.AssistantModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_MODEL"))
 	cfg.AssistantAPIKey = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_API_KEY"))
+	// The Notebook's embedding model. nomic-embed-text is what the private model app carries for it.
+	cfg.AssistantEmbedModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_EMBED_MODEL"))
+	if cfg.AssistantEmbedModel == "" {
+		cfg.AssistantEmbedModel = "nomic-embed-text"
+	}
 	if cfg.AssistantBaseURL != "" {
 		if u, err := url.Parse(cfg.AssistantBaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			fail("HEARTH_ASSISTANT_BASE_URL must be an http or https address, got %q", cfg.AssistantBaseURL)

@@ -38,6 +38,7 @@ export const mine: RailGroup = {
     { label: 'Tools', href: '/tools', show: (pg) => !!pg.ToolsOn },
     { label: 'Schedule & Time', href: '/schedule', badge: (pg) => pg.SchedulePending, on: pre('/schedule') },
     { label: 'Assistant', href: '/assistant' },
+    { label: 'Notebook', href: '/notebook' },
     { label: 'University', href: '/university', show: (pg) => !!pg.UniversityOn, on: pre('/university') },
     // Mail is the one email place: its folders include Sent and the Outbox (what is still waiting to send), and the count of what is waiting shows here.
     { label: 'Mail', href: '/mail', badge: (pg) => pg.Undecided, on: (p) => p === '/mail' || p.startsWith('/mail/') || p === '/outbox' },

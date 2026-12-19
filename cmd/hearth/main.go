@@ -58,6 +58,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/maint"
 	"github.com/Embernet-ai/hearth/internal/mautic"
 	"github.com/Embernet-ai/hearth/internal/mcpserver"
+	"github.com/Embernet-ai/hearth/internal/notebook"
 	"github.com/Embernet-ai/hearth/internal/notify"
 	"github.com/Embernet-ai/hearth/internal/offline"
 	"github.com/Embernet-ai/hearth/internal/plant"
@@ -696,9 +697,13 @@ func run() error {
 	}
 	// The assistant: a model the customer runs, answering with the same tools the connector serves, as the signed-in person. With no
 	// endpoint set it is built but off, and its pages say so.
-	aiClient := assistant.New(assistant.Config{BaseURL: cfg.AssistantBaseURL, Model: cfg.AssistantModel, APIKey: cfg.AssistantAPIKey})
+	aiClient := assistant.New(assistant.Config{BaseURL: cfg.AssistantBaseURL, Model: cfg.AssistantModel, EmbedModel: cfg.AssistantEmbedModel, APIKey: cfg.AssistantAPIKey})
 	aiAudit := func(ctx context.Context, orgID, actorID, action string, details map[string]any) error {
 		return audit.Record(ctx, pools.Web, audit.Entry{OrgID: orgID, ActorID: actorID, Action: action, EntityType: "assistant", EntityID: orgID, After: details})
+	}
+	notebookSvc, err := notebook.New(aiClient, searchSvc, docsSvc, pools.Web, notebook.Audit(aiAudit))
+	if err != nil {
+		return fmt.Errorf("notebook: %w", err)
 	}
 	aiSvc, err := assistant.NewService(aiClient, mcpSrv, aiAudit)
 	if err != nil {
@@ -710,7 +715,7 @@ func run() error {
 	}
 	site, err := web.New(web.Deps{
 		KBBase:  kbBase,
-		Mailbox: mailboxSvc, Assistant: aiSvc, AssistantKeySet: cfg.AssistantAPIKey != "", AssistantAudit: aiAudit,
+		Mailbox: mailboxSvc, Assistant: aiSvc, Notebook: notebookSvc, AssistantKeySet: cfg.AssistantAPIKey != "", AssistantAudit: aiAudit,
 		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Machine: machineSvc, University: uniSvc, UniversityURL: cfg.UniversityPublicURL, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, Workspace: wsSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc,
 		Agents: agentsSvc, Connector: mcpSrv, Canvas: set.Canvas, API: apiSvc,
 		Offline: offlineSvc, Search: searchSvc, OpsSearch: opsSearcher(ops),

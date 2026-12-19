@@ -1339,3 +1339,15 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 .docedit .richbox:focus-within { border-color: var(--line-strong, var(--edge)); box-shadow: none; }
 .docedit .richbox .ProseMirror { outline: none; }
 .docedit .docmeta, .docedit .docmeta a { color: var(--fg); }
+
+/* The Notebook (notebook.svelte) */
+.notebook { display: flex; flex-direction: column; gap: .9rem; max-width: 52rem; }
+.notebook-form textarea { min-height: 5rem; }
+.notebook-answer { display: flex; flex-direction: column; gap: .6rem; }
+.notebook-text { white-space: pre-wrap; font-size: 1.02rem; line-height: 1.55; margin: 0; }
+.notebook-cite { display: inline-flex; align-items: center; justify-content: center; min-width: 1.15rem; height: 1.15rem; margin: 0 .1rem; padding: 0 .25rem; border-radius: 999px; background: var(--hover); border: 1px solid var(--line-strong, var(--edge)); font-size: .7rem; font-weight: 600; vertical-align: text-top; text-decoration: none; color: var(--fg); }
+.notebook-h { margin: .4rem 0 0; font-size: .95rem; }
+.notebook-sources { margin: 0; padding-left: 1.4rem; display: flex; flex-direction: column; gap: .6rem; }
+.notebook-sources p { margin: .15rem 0 0; }
+.notebook-old summary { cursor: pointer; }
+.notebook-old .notebook-answer { margin-top: .5rem; }
