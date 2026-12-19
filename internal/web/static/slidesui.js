@@ -1522,6 +1522,7 @@
     // a second press on the same item starts typing. This is read from the presses, not the browser's double click, because the first
     // release repaints the stage and a double click is lost when the item under the pointer is a new one.
     stageBox.addEventListener("dblclick", function (e) { beginEdit(e); });
+    function stripZW(root) { var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n; while ((n = w.nextNode())) { if (n.textContent.indexOf("\u200b") >= 0) { n.textContent = n.textContent.replace(/\u200b/g, ""); } } }
     function beginEdit(e) {
       if (st.busy) { return; }
       var node = e.target.closest && e.target.closest(".dk-el");
@@ -1560,10 +1561,13 @@
         if (finished) { return; } finished = true;
         t.removeEventListener("blur", onBlur); document.removeEventListener("selectionchange", remember); document.removeEventListener("mousedown", outside, true);
         st.busy = false; st.edit = null;
+        stripZW(t);
         var out = serialize(t);
         t.removeAttribute("contenteditable");
-        var same = out.text === (item.text || "") && JSON.stringify(out.runs) === JSON.stringify(item.runs || []);
-        if (!same) { run([put(item.id, { text: out.text, runs: out.runs.length ? out.runs : null })]); } else { draw(); }
+        var same = out.text.replace(/\u200b/g, "") === (item.text || "") && JSON.stringify(out.runs) === JSON.stringify(item.runs || []);
+        var patch = { text: out.text, runs: out.runs.length ? out.runs : null };
+        if (ed.list) { patch.list = ed.list; same = false; }
+        if (!same) { run([put(item.id, patch)]); } else { draw(); }
       }
       // the toolbar's own controls take focus; that is not the end of typing. A click anywhere else is.
       function inBars(n) { return n && (bar1.contains(n) || bar2.contains(n) || findBar.contains(n)); }
@@ -1571,6 +1575,31 @@
       function outside(ev) { if (!t.contains(ev.target) && !inBars(ev.target)) { done(); } }
       t.addEventListener("blur", onBlur);
       document.addEventListener("mousedown", outside, true);
+      // Markdown shortcuts as Google Slides has them: "* " or "- " starts a bulleted list, "1. " a numbered one, **bold**, *italic* and ~~strike~~
+      // turn into the style when the closing mark is typed
+      t.addEventListener("input", function (ev) {
+        if (ev.isComposing || ev.inputType === "deleteContentBackward") { return; }
+        var sel = window.getSelection(); if (!sel.rangeCount || !sel.isCollapsed) { return; }
+        var node = sel.anchorNode, off = sel.anchorOffset; if (!node || node.nodeType !== 3 || !t.contains(node)) { return; }
+        var before = node.textContent.slice(0, off);
+        if (node === t.firstChild && off <= 3) {
+          var m = /^(\*|-|1\.) $/.exec(before.replace(/\u00a0/g, " "));
+          if (m) { node.textContent = node.textContent.slice(off); sel.collapse(node, 0); ed.list = m[1] === "1." ? "ol" : "ul"; t.dataset.mdlist = ed.list; return; }
+        }
+        var rules = [[/\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, 1, 4, "font-weight:700"], [/~~([^~\s](?:[^~]*[^~\s])?)~~$/, 1, 4, "text-decoration:line-through"], [/(?:^|[^*])\*([^*\s](?:[^*]*[^*\s])?)\*$/, 1, 2, "font-style:italic"]];
+        for (var k = 0; k < rules.length; k++) {
+          var mm = rules[k][0].exec(before);
+          if (!mm) { continue; }
+          var inner = mm[rules[k][1]], start = off - inner.length - rules[k][2];
+          var r = document.createRange(); r.setStart(node, start); r.setEnd(node, off); r.deleteContents();
+          var span = el("span"); span.style.cssText = rules[k][3]; span.textContent = inner;
+          r.insertNode(span);
+          // typing carries on outside the styled word: a zero width mark after it holds the caret, and is taken out when typing ends
+          var after = document.createTextNode("\u200b"); span.parentNode.insertBefore(after, span.nextSibling);
+          sel.collapse(after, 1);
+          return;
+        }
+      });
       t.addEventListener("keydown", function (ev) {
         if (ev.key === "Escape") { ev.preventDefault(); finished = true; t.removeEventListener("blur", onBlur); document.removeEventListener("selectionchange", remember); document.removeEventListener("mousedown", outside, true); st.busy = false; st.edit = null; t.removeAttribute("contenteditable"); draw(); }
       });
