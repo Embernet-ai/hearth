@@ -13,9 +13,9 @@ import (
 
 // PField is a row or column grouping: a column of the source, counted from its first column, and how its items sort.
 type PField struct {
-	Col  int    `json:"c"`
-	Desc bool   `json:"desc,omitempty"`
-	NoTo bool   `json:"nt,omitempty"` // no total for this field's groups
+	Col  int  `json:"c"`
+	Desc bool `json:"desc,omitempty"`
+	NoTo bool `json:"nt,omitempty"` // no total for this field's groups
 }
 
 // PVal is a summary: a column of the source and what to do with it (SUM, COUNT, COUNTA, COUNTUNIQUE, AVERAGE, MAX,

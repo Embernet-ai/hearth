@@ -107,10 +107,10 @@ func TestGetPivotData(t *testing.T) {
 	g := salesSheet()
 	pivotText(t, g, Pivot{ID: "p1", Src: "A1:D7", Rows: []PField{{Col: 0}}, Cols: []PField{{Col: 1}}, Vals: []PVal{{Col: 2, Fn: "SUM"}, {Col: 3, Fn: "COUNT"}}})
 	for f, want := range map[string]string{
-		`=GETPIVOTDATA("SUM of Sales",F1,"Region","West")`:                 "120",
+		`=GETPIVOTDATA("SUM of Sales",F1,"Region","West")`:                  "120",
 		`=GETPIVOTDATA("SUM of Sales",F2,"Region","West","Product","Pump")`: "100",
 		`=GETPIVOTDATA("Sales",F1)`:                                         "280",
-		`=GETPIVOTDATA("COUNT of Units",F1,"Product","Valve")`:             "2",
+		`=GETPIVOTDATA("COUNT of Units",F1,"Product","Valve")`:              "2",
 		`=GETPIVOTDATA("SUM of Sales",A1)`:                                  "#REF!",
 		`=GETPIVOTDATA("SUM of Sales",F1,"Region","South")`:                 "#REF!",
 	} {
