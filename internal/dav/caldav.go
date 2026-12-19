@@ -111,13 +111,54 @@ func (b *calBackend) entries(ctx context.Context, ref calRef) ([]calendar.Entry,
 	w := whoFrom(ctx)
 	now := time.Now()
 	from, to := now.Add(windowBack), now.Add(windowAhead)
+	var es []calendar.Entry
+	var err error
 	if ref.owner == "" {
-		return b.s.cal.Between(ctx, w.org, w.principal, from, to)
+		es, err = b.s.cal.Between(ctx, w.org, w.principal, from, to)
+	} else if b.s.share != nil {
+		es, err = b.s.share.SharedBetween(ctx, w.org, w.principal, []string{ref.owner}, from, to)
 	}
-	if b.s.share == nil {
+	if err != nil {
+		return nil, err
+	}
+	// A repeating event is one calendar file with its rule, not a file per occurrence, so its occurrences are left out here.
+	out := es[:0]
+	for _, e := range es {
+		if e.SeriesID == "" {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// repeater is the repeating-events layer, when the store has one.
+func (b *calBackend) repeater() *calendar.SeriesService {
+	if r, ok := b.s.cal.(calendar.Repeater); ok {
+		return r.Series()
+	}
+	return nil
+}
+
+// series are the repeating events on a calendar: the person's own and their departments', or a colleague's.
+func (b *calBackend) series(ctx context.Context, ref calRef) ([]*calendar.Series, error) {
+	ss := b.repeater()
+	if ss == nil {
 		return nil, nil
 	}
-	return b.s.share.SharedBetween(ctx, w.org, w.principal, []string{ref.owner}, from, to)
+	w := whoFrom(ctx)
+	if ref.owner == "" {
+		return ss.ListFor(ctx, w.org, w.principal)
+	}
+	cals, err := b.ListCalendars(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range cals {
+		if c.Path == ref.path() {
+			return ss.OwnedBy(ctx, w.org, ref.owner)
+		}
+	}
+	return nil, nil
 }
 
 // names maps the id of each event to the name an app gave it.
@@ -175,28 +216,59 @@ func (b *calBackend) objects(ctx context.Context, ref calRef) ([]caldav.Calendar
 		}
 		out = append(out, toObject(ref.path()+name, e, r.uid))
 	}
+	ser, err := b.series(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range ser {
+		r := byID[x.ID]
+		name := r.name
+		if name == "" {
+			name = x.ID + ".ics"
+		}
+		out = append(out, seriesObject(ref.path()+name, x))
+	}
 	return out, nil
 }
 
-func (b *calBackend) find(ctx context.Context, ref calRef, name string) (*calendar.Entry, string, error) {
+// found is what a name points at: a single event, or a whole repeating series.
+type found struct {
+	entry  *calendar.Entry
+	series *calendar.Series
+	id     string
+}
+
+func (b *calBackend) lookup(ctx context.Context, ref calRef, name string) (found, error) {
 	byName, _, err := b.names(ctx, "event")
 	if err != nil {
-		return nil, "", err
+		return found{}, err
 	}
 	id, ok := byName[name]
 	if !ok {
 		id = strings.TrimSuffix(name, ".ics")
 	}
+	f := found{id: id}
 	es, err := b.entries(ctx, ref)
 	if err != nil {
-		return nil, "", err
+		return found{}, err
 	}
 	for i := range es {
 		if es[i].ID == id {
-			return &es[i], id, nil
+			f.entry = &es[i]
+			return f, nil
 		}
 	}
-	return nil, id, nil
+	ser, err := b.series(ctx, ref)
+	if err != nil {
+		return found{}, err
+	}
+	for _, x := range ser {
+		if x.ID == id {
+			f.series = x
+			return f, nil
+		}
+	}
+	return f, nil
 }
 
 func (b *calBackend) GetCalendarObject(ctx context.Context, p string, req *caldav.CalendarCompRequest) (*caldav.CalendarObject, error) {
@@ -204,19 +276,23 @@ func (b *calBackend) GetCalendarObject(ctx context.Context, p string, req *calda
 	if !ok || name == "" {
 		return nil, webdav.NewHTTPError(http.StatusNotFound, errors.New("no such event"))
 	}
-	e, _, err := b.find(ctx, ref, name)
+	f, err := b.lookup(ctx, ref, name)
 	if err != nil {
 		return nil, err
-	}
-	if e == nil {
-		return nil, webdav.NewHTTPError(http.StatusNotFound, errors.New("no such event"))
 	}
 	_, byID, err := b.names(ctx, "event")
 	if err != nil {
 		return nil, err
 	}
-	o := toObject(ref.path()+name, *e, byID[e.ID].uid)
-	return &o, nil
+	switch {
+	case f.series != nil:
+		o := seriesObject(ref.path()+name, f.series)
+		return &o, nil
+	case f.entry != nil:
+		o := toObject(ref.path()+name, *f.entry, byID[f.entry.ID].uid)
+		return &o, nil
+	}
+	return nil, webdav.NewHTTPError(http.StatusNotFound, errors.New("no such event"))
 }
 
 func (b *calBackend) ListCalendarObjects(ctx context.Context, p string, req *caldav.CalendarCompRequest) ([]caldav.CalendarObject, error) {
@@ -277,57 +353,92 @@ func (b *calBackend) PutCalendarObject(ctx context.Context, p string, cal *ical.
 	if !canEdit {
 		return nil, webdav.NewHTTPError(http.StatusForbidden, errors.New("this calendar is read only for you"))
 	}
-	params, uid, err := fromICal(cal)
+	in, err := fromICal(cal)
 	if err != nil {
 		return nil, webdav.NewHTTPError(http.StatusForbidden, err)
 	}
-	old, oldID, err := b.find(ctx, ref, name)
+	if in.params.Rule != "" && b.repeater() == nil {
+		return nil, webdav.NewHTTPError(http.StatusForbidden, errors.New("repeating events are not on in this deployment"))
+	}
+	old, err := b.lookup(ctx, ref, name)
 	if err != nil {
 		return nil, err
 	}
 	if opts != nil {
-		if opts.IfNoneMatch.IsWildcard() && old != nil {
+		if opts.IfNoneMatch.IsWildcard() && (old.entry != nil || old.series != nil) {
 			return nil, webdav.NewHTTPError(http.StatusPreconditionFailed, errors.New("it exists"))
 		}
-		if old != nil && opts.IfMatch.IsSet() {
-			ok, merr := opts.IfMatch.MatchETag(etagOf(*old, uid))
-			if merr != nil || !ok {
+		if opts.IfMatch.IsSet() && (old.entry != nil || old.series != nil) {
+			tag := ""
+			if old.series != nil {
+				tag = seriesETag(old.series)
+			} else {
+				tag = etagOf(*old.entry, in.uid)
+			}
+			if m, merr := opts.IfMatch.MatchETag(tag); merr != nil || !m {
 				return nil, webdav.NewHTTPError(http.StatusPreconditionFailed, errors.New("it changed"))
 			}
 		}
 	}
-	if old != nil && !writable(*old, ref, canEdit) {
+	if old.entry != nil && !writable(*old.entry, ref, canEdit) {
 		return nil, webdav.NewHTTPError(http.StatusForbidden, errors.New("that entry is changed where it comes from"))
 	}
+	if old.series != nil && !seriesWritable(old.series, w.principal, ref, canEdit) {
+		return nil, webdav.NewHTTPError(http.StatusForbidden, errors.New("that repeating event is changed where it comes from"))
+	}
+
+	// A repeating event that stays one: the series is rewritten in place and keeps its id and the app's name for it.
+	if in.params.Rule != "" && old.series != nil {
+		if err := b.repeater().Replace(ctx, w.org, w.principal, old.series.ID, in.params, in.skips, in.changes); err != nil {
+			return nil, webdav.NewHTTPError(http.StatusForbidden, err)
+		}
+		if err := b.remember(ctx, "event", name, old.series.ID, in.uid); err != nil {
+			return nil, err
+		}
+		return b.GetCalendarObject(ctx, p, nil)
+	}
+
 	var made *calendar.Entry
 	if ref.owner == "" {
-		made, err = b.s.cal.Create(ctx, w.org, w.principal, params)
+		made, err = b.s.cal.Create(ctx, w.org, w.principal, in.params)
 	} else {
 		if b.s.share == nil {
 			return nil, webdav.NewHTTPError(http.StatusForbidden, errors.New("shared calendars are off"))
 		}
-		made, err = b.s.share.CreateOn(ctx, w.org, w.principal, ref.owner, params)
+		made, err = b.s.share.CreateOn(ctx, w.org, w.principal, ref.owner, in.params)
 	}
 	if err != nil {
 		return nil, webdav.NewHTTPError(http.StatusForbidden, err)
 	}
-	// An update is a new event in place of the old one, because the store keeps no edit. The name the app chose follows it.
-	if old != nil {
-		if ref.owner == "" {
-			err = b.s.cal.Delete(ctx, w.org, w.principal, oldID)
-		} else {
-			err = b.s.share.DeleteShared(ctx, w.org, w.principal, oldID)
+	// A new repeating event carries its excluded dates and changed occurrences with it.
+	if made.SeriesID != "" && (len(in.skips) > 0 || len(in.changes) > 0) {
+		if err := b.repeater().Replace(ctx, w.org, w.principal, made.SeriesID, in.params, in.skips, in.changes); err != nil {
+			return nil, webdav.NewHTTPError(http.StatusForbidden, err)
 		}
-		if err != nil {
-			return nil, err
-		}
-		b.forget(ctx, "event", oldID)
 	}
-	if err := b.remember(ctx, "event", name, made.ID, uid); err != nil {
+	// A single event that became a repeating one, or the reverse: the old one is removed and the app's name follows the new.
+	switch {
+	case old.entry != nil:
+		if ref.owner == "" {
+			err = b.s.cal.Delete(ctx, w.org, w.principal, old.id)
+		} else {
+			err = b.s.share.DeleteShared(ctx, w.org, w.principal, old.id)
+		}
+	case old.series != nil:
+		err = b.repeater().Remove(ctx, w.org, w.principal, calendar.OccurrenceID(old.series.ID, old.series.StartsAt), calendar.ScopeAll)
+	}
+	if err != nil {
 		return nil, err
 	}
-	o := toObject(ref.path()+name, *made, uid)
-	return &o, nil
+	b.forget(ctx, "event", old.id)
+	objectID := made.ID
+	if made.SeriesID != "" {
+		objectID = made.SeriesID
+	}
+	if err := b.remember(ctx, "event", name, objectID, in.uid); err != nil {
+		return nil, err
+	}
+	return b.GetCalendarObject(ctx, p, nil)
 }
 
 func (b *calBackend) DeleteCalendarObject(ctx context.Context, p string) error {
@@ -336,26 +447,45 @@ func (b *calBackend) DeleteCalendarObject(ctx context.Context, p string) error {
 	if !ok || name == "" {
 		return webdav.NewHTTPError(http.StatusNotFound, errors.New("no such event"))
 	}
-	e, id, err := b.find(ctx, ref, name)
+	f, err := b.lookup(ctx, ref, name)
 	if err != nil {
 		return err
 	}
-	if e == nil {
+	canEdit := b.canEditShared(ctx, ref)
+	switch {
+	case f.series != nil:
+		if !seriesWritable(f.series, w.principal, ref, canEdit) {
+			return webdav.NewHTTPError(http.StatusForbidden, errors.New("that repeating event is changed where it comes from"))
+		}
+		err = b.repeater().Remove(ctx, w.org, w.principal, calendar.OccurrenceID(f.series.ID, f.series.StartsAt), calendar.ScopeAll)
+	case f.entry != nil:
+		if !writable(*f.entry, ref, canEdit) {
+			return webdav.NewHTTPError(http.StatusForbidden, errors.New("that entry is changed where it comes from"))
+		}
+		if ref.owner == "" {
+			err = b.s.cal.Delete(ctx, w.org, w.principal, f.id)
+		} else {
+			err = b.s.share.DeleteShared(ctx, w.org, w.principal, f.id)
+		}
+	default:
 		return webdav.NewHTTPError(http.StatusNotFound, errors.New("no such event"))
 	}
-	if !writable(*e, ref, b.canEditShared(ctx, ref)) {
-		return webdav.NewHTTPError(http.StatusForbidden, errors.New("that entry is changed where it comes from"))
-	}
-	if ref.owner == "" {
-		err = b.s.cal.Delete(ctx, w.org, w.principal, id)
-	} else {
-		err = b.s.share.DeleteShared(ctx, w.org, w.principal, id)
-	}
 	if err != nil {
 		return err
 	}
-	b.forget(ctx, "event", id)
+	b.forget(ctx, "event", f.id)
 	return nil
+}
+
+// seriesWritable: a person's own repeating events, or a colleague's who gave them edit. A department's are changed in Hearth.
+func seriesWritable(x *calendar.Series, principal string, ref calRef, canEdit bool) bool {
+	if x.SpaceID != "" {
+		return false
+	}
+	if ref.owner == "" {
+		return x.PrincipalID == principal
+	}
+	return canEdit
 }
 
 // toObject draws an entry as the one event of a calendar file.
@@ -404,28 +534,104 @@ func etagOf(e calendar.Entry, uid string) string {
 	return fmt.Sprintf("%x", h[:8])
 }
 
-// fromICal reads the one event an app sent. A repeating event is refused rather than kept as its first day only, because a calendar
-// that quietly drops every later occurrence is worse than one that says no.
-func fromICal(cal *ical.Calendar) (calendar.Params, string, error) {
-	var ev *ical.Component
+// parsedEvent is what one calendar file says: the event, and for a repeating one its skipped and changed occurrences.
+type parsedEvent struct {
+	params  calendar.Params
+	uid     string
+	skips   []time.Time
+	changes []calendar.Change
+}
+
+// fromICal reads a calendar file: one event, or a repeating event with its RRULE, EXDATEs and RECURRENCE-ID overrides.
+func fromICal(cal *ical.Calendar) (*parsedEvent, error) {
+	var master *ical.Component
+	var overrides []*ical.Component
 	for _, c := range cal.Children {
-		if c.Name == ical.CompEvent {
-			if ev != nil && c.Props.Get(ical.PropRecurrenceID) == nil {
-				return calendar.Params{}, "", errors.New("send one event at a time")
+		if c.Name != ical.CompEvent {
+			continue
+		}
+		if c.Props.Get(ical.PropRecurrenceID) != nil {
+			overrides = append(overrides, c)
+			continue
+		}
+		if master != nil {
+			return nil, errors.New("send one event at a time")
+		}
+		master = c
+	}
+	if master == nil {
+		if len(overrides) > 0 {
+			return nil, errors.New("a changed occurrence needs the repeating event it belongs to in the same file")
+		}
+		return nil, errors.New("there is no event in that file")
+	}
+	p, tz, err := eventParams(master)
+	if err != nil {
+		return nil, err
+	}
+	out := &parsedEvent{params: p}
+	out.uid, _ = master.Props.Text(ical.PropUID)
+	out.params.UID = out.uid
+	out.params.TZ = tz
+	rr := master.Props.Get(ical.PropRecurrenceRule)
+	if rr == nil {
+		if master.Props.Get(ical.PropRecurrenceDates) != nil || len(overrides) > 0 {
+			return nil, errors.New("a list of dates without a rule is not supported; add each day as its own event")
+		}
+		return out, nil
+	}
+	if len(master.Props.Values(ical.PropRecurrenceRule)) > 1 {
+		return nil, errors.New("only one repeat rule is supported")
+	}
+	if master.Props.Get(ical.PropRecurrenceDates) != nil {
+		return nil, errors.New("extra dates (RDATE) are not supported; add each day as its own event")
+	}
+	out.params.Rule = strings.TrimPrefix(rr.Value, "RRULE:")
+	loc, lerr := time.LoadLocation(tz)
+	if lerr != nil {
+		loc = time.UTC
+	}
+	for _, ex := range master.Props.Values(ical.PropExceptionDates) {
+		for _, v := range strings.Split(ex.Value, ",") {
+			cp := ical.Prop{Name: ex.Name, Params: ex.Params, Value: strings.TrimSpace(v)}
+			t, err := cp.DateTime(loc)
+			if err != nil {
+				return nil, fmt.Errorf("an excluded date is not a date: %w", err)
 			}
-			if c.Props.Get(ical.PropRecurrenceID) != nil {
-				return calendar.Params{}, "", errors.New("a changed single occurrence of a repeating event is not supported")
-			}
-			ev = c
+			out.skips = append(out.skips, originalOf(t, cp.ValueType() == ical.ValueDate, out.params))
 		}
 	}
-	if ev == nil {
-		return calendar.Params{}, "", errors.New("there is no event in that file")
+	for _, o := range overrides {
+		rid := o.Props.Get(ical.PropRecurrenceID)
+		if r := rid.Params.Get("RANGE"); strings.EqualFold(r, "THISANDFUTURE") {
+			return nil, errors.New("changes to this and all future occurrences are sent as a new series; they are not supported in one file")
+		}
+		orig, err := rid.DateTime(loc)
+		if err != nil {
+			return nil, fmt.Errorf("a changed occurrence has no usable date: %w", err)
+		}
+		op, _, err := eventParams(o)
+		if err != nil {
+			return nil, err
+		}
+		out.changes = append(out.changes, calendar.Change{Original: originalOf(orig, rid.ValueType() == ical.ValueDate, out.params), Title: op.Title, Notes: op.Notes,
+			Place: op.Place, StartsAt: op.StartsAt, EndsAt: op.EndsAt, AllDay: op.AllDay})
 	}
-	if ev.Props.Get(ical.PropRecurrenceRule) != nil || ev.Props.Get(ical.PropRecurrenceDates) != nil {
-		return calendar.Params{}, "", errors.New("repeating events are not supported yet; add each day as its own event")
+	return out, nil
+}
+
+// originalOf puts an excluded or changed date on the occurrence it names: a date for an all day series is that day's midnight in the
+// series' zone, which is where the rule puts the occurrence.
+func originalOf(t time.Time, dateOnly bool, p calendar.Params) time.Time {
+	if !dateOnly {
+		return t
 	}
-	uid, _ := ev.Props.Text(ical.PropUID)
+	loc := p.StartsAt.Location()
+	return time.Date(t.Year(), t.Month(), t.Day(), p.StartsAt.Hour(), p.StartsAt.Minute(), p.StartsAt.Second(), 0, loc)
+}
+
+// eventParams reads the details one VEVENT carries, and the zone its start is in.
+func eventParams(ev *ical.Component) (calendar.Params, string, error) {
 	title, _ := ev.Props.Text(ical.PropSummary)
 	if strings.TrimSpace(title) == "" {
 		title = "(no title)"
@@ -435,18 +641,25 @@ func fromICal(cal *ical.Calendar) (calendar.Params, string, error) {
 	p.Place, _ = ev.Props.Text(ical.PropLocation)
 	sp := ev.Props.Get(ical.PropDateTimeStart)
 	if sp == nil {
-		return calendar.Params{}, "", errors.New("the event has no start")
+		return p, "", errors.New("the event has no start")
 	}
-	start, err := ev.Props.DateTime(ical.PropDateTimeStart, time.UTC)
+	tz := "UTC"
+	if z := sp.Params.Get(ical.ParamTimezoneID); z != "" {
+		if _, err := time.LoadLocation(z); err == nil {
+			tz = z
+		}
+	}
+	loc, _ := time.LoadLocation(tz)
+	start, err := sp.DateTime(loc)
 	if err != nil {
-		return calendar.Params{}, "", fmt.Errorf("the start is not a date: %w", err)
+		return p, "", fmt.Errorf("the start is not a date: %w", err)
 	}
 	p.StartsAt = start
 	p.AllDay = sp.ValueType() == ical.ValueDate
 	if ep := ev.Props.Get(ical.PropDateTimeEnd); ep != nil {
-		end, err := ev.Props.DateTime(ical.PropDateTimeEnd, time.UTC)
+		end, err := ep.DateTime(loc)
 		if err != nil {
-			return calendar.Params{}, "", fmt.Errorf("the end is not a date: %w", err)
+			return p, "", fmt.Errorf("the end is not a date: %w", err)
 		}
 		p.EndsAt = end
 	} else if dp := ev.Props.Get(ical.PropDuration); dp != nil {
@@ -462,5 +675,94 @@ func fromICal(cal *ical.Calendar) (calendar.Params, string, error) {
 			p.EndsAt = p.StartsAt
 		}
 	}
-	return p, uid, nil
+	return p, tz, nil
+}
+
+// seriesObject draws a repeating event as one calendar file: the first occurrence with its rule and excluded dates, then each changed
+// occurrence with its RECURRENCE-ID.
+func seriesObject(p string, x *calendar.Series) caldav.CalendarObject {
+	loc := x.Location()
+	cal := ical.NewCalendar()
+	cal.Props.SetText(ical.PropVersion, "2.0")
+	cal.Props.SetText(ical.PropProductID, "-//Fireball Industries//Hearth//EN")
+	uid := x.UID
+	if uid == "" {
+		uid = x.ID + "@hearth"
+	}
+	ev := func(title, notes, place string, st, en time.Time, all bool) *ical.Event {
+		e := ical.NewEvent()
+		e.Props.SetText(ical.PropUID, uid)
+		e.Props.SetDateTime(ical.PropDateTimeStamp, time.Unix(0, 0).UTC())
+		setTime := func(name string, t time.Time) {
+			if all {
+				e.Props.SetDate(name, t.In(loc))
+				return
+			}
+			e.Props.SetDateTime(name, t.In(loc))
+			if prop := e.Props.Get(name); prop != nil && loc != time.UTC {
+				prop.Value = t.In(loc).Format("20060102T150405")
+				prop.Params.Set(ical.ParamTimezoneID, loc.String())
+			}
+		}
+		setTime(ical.PropDateTimeStart, st)
+		if all {
+			e.Props.SetDate(ical.PropDateTimeEnd, en.In(loc).AddDate(0, 0, 1))
+		} else {
+			setTime(ical.PropDateTimeEnd, en)
+		}
+		e.Props.SetText(ical.PropSummary, title)
+		if notes != "" {
+			e.Props.SetText(ical.PropDescription, notes)
+		}
+		if place != "" {
+			e.Props.SetText(ical.PropLocation, place)
+		}
+		return e
+	}
+	m := ev(x.Title, x.Notes, x.Place, x.StartsAt, x.EndsAt, x.AllDay)
+	rr := ical.NewProp(ical.PropRecurrenceRule)
+	rr.Value = x.Rule
+	m.Props.Set(rr)
+	for _, sk := range x.Skips {
+		ex := ical.NewProp(ical.PropExceptionDates)
+		if x.AllDay {
+			ex.SetValueType(ical.ValueDate)
+			ex.Value = sk.In(loc).Format("20060102")
+		} else if loc == time.UTC {
+			ex.Value = sk.UTC().Format("20060102T150405Z")
+		} else {
+			ex.Value = sk.In(loc).Format("20060102T150405")
+			ex.Params.Set(ical.ParamTimezoneID, loc.String())
+		}
+		m.Props.Add(ex)
+	}
+	cal.Children = append(cal.Children, m.Component)
+	for _, c := range x.Changes {
+		o := ev(c.Title, c.Notes, c.Place, c.StartsAt, c.EndsAt, c.AllDay)
+		rid := ical.NewProp(ical.PropRecurrenceID)
+		if x.AllDay {
+			rid.SetValueType(ical.ValueDate)
+			rid.Value = c.Original.In(loc).Format("20060102")
+		} else if loc == time.UTC {
+			rid.Value = c.Original.UTC().Format("20060102T150405Z")
+		} else {
+			rid.Value = c.Original.In(loc).Format("20060102T150405")
+			rid.Params.Set(ical.ParamTimezoneID, loc.String())
+		}
+		o.Props.Set(rid)
+		cal.Children = append(cal.Children, o.Component)
+	}
+	return caldav.CalendarObject{Path: p, ModTime: time.Unix(0, 0).UTC(), ETag: seriesETag(x), Data: cal}
+}
+
+func seriesETag(x *calendar.Series) string {
+	h := sha1.New()
+	fmt.Fprintf(h, "%s|%s|%s|%s|%s|%d|%d|%t|%s|%s", x.ID, x.UID, x.Title, x.Notes, x.Place, x.StartsAt.Unix(), x.EndsAt.Unix(), x.AllDay, x.TZ, x.Rule)
+	for _, s := range x.Skips {
+		fmt.Fprintf(h, "|x%d", s.Unix())
+	}
+	for _, c := range x.Changes {
+		fmt.Fprintf(h, "|c%d,%s,%s,%s,%d,%d,%t", c.Original.Unix(), c.Title, c.Notes, c.Place, c.StartsAt.Unix(), c.EndsAt.Unix(), c.AllDay)
+	}
+	return fmt.Sprintf("%x", h.Sum(nil)[:8])
 }

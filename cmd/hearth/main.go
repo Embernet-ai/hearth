@@ -600,6 +600,9 @@ func run() error {
 		// EmberOps (the record, the spine and the space copy) and not only in Postgres.
 		connectSvc.WithStores(set.Docs, plantFolders{set.Plant})
 	}
+	// Repeating events sit over whichever store keeps single events, so the page, the feed, the assistant and the calendar apps all
+	// read the same occurrences.
+	set.Calendar = calendar.WithSeries(set.Calendar, calendar.NewSeries(pools.Web, nil))
 	// Scheduling and the time clock: shifts, swaps, availability, wages, and the geofenced punch. A punch starts a time entry
 	// in whichever back end holds time, so the timer is the Set's. With EmberOPS each change is also copied there.
 	schedSvc := schedule.New(pools.Web, set.Time, web.NewScheduleNotifier(notifySvc))

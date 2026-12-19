@@ -83,10 +83,43 @@
                     <h4>{d3?.Title}</h4>
                     <p  class="muted small">{F.date(d3?.StartsAt)}{#if !F.t(d3?.AllDay)}, {F.timeofday(d3?.StartsAt)} to {F.timeofday(d3?.EndsAt)}{/if}{#if F.t(d3?.OwnerName)}<br>{d3?.OwnerName}{/if}{#if F.t(d3?.Place)}<br>{d3?.Place}{/if}</p>
                     {#if F.t(d3?.Notes)}<p  class="small">{d3?.Notes}</p>{/if}
+                    {#if F.t(d3?.Repeats)}<p  class="muted small"  data-repeats>{d3?.Repeats}{#if F.t(d3?.Changed)} &middot; this one was changed{/if}</p>{/if}
                     {#if F.t(d3?.ID) && S(d3?.Kind) === "event" && !S(d3?.Title).startsWith("Out: ")}
                     <div  class="row">
                       {#if F.t(dot?.Meet?.On)}<form  method="post"  action="/meetings"  data-event-meeting={S(d3?.ID)}><input  type="hidden"  name="event"  value={S(d3?.ID)}><button  class="small"  title="Start or join the video meeting for this event">Join meeting</button></form>{/if}
-                      {#if !F.t(d3?.Shared) || F.t(d3?.Editable)}<form  method="post"  action={"/calendar/" + S(d3?.ID) + "/delete"}  data-confirm="Delete this event?"  data-event-delete={S(d3?.ID)}><button  class="ghost small">Delete</button></form>{/if}
+                      {#if !F.t(d3?.Shared) || F.t(d3?.Editable)}
+                        {#if F.t(d3?.SeriesID)}
+                          <details  data-series-edit={S(d3?.ID)}>
+                            <summary  class="ghost small">Change</summary>
+                            <form  method="post"  action={"/calendar/" + S(d3?.ID) + "/edit"}  class="stack">
+                              <input  name="title"  required value={S(d3?.Title)}  aria-label="Title">
+                              <input  name="location"  value={S(d3?.Place)}  placeholder="Where"  aria-label="Where">
+                              <input  name="starts"  type="datetime-local"  required value={F.dateonly(d3?.StartsAt) + "T" + F.timeofday(d3?.StartsAt)}  aria-label="From">
+                              <input  name="ends"  type="datetime-local"  value={F.dateonly(d3?.EndsAt) + "T" + F.timeofday(d3?.EndsAt)}  aria-label="To">
+                              <input  name="notes"  value={S(d3?.Notes)}  placeholder="Notes"  aria-label="Notes">
+                              <fieldset  class="scope"><legend  class="muted small">Change</legend>
+                                <label><input  type="radio"  name="scope"  value="this"  checked> This event</label>
+                                <label><input  type="radio"  name="scope"  value="following"> This and following events</label>
+                                <label><input  type="radio"  name="scope"  value="all"> All events</label>
+                              </fieldset>
+                              <button  class="small">Save</button>
+                            </form>
+                          </details>
+                          <details  data-series-delete={S(d3?.ID)}>
+                            <summary  class="ghost small">Delete</summary>
+                            <form  method="post"  action={"/calendar/" + S(d3?.ID) + "/delete"}  class="stack"  data-event-delete={S(d3?.ID)}>
+                              <fieldset  class="scope"><legend  class="muted small">Delete</legend>
+                                <label><input  type="radio"  name="scope"  value="this"  checked> This event</label>
+                                <label><input  type="radio"  name="scope"  value="following"> This and following events</label>
+                                <label><input  type="radio"  name="scope"  value="all"> All events</label>
+                              </fieldset>
+                              <button  class="ghost small">Delete</button>
+                            </form>
+                          </details>
+                        {:else}
+                          <form  method="post"  action={"/calendar/" + S(d3?.ID) + "/delete"}  data-confirm="Delete this event?"  data-event-delete={S(d3?.ID)}><button  class="ghost small">Delete</button></form>
+                        {/if}
+                      {/if}
                     </div>
                     {/if}
                   </div>
@@ -118,6 +151,38 @@
       date rather than a time, which is what keeps it on the right day for
       somebody reading it in another timezone.
     </p>
+    <div  class="row wrap"  data-repeat>
+      <label  for="repeat">Repeat</label>
+      <select  id="repeat"  name="repeat"  aria-label="Repeat">
+        <option  value="none">Does not repeat</option>
+        <option  value="daily">Daily</option>
+        <option  value="weekdays">Every weekday</option>
+        <option  value="weekly">Weekly</option>
+        <option  value="monthly">Monthly</option>
+        <option  value="yearly">Yearly</option>
+      </select>
+      <label  for="interval">every</label>
+      <input  id="interval"  name="interval"  type="number"  min="1"  max="999"  value="1"  style="width:4.5rem"  aria-label="Every how many">
+      <span  class="muted small">(days, weeks, months or years)</span>
+    </div>
+    <div  class="row wrap">
+      <span  class="muted small">Weekly on</span>
+      {#each ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as dy}<label  class="key"><input  type="checkbox"  name="days"  value={dy}> {dy}</label>{/each}
+      <select  name="month_mode"  aria-label="Monthly on">
+        <option  value="day">Monthly on the same date</option>
+        <option  value="weekday">Monthly on the same weekday</option>
+      </select>
+    </div>
+    <div  class="row wrap">
+      <label  for="end">Ends</label>
+      <select  id="end"  name="end"  aria-label="Ends">
+        <option  value="never">Never</option>
+        <option  value="on">On a day</option>
+        <option  value="after">After a number of times</option>
+      </select>
+      <input  name="until"  type="date"  aria-label="Last day">
+      <input  name="count"  type="number"  min="1"  max="1000"  placeholder="Times"  style="width:6rem"  aria-label="How many times">
+    </div>
     <div  class="row">
       <select  name="department"  aria-label="Whose">
         <option  value="">Mine</option>

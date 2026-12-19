@@ -1161,6 +1161,7 @@
   "Upcoming": [
    {
     "AllDay": false,
+    "Changed": false,
     "DocumentID": "",
     "Editable": false,
     "EndsAt": "0001-01-01T00:00:00Z",
@@ -1170,12 +1171,15 @@
     "Notes": "",
     "OwnerName": "",
     "Place": "Plant floor",
+    "Repeats": "",
+    "SeriesID": "",
     "Shared": false,
     "StartsAt": "2026-11-16T09:30:00Z",
     "Title": "Safety walk"
    },
    {
     "AllDay": true,
+    "Changed": false,
     "DocumentID": "",
     "Editable": false,
     "EndsAt": "0001-01-01T00:00:00Z",
@@ -1185,12 +1189,15 @@
     "Notes": "",
     "OwnerName": "",
     "Place": "",
+    "Repeats": "",
+    "SeriesID": "",
     "Shared": false,
     "StartsAt": "2026-11-18T09:30:00Z",
     "Title": "Line 3 shutdown"
    },
    {
     "AllDay": true,
+    "Changed": false,
     "DocumentID": "m1",
     "Editable": false,
     "EndsAt": "0001-01-01T00:00:00Z",
@@ -1200,6 +1207,8 @@
     "Notes": "",
     "OwnerName": "",
     "Place": "",
+    "Repeats": "",
+    "SeriesID": "",
     "Shared": false,
     "StartsAt": "2026-11-19T09:30:00Z",
     "Title": "Replace the guard switch on line 3"
@@ -1339,6 +1348,7 @@
     "Events": [
      {
       "AllDay": true,
+      "Changed": false,
       "DocumentID": "",
       "Editable": false,
       "EndsAt": "0001-01-01T00:00:00Z",
@@ -1348,12 +1358,15 @@
       "Notes": "",
       "OwnerName": "",
       "Place": "",
+      "Repeats": "",
+      "SeriesID": "",
       "Shared": false,
       "StartsAt": "2026-11-17T00:00:00Z",
       "Title": "Out: Jeff Ryan"
      },
      {
       "AllDay": false,
+      "Changed": false,
       "DocumentID": "",
       "Editable": false,
       "EndsAt": "0001-01-01T00:00:00Z",
@@ -1363,6 +1376,8 @@
       "Notes": "",
       "OwnerName": "",
       "Place": "",
+      "Repeats": "",
+      "SeriesID": "",
       "Shared": false,
       "StartsAt": "2026-11-17T17:00:00Z",
       "Title": "Fireball Industries / Spocky: technical integration call"

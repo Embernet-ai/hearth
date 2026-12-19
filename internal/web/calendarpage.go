@@ -10,8 +10,10 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -193,6 +195,12 @@ func (s *Server) postCalendarEvent(w http.ResponseWriter, r *http.Request) {
 		StartsAt: start, EndsAt: end, AllDay: allDay,
 		SpaceID: strings.TrimSpace(r.FormValue("department")),
 	}
+	rule, rerr := repeatRule(r, start)
+	if rerr != nil {
+		s.fail(w, r, http.StatusBadRequest, strings.TrimPrefix(rerr.Error(), "calendar: "))
+		return
+	}
+	params.Rule, params.TZ = rule, start.Location().String()
 	var err2 error
 	// An event for a colleague whose calendar was shared with edit rights goes on their calendar.
 	if owner := strings.TrimSpace(r.FormValue("calendar")); owner != "" && owner != id.PrincipalID {
@@ -225,9 +233,70 @@ func parseWhen(v string, allDay bool) (time.Time, error) {
 	return time.ParseInLocation("2006-01-02T15:04", v, time.Local)
 }
 
+// repeatRule reads the page's repeat controls into a rule, or "" when the event does not repeat.
+func repeatRule(r *http.Request, start time.Time) (string, error) {
+	f := cal.RuleForm{Freq: r.FormValue("repeat"), Days: r.Form["days"], MonthMode: r.FormValue("month_mode"), End: r.FormValue("end"), Start: start}
+	f.Interval, _ = strconv.Atoi(strings.TrimSpace(r.FormValue("interval")))
+	f.Count, _ = strconv.Atoi(strings.TrimSpace(r.FormValue("count")))
+	if u := strings.TrimSpace(r.FormValue("until")); u != "" {
+		d, err := time.ParseInLocation("2006-01-02", u, time.Local)
+		if err != nil {
+			return "", fmt.Errorf("that last day is not a date")
+		}
+		// The whole of the last day counts.
+		f.Until = d.AddDate(0, 0, 1).Add(-time.Second)
+	}
+	return cal.BuildRule(f)
+}
+
+// postCalendarEdit changes a repeating event: this occurrence, this and the following ones, or all of them.
+func (s *Server) postCalendarEdit(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	rep, ok := s.calendar.(cal.Repeater)
+	if !ok {
+		s.fail(w, r, http.StatusNotFound, "repeating events are not on in this deployment")
+		return
+	}
+	allDay := r.FormValue("all_day") != ""
+	start, err := parseWhen(r.FormValue("starts"), allDay)
+	if err != nil {
+		s.fail(w, r, http.StatusBadRequest, "that is not a date and time")
+		return
+	}
+	end := start.Add(time.Hour)
+	if v := strings.TrimSpace(r.FormValue("ends")); v != "" {
+		if parsed, perr := parseWhen(v, allDay); perr == nil {
+			end = parsed
+		}
+	} else if allDay {
+		end = start
+	}
+	params := cal.Params{Title: r.FormValue("title"), Notes: r.FormValue("notes"), Place: r.FormValue("location"), StartsAt: start, EndsAt: end, AllDay: allDay}
+	err = rep.ChangeScoped(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), cal.ParseScope(r.FormValue("scope")), params)
+	switch {
+	case errors.Is(err, cal.ErrNotFound), errors.Is(err, cal.ErrNotARepeat):
+		s.fail(w, r, http.StatusForbidden, "that is not yours to change")
+		return
+	case err != nil:
+		s.fail(w, r, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "calendar: "))
+		return
+	}
+	http.Redirect(w, r, "/calendar?month="+start.Format("2006-01"), http.StatusSeeOther)
+}
+
 func (s *Server) deleteCalendarEvent(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
-	err := s.calendar.Delete(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"))
+	_ = r.ParseForm()
+	var err error
+	if rep, ok := s.calendar.(cal.Repeater); ok {
+		err = rep.RemoveScoped(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), cal.ParseScope(r.FormValue("scope")))
+	} else {
+		err = s.calendar.Delete(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"))
+	}
 	if errors.Is(err, cal.ErrNotFound) {
 		// Not theirs: it may be on a calendar whose owner gave them edit rights.
 		if sh, ok := s.calendar.(cal.Sharing); ok {

@@ -8,7 +8,7 @@ Your phone or computer can read and change your Hearth calendar and the contacts
 
 What the app sees and does:
 
-- **Calendar:** your own events, read and write. Calendars colleagues shared with you appear beside it, read and write where they gave you edit. Work that falls due and department events show but are changed in Hearth. A repeating event is refused with a message, so no later day is lost.
+- **Calendar:** your own events, read and write. Calendars colleagues shared with you appear beside it, read and write where they gave you edit. Work that falls due and department events show but are changed in Hearth. A repeating event is one file with its rule, its excluded dates (EXDATE) and its changed occurrences (RECURRENCE-ID), both ways. Hourly repeats, extra dates (RDATE) and a change that applies to "this and all future" occurrences in one file are refused with a message, so nothing is quietly dropped.
 - **Contacts:** the CRM contacts you can see, read and write. A contact you add from the phone is yours in the CRM.
 - Each device has its own app password. Remove one on the same page and that device is out at once.
 
