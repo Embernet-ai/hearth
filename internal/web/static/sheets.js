@@ -202,7 +202,7 @@
   // has loaded, or where it cannot (an old browser), the engine below answers. The Go side keeps one sheet open: it is
   // sent whole once, then only the cells an edit changed (found by comparing the new grid with the one it last saw; a
   // grid is replaced by an edit and never changed), and the page asks it for the cells it is drawing, one at a time.
-  var engine = { ready: false, loading: false, waiting: [], base: "", root: null, shape: "", spills: 0 };
+  var engine = { ready: false, loading: false, waiting: [], base: "", root: null, shape: "", spills: 0, feeds: {} };
   try { var me = document.currentScript; if (me && me.src) { engine.base = me.src.slice(0, me.src.lastIndexOf("/") + 1); } } catch (_) { /* a page with no current script keeps the fallback */ }
   function loadEngine(cb) {
     if (engine.ready) { if (cb) { cb(); } return; }
@@ -261,11 +261,26 @@
     var shape = shapeOf(root), r;
     try {
       if (engine.root && engine.shape === shape) { r = window.hearthSheetsPatch(root._delta && root._delta.from === engine.root ? root._delta.text : changedCells(engine.root, root)); }
-      else { r = window.hearthSheetsOpen(shape, allCells(root)); }
+      else {
+        r = window.hearthSheetsOpen(shape, allCells(root));
+        var kept = Object.keys(engine.feeds).map(function (k) { return engine.feeds[k]; }); // a new session starts with no answers; hand back the ones already fetched
+        if (kept.length && typeof window.hearthSheetsFeed === "function") { r = window.hearthSheetsFeed(JSON.stringify(kept)); }
+      }
     } catch (_) { engine.root = null; return false; }
     if (r === "!") { engine.root = null; return false; }
     engine.root = root; engine.shape = shape; engine.spills = parseInt(r, 10) || 0;
     return true;
+  }
+  // wanted is what the formulas of root asked for from outside the sheet (IMPORT and AI), not yet answered; feed hands answers back
+  function wanted(root) {
+    if (!engine.ready || typeof window.hearthSheetsWanted !== "function" || !sync(root)) { return []; }
+    try { return JSON.parse(window.hearthSheetsWanted()).filter(function (q) { return !engine.feeds[q.k]; }); } catch (_) { return []; }
+  }
+  function feed(answers) {
+    if (!engine.ready || typeof window.hearthSheetsFeed !== "function") { return; }
+    answers.forEach(function (a) { engine.feeds[a.k] = a; });
+    var r = window.hearthSheetsFeed(JSON.stringify(answers));
+    engine.spills = parseInt(r, 10) || 0;
   }
   // handle is what an Eval asks one tab of one sheet through; null where the engine is not there
   function engineValue(r) {
@@ -1481,7 +1496,7 @@
 
   window.HearthSheets = {
     colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
-    Eval: Eval, loadEngine: loadEngine, fromTyped: fromTyped, text: text, display: display, formatted: formatted, drawnOf: drawnOf, rangesOf: rangesOf, ruleAt: ruleAt, shiftFormula: shiftFormula, fillSeries: fillSeries, smartFill: smartFill,
+    Eval: Eval, loadEngine: loadEngine, wanted: wanted, feed: feed, fromTyped: fromTyped, text: text, display: display, formatted: formatted, drawnOf: drawnOf, rangesOf: rangesOf, ruleAt: ruleAt, shiftFormula: shiftFormula, fillSeries: fillSeries, smartFill: smartFill,
     rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, validName: validName, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, emptyGrid: emptyGrid,
     MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
   };

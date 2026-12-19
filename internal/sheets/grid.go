@@ -105,7 +105,13 @@ type Grid struct {
 	Tabs []*Grid `json:"tabs,omitempty"`
 	// Names are the sheet's named ranges; the first tab holds them for every tab.
 	Names []Named `json:"names,omitempty"`
+
+	// feeds are the answers to what IMPORT and AI formulas asked for; the first tab holds them for every tab (feeds.go).
+	feeds *Feeds
 }
+
+// WithFeeds sets the answers the formulas of this sheet may read, and returns the sheet.
+func (g *Grid) WithFeeds(f *Feeds) *Grid { g.feeds = f; return g }
 
 // MaxTabs bounds how many tabs one sheet holds.
 const MaxTabs = 50

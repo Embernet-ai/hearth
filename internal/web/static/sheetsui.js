@@ -92,7 +92,23 @@
 
     // ---- drawing ----
     var pending = false;
-    function draw() { if (pending) { return; } pending = true; requestAnimationFrame(function () { pending = false; paint(); }); }
+    function draw() { if (pending) { return; } pending = true; requestAnimationFrame(function () { pending = false; paint(); fetchImports(); }); }
+    // IMPORT and AI formulas ask for something from outside the sheet; the server fetches it, and the cells fill in when it arrives
+    var importsOut = {};
+    function fetchImports() {
+      var want = S.wanted(doc).filter(function (q) { return !importsOut[q.k]; }).slice(0, 12);
+      if (!want.length) { return; }
+      want.forEach(function (q) { importsOut[q.k] = true; });
+      fetch("/sheets/" + docId + "/imports", { method: "POST", credentials: "same-origin", headers: { "Accept": "application/json", "Content-Type": "application/json" }, body: JSON.stringify({ reqs: want }) })
+        .then(function (r) { return r.ok ? r.json() : { answers: [] }; })
+        .then(function (j) {
+          var got = (j.answers || []);
+          got.forEach(function (a) { importsOut[a.k] = false; });
+          want.forEach(function (q) { if (!got.some(function (a) { return a.k === q.k; })) { importsOut[q.k] = false; got.push({ k: q.k, err: "#N/A" }); } });
+          S.feed(got); ev = null; draw();
+        })
+        .catch(function () { want.forEach(function (q) { S.feed([{ k: q.k, err: "#N/A" }]); importsOut[q.k] = false; }); ev = null; draw(); });
+    }
     var BORDER_PX = { thin: "1px solid", medium: "2px solid", thick: "3px solid", dashed: "1px dashed", dotted: "1px dotted", double: "3px double" };
     function borderCss(v) { if (!v) { return ""; } var i = v.indexOf(" "), st = i < 0 ? v : v.slice(0, i), col = i < 0 ? "#000000" : v.slice(i + 1); return (BORDER_PX[st] || BORDER_PX.thin) + " " + col; }
     // style puts a cell's look on its td

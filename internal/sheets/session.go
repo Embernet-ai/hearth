@@ -17,6 +17,7 @@ type Session struct {
 	makers map[*Grid]map[string]bool // per tab, the cells whose formulas fill others
 	spills int
 	slab   []Cell
+	feeds  *Feeds
 	reader *Eval // only reads formulas, to tell which make arrays
 }
 
@@ -61,7 +62,8 @@ func Open(shape string, cells string) (*Session, error) {
 	for _, t := range root.All() {
 		t.Cells = make(map[string]*Cell)
 	}
-	s := &Session{root: root, asts: map[string]*node{}, makers: map[*Grid]map[string]bool{}}
+	s := &Session{root: root, asts: map[string]*node{}, makers: map[*Grid]map[string]bool{}, feeds: NewFeeds()}
+	root.feeds = s.feeds
 	// the cells are allocated together, one slab for the lot, which is much of what opening a big sheet costs
 	s.slab = make([]Cell, 0, strings.Count(cells, string(sepRecord)))
 	for _, t := range root.All() {
@@ -127,6 +129,7 @@ func (s *Session) apply(cells string) {
 // restart forgets every worked out answer, keeps the formulas already read, and works out the cells that fill others.
 func (s *Session) restart() {
 	s.ts = &tabSet{root: s.root, ev: map[*Grid]*Eval{}}
+	s.feeds.want = map[string]Request{} // asked again by the formulas that still need them
 	s.spills = 0
 	for _, t := range s.root.All() {
 		e := s.ts.eval(t)

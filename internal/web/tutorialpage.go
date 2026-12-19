@@ -143,7 +143,8 @@ func playgroundBlocks(method, path string) bool {
 	}
 	if path == "/people" || // a new person is a real login
 		strings.HasSuffix(path, "/capability") || strings.HasSuffix(path, "/reply") ||
-		strings.HasSuffix(path, "/password-link") { // it can send a real email
+		strings.HasSuffix(path, "/password-link") || // it can send a real email
+		(strings.HasPrefix(path, "/sheets/") && strings.HasSuffix(path, "/imports")) { // a sheet's IMPORT and AI formulas fetch from the web
 		return true
 	}
 	for _, prefix := range playgroundBlocked {

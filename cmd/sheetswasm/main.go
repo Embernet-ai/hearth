@@ -72,6 +72,21 @@ func main() {
 		}
 		return sess.Check(args[0].String(), args[1].String(), args[2].String())
 	}))
+	// hearthSheetsWanted() is what the formulas asked for from outside the sheet, as JSON; hearthSheetsFeed(answers) hands
+	// the answers back and answers how many cells array formulas filled.
+	js.Global().Set("hearthSheetsWanted", js.FuncOf(func(this js.Value, args []js.Value) any {
+		if sess == nil {
+			return "[]"
+		}
+		return sess.Wanted()
+	}))
+	js.Global().Set("hearthSheetsFeed", js.FuncOf(func(this js.Value, args []js.Value) any {
+		if sess == nil {
+			return "!"
+		}
+		sess.Feed(args[0].String())
+		return strconv.Itoa(sess.Spills())
+	}))
 	js.Global().Set("hearthSheetsFunctions", js.FuncOf(func(this js.Value, args []js.Value) any {
 		b, _ := json.Marshal(sheets.FunctionNames())
 		return string(b)

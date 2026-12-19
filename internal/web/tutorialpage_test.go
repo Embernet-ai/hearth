@@ -37,6 +37,7 @@ func TestThePlaygroundGuardCoversEveryRouteThatReachesOutside(t *testing.T) {
 		"/import/", "/rules", "/account/password", "/documents/{id}/reply",
 		"/people/{id}/capability", "/people/{id}/password-link",
 		"/settings/connectors/", "/cloud/", "/mailbox/", "/marketing/", "/forms", "/social/",
+		"/sheets/{id}/imports",
 	}
 	// Names that smell of the outside world. A write route containing one must
 	// be blocked, or be listed in judgedSafe with the reason it is.
