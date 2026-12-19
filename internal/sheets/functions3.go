@@ -512,9 +512,16 @@ func registerMisc() {
 		case "col":
 			return num(float64(col + 1))
 		case "contents":
-			return e.Cell(ref.r1)
+			if ev := e.forNode(ref); ev != nil {
+				return ev.Cell(ref.r1)
+			}
+			return errv(ErrRef)
 		case "type":
-			v := e.Cell(ref.r1)
+			ev := e.forNode(ref)
+			if ev == nil {
+				return errv(ErrRef)
+			}
+			v := ev.Cell(ref.r1)
 			switch v.K {
 			case 0:
 				return txt("b")
@@ -561,13 +568,17 @@ func registerMisc() {
 		if r1 < 0 || c1 < 0 || r1+h > MaxRows || c1+w > MaxCols {
 			return errv(ErrRef)
 		}
+		ev := e.forNode(n.args[0])
+		if ev == nil {
+			return errv(ErrRef)
+		}
 		if h == 1 && w == 1 {
-			return e.Cell(Addr(r1, c1))
+			return ev.Cell(Addr(r1, c1))
 		}
 		out := make([]Val, 0, h*w)
 		for i := 0; i < h; i++ {
 			for j := 0; j < w; j++ {
-				out = append(out, e.Cell(Addr(r1+i, c1+j)))
+				out = append(out, ev.Cell(Addr(r1+i, c1+j)))
 			}
 		}
 		return arrOf(h, w, out)

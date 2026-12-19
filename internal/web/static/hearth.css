@@ -1307,6 +1307,13 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
   .sheet-peers { margin-left: 0; }
   .sheet-page .sheet-head .row.small { gap: .35rem; }
 }
+.sheet-tabs { display: flex; align-items: center; gap: .25rem; flex-wrap: nowrap; overflow-x: auto; padding: .3rem .25rem; scrollbar-width: thin; }
+.sheet-tab { flex: none; min-height: 2rem; padding: 0 .9rem; font-size: .85rem; border: 1px solid var(--line, #8886); border-bottom: 2px solid transparent; border-radius: 8px 8px 0 0; background: transparent; cursor: pointer; }
+.sheet-tab:hover { background: var(--hover, #8881); }
+.sheet-tab.on { background: var(--panel, #8881); border-bottom-color: #1c7ed6; font-weight: 600; }
+.sheet-tab-add { flex: none; min-width: 2rem; }
+.sheet-tab-tools { display: inline-flex; gap: .2rem; margin-left: auto; flex: none; }
+.sheet-tab-tools button.ghost { min-height: 1.8rem; font-size: .78rem; padding: 0 .55rem; border: 1px solid var(--line, #8886); border-radius: 8px; background: transparent; }
 .sheet-scroll { position: relative; overflow: auto; height: min(68vh, 40rem); border: 1px solid var(--line, #8886); border-radius: 6px; outline: none; background: var(--bg, #fff); }
 .sheet-scroll:focus-visible { outline: none; border-color: #1c7ed6; box-shadow: 0 0 0 1px #1c7ed6; }
 .sheet-spacer { position: absolute; top: 0; left: 0; width: 1px; pointer-events: none; }
