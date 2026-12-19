@@ -1285,3 +1285,52 @@ func fit(x, y []float64) (slope, icpt float64, ok bool) {
 	slope = sxy / sxx
 	return slope, my - slope*mx, true
 }
+
+func init() {
+	registry["QUERY"] = func(e *Eval, n *node) Val {
+		if len(n.args) < 2 {
+			return errv(ErrValue)
+		}
+		a, er := e.arrArg(n, 0)
+		if er != "" {
+			return errv(er)
+		}
+		q, er := e.fstr(n, 1)
+		if er != "" {
+			return errv(er)
+		}
+		hdr := guessHeaders(a)
+		if len(n.args) > 2 {
+			h, er := e.fnum(n, 2)
+			if er != "" {
+				return errv(er)
+			}
+			if h >= 0 {
+				hdr = int(h)
+			}
+		}
+		res, er := RunQuery(a, q, hdr)
+		if er != "" {
+			return errv(er)
+		}
+		return Val{K: 'a', A: res}
+	}
+}
+
+// guessHeaders is what QUERY does when it is not told: the first row is a header when it is text over columns that are not.
+func guessHeaders(a *Arr) int {
+	if a.R < 2 {
+		return 0
+	}
+	for c := 0; c < a.C; c++ {
+		if a.at(0, c).K != 's' {
+			return 0
+		}
+	}
+	for c := 0; c < a.C; c++ {
+		if a.at(1, c).K == 'n' || a.at(1, c).K == 'b' {
+			return 1
+		}
+	}
+	return 0
+}
