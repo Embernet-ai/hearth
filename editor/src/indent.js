@@ -35,6 +35,9 @@ export function tabWidth(x, stops) {
 
 export const ParaFormat = Extension.create({
   name: 'paraFormat',
+  addStorage() {
+    return { escaped: false }
+  },
   addGlobalAttributes() {
     return [
       {
@@ -103,15 +106,35 @@ export const ParaFormat = Extension.create({
   },
   addKeyboardShortcuts() {
     const e = () => this.editor
+    const leave = () => {
+      const host = e().view.dom.closest('.rd')
+      const bar = host && host.querySelector('.rd-toolbar button, .rd-bar button')
+      if (bar) bar.focus()
+      else e().view.dom.blur()
+      return true
+    }
     const plain = () => !['listItem', 'taskItem', 'tableCell', 'tableHeader'].some((n) => e().isActive(n)) && TYPES.some((t) => e().isActive(t))
     return {
-      // a Tab in a plain paragraph is a tab, as in Docs; in a list or a table it keeps its work
-      Tab: () => (plain() ? e().commands.insertContent('\t') : false),
+      // a Tab in a plain paragraph is a tab, as in Docs; in a list or a table it keeps its work. Escape then Tab, or Ctrl+Shift+M, leaves the editor
+      // for the toolbar, so the keyboard is never trapped.
+      Tab: () => {
+        if (this.storage.escaped) {
+          this.storage.escaped = false
+          return leave()
+        }
+        return plain() ? e().commands.insertContent('\t') : false
+      },
+      Escape: () => {
+        this.storage.escaped = true
+        return false
+      },
+      'Mod-Shift-m': leave,
       'Mod-]': () => e().commands.changeIndent(0.5),
       'Mod-[': () => e().commands.changeIndent(-0.5),
     }
   },
   addProseMirrorPlugins() {
+    const storage = this.storage
     return [
       new Plugin({
         key: tabKey,
@@ -123,7 +146,14 @@ export const ParaFormat = Extension.create({
             return tr.docChanged ? { widths: old.widths, deco: mark(tr.doc, old.widths) } : old
           },
         },
-        props: { decorations: (st) => tabKey.getState(st).deco },
+        props: {
+          decorations: (st) => tabKey.getState(st).deco,
+          // Escape arms the way out for the next Tab only
+          handleKeyDown: (_v, ev) => {
+            if (ev.key !== 'Escape' && ev.key !== 'Tab' && ev.key !== 'Shift') storage.escaped = false
+            return false
+          },
+        },
         view(view) {
           let frame = 0
           const run = () => {
