@@ -309,7 +309,7 @@
     btn("U", "Underline (Ctrl+U)", function () { formatSel({ u: "toggle" }); }, "tb-u");
     group("Align");
     btn("Left", "Align left", function () { formatSel({ al: "l" }); });
-    btn("Centre", "Centre", function () { formatSel({ al: "c" }); });
+    btn("Center", "Center", function () { formatSel({ al: "c" }); });
     btn("Right", "Align right", function () { formatSel({ al: "r" }); });
     group("Number");
     var fmtSel = el("select", "small"); fmtSel.setAttribute("aria-label", "Number format");
@@ -321,7 +321,7 @@
       i.addEventListener("change", function () { var o = {}; o[key] = i.value; formatSel(o); });
       l.appendChild(i); cur.appendChild(l);
     }
-    group("Colour");
+    group("Color");
     colorPick("Fill", "bg"); colorPick("Text", "fg");
     group("Rows");
     btn("Insert above", "Insert a row above", function () { structure({ t: "ins", axis: "r", at: norm(state.sel).r1, n: 1 }); });
