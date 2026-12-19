@@ -1471,6 +1471,7 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .dk-find { padding: .3rem; border: 1px solid #8884; border-radius: 6px; }
 .dk-el .dk-list { margin: 0; padding-left: 1.4em; }
 .dk-el svg { display: block; }
+.dk-table { border-collapse: collapse; table-layout: fixed; background: transparent; }
 .dk-guide { position: absolute; background: #e8590c; z-index: 5; pointer-events: none; }
 .dk-guide.v { top: 0; width: 1px; } .dk-guide.h { left: 0; height: 1px; }
 .dk-marquee { position: absolute; border: 2px dashed #1c7ed6; background: #1c7ed61f; z-index: 6; pointer-events: none; }

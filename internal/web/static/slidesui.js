@@ -93,6 +93,24 @@
       if (e.op) { n.style.opacity = e.op; }
       return n;
     }
+    if (e.t === "table") {
+      var tb = null;
+      try { tb = JSON.parse(e.tbl || ""); } catch (x) { tb = null; }
+      var tab = el("table", "dk-table"); tab.style.width = "100%"; tab.style.height = "100%"; tab.style.fontSize = (e.size || 20) + "px"; tab.style.color = e.c || "#000000";
+      if (e.font) { tab.style.fontFamily = '"' + e.font + '", Calibri, Carlito, Arial, sans-serif'; }
+      var line = (e.stroke || "#868e96");
+      var tot = 0, cw = tb && tb.cw && tb.cw.length ? tb.cw : null;
+      if (tb && tb.rows.length) {
+        if (cw) { cw.forEach(function (w) { tot += w; }); var cg = el("colgroup"); cw.forEach(function (w) { var c = el("col"); c.style.width = (100 * w / tot) + "%"; cg.appendChild(c); }); tab.appendChild(cg); }
+        tb.rows.forEach(function (r, ri) {
+          var tr = el("tr");
+          r.forEach(function (c) { var td = el(tb.head && ri === 0 ? "th" : "td", "", c); td.style.border = "1px solid " + line; td.style.padding = "4px 8px"; td.style.whiteSpace = "pre-wrap"; if (tb.head && ri === 0) { td.style.background = e.fill || "#e9ecef"; td.style.textAlign = "left"; } tr.appendChild(td); });
+          tab.appendChild(tr);
+        });
+      }
+      n.appendChild(tab);
+      return n;
+    }
     var fill = rgba(e.fill, e.op);
     if (POLY[e.t]) {
       n.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;left:0;top:0;transform:scale(' + sx + "," + sy + ')"><polygon points="' + POLY[e.t] + '" fill="' + (fill || "none") + '"' + (e.stroke && e.sw ? ' stroke="' + e.stroke + '" stroke-width="' + e.sw + '" vector-effect="non-scaling-stroke"' + (e.dash ? ' stroke-dasharray="' + dashArr(e, e.sw) + '"' : "") : "") + "/></svg>";
@@ -344,7 +362,7 @@
     btn(tools2, "Grey", "Show a picture in grey", tog("gs"));
     btn(tools2, "Alt text", "Describe the selected item for a screen reader", function () { var e = selEls()[0]; if (!e) { return; } var v = window.prompt("Alt text for a screen reader", e.alt || ""); if (v !== null) { putSel({ alt: v.slice(0, 500) }); } });
     btn(tools2, "Shortcuts", "Keyboard shortcuts", function () { shortcuts(); }, "", true);
-    pick(tools2, "Download", [["pptx", "PowerPoint (.pptx)"], ["png", "This slide as PNG"], ["svg", "This slide as SVG"], ["pdf", "PDF (print every slide)"], ["notes", "Slides with notes"], ["h2", "Handout, 2 per page"], ["h4", "Handout, 4 per page"], ["h6", "Handout, 6 per page"]], function (v) { exportAs(v); }, true);
+    pick(tools2, "Download", [["pptx", "PowerPoint (.pptx)"], ["odp", "OpenDocument (.odp)"], ["png", "This slide as PNG"], ["svg", "This slide as SVG"], ["pdf", "PDF (print every slide)"], ["notes", "Slides with notes"], ["h2", "Handout, 2 per page"], ["h4", "Handout, 4 per page"], ["h6", "Handout, 6 per page"]], function (v) { exportAs(v); }, true);
     if (!canEdit) { Array.prototype.forEach.call(root.querySelectorAll(".dk-tools select, .dk-tools input"), function (n) { if (!n.getAttribute("data-always")) { n.disabled = true; } }); }
 
     function linkDialog() {
@@ -505,7 +523,7 @@
     }
     function exportAs(v) {
       var s = slide(), name = (document.title || "slide").replace(/[^\w .-]/g, "") || "slide";
-      if (v === "pptx") { window.location.href = "/slides/" + docId + "/export/pptx"; return; }
+      if (v === "pptx" || v === "odp") { window.location.href = "/slides/" + docId + "/export/" + v; return; }
       if (v === "svg" && s) { download(name + "-" + (st.cur + 1) + ".svg", new Blob([slideSVG(deck, s)], { type: "image/svg+xml" })); return; }
       if (v === "png" && s) {
         var img = new Image();

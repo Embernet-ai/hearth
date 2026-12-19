@@ -256,3 +256,55 @@ func TestPPTXTableRoundTrip(t *testing.T) {
 		t.Fatalf("table came back as %+v", got)
 	}
 }
+
+func TestODPRoundTrip(t *testing.T) {
+	d := New("Quarterly review")
+	for _, op := range sampleOps() {
+		_ = d.Apply(op)
+	}
+	png := "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+	for _, op := range []Op{
+		{T: "e", SID: "s2", El: el(map[string]any{"id": "p", "t": "img", "x": 700.0, "y": 100.0, "w": 300.0, "h": 200.0, "src": png, "alt": "A pixel"})},
+		{T: "e", SID: "s2", El: el(map[string]any{"id": "r", "t": "round", "x": 50.0, "y": 400.0, "w": 300.0, "h": 120.0, "fill": "#2f9e44", "rot": 20.0, "text": "Hi", "size": 30.0, "c": "#ffffff", "va": "m"})},
+		{T: "e", SID: "s2", El: el(map[string]any{"id": "l", "t": "arrow", "x": 100.0, "y": 600.0, "w": 400.0, "h": 40.0, "stroke": "#1c7ed6", "sw": 4.0, "fy": true})},
+		{T: "e", SID: "s2", El: el(map[string]any{"id": "tx", "t": "text", "x": 400.0, "y": 300.0, "w": 400.0, "h": 120.0, "text": "one\ntwo", "size": 28.0, "list": "ol", "font": "Georgia", "st": true})},
+		{T: "e", SID: "s2", El: el(map[string]any{"id": "tb", "t": "table", "x": 60.0, "y": 150.0, "w": 600.0, "h": 120.0, "size": 20.0, "tbl": `{"rows":[["Item","Qty"],["Pumps","4"]],"head":true,"cw":[66.67,33.33]}`})},
+	} {
+		if err := d.Apply(op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, err := d.ODP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, notes, err := FromODP(data)
+	if err != nil || len(notes) != 0 {
+		t.Fatal(err, notes)
+	}
+	if len(back.Slides) != len(d.Slides) || back.W != d.W || back.H != d.H {
+		t.Fatalf("%d slides %dx%d, want %d %dx%d", len(back.Slides), back.W, back.H, len(d.Slides), d.W, d.H)
+	}
+	for i, s := range d.Slides {
+		b := back.Slides[i]
+		if b.Bg != s.Bg || b.Notes != s.Notes || b.Skip != s.Skip || len(b.Els) != len(s.Els) {
+			t.Fatalf("slide %d: %+v want %+v", i, b, s)
+		}
+		for j, e := range s.Els {
+			g := b.Els[j]
+			want := e.T
+			if want == "arrow" {
+				want = "line"
+			}
+			if g.T != want || g.Text != e.Text || g.Fill != e.Fill || g.B != e.B || g.I != e.I || g.U != e.U || g.St != e.St || g.List != e.List || g.Font != e.Font || g.Alt != e.Alt || g.Rot != e.Rot {
+				t.Errorf("slide %d element %d: got %+v want %+v", i, j, g, e)
+			}
+			if math.Abs(g.X-e.X) > 1.5 || math.Abs(g.Y-e.Y) > 1.5 || math.Abs(g.W-e.W) > 1.5 || math.Abs(g.H-e.H) > 1.5 {
+				t.Errorf("slide %d element %d: placed %+v want %+v", i, j, g, e)
+			}
+		}
+	}
+	if _, _, err := FromODP([]byte("not a zip")); err == nil {
+		t.Error("a non file was accepted")
+	}
+}

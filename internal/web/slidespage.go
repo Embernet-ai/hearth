@@ -90,8 +90,8 @@ func (s *Server) postDeckImport(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	ext := strings.ToLower(path.Ext(hdr.Filename))
-	if ext != ".pptx" {
-		s.decksList(w, r, "Hearth reads .pptx files.")
+	if ext != ".pptx" && ext != ".odp" {
+		s.decksList(w, r, "Hearth reads .pptx and .odp files.")
 		return
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxDeckFile))
@@ -99,7 +99,12 @@ func (s *Server) postDeckImport(w http.ResponseWriter, r *http.Request) {
 		s.decksList(w, r, "That file could not be read.")
 		return
 	}
-	d, _, err := slides.FromPPTX(data)
+	var d *slides.Deck
+	if ext == ".odp" {
+		d, _, err = slides.FromODP(data)
+	} else {
+		d, _, err = slides.FromPPTX(data)
+	}
 	if err != nil {
 		s.decksList(w, r, "That file could not be read as a presentation.")
 		return
@@ -133,22 +138,31 @@ func (s *Server) getDeck(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) getDeckExport(w http.ResponseWriter, r *http.Request) {
 	d, _, ok := s.openDeck(w, r)
-	if !ok || r.PathValue("ext") != "pptx" {
-		if ok {
-			s.fail(w, r, http.StatusNotFound, "no such format")
-		}
+	if !ok {
+		return
+	}
+	ext := r.PathValue("ext")
+	if ext != "pptx" && ext != "odp" {
+		s.fail(w, r, http.StatusNotFound, "no such format")
 		return
 	}
 	deck, err := slides.Parse(d.Body)
 	if err == nil {
 		var data []byte
-		if data, err = deck.PPTX(); err == nil {
+		mime := "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+		if ext == "odp" {
+			mime = "application/vnd.oasis.opendocument.presentation"
+			data, err = deck.ODP()
+		} else {
+			data, err = deck.PPTX()
+		}
+		if err == nil {
 			name := strings.NewReplacer(`"`, "", "/", "-", "\\", "-", "\r", "", "\n", "").Replace(strings.TrimSpace(d.Title))
 			if name == "" {
 				name = "presentation"
 			}
-			w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.presentationml.presentation")
-			w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.pptx"`)
+			w.Header().Set("Content-Type", mime)
+			w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.`+ext+`"`)
 			w.Header().Set("Cache-Control", "no-store")
 			_, _ = w.Write(data)
 			return

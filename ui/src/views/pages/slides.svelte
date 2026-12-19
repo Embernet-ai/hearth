@@ -19,8 +19,8 @@
     </form>
     <form  method="post"  action="/slides"  enctype="multipart/form-data"  class="card stack"  data-deck-import>
       <h2>Bring in a file</h2>
-      <p  class="muted small">A PowerPoint (.pptx) file becomes a presentation, with its text, shapes, pictures and backgrounds.</p>
-      <label  for="deck-file">File</label><input  id="deck-file"  name="file"  type="file"  accept=".pptx"  required>
+      <p  class="muted small">A PowerPoint (.pptx) or OpenDocument (.odp) file becomes a presentation, with its text, shapes, pictures and backgrounds.</p>
+      <label  for="deck-file">File</label><input  id="deck-file"  name="file"  type="file"  accept=".pptx,.odp"  required>
       <label  for="deck-ititle">Name</label><input  id="deck-ititle"  name="title"  placeholder="The file's name">
       <label  for="deck-ispace">Folder</label>
       <select  id="deck-ispace"  name="space"><option  value="">Not filed</option>{#each F.rng(dot?.Decks?.Spaces) as [k2, d2]}<option  value={S(d2?.ID)}>{d2?.Path}</option>{/each}</select>
