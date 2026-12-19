@@ -301,3 +301,24 @@ func TestAPersonWhoIsNotAnAdminStillSeesTheirOwnEvents(t *testing.T) {
 		t.Fatalf("archived = %v %v", rows, err)
 	}
 }
+
+// Frappe stores an Event whose end equals its start with ends_on empty, and the window read filters on the end, so such an event was
+// saved and never shown. Both an all day event (the form sends one date for both) and an event with end equal to start now keep an end.
+func TestAnEventThatEndsWhenItStartsStillHasAnEnd(t *testing.T) {
+	e := newEnv(t)
+	s := &stores.Calendar{Base: e.base, Dir: e.dir, PG: calPeople{}}
+	ctx := e.as("ann-tok")
+	d := time.Date(2026, 3, 3, 9, 0, 0, 0, time.UTC)
+	day := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)
+	if _, err := s.Create(ctx, org, ann, calendar.Params{Title: "Instant", StartsAt: d, EndsAt: d}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(ctx, org, ann, calendar.Params{Title: "All day", StartsAt: day, EndsAt: day, AllDay: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range e.f.All("Event") {
+		if ev["ends_on"] == nil || ev["ends_on"] == "" || ev["ends_on"] == ev["starts_on"] {
+			t.Errorf("%v saved with end %v for start %v", ev["subject"], ev["ends_on"], ev["starts_on"])
+		}
+	}
+}

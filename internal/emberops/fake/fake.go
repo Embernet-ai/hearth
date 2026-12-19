@@ -694,6 +694,9 @@ func (f *Frappe) upsert(doctype, hid string, vals map[string]any, user string) (
 		}
 		d[k] = v
 	}
+	if doctype == "Event" && d["ends_on"] != nil && d["ends_on"] == d["starts_on"] {
+		d["ends_on"] = nil // Frappe: an event that starts and ends the same second has no end
+	}
 	d["modified"] = stamp()
 	name := f.put(doctype, d)
 	f.children(doctype, name, d)
