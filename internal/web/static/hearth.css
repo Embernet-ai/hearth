@@ -1525,3 +1525,19 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .dk-q { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; } .dk-q.done .dk-qtext { text-decoration: line-through; opacity: .6; }
 .dk-qbox { position: absolute; left: 1rem; bottom: 2.6rem; max-width: 34rem; background: #000c; color: #fff; padding: .6rem .8rem; border-radius: 8px; z-index: 5; font-size: 1.1rem; cursor: default; }
 .dk-qbox .muted { color: #fffa; } .dk-qbox button { color: #fff; border-color: #fff6; }
+/* Slides menu bar and the one context toolbar */
+.dk-menubar { display: flex; flex-wrap: wrap; gap: .1rem; align-items: center; border-bottom: 1px solid #8884; padding-bottom: .15rem; }
+.dk-menu { position: relative; }
+.dk-menubtn.on { background: #1c7ed61f; }
+.dk-menupanel { position: absolute; left: 0; top: 100%; z-index: 30; min-width: 15rem; max-height: 70vh; overflow: auto; background: var(--bg, #fff); color: var(--fg, #111); border: 1px solid #8886; border-radius: 6px; box-shadow: 0 6px 22px #0004; padding: .25rem; display: flex; flex-direction: column; gap: .1rem; }
+.dk-menupanel[hidden] { display: none; }
+.dk-mi { display: block; }
+.dk-mi > button { width: 100%; text-align: left; }
+.dk-mi > select, .dk-mi > input { width: 100%; max-width: none; }
+.dk-mi.lbl > label { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+.dk-ctxbar { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; min-height: 2.2rem; }
+.dk-ctxbar .dk-compact[hidden], .dk-ctl[hidden] { display: none !important; }
+.dk-ctxbar select.dk-compact { max-width: 8.5rem; }
+.dk-ctxbar .dk-size { width: 3.5rem; }
+.dk-ctxbar .dk-glyph { min-width: 1.9rem; padding-left: .45rem; padding-right: .45rem; }
+.dk-ctxright { margin-left: auto; display: flex; align-items: center; gap: .4rem; }
