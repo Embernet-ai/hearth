@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/xuri/excelize/v2"
@@ -68,7 +69,7 @@ func (g *Grid) fit() {
 	}
 }
 
-// FromXLSX reads the first sheet of an Excel file: values, formulas and the common looks.
+// FromXLSX reads an Excel file: every sheet becomes a tab, with values, formulas and the common looks.
 func FromXLSX(rd io.Reader) (*Grid, error) {
 	f, err := excelize.OpenReader(rd)
 	if err != nil {
@@ -79,14 +80,33 @@ func FromXLSX(rd io.Reader) (*Grid, error) {
 	if len(names) == 0 {
 		return nil, errors.New("sheets: that file has no sheet in it")
 	}
-	sheet := names[0]
+	if len(names) > MaxTabs {
+		names = names[:MaxTabs]
+	}
+	styles := map[int]*Format{}
+	root, err := readSheet(f, names[0], styles)
+	if err != nil {
+		return nil, err
+	}
+	root.Name = names[0]
+	for i, n := range names[1:] {
+		t, err := readSheet(f, n, styles)
+		if err != nil {
+			return nil, err
+		}
+		t.Name, t.ID = n, "t"+strconv.Itoa(i+2)
+		root.Tabs = append(root.Tabs, t)
+	}
+	return root, nil
+}
+
+func readSheet(f *excelize.File, sheet string, styles map[int]*Format) (*Grid, error) {
 	rows, err := f.Rows(sheet)
 	if err != nil {
 		return nil, fmt.Errorf("sheets: xlsx: %w", err)
 	}
 	defer rows.Close()
 	g := New()
-	styles := map[int]*Format{}
 	r := 0
 	for rows.Next() {
 		cols, err := rows.Columns(excelize.Options{RawCellValue: true})
@@ -223,19 +243,53 @@ func csvSafe(s string) string {
 	return s
 }
 
-// XLSX writes the sheet as an Excel file: formulas stay formulas, and the looks come along.
-func (g *Grid) XLSX() ([]byte, error) {
+// XLSX writes the sheet as an Excel file, one worksheet to a tab: formulas stay formulas, and the looks come along.
+func (root *Grid) XLSX() ([]byte, error) {
 	f := excelize.NewFile()
 	defer f.Close()
-	const sheet = "Sheet1"
-	e := NewEval(g)
 	styles := map[Format]int{}
+	ts := &tabSet{root: root, ev: map[*Grid]*Eval{}}
+	for i, t := range root.All() {
+		name := excelSheetName(t.TabName())
+		if i == 0 {
+			if err := f.SetSheetName("Sheet1", name); err != nil {
+				return nil, err
+			}
+		} else if _, err := f.NewSheet(name); err != nil {
+			return nil, err
+		}
+		if err := t.writeSheet(f, name, ts.eval(t), styles); err != nil {
+			return nil, err
+		}
+	}
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// excelSheetName is a tab name Excel accepts: no : \ / ? * [ ] and at most 31 characters.
+func excelSheetName(n string) string {
+	n = strings.Map(func(r rune) rune {
+		if strings.ContainsRune(":\\/?*[]", r) {
+			return '_'
+		}
+		return r
+	}, n)
+	if r := []rune(n); len(r) > 31 {
+		n = string(r[:31])
+	}
+	return n
+}
+
+func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Format]int) error {
 	for _, k := range g.SortedKeys() {
 		cell := g.Cells[k]
 		if cell.V != "" {
 			if strings.HasPrefix(cell.V, "=") {
 				if err := f.SetCellFormula(sheet, k, cell.V[1:]); err != nil {
-					return nil, err
+					return err
 				}
 			} else {
 				v := e.Cell(k)
@@ -249,7 +303,7 @@ func (g *Grid) XLSX() ([]byte, error) {
 					err = f.SetCellStr(sheet, k, cell.V)
 				}
 				if err != nil {
-					return nil, err
+					return err
 				}
 			}
 		}
@@ -279,24 +333,20 @@ func (g *Grid) XLSX() ([]byte, error) {
 				}
 				id, err := f.NewStyle(st)
 				if err != nil {
-					return nil, err
+					return err
 				}
 				sid = id
 				styles[*cell.F] = id
 			}
 			if err := f.SetCellStyle(sheet, k, k, sid); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
 	for col, px := range g.W {
 		if err := f.SetColWidth(sheet, col, col, float64(px)/7); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	var buf bytes.Buffer
-	if err := f.Write(&buf); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return nil
 }

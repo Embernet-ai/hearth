@@ -23,14 +23,18 @@ func main() {
 		if err != nil {
 			return ""
 		}
-		vals := sheets.FormulaValues(g)
-		m := make(map[string]out, len(vals))
-		for a, v := range vals {
-			k := string(rune(v.K))
-			if v.K == 0 {
-				k = ""
+		all := sheets.TabValues(g)
+		m := make(map[string]map[string]out, len(all))
+		for tab, vals := range all {
+			mt := make(map[string]out, len(vals))
+			for a, v := range vals {
+				k := string(rune(v.K))
+				if v.K == 0 {
+					k = ""
+				}
+				mt[a] = out{K: k, N: v.N, S: v.S}
 			}
-			m[a] = out{K: k, N: v.N, S: v.S}
+			m[tab] = mt
 		}
 		b, _ := json.Marshal(m)
 		return string(b)
