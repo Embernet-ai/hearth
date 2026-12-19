@@ -37,11 +37,15 @@
   function text(v) {
     switch (v.k) {
       case "n": return formatNum(v.n);
-      case "s": case "e": return v.s;
+      case "s": return v.s.charAt(0) === "\uE000" ? shown(v.s) : v.s;
+      case "e": return v.s;
       case "b": return v.n ? "TRUE" : "FALSE";
     }
     return "";
   }
+  // a SPARKLINE or IMAGE answer is text that starts with a private marker and holds the drawing as JSON
+  function drawnOf(s) { if (typeof s !== "string" || s.charAt(0) !== "\uE000") { return null; } try { return JSON.parse(s.slice(1)); } catch (_) { return null; } }
+  function shown(s) { var d = drawnOf(s); return d && d.t === "image" ? d.u : ""; }
   function number(v) {
     switch (v.k) {
       case "": return [0, ""];
@@ -226,7 +230,11 @@
   function tabList(root) { return [root].concat(root.tabs || []); }
   function shapeOf(root) {
     var t = tabList(root);
-    return JSON.stringify({ rows: root.rows, cols: root.cols, name: root.name, tabs: t.slice(1).map(function (x) { return { id: x.id, name: x.name, rows: x.rows, cols: x.cols }; }) });
+    // the rules ride with the shape: conditional formatting and validation read cells, so the engine needs them
+    function ruled(x) { return { id: x.id, name: x.name, rows: x.rows, cols: x.cols, cond: x.cond, valid: x.valid }; }
+    var top = ruled(root); delete top.id;
+    top.tabs = t.slice(1).map(ruled);
+    return JSON.stringify(top);
   }
   function allCells(root) {
     var out = [];
@@ -282,6 +290,18 @@
         var parts = window.hearthSheetsGetMany(tab, addrs.join(" ")).split(SEP_REC), out = new Array(addrs.length);
         for (var i = 0; i < addrs.length; i++) { out[i] = engineValue(parts[i]); }
         return out;
+      },
+      // look is the conditional formatting look of a cell, null when no rule gives it one
+      look: function (a) {
+        if (!sync(root)) { return null; }
+        var r = window.hearthSheetsLook(tab, a);
+        return r ? JSON.parse(r) : null;
+      },
+      // check says whether text may go in a cell: ok, warn or no, and the rule's help text
+      check: function (a, t) {
+        if (!sync(root) || typeof window.hearthSheetsCheck !== "function") { return { s: "ok", help: "" }; }
+        var r = window.hearthSheetsCheck(tab, a, t), i = r.indexOf("\t");
+        return i < 0 ? { s: r, help: "" } : { s: r.slice(0, i), help: r.slice(i + 1) };
       },
       any: function () { return sync(root) && engine.spills > 0; }
     };
@@ -776,9 +796,10 @@
     for (k in g.cells) { var cell = g.cells[k]; if (cell.v && cell.v[0] === "=") { cell.v = rewriteRefs(cell.v, row, op.t === "del", op.at, op.n, true, selfName); } }
     (g.charts || []).forEach(function (ch) { ch.range = rewriteRefs(ch.range, row, op.t === "del", op.at, op.n); });
     moveMerges(g, row, op);
+    moveRules(g, row, op);
   }
   // apply returns a new grid; the one it is given is left as it was.
-  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, rows: op.rows || 0, cols: op.cols || 0 }; }
+  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0 }; }
   // ---- merged blocks and the frozen edge ----
   // shiftSpan moves the span lo..hi for a row or column insert or delete; null when a delete takes all of it
   function shiftSpan(lo, hi, del, at, n) {
@@ -802,6 +823,81 @@
       if (op.t === "ins" && op.at < f) { f += op.n; } else if (op.t === "del" && op.at < f) { f -= Math.min(op.n, f - op.at); }
       if (f > 0) { g[key] = f; } else { delete g[key]; }
     }
+  }
+  // shiftRanges moves each range of a rule for a row or column insert or delete; "" when nothing is left
+  function shiftRanges(s, row, del, at, n) {
+    return s.split(",").map(function (p) { return rewriteRefs(p.trim(), row, del, at, n); }).filter(function (q) { return q && q.indexOf("#REF!") < 0; }).join(",");
+  }
+  function moveRules(g, row, op) {
+    ["cond", "valid"].forEach(function (k) {
+      if (!g[k]) { return; }
+      var out = [];
+      g[k].forEach(function (r) { var rg = shiftRanges(r.range, row, op.t === "del", op.at, op.n); if (rg) { r.range = rg; out.push(r); } });
+      if (out.length) { g[k] = out; } else { delete g[k]; }
+    });
+  }
+  // setRule sets, replaces or (with no rule) removes the conditional formatting or validation rule with an ID
+  function setRule(g, key, id, rule) {
+    id = rule ? rule.id : id;
+    if (!id || id.length > 40) { throw new Error("bad edit"); }
+    var out = [], replaced = false;
+    (g[key] || []).forEach(function (r) { if (r.id !== id) { out.push(r); return; } replaced = true; if (rule) { out.push(clone(rule)); } });
+    if (!replaced && rule) {
+      if (out.length >= 200 || !rule.range || !/^[A-Za-z]/.test(rule.range)) { throw new Error("bad edit"); }
+      out.push(clone(rule));
+    }
+    if (out.length) { g[key] = out; } else { delete g[key]; }
+  }
+  // shiftFormula moves every relative reference of a formula by dr rows and dc columns, as when it is copied; $ holds one
+  function shiftFormula(f, dr, dc) {
+    return f.replace(refRE, function (m, ca, col, ra, row, ca2, col2, ra2, row2) {
+      function mv(ca, col, ra, row) {
+        var r = parseInt(row, 10), ci = colIndex(col.toUpperCase());
+        if (!ca) { ci += dc; } if (!ra) { r += dr; }
+        if (ci < 0 || r < 1) { return "#REF!"; }
+        return ca + colName(ci) + ra + r;
+      }
+      var out = mv(ca, col, ra, row);
+      if (col2) { out += ":" + mv(ca2, col2, ra2, row2); }
+      return out;
+    });
+  }
+  // sortBlock sorts the rows of a block by its keys: numbers before text, empty cells last, equal rows in their order
+  function sortBlock(root, g, op) {
+    var m = op.merge;
+    if (!m || !op.keys || !op.keys.length || op.keys.length > 8) { throw new Error("bad edit"); }
+    var b = { r1: Math.min(m.r1, m.r2), c1: Math.min(m.c1, m.c2), r2: Math.max(m.r1, m.r2), c2: Math.max(m.c1, m.c2) };
+    if (b.r1 < 0 || b.c1 < 0 || b.r2 >= MAX_ROWS || b.c2 >= MAX_COLS || b.r2 - b.r1 > 20000) { throw new Error("bad edit"); }
+    op.keys.forEach(function (k) { if (k.col < b.c1 || k.col > b.c2) { throw new Error("bad edit"); } });
+    (g.merges || []).forEach(function (x) { if (x.r1 <= b.r2 && x.r2 >= b.r1 && x.c1 <= b.c2 && x.c2 >= b.c1) { throw new Error("bad edit"); } });
+    var first = op.header ? b.r1 + 1 : b.r1;
+    if (first >= b.r2) { return; }
+    var e = new Eval(g, root, op.tab || ""), rows = [], r, c, i;
+    function blank(v) { return v.k === "" || (v.k === "s" && v.s === ""); }
+    for (r = first; r <= b.r2; r++) { rows.push({ from: r, keys: op.keys.map(function (k) { return e.cell(addr(r, k.col)); }) }); }
+    // a stable sort: the position breaks a tie
+    rows.forEach(function (x, ix) { x.ix = ix; });
+    rows.sort(function (x, y) {
+      for (var n = 0; n < op.keys.length; n++) {
+        var vx = x.keys[n], vy = y.keys[n], bx = blank(vx), by = blank(vy);
+        if (bx || by) { if (bx && by) { continue; } return bx ? 1 : -1; }
+        var cmp = compare(vx, vy);
+        if (cmp === 0) { continue; }
+        return op.keys[n].desc ? -cmp : cmp;
+      }
+      return x.ix - y.ix;
+    });
+    var old = {};
+    for (r = first; r <= b.r2; r++) { for (c = b.c1; c <= b.c2; c++) { var a = addr(r, c); if (g.cells[a]) { old[a] = g.cells[a]; delete g.cells[a]; } } }
+    rows.forEach(function (rw, k) {
+      var to = first + k;
+      for (c = b.c1; c <= b.c2; c++) {
+        var cell = old[addr(rw.from, c)];
+        if (!cell) { continue; }
+        if (cell.v && cell.v[0] === "=" && to !== rw.from) { cell.v = "=" + shiftFormula(cell.v.slice(1), to - rw.from, 0); }
+        g.cells[addr(to, c)] = cell;
+      }
+    });
   }
   // mergeBlock merges a block, keeping the top left cell's content, or unmerges every block it touches
   function mergeBlock(g, op) {
@@ -859,6 +955,9 @@
         if (op.cols) { g.fc = op.cols; } else { delete g.fc; }
         break;
       case "merge": mergeBlock(g, op); break;
+      case "sort": sortBlock(root, g, op); break;
+      case "cf": setRule(g, "cond", op.id, op.cond); break;
+      case "dv": setRule(g, "valid", op.id, op.rule); break;
       case "ins": case "del":
         if (!(op.n >= 1) || !(op.at >= 0) || (op.axis !== "r" && op.axis !== "c")) { throw new Error("bad edit"); }
         structure(g, op, tabName(g));
@@ -927,6 +1026,14 @@
       }
       return a;
     }
+    if (a.t === "sort") { return { t: "noop" }; }
+    if ((a.t === "cf" && a.cond) || (a.t === "dv" && a.rule)) {
+      var rl = clone(a.cond || a.rule), rg = shiftRanges(rl.range, b.axis === "r", b.t === "del", b.at, b.n);
+      if (!rg) { return { t: "noop" }; }
+      rl.range = rg;
+      if (a.cond) { a.cond = rl; } else { a.rule = rl; }
+      return a;
+    }
     if (a.t === "merge" && a.merge) {
       var m = { r1: a.merge.r1, c1: a.merge.c1, r2: a.merge.r2, c2: a.merge.c2 }, sp;
       if (b.axis === "r") { sp = shiftSpan(m.r1, m.r2, b.t === "del", b.at, b.n); if (!sp) { return { t: "noop" }; } m.r1 = sp[0]; m.r2 = sp[1]; }
@@ -937,11 +1044,68 @@
     if ((a.t === "ins" || a.t === "del") && a.axis === b.axis) { return transformStructure(a, b); }
     return a;
   }
+  // the blocks a rule's range names, as {r1,c1,r2,c2} zero based
+  function rangesOf(s) {
+    var out = [];
+    String(s || "").split(",").forEach(function (p) {
+      var m = /^\$?([A-Za-z]{1,3})\$?([0-9]{1,5})(?::\$?([A-Za-z]{1,3})\$?([0-9]{1,5}))?$/.exec(p.trim());
+      if (!m) { return; }
+      var a = { r: +m[2] - 1, c: colIndex(m[1].toUpperCase()) }, b = m[3] ? { r: +m[4] - 1, c: colIndex(m[3].toUpperCase()) } : a;
+      out.push({ r1: Math.min(a.r, b.r), c1: Math.min(a.c, b.c), r2: Math.max(a.r, b.r), c2: Math.max(a.c, b.c) });
+    });
+    return out;
+  }
+  function ruleAt(g, r, c) {
+    var v = g.valid || [];
+    for (var i = 0; i < v.length; i++) { if (rangesOf(v[i].range).some(function (x) { return r >= x.r1 && r <= x.r2 && c >= x.c1 && c <= x.c2; })) { return v[i]; } }
+    return null;
+  }
+  // ---- autofill: what a run of cells carries on with ----
+  var DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+  var MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+  function listOf(v) {
+    var l = v.toLowerCase(), names = [[DAYS, 3], [MONTHS, 3]], k;
+    for (k = 0; k < names.length; k++) {
+      var full = names[k][0].indexOf(l), abbr = names[k][0].map(function (x) { return x.slice(0, names[k][1]); }).indexOf(l);
+      if (full >= 0) { return { list: names[k][0], at: full, abbr: false }; }
+      if (abbr >= 0) { return { list: names[k][0], at: abbr, abbr: true }; }
+    }
+    return null;
+  }
+  function matchCase(from, to) { return from === from.toUpperCase() && from.length > 1 ? to.toUpperCase() : from[0] === from[0].toUpperCase() ? to[0].toUpperCase() + to.slice(1) : to; }
+  var isoRE = /^(\d{4})-(\d{2})-(\d{2})$/, tailNumRE = /^(.*?)(-?\d+)$/;
+  function isoOf(ms) { var d = new Date(ms); return d.getUTCFullYear() + "-" + ("0" + (d.getUTCMonth() + 1)).slice(-2) + "-" + ("0" + d.getUTCDate()).slice(-2); }
+  // fillSeries gives the n values that continue src, a list of what was typed: a number series by its step, dates by
+  // their day step, day and month names around their list, text ending in a number by counting, anything else by repeating
+  function fillSeries(src, n) {
+    var out = [], i, nums = src.map(function (s) { return /^\s*-?\d+(\.\d+)?\s*$/.test(s) ? parseFloat(s) : NaN; });
+    if (src.length >= 2 && nums.every(function (x) { return !isNaN(x); })) {
+      var step = nums[1] - nums[0], ok = true;
+      for (i = 2; i < nums.length; i++) { if (Math.abs(nums[i] - nums[i - 1] - step) > 1e-9) { ok = false; } }
+      if (ok) { for (i = 1; i <= n; i++) { out.push(String(Math.round((nums[nums.length - 1] + step * i) * 1e9) / 1e9)); } return out; }
+    }
+    var dates = src.map(function (s) { var m = isoRE.exec(s); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN; });
+    if (src.length >= 2 && dates.every(function (x) { return !isNaN(x); })) {
+      var ds = dates[1] - dates[0];
+      for (i = 1; i <= n; i++) { out.push(isoOf(dates[dates.length - 1] + ds * i)); }
+      return out;
+    }
+    if (src.length === 1) {
+      var li = listOf(src[0]);
+      if (li) { for (i = 1; i <= n; i++) { var w = li.list[(li.at + i) % li.list.length]; out.push(matchCase(src[0], li.abbr ? w.slice(0, 3) : w)); } return out; }
+      var t = tailNumRE.exec(src[0]);
+      if (t && t[1] !== "" && src[0][0] !== "=") { for (i = 1; i <= n; i++) { out.push(t[1] + (parseInt(t[2], 10) + i)); } return out; }
+      var d1 = isoRE.exec(src[0]);
+      if (d1) { for (i = 1; i <= n; i++) { out.push(isoOf(Date.UTC(+d1[1], +d1[2] - 1, +d1[3]) + 86400000 * i)); } return out; }
+    }
+    for (i = 0; i < n; i++) { out.push(src[i % src.length]); }
+    return out;
+  }
   function isStructure(op) { return op.t === "ins" || op.t === "del"; }
 
   window.HearthSheets = {
     colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
-    Eval: Eval, loadEngine: loadEngine, fromTyped: fromTyped, text: text, display: display, formatted: formatted,
+    Eval: Eval, loadEngine: loadEngine, fromTyped: fromTyped, text: text, display: display, formatted: formatted, drawnOf: drawnOf, rangesOf: rangesOf, ruleAt: ruleAt, shiftFormula: shiftFormula, fillSeries: fillSeries,
     rewriteRefs: rewriteRefs, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, emptyGrid: emptyGrid,
     MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
   };

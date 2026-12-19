@@ -79,10 +79,12 @@ type Grid struct {
 	W     map[string]int   `json:"w,omitempty"`
 	// Fr and Fc are how many rows and columns stay in view while the rest scrolls; Merges are the merged blocks, each
 	// shown as one cell holding what its top left cell holds.
-	Fr     int     `json:"fr,omitempty"`
-	Fc     int     `json:"fc,omitempty"`
-	Merges []Merge `json:"merges,omitempty"`
-	Charts []Chart `json:"charts,omitempty"`
+	Fr     int        `json:"fr,omitempty"`
+	Fc     int        `json:"fc,omitempty"`
+	Merges []Merge    `json:"merges,omitempty"`
+	Cond   []CondRule `json:"cond,omitempty"`
+	Valid  []Valid    `json:"valid,omitempty"`
+	Charts []Chart    `json:"charts,omitempty"`
 
 	// Name and ID belong to a tab. The grid a document holds is its first tab and has no ID; the others are in Tabs,
 	// each a grid of its own. A document with one tab reads exactly as it did before tabs.
@@ -239,6 +241,14 @@ type Op struct {
 	Un    bool   `json:"un,omitempty"`
 	Rows  int    `json:"rows,omitempty"`
 	Cols  int    `json:"cols,omitempty"`
+	// Cond and Rule are the conditional formatting rule and the validation rule an edit sets, keyed by ID; with ID set and
+	// the rule absent, the edit removes it.
+	// Keys and Header belong to a sort edit: the block is Merge, each key a column and a direction, and Header leaves the
+	// block's first row where it is.
+	Keys   []SortKey `json:"keys,omitempty"`
+	Header bool      `json:"header,omitempty"`
+	Cond   *CondRule `json:"cond,omitempty"`
+	Rule   *Valid    `json:"rule,omitempty"`
 }
 
 // Kind is the editing layer's view of a sheet.
@@ -501,6 +511,12 @@ func (g *Grid) applyIn(op Op) error {
 		return nil
 	case "merge":
 		return g.mergeBlock(op)
+	case "sort":
+		return g.sortBlock(op)
+	case "cf":
+		return g.setCond(op)
+	case "dv":
+		return g.setValid(op)
 	case "set":
 		for _, s := range op.Cells {
 			r, c, ok := ParseAddr(s.C)
@@ -667,6 +683,7 @@ func (g *Grid) structure(op Op) error {
 		g.Charts[i].Range = RewriteRefs(g.Charts[i].Range, row, op.T == "del", op.At, op.N)
 	}
 	g.moveMerges(row, op)
+	g.shiftRules(row, op)
 	return nil
 }
 
@@ -847,6 +864,30 @@ func TransformOp(a, b Op) Op {
 				return a
 			}
 			a = transformStructure(a, b)
+		case "sort":
+			return Op{T: "noop"} // rows moved under it: the sort is dropped rather than applied to the wrong block
+		case "cf", "dv":
+			rng := ""
+			if a.Cond != nil {
+				rng = a.Cond.Range
+			} else if a.Rule != nil {
+				rng = a.Rule.Range
+			} else {
+				return a
+			}
+			rng = shiftRanges(rng, b.Axis == "r", b.T == "del", b.At, b.N)
+			if rng == "" {
+				return Op{T: "noop"}
+			}
+			if a.Cond != nil {
+				c := *a.Cond
+				c.Range = rng
+				a.Cond = &c
+			} else {
+				v := *a.Rule
+				v.Range = rng
+				a.Rule = &v
+			}
 		case "merge":
 			if a.Merge == nil {
 				return a
@@ -1107,4 +1148,162 @@ func (g *Grid) SortedKeys() []string {
 		out[i] = ks[i].s
 	}
 	return out
+}
+
+// MaxRules bounds the rules of one kind on a tab.
+const MaxRules = 200
+
+func (g *Grid) setCond(op Op) error {
+	id := op.ID
+	if op.Cond != nil {
+		id = op.Cond.ID
+	}
+	if id == "" || len(id) > 40 {
+		return ErrBad
+	}
+	var out []CondRule
+	replaced := false
+	for _, c := range g.Cond {
+		if c.ID != id {
+			out = append(out, c)
+			continue
+		}
+		replaced = true
+		if op.Cond != nil {
+			out = append(out, *op.Cond)
+		}
+	}
+	if !replaced && op.Cond != nil {
+		if len(out) >= MaxRules || len(parseRanges(op.Cond.Range)) == 0 {
+			return ErrBad
+		}
+		out = append(out, *op.Cond)
+	}
+	g.Cond = out
+	return nil
+}
+
+func (g *Grid) setValid(op Op) error {
+	id := op.ID
+	if op.Rule != nil {
+		id = op.Rule.ID
+	}
+	if id == "" || len(id) > 40 {
+		return ErrBad
+	}
+	var out []Valid
+	replaced := false
+	for _, v := range g.Valid {
+		if v.ID != id {
+			out = append(out, v)
+			continue
+		}
+		replaced = true
+		if op.Rule != nil {
+			out = append(out, *op.Rule)
+		}
+	}
+	if !replaced && op.Rule != nil {
+		if len(out) >= MaxRules || len(parseRanges(op.Rule.Range)) == 0 {
+			return ErrBad
+		}
+		out = append(out, *op.Rule)
+	}
+	g.Valid = out
+	return nil
+}
+
+// SortKey is a column to sort by, as its absolute zero based index, and whether it runs high to low.
+type SortKey struct {
+	Col  int  `json:"col"`
+	Desc bool `json:"desc,omitempty"`
+}
+
+// sortBlock sorts the rows of a block by its keys. Numbers sort before text, empty cells go last whichever way it runs,
+// equal rows keep their order, and a formula that points at its own row follows it, as when it is copied.
+func (g *Grid) sortBlock(op Op) error {
+	m := op.Merge
+	if m == nil || len(op.Keys) == 0 || len(op.Keys) > 8 {
+		return ErrBad
+	}
+	b := Merge{min(m.R1, m.R2), min(m.C1, m.C2), max(m.R1, m.R2), max(m.C1, m.C2)}
+	if b.R1 < 0 || b.C1 < 0 || b.R2 >= MaxRows || b.C2 >= MaxCols || b.R2-b.R1 > 20000 {
+		return ErrBad
+	}
+	for _, k := range op.Keys {
+		if k.Col < b.C1 || k.Col > b.C2 {
+			return ErrBad
+		}
+	}
+	for _, x := range g.Merges {
+		if x.R1 <= b.R2 && x.R2 >= b.R1 && x.C1 <= b.C2 && x.C2 >= b.C1 {
+			return ErrBad // a merged block cannot be sorted
+		}
+	}
+	first := b.R1
+	if op.Header {
+		first++
+	}
+	if first >= b.R2 {
+		return nil
+	}
+	e := NewEval(g)
+	type row struct {
+		from int
+		keys []Val
+	}
+	rows := make([]row, 0, b.R2-first+1)
+	for r := first; r <= b.R2; r++ {
+		ks := make([]Val, len(op.Keys))
+		for i, k := range op.Keys {
+			ks[i] = e.Cell(Addr(r, k.Col))
+		}
+		rows = append(rows, row{r, ks})
+	}
+	blank := func(v Val) bool { return v.K == 0 || (v.K == 's' && v.S == "") }
+	sort.SliceStable(rows, func(i, j int) bool {
+		for n, k := range op.Keys {
+			x, y := rows[i].keys[n], rows[j].keys[n]
+			bx, by := blank(x), blank(y)
+			if bx || by {
+				if bx && by {
+					continue
+				}
+				return by
+			}
+			c := compare(x, y)
+			if c == 0 {
+				continue
+			}
+			if k.Desc {
+				return c > 0
+			}
+			return c < 0
+		}
+		return false
+	})
+	old := map[string]*Cell{}
+	for r := first; r <= b.R2; r++ {
+		for c := b.C1; c <= b.C2; c++ {
+			a := Addr(r, c)
+			if cell := g.Cells[a]; cell != nil {
+				old[a] = cell
+				delete(g.Cells, a)
+			}
+		}
+	}
+	for i, rw := range rows {
+		to := first + i
+		for c := b.C1; c <= b.C2; c++ {
+			cell := old[Addr(rw.from, c)]
+			if cell == nil {
+				continue
+			}
+			if strings.HasPrefix(cell.V, "=") && to != rw.from {
+				cell.V = "=" + shiftFormula(cell.V[1:], to-rw.from, 0)
+			}
+			g.Cells[Addr(to, c)] = cell
+		}
+	}
+	return nil
 }

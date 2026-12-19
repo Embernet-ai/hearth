@@ -72,9 +72,9 @@ func TestScriptSrcAllowsNoInlineScript(t *testing.T) {
 	if script == "" {
 		t.Fatalf("there is no script-src at all in %q", csp)
 	}
-	if script != "script-src 'self'" {
+	if script != "script-src 'self' 'wasm-unsafe-eval'" {
 		t.Errorf("script-src is %q. Every script in this application is a file "+
-			"loaded by src, so this should not need widening; if a template has "+
+			"loaded by src, so this should not need widening beyond WebAssembly for the Sheets engine; if a template has "+
 			"grown an inline handler, remove it rather than relaxing this", script)
 	}
 }

@@ -82,6 +82,77 @@
       if (f.bb) { td.style.borderBottom = borderCss(f.bb); }
       if (f.bl) { td.style.borderLeft = borderCss(f.bl); }
     }
+    // a SPARKLINE or an IMAGE drawn in its cell
+    function drawCell(d, h) {
+      var NS = "http://www.w3.org/2000/svg";
+      if (d.t === "image") {
+        var im = el("img", "sheet-img"); im.alt = d.alt || ""; im.loading = "lazy"; im.referrerPolicy = "no-referrer";
+        im.src = /^data:image\//.test(d.u) ? d.u : "/sheets/" + docId + "/image?u=" + encodeURIComponent(d.u); // fetched by the server, never straight from the other site
+        if (d.m === 4 && d.h) { im.style.height = d.h + "px"; if (d.x) { im.style.width = d.x + "px"; } } else if (d.m === 2) { im.style.width = "100%"; im.style.height = "100%"; } else if (d.m !== 3) { im.style.maxWidth = "100%"; im.style.maxHeight = (h - 2) + "px"; }
+        return im;
+      }
+      var W = 100, H = h - 4, svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("width", "100%"); svg.setAttribute("height", H); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Sparkline");
+      var v = d.v || [], lo = d.lo !== undefined ? d.lo : Math.min.apply(null, v.concat([0])), hi = d.hi !== undefined ? d.hi : Math.max.apply(null, v.concat([0]));
+      if (d.t === "line") { lo = d.lo !== undefined ? d.lo : Math.min.apply(null, v); hi = d.hi !== undefined ? d.hi : Math.max.apply(null, v); }
+      if (hi === lo) { hi = lo + 1; }
+      function y(x) { return H - 2 - (x - lo) / (hi - lo) * (H - 4); }
+      function add(tag, attrs) { var n = document.createElementNS(NS, tag); for (var k in attrs) { n.setAttribute(k, attrs[k]); } svg.appendChild(n); return n; }
+      if (!v.length) { return svg; }
+      var step = W / v.length;
+      if (d.t === "line") {
+        add("polyline", { points: v.map(function (x, i) { return (step * (i + .5)) + "," + y(x); }).join(" "), fill: "none", stroke: d.c || "#1c7ed6", "stroke-width": d.w || 1, "vector-effect": "non-scaling-stroke" });
+      } else {
+        v.forEach(function (x, i) {
+          var col = x < 0 ? (d.n || "#d9480f") : (d.c || "#1c7ed6");
+          if (d.t === "winloss") { if (x !== 0) { add("rect", { x: step * i + step * .1, y: x > 0 ? 1 : H / 2, width: step * .8, height: H / 2 - 1, fill: col }); } }
+          else { var zero = y(Math.max(lo, Math.min(0, hi))); add("rect", { x: step * i + step * .1, y: Math.min(y(x), zero), width: step * .8, height: Math.max(1, Math.abs(y(x) - zero)), fill: col }); }
+        });
+      }
+      return svg;
+    }
+    // a cell under a validation rule: a checkbox, a dropdown arrow, or a mark when what it holds breaks the rule
+    function decorate(td, rule, a, cell, shown) {
+      var val = (cell && cell.v) || "";
+      if (rule.kind === "checkbox") {
+        var on = rule.on || "TRUE", off = rule.off || "FALSE", box = el("input"); box.type = "checkbox"; box.checked = val.toLowerCase() === on.toLowerCase(); box.disabled = !canEdit;
+        box.setAttribute("aria-label", "Checkbox " + a);
+        box.addEventListener("mousedown", function (e) { e.stopPropagation(); });
+        box.addEventListener("click", function (e) { e.stopPropagation(); });
+        box.addEventListener("change", function () { setCells([{ c: a, v: box.checked ? on : off }]); });
+        td.textContent = ""; td.appendChild(box); td.classList.add("checkbox"); td.style.textAlign = "center";
+        return;
+      }
+      if ((rule.kind === "list" || rule.kind === "listrange") && !rule.nodrop && canEdit) {
+        var caret = el("span", "sheet-drop", "\u25BE"); caret.setAttribute("role", "button"); caret.setAttribute("aria-label", "Choose a value for " + a);
+        caret.addEventListener("mousedown", function (e) { e.preventDefault(); e.stopPropagation(); openDrop(td, rule, a); });
+        td.appendChild(caret); td.classList.add("has-drop");
+      }
+      if (val && val[0] !== "=" && evaluator().pre) {
+        var ck = evaluator().pre.check(a, val);
+        if (ck.s !== "ok") { td.classList.add("invalid"); td.title = ck.help || "This value is not allowed here."; }
+      }
+    }
+    function dropItems(rule) {
+      if (rule.kind === "list") { return rule.items || []; }
+      var out = [], e = evaluator();
+      S.rangesOf(rule.v1).forEach(function (x) { for (var r = x.r1; r <= x.r2; r++) { for (var c = x.c1; c <= x.c2; c++) { var t = S.text(e.cell(S.addr(r, c))); if (t) { out.push(t); } } } });
+      return out;
+    }
+    var dropEl = null;
+    function closeDrop() { if (dropEl) { dropEl.remove(); dropEl = null; } }
+    function openDrop(td, rule, a) {
+      closeDrop();
+      var box = el("div", "sheet-dropdown"); box.setAttribute("role", "listbox");
+      dropItems(rule).forEach(function (it) {
+        var o = el("div", "sheet-dropdown-item", it); o.setAttribute("role", "option");
+        o.addEventListener("mousedown", function (e) { e.preventDefault(); setCells([{ c: a, v: it }]); closeDrop(); scroller.focus(); });
+        box.appendChild(o);
+      });
+      var rect = td.getBoundingClientRect(), host = scroller.getBoundingClientRect();
+      box.style.left = (rect.left - host.left + scroller.scrollLeft) + "px"; box.style.top = (rect.bottom - host.top + scroller.scrollTop) + "px"; box.style.minWidth = rect.width + "px";
+      scroller.appendChild(box); dropEl = box;
+    }
+    document.addEventListener("mousedown", function (e) { if (dropEl && !dropEl.contains(e.target)) { closeDrop(); } });
     function paint() {
       ev = null;
       drawTabs();
@@ -140,10 +211,16 @@
             var fm = S.formatted(v, f);
             shown = fm.t; color = fm.c;
             td.textContent = shown;
+            var dr = v.k === "s" ? S.drawnOf(v.s) : null;
+            if (dr) { td.textContent = ""; td.appendChild(drawCell(dr, ROW_H)); td.classList.add("drawn"); }
             if (v.k === "n") { td.classList.add("num"); }
             if (v.k === "e") { td.classList.add("err"); }
           }
+          var look = (grid.cond && grid.cond.length && evaluator().pre) ? evaluator().pre.look(a) : null;
           if (f) { style(td, f, color); }
+          if (look) { style(td, look, color); }
+          var rule = (grid.valid && grid.valid.length) ? S.ruleAt(grid, ar, ac) : null;
+          if (rule) { decorate(td, rule, a, cell, shown); }
           var wide = 0;
           if (mg) { for (var wcI = mg.c1; wcI <= mg.c2; wcI++) { wide += colW(wcI); } }
           if (r < fr || cc < fc) { td.classList.add("frozen"); td.style.zIndex = r < fr && cc < fc ? 3 : 2; }
@@ -305,7 +382,12 @@
       if (state.editing === null) { return; }
       var a = state.editing; state.editing = null;
       var v = fx.value;
-      if ((cellOf(a).v || "") !== v) { setCells([{ c: a, v: v }]); }
+      if ((cellOf(a).v || "") !== v) {
+        var ck = evaluator().pre ? evaluator().pre.check(a, v) : { s: "ok" };
+        if (ck.s === "no") { state.status = ck.help || "That value is not allowed in " + a + "."; scroller.focus(); draw(); return; }
+        if (ck.s === "warn") { state.status = ck.help || "That value does not fit the rule for " + a + "."; }
+        setCells([{ c: a, v: v }]);
+      }
       scroller.focus();
       if (move) { go(move.r, move.c); } else { draw(); }
     }
@@ -373,6 +455,9 @@
         case "Tab": e.preventDefault(); go(0, e.shiftKey ? -1 : 1); return;
         case "Enter": e.preventDefault(); if (canEdit) { beginEdit("", false); } else { go(1, 0); } return;
         case "F2": e.preventDefault(); beginEdit("", false); return;
+        case "d": case "D": if (mod) { e.preventDefault(); fill("down"); return; } break;
+        case "r": case "R": if (mod) { e.preventDefault(); fill("right"); return; } break;
+        case "h": case "H": case "f": case "F": if (mod) { e.preventDefault(); openFind(); return; } break;
         case "Delete": case "Backspace": e.preventDefault(); setCells(selCells().filter(function (a) { return cellOf(a).v; }).map(function (a) { return { c: a, v: "" }; })); return;
         case "Home": e.preventDefault(); go(0, -state.sel.c); return;
       }
@@ -471,6 +556,183 @@
     }
     group("Color");
     colorPick("Fill", "bg"); colorPick("Text", "fg");
+    group("Rules");
+    var panel = el("div", "sheet-panel card"); panel.hidden = true; root.insertBefore(panel, bar);
+    function ruleId() { return "r" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); }
+    function selRange() { var s = norm(state.sel), a = S.addr(s.r1, s.c1), b = S.addr(s.r2, s.c2); return a === b ? a : a + ":" + b; }
+    function field(label, node) { var l = el("label", "small sheet-field", label + " "); l.appendChild(node); return l; }
+    function input(val, ph) { var i = el("input"); i.type = "text"; i.value = val || ""; if (ph) { i.placeholder = ph; } return i; }
+    function choose(options, val) { var s = el("select", "small"); options.forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; s.appendChild(op); }); s.value = val; return s; }
+    function colorIn(val) { var i = el("input"); i.type = "color"; i.value = val; return i; }
+    var COND_KINDS = [["gt", "Greater than"], ["gte", "Greater than or equal to"], ["lt", "Less than"], ["lte", "Less than or equal to"], ["eq", "Is equal to"], ["ne", "Is not equal to"], ["between", "Is between"], ["nbetween", "Is not between"],
+      ["contains", "Text contains"], ["ncontains", "Text does not contain"], ["begins", "Text starts with"], ["ends", "Text ends with"], ["empty", "Is empty"], ["nempty", "Is not empty"], ["formula", "Custom formula is"], ["scale", "Color scale"]];
+    function openCondPanel() {
+      panel.textContent = ""; panel.hidden = false;
+      panel.appendChild(el("strong", "", "Conditional formatting"));
+      var rng = input(selRange()), kind = choose(COND_KINDS, "gt"), v1 = input("", "value or formula"), v2 = input("", "and"), bg = colorIn("#ffc9c9"), fg = colorIn("#c92a2a"), bold = el("input");
+      bold.type = "checkbox"; var lo = colorIn("#ffffff"), mid = colorIn("#ffd43b"), hi = colorIn("#2f9e44"), useMid = el("input"); useMid.type = "checkbox";
+      var row = el("div", "sheet-panel-row");
+      [field("Apply to", rng), field("Format cells if", kind), field("", v1), field("", v2), field("Fill", bg), field("Text", fg), field("Bold", bold), field("Low", lo), field("Middle", mid), field("", useMid), field("High", hi)].forEach(function (n) { row.appendChild(n); });
+      panel.appendChild(row);
+      function sync() { var sc = kind.value === "scale", one = ["empty", "nempty", "scale"].indexOf(kind.value) >= 0; v1.hidden = one; v2.hidden = kind.value !== "between" && kind.value !== "nbetween"; [bg, fg, bold].forEach(function (n) { n.parentNode.hidden = sc; }); [lo, mid, useMid, hi].forEach(function (n) { n.parentNode.hidden = !sc; }); }
+      kind.addEventListener("change", sync); sync();
+      var add = el("button", "ghost small primary", "Done"); add.type = "button";
+      add.addEventListener("click", function () {
+        var r = { id: ruleId(), range: rng.value.trim().toUpperCase(), kind: kind.value };
+        if (!S.rangesOf(r.range).length) { state.status = "Write the range like A1:B9."; draw(); return; }
+        if (r.kind === "scale") { r.scale = [{ k: "min", c: lo.value }].concat(useMid.checked ? [{ k: "percentile", v: "50", c: mid.value }] : [], [{ k: "max", c: hi.value }]); }
+        else { r.v1 = v1.value; r.v2 = v2.value; r.look = { bg: bg.value, fg: fg.value, b: bold.checked || undefined }; if (!r.look.b) { delete r.look.b; } }
+        send({ t: "cf", cond: r }); panel.hidden = true;
+      });
+      panel.appendChild(add);
+      (grid.cond || []).forEach(function (c) {
+        var line = el("div", "small sheet-rule", c.range + "  " + (COND_KINDS.filter(function (k) { return k[0] === c.kind; })[0] || ["", c.kind])[1] + (c.v1 ? " " + c.v1 : "") + "  ");
+        var x = el("button", "ghost small", "Remove"); x.type = "button"; x.addEventListener("click", function () { send({ t: "cf", id: c.id }); panel.hidden = true; });
+        line.appendChild(x); panel.appendChild(line);
+      });
+    }
+    var DV_KINDS = [["list", "Dropdown"], ["listrange", "Dropdown from a range"], ["number", "Number"], ["text", "Text"], ["date", "Date"], ["email", "Email address"], ["url", "Link"], ["checkbox", "Checkbox"], ["custom", "Custom formula"]];
+    function openValidPanel() {
+      panel.textContent = ""; panel.hidden = false;
+      panel.appendChild(el("strong", "", "Data validation"));
+      var rng = input(selRange()), kind = choose(DV_KINDS, "list"), op = choose([["gt", "greater than"], ["gte", "greater than or equal to"], ["lt", "less than"], ["lte", "less than or equal to"], ["eq", "equal to"], ["ne", "not equal to"], ["between", "between"], ["nbetween", "not between"], ["contains", "contains"], ["ncontains", "does not contain"]], "between");
+      var items = input("", "Open, Closed, On hold"), v1 = input("", "value, range or formula"), v2 = input("", "and"), strict = el("input"), help = input("", "Help text"), on = input("", "TRUE"), off = input("", "FALSE");
+      strict.type = "checkbox"; strict.checked = true;
+      var row = el("div", "sheet-panel-row");
+      [field("Apply to", rng), field("Criteria", kind), field("", op), field("Items", items), field("", v1), field("", v2), field("Checked", on), field("Unchecked", off), field("Refuse bad input", strict), field("Help", help)].forEach(function (n) { row.appendChild(n); });
+      panel.appendChild(row);
+      function sync() {
+        var k = kind.value, cmp = k === "number" || k === "date" || k === "text";
+        items.parentNode.hidden = k !== "list"; op.hidden = !cmp; v1.hidden = !(cmp || k === "listrange" || k === "custom"); v2.hidden = !(cmp && /between/.test(op.value));
+        on.parentNode.hidden = off.parentNode.hidden = k !== "checkbox";
+        if (k === "text") { Array.prototype.forEach.call(op.options, function (o) { o.hidden = ["contains", "ncontains", "eq"].indexOf(o.value) < 0; }); if (["contains", "ncontains", "eq"].indexOf(op.value) < 0) { op.value = "contains"; } }
+        else { Array.prototype.forEach.call(op.options, function (o) { o.hidden = o.value === "contains" || o.value === "ncontains"; }); if (op.value === "contains" || op.value === "ncontains") { op.value = "between"; } }
+      }
+      kind.addEventListener("change", sync); op.addEventListener("change", sync); sync();
+      var add = el("button", "ghost small primary", "Done"); add.type = "button";
+      add.addEventListener("click", function () {
+        var r = { id: ruleId(), range: rng.value.trim().toUpperCase(), kind: kind.value };
+        if (!S.rangesOf(r.range).length) { state.status = "Write the range like A1:B9."; draw(); return; }
+        if (r.kind === "list") { r.items = items.value.split(",").map(function (x) { return x.trim(); }).filter(Boolean); }
+        else if (r.kind === "checkbox") { if (on.value) { r.on = on.value; } if (off.value) { r.off = off.value; } }
+        else { r.v1 = v1.value; if (!v2.hidden) { r.v2 = v2.value; } if (!op.hidden) { r.op = op.value; } }
+        if (strict.checked) { r.strict = true; }
+        if (help.value) { r.help = help.value; }
+        send({ t: "dv", rule: r }); panel.hidden = true;
+      });
+      panel.appendChild(add);
+      (grid.valid || []).forEach(function (c) {
+        var line = el("div", "small sheet-rule", c.range + "  " + (DV_KINDS.filter(function (k) { return k[0] === c.kind; })[0] || ["", c.kind])[1] + "  ");
+        var x = el("button", "ghost small", "Remove"); x.type = "button"; x.addEventListener("click", function () { send({ t: "dv", id: c.id }); panel.hidden = true; });
+        line.appendChild(x); panel.appendChild(line);
+      });
+    }
+    btn("Format rules", "Conditional formatting rules for the selected cells", openCondPanel);
+    btn("Validation", "Data validation: dropdowns, checkboxes and limits on what a cell takes", openValidPanel);
+    btn("Close panel", "Close the rules panel", function () { panel.hidden = true; });
+    group("Data");
+    function usedBlock() {
+      var r2 = 0, c2 = 0, k, p;
+      for (k in grid.cells) { if (grid.cells[k].v) { p = S.parseAddr(k); if (p) { r2 = Math.max(r2, p.r); c2 = Math.max(c2, p.c); } } }
+      return { r1: 0, c1: 0, r2: r2, c2: c2 };
+    }
+    function sortBy(desc, header) {
+      var s = norm(state.sel), b = (s.r1 === s.r2 && s.c1 === s.c2) ? usedBlock() : s, col = state.sel.c;
+      if (col < b.c1 || col > b.c2) { col = b.c1; }
+      send({ t: "sort", merge: { r1: b.r1, c1: b.c1, r2: b.r2, c2: b.c2 }, keys: [{ col: col, desc: desc || undefined }], header: header || undefined });
+    }
+    pick("Sort", [["", "Sort"], ["az", "A to Z"], ["azh", "A to Z, first row is a header"], ["za", "Z to A"], ["zah", "Z to A, first row is a header"]], function (v) { sortBy(v[0] === "z" && v[1] === "a", /h$/.test(v)); });
+    btn("Fill down", "Fill the selection down from its first row (Ctrl+D)", function () { fill("down"); });
+    btn("Fill right", "Fill the selection right from its first column (Ctrl+R)", function () { fill("right"); });
+    btn("Find", "Find and replace (Ctrl+H)", function () { openFind(); });
+    function fillCells(src, dir, count) {
+      // src is the block being carried on; count rows or columns follow it
+      var out = [], r, c, k;
+      if (dir === "down") {
+        for (c = src.c1; c <= src.c2; c++) {
+          var col = []; for (r = src.r1; r <= src.r2; r++) { col.push(cellOf(S.addr(r, c)).v || ""); }
+          var plain = col.every(function (v) { return v[0] !== "="; }), vals = plain ? S.fillSeries(col, count) : null;
+          for (k = 0; k < count; k++) {
+            var from = src.r1 + (k % col.length) , to = src.r2 + 1 + k, a = S.addr(to, c), srcCell = cellOf(S.addr(from, c)), item = { c: a };
+            item.v = plain ? vals[k] : (col[k % col.length][0] === "=" ? "=" + S.shiftFormula(col[k % col.length].slice(1), to - from, 0) : col[k % col.length]);
+            if (srcCell.f) { item.f = srcCell.f; }
+            if (to < S.MAX_ROWS) { out.push(item); }
+          }
+        }
+      } else {
+        for (r = src.r1; r <= src.r2; r++) {
+          var row = []; for (c = src.c1; c <= src.c2; c++) { row.push(cellOf(S.addr(r, c)).v || ""); }
+          var plainR = row.every(function (v) { return v[0] !== "="; }), valsR = plainR ? S.fillSeries(row, count) : null;
+          for (k = 0; k < count; k++) {
+            var fromC = src.c1 + (k % row.length), toC = src.c2 + 1 + k, aa = S.addr(r, toC), sc = cellOf(S.addr(r, fromC)), it = { c: aa };
+            it.v = plainR ? valsR[k] : (row[k % row.length][0] === "=" ? "=" + S.shiftFormula(row[k % row.length].slice(1), 0, toC - fromC) : row[k % row.length]);
+            if (sc.f) { it.f = sc.f; }
+            if (toC < S.MAX_COLS) { out.push(it); }
+          }
+        }
+      }
+      setCells(out);
+    }
+    // fill carries the first row (or column) of a selection over the rest of it, formulas moving the way a copy does
+    function fill(dir) {
+      var s = norm(state.sel);
+      if (dir === "down") { if (s.r2 === s.r1) { return; } var first = { r1: s.r1, r2: s.r1, c1: s.c1, c2: s.c2 }; fillCells(first, "down", s.r2 - s.r1); }
+      else { if (s.c2 === s.c1) { return; } fillCells({ r1: s.r1, r2: s.r2, c1: s.c1, c2: s.c1 }, "right", s.c2 - s.c1); }
+    }
+    // ---- find and replace ----
+    var findBox = null;
+    function openFind() {
+      panel.textContent = ""; panel.hidden = false;
+      var q = input("", "Find"), rep = input("", "Replace with"), cs = el("input"), whole = el("input"), formulas = el("input"), allTabs = el("input"), info = el("span", "small muted");
+      [cs, whole, formulas, allTabs].forEach(function (c) { c.type = "checkbox"; });
+      var row = el("div", "sheet-panel-row");
+      [field("Find", q), field("Replace with", rep), field("Match case", cs), field("Match whole cell", whole), field("Search formulas", formulas), field("All sheets", allTabs)].forEach(function (n) { row.appendChild(n); });
+      panel.appendChild(el("strong", "", "Find and replace")); panel.appendChild(row);
+      function hits() {
+        var out = [], needle = cs.checked ? q.value : q.value.toLowerCase();
+        if (!needle) { return out; }
+        (allTabs.checked ? S.allTabs(doc) : [grid]).forEach(function (t) {
+          var id = t.id || "", e = (t === grid) ? evaluator() : new S.Eval(t, doc, id), keys = Object.keys(t.cells);
+          keys.sort(function (x, y) { var p = S.parseAddr(x), z = S.parseAddr(y); return p.r - z.r || p.c - z.c; });
+          keys.forEach(function (k) {
+            var raw = t.cells[k].v || "", text = formulas.checked || raw[0] !== "=" ? raw : S.text(e.cell(k)), hay = cs.checked ? text : text.toLowerCase();
+            if (whole.checked ? hay === needle : hay.indexOf(needle) >= 0) { out.push({ tab: id, a: k, raw: raw, text: text }); }
+          });
+        });
+        return out;
+      }
+      var at = -1;
+      function show() { var h = hits(); info.textContent = h.length + " found"; return h; }
+      function go1(step) {
+        var h = show(); if (!h.length) { return; }
+        at = (at + step + h.length) % h.length; var x = h[at];
+        if (x.tab !== active) { switchTo(x.tab); }
+        var p = S.parseAddr(x.a); state.sel = { r: p.r, c: p.c, r2: p.r, c2: p.c }; scroller.scrollTop = Math.max(0, p.r * ROW_H - 100); state.scrollTop = scroller.scrollTop; draw();
+      }
+      function replaceIn(x) {
+        var raw = x.raw, re = new RegExp(q.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), cs.checked ? "g" : "gi");
+        return whole.checked ? rep.value : raw.replace(re, function () { return rep.value; });
+      }
+      var b1 = el("button", "ghost small", "Next"), b2 = el("button", "ghost small", "Previous"), b3 = el("button", "ghost small", "Replace"), b4 = el("button", "ghost small", "Replace all");
+      [b1, b2, b3, b4].forEach(function (b) { b.type = "button"; });
+      b1.addEventListener("click", function () { go1(1); }); b2.addEventListener("click", function () { go1(-1); });
+      b3.addEventListener("click", function () {
+        var h = show(), cur = h.filter(function (x) { return x.tab === active && x.a === S.addr(state.sel.r, state.sel.c); })[0];
+        if (!cur) { go1(1); return; }
+        if (canEdit) { send({ t: "set", tab: cur.tab, cells: [{ c: cur.a, v: replaceIn(cur) }] }); }
+        setTimeout(function () { go1(0); }, 150);
+      });
+      b4.addEventListener("click", function () {
+        if (!canEdit) { return; }
+        var h = hits(), by = {};
+        h.forEach(function (x) { (by[x.tab] = by[x.tab] || []).push({ c: x.a, v: replaceIn(x) }); });
+        Object.keys(by).forEach(function (t) { send({ t: "set", tab: t, cells: by[t] }); });
+        info.textContent = h.length + " replaced";
+      });
+      q.addEventListener("input", show); q.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); go1(e.shiftKey ? -1 : 1); } });
+      var bar2 = el("div", "sheet-panel-row"); [b1, b2, b3, b4, info].forEach(function (n) { bar2.appendChild(n); }); panel.appendChild(bar2);
+      q.focus(); findBox = q;
+    }
     group("Rows");
     btn("Insert above", "Insert a row above", function () { structure({ t: "ins", axis: "r", at: norm(state.sel).r1, n: 1 }); });
     btn("Insert below", "Insert a row below", function () { structure({ t: "ins", axis: "r", at: norm(state.sel).r2 + 1, n: 1 }); });
