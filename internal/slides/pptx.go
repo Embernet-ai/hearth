@@ -13,6 +13,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 )
 
 const emuPerPx = 9525 // a 1280 by 720 slide is 12192000 by 6858000 EMU, the 16:9 size PowerPoint calls widescreen
@@ -154,28 +155,35 @@ func (d *Deck) PPTX() ([]byte, error) {
 				if size == 0 {
 					size = 24
 				}
-				lines := strings.Split(e.Text, "\n")
-				for _, ln := range lines {
+				for _, segs := range e.Segments() {
 					fmt.Fprintf(&sb, `<a:p><a:pPr algn="%s"%s>%s%s</a:pPr>`, algn, bulletInd(e), lineSpacing(e), bullet(e))
-					if ln != "" {
-						attrs := fmt.Sprintf(` lang="en-US" sz="%d"`, int(math.Round(size*scale*75)))
-						if e.B {
+					for _, sg := range segs {
+						if sg.Text == "" {
+							continue
+						}
+						v := sg.El
+						sz := v.Size
+						if sz == 0 {
+							sz = 24
+						}
+						attrs := fmt.Sprintf(` lang="en-US" sz="%d"`, int(math.Round(sz*scale*75)))
+						if v.B {
 							attrs += ` b="1"`
 						}
-						if e.I {
+						if v.I {
 							attrs += ` i="1"`
 						}
-						if e.U {
+						if v.U {
 							attrs += ` u="sng"`
 						}
-						if e.St {
+						if v.St {
 							attrs += ` strike="sngStrike"`
 						}
 						color := "000000"
-						if e.C != "" {
-							color = hex6(e.C)
+						if v.C != "" {
+							color = hex6(v.C)
 						}
-						fmt.Fprintf(&sb, `<a:r><a:rPr%s><a:solidFill><a:srgbClr val="%s"/></a:solidFill>%s</a:rPr><a:t>%s</a:t></a:r>`, attrs, color, fontFace(e), esc(ln))
+						fmt.Fprintf(&sb, `<a:r><a:rPr%s><a:solidFill><a:srgbClr val="%s"/></a:solidFill>%s</a:rPr><a:t>%s</a:t></a:r>`, attrs, color, fontFace(v), esc(sg.Text))
 					}
 					sb.WriteString(`</a:p>`)
 				}
@@ -668,11 +676,21 @@ func spToEl(sp xSp, layout map[string]xXfrm, k float64) (El, bool) {
 		Font string
 	}
 	al := ""
+	var got []gotRun
+	off := 0
 	if sp.Body != nil {
 		for _, p := range sp.Body.Paras {
 			var line strings.Builder
 			for _, r := range p.Runs {
 				line.WriteString(r.T)
+				if n := len(utf16.Encode([]rune(r.T))); n > 0 {
+					col := ""
+					if len(r.RPr.Fill.C.Val) == 6 {
+						col = "#" + strings.ToLower(r.RPr.Fill.C.Val)
+					}
+					got = append(got, gotRun{off, off + n, r.RPr.Sz, r.RPr.B == "1" || r.RPr.B == "true", r.RPr.I == "1" || r.RPr.I == "true", r.RPr.U != "" && r.RPr.U != "none", r.RPr.St != "" && r.RPr.St != "noStrike", col, plainFont(r.RPr.Lat.Face)})
+					off += n
+				}
 				if first == nil && r.T != "" {
 					c := ""
 					if len(r.RPr.Fill.C.Val) == 6 {
@@ -690,7 +708,9 @@ func spToEl(sp xSp, layout map[string]xXfrm, k float64) (El, bool) {
 			}
 			for _, f := range p.Fields {
 				line.WriteString(f.T)
+				off += len(utf16.Encode([]rune(f.T)))
 			}
+			off++ // the line break
 			text = append(text, line.String())
 			if al == "" {
 				switch p.PPr.Algn {
@@ -759,6 +779,14 @@ func spToEl(sp xSp, layout map[string]xXfrm, k float64) (El, bool) {
 			e.B, e.I, e.U, e.C = first.B, first.I, first.U, first.C
 			e.St, e.Font = first.St, first.Font
 		}
+		// the item's own style is the one most of its text has; runs carry the rest
+		if dom, ok := dominant(got); ok {
+			if dom.sz > 0 {
+				e.Size = math.Max(6, math.Min(400, round1(float64(dom.sz)/100/0.75*k*emuPerPx)))
+			}
+			e.B, e.I, e.U, e.St, e.C, e.Font = dom.b, dom.i, dom.u, dom.st, dom.c, dom.font
+		}
+		e.Runs = runsFrom(got, e, k)
 	}
 	return e, true
 }
@@ -1044,4 +1072,76 @@ func tableXML(e El, id int, scale float64) string {
 	}
 	sb.WriteString(`</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`)
 	return sb.String()
+}
+
+// gotRun is one run of text as a file has it, with its position in the whole text.
+type gotRun struct {
+	s, e    int
+	sz      int
+	b, i, u bool
+	st      bool
+	c, font string
+}
+
+// runsFrom keeps the stretches whose style differs from the item's own, which is the first run's.
+func runsFrom(got []gotRun, base El, k float64) []Run {
+	var out []Run
+	for _, g := range got {
+		r := Run{S: g.s, E: g.e}
+		any := false
+		if g.b != base.B {
+			r.B, any = &g.b, true
+		}
+		if g.i != base.I {
+			r.I, any = &g.i, true
+		}
+		if g.u != base.U {
+			r.U, any = &g.u, true
+		}
+		if g.st != base.St {
+			r.St, any = &g.st, true
+		}
+		if g.c != "" && g.c != base.C {
+			r.C, any = g.c, true
+		}
+		if g.font != "" && g.font != base.Font {
+			r.Font, any = g.font, true
+		}
+		if g.sz > 0 {
+			if px := math.Max(6, math.Min(400, round1(float64(g.sz)/100/0.75*k*emuPerPx))); math.Abs(px-base.Size) > 0.5 {
+				r.Size, any = px, true
+			}
+		}
+		if any && g.e <= 20000 && len(out) < maxRuns {
+			// a run that matches the one before it joins it
+			if n := len(out); n > 0 && out[n-1].E == r.S && sameRun(out[n-1], r) {
+				out[n-1].E = r.E
+			} else {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+func sameRun(a, b Run) bool {
+	eq := func(x, y *bool) bool { return (x == nil && y == nil) || (x != nil && y != nil && *x == *y) }
+	return eq(a.B, b.B) && eq(a.I, b.I) && eq(a.U, b.U) && eq(a.St, b.St) && a.C == b.C && a.Size == b.Size && a.Font == b.Font
+}
+
+// dominant is the run style that covers the most text.
+func dominant(got []gotRun) (gotRun, bool) {
+	best, bestN := gotRun{}, 0
+	for _, g := range got {
+		n := 0
+		for _, h := range got {
+			if h.sz == g.sz && h.b == g.b && h.i == g.i && h.u == g.u && h.st == g.st && h.c == g.c && h.font == g.font {
+				n += h.e - h.s
+			}
+		}
+		if n > bestN {
+			best, bestN = g, n
+		}
+	}
+	return best, bestN > 0
 }

@@ -1993,6 +1993,198 @@
   },
   {
    "op": {
+    "t": "e",
+    "sid": "s1",
+    "el": {
+     "id": "e1",
+     "runs": [
+      {
+       "b": true,
+       "c": "#d9480f",
+       "e": 4,
+       "s": 0
+      },
+      {
+       "e": 8,
+       "font": "Georgia",
+       "i": true,
+       "s": 5,
+       "size": 40
+      }
+     ]
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "an": [
+       {
+        "id": "e1",
+        "fx": "fade",
+        "on": "click"
+       },
+       {
+        "id": "ln",
+        "fx": "fly",
+        "on": "with"
+       }
+      ],
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "b": true,
+          "c": "#d9480f"
+         },
+         {
+          "s": 5,
+          "e": 8,
+          "i": true,
+          "size": 40,
+          "font": "Georgia"
+         }
+        ],
+        "g": "grp1"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 100,
+        "y": 500,
+        "w": 400,
+        "h": 4,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 10,
+        "y": 10,
+        "w": 100,
+        "h": 100,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 60,
+        "y": 300,
+        "w": 600,
+        "h": 150,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
+       },
+       {
+        "id": "vd",
+        "t": "video",
+        "x": 20,
+        "y": 20,
+        "w": 320,
+        "h": 180,
+        "url": "https://www.youtube.com/watch?v=abc123",
+        "vs": 5,
+        "ve": 20,
+        "auto": true,
+        "loop": true
+       },
+       {
+        "id": "au",
+        "t": "audio",
+        "x": 20,
+        "y": 220,
+        "w": 320,
+        "h": 40,
+        "url": "/files/theme.mp3"
+       },
+       {
+        "id": "ch",
+        "t": "chart",
+        "x": 400,
+        "y": 20,
+        "w": 400,
+        "h": 250,
+        "sheet": "sheet1",
+        "cid": "c1",
+        "snap": "{\"type\":\"bar\",\"title\":\"Sales\",\"labels\":[\"Q1\",\"Q2\"],\"series\":[{\"name\":\"North\",\"v\":[3,5.5]},{\"name\":\"South\",\"v\":[2,4]}]}"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
     "t": "sz",
     "w": 1024,
     "h": 768
@@ -2059,6 +2251,21 @@
         "list": "ul",
         "va": "m",
         "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "b": true,
+          "c": "#d9480f"
+         },
+         {
+          "s": 5,
+          "e": 8,
+          "i": true,
+          "size": 40,
+          "font": "Georgia"
+         }
+        ],
         "g": "grp1"
        },
        {
@@ -2218,6 +2425,21 @@
         "list": "ul",
         "va": "m",
         "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "b": true,
+          "c": "#d9480f"
+         },
+         {
+          "s": 5,
+          "e": 8,
+          "i": true,
+          "size": 40,
+          "font": "Georgia"
+         }
+        ],
         "g": "grp1"
        },
        {
@@ -2381,6 +2603,21 @@
         "list": "ul",
         "va": "m",
         "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "b": true,
+          "c": "#d9480f"
+         },
+         {
+          "s": 5,
+          "e": 8,
+          "i": true,
+          "size": 40,
+          "font": "Georgia"
+         }
+        ],
         "g": "grp1"
        },
        {

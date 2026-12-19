@@ -90,6 +90,15 @@
       case "auto": case "loop": if (typeof v !== "boolean") { throw new Error("bad"); } e[k] = v; return;
       case "sheet": case "cid": if (typeof v !== "string" || (v !== "" && !validID(v))) { throw new Error("bad"); } e[k] = v; return;
       case "snap": if (typeof v !== "string" || !validSnap(v)) { throw new Error("bad"); } e.snap = v; return;
+      case "runs": {
+        if (v === null || (Array.isArray(v) && v.length === 0)) { delete e.runs; return; }
+        if (!Array.isArray(v) || v.length > 400) { throw new Error("bad"); }
+        v.forEach(function (r) {
+          if (!r || !(r.s >= 0) || !(r.e > r.s) || r.e > 20000 || (r.c && !colorRE.test(r.c)) || (r.size && !(r.size >= 6 && r.size <= 400)) || (r.font && !/^[A-Za-z0-9 ._-]{1,60}$/.test(r.font)) || (r.link && !validLink(r.link))) { throw new Error("bad"); }
+          ["b", "i", "u", "st"].forEach(function (k) { if (r[k] !== undefined && typeof r[k] !== "boolean") { throw new Error("bad"); } });
+        });
+        e.runs = clone(v); return;
+      }
       case "tbl": if (typeof v !== "string" || !validTable(v)) { throw new Error("bad"); } e.tbl = v; return;
       case "g": if (typeof v !== "string" || (v !== "" && !validID(v))) { throw new Error("bad"); } e.g = v; return;
       case "link": if (typeof v !== "string" || !validLink(v)) { throw new Error("bad"); } e.link = v; return;

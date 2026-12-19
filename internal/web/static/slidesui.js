@@ -28,8 +28,8 @@
     ocean: { name: "Ocean", bg: "#e7f5ff", c: "#0b3d66", font: "Verdana" },
     paper: { name: "Paper", bg: "#f8f4e8", c: "#2b2b2b", font: "Times New Roman" }
   };
-  var NUMKEYS = { sw: 0, rot: 0, op: 0, ls: 0, br: 0, ct: 0, size: 24 };
-  var BOOLKEYS = { b: 1, i: 1, u: 1, st: 1, ah: 1, at: 1, fx: 1, fy: 1, gs: 1, sh: 1 };
+  var NUMKEYS = { sw: 0, rot: 0, op: 0, ls: 0, br: 0, ct: 0, size: 24, vs: 0, ve: 0 };
+  var BOOLKEYS = { b: 1, i: 1, u: 1, st: 1, ah: 1, at: 1, fx: 1, fy: 1, gs: 1, sh: 1, auto: 1, loop: 1 };
 
   // ---- drawing ----
   function starPoints() {
@@ -43,6 +43,86 @@
     return "rgba(" + parseInt(hex.slice(1, 3), 16) + "," + parseInt(hex.slice(3, 5), 16) + "," + parseInt(hex.slice(5, 7), 16) + "," + op + ")";
   }
   function dashArr(e, sw) { return e.dash === "dot" ? sw + "," + sw * 2 : sw * 3 + "," + sw * 2; }
+  // ---- text in runs: stretches of one item's text with their own style ----
+  function runStyleAt(runs, p) {
+    var v = {};
+    (runs || []).forEach(function (r) {
+      if (p < r.s || p >= r.e) { return; }
+      ["b", "i", "u", "st"].forEach(function (k) { if (r[k] !== undefined) { v[k] = r[k]; } });
+      if (r.c) { v.c = r.c; } if (r.size) { v.size = r.size; } if (r.font) { v.font = r.font; } if (r.link) { v.link = r.link; }
+    });
+    return v;
+  }
+  function sameStyleObj(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+  // the lines of an item's text, each cut into stretches of one style
+  function segsOf(e) {
+    var lines = String(e.text || "").split("\n"), pos = 0, out = [];
+    lines.forEach(function (ln) {
+      var segs = [], i = 0;
+      while (i < ln.length) {
+        var st = runStyleAt(e.runs, pos + i), j = i + 1;
+        while (j < ln.length && sameStyleObj(runStyleAt(e.runs, pos + j), st)) { j++; }
+        segs.push({ t: ln.slice(i, j), s: st }); i = j;
+      }
+      out.push(segs); pos += ln.length + 1;
+    });
+    return out;
+  }
+  function spanFor(seg) {
+    var st = seg.s;
+    if (!Object.keys(st).length) { return document.createTextNode(seg.t); }
+    var sp = el("span", "", seg.t), dec = [];
+    if (st.b !== undefined) { sp.style.fontWeight = st.b ? "700" : "400"; }
+    if (st.i !== undefined) { sp.style.fontStyle = st.i ? "italic" : "normal"; }
+    if (st.u) { dec.push("underline"); } if (st.st) { dec.push("line-through"); } if (st.link) { sp.dataset.link = st.link; if (!st.u) { dec.push("underline"); } }
+    if (dec.length) { sp.style.textDecoration = dec.join(" "); }
+    if (st.c) { sp.style.color = st.c; } if (st.size) { sp.style.fontSize = st.size + "px"; }
+    if (st.font) { sp.style.fontFamily = '"' + st.font + '", Calibri, Carlito, Arial, sans-serif'; }
+    return sp;
+  }
+  function fillText(t, e) {
+    var lines = segsOf(e);
+    if (e.list) {
+      var l = el(e.list === "ol" ? "ol" : "ul", "dk-list");
+      lines.forEach(function (segs) { var li = el("li"); segs.forEach(function (sg) { li.appendChild(spanFor(sg)); }); l.appendChild(li); });
+      t.appendChild(l); return;
+    }
+    lines.forEach(function (segs, k) { if (k) { t.appendChild(document.createTextNode("\n")); } segs.forEach(function (sg) { t.appendChild(spanFor(sg)); }); });
+  }
+  function rgbHex(c) { var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ""); return m ? "#" + [m[1], m[2], m[3]].map(function (x) { return ("0" + (+x).toString(16)).slice(-2); }).join("") : ""; }
+  // read the edited text back: its words and the stretches whose style differs from the box's own
+  function serialize(root) {
+    var text = "", runs = [], base = getComputedStyle(root);
+    function styleOf(node) {
+      var cs = getComputedStyle(node.parentElement || root), fam = (cs.fontFamily || "").split(",")[0].replace(/["']/g, "").trim();
+      return { b: parseInt(cs.fontWeight, 10) >= 600, i: cs.fontStyle === "italic", u: (cs.textDecorationLine || "").indexOf("underline") >= 0, st: (cs.textDecorationLine || "").indexOf("line-through") >= 0, c: rgbHex(cs.color), size: Math.round(parseFloat(cs.fontSize) * 10) / 10, font: fam };
+    }
+    var bs = { b: parseInt(base.fontWeight, 10) >= 600, i: base.fontStyle === "italic", u: (base.textDecorationLine || "").indexOf("underline") >= 0, st: (base.textDecorationLine || "").indexOf("line-through") >= 0, c: rgbHex(base.color), size: Math.round(parseFloat(base.fontSize) * 10) / 10, font: (base.fontFamily || "").split(",")[0].replace(/["']/g, "").trim() };
+    var BLOCK = { DIV: 1, P: 1, LI: 1, UL: 1, OL: 1 };
+    function walk(n) {
+      if (n.nodeType === 3) {
+        var v = n.nodeValue; if (!v) { return; }
+        var from = text.length; text += v;
+        var cs = styleOf(n), r = { s: from, e: text.length };
+        ["b", "i", "u", "st"].forEach(function (k) { if (cs[k] !== bs[k]) { r[k] = cs[k]; } });
+        if (cs.c && cs.c !== bs.c) { r.c = cs.c; }
+        if (Math.abs(cs.size - bs.size) > 0.5 && cs.size >= 6 && cs.size <= 400) { r.size = cs.size; }
+        if (cs.font && cs.font !== bs.font && /^[A-Za-z0-9 ._-]{1,60}$/.test(cs.font)) { r.font = cs.font; }
+        var lk = n.parentElement && n.parentElement.closest("[data-link]"); if (lk && root.contains(lk)) { r.link = lk.dataset.link; }
+        if (Object.keys(r).length > 2) { var last = runs[runs.length - 1]; if (last && last.e === r.s && JSON.stringify(Object.assign({}, last, { s: 0, e: 0 })) === JSON.stringify(Object.assign({}, r, { s: 0, e: 0 }))) { last.e = r.e; } else { runs.push(r); } }
+        return;
+      }
+      if (n.nodeType !== 1) { return; }
+      if (n.nodeName === "BR") { text += "\n"; return; }
+      var blk = BLOCK[n.nodeName] && n !== root;
+      if (blk && text && text.charAt(text.length - 1) !== "\n") { text += "\n"; }
+      Array.prototype.forEach.call(n.childNodes, walk);
+    }
+    Array.prototype.forEach.call(root.childNodes, walk);
+    var trimmed = text.replace(/\n+$/, "");
+    runs = runs.filter(function (r) { return r.s < trimmed.length; }).map(function (r) { r.e = Math.min(r.e, trimmed.length); return r; }).slice(0, 400);
+    return { text: trimmed, runs: runs };
+  }
   function textBody(e) {
     var t = el("div", "dk-text");
     t.style.fontSize = (e.size || 24) + "px"; t.style.color = e.c || "#000000";
@@ -52,11 +132,7 @@
     if (e.ls) { t.style.lineHeight = String(e.ls); }
     t.style.textAlign = e.al === "c" ? "center" : e.al === "r" ? "right" : "left";
     if (e.t !== "text") { t.style.textAlign = e.al === "l" ? "left" : e.al === "r" ? "right" : "center"; }
-    if (e.list) {
-      var l = el(e.list === "ol" ? "ol" : "ul", "dk-list");
-      String(e.text || "").split("\n").forEach(function (ln) { l.appendChild(el("li", "", ln)); });
-      t.appendChild(l);
-    } else { t.textContent = e.text || ""; }
+    fillText(t, e);
     return t;
   }
   var YT = /^https:\/\/(?:www\.)?(?:youtube\.com\/watch\?(?:[^#]*&)?v=|youtu\.be\/|youtube\.com\/embed\/|youtube-nocookie\.com\/embed\/)([A-Za-z0-9_-]{6,20})/;
@@ -227,7 +303,7 @@
 
   // ---- history: what undoing an edit takes ----
   function slideIdx(d, id) { for (var i = 0; i < d.slides.length; i++) { if (d.slides[i].id === id) { return i; } } return -1; }
-  function dflt(k) { return BOOLKEYS[k] ? false : NUMKEYS.hasOwnProperty(k) ? NUMKEYS[k] : ""; }
+  function dflt(k) { return k === "runs" ? null : BOOLKEYS[k] ? false : NUMKEYS.hasOwnProperty(k) ? NUMKEYS[k] : ""; }
   function inverse(d, op) {
     var k, s, e, at, o;
     switch (op.t) {
@@ -312,7 +388,42 @@
     function redo() { var b = st.redo.pop(); if (!b) { return; } var r = run(b, false); if (r.length) { st.undo.push(r); } afterHistory(); }
     function afterHistory() { if (st.cur >= deck.slides.length) { st.cur = deck.slides.length - 1; } st.ids = st.ids.filter(function (i) { return !!find(i); }); draw(); }
     function put(id, patch) { var p = { id: id }; for (var k in patch) { p[k] = patch[k]; } return { t: "e", sid: slide().id, el: p }; }
-    function putSel(patch) { run(st.ids.map(function (id) { return put(id, patch); })); }
+    var STYLEKEYS = ["b", "i", "u", "st", "c", "size", "font"];
+    function putSel(patch) {
+      if (st.edit && applyInEdit(patch)) { return; }
+      var strip = STYLEKEYS.filter(function (k) { return patch[k] !== undefined; });
+      run(st.ids.map(function (id) {
+        var p = {}, e = find(id);
+        for (var k in patch) { p[k] = patch[k]; }
+        // a style set on the whole box replaces what its stretches said about it
+        if (strip.length && e && e.runs && e.runs.length) {
+          var nr = e.runs.map(function (r) { var q = {}; for (var k2 in r) { if (strip.indexOf(k2) < 0) { q[k2] = r[k2]; } } return q; }).filter(function (r) { return Object.keys(r).length > 2; });
+          p.runs = nr.length ? nr : null;
+        }
+        return put(id, p);
+      }));
+    }
+    // while a box is being typed in, the toolbar styles the selected words
+    function applyInEdit(patch) {
+      var ed = st.edit; if (!ed || !ed.node.isConnected) { return false; }
+      ed.node.focus();
+      var sel = window.getSelection();
+      if (ed.range) { sel.removeAllRanges(); sel.addRange(ed.range); }
+      try { document.execCommand("styleWithCSS", false, true); } catch (x) { /* older browsers */ }
+      var did = false;
+      function cmd(c, v) { document.execCommand(c, false, v); did = true; }
+      for (var k in patch) {
+        var v = patch[k];
+        if (k === "b") { cmd("bold"); } else if (k === "i") { cmd("italic"); } else if (k === "u") { cmd("underline"); } else if (k === "st") { cmd("strikeThrough"); }
+        else if (k === "c") { cmd("foreColor", v); } else if (k === "font") { cmd("fontName", v); }
+        else if (k === "size") {
+          cmd("fontSize", "7");
+          Array.prototype.forEach.call(ed.node.querySelectorAll('font[size="7"], span[style*="xxx-large"]'), function (f) { var sp = el("span"); sp.style.fontSize = v + "px"; while (f.firstChild) { sp.appendChild(f.firstChild); } f.replaceWith(sp); });
+        }
+      }
+      var sel2 = window.getSelection(); if (sel2.rangeCount) { ed.range = sel2.getRangeAt(0).cloneRange(); }
+      return did;
+    }
 
     function btn(parent, label, title, fn, cls, always) {
       var b = el("button", "ghost small " + (cls || ""), label); b.type = "button"; b.title = title; b.setAttribute("aria-label", title);
@@ -390,7 +501,7 @@
     var num = el("input", "dk-size"); num.type = "number"; num.min = 6; num.max = 400; num.title = "Text size"; num.setAttribute("aria-label", "Text size");
     num.addEventListener("change", function () { if (st.ids.length) { putSel({ size: Math.max(6, Math.min(400, +num.value || 24)) }); } });
     tools2.appendChild(num);
-    function tog(k) { return function () { var es = selEls(); if (es.length) { var p = {}; p[k] = !es[0][k]; putSel(p); } }; }
+    function tog(k) { return function () { if (st.edit && (k === "b" || k === "i" || k === "u" || k === "st")) { var q = {}; q[k] = true; putSel(q); return; } var es = selEls(); if (es.length) { var p = {}; p[k] = !es[0][k]; putSel(p); } }; }
     btn(tools2, "B", "Bold (Ctrl+B)", tog("b"), "tb-b"); btn(tools2, "I", "Italic (Ctrl+I)", tog("i"), "tb-i"); btn(tools2, "U", "Underline (Ctrl+U)", tog("u"), "tb-u"); btn(tools2, "S", "Strikethrough", tog("st"), "tb-s");
     tools2 = grp(bar2, "Align");
     btn(tools2, "Left", "Align left", function () { putSel({ al: "l" }); });
@@ -911,14 +1022,29 @@
       t.contentEditable = "true"; t.spellcheck = true;
       t.focus();
       var r = document.createRange(); r.selectNodeContents(t); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      var ed = { node: t, item: item, range: r.cloneRange() };
+      st.edit = ed;
+      function remember() { var s2 = window.getSelection(); if (s2.rangeCount && t.contains(s2.anchorNode)) { ed.range = s2.getRangeAt(0).cloneRange(); } }
+      document.addEventListener("selectionchange", remember);
+      var finished = false;
       function done() {
-        t.removeEventListener("blur", done); st.busy = false;
-        var v = t.innerText.replace(/\n$/, "");
+        if (finished) { return; } finished = true;
+        t.removeEventListener("blur", onBlur); document.removeEventListener("selectionchange", remember); document.removeEventListener("mousedown", outside, true);
+        st.busy = false; st.edit = null;
+        var out = serialize(t);
         t.removeAttribute("contenteditable");
-        if (v !== (item.text || "")) { run([put(item.id, { text: v })]); } else { draw(); }
+        var same = out.text === (item.text || "") && JSON.stringify(out.runs) === JSON.stringify(item.runs || []);
+        if (!same) { run([put(item.id, { text: out.text, runs: out.runs.length ? out.runs : null })]); } else { draw(); }
       }
-      t.addEventListener("blur", done);
-      t.addEventListener("keydown", function (ev) { if (ev.key === "Escape") { t.innerText = item.text || ""; t.blur(); } });
+      // the toolbar's own controls take focus; that is not the end of typing. A click anywhere else is.
+      function inBars(n) { return n && (bar1.contains(n) || bar2.contains(n) || findBar.contains(n)); }
+      function onBlur(ev) { if (inBars(ev.relatedTarget)) { return; } setTimeout(function () { if (!finished && !inBars(document.activeElement) && document.activeElement !== t) { done(); } }, 0); }
+      function outside(ev) { if (!t.contains(ev.target) && !inBars(ev.target)) { done(); } }
+      t.addEventListener("blur", onBlur);
+      document.addEventListener("mousedown", outside, true);
+      t.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") { ev.preventDefault(); finished = true; t.removeEventListener("blur", onBlur); document.removeEventListener("selectionchange", remember); document.removeEventListener("mousedown", outside, true); st.busy = false; st.edit = null; t.removeAttribute("contenteditable"); draw(); }
+      });
     });
     document.addEventListener("keydown", function (e) {
       if (!root.isConnected || st.busy) { return; }
@@ -1025,7 +1151,7 @@
         if (document.fullscreenElement) { document.exitFullscreen().catch(function () {}); }
         over.remove(); draw();
       }
-      over.addEventListener("click", function (e) { if (e.target.closest && e.target.closest(".dk-media-box")) { return; } if (link(e.target.closest && e.target.closest(".dk-el"))) { return; } step(1); });
+      over.addEventListener("click", function (e) { if (e.target.closest && e.target.closest(".dk-media-box")) { return; } if (link(e.target.closest && e.target.closest("[data-link]"))) { return; } step(1); });
       over.addEventListener("mousemove", function (e) { if (!laser.hidden) { laser.style.left = e.clientX + "px"; laser.style.top = e.clientY + "px"; } });
       document.addEventListener("keydown", key, true); window.addEventListener("resize", onResize);
       if (over.requestFullscreen) { over.requestFullscreen().catch(function () {}); }

@@ -32,6 +32,7 @@ func sampleOps() []Op {
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "t": "video", "x": 20.0, "y": 20.0, "w": 320.0, "h": 180.0, "url": "https://www.youtube.com/watch?v=abc123", "vs": 5.0, "ve": 20.0, "auto": true, "loop": true})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "au", "t": "audio", "x": 20.0, "y": 220.0, "w": 320.0, "h": 40.0, "url": "/files/theme.mp3"})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "ch", "t": "chart", "x": 400.0, "y": 20.0, "w": 400.0, "h": 250.0, "sheet": "sheet1", "cid": "c1", "snap": `{"type":"bar","title":"Sales","labels":["Q1","Q2"],"series":[{"name":"North","v":[3,5.5]},{"name":"South","v":[2,4]}]}`})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "runs": []any{map[string]any{"s": 0.0, "e": 4.0, "b": true, "c": "#d9480f"}, map[string]any{"s": 5.0, "e": 8.0, "i": true, "size": 40.0, "font": "Georgia"}}})},
 		{T: "sz", W: 1024, H: 768},
 		{T: "s-", ID: "gone"},
 		{T: "e", SID: "gone", El: el(map[string]any{"id": "x", "t": "text"})},
@@ -71,6 +72,8 @@ func TestBadEditsAreRefused(t *testing.T) {
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "cr": "0.6,0,0.6,0"})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "mask": "bomb"})},
 		{T: "sz", W: 10, H: 10},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "runs": []any{map[string]any{"s": 4.0, "e": 2.0}}})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "runs": []any{map[string]any{"s": 0.0, "e": 2.0, "c": "red"}}})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "ch", "snap": `{"type":"radar","labels":[],"series":[]}`})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "ch", "snap": `{"type":"bar","labels":["a","b"],"series":[{"name":"x","v":[1]}]}`})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "ch", "sheet": "has space"})},
@@ -321,5 +324,36 @@ func TestODPRoundTrip(t *testing.T) {
 	}
 	if _, _, err := FromODP([]byte("not a zip")); err == nil {
 		t.Error("a non file was accepted")
+	}
+}
+
+func TestPPTXKeepsRunsOfText(t *testing.T) {
+	d := New("x")
+	bt := true
+	if err := d.Apply(Op{T: "e", SID: "s1", El: el(map[string]any{"id": "rt", "t": "text", "x": 50.0, "y": 300.0, "w": 700.0, "h": 200.0, "text": "Hello big world\nsecond line", "size": 30.0,
+		"runs": []any{map[string]any{"s": 6.0, "e": 9.0, "b": true, "c": "#d9480f", "size": 48.0}, map[string]any{"s": 16.0, "e": 22.0, "i": true}}})}); err != nil {
+		t.Fatal(err)
+	}
+	_ = bt
+	segs := d.Slides[0].Els[len(d.Slides[0].Els)-1].Segments()
+	if len(segs) != 2 || len(segs[0]) != 3 || segs[0][1].Text != "big" || !segs[0][1].El.B || segs[0][1].El.Size != 48 || segs[1][0].Text != "second" || !segs[1][0].El.I {
+		t.Fatalf("segments %+v", segs)
+	}
+	data, err := d.PPTX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, _, err := FromPPTX(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got El
+	for _, e := range back.Slides[0].Els {
+		if strings.HasPrefix(e.Text, "Hello") {
+			got = e
+		}
+	}
+	if got.Text != "Hello big world\nsecond line" || len(got.Runs) != 2 || got.Runs[0].S != 6 || got.Runs[0].E != 9 || got.Runs[0].B == nil || !*got.Runs[0].B || got.Runs[0].C != "#d9480f" || got.Runs[1].S != 16 || got.Runs[1].I == nil || !*got.Runs[1].I {
+		t.Fatalf("runs came back as %+v (%q)", got.Runs, got.Text)
 	}
 }

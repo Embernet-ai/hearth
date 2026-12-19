@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 )
 
 const (
@@ -71,7 +72,37 @@ type El struct {
 	Sheet  string  `json:"sheet,omitempty"` // a chart's source: the Sheets document it was made from
 	CID    string  `json:"cid,omitempty"`   // and the chart's id inside that sheet
 	Snap   string  `json:"snap,omitempty"`  // the chart's data as last read from the sheet, as JSON
+	Runs   []Run   `json:"runs,omitempty"`  // formatting of stretches of the text, over the text's UTF-16 positions
 	G      string  `json:"g,omitempty"`     // the group it belongs to; items with the same g move and select together
+}
+
+// Run is one stretch of an item's text, from position S up to E in UTF-16 units, that differs from the item's own style. A field left empty
+// means the stretch keeps the item's own.
+type Run struct {
+	S    int     `json:"s"`
+	E    int     `json:"e"`
+	B    *bool   `json:"b,omitempty"`
+	I    *bool   `json:"i,omitempty"`
+	U    *bool   `json:"u,omitempty"`
+	St   *bool   `json:"st,omitempty"`
+	C    string  `json:"c,omitempty"`
+	Size float64 `json:"size,omitempty"`
+	Font string  `json:"font,omitempty"`
+	Link string  `json:"link,omitempty"`
+}
+
+const maxRuns = 400
+
+func validRuns(rs []Run) bool {
+	if len(rs) > maxRuns {
+		return false
+	}
+	for _, r := range rs {
+		if r.S < 0 || r.E <= r.S || r.E > 20000 || (r.C != "" && !colorRE.MatchString(r.C)) || (r.Size != 0 && (r.Size < 6 || r.Size > 400)) || (r.Font != "" && !fontRE.MatchString(r.Font)) || !validLink(r.Link) {
+			return false
+		}
+	}
+	return true
 }
 
 // Anim is one object animation: which item, how it arrives, and what starts it.
@@ -543,6 +574,16 @@ func (e *El) set(k string, v any) error {
 			return ErrBad
 		}
 		e.Snap = s
+	case "runs":
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return ErrBad
+		}
+		var rs []Run
+		if v != nil && (json.Unmarshal(raw, &rs) != nil || !validRuns(rs)) {
+			return ErrBad
+		}
+		e.Runs = rs
 	case "tbl":
 		s, ok := v.(string)
 		if !ok || !validTable(s) {
@@ -778,4 +819,79 @@ func chartTable(e El) El {
 	}
 	b, _ := json.Marshal(Table{Rows: rows, Head: true})
 	return El{ID: e.ID, T: "table", X: e.X, Y: e.Y, W: e.W, H: e.H, Size: 18, Tbl: string(b), Alt: e.Alt}
+}
+
+// Seg is a stretch of one line of text with one style.
+type Seg struct {
+	Text string
+	El   El // the item's own style with the stretch's changes laid over it
+}
+
+// Segments splits the text into lines and each line into stretches, laying each run over the item's own style. A run that reaches past the
+// text is clipped, so text edited somewhere else never breaks the file.
+func (e El) Segments() [][]Seg {
+	units := utf16.Encode([]rune(e.Text))
+	at := func(p int) El {
+		v := e
+		v.Runs = nil
+		for _, r := range e.Runs {
+			if p < r.S || p >= r.E {
+				continue
+			}
+			if r.B != nil {
+				v.B = *r.B
+			}
+			if r.I != nil {
+				v.I = *r.I
+			}
+			if r.U != nil {
+				v.U = *r.U
+			}
+			if r.St != nil {
+				v.St = *r.St
+			}
+			if r.C != "" {
+				v.C = r.C
+			}
+			if r.Size != 0 {
+				v.Size = r.Size
+			}
+			if r.Font != "" {
+				v.Font = r.Font
+			}
+			if r.Link != "" {
+				v.Link = r.Link
+			}
+		}
+		return v
+	}
+	var out [][]Seg
+	var line []Seg
+	start := 0
+	flush := func(to int) {
+		// split units[start:to] where the style changes
+		from := start
+		for from < to {
+			st := at(from)
+			end := from + 1
+			for end < to && sameStyle(at(end), st) {
+				end++
+			}
+			line = append(line, Seg{Text: string(utf16.Decode(units[from:end])), El: st})
+			from = end
+		}
+	}
+	for i := 0; i <= len(units); i++ {
+		if i == len(units) || units[i] == '\n' {
+			flush(i)
+			out = append(out, line)
+			line = nil
+			start = i + 1
+		}
+	}
+	return out
+}
+
+func sameStyle(a, b El) bool {
+	return a.B == b.B && a.I == b.I && a.U == b.U && a.St == b.St && a.C == b.C && a.Size == b.Size && a.Font == b.Font && a.Link == b.Link
 }
