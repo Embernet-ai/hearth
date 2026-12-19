@@ -141,9 +141,32 @@ func readSheet(f *excelize.File, sheet string, styles map[int]*Format) (*Grid, e
 		}
 		r++
 	}
+	if ms, err := f.GetMergeCells(sheet, true); err == nil {
+		for _, m := range ms {
+			c1, r1, e1 := excelize.CellNameToCoordinates(m.GetStartAxis())
+			c2, r2, e2 := excelize.CellNameToCoordinates(m.GetEndAxis())
+			if e1 == nil && e2 == nil && r2 <= MaxRows && c2 <= MaxCols {
+				g.Merges = append(g.Merges, Merge{R1: r1 - 1, C1: c1 - 1, R2: r2 - 1, C2: c2 - 1})
+			}
+		}
+	}
+	if p, err := f.GetPanes(sheet); err == nil && p.Freeze {
+		g.Fr, g.Fc = min(p.YSplit, 500), min(p.XSplit, 26)
+	}
 	g.fit()
+	for _, m := range g.Merges {
+		g.Rows, g.Cols = max(g.Rows, m.R2+1), max(g.Cols, m.C2+1)
+	}
 	return g, nil
 }
+
+var xlsxBorderStyle = map[int]string{1: "thin", 2: "medium", 3: "dashed", 4: "dotted", 5: "thick", 6: "double"}
+var xlsxBorderCode = map[string]int{"thin": 1, "medium": 2, "dashed": 3, "dotted": 4, "thick": 5, "double": 6}
+
+// builtinFormats are the number formats Excel numbers by id.
+var builtinFormats = map[int]string{1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%", 11: "0.00E+00", 12: "# ?/?", 13: "# ??/??",
+	14: "m/d/yyyy", 15: "d-mmm-yy", 16: "d-mmm", 17: "mmm-yy", 18: "h:mm AM/PM", 19: "h:mm:ss AM/PM", 20: "h:mm", 21: "h:mm:ss", 22: "m/d/yyyy h:mm",
+	37: "#,##0;(#,##0)", 38: "#,##0;[Red](#,##0)", 39: "#,##0.00;(#,##0.00)", 40: "#,##0.00;[Red](#,##0.00)", 45: "mm:ss", 46: "[h]:mm:ss", 47: "mm:ss.0", 48: "##0.0E+0", 49: "@"}
 
 func readLook(f *excelize.File, sid int) *Format {
 	st, err := f.GetStyle(sid)
@@ -156,6 +179,33 @@ func readLook(f *excelize.File, sid int) *Format {
 		l.U = st.Font.Underline == "single"
 		if c := strings.TrimPrefix(st.Font.Color, "#"); len(c) == 6 && c != "000000" {
 			l.Fg = "#" + strings.ToLower(c)
+		}
+		l.St = st.Font.Strike
+		if st.Font.Size > 0 && st.Font.Size != 11 {
+			l.Sz = int(st.Font.Size + 0.5)
+		}
+		if st.Font.Family != "" && st.Font.Family != "Calibri" {
+			l.Ff = st.Font.Family
+		}
+	}
+	for _, b := range st.Border {
+		v := xlsxBorderStyle[b.Style]
+		if v == "" {
+			continue
+		}
+		col := "#000000"
+		if c := strings.TrimPrefix(b.Color, "#"); len(c) == 6 {
+			col = "#" + strings.ToLower(c)
+		}
+		switch b.Type {
+		case "top":
+			l.Bt = v + " " + col
+		case "right":
+			l.Br = v + " " + col
+		case "bottom":
+			l.Bb = v + " " + col
+		case "left":
+			l.Bl = v + " " + col
 		}
 	}
 	if len(st.Fill.Color) > 0 && st.Fill.Type == "pattern" && st.Fill.Pattern == 1 {
@@ -172,6 +222,24 @@ func readLook(f *excelize.File, sid int) *Format {
 		case "right":
 			l.Al = "r"
 		}
+		if st.Alignment.WrapText {
+			l.Wr = "wrap"
+		}
+		switch st.Alignment.Vertical {
+		case "top":
+			l.Va = "t"
+		case "center":
+			l.Va = "m"
+		case "bottom":
+			l.Va = "b"
+		}
+		l.Ind = min(st.Alignment.Indent, 8)
+		switch st.Alignment.TextRotation {
+		case 90:
+			l.Rot = 90
+		case 180:
+			l.Rot = -90
+		}
 	}
 	l.Fmt = xlsxToFmt(st)
 	if *l == (Format{}) {
@@ -181,30 +249,11 @@ func readLook(f *excelize.File, sid int) *Format {
 }
 
 func xlsxToFmt(st *excelize.Style) string {
-	if st.CustomNumFmt != nil {
-		switch *st.CustomNumFmt {
-		case "0", "0.00", "#,##0", "#,##0.00", "0%", "0.00%", "$#,##0.00", "yyyy-mm-dd":
-			return *st.CustomNumFmt
-		}
+	if st.CustomNumFmt != nil && *st.CustomNumFmt != "" && *st.CustomNumFmt != "General" {
+		return *st.CustomNumFmt
 	}
-	switch st.NumFmt {
-	case 1:
-		return "0"
-	case 2:
-		return "0.00"
-	case 3:
-		return "#,##0"
-	case 4:
-		return "#,##0.00"
-	case 9:
-		return "0%"
-	case 10:
-		return "0.00%"
-	}
-	return ""
+	return builtinFormats[st.NumFmt]
 }
-
-var fmtToXLSX = map[string]string{"0": "0", "0.00": "0.00", "#,##0": "#,##0", "#,##0.00": "#,##0.00", "0%": "0%", "0.00%": "0.00%", "$#,##0.00": "$#,##0.00"}
 
 // CSV writes the sheet the way it shows: formulas worked out, number formats applied.
 func (g *Grid) CSV() ([]byte, error) {
@@ -310,7 +359,18 @@ func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Fo
 		if cell.F != nil {
 			sid, ok := styles[*cell.F]
 			if !ok {
-				st := &excelize.Style{Font: &excelize.Font{Bold: cell.F.B, Italic: cell.F.I}}
+				st := &excelize.Style{Font: &excelize.Font{Bold: cell.F.B, Italic: cell.F.I, Strike: cell.F.St}}
+				if cell.F.Sz > 0 {
+					st.Font.Size = float64(cell.F.Sz)
+				}
+				if cell.F.Ff != "" {
+					st.Font.Family = cell.F.Ff
+				}
+				for _, e := range []struct{ typ, v string }{{"top", cell.F.Bt}, {"right", cell.F.Br}, {"bottom", cell.F.Bb}, {"left", cell.F.Bl}} {
+					if sty, col, ok := strings.Cut(e.v, " "); ok && xlsxBorderCode[sty] > 0 {
+						st.Border = append(st.Border, excelize.Border{Type: e.typ, Color: col, Style: xlsxBorderCode[sty]})
+					}
+				}
 				if cell.F.U {
 					st.Font.Underline = "single"
 				}
@@ -320,15 +380,34 @@ func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Fo
 				if cell.F.Bg != "" {
 					st.Fill = excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{cell.F.Bg}}
 				}
+				al := excelize.Alignment{WrapText: cell.F.Wr == "wrap", Indent: cell.F.Ind}
 				switch cell.F.Al {
 				case "l":
-					st.Alignment = &excelize.Alignment{Horizontal: "left"}
+					al.Horizontal = "left"
 				case "c":
-					st.Alignment = &excelize.Alignment{Horizontal: "center"}
+					al.Horizontal = "center"
 				case "r":
-					st.Alignment = &excelize.Alignment{Horizontal: "right"}
+					al.Horizontal = "right"
 				}
-				if nf, ok := fmtToXLSX[cell.F.Fmt]; ok {
+				switch cell.F.Va {
+				case "t":
+					al.Vertical = "top"
+				case "m":
+					al.Vertical = "center"
+				case "b":
+					al.Vertical = "bottom"
+				}
+				switch cell.F.Rot {
+				case 90:
+					al.TextRotation = 90
+				case -90:
+					al.TextRotation = 180
+				}
+				if al != (excelize.Alignment{}) {
+					st.Alignment = &al
+				}
+				if cell.F.Fmt != "" {
+					nf := cell.F.Fmt
 					st.CustomNumFmt = &nf
 				}
 				id, err := f.NewStyle(st)
@@ -345,6 +424,23 @@ func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Fo
 	}
 	for col, px := range g.W {
 		if err := f.SetColWidth(sheet, col, col, float64(px)/7); err != nil {
+			return err
+		}
+	}
+	for _, m := range g.Merges {
+		if err := f.MergeCell(sheet, Addr(m.R1, m.C1), Addr(m.R2, m.C2)); err != nil {
+			return err
+		}
+	}
+	if g.Fr > 0 || g.Fc > 0 {
+		p := &excelize.Panes{Freeze: true, XSplit: g.Fc, YSplit: g.Fr, TopLeftCell: Addr(g.Fr, g.Fc), ActivePane: "bottomRight"}
+		switch {
+		case g.Fr > 0 && g.Fc == 0:
+			p.ActivePane = "bottomLeft"
+		case g.Fc > 0 && g.Fr == 0:
+			p.ActivePane = "topRight"
+		}
+		if err := f.SetPanes(sheet, p); err != nil {
 			return err
 		}
 	}

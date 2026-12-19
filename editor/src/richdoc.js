@@ -236,6 +236,7 @@ class Session {
 
   live(d) {
     if (d.name === 'presence') return this.showPeers(d.peers || [])
+    if (d.name === 'collab' && d.comments) this.loadComments()
     if (d.name === 'collab' && d.rev > this.rev) this.pull()
   }
 
@@ -354,6 +355,154 @@ class Session {
     const el = this.host.querySelector('.rd-outline')
     el.hidden = !el.hidden
     for (const b of this.host.querySelectorAll('[data-active="outline-toggle"]')) b.setAttribute('aria-pressed', String(!el.hidden))
+  }
+
+
+  // ---- comments on selected words ----
+  async loadComments() {
+    const r = await json(`/comments/${this.id}`)
+    if (r.status !== 200) return
+    this.threads = r.json.comments || []
+    this.me = r.json.me || this.me
+    this.people = r.json.people || []
+    this.drawComments()
+  }
+
+  toggleComments(show) {
+    const el = this.host.querySelector('.rd-comments')
+    el.hidden = show === undefined ? !el.hidden : !show
+    for (const b of this.host.querySelectorAll('[data-active="comments-toggle"]')) b.setAttribute('aria-pressed', String(!el.hidden))
+  }
+
+  startComment() {
+    const sel = this.editor.state.selection
+    if (sel.empty) {
+      this.setSaved('Select the words to comment on first')
+      return
+    }
+    this.pendingSel = { from: sel.from, to: sel.to, quote: this.editor.state.doc.textBetween(sel.from, sel.to, ' ').slice(0, 200) }
+    this.toggleComments(true)
+    this.drawComments()
+    const t = this.host.querySelector('.rd-new-comment textarea')
+    if (t) t.focus()
+  }
+
+  async postComment(body) {
+    const p = this.pendingSel
+    if (!p || !body.trim()) return
+    const mark = (crypto.randomUUID && crypto.randomUUID()) || 'c' + Date.now().toString(36)
+    const r = await json(`/comments/${this.id}`, { anchor_kind: 'doc', anchor: { mark, quote: p.quote }, body })
+    if (r.status !== 200) {
+      this.setSaved(r.json.error || 'The comment was not saved')
+      return
+    }
+    this.pendingSel = null
+    const size = this.editor.state.doc.content.size
+    this.editor.chain().setTextSelection({ from: Math.min(p.from, size), to: Math.min(p.to, size) }).setMark('comment', { id: mark }).run()
+    await this.loadComments()
+  }
+
+  async actOn(cid, body) {
+    const r = await json(`/comments/${this.id}/${cid}`, body)
+    if (r.status !== 200) this.setSaved(r.json.error || 'Not saved')
+    await this.loadComments()
+  }
+
+  drawComments() {
+    const el = this.host.querySelector('.rd-comments')
+    if (!el) return
+    if (!this.threads) this.threads = []
+    el.textContent = ''
+    const h = document.createElement('div')
+    h.className = 'rd-outline-title'
+    h.textContent = 'Comments'
+    el.appendChild(h)
+    const mk = (tag, cls, text) => {
+      const n = document.createElement(tag)
+      if (cls) n.className = cls
+      if (text !== undefined) n.textContent = text
+      return n
+    }
+    const btn2 = (label, fn) => {
+      const b = mk('button', 'ghost small', label)
+      b.type = 'button'
+      b.addEventListener('click', fn)
+      return b
+    }
+    if (this.pendingSel) {
+      const f = mk('div', 'rd-new-comment')
+      f.appendChild(mk('div', 'rd-quote', '\u201c' + this.pendingSel.quote + '\u201d'))
+      const t = document.createElement('textarea')
+      t.rows = 3
+      t.placeholder = 'Comment'
+      t.setAttribute('aria-label', 'Comment')
+      f.appendChild(t)
+      const row = mk('div', 'row')
+      row.appendChild(btn2('Comment', () => this.postComment(t.value)))
+      row.appendChild(btn2('Cancel', () => { this.pendingSel = null; this.drawComments() }))
+      f.appendChild(row)
+      el.appendChild(f)
+    }
+    const roots = this.threads.filter((c) => !c.parent_id && c.anchor_kind === 'doc')
+    const done = new Set(roots.filter((c) => c.resolved_at).map((c) => c.anchor.mark))
+    for (const m of this.host.querySelectorAll('.rd-comment')) m.classList.toggle('rd-comment-done', done.has(m.dataset.comment))
+    const open = roots.filter((c) => !c.resolved_at), closed = roots.filter((c) => c.resolved_at)
+    if (!roots.length && !this.pendingSel) el.appendChild(mk('div', 'muted small', 'Select words and press Comment.'))
+    const draw = (c, isDone) => {
+      const t = mk('div', 'rd-thread' + (isDone ? ' rd-thread-done' : ''))
+      t.dataset.thread = c.id
+      const q = mk('div', 'rd-quote', '\u201c' + ((c.anchor && c.anchor.quote) || '') + '\u201d')
+      q.addEventListener('click', () => {
+        const m = this.host.querySelector(`.rd-comment[data-comment="${c.anchor.mark}"]`)
+        if (m) m.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      })
+      t.appendChild(q)
+      const all = [c, ...this.threads.filter((x) => x.parent_id === c.id)]
+      for (const x of all) {
+        const m = mk('div', 'rd-msg')
+        m.appendChild(mk('b', '', x.author_name || 'Someone'))
+        m.appendChild(mk('span', 'muted small', ' ' + new Date(x.created_at).toLocaleString()))
+        m.appendChild(mk('div', '', x.body))
+        t.appendChild(m)
+      }
+      if (c.assignee_name) t.appendChild(mk('div', 'rd-assigned small', 'Assigned to ' + c.assignee_name))
+      const row = mk('div', 'row')
+      const rep = document.createElement('input')
+      rep.type = 'text'
+      rep.placeholder = 'Reply'
+      rep.setAttribute('aria-label', 'Reply')
+      rep.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' && rep.value.trim()) {
+          json(`/comments/${this.id}`, { parent_id: c.id, body: rep.value }).then(() => this.loadComments())
+        }
+      })
+      t.appendChild(rep)
+      row.appendChild(btn2(isDone ? 'Reopen' : 'Resolve', () => this.actOn(c.id, { do: isDone ? 'reopen' : 'resolve' })))
+      const sel = document.createElement('select')
+      sel.className = 'rd-select'
+      sel.setAttribute('aria-label', 'Assign to')
+      const none = document.createElement('option')
+      none.value = ''
+      none.textContent = 'Assign to'
+      sel.appendChild(none)
+      for (const p of this.people || []) {
+        const o = document.createElement('option')
+        o.value = p.id
+        o.textContent = p.name
+        if (p.id === c.assignee_id) o.selected = true
+        sel.appendChild(o)
+      }
+      sel.addEventListener('change', () => this.actOn(c.id, { do: 'assign', assignee_id: sel.value }))
+      row.appendChild(sel)
+      row.appendChild(btn2('Delete', () => this.actOn(c.id, { do: 'delete' })))
+      t.appendChild(row)
+      return t
+    }
+    for (const c of open) el.appendChild(draw(c, false))
+    if (closed.length) {
+      el.appendChild(mk('div', 'rd-outline-title', 'Resolved'))
+      for (const c of closed) el.appendChild(draw(c, true))
+    }
   }
 
   openFind() {
@@ -510,6 +659,8 @@ function toolbar(s) {
     }, 'link'),
     btn('Image', 'Insert image', () => s.pickImage()),
     btn('Outline', 'Show or hide the outline', () => s.toggleOutline(), 'outline-toggle'),
+    btn('Comment', 'Comment on the selected words (Ctrl+Alt+M)', () => s.startComment()),
+    btn('Comments', 'Show or hide the comments', () => s.toggleComments(), 'comments-toggle'),
     btn('Find', 'Find and replace (Ctrl+H)', () => s.openFind()),
     btn('Contents', 'Insert a table of contents', () => e().insertTableOfContents().run()),
     btn('25%', 'Picture width 25%', () => e().updateAttributes('image', { width: '25%' }).run()),
@@ -605,7 +756,7 @@ export function mount(host) {
   const id = host.dataset.richdoc
   const canEdit = host.dataset.edit === '1'
   host.classList.add('rd')
-  host.innerHTML = '<div class="rd-bar"><span class="rd-peers"></span><span class="rd-saved muted small"></span></div><div class="rd-body"><aside class="rd-outline" aria-label="Outline" hidden></aside><div class="rd-scroll"></div></div><div class="rd-status muted small"><span class="rd-count"></span></div>'
+  host.innerHTML = '<div class="rd-bar"><span class="rd-peers"></span><span class="rd-saved muted small"></span></div><div class="rd-body"><aside class="rd-outline" aria-label="Outline" hidden></aside><div class="rd-scroll"></div><aside class="rd-comments" aria-label="Comments" hidden></aside></div><div class="rd-status muted small"><span class="rd-count"></span></div>'
   const s = new Session(host, id, canEdit)
   host.hearthSession = s
   s.start()
@@ -615,6 +766,13 @@ export function mount(host) {
       if (!canEdit) host.insertBefore(viewBar(s), host.querySelector('.rd-body'))
       s.outline()
       s.editor.on('update', () => s.outlineSoon())
+      s.loadComments()
+      s.host.addEventListener('keydown', (ev) => {
+        if ((ev.ctrlKey || ev.metaKey) && ev.altKey && (ev.key === 'm' || ev.key === 'M')) {
+          ev.preventDefault()
+          s.startComment()
+        }
+      })
       s.status()
       s.toolbarState()
     })

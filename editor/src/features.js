@@ -1,5 +1,5 @@
 // Parts of the Documents editor that are not formatting: find and replace, the table of contents, the outline.
-import { Extension, Node } from '@tiptap/core'
+import { Extension, Node, Mark } from '@tiptap/core'
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
@@ -163,4 +163,18 @@ export const TableOfContents = Node.create({
   addCommands() {
     return { insertTableOfContents: () => ({ commands }) => commands.insertContent({ type: this.name }) }
   },
+})
+
+// ---- comments: the words a comment is about carry a mark with the comment's id; the thread itself is in the comments table ----
+export const CommentMark = Mark.create({
+  name: 'comment',
+  inclusive: false,
+  excludes: '',
+  addAttributes() {
+    return { id: { default: null, parseHTML: (el) => el.getAttribute('data-comment'), renderHTML: (a) => (a.id ? { 'data-comment': a.id } : {}) } }
+  },
+  parseHTML: () => [{ tag: 'span[data-comment]' }],
+  renderHTML: ({ HTMLAttributes }) => ['span', { ...HTMLAttributes, class: 'rd-comment' }, 0],
+  // A comment is not part of the words, so a Markdown copy of the document drops the mark and keeps the text.
+  renderMarkdown: (_n, h) => h.renderChildren(_n),
 })

@@ -38,11 +38,16 @@ for (const f of sv.formulas) {
 for (const a of sv.applies) {
   assert.deepEqual(plainJSON(S.apply(gridOf(a.cells), a.op)), plainJSON(a.out), JSON.stringify(a.op))
 }
+for (const ch of sv.chains || []) {
+  let g = gridOf(ch.cells)
+  for (const op of ch.ops) g = S.apply(g, op)
+  assert.deepEqual(plainJSON(g), plainJSON(ch.out), JSON.stringify(ch.ops))
+}
 for (const o of sv.over) {
   const norm = (op) => { const x = plainJSON(op); for (const k of Object.keys(x)) { if (!x[k] || (Array.isArray(x[k]) && !x[k].length)) delete x[k] } return x }
   assert.deepEqual(norm(S.transform(o.a, o.b)), norm(o.out), JSON.stringify(o))
 }
-console.log('sheets: ' + sv.formulas.length + ' formulas, ' + sv.applies.length + ' edits, ' + sv.over.length + ' rebases agree with the server')
+console.log('sheets: ' + sv.formulas.length + ' formulas, ' + sv.applies.length + ' edits, ' + sv.over.length + ' rebases and ' + (sv.chains || []).length + ' edit chains agree with the server')
 
 // The slide deck rules.
 const dctx = { window: ctx.window, document: ctx.document, console }

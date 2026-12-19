@@ -59,60 +59,107 @@
     // ---- drawing ----
     var pending = false;
     function draw() { if (pending) { return; } pending = true; requestAnimationFrame(function () { pending = false; paint(); }); }
+    var BORDER_PX = { thin: "1px solid", medium: "2px solid", thick: "3px solid", dashed: "1px dashed", dotted: "1px dotted", double: "3px double" };
+    function borderCss(v) { if (!v) { return ""; } var i = v.indexOf(" "), st = i < 0 ? v : v.slice(0, i), col = i < 0 ? "#000000" : v.slice(i + 1); return (BORDER_PX[st] || BORDER_PX.thin) + " " + col; }
+    // style puts a cell's look on its td
+    function style(td, f, color) {
+      if (f.b) { td.style.fontWeight = "700"; }
+      if (f.i) { td.style.fontStyle = "italic"; }
+      var deco = []; if (f.u) { deco.push("underline"); } if (f.st) { deco.push("line-through"); }
+      if (deco.length) { td.style.textDecoration = deco.join(" "); }
+      if (f.bg) { td.style.background = f.bg; }
+      if (color) { td.style.color = color; } else if (f.fg) { td.style.color = f.fg; }
+      if (f.al) { td.style.textAlign = f.al === "c" ? "center" : f.al === "r" ? "right" : "left"; }
+      if (f.wr === "wrap") { td.style.whiteSpace = "normal"; td.style.overflowWrap = "anywhere"; td.style.height = "auto"; td.style.minHeight = ROW_H + "px"; td.classList.add("wrap"); }
+      else if (f.wr === "clip") { td.style.textOverflow = "clip"; }
+      if (f.va) { td.style.verticalAlign = f.va === "t" ? "top" : f.va === "b" ? "bottom" : "middle"; }
+      if (f.sz) { td.style.fontSize = f.sz + "pt"; }
+      if (f.ff) { td.style.fontFamily = f.ff; }
+      if (f.ind) { td.style.paddingLeft = (0.3 + f.ind * 1) + "rem"; }
+      if (f.rot) { td.style.writingMode = f.rot > 0 ? "sideways-lr" : "vertical-rl"; }
+      if (f.bt) { td.style.borderTop = borderCss(f.bt); }
+      if (f.br) { td.style.borderRight = borderCss(f.br); }
+      if (f.bb) { td.style.borderBottom = borderCss(f.bb); }
+      if (f.bl) { td.style.borderLeft = borderCss(f.bl); }
+    }
     function paint() {
       ev = null;
       drawTabs();
       var h = scroller.clientHeight || 480;
-      var first = Math.max(0, Math.floor(state.scrollTop / ROW_H) - 6), last = Math.min(rowsN() - 1, first + Math.ceil(h / ROW_H) + 12);
+      var fr = Math.min(grid.fr || 0, rowsN()), fc = Math.min(grid.fc || 0, colsN());
+      var first = Math.max(fr, Math.floor(state.scrollTop / ROW_H) - 6 + fr), last = Math.min(rowsN() - 1, first + Math.ceil(h / ROW_H) + 12);
       spacer.style.height = (rowsN() * ROW_H + ROW_H) + "px";
-      table.style.transform = "translateY(" + (first * ROW_H) + "px)";
+      table.style.transform = "translateY(" + (Math.max(0, first - fr) * ROW_H) + "px)";
       var s = norm(state.sel);
       var peerCells = {};
       state.peers.forEach(function (p) { if (p.id !== state.me && p.cell) { peerCells[p.cell] = p; } });
+      // columns frozen on the left stick at their running offset
+      var leftAt = [], run = HEAD_W;
+      for (var lc = 0; lc < colsN(); lc++) { leftAt.push(run); run += colW(lc); }
       var head = el("tr", "sheet-head");
       var corner = el("th", "sheet-corner"); head.appendChild(corner);
       for (var c = 0; c < colsN(); c++) {
-        var th = el("th", "sheet-col" + (c >= s.c1 && c <= s.c2 ? " on" : ""), S.colName(c));
+        var th = el("th", "sheet-col" + (c >= s.c1 && c <= s.c2 ? " on" : "") + (c < fc ? " frozen" : ""), S.colName(c));
         th.style.minWidth = th.style.width = colW(c) + "px"; th.dataset.c = c;
+        if (c < fc) { th.style.left = leftAt[c] + "px"; th.style.zIndex = 3; }
         var grip = el("span", "sheet-grip"); grip.dataset.grip = c; th.appendChild(grip);
         head.appendChild(th);
       }
       var thead = el("thead"); thead.appendChild(head);
       var tbody = el("tbody");
+      var rowList = [], rr;
+      for (rr = 0; rr < fr; rr++) { rowList.push(rr); }
+      for (rr = first; rr <= last; rr++) { rowList.push(rr); }
       var wa = [];
-      for (var wr = first; wr <= last; wr++) { for (var wc = 0; wc < colsN(); wc++) { wa.push(S.addr(wr, wc)); } }
+      rowList.forEach(function (wr) { for (var wc = 0; wc < colsN(); wc++) { wa.push(S.addr(wr, wc)); } });
       evaluator().warm(wa); // the Go engine works out the drawn cells in one go
-      for (var r = first; r <= last; r++) {
+      // merged blocks: a covered cell is not drawn, and the first drawn cell of the block spans what is on show
+      var merges = grid.merges || [];
+      function mergeOf(r, c) { for (var i = 0; i < merges.length; i++) { var m = merges[i]; if (r >= m.r1 && r <= m.r2 && c >= m.c1 && c <= m.c2) { return m; } } return null; }
+      function ownerRow(m) { for (var i = 0; i < rowList.length; i++) { if (rowList[i] >= m.r1 && rowList[i] <= m.r2) { return rowList[i]; } } return -1; }
+      function spanRows(m) { var n = 0; rowList.forEach(function (x) { if (x >= m.r1 && x <= m.r2) { n++; } }); return n; }
+      rowList.forEach(function (r, ri) {
         var tr = el("tr"); tr.style.height = ROW_H + "px";
         var rh = el("th", "sheet-row" + (r >= s.r1 && r <= s.r2 ? " on" : ""), String(r + 1)); rh.dataset.r = r; tr.appendChild(rh);
+        if (r < fr) { tr.classList.add("frozen"); rh.style.top = (ROW_H + r * ROW_H) + "px"; rh.style.zIndex = 4; if (r === fr - 1) { rh.classList.add("edge-b"); } }
         for (var cc = 0; cc < colsN(); cc++) {
-          var a = S.addr(r, cc), cell = grid.cells[a], td = el("td", "sheet-cell");
-          td.dataset.r = r; td.dataset.c = cc;
+          var mg = mergeOf(r, cc), ar = r, ac = cc;
+          if (mg) {
+            if (!(cc === mg.c1 && r === ownerRow(mg))) { continue; }
+            ar = mg.r1; ac = mg.c1;
+          }
+          var a = S.addr(ar, ac), cell = grid.cells[a], td = el("td", "sheet-cell");
+          td.dataset.r = ar; td.dataset.c = ac;
+          if (mg) { td.colSpan = mg.c2 - mg.c1 + 1; td.rowSpan = spanRows(mg); td.classList.add("merged"); }
           var f = cell && cell.f;
           var sv = null; // a cell an array formula filled
+          var shown = null, color = "";
           if (!(cell && cell.v) && evaluator().pre && evaluator().pre.any() && evaluator().pre.get(a)) { sv = evaluator().cell(a); }
           if ((cell && cell.v) || sv) {
             var v = sv || evaluator().cell(a);
-            td.textContent = S.display(v, f);
+            var fm = S.formatted(v, f);
+            shown = fm.t; color = fm.c;
+            td.textContent = shown;
             if (v.k === "n") { td.classList.add("num"); }
             if (v.k === "e") { td.classList.add("err"); }
           }
-          if (f) {
-            if (f.b) { td.style.fontWeight = "700"; }
-            if (f.i) { td.style.fontStyle = "italic"; }
-            if (f.u) { td.style.textDecoration = "underline"; }
-            if (f.bg) { td.style.background = f.bg; }
-            if (f.fg) { td.style.color = f.fg; }
-            if (f.al) { td.style.textAlign = f.al === "c" ? "center" : f.al === "r" ? "right" : "left"; }
-          }
-          if (r >= s.r1 && r <= s.r2 && cc >= s.c1 && cc <= s.c2) { td.classList.add("in"); if (r === state.sel.r && cc === state.sel.c) { td.classList.add("cur"); } }
+          if (f) { style(td, f, color); }
+          var wide = 0;
+          if (mg) { for (var wcI = mg.c1; wcI <= mg.c2; wcI++) { wide += colW(wcI); } }
+          if (r < fr || cc < fc) { td.classList.add("frozen"); td.style.zIndex = r < fr && cc < fc ? 3 : 2; }
+          if (r === fr - 1 && fr) { td.classList.add("edge-b"); }
+          if (cc === fc - 1 && fc) { td.classList.add("edge-r"); }
+          if (cc < fc) { td.style.left = leftAt[cc] + "px"; }
+          if (r < fr) { td.style.top = (ROW_H + r * ROW_H) + "px"; }
+          var inSel = ar >= s.r1 && ar <= s.r2 && ac >= s.c1 && ac <= s.c2;
+          if (inSel) { td.classList.add("in"); if (ar === state.sel.r && ac === state.sel.c) { td.classList.add("cur"); } }
           var pc = peerCells[a];
           if (pc) { td.style.outline = "2px solid " + pc.color; td.title = pc.name; }
-          td.style.minWidth = td.style.width = colW(cc) + "px";
+          td.style.minWidth = td.style.width = (wide || colW(cc)) + "px";
           tr.appendChild(td);
         }
         tbody.appendChild(tr);
-      }
+      });
       table.textContent = "";
       table.appendChild(thead); table.appendChild(tbody);
       var cur = cellOf(S.addr(state.sel.r, state.sel.c));
@@ -353,14 +400,69 @@
     btn("B", "Bold (Ctrl+B)", function () { formatSel({ b: "toggle" }); }, "tb-b");
     btn("I", "Italic (Ctrl+I)", function () { formatSel({ i: "toggle" }); }, "tb-i");
     btn("U", "Underline (Ctrl+U)", function () { formatSel({ u: "toggle" }); }, "tb-u");
+    btn("S", "Strikethrough", function () { formatSel({ st: "toggle" }); }, "tb-s");
+    function pick(label, options, fn) {
+      var sel = el("select", "small"); sel.setAttribute("aria-label", label);
+      options.forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; sel.appendChild(op); });
+      sel.addEventListener("change", function () { if (canEdit) { fn(sel.value); } sel.selectedIndex = 0; scroller.focus(); });
+      cur.appendChild(sel); return sel;
+    }
+    pick("Font", [["", "Font"], ["Arial", "Arial"], ["Georgia", "Georgia"], ["Courier New", "Courier New"], ["Times New Roman", "Times New Roman"], ["Verdana", "Verdana"], ["Trebuchet MS", "Trebuchet MS"], ["Comic Sans MS", "Comic Sans MS"], ["Impact", "Impact"], ["system-ui", "Default"]], function (v) { formatSel({ ff: v === "system-ui" ? "" : v }); });
+    pick("Font size", [["", "Size"], ["8", "8"], ["9", "9"], ["10", "10"], ["11", "11"], ["12", "12"], ["14", "14"], ["18", "18"], ["24", "24"], ["36", "36"], ["0", "Default"]], function (v) { formatSel({ sz: +v }); });
     group("Align");
     btn("Left", "Align left", function () { formatSel({ al: "l" }); });
     btn("Center", "Center", function () { formatSel({ al: "c" }); });
     btn("Right", "Align right", function () { formatSel({ al: "r" }); });
+    pick("Vertical alignment", [["", "Vertical"], ["t", "Top"], ["m", "Middle"], ["b", "Bottom"]], function (v) { formatSel({ va: v }); });
+    pick("Text wrapping", [["", "Wrapping"], ["", "Overflow"], ["wrap", "Wrap"], ["clip", "Clip"]], function (v) { formatSel({ wr: v }); });
+    btn("Indent +", "Increase indent", function () { var f = cellOf(S.addr(state.sel.r, state.sel.c)).f || {}; formatSel({ ind: Math.min(8, (f.ind || 0) + 1) }); });
+    btn("Indent -", "Decrease indent", function () { var f = cellOf(S.addr(state.sel.r, state.sel.c)).f || {}; formatSel({ ind: Math.max(0, (f.ind || 0) - 1) }); });
+    pick("Text rotation", [["", "Rotation"], ["0", "None"], ["-90", "Down"], ["90", "Up"]], function (v) { formatSel({ rot: +v }); });
+    group("Borders");
+    var bStyle = el("select", "small"); bStyle.setAttribute("aria-label", "Border style");
+    [["thin", "Thin"], ["medium", "Medium"], ["thick", "Thick"], ["dashed", "Dashed"], ["dotted", "Dotted"], ["double", "Double"]].forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; bStyle.appendChild(op); });
+    cur.appendChild(bStyle);
+    var bColor = el("input"); bColor.type = "color"; bColor.value = "#000000"; bColor.setAttribute("aria-label", "Border color"); cur.appendChild(bColor);
+    function borders(where) {
+      var s = norm(state.sel), v = bStyle.value + " " + bColor.value, none = where === "none";
+      var list = [];
+      for (var r = s.r1; r <= s.r2; r++) {
+        for (var c = s.c1; c <= s.c2; c++) {
+          var f = {}, old = cellOf(S.addr(r, c)).f || {}, q;
+          for (q in old) { f[q] = old[q]; }
+          var edge = { t: r === s.r1, b: r === s.r2, l: c === s.c1, r: c === s.c2 };
+          if (none) { f.bt = ""; f.bb = ""; f.bl = ""; f.br = ""; }
+          else if (where === "all") { f.bt = f.bb = f.bl = f.br = v; }
+          else if (where === "outer") { if (edge.t) { f.bt = v; } if (edge.b) { f.bb = v; } if (edge.l) { f.bl = v; } if (edge.r) { f.br = v; } }
+          else if (where === "inner") { if (!edge.t) { f.bt = v; } if (!edge.b) { f.bb = v; } if (!edge.l) { f.bl = v; } if (!edge.r) { f.br = v; } }
+          else if (where === "top") { if (edge.t) { f.bt = v; } } else if (where === "bottom") { if (edge.b) { f.bb = v; } }
+          else if (where === "left") { if (edge.l) { f.bl = v; } } else if (where === "right") { if (edge.r) { f.br = v; } }
+          list.push({ c: S.addr(r, c), f: f });
+        }
+      }
+      setCells(list);
+    }
+    pick("Borders", [["", "Borders"], ["all", "All"], ["outer", "Outer"], ["inner", "Inner"], ["top", "Top"], ["bottom", "Bottom"], ["left", "Left"], ["right", "Right"], ["none", "Clear"]], borders);
+    group("Cells");
+    btn("Merge", "Merge the selected cells into one", function () { var s = norm(state.sel); if (s.r1 === s.r2 && s.c1 === s.c2) { return; } send({ t: "merge", merge: { r1: s.r1, c1: s.c1, r2: s.r2, c2: s.c2 } }); });
+    btn("Unmerge", "Split the merged cells in the selection", function () { var s = norm(state.sel); send({ t: "merge", un: true, merge: { r1: s.r1, c1: s.c1, r2: s.r2, c2: s.c2 } }); });
+    pick("Freeze", [["", "Freeze"], ["none", "No rows or columns"], ["r1", "1 row"], ["r2", "2 rows"], ["rsel", "Rows up to here"], ["c1", "1 column"], ["c2", "2 columns"], ["csel", "Columns up to here"]], function (v) {
+      var rows = grid.fr || 0, cols = grid.fc || 0;
+      if (v === "none") { rows = 0; cols = 0; } else if (v === "r1") { rows = 1; } else if (v === "r2") { rows = 2; } else if (v === "rsel") { rows = norm(state.sel).r2 + 1; }
+      else if (v === "c1") { cols = 1; } else if (v === "c2") { cols = 2; } else if (v === "csel") { cols = norm(state.sel).c2 + 1; }
+      send({ t: "freeze", rows: rows, cols: cols });
+    });
     group("Number");
     var fmtSel = el("select", "small"); fmtSel.setAttribute("aria-label", "Number format");
-    [["", "Automatic"], ["0", "1235"], ["0.00", "1234.50"], ["#,##0", "1,235"], ["#,##0.00", "1,234.50"], ["0%", "12%"], ["0.00%", "12.35%"], ["$#,##0.00", "$1,234.50"]].forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; fmtSel.appendChild(op); });
-    fmtSel.addEventListener("change", function () { formatSel({ fmt: fmtSel.value }); scroller.focus(); });
+    // the same formats Format > Number lists in Sheets, each a code the Go engine writes; Custom takes any code
+    [["", "Automatic"], ["@", "Plain text"], ["#,##0.00", "Number"], ["0.00%", "Percent"], ["0.00E+00", "Scientific"],
+      ['_($* #,##0.00_);_($* (#,##0.00);_($* "-"??_);_(@_)', "Accounting"], ["#,##0.00;(#,##0.00)", "Financial"], ["$#,##0.00", "Currency"], ["$#,##0", "Currency rounded"],
+      ["m/d/yyyy", "Date"], ["h:mm:ss AM/PM", "Time"], ["m/d/yyyy h:mm:ss", "Date time"], ["[h]:mm:ss", "Duration"], ["0", "1235"], ["#,##0", "1,235"], ["0.00", "1234.50"], ["0%", "12%"], ["yyyy-mm-dd", "2023-03-15"], ["custom", "Custom..."]].forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; fmtSel.appendChild(op); });
+    fmtSel.addEventListener("change", function () {
+      var v = fmtSel.value;
+      if (v === "custom") { var f0 = cellOf(S.addr(state.sel.r, state.sel.c)).f || {}; v = window.prompt("Number format code, like #,##0.00;[Red](#,##0.00) or dd mmm yyyy", f0.fmt || ""); if (v === null) { fmtSel.selectedIndex = 0; return; } }
+      formatSel({ fmt: v }); scroller.focus();
+    });
     cur.appendChild(fmtSel);
     function colorPick(label, key) {
       var l = el("label", "small sheet-color", label), i = el("input"); i.type = "color"; i.value = key === "bg" ? "#fff3bf" : "#c92a2a";
