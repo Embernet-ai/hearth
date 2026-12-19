@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/mailtools"
 	"github.com/Embernet-ai/hearth/internal/meetings"
+	"github.com/Embernet-ai/hearth/internal/moxadmin"
 	"github.com/Embernet-ai/hearth/internal/remotearchive"
 	"log/slog"
 	"net/http"
@@ -676,6 +678,14 @@ func run() error {
 	apiSvc.WithAdmin(authSvc)
 	apiSvc.WithBlocklist(blockSvc)
 	mailboxSvc := hmail.New(pools.Web, authSvc, box)
+	if cfg.MoxIMAPHost != "" {
+		// The mail server app is installed beside Hearth: its address is the mail server until an admin saves another. It reads on
+		// IMAP 143 and sends on submission 587 inside the cluster, with no TLS on the pod network.
+		mailboxSvc.SetDefault(hmail.Server{IMAPHost: cfg.MoxIMAPHost, IMAPPort: 143, IMAPSecurity: "none", SMTPHost: cfg.MoxSMTPHost, SMTPPort: 587, SMTPSecurity: "none"})
+	}
+	audSvc := audience.New(pools.Web)
+	mailToolsSvc := mailtools.New(pools.Web, mailboxSvc, moxadmin.New(cfg.MoxAdminURL, cfg.MoxAdminPassword),
+		mailtools.PeopleDirectory{DB: pools.Web, Teams: teamsSvc, Audience: audSvc}, authSvc, cfg.MoxDomain)
 	if connectSvc != nil {
 		// A mailbox moved over from Google Workspace or Microsoft 365 is filed into the person's mailbox on the company mail server.
 		connectSvc.WithMailbox(mailImport{mailboxSvc})
@@ -723,7 +733,7 @@ func run() error {
 		People:       peopleSync,
 		DeptRequests: set.DeptReqs,
 		Teams:        set.Teams, Audit: auditSvc, SCIM: scimSvc, Authz: azSvc,
-		CRMForms: crmFormsFor(formsClient), CRMMarketing: crmMarketingFor(pools, marketingClient), Audience: audience.New(pools.Web), Marketing: marketingClient, Remote: remoteArchive, Forms: formsClient, Social: socialClient, GitHub: github.NewService(pools.Web, githubSealer(box), nil), Tools: toolCards, PhoneURL: tools.PhoneBase(cfg.PhoneURL),
+		CRMForms: crmFormsFor(formsClient), CRMMarketing: crmMarketingFor(pools, marketingClient), Audience: audSvc, MailTools: mailToolsSvc, Marketing: marketingClient, Remote: remoteArchive, Forms: formsClient, Social: socialClient, GitHub: github.NewService(pools.Web, githubSealer(box), nil), Tools: toolCards, PhoneURL: tools.PhoneBase(cfg.PhoneURL),
 		Calendar: set.Calendar, Google: googleSvc, Microsoft: msSvc, Connect: connectSvc, Box: sealerOf(box),
 		Queue: queue, Relay: relay, Hub: hub, Collab: collab.New(pools.Web, azSvc, hub, log), OIDC: oidcRP,
 		OIDCName: cfg.OIDCName, HideLocalLogin: !cfg.LocalLoginForm,

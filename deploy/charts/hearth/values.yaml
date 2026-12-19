@@ -183,6 +183,21 @@ assistant:
     port: 11434
     model: llama3.1:8b
 
+# ─── Companion apps from the Store ──────────────────────────────────────────────
+# Video meetings (the livekit app) and the mail server (the mox app) are installed from the Store in the same namespace. Hearth finds
+# each by its app label and fills in its own settings: nothing to type. With neither installed Hearth runs as it always has.
+meetings:
+  # Use the Video meetings app when it is in this namespace.
+  enabled: true
+  # The address browsers join (wss://...). Empty takes the one the app publishes.
+  publicUrl: ""
+  # The phone number people call to join by phone, when the app's dial-in is wired to a trunk.
+  dialIn: ""
+# Use the mail server app (mox) when it is in this namespace: Hearth fills in the mail server settings and manages group addresses
+# and aliases through its admin API.
+moxApp:
+  enabled: true
+
 # ─── Secrets ───────────────────────────────────────────────────────────────────
 # The Secret Hearth reads. An install that brings its own names it here and the chart never touches it. An install with none (a Store
 # install, a first helm install) gets one made, with the database password, the sealing key and the inbound key generated once and kept.

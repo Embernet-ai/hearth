@@ -266,3 +266,30 @@ func (s *Service) SetMembers(ctx context.Context, p Props, orgID string, actor c
 	}
 	return res, nil
 }
+
+// Recipient is one person on a list: the name and the address a mailing goes to.
+type Recipient struct{ Name, Email string }
+
+// Recipients are the people on a list who have an address, each once, by the list key. A mail merge and a group address both read
+// the same notify_lists field the press release send reads.
+func (s *Service) Recipients(ctx context.Context, orgID, key string) ([]Recipient, error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (lower(c.email)) c.name, c.email
+		FROM property_values v
+		JOIN property_defs d ON d.id = v.def_id AND d.deleted_at IS NULL AND d.org_id = $1 AND d.key::text = $2
+		JOIN contacts c ON c.id = v.entity_id AND c.org_id = $1 AND c.deleted_at IS NULL AND btrim(c.email) <> ''
+		WHERE v.entity_type = 'contact' AND $3 = ANY (SELECT btrim(k) FROM unnest(string_to_array(v.value #>> '{}', ',')) AS k)
+		ORDER BY lower(c.email), c.name`, orgID, storedKey(), key)
+	if err != nil {
+		return nil, fmt.Errorf("audience: recipients: %w", err)
+	}
+	defer rows.Close()
+	var out []Recipient
+	for rows.Next() {
+		var r Recipient
+		if err := rows.Scan(&r.Name, &r.Email); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}

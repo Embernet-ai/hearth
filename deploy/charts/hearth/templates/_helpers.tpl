@@ -384,3 +384,16 @@ reason when there is none, so an install of Hearth with Private AI before its mo
 {{- define "hearth.assistant.keySecret" -}}
 {{- if .Values.assistant.privateAi.enabled -}}{{ printf "%s-key" (include "hearth.privateAi.service" .) }}{{- else -}}{{ .Values.assistant.apiKeySecret }}{{- end -}}
 {{- end }}
+
+{{/* The Service in this namespace labelled embernet.ai/app-name=<app>, as JSON for fromJson, or "{}" when the app is not installed.
+Video meetings (livekit) and the mail server (mox) are Store apps installed beside Hearth; Hearth finds them and fills in its own
+settings, and with neither installed it runs as before. */}}
+{{- define "hearth.companion" -}}
+{{- $found := dict -}}
+{{- range (lookup "v1" "Service" .ctx.Release.Namespace "").items -}}
+{{- if eq (index (.metadata.labels | default dict) "embernet.ai/app-name") $.app -}}
+{{- $found = dict "name" .metadata.name "annotations" (.metadata.annotations | default dict) -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $found -}}
+{{- end }}

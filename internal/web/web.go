@@ -64,6 +64,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/mail"
 	"github.com/Embernet-ai/hearth/internal/mailint"
 	"github.com/Embernet-ai/hearth/internal/mailsettings"
+	"github.com/Embernet-ai/hearth/internal/mailtools"
 	"github.com/Embernet-ai/hearth/internal/maint"
 	"github.com/Embernet-ai/hearth/internal/mautic"
 	"github.com/Embernet-ai/hearth/internal/meetings"
@@ -125,6 +126,8 @@ type Server struct {
 	audience *audience.Service
 	// meet is video meetings on the company's own LiveKit server. Nil, or not On, and the Meetings page says it is not set up.
 	meet *meetings.Service
+	// mailtools is mail templates, merge, group addresses and aliases beside the mailbox.
+	mailtools *mailtools.Service
 	// crmForms is the contact page's form responses.
 	crmForms *crmforms.Service
 	// crmViews are the saved views of the companies, contacts and deals lists. Nil switches the saving off.
@@ -305,6 +308,8 @@ type Deps struct {
 	Audience *audience.Service
 	// Meetings is video meetings.
 	Meetings *meetings.Service
+	// MailTools is mail templates, merge, group addresses and aliases.
+	MailTools *mailtools.Service
 	// CRMMarketing shows a contact's Mautic segments and campaigns on their page. Nil when Mautic is not connected.
 	CRMMarketing *crmmarketing.Service
 	// CRMForms shows a contact's Formbricks responses on their page. Nil when Formbricks is not connected.
@@ -378,6 +383,7 @@ func New(d Deps) (*Server, error) {
 		crmMkt:     d.CRMMarketing,
 		audience:   d.Audience,
 		meet:       d.Meetings,
+		mailtools:  d.MailTools,
 		crmForms:   d.CRMForms,
 		forms:      d.Forms,
 		social:     d.Social,
@@ -1518,6 +1524,15 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /meetings", s.postMeetingStart)
 	authed.HandleFunc("GET /meetings/{id}", s.getMeeting)
 	authed.HandleFunc("POST /meetings/{id}/{verb}", s.postMeetingVerb)
+	authed.HandleFunc("GET /mail/lists", s.getMailLists)
+	authed.HandleFunc("POST /mail/lists", s.postMailListCreate)
+	authed.HandleFunc("POST /mail/lists/{id}/{verb}", s.postMailListVerb)
+	authed.HandleFunc("POST /mail/aliases", s.postMailAlias)
+	authed.HandleFunc("POST /mail/aliases/remove", s.postMailAliasRemove)
+	authed.HandleFunc("GET /mail/templates", s.getMailTemplates)
+	authed.HandleFunc("POST /mail/templates", s.postMailTemplate)
+	authed.HandleFunc("POST /mail/templates/{id}/archive", s.postMailTemplateArchive)
+	authed.HandleFunc("POST /mail/merge", s.postMailMerge)
 	authed.HandleFunc("GET /mail", s.getMail)
 	authed.HandleFunc("GET /mail/message", s.getMailMessage)
 	authed.HandleFunc("GET /mail/write", s.getMailCompose)
