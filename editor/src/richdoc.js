@@ -324,7 +324,15 @@ class Session {
     const cc = this.editor.storage.characterCount
     const ls = layoutState(this.editor.state)
     const pages = ls && ls.paged ? `, ${ls.total} ${ls.total === 1 ? 'page' : 'pages'}` : ''
-    el.textContent = `${cc.words()} words, ${cc.characters()} characters${pages}`
+    const { from, to, empty } = this.editor.state.selection
+    if (empty) {
+      el.textContent = `${cc.words()} words, ${cc.characters()} characters${pages}`
+      return
+    }
+    // with words selected the status counts the selection against the whole document, the way Docs does
+    const picked = this.editor.state.doc.textBetween(from, to, ' ', ' ')
+    const w = (picked.match(/\S+/g) || []).length
+    el.textContent = `${w} of ${cc.words()} words, ${picked.length} of ${cc.characters()} characters${pages}`
   }
 
   // ---- page setup: the document carries it, so everybody editing sees a change at once ----
@@ -577,6 +585,13 @@ class Session {
         this.editor.commands.setParaFormat({ tabs: [...(cleanTabs(cur) || []), { p: v, k: this.tabKind || 'left' }] })
       })
     }
+  }
+
+  // paragraph marks and tabs drawn in the margin color, for seeing how a document is built
+  toggleMarks() {
+    const on = !this.pageEl.classList.contains('rd-np')
+    this.pageEl.classList.toggle('rd-np', on)
+    this.host.dataset.marks = on ? 'on' : 'off'
   }
 
   toggleRuler() {
@@ -1476,6 +1491,7 @@ function toolbar(s) {
     btn('.pdf', 'Download as PDF (.pdf)', () => s.download('pdf')),
     btn('Pages', 'Switch between pages and pageless', () => s.togglePages()),
     btn('Ruler', 'Show or hide the ruler', () => s.toggleRuler()),
+    btn('&para;', 'Show or hide non-printing characters', () => s.toggleMarks()),
     btn('Headers', 'Headers, footers and page numbers', () => s.headerFooterDialog()),
     btn('No. top', 'Page number, top right', () => s.pageNumber('header', 'right')),
     btn('No. bottom', 'Page number, bottom center', () => s.pageNumber('footer', 'center')),
@@ -1555,7 +1571,7 @@ function arrange(flat, s) {
   const menus = [
     ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', '|', 'Page setup', 'Print (Ctrl+P)']],
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)']],
-    ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler']],
+    ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters']],
     ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Describe the picture for screen readers']],
     ['Format', ['One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
     ['Tools', []],

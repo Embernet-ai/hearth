@@ -1504,6 +1504,9 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .rd-ruler-n { position: absolute; top: 2px; transform: translateX(-50%); }
 .rd-ruler-h { position: absolute; top: 0; bottom: 0; width: 9px; margin-left: -4px; cursor: ew-resize; z-index: 2; touch-action: none; }
 .rd-ruler-h::before { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 3px; background: #1a73e8; border-radius: 1px; opacity: .55; }
+.rd-np .rd-doc p::after, .rd-np .rd-doc h1::after, .rd-np .rd-doc h2::after, .rd-np .rd-doc h3::after, .rd-np .rd-doc h4::after, .rd-np .rd-doc h5::after, .rd-np .rd-doc h6::after { content: "\00b6"; color: #8ab4f8; font-weight: 400; font-style: normal; margin-left: 2px; }
+.rd-np .rd-doc .rd-tab::before { content: "\2192"; color: #8ab4f8; }
+.rd-np .rd-doc .rd-pagebreak { outline: 1px dashed #8ab4f8; }
 .rd-ruler-ind { position: absolute; width: 11px; height: 9px; margin-left: -5px; cursor: ew-resize; z-index: 3; touch-action: none; }
 .rd-ruler-fl { top: 0; }
 .rd-ruler-li, .rd-ruler-ri { bottom: 0; }
