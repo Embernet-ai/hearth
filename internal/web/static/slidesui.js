@@ -846,7 +846,7 @@
       box.appendChild(el("h3", "", "Slides keyboard shortcuts"));
       [["Ctrl+Z, Ctrl+Y", "Undo, redo"], ["Double-click a table cell", "Edit it"], ["Ctrl+C, Ctrl+X, Ctrl+V", "Copy, cut, paste items"], ["Ctrl+D", "Duplicate the selected items"], ["Ctrl+A", "Select every item on the slide"], ["Shift+click", "Add an item to the selection"],
         ["Ctrl+G, Ctrl+Shift+G", "Group, ungroup"], ["Ctrl+B, Ctrl+I, Ctrl+U", "Bold, italic, underline"], ["Ctrl+K", "Link"], ["Ctrl+H", "Find and replace"], ["Ctrl+M", "New slide"], ["Ctrl+Up, Ctrl+Down", "Bring forward, send backward"],
-        ["Arrows, Shift+arrows", "Nudge 1 or 10 pixels"], ["Delete", "Remove the selection"], ["Esc", "Clear the selection"], ["Ctrl+Enter", "Present"], ["In present: arrows, space, click", "Move"], ["In present: B, W", "Black screen, white screen"], ["In present: L", "Laser pointer"], ["In present: P", "Presenter window"], ["In present: a number, then Enter", "Go to that slide"], ["In present: Esc", "End the presentation"]].forEach(function (r) {
+        ["Arrows, Shift+arrows", "Nudge 1 or 10 pixels"], ["Delete", "Remove the selection"], ["Esc", "Clear the selection"], ["Ctrl+Enter", "Present"], ["In present: arrows, space, click", "Move"], ["In present: B, W", "Black screen, white screen"], ["In present: L", "Laser pointer"], ["In present: P", "Presenter window"], ["In present: R", "Record the screen and microphone"], ["In present: a number, then Enter", "Go to that slide"], ["In present: Esc", "End the presentation"]].forEach(function (r) {
         var p = el("p", "small"); p.appendChild(el("b", "", r[0] + "  ")); p.appendChild(document.createTextNode(r[1])); box.appendChild(p);
       });
       var c = el("button", "ghost small", "Close"); c.type = "button"; c.addEventListener("click", function () { o.remove(); }); box.appendChild(c); o.appendChild(box);
@@ -1157,9 +1157,35 @@
         else if (k.toLowerCase() === "b") { cover.style.background = "#000"; cover.hidden = !cover.hidden; }
         else if (k.toLowerCase() === "w") { cover.style.background = "#fff"; cover.hidden = !cover.hidden; }
         else if (k.toLowerCase() === "p") { openPresenter(); }
+        else if (k.toLowerCase() === "r") { toggleRecording(); }
+      }
+      // a recording of this screen and the microphone, saved to the computer as a video when it stops
+      var rec = null, recChunks = [], recStreams = [];
+      function toggleRecording() {
+        if (rec) { rec.stop(); return; }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || !window.MediaRecorder) { hint.textContent = "This browser cannot record the screen."; return; }
+        navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }).then(function (screen) {
+          recStreams = [screen];
+          var tracks = screen.getTracks();
+          return (navigator.mediaDevices.getUserMedia ? navigator.mediaDevices.getUserMedia({ audio: true }).catch(function () { return null; }) : Promise.resolve(null)).then(function (mic) {
+            if (mic) { recStreams.push(mic); tracks = tracks.concat(mic.getAudioTracks()); }
+            var stream = new MediaStream(tracks), type = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus") ? "video/webm;codecs=vp9,opus" : "video/webm";
+            rec = new MediaRecorder(stream, { mimeType: type }); recChunks = [];
+            rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) { recChunks.push(ev.data); } };
+            rec.onstop = function () {
+              recStreams.forEach(function (x) { x.getTracks().forEach(function (t) { t.stop(); }); });
+              var blob = new Blob(recChunks, { type: "video/webm" }); rec = null;
+              download((document.title || "presentation").replace(/[^\w .-]/g, "") + ".webm", blob);
+              hint.textContent = "Recording saved to your downloads.";
+            };
+            screen.getVideoTracks()[0].addEventListener("ended", function () { if (rec && rec.state !== "inactive") { rec.stop(); } });
+            rec.start(1000); hint.textContent = "Recording. Press R to stop and save.";
+          });
+        }).catch(function () { hint.textContent = "Recording was not started."; });
       }
       function stop() {
         document.removeEventListener("keydown", key, true); window.removeEventListener("resize", onResize); clearInterval(ticker);
+        if (rec && rec.state !== "inactive") { rec.stop(); }
         if (pw && !pw.closed) { pw.close(); }
         if (document.fullscreenElement) { document.exitFullscreen().catch(function () {}); }
         over.remove(); draw();
