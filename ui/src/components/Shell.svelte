@@ -44,7 +44,7 @@
   // document it shows (its comments arrive live).
   $effect(() => {
     document.body.setAttribute('data-build', pg.Build.Revision || '');
-    const doc = env.template === 'document' ? (pg.Doc as { ID?: string } | undefined)?.ID : '';
+    const doc = env.template === 'document' ? (pg.Doc as { ID?: string } | undefined)?.ID : env.template === 'sheet' ? (pg.Sheets as { Doc?: { ID?: string } } | undefined)?.Doc?.ID : '';
     if (doc) document.body.setAttribute('data-doc', doc);
     else document.body.removeAttribute('data-doc');
   });

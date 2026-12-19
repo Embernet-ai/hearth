@@ -64,12 +64,16 @@ const (
 	// with its own audit trail, and every document already gets one for free
 	// through document_versions -- who edited, a real diff, and Restore.
 	KindDailyReport = "daily_report"
+	// KindSheet and KindDeck are Hearth's own spreadsheet and presentation: the body is the JSON of the grid or the deck,
+	// edited together through internal/collab. They are documents so folder access, history, archive and search are free.
+	KindSheet = "sheet"
+	KindDeck  = "deck"
 )
 
 var validKinds = map[string]bool{
 	KindDoc: true, KindTask: true, KindWiki: true, KindWorkOrder: true,
 	KindAsset: true, KindTemplate: true, KindNote: true, KindPurchaseOrder: true,
-	KindDailyReport: true,
+	KindDailyReport: true, KindSheet: true, KindDeck: true,
 }
 
 // Body formats, matching the CHECK constraint in the substrate.
