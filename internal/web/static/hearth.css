@@ -1302,3 +1302,30 @@ form.quick.sending label{opacity:.6;pointer-events:none}
 .sheet-charts { display: flex; flex-wrap: wrap; gap: .6rem; }
 .sheet-chart { margin: 0; padding: .5rem; } .sheet-chart .chart { width: 420px; max-width: 100%; }
 .sheet-peers { margin-left: auto; }
+
+/* Slides (slidesui.js) */
+.deck { display: flex; flex-direction: column; gap: .4rem; }
+.dk-body { display: flex; gap: .6rem; align-items: flex-start; }
+.dk-strip { display: flex; flex-direction: column; gap: .4rem; width: 170px; max-height: 70vh; overflow: auto; flex: none; }
+.dk-tile { position: relative; padding: 4px; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; text-align: left; }
+.dk-tile.on { border-color: #1c7ed6; }
+.dk-n { position: absolute; left: 8px; top: 6px; font-size: .7rem; background: #0008; color: #fff; padding: 0 .3rem; border-radius: 3px; }
+.dk-dot { position: absolute; right: 8px; top: 8px; width: 10px; height: 10px; border-radius: 50%; }
+.dk-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .5rem; }
+.dk-notes { width: 100%; }
+.dk-thumb { position: relative; overflow: hidden; border: 1px solid #8886; }
+.dk-frame { position: relative; overflow: hidden; border: 1px solid #8886; box-shadow: 0 2px 10px #0003; }
+.dk-slide { position: relative; overflow: hidden; }
+.dk-el { position: absolute; box-sizing: border-box; }
+.dk-el.sel { outline: 3px solid #1c7ed6; }
+.dk-el .dk-text { width: 100%; white-space: pre-wrap; overflow: hidden; padding: 4px 10px; box-sizing: border-box; font-family: Calibri, Carlito, "Helvetica Neue", Arial, sans-serif; line-height: 1.2; }
+.dk-el.dk-text .dk-text { height: 100%; }
+.dk-el img { width: 100%; height: 100%; object-fit: fill; display: block; }
+.dk-h { position: absolute; width: 22px; height: 22px; background: #fff; border: 3px solid #1c7ed6; box-sizing: border-box; }
+.dk-h-nw { left: -11px; top: -11px; cursor: nwse-resize; } .dk-h-ne { right: -11px; top: -11px; cursor: nesw-resize; }
+.dk-h-sw { left: -11px; bottom: -11px; cursor: nesw-resize; } .dk-h-se { right: -11px; bottom: -11px; cursor: nwse-resize; }
+.dk-size { width: 4rem; }
+.dk-present { position: fixed; inset: 0; background: #000; z-index: 10000; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.dk-pstage { display: flex; align-items: center; justify-content: center; }
+.dk-pframe { position: relative; overflow: hidden; background: #fff; }
+.dk-hint { position: absolute; bottom: .5rem; right: .8rem; color: #fff8; }

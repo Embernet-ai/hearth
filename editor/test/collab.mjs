@@ -43,3 +43,17 @@ for (const o of sv.over) {
   assert.deepEqual(norm(S.transform(o.a, o.b)), norm(o.out), JSON.stringify(o))
 }
 console.log('sheets: ' + sv.formulas.length + ' formulas, ' + sv.applies.length + ' edits, ' + sv.over.length + ' rebases agree with the server')
+
+// The slide deck rules.
+const dctx = { window: ctx.window, document: ctx.document, console }
+vm.createContext(dctx)
+vm.runInContext(fs.readFileSync(new URL('../../internal/web/static/deck.js', import.meta.url), 'utf8'), dctx)
+const D = ctx.window.HearthDeck
+const dv = JSON.parse(fs.readFileSync(new URL('../../internal/collab/testdata/deck-vectors.json', import.meta.url), 'utf8'))
+const strip = (x) => { if (Array.isArray(x)) return x.map(strip); if (x && typeof x === 'object') { const o = {}; for (const [k, v] of Object.entries(x)) { if (v === false || v === '' || v === 0 || v === undefined || v === null) continue; o[k] = strip(v) } return o } return x }
+let deck = D.parse(JSON.stringify(dv.start))
+for (const a of dv.applies) {
+  deck = D.apply(deck, a.op)
+  assert.deepEqual(strip(plainJSON(deck)), strip(a.out), JSON.stringify(a.op))
+}
+console.log('deck: ' + dv.applies.length + ' edits agree with the server')

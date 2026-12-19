@@ -377,6 +377,7 @@ BlocklistRemoved
 CanManageBlocklist
 WS
 Sheets
+Decks
 WSImport
 AI
 MX
