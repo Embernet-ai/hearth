@@ -233,6 +233,10 @@ spec:
                   key: {{ .Values.assistant.apiKeySecretKey | quote }}
             {{- end }}
             {{- end }}
+            {{- if $aiURL }}
+            - name: HEARTH_ASSISTANT_EMBED_MODEL
+              value: {{ .Values.assistant.embedModel | default "nomic-embed-text" | quote }}
+            {{- end }}
             {{- $lk := include "hearth.companion" (dict "ctx" . "app" "livekit") | fromJson }}
             {{- if and .Values.meetings.enabled $lk.name }}
             - name: HEARTH_LIVEKIT_API_URL
@@ -467,9 +471,43 @@ spec:
             {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+        {{- if .Values.assistant.flux.identitySecret }}
+        # The model runs on another cluster. This sidecar is a Flux tunneler in proxy mode: it listens on 127.0.0.1:{{ .Values.assistant.flux.port }} inside the pod
+        # and carries every byte to the Flux service over the mesh (TLS on 443, ML-KEM-1024 and ML-DSA where the controller offers them). assistant.baseUrl points at it.
+        - name: assistant-flux
+          image: "{{ .Values.assistant.flux.image }}:{{ .Values.assistant.flux.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - proxy
+            - {{ printf "%s:%v" (required "assistant.flux.service is required with assistant.flux.identitySecret" .Values.assistant.flux.service) .Values.assistant.flux.port | quote }}
+          env:
+            - name: ZITI_IDENTITY_BASENAME
+              value: assistant-flux
+            - name: ZITI_IDENTITY_JSON
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.assistant.flux.identitySecret | quote }}
+                  key: {{ .Values.assistant.flux.identityKey | quote }}
+            - name: HOME
+              value: /tmp
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            requests: { cpu: 10m, memory: 48Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: assistant-flux-identity
+              mountPath: /netfoundry
+        {{- end }}
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if .Values.assistant.flux.identitySecret }}
+        - name: assistant-flux-identity
+          emptyDir: {}
+        {{- end }}
         {{- if .Values.push.enabled }}
         - name: vapid
           secret:
