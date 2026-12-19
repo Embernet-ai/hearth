@@ -1,6 +1,18 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S } from '../../lib/gofuncs';
+  import { shortcut } from '../../lib/kbd';
+  // The editor keeps Tab for tabs, so the way out is listed on the "?" sheet. The editor answers these keys itself (editor/src/indent.js).
+  $effect(() => {
+    const off = [
+      shortcut({ keys: 'tab', label: 'Insert a tab in a paragraph', group: 'In the document' }),
+      shortcut({ keys: 'mod+shift+m', label: 'Leave the editor for the toolbar', group: 'In the document' }),
+      shortcut({ keys: 'escape', label: 'Escape, then Tab, to leave the editor', group: 'In the document' }),
+      shortcut({ keys: 'mod+]', label: 'Increase indent', group: 'In the document' }),
+      shortcut({ keys: 'mod+[', label: 'Decrease indent', group: 'In the document' }),
+    ];
+    return () => off.forEach((f) => f());
+  });
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 </script>
