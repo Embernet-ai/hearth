@@ -58,6 +58,20 @@ func main() {
 		t, c := sheets.DisplayColor(v, &sheets.Format{Fmt: args[0].String()})
 		return t + "\x1f" + c
 	}))
+	// hearthSheetsLook(tab, address) is the conditional formatting look of a cell as JSON, or "".
+	js.Global().Set("hearthSheetsLook", js.FuncOf(func(this js.Value, args []js.Value) any {
+		if sess == nil {
+			return ""
+		}
+		return sess.Look(args[0].String(), args[1].String())
+	}))
+	// hearthSheetsCheck(tab, address, text) is "ok", "warn" or "no" with the rule's help text after a tab character.
+	js.Global().Set("hearthSheetsCheck", js.FuncOf(func(this js.Value, args []js.Value) any {
+		if sess == nil {
+			return "ok"
+		}
+		return sess.Check(args[0].String(), args[1].String(), args[2].String())
+	}))
 	js.Global().Set("hearthSheetsFunctions", js.FuncOf(func(this js.Value, args []js.Value) any {
 		b, _ := json.Marshal(sheets.FunctionNames())
 		return string(b)
