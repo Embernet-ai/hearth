@@ -1548,3 +1548,9 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 }
 .dk-find { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
 .dk-find input:not([type=checkbox]) { width: auto; flex: 1 1 10rem; min-width: 8rem; max-width: 18rem; }
+/* the context toolbar is always one row of one height, so choosing an item never moves the slide under the pointer */
+.dk-ctxbar { flex-wrap: nowrap; overflow-x: auto; min-height: 2.9rem; scrollbar-width: thin; }
+.dk-ctxbar > * { flex: none; }
+.dk-ctxbar .dk-glyph { min-width: 0; padding-left: .4rem; padding-right: .4rem; }
+.dk-ctxbar select.dk-compact { max-width: 7rem; }
+.dk-ctxbar .dk-size { width: 3.2rem; }
