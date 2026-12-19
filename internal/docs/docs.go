@@ -33,6 +33,9 @@ var (
 	// check silently discards the other person's work.
 	ErrConflict = errors.New("document was modified by someone else")
 	ErrKind     = errors.New("unknown document kind")
+	// ErrRichBody is what a plain form save of a rich document's body answers: a rich body is a ProseMirror document that
+	// only the editor and editing together (internal/collab) write, so a text save cannot overwrite it.
+	ErrRichBody = errors.New("this document is edited in the editor, not saved as text")
 	// ErrPlantMoved is what making a work order, an asset or a purchase order here answers: they are operations work and live in EmberOps.
 	ErrPlantMoved = errors.New("work orders, assets and purchase orders are made in EmberOps, not in Hearth")
 	// ErrField means a view tried to write a field that is not writable, or a
@@ -46,7 +49,9 @@ var (
 // Kind values. These match the CHECK constraint in the migration; the database
 // is the enforcement and this is the vocabulary.
 const (
-	KindDoc       = "doc"
+	KindDoc = "doc"
+	// BodyRich is body_format for a ProseMirror document written as JSON.
+	BodyRich      = "rich"
 	KindTask      = "task"
 	KindWiki      = "wiki"
 	KindWorkOrder = "work_order"
@@ -590,16 +595,16 @@ func (s *Service) Update(ctx context.Context, orgID string, actor core.Subjects,
 	// The old task fields come back with the row, so the events below can say
 	// what actually changed. Reading them afterwards would race with the very
 	// update this is about to make.
-	var curTitle, curBody string
+	var curTitle, curBody, curFormat string
 	var curVersion int64
 	var curStatus, curAssignee *string
 	err = tx.QueryRow(ctx, `
-		SELECT d.title, d.body, d.version, t.status, t.assignee_id::text
+		SELECT d.title, d.body, d.body_format, d.version, t.status, t.assignee_id::text
 		FROM documents d
 		LEFT JOIN task_fields t ON t.document_id = d.id
 		WHERE d.id=$1 AND d.org_id=$2 AND d.deleted_at IS NULL
 		FOR UPDATE OF d`, id, orgID).
-		Scan(&curTitle, &curBody, &curVersion, &curStatus, &curAssignee)
+		Scan(&curTitle, &curBody, &curFormat, &curVersion, &curStatus, &curAssignee)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, ErrNotFound
@@ -612,6 +617,9 @@ func (s *Service) Update(ctx context.Context, orgID string, actor core.Subjects,
 			ErrConflict, p.ExpectedVersion, curVersion)
 	}
 
+	if p.Body != nil && curFormat == BodyRich && *p.Body != curBody {
+		return nil, ErrRichBody
+	}
 	title, body := curTitle, curBody
 	if p.Title != nil {
 		title = *p.Title

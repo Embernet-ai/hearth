@@ -231,6 +231,9 @@
           <button  type="button"  class="chip"  popovertarget="pop-share">Share{#if F.t(dot?.Guests)} &middot; {F.len(dot?.Guests)}{/if}</button>
         {/if}
       {/if}
+      {#if F.t(F.eq(dot?.Doc?.Kind, "doc"))}
+        <a  class="chip"  href={"/write/" + S(dot?.Doc?.ID)}>Open in the editor</a>
+      {/if}
       {#if F.t(F.eq(dot?.Doc?.Kind, "daily_report"))}
         <a  class="chip"  href={("/documents/" + S(dot?.Doc?.ID) + "/report.pdf")}  download>Download PDF</a>
       {/if}
