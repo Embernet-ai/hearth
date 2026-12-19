@@ -714,6 +714,22 @@ function select(cls, title, options, onChange) {
   return el
 }
 
+// small line icons for the table bar: a grid, with a plus, minus or arrows where the action is
+const svg = (inner) => `<svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">${inner}</svg>`
+const GRID = '<rect x="2" y="2" width="14" height="14" rx="1"/><path d="M2 9h14M9 2v14" opacity=".45"/>'
+const ICON = {
+  rowAbove: svg('<rect x="2" y="8" width="14" height="8" rx="1"/><path d="M9 2v4M7 4h4"/>'),
+  rowBelow: svg('<rect x="2" y="2" width="14" height="8" rx="1"/><path d="M9 12v4M7 14h4"/>'),
+  colLeft: svg('<rect x="8" y="2" width="8" height="14" rx="1"/><path d="M2 9h4M4 7v4"/>'),
+  colRight: svg('<rect x="2" y="2" width="8" height="14" rx="1"/><path d="M12 9h4M14 7v4"/>'),
+  delRow: svg('<rect x="2" y="5" width="14" height="8" rx="1"/><path d="M6 9h6"/>'),
+  delCol: svg('<rect x="5" y="2" width="8" height="14" rx="1"/><path d="M9 6v6" opacity="0"/><path d="M7 9h4"/>'),
+  merge: svg('<rect x="2" y="2" width="14" height="14" rx="1"/><path d="M6 9h6M8 7l-2 2 2 2M10 7l2 2-2 2"/>'),
+  split: svg('<rect x="2" y="2" width="14" height="14" rx="1"/><path d="M9 2v14M5 9h2M11 9h2"/>'),
+  header: svg('<rect x="2" y="2" width="14" height="14" rx="1"/><path d="M2 7h14M2 7V2h14v5" stroke-width="2.4"/>'),
+  delTable: svg(GRID + '<path d="M6 6l6 6M12 6l-6 6"/>'),
+}
+
 function toolbar(s) {
   // at phone width the three lists carry short labels so none is cut off
   const small = window.matchMedia && window.matchMedia('(max-width: 640px)').matches
@@ -772,9 +788,9 @@ function toolbar(s) {
     btn('&#8677;', 'Align right (Ctrl+Shift+R)', () => e().setTextAlign('right').run(), 'textAlign:{"textAlign":"right"}'),
     btn('&#9776;', 'Justify (Ctrl+Shift+J)', () => e().setTextAlign('justify').run(), 'textAlign:{"textAlign":"justify"}'),
     sep(),
-    btn('&bull; List', 'Bulleted list (Ctrl+Shift+8)', () => e().toggleBulletList().run(), 'bulletList'),
-    btn('1. List', 'Numbered list (Ctrl+Shift+7)', () => e().toggleOrderedList().run(), 'orderedList'),
-    btn('&#9745; List', 'Checklist (Ctrl+Shift+9)', () => e().toggleTaskList().run(), 'taskList'),
+    btn('&bull;&#8239;&#8801;', 'Bulleted list (Ctrl+Shift+8)', () => e().toggleBulletList().run(), 'bulletList'),
+    btn('1.&#8239;&#8801;', 'Numbered list (Ctrl+Shift+7)', () => e().toggleOrderedList().run(), 'orderedList'),
+    btn('&#9745;', 'Checklist (Ctrl+Shift+9)', () => e().toggleTaskList().run(), 'taskList'),
     btn('&rarr;', 'Increase indent (Tab in a list)', () => e().sinkListItem('listItem').run()),
     btn('&larr;', 'Decrease indent (Shift+Tab in a list)', () => e().liftListItem('listItem').run()),
     sep(),
@@ -807,16 +823,146 @@ function toolbar(s) {
     btn('&lt;/&gt;', 'Code block', () => e().toggleCodeBlock().run(), 'codeBlock'),
     sep(),
     btn('Table', 'Insert table', () => e().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()),
-    btn('+Row', 'Add row below', () => e().addRowAfter().run()),
-    btn('+Col', 'Add column right', () => e().addColumnAfter().run()),
-    btn('-Row', 'Delete row', () => e().deleteRow().run()),
-    btn('-Col', 'Delete column', () => e().deleteColumn().run()),
-    btn('Merge', 'Merge cells', () => e().mergeCells().run()),
-    btn('Split', 'Split cell', () => e().splitCell().run()),
-    btn('Hdr', 'Toggle header row', () => e().toggleHeaderRow().run()),
-    btn('-Table', 'Delete table', () => e().deleteTable().run()),
+    btn(ICON.rowAbove, 'Insert row above', () => e().addRowBefore().run()),
+    btn(ICON.rowBelow, 'Add row below', () => e().addRowAfter().run()),
+    btn(ICON.colLeft, 'Insert column left', () => e().addColumnBefore().run()),
+    btn(ICON.colRight, 'Add column right', () => e().addColumnAfter().run()),
+    btn(ICON.delRow, 'Delete row', () => e().deleteRow().run()),
+    btn(ICON.delCol, 'Delete column', () => e().deleteColumn().run()),
+    btn(ICON.merge, 'Merge cells', () => e().mergeCells().run()),
+    btn(ICON.split, 'Split cell', () => e().splitCell().run()),
+    btn(ICON.header, 'Toggle header row', () => e().toggleHeaderRow().run()),
+    btn(ICON.delTable, 'Delete table', () => e().deleteTable().run()),
   )
   return tb
+}
+
+// The controls toolbar() makes are laid out the way Docs does: a menu bar, one compact row of icons, and a bar for tables that shows only inside one.
+// Every control keeps its title, shortcut and behavior; the menus only decide where it sits.
+function arrange(flat, s) {
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag)
+    if (cls) n.className = cls
+    if (text !== undefined) n.textContent = text
+    return n
+  }
+  const pool = new Map()
+  for (const n of flat.querySelectorAll('button, select, input')) {
+    const k = n.tagName === 'SELECT' ? '#' + [...n.attributes].map((a) => a.name).find((a) => a.startsWith('data-')) : n.type === 'color' ? '#' + n.title : n.title
+    pool.set(k, n)
+  }
+  const take = (k) => {
+    const n = pool.get(k)
+    pool.delete(k)
+    return n
+  }
+  const root = el('div', 'rd-toolbar rd-tools')
+  root.setAttribute('role', 'toolbar')
+  root.setAttribute('aria-label', 'Formatting')
+  const menubar = el('div', 'dk-menubar')
+  let open = null
+  const close = () => {
+    if (open) {
+      open.panel.hidden = true
+      open.btn.classList.remove('on')
+      open = null
+    }
+  }
+  const place = (panel, b) => {
+    if (window.innerWidth >= 700) {
+      panel.style.position = panel.style.top = panel.style.left = panel.style.width = ''
+      return
+    }
+    const r = b.getBoundingClientRect()
+    Object.assign(panel.style, { position: 'fixed', top: r.bottom + 'px', left: '8px', width: window.innerWidth - 16 + 'px', maxHeight: window.innerHeight - r.bottom - 12 + 'px' })
+  }
+  const menus = [
+    ['File', ['Save the document as a named version', 'Version history']],
+    ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)']],
+    ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions']],
+    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Describe the picture for screen readers']],
+    ['Format', ['Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Tab in a list)', 'Decrease indent (Shift+Tab in a list)', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
+    ['Tools', []],
+  ]
+  const panels = menus.map(([name, keys]) => {
+    const wrap = el('div', 'dk-menu')
+    const b = el('button', 'ghost small dk-menubtn', name)
+    b.type = 'button'
+    b.setAttribute('aria-haspopup', 'true')
+    const panel = el('div', 'dk-menupanel')
+    panel.hidden = true
+    panel.setAttribute('role', 'menu')
+    const add = (n) => {
+      if (n === '|') {
+        panel.appendChild(el('div', 'dk-msep'))
+        return
+      }
+      if (!n) return
+      const row = el('div', 'dk-mi')
+      if (n.tagName === 'BUTTON') {
+        const m = /^(.*?)\s*\(([^()]+)\)$/.exec(n.title)
+        n.innerHTML = ''
+        n.appendChild(el('span', 'dk-mi-label', m ? m[1] : n.title))
+        if (m) n.appendChild(el('span', 'dk-mi-key', m[2]))
+        n.addEventListener('click', close)
+      }
+      row.appendChild(n)
+      panel.appendChild(row)
+    }
+    keys.forEach((k) => add(k === '|' ? '|' : take(k)))
+    b.addEventListener('mousedown', (ev) => ev.preventDefault())
+    b.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      const was = open && open.panel === panel
+      close()
+      if (!was) {
+        panel.hidden = false
+        b.classList.add('on')
+        open = { panel, btn: b }
+        place(panel, b)
+      }
+    })
+    wrap.appendChild(b)
+    wrap.appendChild(panel)
+    menubar.appendChild(wrap)
+    return { panel, add }
+  })
+  document.addEventListener('click', (ev) => {
+    if (open && !menubar.contains(ev.target)) close()
+  })
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && open) close()
+  })
+  const row = el('div', 'rd-row')
+  const sep = () => row.appendChild(el('span', 'rd-sep'))
+  const putRow = (...keys) => keys.forEach((k) => { const n = take(k); if (n) row.appendChild(n) })
+  putRow('#data-mode-select', 'Undo (Ctrl+Z)', 'Redo (Ctrl+Y)')
+  sep()
+  putRow('#data-style', '#data-font', '#data-size')
+  sep()
+  putRow('Bold (Ctrl+B)', 'Italic (Ctrl+I)', 'Underline (Ctrl+U)', '#Text color', '#Highlight color')
+  sep()
+  putRow('Align left (Ctrl+Shift+L)', 'Center (Ctrl+Shift+E)', 'Align right (Ctrl+Shift+R)', 'Justify (Ctrl+Shift+J)')
+  sep()
+  putRow('Bulleted list (Ctrl+Shift+8)', 'Numbered list (Ctrl+Shift+7)', 'Checklist (Ctrl+Shift+9)')
+  sep()
+  putRow('Insert link (Ctrl+K)', 'Insert image', 'Comment on the selected words (Ctrl+Alt+M)')
+  // the table bar: only inside a table
+  const ctx = el('div', 'rd-row rd-ctx')
+  ctx.hidden = true
+  for (const k of ['Add row below', 'Add column right', 'Delete row', 'Delete column', 'Merge cells', 'Split cell', 'Toggle header row', 'Delete table']) {
+    const n = take(k)
+    if (n) ctx.appendChild(n)
+  }
+  // whatever the menus did not name stays reachable under Tools
+  const tools = panels[panels.length - 1]
+  for (const n of pool.values()) tools.add(n)
+  s.editor.on('selectionUpdate', () => { ctx.hidden = !s.editor.isActive('table') })
+  s.editor.on('transaction', () => { ctx.hidden = !s.editor.isActive('table') })
+  root.appendChild(menubar)
+  root.appendChild(row)
+  root.appendChild(ctx)
+  return root
 }
 
 function findBar(s) {
@@ -893,7 +1039,7 @@ export function mount(host) {
   host.hearthSession = s
   s.start()
     .then(() => {
-      if (canEdit) host.insertBefore(toolbar(s), host.querySelector('.rd-body'))
+      if (canEdit) host.insertBefore(arrange(toolbar(s), s), host.querySelector('.rd-body'))
       host.insertBefore(findBar(s), host.querySelector('.rd-body'))
       if (!canEdit) host.insertBefore(viewBar(s), host.querySelector('.rd-body'))
       s.outline()
