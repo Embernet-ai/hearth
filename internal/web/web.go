@@ -34,6 +34,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/assistant"
 	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/authz"
+	"github.com/Embernet-ai/hearth/internal/notebook"
 	// Aliased: this package already has a function called calendar, which
 	// would shadow the package name at every use site.
 	"github.com/Embernet-ai/hearth/internal/audience"
@@ -143,6 +144,7 @@ type Server struct {
 	ws       *workspace.Service
 	mbx      *mail.Service
 	ai       *assistant.Service
+	notebook *notebook.Service
 	aiKeySet bool
 	aiAudit  assistant.AuditFunc
 	// mailset is each org's own outbound relay settings; orgMail sends a test
@@ -279,7 +281,9 @@ type Deps struct {
 	Mailbox *mail.Service
 	// Assistant is the assistant inside Hearth. Nil leaves its pages out. AssistantKeySet says whether the model server needs a key, for
 	// the admin page; the key itself never reaches a page. AssistantAudit writes the admin's test to the audit log.
-	Assistant       *assistant.Service
+	Assistant *assistant.Service
+	// Notebook answers a question from the documents and files a person may open. Nil leaves its page out.
+	Notebook        *notebook.Service
 	AssistantKeySet bool
 	AssistantAudit  assistant.AuditFunc
 	// MailSettings is each org's own outbound relay; OrgMailer sends test mail
@@ -371,7 +375,7 @@ func New(d Deps) (*Server, error) {
 		channels: d.Channels, machine: d.Machine, inbox: d.Notify, push: d.Push, search: d.Search, playground: d.Playground, timeoff: d.TimeOff, schedule: d.Schedule, people: d.People, deptreq: d.DeptRequests,
 		rules: d.Rules, engine: d.Engine, time: d.Time,
 		maint: d.Maint, pm: d.PM, plant: d.Plant, crm: d.CRM, sales: d.Sales, crmViews: d.CRMViews,
-		mail: d.Mail, blocks: d.Blocks, uni: d.University, uniURL: d.UniversityURL, ws: d.Workspace, mbx: d.Mailbox, ai: d.Assistant, aiKeySet: d.AssistantKeySet, aiAudit: d.AssistantAudit, mailset: d.MailSettings, orgMail: d.OrgMailer, calls: d.Calls,
+		mail: d.Mail, blocks: d.Blocks, uni: d.University, uniURL: d.UniversityURL, ws: d.Workspace, mbx: d.Mailbox, ai: d.Assistant, notebook: d.Notebook, aiKeySet: d.AssistantKeySet, aiAudit: d.AssistantAudit, mailset: d.MailSettings, orgMail: d.OrgMailer, calls: d.Calls,
 		agents: d.Agents, mcp: d.Connector, canvas: d.Canvas, api: d.API,
 		offline:    d.Offline,
 		teams:      d.Teams,
@@ -1001,6 +1005,8 @@ type page struct {
 	WS *WSPage
 	// Sheets is the data of the sheets pages.
 	Sheets *SheetsPage
+	// Notebook is the data of the Notebook page.
+	Notebook *NotebookPage
 	// Decks is the data of the slides pages.
 	Decks *DecksPage
 	// Write is the data of the Documents editor page.
@@ -1556,6 +1562,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /settings/mailserver", s.getMailServer)
 	authed.HandleFunc("POST /settings/mailserver", s.postMailServer)
 	authed.HandleFunc("GET /assistant", s.getAssistant)
+	authed.HandleFunc("GET /notebook", s.getNotebook)
+	authed.HandleFunc("POST /notebook", s.postNotebook)
 	authed.HandleFunc("POST /assistant", s.postAssistant)
 	authed.HandleFunc("GET /settings/assistant", s.getAssistantSettings)
 	authed.HandleFunc("POST /settings/assistant/test", s.postAssistantTest)

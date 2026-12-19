@@ -255,13 +255,22 @@ func stripTags(s string) string {
 
 // Read fetches one message by UID and marks it seen.
 func (s Server) Read(user, pass, folder string, uid uint32) (Message, error) {
+	return s.read(user, pass, folder, uid, false)
+}
+
+// Peek reads one message without marking it seen, for a reader that is not the person opening it (the Notebook looks things up for them).
+func (s Server) Peek(user, pass, folder string, uid uint32) (Message, error) {
+	return s.read(user, pass, folder, uid, true)
+}
+
+func (s Server) read(user, pass, folder string, uid uint32, peek bool) (Message, error) {
 	var out Message
 	err := s.session(user, pass, func(c *imapclient.Client) error {
 		if _, err := c.Select(folder, nil).Wait(); err != nil {
 			return ErrNoFolder
 		}
 		set := imap.UIDSetNum(imap.UID(uid))
-		sec := &imap.FetchItemBodySection{Peek: false}
+		sec := &imap.FetchItemBodySection{Peek: peek}
 		msgs, err := c.Fetch(set, &imap.FetchOptions{UID: true, Flags: true, BodySection: []*imap.FetchItemBodySection{sec}}).Collect()
 		if err != nil {
 			return err
@@ -276,6 +285,14 @@ func (s Server) Read(user, pass, folder string, uid uint32) (Message, error) {
 		}
 		m.UID = uid
 		m.Seen = true
+		if peek {
+			m.Seen = false
+			for _, f := range msgs[0].Flags {
+				if f == imap.FlagSeen {
+					m.Seen = true
+				}
+			}
+		}
 		out = m
 		return nil
 	})

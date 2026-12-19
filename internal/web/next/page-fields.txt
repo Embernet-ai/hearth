@@ -378,6 +378,7 @@ BlocklistRemoved
 CanManageBlocklist
 WS
 Sheets
+Notebook
 Decks
 Write
 WSImport

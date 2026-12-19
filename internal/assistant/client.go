@@ -27,6 +27,9 @@ type Config struct {
 	BaseURL string
 	// Model is the model name the server knows.
 	Model string
+	// EmbedModel is the model that turns text into vectors for the Notebook (POST {base}/embeddings). Empty means the Notebook ranks
+	// by keywords alone.
+	EmbedModel string
 	// APIKey is sent as a bearer token when set.
 	APIKey string
 	// Timeout bounds one call. A model on a GPU that is loading it can take minutes on its first answer.
@@ -143,6 +146,41 @@ func (c *Client) do(ctx context.Context, method, path string, body any) (*http.R
 		return nil, fmt.Errorf("assistant: the model server answered %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
 	}
 	return resp, nil
+}
+
+// Embed turns each text into a vector with the embedding model, in one call. It is an error when no embedding model is set.
+func (c *Client) Embed(ctx context.Context, texts []string) ([][]float32, error) {
+	if strings.TrimSpace(c.cfg.EmbedModel) == "" {
+		return nil, errors.New("assistant: no embedding model is set")
+	}
+	if len(texts) == 0 {
+		return nil, nil
+	}
+	resp, err := c.do(ctx, http.MethodPost, "/embeddings", map[string]any{"model": c.cfg.EmbedModel, "input": texts})
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var out struct {
+		Data []struct {
+			Index     int       `json:"index"`
+			Embedding []float32 `json:"embedding"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(&out); err != nil {
+		return nil, fmt.Errorf("assistant: the embeddings were not readable: %w", err)
+	}
+	if len(out.Data) != len(texts) {
+		return nil, fmt.Errorf("assistant: asked for %d embeddings and got %d", len(texts), len(out.Data))
+	}
+	vecs := make([][]float32, len(texts))
+	for _, d := range out.Data {
+		if d.Index < 0 || d.Index >= len(vecs) || len(d.Embedding) == 0 {
+			return nil, errors.New("assistant: the embeddings came back malformed")
+		}
+		vecs[d.Index] = d.Embedding
+	}
+	return vecs, nil
 }
 
 // Models lists the models the server offers.
