@@ -240,7 +240,7 @@
         {#if F.t(dot?.Properties)}<button  type="button"  class="menuitem"  popovertarget="pop-fields">Fields</button>{/if}
         
         <button  type="button"  class="menuitem"  popovertarget="pop-space">Space</button>
-        <button  type="button"  class="menuitem"  popovertarget="pop-edit-doc">Edit</button>
+        {#if dot?.Doc?.Kind === "doc"}<button  type="button"  class="menuitem"  data-open-panel="pop-edit-doc">Edit</button>{:else}<button  type="button"  class="menuitem"  popovertarget="pop-edit-doc">Edit</button>{/if}
         
         <form  method="post"  action={"/documents/" + S(dot?.Doc?.ID) + "/watch"}  class="inline">
           <button  type="submit"  class="menuitem">{#if F.t(dot?.Watching)}Stop watching{:else}Watch{/if}</button>
@@ -378,6 +378,31 @@
       </div>
 
       
+      {#if dot?.Doc?.Kind === "doc"}
+      <section  id="pop-edit-doc"  class="docedit card"  data-collab-panel  hidden  aria-label="Edit this document">
+        <form  method="post"  action={"/documents/" + S(dot?.Doc?.ID)}  class="stack">
+          <input  type="hidden"  name="version"  value={S(dot?.Doc?.Version)}>
+          <label  for="title">Title</label>
+          <input  id="title"  name="title"  value={S(dot?.Doc?.Title)}>
+          <label  for="body">Details
+            <span  class="help"  tabindex="0"                    title="Drag the bottom-right corner to resize. Formatting: **bold**, *italic*, [link](url), and a line starting with - for a list. A YouTube link on a line of its own plays as a video.">?</span>
+          </label>
+          {@render mdbar(null)}
+          <div  class="mdpair">
+            <textarea  data-rich id="body"  name="body"  rows="10" data-preview data-preview-cards data-collab={dot?.Doc?.Kind === "doc" ? S(dot?.Doc?.ID) : undefined}>{dot?.Doc?.Body}</textarea>
+            <div  class="mdpreview prose"  aria-live="polite"></div>
+          </div>
+          <div  class="row">
+            <button  type="submit"  class="primary">Save</button>
+            {#if dot?.Doc?.Kind === "doc"}<button  type="button"  class="ghost"  data-close-panel="pop-edit-doc">Cancel</button>{/if}
+            <span  class="muted small docmeta">
+              <a  href={("/documents/" + S(dot?.Doc?.ID) + "/history")}>Version {dot?.Doc?.Version}</a>
+              · updated {F.ago(dot?.Doc?.UpdatedAt)} · owner {dot?.OwnerName ? dot.OwnerName : F.short(dot?.Doc?.OwnerID)}
+            </span>
+          </div>
+        </form>
+      </section>
+      {:else}
       <div  id="pop-edit-doc"  popover class="popover popover-lg">
         <form  method="post"  action={"/documents/" + S(dot?.Doc?.ID)}  class="stack">
           <input  type="hidden"  name="version"  value={S(dot?.Doc?.Version)}>
@@ -393,15 +418,16 @@
           </div>
           <div  class="row">
             <button  type="submit"  class="primary">Save</button>
-            <span  class="muted small">
+            {#if dot?.Doc?.Kind === "doc"}<button  type="button"  class="ghost"  data-close-panel="pop-edit-doc">Cancel</button>{/if}
+            <span  class="muted small docmeta">
               <a  href={("/documents/" + S(dot?.Doc?.ID) + "/history")}>Version {dot?.Doc?.Version}</a>
-              · updated {F.ago(dot?.Doc?.UpdatedAt)} · owner {F.short(dot?.Doc?.OwnerID)}
+              · updated {F.ago(dot?.Doc?.UpdatedAt)} · owner {dot?.OwnerName ? dot.OwnerName : F.short(dot?.Doc?.OwnerID)}
             </span>
           </div>
         </form>
       </div>
+      {/if}
 
-      
       <details  class="fold"  open>
         <summary><h3>Details</h3></summary>
         {#if F.t(dot?.BodyHTML)}

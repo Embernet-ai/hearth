@@ -1276,8 +1276,6 @@ form.quick.sending label{opacity:.6;pointer-events:none}
 
 /* Other people's carets and selections in the document editor (editor.js setCarets) */
 .collab-sel { background: color-mix(in srgb, var(--peer) 22%, transparent); }
-.collab-caret { position: relative; display: inline-block; width: 0; height: 1.1em; margin: 0 -1px; border-left: 2px solid var(--peer); vertical-align: text-bottom; pointer-events: none; }
-.collab-caret-name { position: absolute; bottom: 100%; left: -2px; padding: 0 .4rem; border-radius: 4px 4px 4px 0; background: var(--peer); color: #fff; font: 600 .68rem/1.35 var(--font, system-ui, sans-serif); white-space: nowrap; opacity: .95; }
 /* Sheets (sheetsui.js) */
 .sheets .sheets-new { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
 .sheet-page { display: flex; flex-direction: column; gap: .75rem; }
@@ -1324,3 +1322,20 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 .sheet-grid td.cur { outline: 2px solid #1c7ed6; outline-offset: -2px; background: transparent; }
 .sheet-charts { display: flex; flex-wrap: wrap; gap: .6rem; }
 .sheet-chart { margin: 0; padding: .5rem; } .sheet-chart .chart { width: 420px; max-width: 100%; }
+
+.collab-caret { position: relative; display: inline-block; width: 0; height: 1.1em; margin: 0 -1px; border-left: 2px solid var(--peer); vertical-align: text-bottom; }
+/* a wider spot to hover, so the name comes back when you point at the caret */
+.collab-caret::after { content: ""; position: absolute; left: -6px; right: -6px; top: 0; bottom: 0; }
+/* the name is a small flag that shows when the caret moves and fades after about two seconds, so it never sits on the words for long */
+.collab-caret-name { position: absolute; bottom: 100%; left: -2px; padding: 0 .35rem; border-radius: 4px 4px 4px 0; background: var(--peer); color: #fff; font: 600 .62rem/1.3 var(--font, system-ui, sans-serif); white-space: nowrap; pointer-events: none; opacity: 0; animation: collab-flag 2.2s ease-out; }
+.collab-caret:hover .collab-caret-name { opacity: .95; animation: none; }
+@keyframes collab-flag { 0%, 80% { opacity: .95; } 100% { opacity: 0; } }
+@media (max-width: 700px) { .collab-caret-name { font-size: .55rem; padding: 0 .25rem; } }
+
+/* Editing a document opens in the page at full width in place of the Details it replaces (document.svelte, collab.js) */
+.docedit[hidden] { display: none; }
+.docedit:not([hidden]) + details.fold { display: none; }
+.docedit { margin: .5rem 0 1rem; }
+.docedit .richbox:focus-within { border-color: var(--line-strong, var(--edge)); box-shadow: none; }
+.docedit .richbox .ProseMirror { outline: none; }
+.docedit .docmeta, .docedit .docmeta a { color: var(--fg); }

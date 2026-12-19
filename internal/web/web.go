@@ -792,7 +792,9 @@ type page struct {
 	Subtasks  []*docs.Document
 	ParentDoc *docs.Document
 	// Assignee set and who may change it (creator/manager/admin).
-	CanAssign       bool
+	CanAssign bool
+	// OwnerName is the document's owner by name, for the edit panel's footer; empty when it was not looked up.
+	OwnerName       string
 	AssigneeIDs     []string
 	AssigneePrimary string
 	// Guests are people the task is shared with (view/comment/edit) who are
@@ -2492,8 +2494,20 @@ func (s *Server) showDocument(w http.ResponseWriter, r *http.Request, docID stri
 		cloudLinks, _ = s.connect.LinksFor(r.Context(), id.OrgID, id.PrincipalID, d.ID)
 		cloudOn = s.connect.CanBrowse(r.Context(), id.OrgID, id.PrincipalID)
 	}
+	ownerName := ""
+	if d.Kind == docs.KindDoc && s.directory != nil && d.OwnerID != "" {
+		if list, err := s.directory.People(r.Context(), id.OrgID); err == nil {
+			for _, p := range list {
+				if p.PrincipalID == d.OwnerID {
+					ownerName = p.DisplayName
+					break
+				}
+			}
+		}
+	}
 	s.render(w, r, "document", page{
-		CloudOn: cloudOn, CloudLinks: cloudLinks,
+		OwnerName: ownerName,
+		CloudOn:   cloudOn, CloudLinks: cloudLinks,
 		Title: d.Title, Doc: d, Attachments: atts, RemovedAttachments: removedAtts, Links: linked,
 		Subtasks: subtasks, ParentDoc: parentDoc,
 		CanAssign: canAssign, AssigneeIDs: assigneeIDs, AssigneePrimary: assigneePrimary, Guests: pageGuests,
