@@ -1087,6 +1087,12 @@
       }
       if (node.querySelector(".dk-text[contenteditable]") || node.querySelector("[contenteditable]")) { return; }
       var id = node.dataset.id;
+      var nowT = Date.now(), ld = st.lastDown;
+      if (!e.shiftKey && ld && ld.id === id && nowT - ld.t < 450 && Math.abs(e.clientX - ld.x) < 6 && Math.abs(e.clientY - ld.y) < 6) {
+        st.lastDown = null; e.preventDefault();
+        if (canEdit) { beginEdit({ target: e.target }); if (st.busy) { return; } }
+      }
+      st.lastDown = { id: id, t: nowT, x: e.clientX, y: e.clientY };
       var tc = e.target.closest && e.target.closest("td,th");
       if (tc && tc.dataset.r !== undefined) { st.cell = { id: id, r: +tc.dataset.r, c: +tc.dataset.c }; }
       if (e.shiftKey) { if (isSel(id)) { st.ids = st.ids.filter(function (x) { return x !== id; }); } else { select([id], true); } draw(); ping(); return; }
@@ -1138,7 +1144,11 @@
       var en = function (ev) { document.removeEventListener("touchmove", mv); document.removeEventListener("touchend", en); fire("mouseup", ev.changedTouches[0]); };
       document.addEventListener("touchmove", mv, { passive: false }); document.addEventListener("touchend", en);
     }, { passive: false });
-    stageBox.addEventListener("dblclick", function (e) {
+    // a second press on the same item starts typing. This is read from the presses, not the browser's double click, because the first
+    // release repaints the stage and a double click is lost when the item under the pointer is a new one.
+    stageBox.addEventListener("dblclick", function (e) { beginEdit(e); });
+    function beginEdit(e) {
+      if (st.busy) { return; }
       var node = e.target.closest && e.target.closest(".dk-el");
       if (!node || !canEdit) { return; }
       var item = find(node.dataset.id), t = node.querySelector(".dk-text");
@@ -1188,7 +1198,7 @@
       t.addEventListener("keydown", function (ev) {
         if (ev.key === "Escape") { ev.preventDefault(); finished = true; t.removeEventListener("blur", onBlur); document.removeEventListener("selectionchange", remember); document.removeEventListener("mousedown", outside, true); st.busy = false; st.edit = null; t.removeAttribute("contenteditable"); draw(); }
       });
-    });
+    }
     document.addEventListener("keydown", function (e) {
       if (!root.isConnected || st.busy) { return; }
       var tag = (e.target.tagName || "").toLowerCase();

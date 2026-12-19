@@ -1546,3 +1546,5 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
   .dk-menubar > *, .dk-ctxbar > * { flex: none; }
   .dk-ctxright { margin-left: .5rem; }
 }
+.dk-find { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.dk-find input:not([type=checkbox]) { width: auto; flex: 1 1 10rem; min-width: 8rem; max-width: 18rem; }
