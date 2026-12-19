@@ -976,6 +976,8 @@ type page struct {
 	AI *AIPage
 	// WS is the data of the workspace pages.
 	WS *WSPage
+	// Sheets is the data of the sheets pages.
+	Sheets *SheetsPage
 	// WSImport is the page that moves a Google Workspace or Microsoft 365 account over.
 	WSImport      *WorkspaceImportPage
 	UnownedType   string
@@ -1753,6 +1755,11 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /chat/api/search", s.chatSearch)
 	authed.HandleFunc("POST /dm", s.chatOpenDM)
 	authed.HandleFunc("POST /spaces/{id}/department", s.setDepartment)
+	authed.HandleFunc("GET /sheets", s.getSheets)
+	authed.HandleFunc("POST /sheets", s.postSheetCreate)
+	authed.HandleFunc("GET /sheets/{id}", s.getSheet)
+	authed.HandleFunc("GET /sheets/{id}/export/{ext}", s.getSheetExport)
+	authed.HandleFunc("POST /sheets/{id}/title", s.postSheetTitle)
 	authed.HandleFunc("GET /collab/{id}/open", s.collabOpen)
 	authed.HandleFunc("GET /collab/{id}/ops", s.collabOps)
 	authed.HandleFunc("POST /collab/{id}/ops", s.collabSubmit)
@@ -2173,6 +2180,13 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getDocument(w http.ResponseWriter, r *http.Request) {
+	// A sheet opens in its own editor.
+	if id := auth.From(r.Context()); id != nil {
+		if d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, r.PathValue("id")); err == nil && d.Kind == docs.KindSheet {
+			http.Redirect(w, r, "/sheets/"+d.ID, http.StatusSeeOther)
+			return
+		}
+	}
 	if s.kbRedirect(w, r, r.PathValue("id")) || s.opsRedirect(w, r, r.PathValue("id")) {
 		return
 	}

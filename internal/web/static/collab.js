@@ -78,6 +78,12 @@
     this.h = hooks || {};
     this.rev = 0;
     this.model = null;
+    // replay: a kind whose edits do not change each other's coordinates (cells, shapes) keeps the settled document and
+    // the unsent edits apart, and shows the one replayed on the other. Every copy is then the server's document plus
+    // its own unsent edits, whatever order things arrive in.
+    this.replay = !!adapter.replay;
+    this.confirmed = null;
+    this.syncOp = null;
     this.pending = [];   // edits typed but not confirmed; the first is in flight once sent
     this.sent = false;
     this.busy = false;
@@ -97,6 +103,7 @@
       if (r.status !== 200) { throw new Error(r.json.error || "cannot open"); }
       s.rev = r.json.rev;
       s.model = s.a.parse(r.json.body);
+      s.confirmed = s.model;
       s.version = r.json.version;
       window.addEventListener("hearth:collab", s.onEvent);
       s.h.opened && s.h.opened(s.model, r.json);
@@ -132,6 +139,13 @@
   // Take an edit somebody else committed: rebase ours over it, then apply it to the model and show it.
   Session.prototype.remote = function (op) {
     var a = this.a, r = op;
+    if (this.replay) {
+      this.confirmed = a.apply(this.confirmed, op);
+      for (var j = 0; j < this.pending.length; j++) { this.pending[j] = a.transform(this.pending[j], op); }
+      this.recompute();
+      this.h.remote && this.h.remote(this.model, op);
+      return;
+    }
     for (var k = 0; k < this.pending.length; k++) {
       var mine = this.pending[k];
       var mine2 = a.transform(mine, r, true);
@@ -141,6 +155,31 @@
     var before = this.model;
     this.model = a.apply(this.model, r);
     this.h.remote && this.h.remote(this.model, r, before);
+  };
+  Session.prototype.recompute = function () {
+    var m = this.confirmed;
+    for (var k = 0; k < this.pending.length; k++) {
+      if (this.pending[k] === this.syncOp) { continue; }
+      try { m = this.a.apply(m, this.pending[k]); } catch (e) { /* an edit that no longer fits is dropped by the server too */ }
+    }
+    this.model = m;
+  };
+  // An edit of a replay kind. It shows at once and goes to the server.
+  Session.prototype.edit = function (op) {
+    this.pending.push(op);
+    this.recompute();
+    this.h.remote && this.h.remote(this.model, null);
+    this.schedule();
+  };
+  // An edit that moves things under the others (rows, columns): wait for the rest to settle, send it alone, and show it
+  // when the server has it, so no copy ever holds it in a different place than the server does.
+  Session.prototype.editSync = function (op) {
+    var s = this;
+    return s.drain().then(function () {
+      s.syncOp = op;
+      s.pending.push(op);
+      return s.flush();
+    });
   };
   // The person changed the document: next is the whole model after their change.
   Session.prototype.local = function (next) {
@@ -170,12 +209,16 @@
       if (r.status !== 200) {
         if (r.json && r.json.reload) { s.h.lost && s.h.lost(r.json); return; }
         s.h.error && s.h.error(r.json && r.json.error);
-        s.pending.shift();
+        var bad = s.pending.shift();
+        if (bad === s.syncOp) { s.syncOp = null; }
+        if (s.replay) { s.recompute(); s.h.remote && s.h.remote(s.model, null); }
         return;
       }
       // Edits that landed between our revision and this one come first, then ours settles.
       (r.json.missed || []).forEach(function (o) { s.remote(o.op); });
-      s.pending.shift();
+      var done = s.pending.shift();
+      if (done === s.syncOp) { s.syncOp = null; }
+      if (s.replay) { s.confirmed = s.a.apply(s.confirmed, r.json.op); s.recompute(); s.h.remote && s.h.remote(s.model, r.json.op); }
       s.rev = r.json.rev;
       s.version = r.json.version;
       s.h.settled && s.h.settled(s);

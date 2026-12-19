@@ -1,0 +1,636 @@
+// The spreadsheet's rules in the browser: working out formulas, and applying and rebasing edits. Each rule is the one in
+// internal/sheets (grid.go and formula.go); internal/collab/testdata/sheet-vectors.json holds the answers both are tested against.
+(function () {
+  "use strict";
+  var MAX_ROWS = 5000, MAX_COLS = 104;
+
+  // ---- addresses ----
+  function colName(c) { var s = ""; while (c >= 0) { s = String.fromCharCode(65 + (c % 26)) + s; c = Math.floor(c / 26) - 1; } return s; }
+  function colIndex(s) { if (!s) { return -1; } var n = 0; for (var i = 0; i < s.length; i++) { var k = s.charCodeAt(i); if (k < 65 || k > 90) { return -1; } n = n * 26 + (k - 64); } return n - 1; }
+  var addrRE = /^([A-Z]{1,3})([0-9]{1,5})$/;
+  function parseAddr(a) { var m = addrRE.exec(a); if (!m) { return null; } var r = parseInt(m[2], 10), c = colIndex(m[1]); if (r < 1 || c < 0) { return null; } return { r: r - 1, c: c }; }
+  function addr(r, c) { return colName(c) + (r + 1); }
+
+  // ---- values ----
+  var E = { DIV: "#DIV/0!", VALUE: "#VALUE!", REF: "#REF!", NAME: "#NAME?", NUM: "#NUM!", CIRC: "#CIRC!", NA: "#N/A", PARSE: "#ERROR!" };
+  var EMPTY = { k: "" };
+  function num(n) { return { k: "n", n: n }; }
+  function txt(s) { return { k: "s", s: s }; }
+  function bool(b) { return { k: "b", n: b ? 1 : 0 }; }
+  function err(c) { return { k: "e", s: c }; }
+  var numRE = /^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$/;
+  function fromTyped(s) {
+    var t = s.trim();
+    if (s === "") { return EMPTY; }
+    if (numRE.test(t)) { var f = parseFloat(t); if (!isNaN(f)) { return num(f); } }
+    if (t.toLowerCase() === "true") { return bool(true); }
+    if (t.toLowerCase() === "false") { return bool(false); }
+    return txt(s);
+  }
+  function formatNum(f) {
+    if (f === 0) { return "0"; }
+    var a = Math.abs(f);
+    if (a >= 1e15 || a < 1e-6) { return f.toExponential().replace(/e([+-])(\d)$/, function (_, sg, d) { return "e" + sg + "0" + d; }); }
+    var s = String(f);
+    return s.indexOf("e") >= 0 ? f.toFixed(20).replace(/0+$/, "").replace(/\.$/, "") : s;
+  }
+  function text(v) {
+    switch (v.k) {
+      case "n": return formatNum(v.n);
+      case "s": case "e": return v.s;
+      case "b": return v.n ? "TRUE" : "FALSE";
+    }
+    return "";
+  }
+  function number(v) {
+    switch (v.k) {
+      case "": return [0, ""];
+      case "n": case "b": return [v.n, ""];
+      case "e": return [0, v.s];
+    }
+    var t = v.s.trim();
+    if (numRE.test(t)) { var f = parseFloat(t); if (!isNaN(f)) { return [f, ""]; } }
+    return [0, E.VALUE];
+  }
+  function truth(v) {
+    switch (v.k) {
+      case "": return [false, ""];
+      case "n": case "b": return [v.n !== 0, ""];
+      case "e": return [false, v.s];
+    }
+    var l = v.s.toLowerCase();
+    if (l === "true") { return [true, ""]; }
+    if (l === "false") { return [false, ""]; }
+    return [false, E.VALUE];
+  }
+
+  // ---- parsing ----
+  function Parser(s) { this.s = s; this.i = 0; this.err = false; }
+  Parser.prototype.ws = function () { while (this.i < this.s.length && (this.s[this.i] === " " || this.s[this.i] === "\t")) { this.i++; } };
+  Parser.prototype.peek = function (t) { this.ws(); return this.s.startsWith(t, this.i); };
+  Parser.prototype.eat = function (t) { if (this.peek(t)) { this.i += t.length; return true; } return false; };
+  Parser.prototype.cmp = function () {
+    var l = this.cat();
+    for (;;) {
+      var op = "", ops = ["<=", ">=", "<>", "=", "<", ">"];
+      for (var k = 0; k < ops.length; k++) { if (this.peek(ops[k])) { op = ops[k]; break; } }
+      if (!op) { return l; }
+      this.i += op.length;
+      l = { k: "o", s: op, a: l, b: this.cat() };
+    }
+  };
+  Parser.prototype.cat = function () { var l = this.add(); while (this.eat("&")) { l = { k: "o", s: "&", a: l, b: this.add() }; } return l; };
+  Parser.prototype.add = function () {
+    var l = this.mul();
+    for (;;) {
+      if (this.eat("+")) { l = { k: "o", s: "+", a: l, b: this.mul() }; }
+      else if (this.eat("-")) { l = { k: "o", s: "-", a: l, b: this.mul() }; }
+      else { return l; }
+    }
+  };
+  Parser.prototype.mul = function () {
+    var l = this.pow();
+    for (;;) {
+      if (this.eat("*")) { l = { k: "o", s: "*", a: l, b: this.pow() }; }
+      else if (this.eat("/")) { l = { k: "o", s: "/", a: l, b: this.pow() }; }
+      else { return l; }
+    }
+  };
+  Parser.prototype.pow = function () { var l = this.unary(); while (this.eat("^")) { l = { k: "o", s: "^", a: l, b: this.unary() }; } return l; };
+  Parser.prototype.unary = function () {
+    if (this.eat("-")) { return { k: "u", a: this.unary() }; }
+    if (this.eat("+")) { return this.unary(); }
+    return this.postfix();
+  };
+  Parser.prototype.postfix = function () { var n = this.atom(); while (this.eat("%")) { n = { k: "p", a: n }; } return n; };
+  var tokRef = /^\$?[A-Za-z]{1,3}\$?[0-9]{1,5}/, tokName = /^[A-Za-z_][A-Za-z0-9_.]*/, tokNum = /^([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?/;
+  function isNameChar(c) { return /[A-Za-z0-9_.]/.test(c); }
+  function clean(s) { return s.replace(/\$/g, "").toUpperCase(); }
+  Parser.prototype.atom = function () {
+    this.ws();
+    if (this.i >= this.s.length) { this.err = true; return { k: "n", n: 0 }; }
+    var rest = this.s.slice(this.i), m;
+    if (rest[0] === "(") {
+      this.i++;
+      var n = this.cmp();
+      if (!this.eat(")")) { this.err = true; }
+      return n;
+    }
+    if (rest[0] === '"') {
+      var b = "", j = 1;
+      while (j < rest.length) {
+        if (rest[j] === '"') {
+          if (rest[j + 1] === '"') { b += '"'; j += 2; continue; }
+          this.i += j + 1;
+          return { k: "s", s: b };
+        }
+        b += rest[j]; j++;
+      }
+      this.err = true; this.i = this.s.length;
+      return { k: "s", s: "" };
+    }
+    if (rest.startsWith("#REF!")) { this.i += 5; return { k: "x", s: E.REF }; }
+    if ((m = tokNum.exec(rest))) { this.i += m[0].length; return { k: "n", n: parseFloat(m[0]) }; }
+    if ((m = tokRef.exec(rest)) && (rest.length === m[0].length || (!isNameChar(rest[m[0].length]) && rest[m[0].length] !== "("))) {
+      this.i += m[0].length;
+      var a = clean(m[0]);
+      if (this.peek(":")) {
+        var save = this.i;
+        this.i++;
+        var m2 = tokRef.exec(this.s.slice(this.i));
+        if (m2) { this.i += m2[0].length; return { k: "g", r1: a, r2: clean(m2[0]) }; }
+        this.i = save;
+      }
+      return { k: "r", r1: a };
+    }
+    if ((m = tokName.exec(rest))) {
+      this.i += m[0].length;
+      var up = m[0].toUpperCase();
+      if (this.eat("(")) {
+        var args = [];
+        if (!this.eat(")")) {
+          for (;;) {
+            args.push(this.cmp());
+            if (this.eat(",")) { continue; }
+            if (!this.eat(")")) { this.err = true; }
+            break;
+          }
+        }
+        return { k: "f", s: up, args: args };
+      }
+      if (up === "TRUE") { return { k: "b", n: 1 }; }
+      if (up === "FALSE") { return { k: "b", n: 0 }; }
+      return { k: "x", s: E.NAME };
+    }
+    this.err = true; this.i = this.s.length;
+    return { k: "x", s: E.PARSE };
+  };
+
+  // ---- evaluating ----
+  function compare(a, b) {
+    function rank(v) { return (v.k === "" || v.k === "n") ? 0 : v.k === "s" ? 1 : 2; }
+    var ra = rank(a), rb = rank(b);
+    if (ra !== rb) { return ra - rb; }
+    if (ra === 1) { var x = a.s.toLowerCase(), y = b.s.toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; }
+    var p = a.n || 0, q = b.n || 0;
+    return p < q ? -1 : p > q ? 1 : 0;
+  }
+  var critRE = /^(<=|>=|<>|=|<|>)(.*)$/;
+  function matches(v, crit) {
+    if (crit.k === "s") {
+      var m = critRE.exec(crit.s);
+      if (m) {
+        var want = fromTyped(m[2]), c = compare(v, want), same = (v.k === "n") === (want.k === "n");
+        switch (m[1]) {
+          case "=": return same && c === 0;
+          case "<>": return !same || c !== 0;
+          case "<": return same && c < 0;
+          case ">": return same && c > 0;
+          case "<=": return same && c <= 0;
+        }
+        return same && c >= 0;
+      }
+    }
+    return v.k === crit.k && compare(v, crit) === 0;
+  }
+
+  function Eval(g) { this.g = g; this.memo = {}; this.stack = {}; this.asts = {}; }
+  Eval.prototype.cell = function (a) {
+    if (Object.prototype.hasOwnProperty.call(this.memo, a)) { return this.memo[a]; }
+    var c = this.g.cells[a];
+    if (!c || !c.v) { return EMPTY; }
+    if (c.v[0] !== "=") { var t = fromTyped(c.v); this.memo[a] = t; return t; }
+    if (this.stack[a]) { return err(E.CIRC); }
+    this.stack[a] = true;
+    var v = this.formula(c.v.slice(1));
+    delete this.stack[a];
+    if (v.k === "") { v = num(0); }
+    this.memo[a] = v;
+    return v;
+  };
+  Eval.prototype.formula = function (src) {
+    var n = this.asts[src];
+    if (!n) {
+      var p = new Parser(src);
+      n = p.cmp();
+      p.ws();
+      if (p.err || p.i < p.s.length) { n = { k: "x", s: E.PARSE }; }
+      this.asts[src] = n;
+    }
+    return this.eval(n);
+  };
+  Eval.prototype.eval = function (n) {
+    switch (n.k) {
+      case "n": return num(n.n);
+      case "s": return txt(n.s);
+      case "b": return bool(n.n !== 0);
+      case "x": return err(n.s);
+      case "r": return this.cell(n.r1);
+      case "g": return err(E.VALUE);
+      case "p": { var v = this.eval(n.a), f = number(v); return f[1] ? err(f[1]) : num(f[0] / 100); }
+      case "u": { var w = this.eval(n.a), h = number(w); return h[1] ? err(h[1]) : num(-h[0]); }
+      case "o": return this.binary(n);
+      case "f": return this.call(n);
+    }
+    return err(E.PARSE);
+  };
+  Eval.prototype.binary = function (n) {
+    var a = this.eval(n.a), b = this.eval(n.b);
+    if (a.k === "e") { return a; }
+    if (b.k === "e") { return b; }
+    if (n.s === "&") { return txt(text(a) + text(b)); }
+    if (["=", "<>", "<", ">", "<=", ">="].indexOf(n.s) >= 0) {
+      var c = compare(a, b);
+      switch (n.s) {
+        case "=": return bool(c === 0);
+        case "<>": return bool(c !== 0);
+        case "<": return bool(c < 0);
+        case ">": return bool(c > 0);
+        case "<=": return bool(c <= 0);
+      }
+      return bool(c >= 0);
+    }
+    var x = number(a); if (x[1]) { return err(x[1]); }
+    var y = number(b); if (y[1]) { return err(y[1]); }
+    switch (n.s) {
+      case "+": return num(x[0] + y[0]);
+      case "-": return num(x[0] - y[0]);
+      case "*": return num(x[0] * y[0]);
+      case "/": return y[0] === 0 ? err(E.DIV) : num(x[0] / y[0]);
+      case "^": { var r = Math.pow(x[0], y[0]); return (isNaN(r) || !isFinite(r)) ? err(E.NUM) : num(r); }
+    }
+    return err(E.PARSE);
+  };
+  Eval.prototype.range = function (n) {
+    var p = parseAddr(n.r1), q = parseAddr(n.r2);
+    if (!p || !q) { return { v: [err(E.REF)], rows: 1, cols: 1 }; }
+    var r1 = Math.min(p.r, q.r), r2 = Math.max(p.r, q.r), c1 = Math.min(p.c, q.c), c2 = Math.max(p.c, q.c);
+    if ((r2 - r1 + 1) * (c2 - c1 + 1) > 250000) { return { v: [err(E.VALUE)], rows: 1, cols: 1 }; }
+    var out = [];
+    for (var r = r1; r <= r2; r++) { for (var c = c1; c <= c2; c++) { out.push(this.cell(addr(r, c))); } }
+    return { v: out, rows: r2 - r1 + 1, cols: c2 - c1 + 1 };
+  };
+  Eval.prototype.flat = function (args, nums) {
+    var out = [];
+    for (var k = 0; k < args.length; k++) {
+      var a = args[k];
+      if (a.k === "g") {
+        var vs = this.range(a).v;
+        for (var j = 0; j < vs.length; j++) {
+          var v = vs[j];
+          if (v.k === "e") { return { err: v.s }; }
+          if (nums && v.k !== "n") { continue; }
+          if (!nums && v.k === "") { continue; }
+          out.push(v);
+        }
+        continue;
+      }
+      var w = this.eval(a);
+      if (w.k === "e") { return { err: w.s }; }
+      if (nums) {
+        if (w.k === "") { continue; }
+        var f = number(w);
+        if (f[1]) { return { err: f[1] }; }
+        w = num(f[0]);
+      }
+      out.push(w);
+    }
+    return { v: out };
+  };
+  Eval.prototype.call = function (n) {
+    var self = this, args = n.args;
+    function arg(i) { return i < args.length ? args[i] : null; }
+    function numArg(a) { return number(self.eval(a)); }
+    switch (n.s) {
+      case "SUM": case "AVERAGE": case "MIN": case "MAX": case "PRODUCT": case "MEDIAN": case "COUNT": case "COUNTA": {
+        var fl = this.flat(args, n.s !== "COUNTA");
+        if (fl.err) { return err(fl.err); }
+        var vs = fl.v;
+        if (n.s === "COUNT" || n.s === "COUNTA") { return num(vs.length); }
+        if (vs.length === 0) { return (n.s === "SUM" || n.s === "PRODUCT") ? num(0) : err(E.DIV); }
+        var t, i;
+        switch (n.s) {
+          case "SUM": case "AVERAGE": t = 0; for (i = 0; i < vs.length; i++) { t += vs[i].n; } return num(n.s === "AVERAGE" ? t / vs.length : t);
+          case "PRODUCT": t = 1; for (i = 0; i < vs.length; i++) { t *= vs[i].n; } return num(t);
+          case "MIN": t = vs[0].n; for (i = 0; i < vs.length; i++) { t = Math.min(t, vs[i].n); } return num(t);
+          case "MAX": t = vs[0].n; for (i = 0; i < vs.length; i++) { t = Math.max(t, vs[i].n); } return num(t);
+        }
+        var f = vs.map(function (v) { return v.n; }).sort(function (a, b) { return a - b; });
+        return num(f.length % 2 === 1 ? f[(f.length - 1) / 2] : (f[f.length / 2 - 1] + f[f.length / 2]) / 2);
+      }
+      case "IF": {
+        if (!arg(0)) { return err(E.VALUE); }
+        var c = truth(this.eval(arg(0)));
+        if (c[1]) { return err(c[1]); }
+        if (c[0]) { return arg(1) ? this.eval(arg(1)) : bool(true); }
+        return arg(2) ? this.eval(arg(2)) : bool(false);
+      }
+      case "IFERROR": {
+        if (!arg(0) || !arg(1)) { return err(E.VALUE); }
+        var v0 = this.eval(arg(0));
+        return v0.k === "e" ? this.eval(arg(1)) : v0;
+      }
+      case "AND": case "OR": {
+        var acc = n.s === "AND";
+        for (var k = 0; k < args.length; k++) {
+          var list = args[k].k === "g" ? this.range(args[k]).v : [this.eval(args[k])];
+          for (var j = 0; j < list.length; j++) {
+            if (list[j].k === "") { continue; }
+            var b = truth(list[j]);
+            if (b[1]) { return err(b[1]); }
+            acc = n.s === "AND" ? (acc && b[0]) : (acc || b[0]);
+          }
+        }
+        return bool(acc);
+      }
+      case "NOT": { if (!arg(0)) { return err(E.VALUE); } var nb = truth(this.eval(arg(0))); return nb[1] ? err(nb[1]) : bool(!nb[0]); }
+      case "ABS": case "SQRT": case "INT": case "ROUND": case "POWER": case "MOD": {
+        if (!arg(0)) { return err(E.VALUE); }
+        var x = numArg(arg(0)); if (x[1]) { return err(x[1]); }
+        var y = [0, ""];
+        if (arg(1)) { y = numArg(arg(1)); if (y[1]) { return err(y[1]); } }
+        switch (n.s) {
+          case "ABS": return num(Math.abs(x[0]));
+          case "SQRT": return x[0] < 0 ? err(E.NUM) : num(Math.sqrt(x[0]));
+          case "INT": return num(Math.floor(x[0]));
+          case "ROUND": { var p = Math.pow(10, y[0]); return num(Math.sign(x[0]) * Math.round(Math.abs(x[0]) * p) / p); }
+          case "POWER": { var r = Math.pow(x[0], y[0]); return (isNaN(r) || !isFinite(r)) ? err(E.NUM) : num(r); }
+        }
+        return y[0] === 0 ? err(E.DIV) : num(x[0] - y[0] * Math.floor(x[0] / y[0]));
+      }
+      case "CONCAT": case "CONCATENATE": {
+        var s = "";
+        for (var q = 0; q < args.length; q++) {
+          var items = args[q].k === "g" ? this.range(args[q]).v : [this.eval(args[q])];
+          for (var z = 0; z < items.length; z++) { if (items[z].k === "e") { return items[z]; } s += text(items[z]); }
+        }
+        return txt(s);
+      }
+      case "LEN": case "UPPER": case "LOWER": case "TRIM": case "LEFT": case "RIGHT": case "MID": {
+        if (!arg(0)) { return err(E.VALUE); }
+        var tv = this.eval(arg(0));
+        if (tv.k === "e") { return tv; }
+        var str = text(tv), r = Array.from(str);
+        var cnt = function (i, def) {
+          if (!arg(i)) { return [def, ""]; }
+          var f2 = numArg(arg(i));
+          return (f2[1] || f2[0] < 0) ? [0, E.VALUE] : [Math.trunc(f2[0]), ""];
+        };
+        switch (n.s) {
+          case "LEN": return num(r.length);
+          case "UPPER": return txt(str.toUpperCase());
+          case "LOWER": return txt(str.toLowerCase());
+          case "TRIM": return txt(str.split(/\s+/).filter(Boolean).join(" "));
+          case "LEFT": case "RIGHT": {
+            var kk = cnt(1, 1); if (kk[1]) { return err(kk[1]); }
+            var m = Math.min(kk[0], r.length);
+            return txt(n.s === "LEFT" ? r.slice(0, m).join("") : r.slice(r.length - m).join(""));
+          }
+        }
+        var st = cnt(1, 1); if (st[1] || st[0] < 1) { return err(E.VALUE); }
+        var ln = cnt(2, 0); if (ln[1]) { return err(ln[1]); }
+        var s0 = st[0] - 1;
+        return s0 >= r.length ? txt("") : txt(r.slice(s0, Math.min(r.length, s0 + ln[0])).join(""));
+      }
+      case "ISBLANK": case "ISNUMBER": case "ISTEXT": {
+        if (!arg(0)) { return err(E.VALUE); }
+        var iv;
+        if (arg(0).k === "r") { var cc = this.g.cells[arg(0).r1]; iv = (!cc || !cc.v) ? EMPTY : this.cell(arg(0).r1); } else { iv = this.eval(arg(0)); }
+        if (n.s === "ISBLANK") { return bool(iv.k === ""); }
+        if (n.s === "ISNUMBER") { return bool(iv.k === "n"); }
+        return bool(iv.k === "s");
+      }
+      case "SUMIF": case "COUNTIF": {
+        if (!arg(0) || !arg(1) || arg(0).k !== "g") { return err(E.VALUE); }
+        var rng = this.range(arg(0)).v, crit = this.eval(arg(1));
+        if (crit.k === "e") { return crit; }
+        var sums = rng;
+        if (n.s === "SUMIF" && arg(2) && arg(2).k === "g") { sums = this.range(arg(2)).v; }
+        var tot = 0, cn = 0;
+        for (var u = 0; u < rng.length; u++) { if (matches(rng[u], crit)) { cn++; if (u < sums.length && sums[u].k === "n") { tot += sums[u].n; } } }
+        return num(n.s === "COUNTIF" ? cn : tot);
+      }
+      case "VLOOKUP": {
+        if (args.length < 3 || args[1].k !== "g") { return err(E.VALUE); }
+        var key = this.eval(args[0]);
+        if (key.k === "e") { return key; }
+        var tb = this.range(args[1]), ci = numArg(args[2]);
+        if (ci[1] || Math.trunc(ci[0]) < 1 || Math.trunc(ci[0]) > tb.cols) { return err(E.REF); }
+        var exact = false;
+        if (args.length > 3) { var eb = truth(this.eval(args[3])); if (eb[1]) { return err(eb[1]); } exact = !eb[0]; }
+        var hit = -1;
+        for (var rr = 0; rr < tb.rows; rr++) {
+          var cv = tb.v[rr * tb.cols];
+          if (exact) { if (compare(cv, key) === 0 && cv.k === key.k) { hit = rr; break; } }
+          else if (cv.k === key.k && compare(cv, key) <= 0) { hit = rr; }
+        }
+        return hit < 0 ? err(E.NA) : tb.v[hit * tb.cols + Math.trunc(ci[0]) - 1];
+      }
+    }
+    return err(E.NAME);
+  };
+
+  // ---- how a value shows ----
+  function group(x, dec, thousands, pre, post) {
+    var neg = x < 0, p = Math.pow(10, dec);
+    var r = Math.round(Math.abs(x) * p) / p;
+    var s = r.toFixed(dec);
+    if (thousands) {
+      var parts = s.split("."), ip = parts[0], b = "";
+      for (var i = 0; i < ip.length; i++) { if (i > 0 && (ip.length - i) % 3 === 0) { b += ","; } b += ip[i]; }
+      s = b + (dec > 0 ? "." + parts[1] : "");
+    }
+    return (neg && r !== 0 ? "-" : "") + pre + s + post;
+  }
+  function display(v, f) {
+    if (v.k !== "n" || !f || !f.fmt) { return text(v); }
+    switch (f.fmt) {
+      case "0": return group(v.n, 0, false, "", "");
+      case "0.00": return group(v.n, 2, false, "", "");
+      case "#,##0": return group(v.n, 0, true, "", "");
+      case "#,##0.00": return group(v.n, 2, true, "", "");
+      case "0%": return group(v.n * 100, 0, false, "", "%");
+      case "0.00%": return group(v.n * 100, 2, false, "", "%");
+      case "$#,##0.00": return group(v.n, 2, true, "$", "");
+    }
+    return text(v);
+  }
+
+  // ---- rows and columns moving under formulas ----
+  var refRE = /(\$?)([A-Z]{1,3})(\$?)([0-9]{1,5})(?::(\$?)([A-Z]{1,3})(\$?)([0-9]{1,5}))?/gi;
+  function identChar(c) { return c !== undefined && /[A-Za-z0-9_.]/.test(c); }
+  function moveRef(m, row, del, at, n) {
+    function rd(ca, c, ra, r) { return { ca: ca, ra: ra, col: c.toUpperCase(), row: parseInt(r, 10) - 1 }; }
+    function idx(p) { return row ? p.row : colIndex(p.col); }
+    function set(p, v) { var q = { ca: p.ca, ra: p.ra, col: p.col, row: p.row }; if (row) { q.row = v; } else { q.col = colName(v); } return q; }
+    function wr(p) { return p.ca + p.col + p.ra + (p.row + 1); }
+    var a = rd(m[1], m[2], m[3], m[4]);
+    if (m[6] === undefined) {
+      var v = idx(a);
+      if (v < at) { /* unchanged */ } else if (!del) { v += n; } else if (v < at + n) { return "#REF!"; } else { v -= n; }
+      return wr(set(a, v));
+    }
+    var b = rd(m[5], m[6], m[7], m[8]);
+    var lo = idx(a), hi = idx(b);
+    if (lo > hi) { var t = lo; lo = hi; hi = t; t = a; a = b; b = t; }
+    if (!del) {
+      if (lo >= at) { lo += n; }
+      if (hi >= at) { hi += n; }
+    } else {
+      if (lo >= at && hi < at + n) { return "#REF!"; }
+      var shift = function (x, isHi) { if (x < at) { return x; } if (x < at + n) { return isHi ? at - 1 : at; } return x - n; };
+      lo = shift(lo, false); hi = shift(hi, true);
+    }
+    return wr(set(a, lo)) + ":" + wr(set(b, hi));
+  }
+  function rewriteRefs(f, row, del, at, n) {
+    var out = "", i = 0;
+    while (i < f.length) {
+      if (f[i] === '"') {
+        var j = i + 1;
+        while (j < f.length) { if (f[j] === '"') { if (f[j + 1] === '"') { j += 2; continue; } break; } j++; }
+        if (j >= f.length) { j = f.length - 1; }
+        out += f.slice(i, j + 1); i = j + 1; continue;
+      }
+      refRE.lastIndex = 0;
+      var m = refRE.exec(f.slice(i));
+      if (!m) { out += f.slice(i); break; }
+      var q = f.slice(i).indexOf('"');
+      if (q >= 0 && q < m.index) { out += f.slice(i, i + q); i += q; continue; }
+      var s = i + m.index, e = s + m[0].length;
+      var ok = (s === 0 || !identChar(f[s - 1])) && (e >= f.length || (!identChar(f[e]) && f[e] !== "("));
+      if (!ok) { out += f.slice(i, e); i = e; continue; }
+      out += f.slice(i, s) + moveRef(m, row, del, at, n);
+      i = e;
+    }
+    return out;
+  }
+
+  // ---- edits ----
+  function emptyGrid() { return { rows: 100, cols: 26, cells: {} }; }
+  function parse(body) {
+    if (!body || !body.trim()) { return emptyGrid(); }
+    var g = JSON.parse(body);
+    g.cells = g.cells || {};
+    if (!(g.rows >= 1)) { g.rows = 100; }
+    if (!(g.cols >= 1)) { g.cols = 26; }
+    return g;
+  }
+  function clone(g) { return JSON.parse(JSON.stringify(g)); }
+  function sameFormat(f) { for (var k in f) { if (f[k]) { return false; } } return true; }
+  function structure(g, op) {
+    var row = op.axis === "r", limit = row ? MAX_ROWS : MAX_COLS, size = row ? g.rows : g.cols;
+    if (op.t === "ins" && size + op.n > limit) { throw new Error("too big"); }
+    var moved = {}, k;
+    for (k in g.cells) {
+      var p = parseAddr(k), ix = row ? p.r : p.c, r = p.r, c = p.c;
+      if (ix < op.at) { /* stays */ } else if (op.t === "ins") { ix += op.n; } else if (ix < op.at + op.n) { continue; } else { ix -= op.n; }
+      if (row) { r = ix; } else { c = ix; }
+      moved[addr(r, c)] = g.cells[k];
+    }
+    g.cells = moved;
+    size = op.t === "ins" ? size + op.n : Math.max(size - op.n, 1);
+    if (row) { g.rows = size; } else { g.cols = size; }
+    if (!row && g.w) {
+      var w = {};
+      for (k in g.w) {
+        var i = colIndex(k);
+        if (i < op.at) { /* stays */ } else if (op.t === "ins") { i += op.n; } else if (i < op.at + op.n) { continue; } else { i -= op.n; }
+        w[colName(i)] = g.w[k];
+      }
+      g.w = w;
+    }
+    for (k in g.cells) { var cell = g.cells[k]; if (cell.v && cell.v[0] === "=") { cell.v = rewriteRefs(cell.v, row, op.t === "del", op.at, op.n); } }
+    (g.charts || []).forEach(function (ch) { ch.range = rewriteRefs(ch.range, row, op.t === "del", op.at, op.n); });
+  }
+  // apply returns a new grid; the one it is given is left as it was.
+  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id }; }
+  function apply(g0, op0) {
+    var g = clone(g0), op = norm(op0);
+    switch (op.t) {
+      case "set":
+        (op.cells || []).forEach(function (s) {
+          var p = parseAddr(s.c);
+          if (!p || p.r >= MAX_ROWS || p.c >= MAX_COLS) { throw new Error("bad cell"); }
+          var cell = g.cells[s.c] || {};
+          if (s.v !== undefined && s.v !== null) { cell.v = s.v; }
+          if (s.f !== undefined) { var cf = {}, kk; if (s.f) { for (kk in s.f) { if (s.f[kk]) { cf[kk] = s.f[kk]; } } } if (sameFormat(cf)) { delete cell.f; } else { cell.f = cf; } }
+          if (!cell.v && !cell.f) { delete g.cells[s.c]; } else { g.cells[s.c] = cell; }
+          if (p.r >= g.rows) { g.rows = p.r + 1; }
+          if (p.c >= g.cols) { g.cols = p.c + 1; }
+        });
+        break;
+      case "ins": case "del":
+        if (!(op.n >= 1) || !(op.at >= 0) || (op.axis !== "r" && op.axis !== "c")) { throw new Error("bad edit"); }
+        structure(g, op);
+        break;
+      case "w":
+        if (colIndex(op.col) < 0 || op.px < 0 || op.px > 2000) { throw new Error("bad edit"); }
+        if (!op.px) { if (g.w) { delete g.w[op.col]; } } else { g.w = g.w || {}; g.w[op.col] = op.px; }
+        break;
+      case "chart": {
+        var out = [], replaced = false;
+        (g.charts || []).forEach(function (c) {
+          if (c.id === op.id) { replaced = true; if (op.chart) { var nc = clone(op.chart); nc.id = op.id; out.push(nc); } return; }
+          out.push(c);
+        });
+        if (!replaced && op.chart) { var nc2 = clone(op.chart); nc2.id = op.id; out.push(nc2); }
+        if (out.length) { g.charts = out; } else { delete g.charts; }
+        break;
+      }
+      default: throw new Error("bad edit");
+    }
+    return g;
+  }
+  function transformStructure(a, b) {
+    if (a.t === "ins" && b.t === "ins") { if (b.at <= a.at) { a.at += b.n; } }
+    else if (a.t === "ins" && b.t === "del") {
+      if (b.at + b.n <= a.at) { a.at -= b.n; } else if (b.at < a.at) { a.n = 0; }
+    } else if (a.t === "del" && b.t === "ins") {
+      if (b.at <= a.at) { a.at += b.n; } else if (b.at < a.at + a.n) { a.n += b.n; }
+    } else if (a.t === "del" && b.t === "del") {
+      var s = a.at, e = a.at + a.n, bs = b.at, be = b.at + b.n;
+      var ov = Math.max(0, Math.min(e, be) - Math.max(s, bs));
+      a.n -= ov;
+      if (a.n === 0) { /* nothing left */ } else if (e <= bs) { /* before */ } else if (s >= be) { a.at -= b.n; } else { a.at = Math.min(s, bs); }
+    }
+    if ((a.t === "ins" || a.t === "del") && a.n < 1) { return { t: "set" }; }
+    return a;
+  }
+  function transform(a0, b0) {
+    var a = norm(clone(a0)), b = norm(b0);
+    if (b.t !== "ins" && b.t !== "del") { return a; }
+    if (a.t === "set") {
+      var kept = [];
+      (a.cells || []).forEach(function (s) {
+        var p = parseAddr(s.c);
+        if (!p) { return; }
+        var ix = b.axis === "r" ? p.r : p.c;
+        if (ix < b.at) { /* stays */ } else if (b.t === "ins") { ix += b.n; } else if (ix < b.at + b.n) { return; } else { ix -= b.n; }
+        s.c = b.axis === "r" ? addr(ix, p.c) : addr(p.r, ix);
+        if (typeof s.v === "string" && s.v[0] === "=") { s.v = rewriteRefs(s.v, b.axis === "r", b.t === "del", b.at, b.n); }
+        kept.push(s);
+      });
+      a.cells = kept;
+      return a;
+    }
+    if (a.t === "w") {
+      if (b.axis === "c") {
+        var i = colIndex(a.col);
+        if (i < b.at) { /* stays */ } else if (b.t === "ins") { i += b.n; } else if (i < b.at + b.n) { return { t: "set" }; } else { i -= b.n; }
+        a.col = colName(i);
+      }
+      return a;
+    }
+    if ((a.t === "ins" || a.t === "del") && a.axis === b.axis) { return transformStructure(a, b); }
+    return a;
+  }
+  function isStructure(op) { return op.t === "ins" || op.t === "del"; }
+
+  window.HearthSheets = {
+    colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
+    Eval: Eval, fromTyped: fromTyped, text: text, display: display,
+    rewriteRefs: rewriteRefs, parse: parse, apply: apply, transform: transform, isStructure: isStructure, emptyGrid: emptyGrid,
+    MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
+  };
+})();
