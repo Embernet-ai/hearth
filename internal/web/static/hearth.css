@@ -1605,6 +1605,8 @@ form[aria-label="Compare two versions"] select { min-width: 13rem; }
 @media (max-width: 640px) { .rd-suggest { width: auto; max-height: 40vh; position: static; } .rd-comments { width: auto; max-height: 40vh; position: static; } }
 
 /* Slides parity (slidesui.js) */
+.dk-sg-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding: .25rem 0; border-top: 1px solid #8883; }
+.dk-menubtn.sgon, .dk-mi button.sgon { background: #2f9e4426; }
 ::highlight(dk-misspelled) { text-decoration: underline wavy #e03131; text-decoration-skip-ink: none; }
 .dk-wa-outline { -webkit-text-stroke: 3px currentColor; -webkit-text-fill-color: transparent; }
 .dk-wa-shadow { text-shadow: 5px 6px 0 rgba(0,0,0,.35); }

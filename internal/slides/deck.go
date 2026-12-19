@@ -308,7 +308,20 @@ type Slide struct {
 	Tr    string `json:"tr,omitempty"`   // transition into this slide
 	Skip  bool   `json:"skip,omitempty"` // left out when presenting
 	Els   []El   `json:"els"`
+	Sg    []Sugg `json:"sg,omitempty"` // edits proposed in suggesting mode, waiting for someone to accept or reject them
 }
+
+// Sugg is one proposed edit of one item: the fields it would change, or its removal.
+type Sugg struct {
+	ID    string         `json:"id"`
+	El    string         `json:"el"`
+	Patch map[string]any `json:"patch,omitempty"`
+	Del   bool           `json:"del,omitempty"`
+	By    string         `json:"by,omitempty"`
+	Name  string         `json:"name,omitempty"`
+}
+
+const maxSuggestions = 200
 
 // Deck is the body of a presentation.
 type Deck struct {
@@ -367,6 +380,7 @@ type Op struct {
 	H     int            `json:"h,omitempty"`
 	Tr    *string        `json:"tr,omitempty"`
 	Skip  *bool          `json:"skip,omitempty"`
+	Sg    *Sugg          `json:"sg,omitempty"` // sg+: the proposal to add; sg-: ID names the proposal to drop (accepted or rejected), SID its slide
 }
 
 // Kind is the editing layer's view of a deck.
@@ -697,6 +711,54 @@ func (e *El) set(k string, v any) error {
 // Apply changes the deck.
 func (d *Deck) Apply(op Op) error {
 	switch op.T {
+	case "sg+":
+		i := d.slide(op.SID)
+		if i < 0 {
+			return nil
+		}
+		g := op.Sg
+		if g == nil || !validID(g.ID) || !validID(g.El) || len(g.Name) > 100 || len(g.By) > 80 || len(d.Slides[i].Sg) >= maxSuggestions {
+			return ErrBad
+		}
+		for _, x := range d.Slides[i].Sg {
+			if x.ID == g.ID {
+				return nil
+			}
+		}
+		var target *El
+		for k := range d.Slides[i].Els {
+			if d.Slides[i].Els[k].ID == g.El {
+				target = &d.Slides[i].Els[k]
+			}
+		}
+		if target == nil {
+			return nil
+		}
+		if !g.Del {
+			// the proposal must be an edit the item would accept, so accepting it later cannot fail
+			probe := *target
+			if len(g.Patch) == 0 {
+				return ErrBad
+			}
+			for k, v := range g.Patch {
+				if err := probe.set(k, v); err != nil {
+					return err
+				}
+			}
+		}
+		d.Slides[i].Sg = append(d.Slides[i].Sg, *g)
+	case "sg-":
+		i := d.slide(op.SID)
+		if i < 0 {
+			return nil
+		}
+		keep := d.Slides[i].Sg[:0]
+		for _, x := range d.Slides[i].Sg {
+			if x.ID != op.ID {
+				keep = append(keep, x)
+			}
+		}
+		d.Slides[i].Sg = keep
 	case "s+":
 		if op.Slide == nil || !validID(op.Slide.ID) || len(d.Slides) >= maxSlides || len(op.Slide.Els) > maxEls {
 			return ErrBad

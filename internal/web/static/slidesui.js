@@ -511,6 +511,8 @@
         if (op.tr !== undefined && op.tr !== null) { o.tr = s.tr || ""; }
         if (op.skip !== undefined && op.skip !== null) { o.skip = !!s.skip; }
         return [o];
+      case "sg+": return [{ t: "sg-", sid: op.sid, id: op.sg.id }];
+      case "sg-": k = slideIdx(d, op.sid); if (k < 0) { return []; } o = (d.slides[k].sg || []).filter(function (x) { return x.id === op.id; })[0]; return o ? [{ t: "sg+", sid: op.sid, sg: clone(o) }] : [];
       case "sz": return [{ t: "sz", w: d.w, h: d.h }];
       case "an": k = slideIdx(d, op.id); return k < 0 ? [] : [{ t: "an", id: op.id, an: clone(d.slides[k].an || []) }];
       case "e": case "e-": case "ez":
@@ -569,6 +571,7 @@
     function run(ops, record) {
       if (st.offline && ops.length) { st.status = "You are offline. This copy is for reading and presenting until the connection is back."; draw(); return []; }
       if (!canEdit || !session || !ops.length) { return []; }
+      if (st.suggest) { ops = toSuggestions(ops); }
       var cur = deck, invs = [];
       ops.forEach(function (op) {
         var inv = inverse(cur, op);
@@ -773,6 +776,8 @@
       var c = el("button", "ghost small", "Close"); c.type = "button"; c.addEventListener("click", function () { o.remove(); }); box.appendChild(c);
       o.appendChild(box); o.addEventListener("click", function (e) { if (e.target === o) { o.remove(); } }); document.body.appendChild(o);
     }
+    btn(tools, "Suggesting", "Suggesting mode: edits to items already on a slide are saved as suggestions instead of changes", function () { st.suggest = !st.suggest; st.status = st.suggest ? "Suggesting: your edits to items on a slide are proposals until someone accepts them." : "Editing: your changes apply at once."; if (st.suggest) { sgPanel.hidden = false; } draw(); }, "", true);
+    btn(tools, "Review suggestions", "Show the suggestions on this slide to accept or reject", function () { sgPanel.hidden = !sgPanel.hidden; draw(); }, "", true);
     btn(tools, "Special characters", "Arrows, math signs, Greek letters, marks and emoji", function () { symbolDialog(); });
     function useTemplate(key) {
       var fresh = deck.slides.length === 1 && deck.slides[0].els.every(function (e) { return e.t === "text" && e.w >= 1000 && (e.size === 64 || e.size === 28); }) && !deck.slides[0].notes;
@@ -1085,7 +1090,7 @@
     var MENUS = [
       ["File", ["Templates", "Publish to the web", "Download"]],
       ["Edit", ["Copy", "Cut", "Paste", "Remove", "Find"]],
-      ["View", ["Comments", "Sorter", "Master", "From start", "Presenter view", "Questions"]],
+      ["View", ["Comments", "Sorter", "Master", "From start", "Presenter view", "Questions", "Suggesting", "Review suggestions"]],
       ["Insert", ["Comment", "Text", "Shape", "Line", "Arrow", "Picture", "By link", "Video", "Audio", "Insert table", "From Sheets", "Diagram", "Word art", "Equation", "Special characters", "Slide number"]],
       ["Format", ["Top", "Middle", "Bottom", "Text fit", "Spacing", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "Gradient", "L:Gradient end", "L:Background", "All slides", "Image mask", "Crop", "Crop handles", "Brightness", "Contrast", "Gray", "Alt text", "Edit equation", "Autoplay", "Loop", "Start/stop", "Merge right", "Merge down", "Unmerge", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row"]],
       ["Slide", ["+ Slide", "New slide with layout", "Duplicate", "Delete slide", "Move up", "Move down", "Skip", "Theme", "Slide size", "Transition", "Animation", "Start"]],
@@ -1320,6 +1325,60 @@
       refreshQA(); qaTimer = setInterval(refreshQA, 4000);
     }
     // comments on a slide or an item: the shared document_comments table, anchor {"slide": n, "object": id}
+    // suggesting mode: a change to an item that is already on the slide becomes a proposal kept beside it (accept applies it, reject drops it)
+    function me() { var p = st.peers.filter(function (x) { return x.id === st.me; })[0]; return { id: st.me || "", name: p ? p.name : "Someone" }; }
+    function toSuggestions(ops) {
+      var out = [], s = slide(); if (st.master || !s) { return ops; }
+      ops.forEach(function (op) {
+        if ((op.t === "e" || op.t === "e-") && op.sid === s.id) {
+          var id = op.t === "e" ? op.el.id : op.id, ex = (s.els || []).filter(function (e) { return e.id === id; })[0];
+          if (ex) {
+            var who = me();
+            if (op.t === "e-") { out.push({ t: "sg+", sid: s.id, sg: { id: uid("g"), el: id, del: true, by: who.id, name: who.name } }); return; }
+            var patch = {}; Object.keys(op.el).forEach(function (k) { if (k !== "id" && k !== "t" && JSON.stringify(op.el[k]) !== JSON.stringify(ex[k])) { patch[k] = op.el[k]; } });
+            if (Object.keys(patch).length) { out.push({ t: "sg+", sid: s.id, sg: { id: uid("g"), el: id, patch: patch, by: who.id, name: who.name } }); }
+            return;
+          }
+        }
+        out.push(op);
+      });
+      return out;
+    }
+    var sgPanel = el("div", "dk-qa-panel dk-sg-panel"); sgPanel.hidden = true; sgPanel.setAttribute("aria-label", "Suggestions"); main.insertBefore(sgPanel, stageBox);
+    function sgNote(e, g) {
+      if (g.del) { return "remove this " + (e && e.t === "text" ? "text box" : "item"); }
+      var k = Object.keys(g.patch || {});
+      if (k.length === 1 && k[0] === "text") { return "change the text to \u201c" + String(g.patch.text).slice(0, 80) + "\u201d"; }
+      return "change " + k.join(", ");
+    }
+    function sgRender() {
+      if (sgPanel.hidden) { return; }
+      var s = slide(); sgPanel.textContent = ""; sgPanel.appendChild(el("b", "", "Suggestions on this slide"));
+      var list = (s && s.sg) || [];
+      if (!list.length) { sgPanel.appendChild(el("p", "small", st.suggest ? "Nothing proposed yet. Your edits to items on a slide are saved here as suggestions." : "No suggestions. Turn on View > Suggesting to propose edits instead of making them.")); return; }
+      if (canEdit) {
+        var all = el("div", "dk-eqrow");
+        [["Accept all", true], ["Reject all", false]].forEach(function (a) { var b = el("button", "ghost small", a[0]); b.type = "button"; b.addEventListener("click", function () { list.slice().forEach(function (g) { sgAct(s, g, a[1]); }); }); all.appendChild(b); });
+        sgPanel.appendChild(all);
+      }
+      list.forEach(function (g) {
+        var e = (s.els || []).filter(function (x) { return x.id === g.el; })[0], row = el("div", "dk-sg-row");
+        row.appendChild(el("span", "small", (g.name || "Someone") + " suggests to " + sgNote(e, g)));
+        if (canEdit) {
+          [["Accept", true], ["Reject", false]].forEach(function (a) { var b = el("button", "ghost small", a[0]); b.type = "button"; b.addEventListener("click", function () { sgAct(s, g, a[1]); }); row.appendChild(b); });
+        }
+        // pointing at a suggestion marks its item on the stage without redrawing, so the buttons stay where they are
+        row.addEventListener("mouseenter", function () { var n = st.canvas && st.canvas.querySelector('[data-id="' + g.el + '"]'); if (n) { n.style.boxShadow = "0 0 0 5px #2f9e4466"; } });
+        row.addEventListener("mouseleave", function () { var n = st.canvas && st.canvas.querySelector('[data-id="' + g.el + '"]'); if (n) { n.style.boxShadow = ""; } });
+        sgPanel.appendChild(row);
+      });
+    }
+    function sgAct(s, g, accept) {
+      var ops = [];
+      if (accept) { ops.push(g.del ? { t: "e-", sid: s.id, id: g.el } : { t: "e", sid: s.id, el: Object.assign({ id: g.el }, g.patch) }); }
+      ops.push({ t: "sg-", sid: s.id, id: g.id });
+      var was = st.suggest; st.suggest = false; run(ops); st.suggest = was;
+    }
     var cmPanel = el("div", "dk-qa-panel dk-cm-panel"); cmPanel.hidden = true; cmPanel.setAttribute("aria-label", "Comments"); main.insertBefore(cmPanel, stageBox);
     var cm = { threads: [], people: [], me: "", pending: null };
     function cmJSON(url, body) {
@@ -1545,6 +1604,7 @@
         var n = canvas.querySelector('[data-id="' + parts[1] + '"]');
         if (n) { n.style.outline = "4px solid " + p.color; n.title = p.name; }
       });
+      ((s && s.sg) || []).forEach(function (g) { var n = canvas.querySelector('[data-id="' + g.el + '"]'); if (n) { n.style.outline = "3px dashed #2f9e44"; n.title = (g.name || "Someone") + " suggests to " + sgNote((s.els || []).filter(function (x) { return x.id === g.el; })[0], g); n.dataset.sg = "1"; } });
       cmRoots().forEach(function (c) {
         if (c.resolved_at || cmSlideIndex(c.anchor) !== st.cur || !c.anchor.object) { return; }
         var n = canvas.querySelector('[data-id="' + c.anchor.object + '"]'); if (n && !n.dataset.cm) { n.dataset.cm = "1"; n.style.outline = "3px dashed #f59f00"; n.title = "Comment: " + c.body.slice(0, 80); }
@@ -1561,7 +1621,7 @@
       if (document.activeElement !== notes) { notes.value = s.notes || ""; }
       status.textContent = (st.master ? "Editing the master. Items here show on every slide; {n} is the slide number. " : "") + st.status + (s.skip ? " This slide is skipped when presenting." : "") + (s.tr ? " Transition: " + s.tr + "." : "");
       stageBox.dataset.canvas = "1"; st.canvas = canvas;
-      spellPass(canvas);
+      spellPass(canvas); sgRender();
     }
     window.addEventListener("resize", draw);
 
