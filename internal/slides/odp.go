@@ -48,6 +48,7 @@ func odpTransform(e El, w, h float64) (string, string) {
 
 // ODP writes the deck as an .odp file.
 func (d *Deck) ODP() ([]byte, error) {
+	d = d.Baked()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	// the mimetype entry comes first and is stored, so a file's type can be read from its first bytes

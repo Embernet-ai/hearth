@@ -55,6 +55,7 @@ func rels(items ...[3]string) string {
 
 // PPTX writes the deck as a PowerPoint file. Text, shapes, pictures and backgrounds come across; speaker notes stay in Hearth.
 func (d *Deck) PPTX() ([]byte, error) {
+	d = d.Baked()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	put := func(name, body string) error {

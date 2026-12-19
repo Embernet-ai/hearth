@@ -33,6 +33,8 @@ func sampleOps() []Op {
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "au", "t": "audio", "x": 20.0, "y": 220.0, "w": 320.0, "h": 40.0, "url": "/files/theme.mp3"})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "ch", "t": "chart", "x": 400.0, "y": 20.0, "w": 400.0, "h": 250.0, "sheet": "sheet1", "cid": "c1", "snap": `{"type":"bar","title":"Sales","labels":["Q1","Q2"],"series":[{"name":"North","v":[3,5.5]},{"name":"South","v":[2,4]}]}`})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "runs": []any{map[string]any{"s": 0.0, "e": 4.0, "b": true, "c": "#d9480f"}, map[string]any{"s": 5.0, "e": 8.0, "i": true, "size": 40.0, "font": "Georgia"}}})},
+		{T: "e", SID: "master", El: el(map[string]any{"id": "ft", "t": "text", "x": 40.0, "y": 650.0, "w": 300.0, "h": 40.0, "text": "Hearth {n}", "size": 18.0})},
+		{T: "s~", ID: "master", Bg: ptr("#f1f3f5")},
 		{T: "sz", W: 1024, H: 768},
 		{T: "s-", ID: "gone"},
 		{T: "e", SID: "gone", El: el(map[string]any{"id": "x", "t": "text"})},
@@ -146,6 +148,7 @@ func TestPPTXRoundTrip(t *testing.T) {
 	if len(notes) != 0 {
 		t.Fatal(notes)
 	}
+	d = d.Baked() // a file has no master of ours, so it carries the master on every slide
 	if len(back.Slides) != len(d.Slides) {
 		t.Fatalf("%d slides, want %d", len(back.Slides), len(d.Slides))
 	}
@@ -299,6 +302,7 @@ func TestODPRoundTrip(t *testing.T) {
 	if err != nil || len(notes) != 0 {
 		t.Fatal(err, notes)
 	}
+	d = d.Baked()
 	if len(back.Slides) != len(d.Slides) || back.W != d.W || back.H != d.H {
 		t.Fatalf("%d slides %dx%d, want %d %dx%d", len(back.Slides), back.W, back.H, len(d.Slides), d.W, d.H)
 	}
@@ -355,5 +359,19 @@ func TestPPTXKeepsRunsOfText(t *testing.T) {
 	}
 	if got.Text != "Hello big world\nsecond line" || len(got.Runs) != 2 || got.Runs[0].S != 6 || got.Runs[0].E != 9 || got.Runs[0].B == nil || !*got.Runs[0].B || got.Runs[0].C != "#d9480f" || got.Runs[1].S != 16 || got.Runs[1].I == nil || !*got.Runs[1].I {
 		t.Fatalf("runs came back as %+v (%q)", got.Runs, got.Text)
+	}
+}
+
+func TestMasterIsBakedIntoEverySlide(t *testing.T) {
+	d := New("x")
+	_ = d.Apply(Op{T: "s+", At: 1, Slide: &Slide{ID: "s2", Els: []El{}}})
+	_ = d.Apply(Op{T: "e", SID: "master", El: el(map[string]any{"id": "ft", "t": "text", "x": 40.0, "y": 650.0, "w": 300.0, "h": 40.0, "text": "Page {n}", "size": 18.0})})
+	_ = d.Apply(Op{T: "s~", ID: "master", Bg: ptr("#f1f3f5")})
+	b := d.Baked()
+	if b.Master != nil || len(b.Slides) != 2 || b.Slides[0].Els[0].Text != "Page 1" || b.Slides[1].Els[0].Text != "Page 2" || b.Slides[1].Bg != "#f1f3f5" || len(d.Slides[1].Els) != 0 {
+		t.Fatalf("%+v / %+v", b.Slides, d.Slides)
+	}
+	if (&Deck{V: 1, W: 1280, H: 720}).Baked().Master != nil {
+		t.Fatal("a deck with no master changed")
 	}
 }

@@ -144,6 +144,10 @@
       case "s-": i = slideAt(d, op.id); if (i >= 0) { d.slides.splice(i, 1); } break;
       case "s>": i = slideAt(d, op.id); if (i >= 0) { s = d.slides.splice(i, 1)[0]; d.slides.splice(clamp(op.to || 0, 0, d.slides.length), 0, s); } break;
       case "s~":
+        if (op.id === "master") {
+          if (op.bg !== undefined && op.bg !== null) { if (op.bg !== "" && !colorRE.test(op.bg)) { throw new Error("bad"); } d.master = d.master || { id: "master", els: [] }; d.master.bg = op.bg; }
+          break;
+        }
         i = slideAt(d, op.id);
         if (i < 0) { break; }
         if (op.bg !== undefined && op.bg !== null) { if (op.bg !== "" && !colorRE.test(op.bg)) { throw new Error("bad"); } d.slides[i].bg = op.bg; }
@@ -152,9 +156,11 @@
         if (op.skip !== undefined && op.skip !== null) { d.slides[i].skip = !!op.skip; }
         break;
       case "e": case "e-": case "ez": {
-        i = slideAt(d, op.sid);
-        if (i < 0) { break; }
-        s = d.slides[i];
+        if (op.sid === "master") { d.master = d.master || { id: "master", els: [] }; s = d.master; } else {
+          i = slideAt(d, op.sid);
+          if (i < 0) { break; }
+          s = d.slides[i];
+        }
         var id = op.t === "e" ? (op.el || {}).id : op.id, at = -1;
         s.els.forEach(function (e, k) { if (e.id === id) { at = k; } });
         if (op.t === "e-") { if (at >= 0) { s.els.splice(at, 1); } break; }

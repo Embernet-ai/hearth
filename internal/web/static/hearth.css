@@ -1519,3 +1519,4 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .dk-play { font-size: 3rem; line-height: 1; } .dk-mlabel { font-size: 1.2rem; opacity: .8; }
 .dk-media-box.failed { padding: 1rem; text-align: center; font-size: 1rem; }
 .dk-chart { width: 100%; height: 100%; }
+.dk-el.dk-m { pointer-events: none; }

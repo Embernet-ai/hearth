@@ -269,6 +269,9 @@ type Deck struct {
 	W      int     `json:"w"`
 	H      int     `json:"h"`
 	Slides []Slide `json:"slides"`
+	// Master is the slide every slide sits on: its items show behind each slide's own, and its background is the one a slide with none uses.
+	// "{n}" in a master text is each slide's number.
+	Master *Slide `json:"master,omitempty"`
 }
 
 // New is a deck with one title slide.
@@ -688,6 +691,18 @@ func (d *Deck) Apply(op Op) error {
 			d.Slides[to] = s
 		}
 	case "s~":
+		if op.ID == "master" {
+			if op.Bg != nil {
+				if *op.Bg != "" && !colorRE.MatchString(*op.Bg) {
+					return ErrBad
+				}
+				if d.Master == nil {
+					d.Master = &Slide{ID: "master", Els: []El{}}
+				}
+				d.Master.Bg = *op.Bg
+			}
+			return nil
+		}
 		i := d.slide(op.ID)
 		if i < 0 {
 			return nil
@@ -714,11 +729,19 @@ func (d *Deck) Apply(op Op) error {
 			d.Slides[i].Skip = *op.Skip
 		}
 	case "e", "e-", "ez":
-		i := d.slide(op.SID)
-		if i < 0 {
-			return nil
+		var s *Slide
+		if op.SID == "master" {
+			if d.Master == nil {
+				d.Master = &Slide{ID: "master", Els: []El{}}
+			}
+			s = d.Master
+		} else {
+			i := d.slide(op.SID)
+			if i < 0 {
+				return nil
+			}
+			s = &d.Slides[i]
 		}
-		s := &d.Slides[i]
 		id, _ := op.El["id"].(string)
 		if op.T != "e" {
 			id = op.ID
@@ -894,4 +917,30 @@ func (e El) Segments() [][]Seg {
 
 func sameStyle(a, b El) bool {
 	return a.B == b.B && a.I == b.I && a.U == b.U && a.St == b.St && a.C == b.C && a.Size == b.Size && a.Font == b.Font && a.Link == b.Link
+}
+
+// Baked is the deck with its master laid onto every slide, for a file format that has no master of ours.
+func (d *Deck) Baked() *Deck {
+	if d.Master == nil || (len(d.Master.Els) == 0 && d.Master.Bg == "") {
+		return d
+	}
+	c := *d
+	c.Slides = make([]Slide, len(d.Slides))
+	for i, sl := range d.Slides {
+		n := sl
+		if n.Bg == "" {
+			n.Bg = d.Master.Bg
+		}
+		els := make([]El, 0, len(d.Master.Els)+len(sl.Els))
+		for _, m := range d.Master.Els {
+			m.ID = "m" + m.ID
+			m.Text = strings.ReplaceAll(m.Text, "{n}", strconv.Itoa(i+1))
+			m.Runs = nil
+			els = append(els, m)
+		}
+		n.Els = append(els, sl.Els...)
+		c.Slides[i] = n
+	}
+	c.Master = nil
+	return &c
 }

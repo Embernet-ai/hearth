@@ -276,9 +276,16 @@
     return n;
   }
   function drawSlide(deck, slide, live) {
-    var box = el("div", "dk-slide");
+    var box = el("div", "dk-slide"), m = deck.master, num = deck.slides.indexOf(slide) + 1;
     box.style.width = deck.w + "px"; box.style.height = deck.h + "px";
-    box.style.background = slide.bg || "#ffffff";
+    box.style.background = slide.bg || (m && m.bg) || "#ffffff";
+    // the master sits behind the slide's own items, and "{n}" in it is this slide's number
+    if (m && slide !== m && num > 0) {
+      (m.els || []).forEach(function (e) {
+        var c = JSON.parse(JSON.stringify(e)); c.text = String(c.text || "").replace(/\{n\}/g, String(num)); delete c.runs;
+        var n = drawEl(c, live); n.classList.add("dk-m"); n.dataset.id = "m-" + e.id; box.appendChild(n);
+      });
+    }
     (slide.els || []).forEach(function (e) { box.appendChild(drawEl(e, live)); });
     return box;
   }
@@ -311,7 +318,7 @@
       case "s-": k = slideIdx(d, op.id); return k < 0 ? [] : [{ t: "s+", at: k, slide: clone(d.slides[k]) }];
       case "s>": k = slideIdx(d, op.id); return k < 0 ? [] : [{ t: "s>", id: op.id, to: k }];
       case "s~":
-        k = slideIdx(d, op.id); if (k < 0) { return []; } s = d.slides[k]; o = { t: "s~", id: op.id };
+        s = op.id === "master" ? (d.master || { bg: "" }) : d.slides[slideIdx(d, op.id)]; if (!s) { return []; } o = { t: "s~", id: op.id };
         if (op.bg !== undefined && op.bg !== null) { o.bg = s.bg || ""; }
         if (op.notes !== undefined && op.notes !== null) { o.notes = s.notes || ""; }
         if (op.tr !== undefined && op.tr !== null) { o.tr = s.tr || ""; }
@@ -320,7 +327,7 @@
       case "sz": return [{ t: "sz", w: d.w, h: d.h }];
       case "an": k = slideIdx(d, op.id); return k < 0 ? [] : [{ t: "an", id: op.id, an: clone(d.slides[k].an || []) }];
       case "e": case "e-": case "ez":
-        k = slideIdx(d, op.sid); if (k < 0) { return []; } s = d.slides[k];
+        s = op.sid === "master" ? (d.master || { els: [] }) : d.slides[slideIdx(d, op.sid)]; if (!s) { return []; }
         var id = op.t === "e" ? op.el.id : op.id; at = -1;
         s.els.forEach(function (x, j) { if (x.id === id) { at = j; } });
         if (op.t === "e") {
@@ -357,7 +364,7 @@
     main.appendChild(findBar); main.appendChild(stageBox); main.appendChild(sorter); main.appendChild(notes); body.appendChild(strip); body.appendChild(main);
     root.textContent = ""; root.appendChild(bar1); root.appendChild(bar2); root.appendChild(body); root.appendChild(status);
 
-    function slide() { return deck.slides[Math.min(st.cur, deck.slides.length - 1)]; }
+    function slide() { if (st.master) { return deck.master || { id: "master", bg: "", els: [] }; } return deck.slides[Math.min(st.cur, deck.slides.length - 1)]; }
     function find(id) { var s = slide(); return s && (s.els || []).filter(function (e) { return e.id === id; })[0]; }
     function selEls() { return st.ids.map(find).filter(Boolean); }
     function isSel(id) { return st.ids.indexOf(id) >= 0; }
@@ -482,6 +489,12 @@
     btn(tools, "Find", "Find and replace (Ctrl+H)", function () { toggleFind(); });
     btn(tools, "Sorter", "Show every slide as a grid", function () { st.sorter = !st.sorter; draw(); }, "", true);
     tools = grp(bar1, "Deck");
+    btn(tools, "Master", "Edit the master: items placed there show on every slide", function () { st.master = !st.master; st.ids = []; draw(); }, "", true);
+    btn(tools, "Slide number", "Put the slide number on every slide", function () {
+      st.master = true; st.ids = [];
+      var e = { id: uid("e"), t: "text", x: deck.w - 180, y: deck.h - 70, w: 140, h: 44, text: "{n}", size: 20, al: "r", c: "#868e96" };
+      run([{ t: "e", sid: "master", el: e }]); st.ids = [e.id]; draw();
+    });
     pick(tools, "Theme", Object.keys(THEMES).map(function (k) { return [k, THEMES[k].name]; }), function (v) { applyTheme(v); });
     pick(tools, "Slide size", SIZES, function (v) { var p = v.split("x"); run([{ t: "sz", w: +p[0], h: +p[1] }]); });
     pick(tools, "Transition", TRANS, function (v) { run([{ t: "s~", id: slide().id, tr: v === "none" ? "" : v }]); });
@@ -860,11 +873,11 @@
         var t = el("button", "dk-tile" + (i === st.cur ? " on" : "") + (sl.skip ? " skipped" : "")); t.type = "button"; t.setAttribute("aria-label", "Slide " + (i + 1) + (sl.skip ? ", skipped" : ""));
         t.appendChild(scaled(deck, sl, 150)); t.appendChild(el("span", "dk-n", String(i + 1)));
         onSlide(sl).forEach(function (p) { var d = el("span", "dk-dot"); d.style.background = p.color; d.title = p.name; t.appendChild(d); });
-        t.addEventListener("click", function () { st.cur = i; st.ids = []; draw(); });
+        t.addEventListener("click", function () { st.cur = i; st.master = false; st.ids = []; draw(); });
         tileDnD(t, i);
         strip.appendChild(t);
       });
-      sorter.hidden = !st.sorter; stageBox.hidden = st.sorter; notes.hidden = st.sorter; strip.hidden = st.sorter;
+      sorter.hidden = !st.sorter; stageBox.hidden = st.sorter; notes.hidden = st.sorter || st.master; strip.hidden = st.sorter;
       sorter.textContent = "";
       if (st.sorter) {
         deck.slides.forEach(function (sl, i) {
@@ -899,7 +912,7 @@
       var one = selEls()[0];
       if (one) { num.value = one.size || ""; fsel.value = one.font || "Calibri"; }
       if (document.activeElement !== notes) { notes.value = s.notes || ""; }
-      status.textContent = st.status + (s.skip ? " This slide is skipped when presenting." : "") + (s.tr ? " Transition: " + s.tr + "." : "");
+      status.textContent = (st.master ? "Editing the master. Items here show on every slide; {n} is the slide number. " : "") + st.status + (s.skip ? " This slide is skipped when presenting." : "") + (s.tr ? " Transition: " + s.tr + "." : "");
       stageBox.dataset.canvas = "1"; st.canvas = canvas;
     }
     window.addEventListener("resize", draw);
