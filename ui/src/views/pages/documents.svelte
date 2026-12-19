@@ -255,8 +255,8 @@
     <button  class="primary"  popovertarget="newpanel" onclick={() => (neu = { url: "/documents/new?kind=" + S(dot?.Kind) + S((((w19) => F.t(w19) ? ("&space=" + S(F.deref_s(w19))) : "")(dot?.Query?.SpaceID))), n: Date.now() })}>New</button>
     {#if F.t(F.eq(dot?.Kind, "doc"))}
       <form  method="post"  action="/documents/import"  enctype="multipart/form-data"  class="inline"  data-quickupload>
-        <label  class="ghost small chip"  for="docimport"  title="Open a Word, OpenDocument, Rich Text, web page, Markdown or text file as a new document">Import a file</label>
-        <input  id="docimport"  type="file"  name="file"  accept=".docx,.odt,.rtf,.html,.htm,.md,.markdown,.txt">
+        <label  class="ghost small chip"  for="docimport"  title="Open a Word, OpenDocument, Rich Text, EPUB, PDF, web page, Markdown or text file as a new document">Import a file</label>
+        <input  id="docimport"  type="file"  name="file"  accept=".docx,.odt,.rtf,.epub,.pdf,.html,.htm,.md,.markdown,.txt">
         <button  type="submit"  hidden>Import</button>
       </form>
     {/if}

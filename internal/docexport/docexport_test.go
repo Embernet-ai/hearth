@@ -333,3 +333,67 @@ func TestSuggestedDeletionsAreLeftOutOfExports(t *testing.T) {
 		t.Errorf("text = %q", got)
 	}
 }
+
+// An EPUB Hearth wrote reads back: the chapters' words, the picture, the title.
+func TestEpubReadsBack(t *testing.T) {
+	doc := sample()
+	e, err := EPUB(doc, "Plant notes", "0b6f9d2c-0000-4000-8000-000000000001", imgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := FromEPUB(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := words(back.Doc)
+	for _, w := range []string{"Plant notes", "bold", "nested", "Pump", "quoted", "last paragraph"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("epub: %q lost: %q", w, got)
+		}
+	}
+	if len(back.Images) != 1 || back.Title != "Plant notes" {
+		t.Errorf("epub: %d pictures, title %q", len(back.Images), back.Title)
+	}
+	if _, err := FromEPUB([]byte("not a zip")); err == nil {
+		t.Error("a file that is not an EPUB must be refused")
+	}
+}
+
+// A PDF Hearth wrote reads back as paragraphs, a heading, list items and bold, and a PDF with no text is refused.
+func TestPdfReadsBack(t *testing.T) {
+	doc := &Node{Type: "doc", Content: []*Node{
+		{Type: "heading", Attrs: map[string]any{"level": float64(1)}, Content: []*Node{tx("Plant notes")}},
+		p(tx("The pump skid runs at a steady rate while the operator checks the gauge and writes the reading in the log before the next shift arrives and the line goes back to full speed. "), tx("Bold words", mk("bold")), tx(" end it.")),
+		p(tx("A second paragraph stands alone.")),
+	}}
+	b, err := PDF(doc, "Plant notes", imgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := FromPDF(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(back.Doc.JSON(), `"marks":[{"type":"bold"}]`) {
+		t.Errorf("pdf: bold was lost: %s", back.Doc.JSON())
+	}
+	var kinds []string
+	for _, n := range back.Doc.Content {
+		kinds = append(kinds, n.Type)
+	}
+	got := words(back.Doc)
+	for _, w := range []string{"Plant notes", "steady rate", "full speed", "Bold words", "A second paragraph stands alone"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("pdf: %q lost: %q (%v)", w, got, kinds)
+		}
+	}
+	if len(back.Doc.Content) < 3 || back.Doc.Content[0].Type != "heading" {
+		t.Errorf("pdf: expected a heading then paragraphs, got %v", kinds)
+	}
+	if strings.Contains(got, "full speed.  ") {
+		t.Errorf("pdf: lines of one paragraph were not joined: %q", got)
+	}
+	if _, err := FromPDF([]byte("not a pdf")); err == nil {
+		t.Error("a file that is not a PDF must be refused")
+	}
+}

@@ -1,5 +1,5 @@
 // Package docexport writes a rich Documents body (a ProseMirror document stored as JSON) as docx, odt, rtf, epub, html, Markdown, plain
-// text and PDF, and reads docx, odt, rtf, html, Markdown and plain text back into one. It holds no state and touches no database: the
+// text and PDF, and reads docx, odt, rtf, epub, pdf, html, Markdown and plain text back into one. It holds no state and touches no database: the
 // web layer hands it the body and a way to fetch a picture, and gets bytes back.
 package docexport
 

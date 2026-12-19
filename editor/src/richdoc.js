@@ -618,7 +618,7 @@ class Session {
   pickImport() {
     const i = document.createElement('input')
     i.type = 'file'
-    i.accept = '.docx,.odt,.rtf,.html,.htm,.md,.markdown,.txt'
+    i.accept = '.docx,.odt,.rtf,.epub,.pdf,.html,.htm,.md,.markdown,.txt'
     i.addEventListener('change', async () => {
       if (!i.files.length) return
       this.setSaved('Importing ' + i.files[0].name)
