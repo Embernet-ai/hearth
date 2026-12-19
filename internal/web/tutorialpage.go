@@ -129,7 +129,7 @@ func (s *Server) backToReal(w http.ResponseWriter, r *http.Request, real string)
 // something real, that a playground must not do: email, webhooks, tokens,
 // Google, imports, real accounts, capabilities. Prefixes of POST paths.
 var playgroundBlocked = []string{
-	"/integrations/", "/agents", "/settings/mail", "/calendar/feed", "/import/",
+	"/integrations/", "/agents", "/settings/mail", "/calendar/feed", "/calendar/dav", "/import/",
 	"/rules", "/account/password", "/settings/connectors", "/settings/import-workspace", "/cloud/", "/mailbox/", "/mail/", "/marketing/", "/forms", "/social/",
 }
 

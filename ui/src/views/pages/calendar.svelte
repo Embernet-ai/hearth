@@ -156,6 +156,38 @@
       <button  type="submit"  name="action"  value="issue">Create a subscribable address</button>
     {/if}
   </form>
+  {#if F.t(dot?.DAV?.On)}
+    <h3>Phone and desktop calendar apps</h3>
+    {#if F.t(dot?.DAV?.New)}
+      <p  class="err">
+        This is the only time this app password is shown. Copy it now.
+      </p>
+      <p>User name <code>{dot?.DAV?.New?.Username}</code></p>
+      <p>Password <code>{dot?.DAV?.New?.Secret}</code></p>
+    {/if}
+    <p  class="muted small">
+      Calendar address <code>{dot?.DAV?.CalURL}</code><br>
+      Contacts address <code>{dot?.DAV?.CardURL}</code><br>
+      Add either as a CalDAV or CardDAV account on your phone or computer, with an app password below. The app reads and changes
+      your calendar and the contacts you can see, and nothing more. Make one for each device so you can end one on its own.
+    </p>
+    {#if F.t(dot?.DAV?.Passwords)}
+      <ul  class="files">
+        {#each F.rng(dot?.DAV?.Passwords) as [kd, p]}
+          <li  class="row spread">
+            <span>{p?.Label} <span  class="muted small">{p?.Username}{#if F.t(p?.LastUsed)} &middot; last used {F.date(p?.LastUsed)}{/if}</span></span>
+            <form  method="post"  action={"/calendar/dav/" + S(p?.ID) + "/remove"}  class="inline">
+              <button  type="submit"  class="ghost small"  title="Remove">&times;</button>
+            </form>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    <form  method="post"  action="/calendar/dav"  class="row">
+      <input  name="label"  placeholder="Which device, such as My phone"  aria-label="Device name"  style="flex:1">
+      <button  type="submit">Make an app password</button>
+    </form>
+  {/if}
 </section>
 {/snippet}
 {@render content(dot)}

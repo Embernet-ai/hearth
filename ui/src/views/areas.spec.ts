@@ -146,3 +146,26 @@ describe('calendar sharing', () => {
     expect(d.querySelector('form[action="/calendar/e2/delete"]')).not.toBeNull();
   });
 });
+
+// A phone or desktop calendar app signs in with an app password made on the calendar page. The secret shows once, on the page that made it.
+describe('calendar apps', () => {
+  const cal = (DAV: any) => page({ Month: '2026-11-01T00:00:00Z', PrevMonth: '2026-10', NextMonth: '2026-12', Days: [[]], Departments: [], DAV });
+  test('shows both addresses, the passwords made, and a form to make another', () => {
+    const d = draw('calendar', cal({ On: true, CalURL: 'https://h.example/dav/cal/', CardURL: 'https://h.example/dav/card/',
+      Passwords: [{ ID: 'p1', Label: 'My phone', Username: 'hearth-abc', LastUsed: null }] }));
+    expect(text(d)).toContain('https://h.example/dav/cal/');
+    expect(text(d)).toContain('https://h.example/dav/card/');
+    expect(d.querySelector('form[action="/calendar/dav/p1/remove"]')).not.toBeNull();
+    expect(d.querySelector('form[action="/calendar/dav"] input[name="label"]')).not.toBeNull();
+    expect(text(d)).not.toContain('only time');
+  });
+  test('a new secret is shown once with its user name', () => {
+    const d = draw('calendar', cal({ On: true, CalURL: 'c', CardURL: 'k', Passwords: [], New: { Label: 'My phone', Username: 'hearth-xyz', Secret: 'abcdefgh' } }));
+    expect(text(d)).toContain('only time');
+    expect(text(d)).toContain('hearth-xyz');
+    expect(text(d)).toContain('abcdefgh');
+  });
+  test('a deployment with no CalDAV shows no section', () => {
+    expect(text(draw('calendar', cal({ On: false })))).not.toContain('app password');
+  });
+});
