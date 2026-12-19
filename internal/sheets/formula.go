@@ -907,6 +907,9 @@ func (e *Eval) call(n *node) Val {
 		}
 		return tbl[hit*cols+int(ci)-1]
 	}
+	if f, ok := registry[n.s]; ok {
+		return f(e, n)
+	}
 	return errv(ErrName)
 }
 
@@ -986,4 +989,34 @@ func group(x float64, dec int, thousands bool, pre, post string) string {
 		return "-" + pre + s + post
 	}
 	return pre + s + post
+}
+
+// FormulaValues works out every formula cell of the sheet once, for a client that would rather be handed the answers
+// than compute them cell by cell. Typed cells are left out: the client reads those itself.
+func FormulaValues(g *Grid) map[string]Val {
+	e := NewEval(g)
+	type at struct {
+		a    string
+		r, c int
+	}
+	var order []at
+	for a, c := range g.Cells {
+		if c != nil && strings.HasPrefix(c.V, "=") {
+			r, col, _ := ParseAddr(a)
+			order = append(order, at{a, r, col})
+		}
+	}
+	// top to bottom, so a running total that points at the row above is worked out one step at a time and a long
+	// column of them never nests thousands of calls deep
+	sort.Slice(order, func(i, j int) bool {
+		if order[i].r != order[j].r {
+			return order[i].r < order[j].r
+		}
+		return order[i].c < order[j].c
+	})
+	out := make(map[string]Val, len(order))
+	for _, o := range order {
+		out[o.a] = e.Cell(o.a)
+	}
+	return out
 }
