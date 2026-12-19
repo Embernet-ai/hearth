@@ -1389,3 +1389,6 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .dk-pstage { display: flex; align-items: center; justify-content: center; }
 .dk-pframe { position: relative; overflow: hidden; background: #fff; }
 .dk-hint { position: absolute; bottom: .5rem; right: .8rem; color: #fff8; }
+.notebook-wait { display: inline-flex; gap: .35rem; align-items: center; }
+.notebook-dots::after { content: ""; animation: notebook-dots 1.2s steps(4, end) infinite; }
+@keyframes notebook-dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }

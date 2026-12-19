@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
@@ -33,6 +34,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/assistant"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/mail"
 	"github.com/Embernet-ai/hearth/internal/search"
 )
 
@@ -63,6 +65,12 @@ type DB interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
+// Mailbox is the person's own mailbox on the company mail server, reached with their own login, so it can only ever show them their own mail.
+type Mailbox interface {
+	SearchAll(ctx context.Context, org, principal, text string, from, to time.Time, limit int) ([]mail.FolderHit, error)
+	Peek(ctx context.Context, org, principal, folder string, uid uint32) (mail.Message, error)
+}
+
 // Audit writes one audit row for the person.
 type Audit func(ctx context.Context, orgID, actorID, action string, details map[string]any) error
 
@@ -73,6 +81,7 @@ type Service struct {
 	docs   Reader
 	db     DB
 	audit  Audit
+	mail   Mailbox
 }
 
 // New builds the Notebook. Every part is required: an answer that cannot be audited, or found as the person, is not given.
@@ -81,6 +90,21 @@ func New(m Model, s Searcher, d Reader, db DB, a Audit) (*Service, error) {
 		return nil, errors.New("notebook: a model, search, documents, a database and an audit sink are all required")
 	}
 	return &Service{model: m, search: s, docs: d, db: db, audit: a}, nil
+}
+
+// WithMail lets the Notebook read the asker's own mail too. Nil leaves it out.
+func (s *Service) WithMail(m Mailbox) *Service { s.mail = m; return s }
+
+// Warm loads the chat and embedding models onto the server so the first question is not the one that pays for it. Called once when Hearth starts,
+// in the background; a failure only means the first question is slow.
+func (s *Service) Warm(ctx context.Context) {
+	if !s.Enabled() {
+		return
+	}
+	_, _, _ = s.model.Chat(ctx, []assistant.Message{{Role: "user", Content: "Reply with the single word ready."}}, nil)
+	if s.model.Config().EmbedModel != "" {
+		_, _ = s.model.Embed(ctx, []string{"warm up"})
+	}
 }
 
 // Enabled reports whether there is a model to ask.
@@ -131,7 +155,7 @@ func (s *Service) Ask(ctx context.Context, orgID, personID string, subjects core
 	if len(question) > maxQuestionLen {
 		question = question[:maxQuestionLen]
 	}
-	cands, err := s.candidates(ctx, orgID, subjects, question)
+	cands, err := s.candidates(ctx, orgID, personID, subjects, question)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +213,7 @@ type candidate struct {
 }
 
 // candidates are the documents and files the person may open that mention the question's words.
-func (s *Service) candidates(ctx context.Context, orgID string, subjects core.Subjects, question string) ([]candidate, error) {
+func (s *Service) candidates(ctx context.Context, orgID, personID string, subjects core.Subjects, question string) ([]candidate, error) {
 	terms := keywords(question)
 	if len(terms) == 0 {
 		return nil, nil
@@ -200,6 +224,7 @@ func (s *Service) candidates(ctx context.Context, orgID string, subjects core.Su
 	}
 	var out []candidate
 	seen := map[string]bool{}
+	out = append(out, s.mailCandidates(ctx, orgID, personID, terms)...)
 	for _, h := range res.Hits {
 		key := h.EntityType + ":" + h.EntityID
 		if seen[key] {
@@ -235,6 +260,59 @@ func (s *Service) candidates(ctx context.Context, orgID string, subjects core.Su
 		}
 	}
 	return out, nil
+}
+
+// mailCandidates are messages in the asker's own mailbox that mention the question's most distinctive words. The mailbox is opened with the
+// asker's own login, so it is their mail and nobody else's; a person with no mailbox, or a mail server that does not answer in time, adds nothing.
+func (s *Service) mailCandidates(ctx context.Context, orgID, personID string, terms []string) []candidate {
+	if s.mail == nil || len(terms) == 0 {
+		return nil
+	}
+	ctx, stop := context.WithTimeout(ctx, 20*time.Second)
+	defer stop()
+	words := append([]string{}, terms...)
+	sort.SliceStable(words, func(i, j int) bool { return len(words[i]) > len(words[j]) })
+	if len(words) > 3 {
+		words = words[:3]
+	}
+	type ref struct {
+		folder string
+		sum    mail.Summary
+	}
+	var refs []ref
+	seen := map[string]bool{}
+	for _, w := range words {
+		hits, err := s.mail.SearchAll(ctx, orgID, personID, w, time.Time{}, time.Time{}, 4)
+		if err != nil {
+			return nil
+		}
+		for _, h := range hits {
+			f := strings.ToLower(h.Folder)
+			if f == "junk" || f == "trash" || f == "spam" {
+				continue
+			}
+			k := fmt.Sprintf("%s:%d", h.Folder, h.UID)
+			if !seen[k] && len(refs) < 8 {
+				seen[k] = true
+				refs = append(refs, ref{h.Folder, h.Summary})
+			}
+		}
+	}
+	var out []candidate
+	for _, r := range refs {
+		m, err := s.mail.Peek(ctx, orgID, personID, r.folder, r.sum.UID)
+		if err != nil || strings.TrimSpace(m.Text) == "" {
+			continue
+		}
+		body := m.Text
+		if len(body) > maxDocChars {
+			body = body[:maxDocChars]
+		}
+		title := titleOr(r.sum.Subject, "No subject") + " (from " + r.sum.From + ")"
+		out = append(out, candidate{src: Source{EntityType: "mail", EntityID: fmt.Sprintf("%s:%d", r.folder, r.sum.UID), Title: title,
+			Link: "/mail/message?folder=" + url.QueryEscape(r.folder) + "&uid=" + strconv.FormatUint(uint64(r.sum.UID), 10)}, text: body})
+	}
+	return out
 }
 
 func titleOr(t, d string) string {

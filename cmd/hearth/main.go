@@ -704,6 +704,14 @@ func run() error {
 		return audit.Record(ctx, pools.Web, audit.Entry{OrgID: orgID, ActorID: actorID, Action: action, EntityType: "assistant", EntityID: orgID, After: details})
 	}
 	notebookSvc, err := notebook.New(aiClient, searchSvc, docsSvc, pools.Web, notebook.Audit(aiAudit))
+	if notebookSvc != nil {
+		notebookSvc.WithMail(mailboxSvc)
+		go func() {
+			wctx, stop := context.WithTimeout(context.Background(), 6*time.Minute)
+			defer stop()
+			notebookSvc.Warm(wctx)
+		}()
+	}
 	if err != nil {
 		return fmt.Errorf("notebook: %w", err)
 	}

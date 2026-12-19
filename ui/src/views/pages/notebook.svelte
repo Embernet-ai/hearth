@@ -29,7 +29,7 @@
     {#each F.rng(a?.Sources) as [k, s]}
     <li  id={key + "-src-" + S(s?.N)}  value={S(s?.N)}>
       <a  href={S(s?.Link)}>{s?.Title}</a>
-      <span  class="tag small">{#if F.eq(s?.EntityType, "file")}file{:else}document{/if}</span>
+      <span  class="tag small">{#if F.eq(s?.EntityType, "file")}file{:else if F.eq(s?.EntityType, "mail")}mail{:else}document{/if}</span>
       {#if !F.t(s?.Cited)}<span  class="muted small">read, not cited</span>{/if}
       <p  class="muted small">{s?.Excerpt}</p>
     </li>
@@ -44,15 +44,15 @@
 <section  class="notebook">
   <div  class="row spread"><h1>Notebook</h1></div>
   {#if !F.t(dot?.Notebook?.On)}
-  <p  class="muted"  data-notebook-off>The Notebook is not set up yet. An admin points Hearth at a model your company runs, in the assistant model settings, and the Notebook starts answering from your documents and files.</p>
+  <p  class="muted"  data-notebook-off>The Notebook is not set up yet. An admin points Hearth at a model your company runs, in the assistant model settings, and the Notebook starts answering from your documents, files and mail.</p>
   {:else}
-  <p  class="muted small">Ask about anything in your documents and files. The answer comes from a model your company runs, only from what you are allowed to open, and every answer names its sources.</p>
+  <p  class="muted small">Ask about anything in your documents, files and your own mail. The answer comes from a model your company runs, only from what you are allowed to open, and every answer names its sources.</p>
   {/if}
   {#if F.t(dot?.Notebook?.Error)}<p  class="error"  data-notebook-error>{dot?.Notebook?.Error}</p>{/if}
   <form  method="post"  action="/notebook"  class="card stack notebook-form"  data-notebook-form>
     <label  for="nq">Your question</label>
     <textarea  id="nq"  name="question"  rows="3"  required placeholder="For example: what torque check does the line three gearbox need?">{dot?.Notebook?.Question}</textarea>
-    <div  class="row"><button  type="submit"  class="primary">Ask the Notebook</button></div>
+    <div  class="row"><button  type="submit"  class="primary">Ask the Notebook</button><span  class="muted small notebook-wait"  data-notebook-wait  hidden role="status">Reading what you can open and asking the model<span  class="notebook-dots"></span> <span  data-notebook-time></span></span></div>
   </form>
   {#if F.t(dot?.Notebook?.Answer)}{@render answer(dot?.Notebook?.Answer, "now")}{/if}
   {#if F.t(dot?.Notebook?.History)}

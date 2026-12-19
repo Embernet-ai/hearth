@@ -1,8 +1,14 @@
 package notebook
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Embernet-ai/hearth/internal/mail"
 )
 
 func TestKeywordsDropFillerAndRepeats(t *testing.T) {
@@ -92,5 +98,42 @@ func TestPickDropsPassagesFarBehindTheBest(t *testing.T) {
 	}
 	if use := pick([]passage{{src: Source{EntityID: "x"}, text: "x", score: 0}}, false); len(use) != 0 {
 		t.Fatalf("a passage sharing no word was picked: %+v", use)
+	}
+}
+
+type fakeMail struct {
+	hits   []mail.FolderHit
+	peeked []string
+	err    error
+}
+
+func (f *fakeMail) SearchAll(_ context.Context, _, _, text string, _, _ time.Time, _ int) ([]mail.FolderHit, error) {
+	return f.hits, f.err
+}
+
+func (f *fakeMail) Peek(_ context.Context, _, _, folder string, uid uint32) (mail.Message, error) {
+	f.peeked = append(f.peeked, fmt.Sprintf("%s:%d", folder, uid))
+	return mail.Message{Summary: mail.Summary{UID: uid}, Text: "The gearbox torque on line three was 82 Nm this morning."}, nil
+}
+
+func TestMailCandidatesAreTheAskersOwnMessagesWithoutJunkOrDuplicates(t *testing.T) {
+	f := &fakeMail{hits: []mail.FolderHit{
+		{Folder: "Inbox", Summary: mail.Summary{UID: 7, Subject: "Line 3 torque", From: "sam@example.com"}},
+		{Folder: "Junk", Summary: mail.Summary{UID: 8, Subject: "win a prize", From: "x@example.com"}},
+	}}
+	s := &Service{mail: f}
+	got := s.mailCandidates(context.Background(), "org", "person", []string{"torque", "gearbox"})
+	if len(got) != 1 || got[0].src.EntityType != "mail" || got[0].src.Link != "/mail/message?folder=Inbox&uid=7" || !strings.Contains(got[0].src.Title, "Line 3 torque") {
+		t.Fatalf("candidates %+v", got)
+	}
+	if len(f.peeked) != 1 || f.peeked[0] != "Inbox:7" {
+		t.Fatalf("peeked %v (the same message found twice is read once, and junk never)", f.peeked)
+	}
+	if (&Service{}).mailCandidates(context.Background(), "o", "p", []string{"torque"}) != nil {
+		t.Fatal("no mailbox, no mail candidates")
+	}
+	bad := &Service{mail: &fakeMail{err: errors.New("server down")}}
+	if bad.mailCandidates(context.Background(), "o", "p", []string{"torque"}) != nil {
+		t.Fatal("a mail server that fails adds nothing")
 	}
 }
