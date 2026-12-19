@@ -1727,5 +1727,7 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .sheet-picker-list { display: flex; flex-direction: column; max-height: 9rem; overflow: auto; border: 1px solid var(--line, #8886); border-radius: 8px; }
 .sheet-picker-list button { text-align: left; justify-content: flex-start; min-height: 1.9rem; border-radius: 0; }
 .sheet-cm-gone { font-style: italic; }
+.sheet-hist { display: flex; flex-direction: column; gap: .4rem; max-height: 22rem; overflow: auto; }
+.sheet-hist-line { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 .sheet-cm-panel { max-height: 18rem; overflow: auto; } .sheet-cm-thread { border: 1px solid #8884; border-radius: 6px; padding: .4rem; display: flex; flex-direction: column; gap: .3rem; } .sheet-cm-thread.done { opacity: .65; }
 .sheet-cm-new { display: flex; flex-direction: column; gap: .3rem; } .sheet-cm-assigned { color: #1971c2; } .sheet-cm-panel[hidden] { display: none; }
