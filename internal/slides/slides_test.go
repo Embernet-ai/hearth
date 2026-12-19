@@ -27,6 +27,7 @@ func sampleOps() []Op {
 		{T: "s~", ID: "s2", Tr: ptr("fade"), Skip: &yes},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "g": "grp1"})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "pic", "t": "img", "x": 10.0, "y": 10.0, "w": 100.0, "h": 100.0, "src": "data:image/png;base64,AAAA", "cr": "0.1,0.1,0.2,0.2", "mask": "ellipse", "br": 0.2, "ct": -0.3, "gs": true, "sh": true})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "tb", "t": "table", "x": 60.0, "y": 300.0, "w": 600.0, "h": 150.0, "size": 22.0, "tbl": `{"rows":[["Item","Qty"],["Pumps","4"]],"head":true,"cw":[2,1]}`})},
 		{T: "sz", W: 1024, H: 768},
 		{T: "s-", ID: "gone"},
 		{T: "e", SID: "gone", El: el(map[string]any{"id": "x", "t": "text"})},
@@ -48,7 +49,7 @@ func TestOpsApply(t *testing.T) {
 		t.Fatalf("order %v", d.Slides)
 	}
 	s1 := d.Slides[1]
-	if s1.Bg != "#e7f5ff" || s1.Notes == "" || len(s1.Els) != 4 || s1.Els[0].ID != "e1" || s1.Els[1].ID != "ln" || s1.Els[2].ID != "e3" || s1.Els[0].Text != "Quarterly review" || !s1.Els[0].I {
+	if s1.Bg != "#e7f5ff" || s1.Notes == "" || len(s1.Els) != 5 || s1.Els[0].ID != "e1" || s1.Els[1].ID != "ln" || s1.Els[2].ID != "e3" || s1.Els[0].Text != "Quarterly review" || !s1.Els[0].I {
 		t.Fatalf("%+v", s1)
 	}
 }
@@ -66,6 +67,8 @@ func TestBadEditsAreRefused(t *testing.T) {
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "cr": "0.6,0,0.6,0"})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "mask": "bomb"})},
 		{T: "sz", W: 10, H: 10},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "tb", "t": "table", "tbl": `{"rows":[["a","b"],["c"]]}`})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "tb", "t": "table", "tbl": `not json`})},
 		{T: "s~", ID: "s1", Tr: ptr("spin")},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "link": "javascript:alert(1)"})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "rot": 900.0})},
@@ -225,5 +228,31 @@ func TestPPTXKeepsTheNewFormatting(t *testing.T) {
 	}
 	if !a.AH || a.Dash != "dot" || !a.FX || a.Stroke != "#1c7ed6" {
 		t.Errorf("line %+v", a)
+	}
+}
+
+func TestPPTXTableRoundTrip(t *testing.T) {
+	d := New("x")
+	tbl := `{"rows":[["Item","Qty"],["Pumps","4"],["Valves, \"big\"","12\nunits"]],"head":true,"cw":[66.67,33.33]}`
+	if err := d.Apply(Op{T: "e", SID: "s1", El: el(map[string]any{"id": "tb", "t": "table", "x": 60.0, "y": 300.0, "w": 600.0, "h": 150.0, "size": 22.0, "tbl": tbl})}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := d.PPTX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, notes, err := FromPPTX(data)
+	if err != nil || len(notes) != 0 {
+		t.Fatal(err, notes)
+	}
+	var got El
+	for _, e := range back.Slides[0].Els {
+		if e.T == "table" {
+			got = e
+		}
+	}
+	a, _ := ParseTable(got.Tbl)
+	if a == nil || !a.Head || len(a.Rows) != 3 || a.Rows[2][0] != `Valves, "big"` || a.Rows[2][1] != "12\nunits" || math.Abs(a.CW[0]-66.67) > 0.1 {
+		t.Fatalf("table came back as %+v", got)
 	}
 }

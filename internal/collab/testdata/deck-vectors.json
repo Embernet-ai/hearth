@@ -1252,6 +1252,130 @@
   },
   {
    "op": {
+    "t": "e",
+    "sid": "s1",
+    "el": {
+     "h": 150,
+     "id": "tb",
+     "size": 22,
+     "t": "table",
+     "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}",
+     "w": 600,
+     "x": 60,
+     "y": 300
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "g": "grp1"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 100,
+        "y": 500,
+        "w": 400,
+        "h": 4,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 10,
+        "y": 10,
+        "w": 100,
+        "h": 100,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 60,
+        "y": 300,
+        "w": 600,
+        "h": 150,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
     "t": "sz",
     "w": 1024,
     "h": 768
@@ -1349,6 +1473,16 @@
         "ct": -0.3,
         "gs": true,
         "sh": true
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 48,
+        "y": 320,
+        "w": 480,
+        "h": 160,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
        }
       ]
      }
@@ -1453,6 +1587,16 @@
         "ct": -0.3,
         "gs": true,
         "sh": true
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 48,
+        "y": 320,
+        "w": 480,
+        "h": 160,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
        }
       ]
      }
@@ -1561,6 +1705,16 @@
         "ct": -0.3,
         "gs": true,
         "sh": true
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 48,
+        "y": 320,
+        "w": 480,
+        "h": 160,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
        }
       ]
      }

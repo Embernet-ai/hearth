@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -109,6 +110,8 @@ func (d *Deck) PPTX() ([]byte, error) {
 				rid := fmt.Sprintf("rId%d", len(srels)+1)
 				srels = append(srels, [3]string{rid, "image", "../media/" + name})
 				fmt.Fprintf(&sb, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d"%s/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="%s"/>%s<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>%s<a:prstGeom prst="%s"><a:avLst/></a:prstGeom></p:spPr></p:pic>`, id, id, descr(e), rid, srcRect(e.Cr), xfrmOf(e, scale), maskGeom(e.Mask))
+			case "table":
+				fmt.Fprintf(&sb, `%s`, tableXML(e, id, scale))
 			case "line", "arrow":
 				ln := fmt.Sprintf(`<a:ln w="%d"><a:solidFill><a:srgbClr val="%s"/></a:solidFill>`, emu(max(1, e.SW)*scale), hex6(orStr(e.Stroke, "#000000")))
 				if e.Dash != "" {
@@ -583,8 +586,19 @@ func FromPPTX(data []byte) (*Deck, []string, error) {
 					slide.Els = append(slide.Els, pe)
 				}
 			case "graphicFrame":
-				skipped++
-				_ = dec.Skip()
+				var gf xFrame
+				if err := dec.DecodeElement(&gf, &st); err != nil || len(gf.Tbl.Rows) == 0 || gf.Xfrm == nil {
+					skipped++
+					continue
+				}
+				n++
+				te := tableEl(gf, k)
+				te.ID = "e" + strconv.Itoa(n)
+				if len(slide.Els) < maxEls && te.Tbl != "" {
+					slide.Els = append(slide.Els, te)
+				} else {
+					skipped++
+				}
 			}
 		}
 		d.Slides = append(d.Slides, slide)
@@ -888,4 +902,145 @@ func cropOf(l, t, r, b string) string {
 		return ""
 	}
 	return fmt.Sprintf("%g,%g,%g,%g", v[0], v[1], v[2], v[3])
+}
+
+// xFrame is a graphic frame; a table is the one kind Hearth reads.
+type xFrame struct {
+	Xfrm *xXfrm `xml:"xfrm"`
+	Tbl  struct {
+		Pr struct {
+			First string `xml:"firstRow,attr"`
+		} `xml:"tblPr"`
+		Cols []struct {
+			W int64 `xml:"w,attr"`
+		} `xml:"tblGrid>gridCol"`
+		Rows []struct {
+			Cells []struct {
+				Paras []struct {
+					Runs []struct {
+						Pr struct {
+							Sz int `xml:"sz,attr"`
+						} `xml:"rPr"`
+						T string `xml:"t"`
+					} `xml:"r"`
+				} `xml:"txBody>p"`
+			} `xml:"tc"`
+		} `xml:"tr"`
+	} `xml:"graphic>graphicData>tbl"`
+}
+
+func tableEl(f xFrame, k float64) El {
+	var t Table
+	size := 20.0
+	t.Head = f.Tbl.Pr.First == "1" || f.Tbl.Pr.First == "true"
+	cols := len(f.Tbl.Cols)
+	if cols == 0 && len(f.Tbl.Rows) > 0 {
+		cols = len(f.Tbl.Rows[0].Cells)
+	}
+	if cols < 1 || cols > maxTblCols || len(f.Tbl.Rows) > maxTblRows {
+		return El{}
+	}
+	for _, r := range f.Tbl.Rows {
+		row := make([]string, cols)
+		for i, c := range r.Cells {
+			if i >= cols {
+				break
+			}
+			var lines []string
+			for _, p := range c.Paras {
+				var sb strings.Builder
+				for _, run := range p.Runs {
+					sb.WriteString(run.T)
+					if run.Pr.Sz > 0 && size == 20 {
+						size = math.Max(6, math.Min(400, round1(float64(run.Pr.Sz)/100/0.75*k*emuPerPx)))
+					}
+				}
+				lines = append(lines, sb.String())
+			}
+			row[i] = strings.TrimRight(strings.Join(lines, "\n"), "\n")
+			if len(row[i]) > maxTblCell {
+				row[i] = row[i][:maxTblCell]
+			}
+		}
+		t.Rows = append(t.Rows, row)
+	}
+	if len(f.Tbl.Cols) == cols {
+		var sum float64
+		for _, c := range f.Tbl.Cols {
+			sum += math.Max(1, float64(c.W))
+		}
+		for _, c := range f.Tbl.Cols {
+			t.CW = append(t.CW, math.Round(math.Max(1, float64(c.W))/sum*10000)/100)
+		}
+	}
+	b, _ := json.Marshal(t)
+	if !validTable(string(b)) {
+		return El{}
+	}
+	x := f.Xfrm
+	return El{T: "table", X: round1(float64(x.Off.X) * k), Y: round1(float64(x.Off.Y) * k), W: max(1, round1(float64(x.Ext.CX)*k)), H: max(1, round1(float64(x.Ext.CY)*k)), Size: size, Tbl: string(b)}
+}
+
+func tableXML(e El, id int, scale float64) string {
+	t, err := ParseTable(e.Tbl)
+	if err != nil || len(t.Rows) == 0 {
+		return ""
+	}
+	cols := len(t.Rows[0])
+	total := 0.0
+	cw := t.CW
+	if len(cw) != cols {
+		cw = make([]float64, cols)
+		for i := range cw {
+			cw[i] = 1
+		}
+	}
+	for _, w := range cw {
+		total += w
+	}
+	size := e.Size
+	if size == 0 {
+		size = 20
+	}
+	var sb strings.Builder
+	head := ""
+	if t.Head {
+		head = ` firstRow="1"`
+	}
+	fmt.Fprintf(&sb, `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="%d" name="Table %d"%s/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr%s/><a:tblGrid>`, id, id, descr(e), emu(e.X*scale), emu(e.Y*scale), emu(e.W*scale), emu(e.H*scale), head)
+	for _, w := range cw {
+		fmt.Fprintf(&sb, `<a:gridCol w="%d"/>`, emu(e.W*scale*w/total))
+	}
+	sb.WriteString(`</a:tblGrid>`)
+	line := hex6(orStr(e.Stroke, "#868e96"))
+	rowH := emu(e.H * scale / float64(len(t.Rows)))
+	for ri, r := range t.Rows {
+		fmt.Fprintf(&sb, `<a:tr h="%d">`, rowH)
+		for _, c := range r {
+			fmt.Fprintf(&sb, `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>`)
+			for _, ln := range strings.Split(c, "\n") {
+				sb.WriteString(`<a:p>`)
+				if ln != "" {
+					attrs := fmt.Sprintf(` lang="en-US" sz="%d"`, int(math.Round(size*scale*75)))
+					if t.Head && ri == 0 {
+						attrs += ` b="1"`
+					}
+					fmt.Fprintf(&sb, `<a:r><a:rPr%s><a:solidFill><a:srgbClr val="%s"/></a:solidFill>%s</a:rPr><a:t>%s</a:t></a:r>`, attrs, hex6(orStr(e.C, "#000000")), fontFace(e), esc(ln))
+				}
+				sb.WriteString(`</a:p>`)
+			}
+			fill := `<a:noFill/>`
+			if t.Head && ri == 0 {
+				fill = `<a:solidFill><a:srgbClr val="` + hex6(orStr(e.Fill, "#e9ecef")) + `"/></a:solidFill>`
+			}
+			sb.WriteString(`</a:txBody><a:tcPr>`)
+			for _, side := range []string{"lnL", "lnR", "lnT", "lnB"} {
+				fmt.Fprintf(&sb, `<a:%s w="12700"><a:solidFill><a:srgbClr val="%s"/></a:solidFill></a:%s>`, side, line, side)
+			}
+			sb.WriteString(fill + `</a:tcPr></a:tc>`)
+		}
+		sb.WriteString(`</a:tr>`)
+	}
+	sb.WriteString(`</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`)
+	return sb.String()
 }

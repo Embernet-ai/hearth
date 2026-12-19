@@ -62,12 +62,13 @@ type El struct {
 	Ct     float64 `json:"ct,omitempty"`   // contrast, -1 to 1
 	Gs     bool    `json:"gs,omitempty"`   // shown in grey
 	Sh     bool    `json:"sh,omitempty"`   // drop shadow
+	Tbl    string  `json:"tbl,omitempty"`  // a table's rows, as JSON: {"rows":[["a","b"]],"head":true,"cw":[1,2]}
 	G      string  `json:"g,omitempty"`    // the group it belongs to; items with the same g move and select together
 }
 
 // ElTypes are the kinds of item a slide holds.
 var ElTypes = map[string]bool{"text": true, "rect": true, "ellipse": true, "img": true, "round": true, "tri": true, "diamond": true, "star": true,
-	"rarrow": true, "larrow": true, "line": true, "arrow": true}
+	"rarrow": true, "larrow": true, "line": true, "arrow": true, "table": true}
 
 var transitions = map[string]bool{"": true, "none": true, "fade": true, "slide": true, "zoom": true, "flip": true, "cube": true, "gallery": true, "dissolve": true}
 
@@ -91,6 +92,64 @@ func validCrop(s string) bool {
 		v[i] = f
 	}
 	return v[0]+v[2] <= 0.9 && v[1]+v[3] <= 0.9
+}
+
+// Table is what an item of kind table holds.
+type Table struct {
+	Rows [][]string `json:"rows"`
+	Head bool       `json:"head,omitempty"`
+	CW   []float64  `json:"cw,omitempty"` // column widths as proportions
+}
+
+const (
+	maxTblRows, maxTblCols, maxTblCell, maxTblBytes = 50, 20, 2000, 60000
+)
+
+// ParseTable reads a table's JSON.
+func ParseTable(s string) (*Table, error) {
+	var t Table
+	if err := json.Unmarshal([]byte(s), &t); err != nil {
+		return nil, ErrBad
+	}
+	return &t, nil
+}
+
+func validTable(s string) bool {
+	if s == "" {
+		return true
+	}
+	if len(s) > maxTblBytes {
+		return false
+	}
+	t, err := ParseTable(s)
+	if err != nil || len(t.Rows) < 1 || len(t.Rows) > maxTblRows {
+		return false
+	}
+	cols := len(t.Rows[0])
+	if cols < 1 || cols > maxTblCols {
+		return false
+	}
+	for _, r := range t.Rows {
+		if len(r) != cols {
+			return false
+		}
+		for _, c := range r {
+			if len(c) > maxTblCell {
+				return false
+			}
+		}
+	}
+	if len(t.CW) != 0 {
+		if len(t.CW) != cols {
+			return false
+		}
+		for _, w := range t.CW {
+			if !(w > 0 && w < 1000) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 var fontRE = regexp.MustCompile(`^[A-Za-z0-9 ._-]{1,60}$`)
@@ -377,6 +436,12 @@ func (e *El) set(k string, v any) error {
 			return ErrBad
 		}
 		e.Cr = s
+	case "tbl":
+		s, ok := v.(string)
+		if !ok || !validTable(s) {
+			return ErrBad
+		}
+		e.Tbl = s
 	case "g":
 		s, ok := v.(string)
 		if !ok || (s != "" && !validID(s)) {

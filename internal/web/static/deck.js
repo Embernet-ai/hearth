@@ -20,9 +20,23 @@
       { id: "e1", t: "text", x: 100, y: 250, w: 1080, h: 130, text: title, size: 64, b: true, al: "c" },
       { id: "e2", t: "text", x: 100, y: 400, w: 1080, h: 70, text: "Click to add a subtitle", size: 28, c: "#666666", al: "c" }] }] };
   }
-  var TYPES = { text: 1, rect: 1, ellipse: 1, img: 1, round: 1, tri: 1, diamond: 1, star: 1, rarrow: 1, larrow: 1, line: 1, arrow: 1 };
+  var TYPES = { text: 1, rect: 1, ellipse: 1, img: 1, round: 1, tri: 1, diamond: 1, star: 1, rarrow: 1, larrow: 1, line: 1, arrow: 1, table: 1 };
   var TRANS = { "": 1, none: 1, fade: 1, slide: 1, zoom: 1, flip: 1, cube: 1, gallery: 1, dissolve: 1 };
   function validLink(s) { return s === "" || (s.length <= 2000 && /^(https:\/\/|http:\/\/|mailto:|#slide:)/.test(s) && !/[\\"<> \n]/.test(s)); }
+  function validTable(s) {
+    if (s === "") { return true; }
+    if (s.length > 60000) { return false; }
+    var t;
+    try { t = JSON.parse(s); } catch (x) { return false; }
+    if (!t || !Array.isArray(t.rows) || t.rows.length < 1 || t.rows.length > 50) { return false; }
+    var cols = Array.isArray(t.rows[0]) ? t.rows[0].length : 0, ok = cols >= 1 && cols <= 20;
+    t.rows.forEach(function (r) { if (!Array.isArray(r) || r.length !== cols) { ok = false; return; } r.forEach(function (c) { if (typeof c !== "string" || c.length > 2000) { ok = false; } }); });
+    if (ok && t.cw !== undefined && t.cw !== null) {
+      if (!Array.isArray(t.cw) || t.cw.length !== cols) { return false; }
+      t.cw.forEach(function (w) { if (!(typeof w === "number" && w > 0 && w < 1000)) { ok = false; } });
+    }
+    return ok;
+  }
   function validCrop(s) {
     if (s === "") { return true; }
     var p = s.split(",");
@@ -55,6 +69,7 @@
       case "gs": case "sh": if (typeof v !== "boolean") { throw new Error("bad"); } e[k] = v; return;
       case "mask": if (v !== "" && v !== "ellipse" && v !== "round" && v !== "tri" && v !== "diamond" && v !== "star") { throw new Error("bad"); } e.mask = v; return;
       case "cr": if (typeof v !== "string" || !validCrop(v)) { throw new Error("bad"); } e.cr = v; return;
+      case "tbl": if (typeof v !== "string" || !validTable(v)) { throw new Error("bad"); } e.tbl = v; return;
       case "g": if (typeof v !== "string" || (v !== "" && !validID(v))) { throw new Error("bad"); } e.g = v; return;
       case "link": if (typeof v !== "string" || !validLink(v)) { throw new Error("bad"); } e.link = v; return;
       case "alt": if (typeof v !== "string" || v.length > 500) { throw new Error("bad"); } e.alt = v; return;
