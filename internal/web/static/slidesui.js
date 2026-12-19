@@ -59,7 +59,32 @@
     } else { t.textContent = e.text || ""; }
     return t;
   }
-  function drawEl(e) {
+  var YT = /^https:\/\/(?:www\.)?(?:youtube\.com\/watch\?(?:[^#]*&)?v=|youtu\.be\/|youtube\.com\/embed\/|youtube-nocookie\.com\/embed\/)([A-Za-z0-9_-]{6,20})/;
+  function mediaNode(e, live) {
+    var u = e.url || "", box = el("div", "dk-media-box");
+    var m = YT.exec(u);
+    if (!live) {
+      var host = ""; try { host = new URL(u, window.location.origin).hostname; } catch (x) { host = ""; }
+      box.classList.add("poster"); box.appendChild(el("span", "dk-play", e.t === "audio" ? "\u266A" : "\u25B6")); box.appendChild(el("span", "dk-mlabel", (e.t === "audio" ? "Audio" : "Video") + (host ? ": " + host : "")));
+      return box;
+    }
+    if (m) {
+      var f = el("iframe"), q = ["rel=0", "playsinline=1"];
+      if (e.vs) { q.push("start=" + Math.floor(e.vs)); }
+      if (e.ve) { q.push("end=" + Math.floor(e.ve)); }
+      if (e.auto) { q.push("autoplay=1", "mute=1"); }
+      if (e.loop) { q.push("loop=1", "playlist=" + m[1]); }
+      f.src = "https://www.youtube-nocookie.com/embed/" + m[1] + "?" + q.join("&");
+      f.allow = "autoplay; fullscreen; picture-in-picture"; f.setAttribute("allowfullscreen", ""); f.setAttribute("title", e.alt || "Video"); f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
+      box.appendChild(f); return box;
+    }
+    var v = el(e.t === "audio" ? "audio" : "video"); v.controls = true; v.preload = "metadata"; v.loop = !!e.loop;
+    v.src = u + (e.vs || e.ve ? "#t=" + (e.vs || 0) + (e.ve ? "," + e.ve : "") : "");
+    if (e.auto) { v.autoplay = true; if (e.t === "video") { v.muted = true; } }
+    v.addEventListener("error", function () { box.textContent = "This address could not be played. Hearth only plays video from YouTube and from this site's own files."; box.classList.add("failed"); });
+    box.appendChild(v); return box;
+  }
+  function drawEl(e, live) {
     var n = el("div", "dk-el dk-" + e.t);
     n.dataset.id = e.id;
     n.style.left = e.x + "px"; n.style.top = e.y + "px"; n.style.width = e.w + "px"; n.style.height = e.h + "px";
@@ -68,6 +93,7 @@
     if (e.alt) { n.setAttribute("aria-label", e.alt); n.setAttribute("role", "img"); }
     if (e.sh) { n.style.filter = "drop-shadow(4px 6px 8px rgba(0,0,0,.4))"; }
     var sx = e.fx ? -1 : 1, sy = e.fy ? -1 : 1;
+    if (e.t === "video" || e.t === "audio") { n.appendChild(mediaNode(e, live)); return n; }
     if (e.t === "img") {
       var im = el("img"); im.src = e.src || ""; im.alt = e.alt || ""; im.draggable = false;
       var cr = (e.cr || "0,0,0,0").split(",").map(Number), l = cr[0] || 0, tp = cr[1] || 0, r = cr[2] || 0, b = cr[3] || 0;
@@ -129,11 +155,11 @@
     n.appendChild(t);
     return n;
   }
-  function drawSlide(deck, slide) {
+  function drawSlide(deck, slide, live) {
     var box = el("div", "dk-slide");
     box.style.width = deck.w + "px"; box.style.height = deck.h + "px";
     box.style.background = slide.bg || "#ffffff";
-    (slide.els || []).forEach(function (e) { box.appendChild(drawEl(e)); });
+    (slide.els || []).forEach(function (e) { box.appendChild(drawEl(e, live)); });
     return box;
   }
   function scaled(deck, slide, width) {
@@ -387,6 +413,24 @@
     pick(tools2, "Start", [["click", "On click"], ["with", "With previous"], ["after", "After previous"]], function (v) {
       st.animOn = v; var s = slide(), list = (s.an || []).map(function (a) { return st.ids.indexOf(a.id) >= 0 ? { id: a.id, fx: a.fx, on: v } : a; });
       if (list.length) { run([{ t: "an", id: s.id, an: list }]); }
+    });
+    tools2 = grp(bar2, "Media");
+    function addMedia(kind) {
+      var u = window.prompt((kind === "audio" ? "Audio" : "Video") + " address: a YouTube link, or a file on this site (/files/...)");
+      if (!u) { return; }
+      u = u.trim();
+      if (!/^(https:\/\/|\/(?!\/))/.test(u) || /[\\"'<> ]/.test(u)) { st.status = "Use an https address or a path on this site."; draw(); return; }
+      addEl(kind, { url: u, w: kind === "audio" ? 420 : 640, h: kind === "audio" ? 60 : 360, x: 200, y: 160 });
+    }
+    btn(tools2, "Video", "Add a video from a YouTube link or this site", function () { addMedia("video"); });
+    btn(tools2, "Audio", "Add audio from this site", function () { addMedia("audio"); });
+    btn(tools2, "Autoplay", "Start by itself when the slide shows", tog("auto"));
+    btn(tools2, "Loop", "Play again when it ends", tog("loop"));
+    btn(tools2, "Start/stop", "Set where in the media it starts and stops, in seconds", function () {
+      var e = selEls()[0]; if (!e || (e.t !== "video" && e.t !== "audio")) { return; }
+      var a = window.prompt("Start at (seconds)", String(e.vs || 0)); if (a === null) { return; }
+      var b = window.prompt("Stop at (seconds, 0 for the end)", String(e.ve || 0)); if (b === null) { return; }
+      putSel({ vs: Math.max(0, +a || 0), ve: Math.max(0, +b || 0) });
     });
     tools2 = grp(bar2, "Table");
     pick(tools2, "Insert table", [["2x2", "2 by 2"], ["3x3", "3 by 3"], ["4x4", "4 by 4"], ["5x3", "5 rows by 3"], ["3x5", "3 rows by 5"]], function (v) {
@@ -860,7 +904,7 @@
         stage.textContent = "";
         var s = deck.slides[i]; if (!s) { return; }
         var k = Math.min(window.innerWidth / deck.w, window.innerHeight / deck.h);
-        var c = drawSlide(deck, s); c.style.transform = "scale(" + k + ")"; c.style.transformOrigin = "0 0";
+        var c = drawSlide(deck, s, true); c.style.transform = "scale(" + k + ")"; c.style.transformOrigin = "0 0";
         var f = el("div", "dk-pframe"); f.style.width = (deck.w * k) + "px"; f.style.height = (deck.h * k) + "px"; f.appendChild(c);
         if (s.tr && dir) { f.classList.add("tr-" + s.tr); }
         stage.appendChild(f);
@@ -904,7 +948,7 @@
         if (document.fullscreenElement) { document.exitFullscreen().catch(function () {}); }
         over.remove(); draw();
       }
-      over.addEventListener("click", function (e) { if (link(e.target.closest && e.target.closest(".dk-el"))) { return; } step(1); });
+      over.addEventListener("click", function (e) { if (e.target.closest && e.target.closest(".dk-media-box")) { return; } if (link(e.target.closest && e.target.closest(".dk-el"))) { return; } step(1); });
       over.addEventListener("mousemove", function (e) { if (!laser.hidden) { laser.style.left = e.clientX + "px"; laser.style.top = e.clientY + "px"; } });
       document.addEventListener("keydown", key, true); window.addEventListener("resize", onResize);
       if (over.requestFullscreen) { over.requestFullscreen().catch(function () {}); }

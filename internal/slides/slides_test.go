@@ -29,6 +29,8 @@ func sampleOps() []Op {
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "pic", "t": "img", "x": 10.0, "y": 10.0, "w": 100.0, "h": 100.0, "src": "data:image/png;base64,AAAA", "cr": "0.1,0.1,0.2,0.2", "mask": "ellipse", "br": 0.2, "ct": -0.3, "gs": true, "sh": true})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "tb", "t": "table", "x": 60.0, "y": 300.0, "w": 600.0, "h": 150.0, "size": 22.0, "tbl": `{"rows":[["Item","Qty"],["Pumps","4"]],"head":true,"cw":[2,1]}`})},
 		{T: "an", ID: "s1", An: []Anim{{ID: "e1", Fx: "fade", On: "click"}, {ID: "ln", Fx: "fly", On: "with"}}},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "t": "video", "x": 20.0, "y": 20.0, "w": 320.0, "h": 180.0, "url": "https://www.youtube.com/watch?v=abc123", "vs": 5.0, "ve": 20.0, "auto": true, "loop": true})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "au", "t": "audio", "x": 20.0, "y": 220.0, "w": 320.0, "h": 40.0, "url": "/files/theme.mp3"})},
 		{T: "sz", W: 1024, H: 768},
 		{T: "s-", ID: "gone"},
 		{T: "e", SID: "gone", El: el(map[string]any{"id": "x", "t": "text"})},
@@ -50,7 +52,7 @@ func TestOpsApply(t *testing.T) {
 		t.Fatalf("order %v", d.Slides)
 	}
 	s1 := d.Slides[1]
-	if s1.Bg != "#e7f5ff" || s1.Notes == "" || len(s1.Els) != 5 || s1.Els[0].ID != "e1" || s1.Els[1].ID != "ln" || s1.Els[2].ID != "e3" || s1.Els[0].Text != "Quarterly review" || !s1.Els[0].I {
+	if s1.Bg != "#e7f5ff" || s1.Notes == "" || len(s1.Els) != 7 || s1.Els[0].ID != "e1" || s1.Els[1].ID != "ln" || s1.Els[2].ID != "e3" || s1.Els[0].Text != "Quarterly review" || !s1.Els[0].I {
 		t.Fatalf("%+v", s1)
 	}
 }
@@ -68,6 +70,10 @@ func TestBadEditsAreRefused(t *testing.T) {
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "cr": "0.6,0,0.6,0"})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "mask": "bomb"})},
 		{T: "sz", W: 10, H: 10},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "url": "javascript:alert(1)"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "url": "//evil.example/x.mp4"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "url": "https://a.example/x\"onload=1"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "ve": -3.0})},
 		{T: "an", ID: "s1", An: []Anim{{ID: "e1", Fx: "spiral", On: "click"}}},
 		{T: "an", ID: "s1", An: []Anim{{ID: "e1", Fx: "fade", On: "click"}, {ID: "e1", Fx: "zoom", On: "with"}}},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "tb", "t": "table", "tbl": `{"rows":[["a","b"],["c"]]}`})},
@@ -145,6 +151,7 @@ func TestPPTXRoundTrip(t *testing.T) {
 			t.Fatalf("slide %d: %d elements, want %d", i, len(b.Els), len(s.Els))
 		}
 		for j, e := range s.Els {
+			e = mediaText(e)
 			g := b.Els[j]
 			wantC, wantAl := e.C, e.Al
 			if e.T == "text" && wantC == "" {
@@ -294,6 +301,7 @@ func TestODPRoundTrip(t *testing.T) {
 			t.Fatalf("slide %d: %+v want %+v", i, b, s)
 		}
 		for j, e := range s.Els {
+			e = mediaText(e)
 			g := b.Els[j]
 			want := e.T
 			if want == "arrow" {

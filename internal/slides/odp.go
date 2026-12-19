@@ -85,6 +85,7 @@ func (d *Deck) ODP() ([]byte, error) {
 		}
 		fmt.Fprintf(&body, `<draw:page draw:name="page%d" draw:style-name="%s" draw:master-page-name="Default"%s>`, si+1, pg, vis)
 		for _, e := range s.Els {
+			e = mediaText(e)
 			w, h := e.W, e.H
 			gs, ps := next("gr"), next("pa")
 			fill := `draw:fill="none"`

@@ -20,10 +20,15 @@
       { id: "e1", t: "text", x: 100, y: 250, w: 1080, h: 130, text: title, size: 64, b: true, al: "c" },
       { id: "e2", t: "text", x: 100, y: 400, w: 1080, h: 70, text: "Click to add a subtitle", size: 28, c: "#666666", al: "c" }] }] };
   }
-  var TYPES = { text: 1, rect: 1, ellipse: 1, img: 1, round: 1, tri: 1, diamond: 1, star: 1, rarrow: 1, larrow: 1, line: 1, arrow: 1, table: 1 };
+  var TYPES = { text: 1, rect: 1, ellipse: 1, img: 1, round: 1, tri: 1, diamond: 1, star: 1, rarrow: 1, larrow: 1, line: 1, arrow: 1, table: 1, video: 1, audio: 1 };
   var FX = { appear: 1, fade: 1, fly: 1, zoom: 1, spin: 1 };
   var TRANS = { "": 1, none: 1, fade: 1, slide: 1, zoom: 1, flip: 1, cube: 1, gallery: 1, dissolve: 1 };
   function validLink(s) { return s === "" || (s.length <= 2000 && /^(https:\/\/|http:\/\/|mailto:|#slide:)/.test(s) && !/[\\"<> \n]/.test(s)); }
+  function validMedia(s) {
+    if (s === "") { return true; }
+    if (s.length > 2000 || /[\\"'<> \n\r]/.test(s)) { return false; }
+    return s.indexOf("https://") === 0 || (s.charAt(0) === "/" && s.charAt(1) !== "/");
+  }
   function validTable(s) {
     if (s === "") { return true; }
     if (s.length > 60000) { return false; }
@@ -70,6 +75,9 @@
       case "gs": case "sh": if (typeof v !== "boolean") { throw new Error("bad"); } e[k] = v; return;
       case "mask": if (v !== "" && v !== "ellipse" && v !== "round" && v !== "tri" && v !== "diamond" && v !== "star") { throw new Error("bad"); } e.mask = v; return;
       case "cr": if (typeof v !== "string" || !validCrop(v)) { throw new Error("bad"); } e.cr = v; return;
+      case "url": if (typeof v !== "string" || !validMedia(v)) { throw new Error("bad"); } e.url = v; return;
+      case "vs": case "ve": if (!num(v, 0, 86400)) { throw new Error("bad"); } e[k] = v; return;
+      case "auto": case "loop": if (typeof v !== "boolean") { throw new Error("bad"); } e[k] = v; return;
       case "tbl": if (typeof v !== "string" || !validTable(v)) { throw new Error("bad"); } e.tbl = v; return;
       case "g": if (typeof v !== "string" || (v !== "" && !validID(v))) { throw new Error("bad"); } e.g = v; return;
       case "link": if (typeof v !== "string" || !validLink(v)) { throw new Error("bad"); } e.link = v; return;

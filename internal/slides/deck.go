@@ -63,7 +63,12 @@ type El struct {
 	Gs     bool    `json:"gs,omitempty"`   // shown in gray
 	Sh     bool    `json:"sh,omitempty"`   // drop shadow
 	Tbl    string  `json:"tbl,omitempty"`  // a table's rows, as JSON: {"rows":[["a","b"]],"head":true,"cw":[1,2]}
-	G      string  `json:"g,omitempty"`    // the group it belongs to; items with the same g move and select together
+	URL    string  `json:"url,omitempty"`  // a video or audio address: https, or a path on this site
+	VS     float64 `json:"vs,omitempty"`   // seconds into the media to start
+	VE     float64 `json:"ve,omitempty"`   // seconds into the media to stop; 0 plays to the end
+	Auto   bool    `json:"auto,omitempty"` // starts by itself when the slide shows
+	Loop   bool    `json:"loop,omitempty"`
+	G      string  `json:"g,omitempty"` // the group it belongs to; items with the same g move and select together
 }
 
 // Anim is one object animation: which item, how it arrives, and what starts it.
@@ -77,9 +82,20 @@ var animFx = map[string]bool{"appear": true, "fade": true, "fly": true, "zoom": 
 
 // ElTypes are the kinds of item a slide holds.
 var ElTypes = map[string]bool{"text": true, "rect": true, "ellipse": true, "img": true, "round": true, "tri": true, "diamond": true, "star": true,
-	"rarrow": true, "larrow": true, "line": true, "arrow": true, "table": true}
+	"rarrow": true, "larrow": true, "line": true, "arrow": true, "table": true, "video": true, "audio": true}
 
 var transitions = map[string]bool{"": true, "none": true, "fade": true, "slide": true, "zoom": true, "flip": true, "cube": true, "gallery": true, "dissolve": true}
+
+// validMedia accepts an https address or a path on this site, and nothing that could break out of an attribute.
+func validMedia(s string) bool {
+	if s == "" {
+		return true
+	}
+	if len(s) > 2000 || strings.ContainsAny(s, "\\\"'<> \n\r") {
+		return false
+	}
+	return strings.HasPrefix(s, "https://") || (strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "//"))
+}
 
 var masks = map[string]bool{"": true, "ellipse": true, "round": true, "tri": true, "diamond": true, "star": true}
 
@@ -447,6 +463,32 @@ func (e *El) set(k string, v any) error {
 			return ErrBad
 		}
 		e.Cr = s
+	case "url":
+		s, ok := v.(string)
+		if !ok || !validMedia(s) {
+			return ErrBad
+		}
+		e.URL = s
+	case "vs", "ve":
+		f, ok := num(v, 0, 86400)
+		if !ok {
+			return ErrBad
+		}
+		if k == "vs" {
+			e.VS = f
+		} else {
+			e.VE = f
+		}
+	case "auto", "loop":
+		b, ok := v.(bool)
+		if !ok {
+			return ErrBad
+		}
+		if k == "auto" {
+			e.Auto = b
+		} else {
+			e.Loop = b
+		}
 	case "tbl":
 		s, ok := v.(string)
 		if !ok || !validTable(s) {
@@ -646,4 +688,12 @@ func (d *Deck) Apply(op Op) error {
 		return ErrBad
 	}
 	return nil
+}
+
+// mediaText is how a video or audio item travels into a file format that has no place for one: a text box holding its address.
+func mediaText(e El) El {
+	if e.T != "video" && e.T != "audio" {
+		return e
+	}
+	return El{ID: e.ID, T: "text", X: e.X, Y: e.Y, W: e.W, H: e.H, Text: e.URL, Size: 20, C: "#1c7ed6", U: true, Alt: e.Alt}
 }

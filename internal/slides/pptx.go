@@ -92,6 +92,7 @@ func (d *Deck) PPTX() ([]byte, error) {
 		sb.WriteString(`<p:spTree>` + emptyTree)
 		srels := [][3]string{{"rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"}}
 		for k, e := range s.Els {
+			e = mediaText(e)
 			id := k + 2
 			switch e.T {
 			case "img":
