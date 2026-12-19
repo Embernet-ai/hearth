@@ -746,6 +746,35 @@
       if (fresh) { ops.push({ t: "s-", id: deck.slides[0].id }); }
       st.ids = []; run(ops); st.cur = fresh ? 0 : at; st.status = "Template added: " + sls.length + " slides."; draw();
     }
+    function publishDialog() {
+      var o = el("div", "dk-help"), box = el("div", "dk-helpbox dk-pubdlg"), body = el("div");
+      box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Publish to the web");
+      box.appendChild(el("h3", "", "Publish to the web")); box.appendChild(body);
+      var c = el("button", "ghost small", "Close"); c.type = "button"; c.addEventListener("click", function () { o.remove(); }); box.appendChild(c);
+      function call(path, post) { return fetch("/slides/" + docId + "/" + path, { method: post ? "POST" : "GET", credentials: "same-origin", headers: { Accept: "application/json" } }).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || "failed"); } return j; }); }); }
+      function show(j) {
+        body.textContent = "";
+        if (!j.published) {
+          body.appendChild(el("p", "small", "Anyone with the link can read this presentation, with no sign in. They cannot change it. You can stop at any time and the link stops working."));
+          var go = el("button", "primary small", "Publish"); go.type = "button"; go.disabled = !j.canManage;
+          go.addEventListener("click", function () { call("publish", true).then(show).catch(function (x) { body.appendChild(el("p", "small", x.message)); }); }); body.appendChild(go);
+          if (!j.canManage) { body.appendChild(el("p", "small", "Only someone who can edit the presentation publishes it.")); }
+          return;
+        }
+        var url = window.location.origin + j.path;
+        body.appendChild(el("p", "small", "This presentation is published. Anyone with this link can read it."));
+        var link = el("input"); link.readOnly = true; link.value = url; link.setAttribute("aria-label", "Public link"); link.style.width = "100%"; body.appendChild(link);
+        var cp = el("button", "ghost small", "Copy link"); cp.type = "button"; cp.addEventListener("click", function () { link.select(); if (navigator.clipboard) { navigator.clipboard.writeText(url).catch(function () {}); } else { document.execCommand("copy"); } cp.textContent = "Copied"; }); body.appendChild(cp);
+        var open = el("a", "button small", "Open"); open.href = url; open.target = "_blank"; open.rel = "noopener"; body.appendChild(open);
+        body.appendChild(el("p", "small", "Embed it in a page:"));
+        var code = el("textarea"); code.readOnly = true; code.rows = 3; code.style.width = "100%"; code.setAttribute("aria-label", "Embed code");
+        code.value = '<iframe src="' + url + '?embed=1" width="960" height="569" frameborder="0" allowfullscreen></iframe>'; body.appendChild(code);
+        if (j.canManage) { var stop = el("button", "ghost small", "Stop publishing"); stop.type = "button"; stop.addEventListener("click", function () { call("unpublish", true).then(show).catch(function () {}); }); body.appendChild(stop); }
+      }
+      call("publish", false).then(show).catch(function (x) { body.textContent = x.message; });
+      o.appendChild(box); o.addEventListener("click", function (e) { if (e.target === o) { o.remove(); } }); document.body.appendChild(o);
+    }
+    btn(tools, "Publish to the web", "Share a read only link to this presentation, and the code to embed it", function () { publishDialog(); }, "", true);
     btn(tools, "Templates", "Start from one of our own decks", function () { templateGallery(deck.w, deck.h, uid, useTemplate, function (d, s, w) { return scaled(d, s, w); }); });
     tools = grp(bar1, "Edit");
     btn(tools, "Undo", "Undo (Ctrl+Z)", undo); btn(tools, "Redo", "Redo (Ctrl+Y)", redo);
@@ -974,7 +1003,7 @@
     pick(tools2, "Download", [["pptx", "PowerPoint (.pptx)"], ["odp", "OpenDocument (.odp)"], ["png", "This slide as PNG"], ["jpg", "This slide as JPEG"], ["allpng", "Every slide as PNG (zip)"], ["svg", "This slide as SVG"], ["txt", "Plain text (.txt)"], ["pdf", "PDF (print every slide)"], ["notes", "Slides with notes"], ["h2", "Handout, 2 per page"], ["h4", "Handout, 4 per page"], ["h6", "Handout, 6 per page"]], function (v) { exportAs(v); }, true);
     // ---- the menu bar and the one context toolbar: every control above is moved into one of them, so every action stays reachable ----
     var MENUS = [
-      ["File", ["Templates", "Download"]],
+      ["File", ["Templates", "Publish to the web", "Download"]],
       ["Edit", ["Copy", "Cut", "Paste", "Remove", "Find"]],
       ["View", ["Comments", "Sorter", "Master", "From start", "Presenter view", "Questions"]],
       ["Insert", ["Comment", "Text", "Shape", "Line", "Arrow", "Picture", "By link", "Video", "Audio", "Insert table", "From Sheets", "Diagram", "Word art", "Equation", "Special characters", "Slide number"]],
@@ -1877,7 +1906,44 @@
     root.hearthDeckApi = { run: run, undo: undo, redo: redo, state: st, deck: function () { return deck; }, present: present };
   }
 
-  function scan() { var root = document.querySelector("[data-deck]"); if (root) { init(root); } }
+  // ---- the public viewer: a published deck, read only, one slide at a time, scaled to whatever frames it ----
+  function initView(root) {
+    if (root.dataset.on) { return; } root.dataset.on = "1";
+    var embed = /[?&]embed=1/.test(window.location.search), deck = null, i = 0;
+    root.style.cssText = "position:relative;width:100%;height:100%;overflow:hidden;background:#111";
+    var stage = el("div"), bar = el("div", "dk-vbar"), prev = el("button", "ghost small", "Previous"), next = el("button", "ghost small", "Next"), count = el("span", "small"), full = el("button", "ghost small", "Full screen");
+    [prev, next, full].forEach(function (b) { b.type = "button"; });
+    prev.setAttribute("aria-label", "Previous slide"); next.setAttribute("aria-label", "Next slide");
+    stage.style.cssText = "position:absolute;left:0;top:0;right:0;bottom:" + (embed ? "0" : "2.6rem") + ";display:flex;align-items:center;justify-content:center";
+    bar.style.cssText = "position:absolute;left:0;right:0;bottom:0;height:2.6rem;display:" + (embed ? "none" : "flex") + ";gap:.6rem;align-items:center;justify-content:center;background:#1b1b1f";
+    bar.appendChild(prev); bar.appendChild(count); bar.appendChild(next); bar.appendChild(full); root.appendChild(stage); root.appendChild(bar);
+    function paint() {
+      if (!deck) { return; }
+      var w = stage.clientWidth, h = stage.clientHeight, k = Math.min(w / deck.w, h / deck.h) || 1;
+      stage.textContent = "";
+      var wrap = el("div"); wrap.style.cssText = "width:" + deck.w * k + "px;height:" + deck.h * k + "px;position:relative;overflow:hidden";
+      var sl = drawSlide(deck, deck.slides[i], true); sl.style.transform = "scale(" + k + ")"; sl.style.transformOrigin = "0 0"; wrap.appendChild(sl); stage.appendChild(wrap);
+      count.textContent = "Slide " + (i + 1) + " of " + deck.slides.length; prev.disabled = i === 0; next.disabled = i >= deck.slides.length - 1;
+    }
+    function go(d) { var n = i + d; if (n >= 0 && n < deck.slides.length) { i = n; paint(); } }
+    prev.addEventListener("click", function () { go(-1); }); next.addEventListener("click", function () { go(1); });
+    full.addEventListener("click", function () { if (document.fullscreenElement) { document.exitFullscreen(); } else if (root.requestFullscreen) { root.requestFullscreen(); } });
+    stage.addEventListener("click", function (e) { if (!e.target.closest("[data-link]")) { go(1); } });
+    document.addEventListener("keydown", function (e) {
+      if (!deck) { return; }
+      if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown" || e.key === "ArrowDown") { e.preventDefault(); go(1); }
+      else if (e.key === "ArrowLeft" || e.key === "PageUp" || e.key === "ArrowUp") { e.preventDefault(); go(-1); }
+      else if (e.key === "Home") { i = 0; paint(); } else if (e.key === "End") { i = deck.slides.length - 1; paint(); }
+    });
+    window.addEventListener("resize", paint);
+    fetch(root.dataset.src, { credentials: "omit" }).then(function (r) { if (!r.ok) { throw new Error("gone"); } return r.text(); }).then(function (t) {
+      deck = D.parse(t); (deck.slides || []).forEach(function (sl) { sl.els = sl.els || []; }); if (!deck.slides.length) { throw new Error("empty"); }
+      var m = /#(\d+)$/.exec(window.location.hash); if (m && +m[1] >= 1 && +m[1] <= deck.slides.length) { i = +m[1] - 1; }
+      paint();
+    }).catch(function () { stage.textContent = "This presentation is not published any more."; stage.style.color = "#fff"; });
+  }
+
+  function scan() { var root = document.querySelector("[data-deck]"); if (root) { init(root); } var v = document.querySelector("[data-deckview]"); if (v) { initView(v); } }
   document.addEventListener("hearth:load", scan);
   window.addEventListener("load", scan);
   scan();

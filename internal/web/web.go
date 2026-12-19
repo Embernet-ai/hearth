@@ -52,6 +52,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/crmforms"
 	"github.com/Embernet-ai/hearth/internal/crmmarketing"
 	"github.com/Embernet-ai/hearth/internal/crmops"
+	"github.com/Embernet-ai/hearth/internal/deckpub"
 	"github.com/Embernet-ai/hearth/internal/deckqa"
 	"github.com/Embernet-ai/hearth/internal/deptreq"
 	"github.com/Embernet-ai/hearth/internal/docs"
@@ -208,7 +209,9 @@ type Server struct {
 	collab     *collab.Engine
 	comments   *comments.Service
 	// deckqa keeps a presentation's audience questions in the database. Nil keeps them in memory (a server built without one).
-	deckqa   *deckqa.Service
+	deckqa *deckqa.Service
+	// deckpub keeps the public links of published presentations. Nil leaves publishing off the server.
+	deckpub  *deckpub.Service
 	oidc     *auth.OIDC
 	oidcName string
 	// hideLocalLogin leaves the email and password form off the sign-in page.
@@ -301,6 +304,7 @@ type Deps struct {
 	Collab    *collab.Engine
 	Comments  *comments.Service
 	DeckQA    *deckqa.Service
+	DeckPub   *deckpub.Service
 	API       *api.Service
 	Offline   *offline.Service
 	Teams     teams.Store
@@ -406,7 +410,7 @@ func New(d Deps) (*Server, error) {
 		scim:       d.SCIM,
 		inboundKey: d.InboundKey, mailReady: d.MailReady, baseURL: d.BaseURL,
 		version: d.Version,
-		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, comments: d.Comments, deckqa: d.DeckQA, oidc: d.OIDC,
+		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, comments: d.Comments, deckqa: d.DeckQA, deckpub: d.DeckPub, oidc: d.OIDC,
 		oidcName: d.OIDCName, hideLocalLogin: d.HideLocalLogin,
 		notifyDB: d.NotifyDB, searchDB: d.NotifyDB, workerOn: d.WorkerOn, log: d.Log,
 	}
@@ -1398,6 +1402,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /book/{slug}", s.getBook)
 	mux.HandleFunc("POST /book/{slug}", s.postBook)
 	mux.HandleFunc("GET /w/{id}", s.getPublicWiki)
+	mux.HandleFunc("GET /p/slides/{token}", s.getPublicDeck)
+	mux.HandleFunc("GET /p/slides/{token}/deck.json", s.getPublicDeckJSON)
 
 	mux.HandleFunc("GET /login/sso", s.startSSO)
 	mux.HandleFunc("GET /chat/embed", s.chatEmbed)
@@ -1836,6 +1842,9 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /slides/{id}/export/{ext}", s.getDeckExport)
 	authed.HandleFunc("GET /slides/{id}/qa", s.getDeckQA)
 	authed.HandleFunc("POST /slides/{id}/qa", s.postDeckQA)
+	authed.HandleFunc("GET /slides/{id}/publish", s.getDeckPublish)
+	authed.HandleFunc("POST /slides/{id}/publish", s.postDeckPublish)
+	authed.HandleFunc("POST /slides/{id}/unpublish", s.postDeckUnpublish)
 	authed.HandleFunc("POST /slides/{id}/qa/{act}", s.postDeckQAAct)
 	authed.HandleFunc("POST /slides/{id}/title", s.postDeckTitle)
 	authed.HandleFunc("GET /collab/{id}/open", s.collabOpen)
