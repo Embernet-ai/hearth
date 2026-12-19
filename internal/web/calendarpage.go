@@ -191,7 +191,7 @@ func (s *Server) postCalendarEvent(w http.ResponseWriter, r *http.Request) {
 	var err2 error
 	// An event for a colleague whose calendar was shared with edit rights goes on their calendar.
 	if owner := strings.TrimSpace(r.FormValue("calendar")); owner != "" && owner != id.PrincipalID {
-		sh, ok := s.calendar.(*cal.Service)
+		sh, ok := s.calendar.(cal.Sharing)
 		if !ok {
 			s.fail(w, r, http.StatusNotFound, "calendars are not shared on this deployment")
 			return
@@ -225,7 +225,7 @@ func (s *Server) deleteCalendarEvent(w http.ResponseWriter, r *http.Request) {
 	err := s.calendar.Delete(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"))
 	if errors.Is(err, cal.ErrNotFound) {
 		// Not theirs: it may be on a calendar whose owner gave them edit rights.
-		if sh, ok := s.calendar.(*cal.Service); ok {
+		if sh, ok := s.calendar.(cal.Sharing); ok {
 			err = sh.DeleteShared(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"))
 		}
 	}
@@ -318,7 +318,7 @@ type calTeam struct{ ID, Name string }
 
 // calendarSharing reads the sharing section and adds the ticked colleagues' events to the entries.
 func (s *Server) calendarSharing(r *http.Request, from, to time.Time, entries *[]cal.Entry) *CalSharePage {
-	sh, ok := s.calendar.(*cal.Service)
+	sh, ok := s.calendar.(cal.Sharing)
 	if !ok {
 		return nil
 	}
@@ -354,7 +354,7 @@ func (s *Server) calendarSharing(r *http.Request, from, to time.Time, entries *[
 }
 
 func (s *Server) postCalendarShare(w http.ResponseWriter, r *http.Request) {
-	sh, ok := s.calendar.(*cal.Service)
+	sh, ok := s.calendar.(cal.Sharing)
 	if !ok {
 		s.fail(w, r, http.StatusNotFound, "calendars are not shared on this deployment")
 		return
@@ -376,7 +376,7 @@ func (s *Server) postCalendarShare(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) postCalendarUnshare(w http.ResponseWriter, r *http.Request) {
-	sh, ok := s.calendar.(*cal.Service)
+	sh, ok := s.calendar.(cal.Sharing)
 	if !ok {
 		s.fail(w, r, http.StatusNotFound, "calendars are not shared on this deployment")
 		return
