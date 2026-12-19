@@ -198,7 +198,11 @@
     if (s.dead) { return; }
     var body = s.h.presence ? s.h.presence() : {};
     s.fetchJSON("/collab/" + s.id + "/presence", body).then(function (r) {
-      if (r.status === 200) { s.me = r.json.me || s.me; s.h.peers && s.h.peers(r.json.peers || [], s.me); }
+      if (r.status === 200) {
+        s.me = r.json.me || s.me; s.h.peers && s.h.peers(r.json.peers || [], s.me);
+        // The live signal can be missed (a dropped stream, a sleeping tab); the heartbeat says where the document is, so the next beat catches up.
+        if (r.json.rev > s.rev) { s.pull(); }
+      }
     }).catch(function () {});
   };
 
@@ -224,6 +228,8 @@
       try { box.setSelectionRange(Math.min(a, md.length), Math.min(b, md.length)); } catch (e) { /* not focused */ }
       return;
     }
+    // The editor changes only what differs and keeps the caret where it is; the old whole-text swap below is the way out.
+    if (rich.applyRemote && rich.applyRemote(md)) { return; }
     var ed = rich.editor, st = ed.state.selection;
     var oldPlain = plain(ed), from = plainAt(ed, st.from), to = plainAt(ed, st.to), focused = ed.isFocused;
     ed.commands.setContent(md, { contentType: "markdown", emitUpdate: false });
@@ -256,6 +262,18 @@
     host.appendChild(t);
   }
 
+  // Draw the other people's carets and selections in the rich editor, from the plain-text offsets they sent.
+  function carets(box, peers, me) {
+    var rich = box.hearthRich;
+    if (!rich || !rich.setCarets) { return; }
+    var ed = rich.editor, list = [];
+    peers.forEach(function (p) {
+      if (p.id === me || !p.sel || p.sel.length < 2) { return; }
+      list.push({ from: posAt(ed, p.sel[0]), to: posAt(ed, p.sel[1]), color: p.color, name: p.name });
+    });
+    rich.setCarets(list);
+  }
+
   function attachText(box) {
     if (box.hearthCollab) { return; }
     var form = box.form;
@@ -264,10 +282,13 @@
         // The page was drawn a moment ago; the server's text is the truth.
         if (box.value !== model) { render(box, model); if (!box.hearthRich) { box.value = model; } }
         setVersion(session.version);
+        var rich = box.hearthRich;
+        if (rich) { rich.editor.on("selectionUpdate", caretMoved); rich.editor.on("update", caretMoved); }
+        else { box.addEventListener("keyup", caretMoved); box.addEventListener("click", caretMoved); }
       },
-      remote: function (model) { render(box, model); },
+      remote: function (model) { render(box, model); if (session.lastPeers) { carets(box, session.lastPeers, session.me); } },
       settled: function (s) { setVersion(s.version); },
-      peers: function (peers, me) { chips(box, peers, me); },
+      peers: function (peers, me) { chips(box, peers, me); session.lastPeers = peers; carets(box, peers, me); },
       presence: function () {
         var ed = box.hearthRich && box.hearthRich.editor;
         if (!ed) { return { sel: [box.selectionStart || 0, box.selectionEnd || 0] }; }
@@ -280,6 +301,12 @@
       if (f && v) { f.value = v; }
     }
     box.hearthCollab = session;
+    var moved = null;
+    // Tell the others where the caret is soon after it moves, not only on the heartbeat, so their view of it keeps up.
+    function caretMoved() { if (moved || session.dead) { return; } moved = setTimeout(function () { moved = null; session.ping(); }, 350); }
+    // Tell the others where the caret is soon after it moves, not only on the heartbeat, so their view of it keeps up.
+    var moved = null;
+    function caretMoved() { if (moved || session.dead) { return; } moved = setTimeout(function () { moved = null; session.ping(); }, 350); }
     box.addEventListener("input", function () { if (!session.dead && session.model !== null) { session.local(box.value); } });
     if (form) {
       // Saving sends the title and the text together; first let every typed edit settle and take the settled text.

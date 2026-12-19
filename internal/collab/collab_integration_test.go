@@ -95,6 +95,10 @@ func TestTwoPeopleEditAtOnceAndNothingIsLost(t *testing.T) {
 	if st.Body != "hello big world!" {
 		t.Fatalf("body %q", st.Body)
 	}
+	// The heartbeat reports the revision, so a browser that missed the live signal sees it is behind.
+	if rev, err := e.Rev(ctx, org, bs, d.ID); err != nil || rev != 2 {
+		t.Fatalf("rev %d, %v", rev, err)
+	}
 	if _, err := e.Submit(ctx, org, bs, d.ID, 5, op(0, 0, "x")); err == nil {
 		t.Fatal("an edit from a revision the server has not reached was taken")
 	}
