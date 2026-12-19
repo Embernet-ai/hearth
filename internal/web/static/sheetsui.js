@@ -347,6 +347,7 @@
     tools.appendChild(peersEl);
 
     // ---- the session ----
+    S.loadEngine(draw); // the Go formula engine, in the page; the sheet answers with the built in one until it arrives
     var adapter = {
       replay: true,
       parse: S.parse, apply: S.apply, transform: S.transform, empty: function () { return false; }, diff: function () { return {}; }

@@ -2,7 +2,7 @@
 // internal/sheets (grid.go and formula.go); internal/collab/testdata/sheet-vectors.json holds the answers both are tested against.
 (function () {
   "use strict";
-  var MAX_ROWS = 5000, MAX_COLS = 104;
+  var MAX_ROWS = 20000, MAX_COLS = 104;
 
   // ---- addresses ----
   function colName(c) { var s = ""; while (c >= 0) { s = String.fromCharCode(65 + (c % 26)) + s; c = Math.floor(c / 26) - 1; } return s; }
@@ -194,12 +194,49 @@
     return v.k === crit.k && compare(v, crit) === 0;
   }
 
-  function Eval(g) { this.g = g; this.memo = {}; this.stack = {}; this.asts = {}; }
+  // The formula engine is the Go one, the same code the server runs, compiled for the browser (cmd/sheetswasm). Until it
+  // has loaded, or where it cannot (an old browser), the engine below answers; a grid is worked out once by the Go
+  // engine and the answers are kept against that grid, which an edit replaces and never changes.
+  var engine = { ready: false, loading: false, waiting: [], cache: typeof WeakMap !== "undefined" ? new WeakMap() : null, base: "" };
+  try { var me = document.currentScript; if (me && me.src) { engine.base = me.src.slice(0, me.src.lastIndexOf("/") + 1); } } catch (_) { /* a page with no current script keeps the fallback */ }
+  function loadEngine(cb) {
+    if (engine.ready) { if (cb) { cb(); } return; }
+    if (cb) { engine.waiting.push(cb); }
+    if (engine.loading || !engine.base || typeof WebAssembly === "undefined" || !engine.cache) { return; }
+    engine.loading = true;
+    var tag = document.createElement("script");
+    tag.src = engine.base + "wasm_exec.js";
+    tag.onload = function () {
+      var go = new window.Go();
+      var fetched = fetch(engine.base + "sheets.wasm");
+      var inst = WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetched, go.importObject) : fetched.then(function (r) { return r.arrayBuffer(); }).then(function (b) { return WebAssembly.instantiate(b, go.importObject); });
+      inst.then(function (r) {
+        go.run(r.instance);
+        engine.ready = typeof window.hearthSheetsEval === "function";
+        var w = engine.waiting; engine.waiting = [];
+        if (engine.ready) { w.forEach(function (f) { f(); }); }
+      }).catch(function () { engine.loading = false; });
+    };
+    tag.onerror = function () { engine.loading = false; };
+    document.head.appendChild(tag);
+  }
+  function engineValues(g) {
+    if (!engine.ready) { return null; }
+    var hit = engine.cache.get(g);
+    if (hit) { return hit; }
+    var out;
+    try { out = JSON.parse(window.hearthSheetsEval(JSON.stringify(g))); } catch (_) { return null; }
+    engine.cache.set(g, out);
+    return out;
+  }
+
+  function Eval(g) { this.g = g; this.memo = {}; this.stack = {}; this.asts = {}; this.pre = engineValues(g); }
   Eval.prototype.cell = function (a) {
     if (Object.prototype.hasOwnProperty.call(this.memo, a)) { return this.memo[a]; }
     var c = this.g.cells[a];
     if (!c || !c.v) { return EMPTY; }
     if (c.v[0] !== "=") { var t = fromTyped(c.v); this.memo[a] = t; return t; }
+    if (this.pre && this.pre[a]) { var p = this.pre[a]; var w = p.k === "" ? num(0) : { k: p.k, n: p.n || 0, s: p.s || "" }; this.memo[a] = w; return w; }
     if (this.stack[a]) { return err(E.CIRC); }
     this.stack[a] = true;
     var v = this.formula(c.v.slice(1));
@@ -629,7 +666,7 @@
 
   window.HearthSheets = {
     colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
-    Eval: Eval, fromTyped: fromTyped, text: text, display: display,
+    Eval: Eval, loadEngine: loadEngine, fromTyped: fromTyped, text: text, display: display,
     rewriteRefs: rewriteRefs, parse: parse, apply: apply, transform: transform, isStructure: isStructure, emptyGrid: emptyGrid,
     MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
   };
