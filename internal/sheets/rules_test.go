@@ -1,6 +1,9 @@
 package sheets
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestConditionalFormatting(t *testing.T) {
 	g := grid(map[string]string{"A1": "5", "A2": "50", "A3": "500", "B1": "late", "B2": "ok", "C1": "1", "C2": "2", "C3": "3"})
@@ -86,5 +89,26 @@ func TestValidation(t *testing.T) {
 	}
 	if items := e.Items(*g.RuleAt("E1")); len(items) != 2 || items[0] != "red" {
 		t.Errorf("items %v", items)
+	}
+}
+
+func TestSortBlock(t *testing.T) {
+	g := grid(map[string]string{"A1": "Name", "B1": "Qty", "A2": "pear", "B2": "3", "A3": "apple", "B3": "10", "A4": "fig", "A5": "kiwi", "B5": "7", "C2": "=B2*2", "C3": "=B3*2", "C5": "=B5*2"})
+	if err := g.Apply(Op{T: "sort", Header: true, Merge: &Merge{R1: 0, C1: 0, R2: 4, C2: 2}, Keys: []SortKey{{Col: 1, Desc: true}}}); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for r := 0; r <= 4; r++ {
+		c := g.Cells[Addr(r, 0)]
+		names = append(names, c.V)
+	}
+	if got := strings.Join(names, ","); got != "Name,apple,kiwi,pear,fig" { // the empty Qty goes last even high to low
+		t.Fatalf("order %s", got)
+	}
+	if g.Cells["C2"].V != "=B2*2" || g.Cells["C3"].V != "=B3*2" || g.Cells["C4"].V != "=B4*2" {
+		t.Fatalf("formulas follow their rows: %q %q %q", g.Cells["C2"].V, g.Cells["C3"].V, g.Cells["C4"].V)
+	}
+	if err := g.Apply(Op{T: "sort", Merge: &Merge{R1: 0, C1: 0, R2: 4, C2: 2}, Keys: []SortKey{{Col: 9}}}); err == nil {
+		t.Fatal("a key outside the block was accepted")
 	}
 }
