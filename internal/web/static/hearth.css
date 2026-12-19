@@ -1342,7 +1342,7 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 
 /* The Notebook (notebook.svelte) */
 .notebook { display: flex; flex-direction: column; gap: .9rem; max-width: 52rem; }
-.notebook-form { align-self: stretch; }
+main .notebook .notebook-form { align-self: stretch; width: 100%; max-width: none; box-sizing: border-box; }
 .notebook-form textarea { min-height: 5rem; }
 .notebook-answer { display: flex; flex-direction: column; gap: .6rem; }
 .notebook-text { white-space: pre-wrap; font-size: 1.02rem; line-height: 1.55; margin: 0; }
