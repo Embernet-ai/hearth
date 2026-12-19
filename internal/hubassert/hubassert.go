@@ -15,12 +15,15 @@ package hubassert
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -302,4 +305,26 @@ func (v *Verifier) verify(ctx context.Context, token string) (*Claims, error) {
 		return nil, errors.New("missing sub")
 	}
 	return &c, nil
+}
+
+// ClientWithCA is an HTTP client that trusts the system roots and the PEM CA in caFile, for a Hub core served by the cluster's own
+// certificate authority. An empty caFile gives the plain client.
+func ClientWithCA(caFile string) (*http.Client, error) {
+	c := &http.Client{Timeout: 5 * time.Second}
+	if strings.TrimSpace(caFile) == "" {
+		return c, nil
+	}
+	pem, err := os.ReadFile(caFile)
+	if err != nil {
+		return nil, fmt.Errorf("hubassert: read CA file: %w", err)
+	}
+	pool, err := x509.SystemCertPool()
+	if err != nil || pool == nil {
+		pool = x509.NewCertPool()
+	}
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, errors.New("hubassert: the CA file holds no certificate")
+	}
+	c.Transport = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}
+	return c, nil
 }
