@@ -172,6 +172,7 @@
         if (op.skip !== undefined && op.skip !== null) { o.skip = !!s.skip; }
         return [o];
       case "sz": return [{ t: "sz", w: d.w, h: d.h }];
+      case "an": k = slideIdx(d, op.id); return k < 0 ? [] : [{ t: "an", id: op.id, an: clone(d.slides[k].an || []) }];
       case "e": case "e-": case "ez":
         k = slideIdx(d, op.sid); if (k < 0) { return []; } s = d.slides[k];
         var id = op.t === "e" ? op.el.id : op.id; at = -1;
@@ -371,6 +372,22 @@
     btn(tools2, "Paste", "Paste (Ctrl+V)", function () { pasteClip(); });
     btn(tools2, "Remove", "Remove the selected items (Delete)", function () { removeSel(); });
     sep(tools2);
+    tools2 = grp(bar2, "Animate");
+    function animSet(fx) {
+      var s = slide(), list = (s.an || []).slice();
+      st.ids.forEach(function (id) {
+        var i = -1; list.forEach(function (a, k) { if (a.id === id) { i = k; } });
+        if (fx === "none") { if (i >= 0) { list.splice(i, 1); } return; }
+        var a = { id: id, fx: fx, on: st.animOn || "click" };
+        if (i >= 0) { list[i] = a; } else { list.push(a); }
+      });
+      run([{ t: "an", id: s.id, an: list }]);
+    }
+    pick(tools2, "Animation", [["appear", "Appear"], ["fade", "Fade in"], ["fly", "Fly in"], ["zoom", "Zoom in"], ["spin", "Spin in"], ["none", "No animation"]], animSet);
+    pick(tools2, "Start", [["click", "On click"], ["with", "With previous"], ["after", "After previous"]], function (v) {
+      st.animOn = v; var s = slide(), list = (s.an || []).map(function (a) { return st.ids.indexOf(a.id) >= 0 ? { id: a.id, fx: a.fx, on: v } : a; });
+      if (list.length) { run([{ t: "an", id: s.id, an: list }]); }
+    });
     tools2 = grp(bar2, "Table");
     pick(tools2, "Insert table", [["2x2", "2 by 2"], ["3x3", "3 by 3"], ["4x4", "4 by 4"], ["5x3", "5 rows by 3"], ["3x5", "3 rows by 5"]], function (v) {
       var p = v.split("x"), r = +p[0], c = +p[1], rows = [];
@@ -646,6 +663,7 @@
         var n2 = canvas.querySelector('[data-id="' + id + '"]');
         if (n2) { n2.classList.add("sel"); if (canEdit && st.ids.length === 1) { ["nw", "ne", "sw", "se"].forEach(function (h) { var g = el("span", "dk-h dk-h-" + h); g.dataset.h = h; n2.appendChild(g); }); } }
       });
+      (s.an || []).forEach(function (a, k) { var nn = canvas.querySelector('[data-id="' + a.id + '"]'); if (nn) { var b = el("span", "dk-anbadge", String(k + 1)); b.title = a.fx + ", " + a.on; nn.appendChild(b); } });
       var one = selEls()[0];
       if (one) { num.value = one.size || ""; fsel.value = one.font || "Calibri"; }
       if (document.activeElement !== notes) { notes.value = s.notes || ""; }
@@ -823,7 +841,22 @@
       laser.hidden = true; cover.hidden = true;
       over.appendChild(stage); over.appendChild(cover); over.appendChild(laser); over.appendChild(hint); document.body.appendChild(over);
       var jump = "", jumpTimer, pw = null, t0 = Date.now(), timerOn = true, paused = 0, pausedAt = 0, ticker = null, pnodes = null;
-      function show(dir) {
+      var groups = [], at = 0, pframe = null;
+      function groupsOf(s) {
+        var out = [];
+        (s.an || []).forEach(function (a) { if (a.on === "click" || !out.length) { out.push([a]); } else { out[out.length - 1].push(a); } });
+        return out;
+      }
+      function playGroup(g) {
+        var delay = 0;
+        g.forEach(function (a) {
+          var n = pframe && pframe.querySelector('[data-id="' + a.id + '"]'); if (!n) { return; }
+          if (a.on === "after") { delay += 600; }
+          n.style.visibility = "visible";
+          if (a.fx !== "appear") { n.style.animation = "dk-fx-" + a.fx + " .6s ease " + (delay / 1000) + "s both"; } else if (delay) { n.style.visibility = "hidden"; setTimeout(function () { n.style.visibility = "visible"; }, delay); }
+        });
+      }
+      function show(dir, done) {
         stage.textContent = "";
         var s = deck.slides[i]; if (!s) { return; }
         var k = Math.min(window.innerWidth / deck.w, window.innerHeight / deck.h);
@@ -831,20 +864,25 @@
         var f = el("div", "dk-pframe"); f.style.width = (deck.w * k) + "px"; f.style.height = (deck.h * k) + "px"; f.appendChild(c);
         if (s.tr && dir) { f.classList.add("tr-" + s.tr); }
         stage.appendChild(f);
+        pframe = f; groups = groupsOf(s); at = 0;
+        groups.forEach(function (g) { g.forEach(function (a) { var n = f.querySelector('[data-id="' + a.id + '"]'); if (n) { n.style.visibility = "hidden"; } }); });
+        if (done) { groups.forEach(function (g) { playGroup(g); g.forEach(function (a) { var n = f.querySelector('[data-id="' + a.id + '"]'); if (n) { n.style.animation = "none"; n.style.visibility = "visible"; } }); }); at = groups.length; }
+        else if (groups.length && groups[0][0].on !== "click") { playGroup(groups[0]); at = 1; }
         hint.textContent = (i + 1) + " / " + deck.slides.length + "   Arrow keys or click to move. Esc to end.";
         if (pnodes) { renderPresenter(); }
       }
-      function onResize() { show(0); }
+      function onResize() { show(0, true); }
       function step(d) {
+        if (d > 0 && at < groups.length) { playGroup(groups[at]); at += 1; return; }
         var j = i + d;
         while (j >= 0 && j < deck.slides.length && deck.slides[j].skip) { j += d; }
         if (j < 0) { return; }
         if (j >= deck.slides.length) { if (d > 0) { stop(); } return; }
-        i = j; show(d);
+        i = j; show(d, d < 0);
       }
       function link(n) {
         var u = n && n.dataset.link; if (!u) { return false; }
-        if (u.indexOf("#slide:") === 0) { var k = slideIdx(deck, u.slice(7)); if (k >= 0) { i = k; show(0); } return true; }
+        if (u.indexOf("#slide:") === 0) { var k = slideIdx(deck, u.slice(7)); if (k >= 0) { i = k; show(0, true); } return true; }
         window.open(u, "_blank", "noopener,noreferrer"); return true;
       }
       function key(e) {
@@ -852,9 +890,9 @@
         if (k === "Escape") { stop(); }
         else if (k === "ArrowRight" || k === " " || k === "PageDown" || k === "ArrowDown" || (k === "Enter" && !jump)) { e.preventDefault(); step(1); }
         else if (k === "ArrowLeft" || k === "PageUp" || k === "Backspace" || k === "ArrowUp") { e.preventDefault(); step(-1); }
-        else if (k === "Home") { i = 0; show(0); } else if (k === "End") { i = deck.slides.length - 1; show(0); }
+        else if (k === "Home") { i = 0; show(0, true); } else if (k === "End") { i = deck.slides.length - 1; show(0, true); }
         else if (/^[0-9]$/.test(k)) { jump += k; clearTimeout(jumpTimer); hint.textContent = "Go to slide " + jump; jumpTimer = setTimeout(function () { jump = ""; show(0); }, 3000); }
-        else if (k === "Enter" && jump) { var n = Math.max(1, Math.min(deck.slides.length, +jump)); jump = ""; i = n - 1; show(0); }
+        else if (k === "Enter" && jump) { var n = Math.max(1, Math.min(deck.slides.length, +jump)); jump = ""; i = n - 1; show(0, true); }
         else if (k.toLowerCase() === "l") { laser.hidden = !laser.hidden; over.style.cursor = laser.hidden ? "pointer" : "none"; }
         else if (k.toLowerCase() === "b") { cover.style.background = "#000"; cover.hidden = !cover.hidden; }
         else if (k.toLowerCase() === "w") { cover.style.background = "#fff"; cover.hidden = !cover.hidden; }

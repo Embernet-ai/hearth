@@ -1482,11 +1482,11 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .dk-cover { position: absolute; inset: 0; z-index: 2; }
 .dk-present .dk-hint { z-index: 4; }
 @keyframes dk-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes dk-slide { from { transform: translateX(8%); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes dk-zoom { from { transform: scale(.82); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dk-slide { from { transform: translateX(8%); opacity: 0; } to { opacity: 1; } }
+@keyframes dk-zoom { from { transform: scale(.82); opacity: 0; } to { opacity: 1; } }
 @keyframes dk-flip { from { transform: perspective(1400px) rotateY(-80deg); opacity: 0; } to { transform: perspective(1400px) none; opacity: 1; } }
 @keyframes dk-cube { from { transform: perspective(1400px) translateX(30%) rotateY(70deg); opacity: .2; } to { transform: perspective(1400px) none; opacity: 1; } }
-@keyframes dk-gallery { from { transform: translateX(-20%) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dk-gallery { from { transform: translateX(-20%) scale(.9); opacity: 0; } to { opacity: 1; } }
 @keyframes dk-dissolve { from { opacity: 0; filter: blur(14px); } to { opacity: 1; filter: none; } }
 .dk-pframe.tr-fade { animation: dk-fade .45s ease both; } .dk-pframe.tr-slide { animation: dk-slide .4s ease both; } .dk-pframe.tr-zoom { animation: dk-zoom .4s ease both; }
 .dk-pframe.tr-flip { animation: dk-flip .55s ease both; } .dk-pframe.tr-cube { animation: dk-cube .6s ease both; } .dk-pframe.tr-gallery { animation: dk-gallery .5s ease both; } .dk-pframe.tr-dissolve { animation: dk-dissolve .6s ease both; }
@@ -1507,3 +1507,8 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
   .dk-pnotes { white-space: pre-wrap; font-size: 11pt; margin-top: .2in; }
 }
 @media (max-width: 700px) { .dk-body { flex-direction: column; } .dk-strip { flex-direction: row; width: 100%; max-height: none; } .dk-pick { max-width: 8rem; } }
+.dk-anbadge { position: absolute; left: -10px; top: -10px; min-width: 20px; height: 20px; border-radius: 10px; background: #e8590c; color: #fff; font: 700 12px/20px sans-serif; text-align: center; z-index: 4; pointer-events: none; }
+@keyframes dk-fx-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dk-fx-fly { from { transform: translateX(-120%); opacity: 0; } to { opacity: 1; } }
+@keyframes dk-fx-zoom { from { transform: scale(.2); opacity: 0; } to { opacity: 1; } }
+@keyframes dk-fx-spin { from { transform: rotate(-360deg) scale(.3); opacity: 0; } to { opacity: 1; } }

@@ -21,6 +21,7 @@
       { id: "e2", t: "text", x: 100, y: 400, w: 1080, h: 70, text: "Click to add a subtitle", size: 28, c: "#666666", al: "c" }] }] };
   }
   var TYPES = { text: 1, rect: 1, ellipse: 1, img: 1, round: 1, tri: 1, diamond: 1, star: 1, rarrow: 1, larrow: 1, line: 1, arrow: 1, table: 1 };
+  var FX = { appear: 1, fade: 1, fly: 1, zoom: 1, spin: 1 };
   var TRANS = { "": 1, none: 1, fade: 1, slide: 1, zoom: 1, flip: 1, cube: 1, gallery: 1, dissolve: 1 };
   function validLink(s) { return s === "" || (s.length <= 2000 && /^(https:\/\/|http:\/\/|mailto:|#slide:)/.test(s) && !/[\\"<> \n]/.test(s)); }
   function validTable(s) {
@@ -89,6 +90,19 @@
         if ((sl.bg && !colorRE.test(sl.bg)) || !TRANS[sl.tr || ""]) { throw new Error("bad"); }
         sl.els.forEach(function (e) { if (!validID(e.id)) { throw new Error("bad"); } });
         d.slides.splice(clamp(op.at || 0, 0, d.slides.length), 0, sl);
+        break;
+      }
+      case "an": {
+        i = slideAt(d, op.id);
+        if (i < 0) { break; }
+        var list = op.an || [], seen = {};
+        if (list.length > MAX_ELS) { throw new Error("bad"); }
+        list.forEach(function (a) {
+          if (!validID(a.id) || !FX[a.fx] || (a.on !== "click" && a.on !== "with" && a.on !== "after") || seen[a.id]) { throw new Error("bad"); }
+          seen[a.id] = 1;
+        });
+        d.slides[i].an = clone(list);
+        if (!d.slides[i].an.length) { delete d.slides[i].an; }
         break;
       }
       case "sz": {

@@ -66,6 +66,15 @@ type El struct {
 	G      string  `json:"g,omitempty"`    // the group it belongs to; items with the same g move and select together
 }
 
+// Anim is one object animation: which item, how it arrives, and what starts it.
+type Anim struct {
+	ID string `json:"id"`
+	Fx string `json:"fx"` // appear, fade, fly, zoom, spin
+	On string `json:"on"` // click, with (the one before) or after (the one before)
+}
+
+var animFx = map[string]bool{"appear": true, "fade": true, "fly": true, "zoom": true, "spin": true}
+
 // ElTypes are the kinds of item a slide holds.
 var ElTypes = map[string]bool{"text": true, "rect": true, "ellipse": true, "img": true, "round": true, "tri": true, "diamond": true, "star": true,
 	"rarrow": true, "larrow": true, "line": true, "arrow": true, "table": true}
@@ -163,6 +172,7 @@ type Slide struct {
 	ID    string `json:"id"`
 	Bg    string `json:"bg,omitempty"`
 	Notes string `json:"notes,omitempty"`
+	An    []Anim `json:"an,omitempty"`   // object animations, in the order they play
 	Tr    string `json:"tr,omitempty"`   // transition into this slide
 	Skip  bool   `json:"skip,omitempty"` // left out when presenting
 	Els   []El   `json:"els"`
@@ -216,8 +226,9 @@ type Op struct {
 	El    map[string]any `json:"el,omitempty"`
 	Bg    *string        `json:"bg,omitempty"`
 	Notes *string        `json:"notes,omitempty"`
-	Z     string         `json:"z,omitempty"` // front, back, fwd or bwd
-	W     int            `json:"w,omitempty"` // sz: the new slide size
+	Z     string         `json:"z,omitempty"`  // front, back, fwd or bwd
+	An    []Anim         `json:"an,omitempty"` // an: the slide's whole animation list
+	W     int            `json:"w,omitempty"`  // sz: the new slide size
 	H     int            `json:"h,omitempty"`
 	Tr    *string        `json:"tr,omitempty"`
 	Skip  *bool          `json:"skip,omitempty"`
@@ -497,6 +508,22 @@ func (d *Deck) Apply(op Op) error {
 		d.Slides = append(d.Slides, Slide{})
 		copy(d.Slides[at+1:], d.Slides[at:])
 		d.Slides[at] = s
+	case "an":
+		i := d.slide(op.ID)
+		if i < 0 {
+			return nil
+		}
+		if len(op.An) > maxEls {
+			return ErrBad
+		}
+		seen := map[string]bool{}
+		for _, a := range op.An {
+			if !validID(a.ID) || !animFx[a.Fx] || (a.On != "click" && a.On != "with" && a.On != "after") || seen[a.ID] {
+				return ErrBad
+			}
+			seen[a.ID] = true
+		}
+		d.Slides[i].An = append([]Anim(nil), op.An...)
 	case "sz":
 		if op.W < 400 || op.W > 4000 || op.H < 300 || op.H > 4000 {
 			return ErrBad
