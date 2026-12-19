@@ -31,6 +31,7 @@ type fx struct {
 	alice, bob  string
 	user, token string
 	cal         *calendar.Service
+	store       calendar.Store
 }
 
 func setup(t *testing.T) *fx {
@@ -62,8 +63,9 @@ func setup(t *testing.T) *fx {
 
 	az := authz.New(pools.Web)
 	f.cal = calendar.New(pools.Web)
+	f.store = calendar.WithSeries(f.cal, calendar.NewSeries(pools.Web, nil))
 	f.pw = dav.NewPasswords(pools.Web)
-	s := dav.New(pools.Web, f.pw, f.cal, f.cal, crm.New(pools.Web, az), az, log)
+	s := dav.New(pools.Web, f.pw, f.store, f.cal, crm.New(pools.Web, az), az, log)
 	mux := http.NewServeMux()
 	s.Register(mux)
 	f.srv = httptest.NewServer(mux)
@@ -157,13 +159,6 @@ func TestACalDAVClientReadsAndWritesTheCalendar(t *testing.T) {
 	es, _ = f.cal.Between(ctx, f.org, f.alice, start.Add(-time.Hour), start.Add(5*time.Hour))
 	if len(es) != 1 || es[0].Title != "Line walk, moved" {
 		t.Fatalf("the move left %+v", es)
-	}
-
-	// A repeating event is refused, not kept as one day.
-	rep := eventFile("phone-uid-2", "Weekly", start)
-	rep.Events()[0].Props.SetText(ical.PropRecurrenceRule, "FREQ=WEEKLY")
-	if _, err := c.PutCalendarObject(ctx, mine+"weekly.ics", rep, nil); err == nil {
-		t.Fatal("a repeating event was accepted and would lose its later days")
 	}
 
 	// Remove it.
@@ -285,5 +280,121 @@ func TestACardDAVClientReadsAndWritesContacts(t *testing.T) {
 	}
 	if hits, _ = c.QueryAddressBook(ctx, book, &carddav.AddressBookQuery{DataRequest: carddav.AddressDataRequest{AllProp: true}}); len(hits) != 0 {
 		t.Fatalf("still there: %d", len(hits))
+	}
+}
+
+// A repeating event goes both ways: the rule, an excluded date and a changed occurrence arrive from the app and are what Hearth shows,
+// and what Hearth holds goes back with the same rule, EXDATE and RECURRENCE-ID.
+func TestARepeatingEventRoundTripsThroughCalDAV(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	c, _ := caldav.NewClient(f.client(f.user, f.token), f.srv.URL+dav.CalPrefix+"/")
+	mine := dav.CalPrefix + "/me/calendars/mine/"
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skip("no zone data")
+	}
+	first := time.Date(2027, 3, 1, 9, 0, 0, 0, ny) // a Monday; the US clocks change on Mar 14
+	file := ical.NewCalendar()
+	file.Props.SetText(ical.PropVersion, "2.0")
+	file.Props.SetText(ical.PropProductID, "-//test//EN")
+	mk := func(title string, st time.Time) *ical.Event {
+		e := ical.NewEvent()
+		e.Props.SetText(ical.PropUID, "weekly-uid")
+		e.Props.SetDateTime(ical.PropDateTimeStamp, time.Now().UTC())
+		tz := func(name string, tm time.Time) {
+			p := ical.NewProp(name)
+			p.Value = tm.In(ny).Format("20060102T150405")
+			p.Params.Set(ical.ParamTimezoneID, "America/New_York")
+			e.Props.Set(p)
+		}
+		tz(ical.PropDateTimeStart, st)
+		tz(ical.PropDateTimeEnd, st.Add(30*time.Minute))
+		e.Props.SetText(ical.PropSummary, title)
+		return e
+	}
+	m := mk("Standup", first)
+	rr := ical.NewProp(ical.PropRecurrenceRule)
+	rr.Value = "FREQ=WEEKLY;BYDAY=MO;COUNT=6"
+	m.Props.Set(rr)
+	ex := ical.NewProp(ical.PropExceptionDates)
+	ex.Value = first.AddDate(0, 0, 7).In(ny).Format("20060102T150405")
+	ex.Params.Set(ical.ParamTimezoneID, "America/New_York")
+	m.Props.Add(ex)
+	file.Children = append(file.Children, m.Component)
+	moved := first.AddDate(0, 0, 14)
+	o := mk("Standup (moved)", moved.Add(2*time.Hour))
+	rid := ical.NewProp(ical.PropRecurrenceID)
+	rid.Value = moved.In(ny).Format("20060102T150405")
+	rid.Params.Set(ical.ParamTimezoneID, "America/New_York")
+	o.Props.Set(rid)
+	file.Children = append(file.Children, o.Component)
+
+	if _, err := c.PutCalendarObject(ctx, mine+"standup.ics", file, nil); err != nil {
+		t.Fatalf("put a repeating event: %v", err)
+	}
+	// Hearth shows the occurrences: six, less the excluded one, with the moved one at its new time and still at 9:00 local after the clocks change.
+	es, err := f.store.Between(ctx, f.org, f.alice, first.Add(-time.Hour), first.AddDate(0, 0, 60))
+	if err != nil || len(es) != 5 {
+		t.Fatalf("occurrences: %d %v", len(es), err)
+	}
+	var sawMoved bool
+	for _, e := range es {
+		if e.Title == "Standup (moved)" {
+			sawMoved = e.StartsAt.In(ny).Hour() == 11
+			continue
+		}
+		if e.StartsAt.In(ny).Hour() != 9 {
+			t.Errorf("%s is not at 9:00 local", e.StartsAt.In(ny))
+		}
+		if e.StartsAt.Equal(first.AddDate(0, 0, 7)) {
+			t.Error("the excluded Monday is still there")
+		}
+	}
+	if !sawMoved {
+		t.Error("the moved occurrence is not at 11:00")
+	}
+	// One file back, with the rule, the exclusion and the change.
+	got, err := c.GetCalendarObject(ctx, mine+"standup.ics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	evs := got.Data.Events()
+	if len(evs) != 2 {
+		t.Fatalf("events in the file: %d", len(evs))
+	}
+	var master *ical.Event
+	var overrides int
+	for i := range evs {
+		if evs[i].Props.Get(ical.PropRecurrenceID) != nil {
+			overrides++
+		} else {
+			master = &evs[i]
+		}
+	}
+	if master == nil || overrides != 1 || master.Props.Get(ical.PropRecurrenceRule).Value != "FREQ=WEEKLY;BYDAY=MO;COUNT=6" || master.Props.Get(ical.PropExceptionDates) == nil {
+		t.Fatalf("the file does not carry the rule, the exclusion and the change: %+v", got.Data)
+	}
+	// Listed once as a file, not once per occurrence.
+	hits, err := c.QueryCalendar(ctx, mine, &caldav.CalendarQuery{CompRequest: caldav.CalendarCompRequest{Name: "VCALENDAR", AllProps: true, AllComps: true}, CompFilter: caldav.CompFilter{Name: "VCALENDAR", Comps: []caldav.CompFilter{{Name: "VEVENT"}}}})
+	if err != nil || len(hits) != 1 {
+		t.Fatalf("query: %d %v", len(hits), err)
+	}
+	// Changing the series from the app rewrites it under the same name.
+	m.Props.Set(func() *ical.Prop { p := ical.NewProp(ical.PropSummary); p.Value = "Daily standup"; return p }())
+	m.Props.Set(func() *ical.Prop { p := ical.NewProp(ical.PropRecurrenceRule); p.Value = "FREQ=DAILY;COUNT=3"; return p }())
+	file.Children = file.Children[:1]
+	if _, err := c.PutCalendarObject(ctx, mine+"standup.ics", file, nil); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if es, _ = f.store.Between(ctx, f.org, f.alice, first.Add(-time.Hour), first.AddDate(0, 0, 60)); len(es) != 3 || es[0].Title != "Daily standup" {
+		t.Fatalf("after the rewrite: %d occurrences %+v", len(es), es)
+	}
+	// Removing it takes the whole series.
+	if err := c.RemoveAll(ctx, mine+"standup.ics", nil); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if es, _ = f.store.Between(ctx, f.org, f.alice, first.Add(-time.Hour), first.AddDate(0, 0, 60)); len(es) != 0 {
+		t.Fatalf("the series is still on the calendar: %d", len(es))
 	}
 }

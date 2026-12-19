@@ -74,6 +74,12 @@ type Entry struct {
 	// Shared is an event on a colleague's calendar shared with the viewer, and Editable says they may remove it.
 	Shared   bool
 	Editable bool
+
+	// SeriesID is set on an occurrence of a repeating event, whose ID is then "ser:<series>:<original start, unix seconds>". Repeats says
+	// how it repeats, in words, and Changed that this occurrence differs from the rest of its series.
+	SeriesID string
+	Repeats  string
+	Changed  bool
 }
 
 // Service reads and writes the calendar.
@@ -91,6 +97,13 @@ type Params struct {
 	AllDay   bool
 	// SpaceID makes this a department's event. Empty makes it the actor's own.
 	SpaceID string
+	// Rule, when set, makes the event repeat. It is an RFC 5545 RRULE value such as FREQ=WEEKLY;BYDAY=MO,WE;COUNT=10, and is read by
+	// the repeating-events layer (WithSeries); a store without it refuses a rule rather than save one day.
+	Rule string
+	// TZ is the zone the repeat is worked out in, so a 9:00 meeting stays at 9:00 across a clock change. Empty means the server's.
+	TZ string
+	// UID is the identifier a calendar app gave the series, kept so it reads back the same.
+	UID string
 }
 
 func (p Params) validate() error {

@@ -169,3 +169,31 @@ describe('calendar apps', () => {
     expect(text(draw('calendar', cal({ On: false })))).not.toContain('app password');
   });
 });
+
+// A repeating event says how it repeats, and changing or deleting one asks which events: this one, this and the following, or all.
+describe('calendar repeats', () => {
+  const day = (entries: any[]) => ({ Date: '2026-11-24T00:00:00Z', InMonth: true, Today: false, Entries: entries });
+  const cal = (entries: any[]) => page({ Month: '2026-11-01T00:00:00Z', PrevMonth: '2026-10', NextMonth: '2026-12', Days: [[day(entries)]], Departments: [] });
+  const occ = { ID: 'ser:abc:1790000000', SeriesID: 'abc', Kind: 'event', Title: 'Standup', Repeats: 'Every week on Mon', StartsAt: '2026-11-24T09:00:00Z', EndsAt: '2026-11-24T09:30:00Z' };
+  test('an occurrence shows how it repeats and offers the three scopes to change and to delete', () => {
+    const d = draw('calendar', cal([occ]));
+    expect(d.querySelector('[data-repeats]')!.textContent).toContain('Every week on Mon');
+    for (const sel of ['[data-series-edit] form[action="/calendar/ser:abc:1790000000/edit"]', '[data-series-delete] form[action="/calendar/ser:abc:1790000000/delete"]']) {
+      const f = d.querySelector(sel)!;
+      expect(f).not.toBeNull();
+      expect([...f.querySelectorAll('input[name="scope"]')].map((i: any) => i.value)).toEqual(['this', 'following', 'all']);
+    }
+  });
+  test('a single event keeps its one Delete button', () => {
+    const d = draw('calendar', cal([{ ID: 'e1', Kind: 'event', Title: 'Lunch' }]));
+    expect(d.querySelector('form[action="/calendar/e1/delete"]')).not.toBeNull();
+    expect(d.querySelector('[data-series-delete]')).toBeNull();
+  });
+  test('the add form can repeat daily, weekly, monthly and yearly, and end on a day or after a count', () => {
+    const d = draw('calendar', cal([]));
+    const opts = [...d.querySelectorAll('select[name="repeat"] option')].map((o: any) => o.value);
+    expect(opts).toEqual(['none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly']);
+    expect([...d.querySelectorAll('select[name="end"] option')].map((o: any) => o.value)).toEqual(['never', 'on', 'after']);
+    expect(d.querySelectorAll('input[name="days"]').length).toBe(7);
+  });
+});
