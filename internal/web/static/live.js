@@ -44,6 +44,16 @@
     // every tab would be felt.
     es.addEventListener("message", refresh);
     es.addEventListener("comment", refresh);
+    // People editing the same document at once (collab.js): the revision moved, or somebody came or went.
+    es.addEventListener("collab", function (ev) { tell("collab", ev.data); });
+    es.addEventListener("presence", function (ev) { tell("presence", ev.data); });
+  }
+
+  function tell(name, data) {
+    var d = {}; try { d = JSON.parse(data); } catch (e) { /* ignore */ }
+    if (name === "presence") { d = { peers: d }; }
+    d.name = name;
+    window.dispatchEvent(new CustomEvent("hearth:collab", { detail: d }));
   }
 
   // When something the page has tagged data-live may have changed, the app is asked to fetch the page's data again

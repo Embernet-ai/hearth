@@ -1269,3 +1269,7 @@ form.quick.sending label{opacity:.6;pointer-events:none}
 .sz-xlarge{font-size:1.7em;line-height:1.2}
 .sz-huge{font-size:2.3em;line-height:1.15}
 .sz-giant{font-size:3.2em;line-height:1.1}
+
+/* People editing the same document at once (collab.js) */
+.collab-peers { margin: 0 0 .35rem; }
+.collab-chip { display: inline-block; border: 2px solid; border-radius: 999px; padding: 0 .55rem; margin-right: .3rem; font-size: .8rem; }

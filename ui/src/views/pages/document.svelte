@@ -388,7 +388,7 @@
           </label>
           {@render mdbar(null)}
           <div  class="mdpair">
-            <textarea  data-rich id="body"  name="body"  rows="10" data-preview data-preview-cards>{dot?.Doc?.Body}</textarea>
+            <textarea  data-rich id="body"  name="body"  rows="10" data-preview data-preview-cards data-collab={dot?.Doc?.Kind === "doc" ? S(dot?.Doc?.ID) : undefined}>{dot?.Doc?.Body}</textarea>
             <div  class="mdpreview prose"  aria-live="polite"></div>
           </div>
           <div  class="row">
