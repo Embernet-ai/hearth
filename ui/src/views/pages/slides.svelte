@@ -9,7 +9,7 @@
 <section  class="slides">
   <div  class="row spread"><h1>Slides</h1></div>
   {#if F.t(dot?.Decks?.Error)}<p  class="notice">{dot?.Decks?.Error}</p>{/if}
-  <div  class="row wrap top">
+  <div  class="sheets-new">
     <form  method="post"  action="/slides"  class="card stack"  data-deck-new>
       <h2>New presentation</h2>
       <label  for="deck-title">Name</label><input  id="deck-title"  name="title"  placeholder="Untitled presentation">

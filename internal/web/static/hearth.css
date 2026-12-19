@@ -1277,7 +1277,7 @@ form.quick.sending label{opacity:.6;pointer-events:none}
 /* Other people's carets and selections in the document editor (editor.js setCarets) */
 .collab-sel { background: color-mix(in srgb, var(--peer) 22%, transparent); }
 /* Sheets (sheetsui.js) */
-.sheets .sheets-new { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
+.sheets .sheets-new, .slides .sheets-new { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
 .sheet-page { display: flex; flex-direction: column; gap: .75rem; }
 .sheet-page .sheet-head, .sheet-page .sheet-head .row { flex-wrap: wrap; gap: .6rem; }
 .sheet-title { font-size: 1.3rem; font-weight: 600; min-width: 16rem; }
