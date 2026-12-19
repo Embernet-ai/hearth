@@ -53,6 +53,27 @@ type Guarded interface {
 	ApplyAs(body string, op json.RawMessage, who string) (string, error)
 }
 
+// Move is rows or columns of one tab of a grid being inserted or deleted, which is what a comment pinned to a cell must follow.
+type Move struct {
+	Tab string // the tab's ID; empty is the first tab
+	Row bool
+	Del bool
+	At  int
+	N   int
+}
+
+// Mover is a Kind whose edits can move places that live outside the body (a comment pinned to a cell). Moves reads the
+// edit as committed, against the body it was applied to.
+type Mover interface {
+	Moves(body string, op json.RawMessage) []Move
+}
+
+// MoveHook is told, inside the edit's transaction, of each Move an edit made.
+type MoveHook func(ctx context.Context, tx pgx.Tx, docID string, m Move) error
+
+// OnMove sets the hook that carries what is pinned to a place along with it.
+func (e *Engine) OnMove(h MoveHook) { e.moved = h }
+
 // Strict is a Kind that cannot rebase an edit on the server. It rejects an edit written against an old revision with
 // ErrBehind and the browser rebases it (the model prosemirror-collab uses), so the server never needs the document's schema.
 type Strict interface{ Strict() }
@@ -82,6 +103,7 @@ type Engine struct {
 	hub   *realtime.Hub
 	log   *slog.Logger
 	kinds map[string]Kind // by documents.kind
+	moved MoveHook
 	// byKind maps a document kind to the Kind that edits it.
 	pmu      sync.Mutex
 	presence map[string]map[string]*Peer // doc id -> principal -> peer
@@ -256,6 +278,13 @@ func (e *Engine) Submit(ctx context.Context, orgID string, actor core.Subjects, 
 	}
 	if err != nil {
 		return nil, err
+	}
+	if mk, ok := k.(Mover); ok && e.moved != nil {
+		for _, m := range mk.Moves(body, op) {
+			if err := e.moved(ctx, tx, docID, m); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if c, ok := k.(Compacter); ok {
 		op = c.Compact(op)

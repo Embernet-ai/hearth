@@ -95,6 +95,8 @@ type Grid struct {
 	Pivots []Pivot `json:"pivots,omitempty"`
 	// Prot are the protection rules of the tab (see protect.go).
 	Prot []Protect `json:"prot,omitempty"`
+	// Notes are the plain notes pinned to cells (see notes.go); they move with their cell.
+	Notes []Note `json:"notes,omitempty"`
 
 	// Name and ID belong to a tab. The grid a document holds is its first tab and has no ID; the others are in Tabs,
 	// each a grid of its own. A document with one tab reads exactly as it did before tabs.
@@ -269,6 +271,8 @@ type Op struct {
 	Pivot *Pivot `json:"pivot,omitempty"`
 	// Prot is the protection rule a protect edit sets; absent, the edit lifts the rule named by ID.
 	Prot *Protect `json:"prot,omitempty"`
+	// Note is the text of a note edit, for the cell named by ID; empty lifts the note.
+	Note string `json:"note,omitempty"`
 }
 
 // Kind is the editing layer's view of a sheet.
@@ -577,6 +581,8 @@ func (g *Grid) applyIn(op Op) error {
 		return g.setPivot(op)
 	case "protect":
 		return g.setProtect(op, "")
+	case "note":
+		return g.setNote(op)
 	case "set":
 		for _, s := range op.Cells {
 			r, c, ok := ParseAddr(s.C)
@@ -747,6 +753,7 @@ func (g *Grid) structure(op Op) error {
 	g.moveLayout(row, op)
 	g.movePivots(row, op.T == "del", op.At, op.N, true, g.TabName())
 	g.moveProt(row, op)
+	g.moveNotes(row, op)
 	return nil
 }
 
@@ -960,6 +967,12 @@ func TransformOp(a, b Op) Op {
 				return Op{T: "noop"}
 			}
 			a.At, a.N = lo, hi-lo+1
+		case "note":
+			if cell := RewriteRefs(a.ID, b.Axis == "r", b.T == "del", b.At, b.N); cell == "" || strings.Contains(cell, "#REF!") {
+				return Op{T: "noop"}
+			} else {
+				a.ID = cell
+			}
 		case "protect":
 			if a.Prot != nil && strings.TrimSpace(a.Prot.Range) != "" {
 				np := *a.Prot

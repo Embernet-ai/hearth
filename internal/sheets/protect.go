@@ -100,6 +100,10 @@ func (g *Grid) Refuses(op Op, who string) bool {
 	}
 	var touched []rect
 	switch op.T {
+	case "note":
+		if r, c, ok := ParseAddr(op.ID); ok {
+			touched = append(touched, rect{r, c, r, c})
+		}
 	case "set":
 		for _, s := range op.Cells {
 			if r, c, ok := ParseAddr(s.C); ok {

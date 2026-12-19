@@ -314,3 +314,60 @@ func (s *Service) People(ctx context.Context, orgID string, actor core.Subjects,
 	}
 	return out, rows.Err()
 }
+
+// Follow moves the comments pinned to cells of one tab along with the rows or columns an edit inserts or deletes, inside
+// that edit's transaction. A comment whose cell is deleted keeps its thread and loses its cell (cell is empty and gone
+// holds where it was), so the conversation is never lost with the row.
+func (s *Service) Follow(ctx context.Context, tx pgx.Tx, docID, tab string, row, del bool, at, n int, shift func(addr string, row, del bool, at, n int) (string, bool)) error {
+	rows, err := tx.Query(ctx, `SELECT id::text, anchor FROM document_comments WHERE document_id=$1 AND anchor_kind=$2 AND deleted_at IS NULL`, docID, KindSheet)
+	if err != nil {
+		return err
+	}
+	type upd struct {
+		id     string
+		anchor []byte
+	}
+	var todo []upd
+	for rows.Next() {
+		var id string
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			rows.Close()
+			return err
+		}
+		var a map[string]any
+		if json.Unmarshal(raw, &a) != nil {
+			continue
+		}
+		at0, _ := a["tab"].(string)
+		cell, _ := a["cell"].(string)
+		if at0 != tab || cell == "" {
+			continue
+		}
+		next, ok := shift(cell, row, del, at, n)
+		if ok && next == cell {
+			continue
+		}
+		if ok {
+			a["cell"] = next
+		} else {
+			a["cell"] = ""
+			a["gone"] = cell
+		}
+		b, _ := json.Marshal(a)
+		todo = append(todo, upd{id, b})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, u := range todo {
+		if _, err := tx.Exec(ctx, `UPDATE document_comments SET anchor=$2 WHERE id=$1`, u.id, u.anchor); err != nil {
+			return err
+		}
+	}
+	if len(todo) > 0 {
+		s.changed(docID)
+	}
+	return nil
+}
