@@ -2,6 +2,7 @@ package docs
 
 import (
 	"context"
+	"time"
 
 	"github.com/Embernet-ai/hearth/internal/core"
 )
@@ -91,6 +92,7 @@ type Store interface {
 	Share(ctx context.Context, orgID string, actor core.Subjects,
 		docID string, subject core.Subject, level core.AccessLevel, grantedBy string) error
 	ShareWith(ctx context.Context, orgID string, actor core.Subjects, docID, personID string, level core.AccessLevel) error
+	ShareWithUntil(ctx context.Context, orgID string, actor core.Subjects, docID, personID string, level core.AccessLevel, expires *time.Time) error
 	Templates(ctx context.Context, orgID string, actor core.Subjects) ([]Template, error)
 	Unlink(ctx context.Context, orgID string, actor core.Subjects, a, b string) error
 	UnlinkRefs(ctx context.Context, orgID string, actor core.Subjects,

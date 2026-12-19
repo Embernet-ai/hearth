@@ -311,7 +311,7 @@
             <ul  class="files">
               {#each F.rng(dot?.Guests) as [k9, d9]}
                 <li  class="row spread">
-                  <span>{d9?.Name} <span  class="tag small">{d9?.Level}</span></span>
+                  <span>{d9?.Name} <span  class="tag small">{d9?.Level}</span>{#if F.t(d9?.ExpiresAt)} <span  class="muted small">until {F.date(d9?.ExpiresAt)}</span>{/if}</span>
                   <form  method="post"  action={"/documents/" + S(dot?.Doc?.ID) + "/guests/remove"}  class="inline">
                     <input  type="hidden"  name="person"  value={S(d9?.PersonID)}>
                     <button  type="submit"  class="ghost small"  title="Remove">&times;</button>
@@ -332,6 +332,9 @@
               <option  value="comment">Commenter</option>
               <option  value="edit">Editor</option>
             </select>
+            <label  class="muted small">Until (optional)
+              <input  type="date"  name="expires"  aria-label="Last day">
+            </label>
             <button  type="submit"  class="ghost small">Share</button>
           </form>
         </div>

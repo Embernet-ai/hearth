@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -129,5 +130,44 @@ func TestUnshareLeavesOwnersAndAssigneesAlone(t *testing.T) {
 	}
 	if _, err := f.svc.Get(ctx, f.org, f.subj(t, f.bob), task.ID); err != nil {
 		t.Fatalf("the assignee lost access: %v", err)
+	}
+}
+
+// A share with a last day shows its date, stops working the moment the day is
+// past without anyone removing it, and cannot be set in the past.
+func TestAGuestShareEndsOnItsLastDay(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	gina := uuid.NewString()
+	if _, err := f.pools.Web.Exec(ctx, `INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user','x')`, gina, f.org); err != nil {
+		t.Fatal(err)
+	}
+	task, err := f.svc.Create(ctx, f.org, f.subj(t, f.alice), docs.CreateParams{Kind: docs.KindTask, Title: "Client job"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-time.Hour)
+	if err := f.svc.ShareWithUntil(ctx, f.org, f.subj(t, f.alice), task.ID, gina, core.AccessView, &past); !errors.Is(err, docs.ErrField) {
+		t.Fatalf("a last day in the past was accepted: %v", err)
+	}
+	end := time.Now().Add(48 * time.Hour)
+	if err := f.svc.ShareWithUntil(ctx, f.org, f.subj(t, f.alice), task.ID, gina, core.AccessView, &end); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Get(ctx, f.org, f.subj(t, gina), task.ID); err != nil {
+		t.Fatalf("a share before its last day does not work: %v", err)
+	}
+	guests, err := f.svc.Guests(ctx, f.org, task.ID)
+	if err != nil || len(guests) != 1 || guests[0].ExpiresAt == nil {
+		t.Fatalf("the guest list does not carry the last day: %+v %v", guests, err)
+	}
+	if _, err := f.pools.Web.Exec(ctx, `UPDATE grants SET expires_at = now() - interval '1 minute' WHERE entity_id = $1`, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Get(ctx, f.org, f.subj(t, gina), task.ID); err == nil {
+		t.Fatal("gina still saw the task after the share ended")
+	}
+	if guests, _ := f.svc.Guests(ctx, f.org, task.ID); len(guests) != 0 {
+		t.Fatalf("an ended share is still listed: %+v", guests)
 	}
 }
