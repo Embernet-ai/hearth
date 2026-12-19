@@ -10,6 +10,7 @@
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { rectOf, zoomOf, box } from './pages.js'
 
 export const TYPES = ['paragraph', 'heading']
 const STEP = 1 / 16
@@ -241,7 +242,7 @@ function widths(view) {
   const spans = [...view.dom.querySelectorAll('span.rd-tab')]
   if (!spans.length) return []
   const cs = getComputedStyle(view.dom)
-  const origin = view.dom.getBoundingClientRect().left + (parseFloat(cs.paddingLeft) || 0)
+  const origin = rectOf(view.dom).left + (parseFloat(cs.paddingLeft) || 0)
   const out = []
   for (const s of spans) {
     const p = s.closest('p,h1,h2,h3,h4,h5,h6')
@@ -251,7 +252,7 @@ function widths(view) {
     } catch (_) {
       stops = null
     }
-    const x = s.getBoundingClientRect().left - origin
+    const x = rectOf(s).left - origin
     out.push(Math.max(1, Math.round(tabWidth(x, stops, followWidth(s)) * 100) / 100))
   }
   return out
@@ -272,7 +273,8 @@ function followWidth(span) {
   }
   if (next) r.setEndBefore(next)
   else r.setEnd(block, block.childNodes.length)
-  const rects = [...r.getClientRects()].filter((q) => q.width > 0)
+  const kz = zoomOf(span)
+  const rects = [...r.getClientRects()].filter((q) => q.width > 0).map((q) => box(q, kz))
   if (!rects.length) return 0
   const top = rects[0].top
   return rects.filter((q) => Math.abs(q.top - top) < 4).reduce((a, q) => a + q.width, 0)

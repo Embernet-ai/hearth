@@ -1507,6 +1507,19 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .rd-np .rd-doc p::after, .rd-np .rd-doc h1::after, .rd-np .rd-doc h2::after, .rd-np .rd-doc h3::after, .rd-np .rd-doc h4::after, .rd-np .rd-doc h5::after, .rd-np .rd-doc h6::after { content: "\00b6"; color: #8ab4f8; font-weight: 400; font-style: normal; margin-left: 2px; }
 .rd-np .rd-doc .rd-tab::before { content: "\2192"; color: #8ab4f8; }
 .rd-np .rd-doc .rd-pagebreak { outline: 1px dashed #8ab4f8; }
+/* zoom wraps the page and the ruler: at 100% these two boxes change nothing */
+.rd-zoom { width: auto; }
+.rd-zin { position: relative; }
+.rd-viewctl { margin-left: auto; display: inline-flex; gap: .5rem; align-items: center; }
+.rd-zoomlbl { display: inline-flex; gap: .3rem; align-items: center; }
+.rd-zoomsel { font-size: 12px; min-height: 0; padding: 0 .3rem; width: auto; }
+.rd-status { display: flex; align-items: center; gap: .75rem; }
+.rd-compact > .rd-toolbar, .rd-compact > .rd-tools { display: none; }
+.rd:fullscreen { background: var(--bg, #fff); display: flex; flex-direction: column; height: 100vh; }
+.rd:fullscreen .rd-body { flex: 1; min-height: 0; }
+/* line numbers sit in the left margin of the sheet, one per line */
+.rd-lines { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 1; }
+.rd-ln { position: absolute; left: 0; width: calc(var(--rd-ml, 96px) - 14px); text-align: right; font: 10px/1 Arial, sans-serif; color: #80868b; user-select: none; }
 .rd-ruler-ind { position: absolute; width: 11px; height: 9px; margin-left: -5px; cursor: ew-resize; z-index: 3; touch-action: none; }
 .rd-ruler-fl { top: 0; }
 .rd-ruler-li, .rd-ruler-ri { bottom: 0; }
@@ -1531,6 +1544,8 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 @media (max-width: 640px) { .rd-field { grid-template-columns: 1fr; gap: .15rem; } }
 /* print: only the page, flowing the way the browser breaks pages, with the size, margins, header and footer from the page setup (richdoc.js writes the @page rules) */
 @media print {
+  .rd-zoom, .rd-zin { width: auto !important; height: auto !important; transform: none !important; margin: 0 !important; }
+  .rd-viewctl { display: none; }
   .rd-ruler, .rd-bar, .rd-toolbar, .rd-find-bar, .rd-status, .rd-outline, .rd-comments, .rd-suggest { display: none !important; }
   body * { visibility: hidden; }
   .rd-page, .rd-page * { visibility: visible; }

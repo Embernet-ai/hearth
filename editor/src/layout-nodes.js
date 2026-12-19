@@ -29,6 +29,7 @@ export const PAGE_DEFAULT = {
   mr: 1,
   color: '',
   start: 1,
+  lines: { on: false, restart: 'continue' },
   header: bar('left'),
   footer: bar('center'),
 }
@@ -56,6 +57,7 @@ export function pageOf(doc) {
   p.mr = num(p.mr, 1, 0, 5)
   p.start = Math.round(num(p.start, 1, 0, 9999))
   p.color = /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : ''
+  p.lines = { on: !!(raw.lines && raw.lines.on), restart: raw.lines && ['page', 'section'].includes(raw.lines.restart) ? raw.lines.restart : 'continue' }
   for (const k of ['header', 'footer']) {
     const b = p[k]
     b.align = ['left', 'center', 'right'].includes(b.align) ? b.align : PAGE_DEFAULT[k].align
