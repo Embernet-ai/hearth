@@ -1599,6 +1599,11 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .dk-mi-key { color: #8a8f98; font-size: .8rem; white-space: nowrap; }
 .dk-msep { height: 1px; background: #8884; margin: .2rem .25rem; }
 .dk-mi > select, .dk-mi > input { width: 100%; max-width: none; }
+.dk-menupanel .dk-mi > select { appearance: none; -webkit-appearance: none; border: 0 !important; box-shadow: none; border-radius: 4px; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8f98' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right .6rem center / .65rem !important; padding: .35rem 1.8rem .35rem .6rem; font: inherit; font-size: .8rem; color: inherit; text-align: left; cursor: pointer; }
+@media (pointer: coarse) { .dk-menupanel .dk-mi > select { font-size: .95rem; padding-top: .5rem; padding-bottom: .5rem; } }
+.dk-menupanel .dk-mi > select:hover, .dk-menupanel .dk-mi > select:focus-visible { background-color: #1c7ed61f !important; }
+.dk-menupanel .dk-mi.lbl > label { padding: .3rem .6rem; gap: 1rem; }
+.dk-menupanel .dk-mi.lbl input[type=color] { width: 2rem; height: 1.4rem; padding: 0; border: 1px solid #8886; border-radius: 4px; background: none; flex: none; }
 .dk-mi.lbl > label { display: flex; justify-content: space-between; align-items: center; width: 100%; }
 .dk-ctxbar { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; min-height: 2.2rem; }
 .dk-ctxbar .dk-compact[hidden], .dk-ctl[hidden] { display: none !important; }
