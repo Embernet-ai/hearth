@@ -382,6 +382,10 @@ spec:
               value: {{ .hubJwksUrl | quote }}
             - name: HEARTH_HUB_AUDIENCE
               value: {{ .hubAudience | default "hearth" | quote }}
+            {{- if .hubCa }}
+            - name: HEARTH_HUB_CA_FILE
+              value: {{ printf "/etc/hearth/hub-ca/%s" (.hubCa.key | default "ca.crt") | quote }}
+            {{- end }}
             {{- end }}
             {{- end }}
             {{- end }}
@@ -420,6 +424,11 @@ spec:
             # without a place to write a chat attachment, a ClickUp import or a backup export failed on a fresh install.
             - name: tmp
               mountPath: /tmp
+            {{- if and .Values.mcp .Values.mcp.hubCa }}
+            - name: hub-ca
+              mountPath: /etc/hearth/hub-ca
+              readOnly: true
+            {{- end }}
             {{- if .Values.push.enabled }}
             - name: vapid
               mountPath: /secrets/vapid
@@ -430,6 +439,11 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if and .Values.mcp .Values.mcp.hubCa }}
+        - name: hub-ca
+          configMap:
+            name: {{ .Values.mcp.hubCa.configMap | quote }}
+        {{- end }}
         {{- if .Values.push.enabled }}
         - name: vapid
           secret:

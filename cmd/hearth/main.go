@@ -837,7 +837,11 @@ func run() error {
 	}
 	var hubVerifier *hubassert.Verifier
 	if cfg.HubJWKSURL != "" {
-		v, err := hubassert.New(hubassert.Options{JWKSURL: cfg.HubJWKSURL, Audience: cfg.HubAudience})
+		hubHTTP, err := hubassert.ClientWithCA(cfg.HubCAFile)
+		if err != nil {
+			return fmt.Errorf("mcp hub: %w", err)
+		}
+		v, err := hubassert.New(hubassert.Options{JWKSURL: cfg.HubJWKSURL, Audience: cfg.HubAudience, HTTP: hubHTTP})
 		if err != nil {
 			return fmt.Errorf("mcp hub: %w", err)
 		}
