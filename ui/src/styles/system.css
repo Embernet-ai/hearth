@@ -288,7 +288,7 @@ td:has(> form.inline.row) { display: flex; flex-wrap: wrap; gap: var(--s-2) var(
 /* ---- rows of buttons and file pickers wrap instead of running off a narrow card at larger text ------------------------------------- */
 .mdbar, .uploadrow, .uploadrow form.row { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 /* On a phone the formatting toolbar is one row you swipe. Without this it took the wrap above, was squeezed to no width, and stood its buttons in a column 470px tall. */
-@media (max-width: 40rem) { .mdbar { flex-wrap: nowrap; overflow-x: auto; width: 0; min-width: 100%; scrollbar-width: none; } .mdbar::-webkit-scrollbar { display: none; } .mdbar > * { flex: none; } }
+@media (max-width: 40rem) { .mdbar { flex-wrap: nowrap; overflow-x: auto; width: 100%; min-width: 0; max-width: 100%; scrollbar-width: none; } .taskmain, .docedit, .docedit form { min-width: 0; } .mdbar::-webkit-scrollbar { display: none; } .mdbar > * { flex: none; } }
 .uploadrow input[type=file], .row input[type=file] { min-width: 0; max-width: 100%; }
 .card .row.spread { flex-wrap: wrap; row-gap: var(--s-2); }
 
