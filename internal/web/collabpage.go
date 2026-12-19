@@ -101,5 +101,6 @@ func (s *Server) collabPresence(w http.ResponseWriter, r *http.Request) {
 		s.collabErr(w, err)
 		return
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"peers": peers, "me": id.PrincipalID})
+	rev, _ := s.collab.Rev(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"))
+	s.writeJSON(w, http.StatusOK, map[string]any{"peers": peers, "me": id.PrincipalID, "rev": rev})
 }

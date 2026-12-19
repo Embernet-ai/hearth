@@ -22,3 +22,24 @@ for (const v of vectors) {
 }
 assert.equal(Text.apply('hello world', Text.diff('hello world', 'hello brave world')), 'hello brave world')
 console.log('collab: ' + n + ' vectors agree with the server')
+
+// The spreadsheet rules.
+const sctx = { window: ctx.window, document: ctx.document, console }
+vm.createContext(sctx)
+vm.runInContext(fs.readFileSync(new URL('../../internal/web/static/sheets.js', import.meta.url), 'utf8'), sctx)
+const S = ctx.window.HearthSheets
+const sv = JSON.parse(fs.readFileSync(new URL('../../internal/collab/testdata/sheet-vectors.json', import.meta.url), 'utf8'))
+const gridOf = (cells) => { const g = S.emptyGrid(); for (const [k, v] of Object.entries(cells)) g.cells[k] = { v }; return g }
+const plainJSON = (x) => JSON.parse(JSON.stringify(x))
+for (const f of sv.formulas) {
+  const ev = new S.Eval(gridOf(f.cells))
+  assert.equal(S.text(ev.cell(f.cell)), f.want, JSON.stringify(f))
+}
+for (const a of sv.applies) {
+  assert.deepEqual(plainJSON(S.apply(gridOf(a.cells), a.op)), plainJSON(a.out), JSON.stringify(a.op))
+}
+for (const o of sv.over) {
+  const norm = (op) => { const x = plainJSON(op); for (const k of Object.keys(x)) { if (!x[k] || (Array.isArray(x[k]) && !x[k].length)) delete x[k] } return x }
+  assert.deepEqual(norm(S.transform(o.a, o.b)), norm(o.out), JSON.stringify(o))
+}
+console.log('sheets: ' + sv.formulas.length + ' formulas, ' + sv.applies.length + ' edits, ' + sv.over.length + ' rebases agree with the server')

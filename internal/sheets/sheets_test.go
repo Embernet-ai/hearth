@@ -1,0 +1,196 @@
+package sheets
+
+import (
+	"encoding/json"
+	"math/rand"
+	"os"
+	"strconv"
+	"testing"
+)
+
+func grid(cells map[string]string) *Grid {
+	g := New()
+	for k, v := range cells {
+		g.Cells[k] = &Cell{V: v}
+	}
+	return g
+}
+
+type formulaCase struct {
+	Cells map[string]string `json:"cells"`
+	Cell  string            `json:"cell"`
+	Want  string            `json:"want"`
+}
+
+var formulaCases = []formulaCase{
+	{map[string]string{"A1": "2", "A2": "3", "A3": "=A1+A2*2"}, "A3", "8"},
+	{map[string]string{"A1": "1", "A2": "2", "A3": "3", "B1": "=SUM(A1:A3)"}, "B1", "6"},
+	{map[string]string{"A1": "1", "A2": "2", "A3": "x", "B1": "=AVERAGE(A1:A3)"}, "B1", "1.5"},
+	{map[string]string{"A1": "=1/0"}, "A1", "#DIV/0!"},
+	{map[string]string{"A1": "=B1", "B1": "=A1"}, "A1", "#CIRC!"},
+	{map[string]string{"A1": `=IF(2>1,"yes","no")`}, "A1", "yes"},
+	{map[string]string{"A1": `="a"&"b"&1`}, "A1", "ab1"},
+	{map[string]string{"A1": "=2^3^2"}, "A1", "64"},
+	{map[string]string{"A1": "=-2^2"}, "A1", "4"},
+	{map[string]string{"A1": "=50%"}, "A1", "0.5"},
+	{map[string]string{"A1": "5", "A2": "7", "A3": "9", "B1": `=COUNTIF(A1:A3,">5")`}, "B1", "2"},
+	{map[string]string{"A1": "5", "A2": "7", "A3": "9", "B1": `=SUMIF(A1:A3,">5")`}, "B1", "16"},
+	{map[string]string{"A1": "a", "B1": "1", "A2": "b", "B2": "2", "C1": `=VLOOKUP("b",A1:B2,2,FALSE)`}, "C1", "2"},
+	{map[string]string{"A1": "=ROUND(2.345,2)"}, "A1", "2.35"},
+	{map[string]string{"A1": "=UPPER(LEFT(\"hello\",2))"}, "A1", "HE"},
+	{map[string]string{"A1": "=NOPE(1)"}, "A1", "#NAME?"},
+	{map[string]string{"A1": "=1+"}, "A1", "#ERROR!"},
+	{map[string]string{"A1": "=IFERROR(1/0,\"n/a\")"}, "A1", "n/a"},
+	{map[string]string{"A1": "=MEDIAN(1,5,3,9)"}, "A1", "4"},
+	{map[string]string{"A1": "TRUE", "A2": "=AND(A1,1<2)"}, "A2", "TRUE"},
+	{map[string]string{"A1": "=MID(\"spreadsheet\",7,5)"}, "A1", "sheet"},
+}
+
+func TestFormulas(t *testing.T) {
+	for _, c := range formulaCases {
+		got := NewEval(grid(c.Cells)).Cell(c.Cell).Text()
+		if got != c.Want {
+			t.Errorf("%v %s = %q, want %q", c.Cells, c.Cell, got, c.Want)
+		}
+	}
+}
+
+func TestDisplay(t *testing.T) {
+	for in, want := range map[string]string{"0.00|1234.5": "1234.50", "#,##0.00|1234.5": "1,234.50", "0%|0.256": "26%", "$#,##0.00|-1234.5": "-$1,234.50"} {
+		var f, v string
+		for i := range in {
+			if in[i] == '|' {
+				f, v = in[:i], in[i+1:]
+			}
+		}
+		if got := Display(FromTyped(v), &Format{Fmt: f}); got != want {
+			t.Errorf("%s: %q want %q", in, got, want)
+		}
+	}
+}
+
+func TestInsertRowMovesFormulas(t *testing.T) {
+	g := grid(map[string]string{"A1": "1", "A2": "2", "A3": "=SUM(A1:A2)+A2"})
+	if err := g.Apply(Op{T: "ins", Axis: "r", At: 1, N: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if g.Cells["A4"].V != "=SUM(A1:A3)+A3" {
+		t.Fatalf("got %q", g.Cells["A4"].V)
+	}
+	if got := NewEval(g).Cell("A4").Text(); got != "5" {
+		t.Fatal(got)
+	}
+	if err := g.Apply(Op{T: "del", Axis: "r", At: 2, N: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if g.Cells["A3"].V != "=SUM(A1:A2)+#REF!" {
+		t.Fatalf("got %q", g.Cells["A3"].V)
+	}
+}
+
+func TestSetOverlapsInsert(t *testing.T) {
+	a := Op{T: "set", Cells: []SetCell{{C: "B3", V: ptr("x")}}}
+	b := Op{T: "ins", Axis: "r", At: 0, N: 2}
+	if got := TransformOp(a, b).Cells[0].C; got != "B5" {
+		t.Fatal(got)
+	}
+	del := Op{T: "del", Axis: "r", At: 2, N: 1}
+	if got := TransformOp(a, del).Cells; len(got) != 0 {
+		t.Fatal("a cell in a removed row should drop")
+	}
+}
+
+func ptr(s string) *string { return &s }
+
+// TestVectors writes, or checks, what the browser's copy of the sheet rules is held to (editor/test/collab.mjs).
+func TestVectors(t *testing.T) {
+	type apply struct {
+		Cells map[string]string `json:"cells"`
+		Op    Op                `json:"op"`
+		Out   json.RawMessage   `json:"out"`
+	}
+	type over struct {
+		A   Op `json:"a"`
+		B   Op `json:"b"`
+		Out Op `json:"out"`
+	}
+	type vec struct {
+		Formulas []formulaCase `json:"formulas"`
+		Applies  []apply       `json:"applies"`
+		Over     []over        `json:"over"`
+	}
+	v := vec{Formulas: nil}
+	for _, c := range formulaCases {
+		c.Want = NewEval(grid(c.Cells)).Cell(c.Cell).Text()
+		v.Formulas = append(v.Formulas, c)
+	}
+	base := map[string]string{"A1": "1", "A2": "2", "A3": "=SUM(A1:A2)+A2", "B2": "=A2*2", "C3": `="A1"&A2`}
+	all := []Op{
+		{T: "ins", Axis: "r", At: 1, N: 1}, {T: "del", Axis: "r", At: 1, N: 1}, {T: "ins", Axis: "c", At: 0, N: 2}, {T: "del", Axis: "c", At: 0, N: 1},
+		{T: "set", Cells: []SetCell{{C: "D4", V: ptr("hi")}, {C: "A1", F: json.RawMessage(`{"b":true}`)}}},
+		{T: "w", Col: "B", Px: 200}, {T: "chart", ID: "c1", Chart: &Chart{ID: "c1", Type: "bar", Range: "A1:B2"}},
+		{T: "ins", Axis: "r", At: 0, N: 3}, {T: "del", Axis: "r", At: 0, N: 2}, {T: "del", Axis: "c", At: 1, N: 3}, {T: "ins", Axis: "c", At: 1, N: 1},
+		{T: "set", Cells: []SetCell{{C: "B3", V: ptr("=A1+A2")}}}, {T: "w", Col: "C", Px: 90},
+	}
+	for _, a := range all {
+		for _, b := range all {
+			v.Over = append(v.Over, over{a, b, TransformOp(a, b)})
+		}
+	}
+	for _, op := range all {
+		g := grid(base)
+		_ = g.Apply(op)
+		v.Applies = append(v.Applies, apply{base, op, json.RawMessage(g.String())})
+	}
+	got, _ := json.MarshalIndent(v, "", " ")
+	path := "../collab/testdata/sheet-vectors.json"
+	if os.Getenv("UPDATE_VECTORS") != "" {
+		if err := os.WriteFile(path, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil || string(want) != string(got) {
+		t.Fatalf("the vectors are out of date: run UPDATE_VECTORS=1 go test ./internal/sheets (%v)", err)
+	}
+}
+
+func randOp(r *rand.Rand) Op {
+	switch r.Intn(8) {
+	case 0, 1:
+		return Op{T: "ins", Axis: "r", At: r.Intn(7), N: r.Intn(2) + 1}
+	case 2:
+		return Op{T: "del", Axis: "r", At: r.Intn(6), N: r.Intn(2) + 1}
+	case 3:
+		return Op{T: "ins", Axis: "c", At: r.Intn(4), N: 1}
+	case 4:
+		return Op{T: "del", Axis: "c", At: r.Intn(3), N: 1}
+	case 5:
+		return Op{T: "w", Col: ColName(r.Intn(4)), Px: 50 + r.Intn(3)*10}
+	}
+	var cs []SetCell
+	for k := r.Intn(2) + 1; k > 0; k-- {
+		v := strconv.Itoa(r.Intn(9))
+		if r.Intn(3) == 0 {
+			v = "=A1+B2"
+		}
+		cs = append(cs, SetCell{C: Addr(r.Intn(6), r.Intn(4)), V: &v})
+	}
+	return Op{T: "set", Cells: cs}
+}
+
+// Whatever two people do at once, the server can rebase the second edit and apply it: it never fails on what was valid alone.
+func TestARebasedEditAlwaysApplies(t *testing.T) {
+	r := rand.New(rand.NewSource(3))
+	for i := 0; i < 20000; i++ {
+		g := grid(map[string]string{"A1": "1", "A2": "2", "A3": "3", "B2": "=A2+A3", "C4": "x", "D1": "=SUM(A1:A3)"})
+		a, b := randOp(r), randOp(r)
+		if g.Apply(b) != nil {
+			continue
+		}
+		if err := g.Apply(TransformOp(a, b)); err != nil {
+			t.Fatalf("a=%+v b=%+v: %v", a, b, err)
+		}
+	}
+}

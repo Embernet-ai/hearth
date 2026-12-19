@@ -804,7 +804,9 @@ type page struct {
 	Subtasks  []*docs.Document
 	ParentDoc *docs.Document
 	// Assignee set and who may change it (creator/manager/admin).
-	CanAssign       bool
+	CanAssign bool
+	// OwnerName is the document's owner by name, for the edit panel's footer; empty when it was not looked up.
+	OwnerName       string
 	AssigneeIDs     []string
 	AssigneePrimary string
 	// Guests are people the task is shared with (view/comment/edit) who are
@@ -994,6 +996,8 @@ type page struct {
 	AI *AIPage
 	// WS is the data of the workspace pages.
 	WS *WSPage
+	// Sheets is the data of the sheets pages.
+	Sheets *SheetsPage
 	// WSImport is the page that moves a Google Workspace or Microsoft 365 account over.
 	WSImport      *WorkspaceImportPage
 	UnownedType   string
@@ -1787,6 +1791,11 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /chat/api/search", s.chatSearch)
 	authed.HandleFunc("POST /dm", s.chatOpenDM)
 	authed.HandleFunc("POST /spaces/{id}/department", s.setDepartment)
+	authed.HandleFunc("GET /sheets", s.getSheets)
+	authed.HandleFunc("POST /sheets", s.postSheetCreate)
+	authed.HandleFunc("GET /sheets/{id}", s.getSheet)
+	authed.HandleFunc("GET /sheets/{id}/export/{ext}", s.getSheetExport)
+	authed.HandleFunc("POST /sheets/{id}/title", s.postSheetTitle)
 	authed.HandleFunc("GET /collab/{id}/open", s.collabOpen)
 	authed.HandleFunc("GET /collab/{id}/ops", s.collabOps)
 	authed.HandleFunc("POST /collab/{id}/ops", s.collabSubmit)
@@ -2207,6 +2216,13 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getDocument(w http.ResponseWriter, r *http.Request) {
+	// A sheet opens in its own editor.
+	if id := auth.From(r.Context()); id != nil {
+		if d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, r.PathValue("id")); err == nil && d.Kind == docs.KindSheet {
+			http.Redirect(w, r, "/sheets/"+d.ID, http.StatusSeeOther)
+			return
+		}
+	}
 	if s.kbRedirect(w, r, r.PathValue("id")) || s.opsRedirect(w, r, r.PathValue("id")) {
 		return
 	}
@@ -2512,8 +2528,20 @@ func (s *Server) showDocument(w http.ResponseWriter, r *http.Request, docID stri
 		cloudLinks, _ = s.connect.LinksFor(r.Context(), id.OrgID, id.PrincipalID, d.ID)
 		cloudOn = s.connect.CanBrowse(r.Context(), id.OrgID, id.PrincipalID)
 	}
+	ownerName := ""
+	if d.Kind == docs.KindDoc && s.directory != nil && d.OwnerID != "" {
+		if list, err := s.directory.People(r.Context(), id.OrgID); err == nil {
+			for _, p := range list {
+				if p.PrincipalID == d.OwnerID {
+					ownerName = p.DisplayName
+					break
+				}
+			}
+		}
+	}
 	s.render(w, r, "document", page{
-		CloudOn: cloudOn, CloudLinks: cloudLinks,
+		OwnerName: ownerName,
+		CloudOn:   cloudOn, CloudLinks: cloudLinks,
 		Title: d.Title, Doc: d, Attachments: atts, RemovedAttachments: removedAtts, Links: linked,
 		Subtasks: subtasks, ParentDoc: parentDoc,
 		CanAssign: canAssign, AssigneeIDs: assigneeIDs, AssigneePrimary: assigneePrimary, Guests: pageGuests,

@@ -39,6 +39,10 @@ COPY --from=ui /ui/dist ./internal/web/next/dist
 # No -tags dev. A development build is a different artifact by construction, and
 # CI asserts the deployed binary reports profile=release.
 ENV CGO_ENABLED=0 GOOS=linux
+# The Sheets formula engine for the browser: the same package the server runs, so the page and the server answer alike.
+# wasm_exec.js comes from this toolchain because it has to match the compiler that built the module.
+RUN GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o internal/web/static/sheets.wasm ./cmd/sheetswasm \
+    && cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" internal/web/static/wasm_exec.js
 RUN go build -trimpath -ldflags="-s -w" -o /out/hearth ./cmd/hearth \
     && /out/hearth --help 2>&1 | head -1 || true
 

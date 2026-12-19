@@ -13,12 +13,53 @@ import { Editor } from '@tiptap/core'
 import { Markdown } from '@tiptap/markdown'
 import { Placeholder } from '@tiptap/extensions'
 import { Marked } from 'marked'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Node as PMNode, Slice } from '@tiptap/pm/model'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { extensions, patchManager, hearthMarked } from './hearth-md.js'
 
 patchManager()
 
 // The non-breaking space, U+00A0, spelled so no tool can quietly swap it.
 const NBSP = new RegExp(String.fromCharCode(160), 'g')
+
+// Other people's carets and selections while a document is edited together (collab.js hands them over as positions).
+const caretKey = new PluginKey('collab-carets')
+const caretPlugin = () => new Plugin({
+  key: caretKey,
+  state: {
+    init: () => DecorationSet.empty,
+    apply: (tr, set) => tr.getMeta(caretKey) || set.map(tr.mapping, tr.doc),
+  },
+  props: { decorations: (state) => caretKey.getState(state) },
+})
+function caretWidget(c) {
+  const el = document.createElement('span')
+  el.className = 'collab-caret'
+  el.style.setProperty('--peer', c.color)
+  const tag = document.createElement('span')
+  tag.className = 'collab-caret-name'
+  tag.textContent = c.name
+  el.appendChild(tag)
+  return el
+}
+
+// The whitespace a block ends with, and the block with that whitespace put back on its last text. A space typed at the end of a
+// line is in the editor before it is in the Markdown, so comparing the two blocks without it keeps it from being "undone".
+function trailingSpace(node) {
+  let last = null
+  node.descendants((n) => { if (n.isText) last = n })
+  const m = last && last.text.match(/\s+$/)
+  return m ? m[0] : ''
+}
+function withTrailing(node, ws) {
+  if (!ws) return node
+  const json = node.toJSON()
+  let last = null
+  ;(function walk(j) { if (j.type === 'text') last = j; (j.content || []).forEach(walk) })(json)
+  if (last && !/\s$/.test(last.text)) last.text += ws
+  return PMNode.fromJSON(node.type.schema, json)
+}
 
 function attach(box) {
   if (box.hearthRich || box.closest('[data-rich-off]')) return
@@ -47,6 +88,7 @@ function attach(box) {
     },
     onUpdate: () => sync(),
   })
+  editor.registerPlugin(caretPlugin())
 
   // The form submits the textarea, so it must always hold the current text.
   // An input event, so the Preview and anything else listening still hears it.
@@ -129,6 +171,58 @@ function attach(box) {
       holder.hidden = false
       editor.commands.focus('end')
       return false
+    },
+    // Somebody else's edit arrived as new Markdown: change only the stretch of the document that differs, as one transaction that
+    // does not count as typing, so the caret and a half-typed word stay where they are. Returns false when it could not.
+    applyRemote(md) {
+      try {
+        const json = editor.markdown.parse(md)
+        const next = PMNode.fromJSON(editor.schema, json.type === 'doc' ? json : { type: 'doc', content: json.content || [] })
+        const cur = editor.state.doc
+        const tr = editor.state.tr
+        if (cur.childCount === next.childCount) {
+          // Same blocks: touch only the blocks that differ. A space typed at the end of a block is not in the Markdown yet, so it is not a difference.
+          let pos = 0, changed = false
+          for (let i = 0; i < cur.childCount; i++) {
+            const c = cur.child(i), n = next.child(i), at = pos
+            pos += c.nodeSize
+            const ws = trailingSpace(c)
+            const cj = JSON.stringify(c.toJSON()), nj = JSON.stringify(withTrailing(n, ws).toJSON())
+            if (cj === nj) continue
+            changed = true
+            const n2 = withTrailing(n, ws)
+            const start = c.content.findDiffStart(n2.content)
+            if (start === null) continue
+            let { a, b } = c.content.findDiffEnd(n2.content)
+            const overlap = start - Math.min(a, b)
+            if (overlap > 0) { a += overlap; b += overlap }
+            // positions inside block i, shifted by the edits already made to the blocks before it
+            const base = tr.mapping.map(at + 1)
+            tr.replace(base + start, base + a, new Slice(n2.content.cut(start, b), 0, 0))
+          }
+          if (!changed) return true
+        } else {
+          const start = cur.content.findDiffStart(next.content)
+          if (start === null) return true
+          let { a, b } = cur.content.findDiffEnd(next.content)
+          const overlap = start - Math.min(a, b)
+          if (overlap > 0) { a += overlap; b += overlap }
+          tr.replace(start, a, next.slice(start, b))
+        }
+        editor.view.dispatch(tr.setMeta('preventUpdate', true).setMeta('addToHistory', false))
+        return true
+      } catch (e) { return false }
+    },
+    // carets: [{from, to, color, name}] as editor positions; an empty list clears them.
+    setCarets(list) {
+      const size = editor.state.doc.content.size
+      const decos = []
+      for (const c of list) {
+        const from = Math.max(0, Math.min(c.from, size)), to = Math.max(0, Math.min(c.to, size))
+        if (from !== to) decos.push(Decoration.inline(Math.min(from, to), Math.max(from, to), { class: 'collab-sel', style: `--peer:${c.color}` }))
+        decos.push(Decoration.widget(to, () => caretWidget(c), { side: 1, key: c.name + c.color + to }))
+      }
+      editor.view.dispatch(editor.state.tr.setMeta(caretKey, DecorationSet.create(editor.state.doc, decos)).setMeta('addToHistory', false))
     },
     selectedText() {
       const { from, to } = editor.state.selection

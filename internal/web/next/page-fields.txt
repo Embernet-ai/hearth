@@ -179,6 +179,7 @@ Approval
 Subtasks
 ParentDoc
 CanAssign
+OwnerName
 AssigneeIDs
 AssigneePrimary
 Guests
@@ -376,6 +377,7 @@ UniversityOn
 BlocklistRemoved
 CanManageBlocklist
 WS
+Sheets
 WSImport
 AI
 MX
