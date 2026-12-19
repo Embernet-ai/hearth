@@ -366,10 +366,26 @@
     session.start().catch(function () { box.hearthCollab = null; });
   }
 
+  // The edit panel of a document sits in the page, opened by its Edit button, and closed again by Cancel or when a save reloads the page.
+  function panelOpen(id, on) {
+    var p = document.getElementById(id);
+    if (!p) { return; }
+    p.hidden = !on;
+    if (on) { p.scrollIntoView({ block: "nearest" }); }
+    scan();
+  }
+  document.addEventListener("click", function (ev) {
+    var t = ev.target.closest && ev.target.closest("[data-open-panel],[data-close-panel]");
+    if (!t) { return; }
+    var pop = t.closest("[popover]");
+    if (pop && pop.hidePopover) { try { pop.hidePopover(); } catch (e) { /* already closed */ } }
+    if (t.hasAttribute("data-open-panel")) { panelOpen(t.getAttribute("data-open-panel"), true); } else { panelOpen(t.getAttribute("data-close-panel"), false); }
+  });
+
   function scan() {
     document.querySelectorAll("textarea[data-collab]").forEach(function (box) {
-      var pop = box.closest("[popover]");
-      var open = !pop || pop.matches(":popover-open");
+      var pop = box.closest("[popover],[data-collab-panel]");
+      var open = !pop || (pop.hasAttribute("popover") ? pop.matches(":popover-open") : !pop.hidden);
       if (open && !box.hearthCollab && box.isConnected) {
         // The rich editor attaches on the same pass; wait a tick so the session can render into it.
         setTimeout(function () { attachText(box); }, 50);
