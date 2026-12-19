@@ -504,6 +504,8 @@
     btn(tools, "Present", "Present full screen (Ctrl+Enter)", function () { present(st.cur, {}); }, "primary", true);
     btn(tools, "From start", "Present from the first slide", function () { present(0, {}); }, "", true);
     btn(tools, "Presenter view", "Present with a presenter window for notes and a timer", function () { present(st.cur, { presenter: true }); }, "", true);
+    btn(tools, "Comment", "Comment on the selected item, or on this slide (Ctrl+Alt+M)", function () { startComment(); }, "", true);
+    btn(tools, "Comments", "Show or hide the comments", function () { toggleComments(); }, "", true);
     btn(tools, "Questions", "Audience questions: ask one, vote, or see what the audience asked", function () { toggleQA(); }, "", true);
     var peersEl = el("span", "sheet-peers"); bar1.appendChild(peersEl);
 
@@ -671,8 +673,8 @@
     var MENUS = [
       ["File", ["Download"]],
       ["Edit", ["Copy", "Cut", "Paste", "Remove", "Find"]],
-      ["View", ["Sorter", "Master", "From start", "Presenter view", "Questions"]],
-      ["Insert", ["Text", "Shape", "Line", "Arrow", "Picture", "By link", "Video", "Audio", "Insert table", "From Sheets", "Slide number"]],
+      ["View", ["Comments", "Sorter", "Master", "From start", "Presenter view", "Questions"]],
+      ["Insert", ["Comment", "Text", "Shape", "Line", "Arrow", "Picture", "By link", "Video", "Audio", "Insert table", "From Sheets", "Slide number"]],
       ["Format", ["Top", "Middle", "Bottom", "Spacing", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "L:Background", "All slides", "Image mask", "Crop", "Brightness", "Contrast", "Gray", "Alt text", "Autoplay", "Loop", "Start/stop", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row"]],
       ["Slide", ["+ Slide", "New slide with layout", "Duplicate", "Delete slide", "Move up", "Move down", "Skip", "Theme", "Slide size", "Transition", "Animation", "Start"]],
       ["Arrange", ["Rotate", "Flip", "Flip down", "Front", "Forward", "Backward", "Back", "Align", "Group", "Ungroup"]],
@@ -905,6 +907,82 @@
       var listBox = el("div", "dk-qlist"); qaPanel.appendChild(form); qaPanel.appendChild(listBox); qaViews = [listBox];
       refreshQA(); qaTimer = setInterval(refreshQA, 4000);
     }
+    // comments on a slide or an item: the shared document_comments table, anchor {"slide": n, "object": id}
+    var cmPanel = el("div", "dk-qa-panel dk-cm-panel"); cmPanel.hidden = true; cmPanel.setAttribute("aria-label", "Comments"); main.insertBefore(cmPanel, stageBox);
+    var cm = { threads: [], people: [], me: "", pending: null };
+    function cmJSON(url, body) {
+      var opt = { credentials: "same-origin", headers: { "Accept": "application/json" } };
+      if (body !== undefined) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+      return fetch(url, opt).then(function (r) { return r.json().then(function (j) { return { status: r.status, json: j }; }); });
+    }
+    function loadComments() {
+      return cmJSON("/comments/" + docId).then(function (r) {
+        if (r.status !== 200) { return; }
+        cm.threads = r.json.comments || []; cm.people = r.json.people || []; cm.me = r.json.me || ""; drawComments(); draw();
+      }).catch(function () {});
+    }
+    function cmRoots() { return cm.threads.filter(function (c) { return !c.parent_id && c.anchor_kind === "slide"; }); }
+    // the number of the slide a comment sits on is its slide's place in the deck now, found through the slide id kept in the anchor
+    function cmSlideIndex(a) {
+      if (a && a.sid) { for (var k = 0; k < deck.slides.length; k++) { if (deck.slides[k].id === a.sid) { return k; } } }
+      return a && a.slide ? a.slide - 1 : -1;
+    }
+    function startComment() {
+      var s = slide(); if (!s) { return; }
+      var e = selEls()[0];
+      cm.pending = { sid: s.id, n: st.cur + 1, object: e ? e.id : "", quote: e ? String(e.text || e.t || "").slice(0, 120) : "Slide " + (st.cur + 1) };
+      cmPanel.hidden = false; drawComments();
+      var t = cmPanel.querySelector("textarea"); if (t) { t.focus(); }
+    }
+    function toggleComments() { cmPanel.hidden = !cmPanel.hidden; if (!cmPanel.hidden) { loadComments(); } }
+    function cmAct(cid, body) { return cmJSON("/comments/" + docId + "/" + cid, body).then(function (r) { if (r.status !== 200) { st.status = r.json.error || "Not saved"; draw(); } return loadComments(); }); }
+    function drawComments() {
+      cmPanel.textContent = "";
+      cmPanel.appendChild(el("div", "dk-cm-title", "Comments"));
+      if (cm.pending) {
+        var f = el("div", "dk-cm-new"); f.appendChild(el("div", "muted small", "On slide " + cm.pending.n + (cm.pending.object ? ": " + cm.pending.quote : "")));
+        var ta = el("textarea"); ta.rows = 3; ta.placeholder = "Comment"; ta.setAttribute("aria-label", "Comment"); f.appendChild(ta);
+        var row = el("div", "sheet-tools"), ok = el("button", "primary small", "Comment"), no = el("button", "ghost small", "Cancel"); ok.type = "button"; no.type = "button";
+        ok.addEventListener("click", function () {
+          var p = cm.pending; if (!p || !ta.value.trim()) { return; }
+          cmJSON("/comments/" + docId, { anchor_kind: "slide", anchor: { slide: p.n, sid: p.sid, object: p.object }, body: ta.value }).then(function (r) {
+            if (r.status !== 200) { st.status = r.json.error || "The comment was not saved"; draw(); return; }
+            cm.pending = null; loadComments();
+          });
+        });
+        no.addEventListener("click", function () { cm.pending = null; drawComments(); });
+        row.appendChild(ok); row.appendChild(no); f.appendChild(row); cmPanel.appendChild(f);
+      }
+      var roots = cmRoots();
+      if (!roots.length && !cm.pending) { cmPanel.appendChild(el("p", "muted small", "Select an item or a slide and press Comment.")); }
+      function thread(c, done) {
+        var t = el("div", "dk-cm-thread" + (done ? " done" : "")); t.dataset.thread = c.id;
+        var at = cmSlideIndex(c.anchor), head = el("button", "ghost small", "Slide " + (at + 1) + (c.anchor && c.anchor.object ? ", item" : "")); head.type = "button";
+        head.addEventListener("click", function () { if (at >= 0 && at < deck.slides.length) { st.cur = at; st.sorter = false; st.master = false; st.ids = c.anchor && c.anchor.object && find(c.anchor.object) ? [c.anchor.object] : []; draw(); } });
+        t.appendChild(head);
+        [c].concat(cm.threads.filter(function (x) { return x.parent_id === c.id; })).forEach(function (x) {
+          var m = el("div", "dk-cm-msg"); m.appendChild(el("b", "", x.author_name || "Someone")); m.appendChild(el("span", "muted small", " " + new Date(x.created_at).toLocaleString([], { hour12: false }))); m.appendChild(el("div", "", x.body)); t.appendChild(m);
+        });
+        if (c.assignee_name) { t.appendChild(el("div", "small dk-cm-assigned", "Assigned to " + c.assignee_name)); }
+        var rep = el("input"); rep.type = "text"; rep.placeholder = "Reply"; rep.setAttribute("aria-label", "Reply");
+        rep.addEventListener("keydown", function (e) { if (e.key === "Enter" && rep.value.trim()) { cmJSON("/comments/" + docId, { parent_id: c.id, body: rep.value }).then(loadComments); } });
+        t.appendChild(rep);
+        var row = el("div", "sheet-tools"), rs = el("button", "ghost small", done ? "Reopen" : "Resolve"); rs.type = "button";
+        rs.addEventListener("click", function () { cmAct(c.id, { "do": done ? "reopen" : "resolve" }); });
+        var sel = el("select"); sel.setAttribute("aria-label", "Assign to"); sel.appendChild(new Option("Assign to", ""));
+        cm.people.forEach(function (p) { var o = new Option(p.name, p.id); if (p.id === c.assignee_id) { o.selected = true; } sel.appendChild(o); });
+        sel.addEventListener("change", function () { cmAct(c.id, { "do": "assign", assignee_id: sel.value }); });
+        var del = el("button", "ghost small", "Delete"); del.type = "button"; del.addEventListener("click", function () { cmAct(c.id, { "do": "delete" }); });
+        row.appendChild(rs); row.appendChild(sel); row.appendChild(del); t.appendChild(row);
+        return t;
+      }
+      var open = roots.filter(function (c) { return !c.resolved_at; }), closed = roots.filter(function (c) { return c.resolved_at; });
+      open.forEach(function (c) { cmPanel.appendChild(thread(c, false)); });
+      if (closed.length) { cmPanel.appendChild(el("div", "dk-cm-title", "Resolved")); closed.forEach(function (c) { cmPanel.appendChild(thread(c, true)); }); }
+    }
+    window.addEventListener("hearth:collab", function (ev) { var d = ev.detail || {}; if (d.name === "collab" && d.comments) { loadComments(); } });
+    document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.altKey && (e.key === "m" || e.key === "M") && root.isConnected) { e.preventDefault(); startComment(); } });
+    loadComments();
     // find and replace
     var fq = el("input"); fq.placeholder = "Find"; fq.setAttribute("aria-label", "Find");
     var fr = el("input"); fr.placeholder = "Replace with"; fr.setAttribute("aria-label", "Replace with");
@@ -1003,6 +1081,8 @@
       deck.slides.forEach(function (sl, i) {
         var t = el("button", "dk-tile" + (i === st.cur ? " on" : "") + (sl.skip ? " skipped" : "")); t.type = "button"; t.setAttribute("aria-label", "Slide " + (i + 1) + (sl.skip ? ", skipped" : ""));
         t.appendChild(scaled(deck, sl, 150)); t.appendChild(el("span", "dk-n", String(i + 1)));
+        var nc = cmRoots().filter(function (c) { return !c.resolved_at && cmSlideIndex(c.anchor) === i; }).length;
+        if (nc) { var bd = el("span", "dk-cmn", String(nc)); bd.title = nc + " open comment" + (nc > 1 ? "s" : ""); t.appendChild(bd); }
         onSlide(sl).forEach(function (p) { var d = el("span", "dk-dot"); d.style.background = p.color; d.title = p.name; t.appendChild(d); });
         t.addEventListener("click", function () { st.cur = i; st.master = false; st.ids = []; draw(); });
         tileDnD(t, i);
@@ -1033,6 +1113,10 @@
         if (parts[0] !== s.id || !parts[1]) { return; }
         var n = canvas.querySelector('[data-id="' + parts[1] + '"]');
         if (n) { n.style.outline = "4px solid " + p.color; n.title = p.name; }
+      });
+      cmRoots().forEach(function (c) {
+        if (c.resolved_at || cmSlideIndex(c.anchor) !== st.cur || !c.anchor.object) { return; }
+        var n = canvas.querySelector('[data-id="' + c.anchor.object + '"]'); if (n && !n.dataset.cm) { n.dataset.cm = "1"; n.style.outline = "3px dashed #f59f00"; n.title = "Comment: " + c.body.slice(0, 80); }
       });
       st.ids = st.ids.filter(function (i) { return !!find(i); });
       st.ids.forEach(function (id) {
