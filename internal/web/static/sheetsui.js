@@ -87,7 +87,7 @@
       var NS = "http://www.w3.org/2000/svg";
       if (d.t === "image") {
         var im = el("img", "sheet-img"); im.alt = d.alt || ""; im.loading = "lazy"; im.referrerPolicy = "no-referrer";
-        im.src = d.u;
+        im.src = /^data:image\//.test(d.u) ? d.u : "/sheets/" + docId + "/image?u=" + encodeURIComponent(d.u); // fetched by the server, never straight from the other site
         if (d.m === 4 && d.h) { im.style.height = d.h + "px"; if (d.x) { im.style.width = d.x + "px"; } } else if (d.m === 2) { im.style.width = "100%"; im.style.height = "100%"; } else if (d.m !== 3) { im.style.maxWidth = "100%"; im.style.maxHeight = (h - 2) + "px"; }
         return im;
       }
