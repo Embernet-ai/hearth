@@ -1326,6 +1326,13 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 .sheet-grip { position: absolute; right: 0; top: 0; bottom: 0; width: 5px; cursor: col-resize; }
 .sheet-grid td { border: 1px solid var(--line, #8883); padding: 0 .3rem; height: 24px; max-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: cell; }
 .sheet-grid td.num { text-align: right; }
+.sheet-grid td.frozen { position: sticky; background: var(--bg, #fff); }
+.sheet-grid th.sheet-col.frozen { position: sticky; }
+.sheet-grid td.edge-b, .sheet-grid th.edge-b { border-bottom: 2px solid #868e96; }
+.sheet-grid td.edge-r { border-right: 2px solid #868e96; }
+.sheet-grid td.wrap { vertical-align: top; }
+.sheet-grid td.merged { text-align: inherit; }
+.sheet-tools button.tb-s { text-decoration: line-through; min-width: 2rem; }
 .sheet-grid td.err { color: #c92a2a; }
 .sheet-grid td.in { background: #1c7ed61f; }
 .sheet-grid td.cur { outline: 2px solid #1c7ed6; outline-offset: -2px; background: transparent; }

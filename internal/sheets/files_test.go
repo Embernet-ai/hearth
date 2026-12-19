@@ -53,3 +53,37 @@ func TestCSV(t *testing.T) {
 		t.Fatalf("a cell that starts like a formula should be quoted: %q", out)
 	}
 }
+
+// Merges, frozen panes, borders, wrap, fonts and custom number formats go out to Excel and come back.
+func TestXLSXLayoutRoundTrip(t *testing.T) {
+	g := grid(map[string]string{"A1": "Title", "A3": "45000", "B3": "7"})
+	g.Merges = []Merge{{R1: 0, C1: 0, R2: 0, C2: 2}}
+	g.Fr, g.Fc = 1, 1
+	g.Cells["A1"].F = &Format{Wr: "wrap", Va: "m", Sz: 16, Ff: "Georgia", St: true, Bt: "thin #ff0000", Bb: "double #00ff00", Ind: 2}
+	g.Cells["A3"].F = &Format{Fmt: "dd mmm yyyy"}
+	g.Cells["B3"].F = &Format{Fmt: "[h]:mm:ss", Rot: 90}
+	data, err := g.XLSX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := FromXLSX(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(back.Merges) != 1 || back.Merges[0] != g.Merges[0] {
+		t.Fatalf("merges %+v", back.Merges)
+	}
+	if back.Fr != 1 || back.Fc != 1 {
+		t.Fatalf("freeze %d %d", back.Fr, back.Fc)
+	}
+	f := back.Cells["A1"].F
+	if f == nil || f.Wr != "wrap" || f.Va != "m" || f.Sz != 16 || f.Ff != "Georgia" || !f.St || f.Bt != "thin #ff0000" || f.Bb != "double #00ff00" || f.Ind != 2 {
+		t.Fatalf("A1 look %+v", f)
+	}
+	if f := back.Cells["A3"].F; f == nil || f.Fmt != "dd mmm yyyy" {
+		t.Fatalf("A3 look %+v", f)
+	}
+	if f := back.Cells["B3"].F; f == nil || f.Fmt != "[h]:mm:ss" || f.Rot != 90 {
+		t.Fatalf("B3 look %+v", f)
+	}
+}

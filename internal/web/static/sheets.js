@@ -551,19 +551,28 @@
     }
     return (neg && r !== 0 ? "-" : "") + pre + s + post;
   }
-  function display(v, f) {
-    if (v.k !== "n" || !f || !f.fmt) { return text(v); }
-    switch (f.fmt) {
-      case "0": return group(v.n, 0, false, "", "");
-      case "0.00": return group(v.n, 2, false, "", "");
-      case "#,##0": return group(v.n, 0, true, "", "");
-      case "#,##0.00": return group(v.n, 2, true, "", "");
-      case "0%": return group(v.n * 100, 0, false, "", "%");
-      case "0.00%": return group(v.n * 100, 2, false, "", "%");
-      case "$#,##0.00": return group(v.n, 2, true, "$", "");
+  // formatted is how a value shows under the cell's number format, and the color the format asks for. The Go engine
+  // writes it, so the page and the server show the same text for every format code; the few plain codes below answer
+  // until the engine has loaded.
+  function formatted(v, f) {
+    if (!f || !f.fmt || (v.k !== "n" && v.k !== "s")) { return { t: text(v), c: "" }; }
+    if (engine.ready && typeof window.hearthSheetsFormat === "function") {
+      var r = window.hearthSheetsFormat(f.fmt, v.k, v.n || 0, v.s || ""), i = r.indexOf("\x1f");
+      return { t: r.slice(0, i), c: r.slice(i + 1) };
     }
-    return text(v);
+    if (v.k !== "n") { return { t: text(v), c: "" }; }
+    switch (f.fmt) {
+      case "0": return { t: group(v.n, 0, false, "", ""), c: "" };
+      case "0.00": return { t: group(v.n, 2, false, "", ""), c: "" };
+      case "#,##0": return { t: group(v.n, 0, true, "", ""), c: "" };
+      case "#,##0.00": return { t: group(v.n, 2, true, "", ""), c: "" };
+      case "0%": return { t: group(v.n * 100, 0, false, "", "%"), c: "" };
+      case "0.00%": return { t: group(v.n * 100, 2, false, "", "%"), c: "" };
+      case "$#,##0.00": return { t: group(v.n, 2, true, "$", ""), c: "" };
+    }
+    return { t: text(v), c: "" };
   }
+  function display(v, f) { return formatted(v, f).t; }
 
   // ---- rows and columns moving under formulas ----
   var refRE = /(\$?)([A-Z]{1,3})(\$?)([0-9]{1,5})(?::(\$?)([A-Z]{1,3})(\$?)([0-9]{1,5}))?/gi;
@@ -766,9 +775,55 @@
     }
     for (k in g.cells) { var cell = g.cells[k]; if (cell.v && cell.v[0] === "=") { cell.v = rewriteRefs(cell.v, row, op.t === "del", op.at, op.n, true, selfName); } }
     (g.charts || []).forEach(function (ch) { ch.range = rewriteRefs(ch.range, row, op.t === "del", op.at, op.n); });
+    moveMerges(g, row, op);
   }
   // apply returns a new grid; the one it is given is left as it was.
-  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name }; }
+  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, rows: op.rows || 0, cols: op.cols || 0 }; }
+  // ---- merged blocks and the frozen edge ----
+  // shiftSpan moves the span lo..hi for a row or column insert or delete; null when a delete takes all of it
+  function shiftSpan(lo, hi, del, at, n) {
+    if (!del) { return [lo >= at ? lo + n : lo, hi >= at ? hi + n : hi]; }
+    if (lo >= at && hi < at + n) { return null; }
+    function sh(x, isHi) { if (x < at) { return x; } if (x < at + n) { return isHi ? at - 1 : at; } return x - n; }
+    return [sh(lo, false), sh(hi, true)];
+  }
+  function moveMerges(g, row, op) {
+    var kept = [];
+    (g.merges || []).forEach(function (m) {
+      var q = { r1: m.r1, c1: m.c1, r2: m.r2, c2: m.c2 }, sp;
+      if (row) { sp = shiftSpan(m.r1, m.r2, op.t === "del", op.at, op.n); if (!sp) { return; } q.r1 = sp[0]; q.r2 = sp[1]; }
+      else { sp = shiftSpan(m.c1, m.c2, op.t === "del", op.at, op.n); if (!sp) { return; } q.c1 = sp[0]; q.c2 = sp[1]; }
+      if (q.r1 === q.r2 && q.c1 === q.c2) { return; }
+      kept.push(q);
+    });
+    if (kept.length) { g.merges = kept; } else { delete g.merges; }
+    var key = row ? "fr" : "fc", f = g[key] || 0;
+    if (f > 0) {
+      if (op.t === "ins" && op.at < f) { f += op.n; } else if (op.t === "del" && op.at < f) { f -= Math.min(op.n, f - op.at); }
+      if (f > 0) { g[key] = f; } else { delete g[key]; }
+    }
+  }
+  // mergeBlock merges a block, keeping the top left cell's content, or unmerges every block it touches
+  function mergeBlock(g, op) {
+    var m = op.merge;
+    if (!m) { throw new Error("bad edit"); }
+    var b = { r1: Math.min(m.r1, m.r2), c1: Math.min(m.c1, m.c2), r2: Math.max(m.r1, m.r2), c2: Math.max(m.c1, m.c2) };
+    if (b.r1 < 0 || b.c1 < 0 || b.r2 >= MAX_ROWS || b.c2 >= MAX_COLS) { throw new Error("bad edit"); }
+    var kept = (g.merges || []).filter(function (x) { return !(x.r1 <= b.r2 && x.r2 >= b.r1 && x.c1 <= b.c2 && x.c2 >= b.c1); });
+    if (!op.un && (b.r1 !== b.r2 || b.c1 !== b.c2)) {
+      for (var r = b.r1; r <= b.r2; r++) {
+        for (var c = b.c1; c <= b.c2; c++) {
+          if (r === b.r1 && c === b.c1) { continue; }
+          var a = addr(r, c), cell = g.cells[a];
+          if (cell) { delete cell.v; if (!cell.f) { delete g.cells[a]; } }
+        }
+      }
+      kept.push(b);
+      if (b.r2 >= g.rows) { g.rows = b.r2 + 1; }
+      if (b.c2 >= g.cols) { g.cols = b.c2 + 1; }
+    }
+    if (kept.length) { g.merges = kept; } else { delete g.merges; }
+  }
   // apply is the edit; a plain cell edit also notes which cells it changed, on the grid it returns where JSON does not
   // carry it, so the formula engine is sent those cells and nothing else.
   function apply(g0, op0) {
@@ -798,6 +853,12 @@
           if (p.c >= g.cols) { g.cols = p.c + 1; }
         });
         break;
+      case "freeze":
+        if (!(op.rows >= 0) || !(op.cols >= 0) || op.rows > g.rows || op.cols > g.cols || op.rows > 500 || op.cols > 26) { throw new Error("bad edit"); }
+        if (op.rows) { g.fr = op.rows; } else { delete g.fr; }
+        if (op.cols) { g.fc = op.cols; } else { delete g.fc; }
+        break;
+      case "merge": mergeBlock(g, op); break;
       case "ins": case "del":
         if (!(op.n >= 1) || !(op.at >= 0) || (op.axis !== "r" && op.axis !== "c")) { throw new Error("bad edit"); }
         structure(g, op, tabName(g));
@@ -866,6 +927,13 @@
       }
       return a;
     }
+    if (a.t === "merge" && a.merge) {
+      var m = { r1: a.merge.r1, c1: a.merge.c1, r2: a.merge.r2, c2: a.merge.c2 }, sp;
+      if (b.axis === "r") { sp = shiftSpan(m.r1, m.r2, b.t === "del", b.at, b.n); if (!sp) { return { t: "noop" }; } m.r1 = sp[0]; m.r2 = sp[1]; }
+      else { sp = shiftSpan(m.c1, m.c2, b.t === "del", b.at, b.n); if (!sp) { return { t: "noop" }; } m.c1 = sp[0]; m.c2 = sp[1]; }
+      a.merge = m;
+      return a;
+    }
     if ((a.t === "ins" || a.t === "del") && a.axis === b.axis) { return transformStructure(a, b); }
     return a;
   }
@@ -873,7 +941,7 @@
 
   window.HearthSheets = {
     colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
-    Eval: Eval, loadEngine: loadEngine, fromTyped: fromTyped, text: text, display: display,
+    Eval: Eval, loadEngine: loadEngine, fromTyped: fromTyped, text: text, display: display, formatted: formatted,
     rewriteRefs: rewriteRefs, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, emptyGrid: emptyGrid,
     MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
   };
