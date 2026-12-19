@@ -6,7 +6,16 @@ import (
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
+	cal "github.com/Embernet-ai/hearth/internal/calendar"
 )
+
+// calendarCached is the calendar read with the person's own window kept between visits. stale says the entries shown are
+// older than this visit and a newer read is on its way.
+func (s *Server) calendarCached(ctx context.Context, orgID, me string, from, to time.Time) ([]cal.Entry, bool, error) {
+	return s.caches().cal.get(ctx, calKey{org: orgID, me: me, from: from.Unix(), to: to.Unix()}, func(c context.Context) ([]cal.Entry, error) {
+		return s.calendar.Between(c, orgID, me, from, to)
+	})
+}
 
 // The dashboard's slow parts, kept between visits (see swr.go for why).
 //
@@ -24,6 +33,13 @@ type dashCaches struct {
 	stats *swr[statsKey, *statsPanel]
 	team  *swr[string, *teamPanel]
 	gh    *swr[string, *teamSection]
+	cal   *swr[calKey, []cal.Entry]
+}
+
+// calKey is one person's calendar window. The dashboard's window moves with the picked month, so it is part of the key.
+type calKey struct {
+	org, me  string
+	from, to int64
 }
 
 func (s *Server) caches() *dashCaches {
@@ -31,6 +47,9 @@ func (s *Server) caches() *dashCaches {
 	c.once.Do(func() {
 		c.stats = newSWR[statsKey, *statsPanel](0, 15*time.Minute, 400*time.Millisecond, 90*time.Second)
 		c.team = newSWR[string, *teamPanel](panelTTL, time.Hour, 400*time.Millisecond, 30*time.Second)
+		// 2026-12-19 live: d-calendar was the slow read, 1 to 5 s, because the EmberOps back end makes several
+		// round trips in a row. Always refreshed, never waited on past the grace.
+		c.cal = newSWR[calKey, []cal.Entry](0, 30*time.Minute, 400*time.Millisecond, 60*time.Second)
 		c.gh = newSWR[string, *teamSection](2*time.Minute, time.Hour, 400*time.Millisecond, 40*time.Second)
 	})
 	return c

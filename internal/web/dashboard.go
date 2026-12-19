@@ -171,7 +171,7 @@ func (s *Server) getDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.Stats = stats
-	d.Stale = statsStale || teamStale || ghStale
+	d.Stale = d.Stale || statsStale || teamStale || ghStale
 	d.Team = team
 	if gh != nil {
 		// The cached panel is shared by everybody who sees it, so this page's copy is made before a section is added.
@@ -249,8 +249,8 @@ func (s *Server) buildDashboard(ctx context.Context, id *auth.Identity, picked t
 		defer wg.Done()
 		if s.calendar != nil {
 			timeRead(ctx, "d-calendar", func() {
-				if got, err := s.calendar.Between(ctx, id.OrgID, me, from, to); err == nil {
-					entries, calOK = got, true
+				if got, stale, err := s.calendarCached(ctx, id.OrgID, me, from, to); err == nil {
+					entries, calOK, d.Stale = got, true, d.Stale || stale
 				}
 			})
 		}
