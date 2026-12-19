@@ -77,7 +77,9 @@ func (v Val) Text() string {
 	switch v.K {
 	case 'n':
 		return FormatNum(v.N)
-	case 's', 'e':
+	case 's':
+		return Show(v.S)
+	case 'e':
 		return v.S
 	case 'b':
 		if v.N != 0 {
