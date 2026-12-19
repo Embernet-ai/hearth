@@ -234,7 +234,10 @@
   Eval.prototype.cell = function (a) {
     if (Object.prototype.hasOwnProperty.call(this.memo, a)) { return this.memo[a]; }
     var c = this.g.cells[a];
-    if (!c || !c.v) { return EMPTY; }
+    if (!c || !c.v) { // an empty cell may still hold what an array formula above or beside it spilled
+      if (this.pre && this.pre[a]) { var sp = this.pre[a]; return { k: sp.k, n: sp.n || 0, s: sp.s || "" }; }
+      return EMPTY;
+    }
     if (c.v[0] !== "=") { var t = fromTyped(c.v); this.memo[a] = t; return t; }
     if (this.pre && this.pre[a]) { var p = this.pre[a]; var w = p.k === "" ? num(0) : { k: p.k, n: p.n || 0, s: p.s || "" }; this.memo[a] = w; return w; }
     if (this.stack[a]) { return err(E.CIRC); }
