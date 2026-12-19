@@ -11,6 +11,7 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/collab"
+	"github.com/Embernet-ai/hearth/internal/sheets"
 )
 
 func (s *Server) collabErr(w http.ResponseWriter, err error) {
@@ -23,6 +24,8 @@ func (s *Server) collabErr(w http.ResponseWriter, err error) {
 		s.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "reload": "1"})
 	case errors.Is(err, collab.ErrTooOld):
 		s.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "reload": "1"})
+	case errors.Is(err, sheets.ErrProtected):
+		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 	case errors.Is(err, collab.ErrAhead), errors.Is(err, collab.ErrBadOp), errors.Is(err, collab.ErrKind):
 		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	default:

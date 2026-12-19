@@ -1665,3 +1665,4 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .dk-h-cl, .dk-h-cr { top: 50%; margin-top: -11px; } .dk-h-cl { left: 0; } .dk-h-cr { right: 0; }
 .dk-h-ct, .dk-h-cb { left: 50%; margin-left: -11px; } .dk-h-ct { top: 0; } .dk-h-cb { bottom: 0; }
 .dk-h-cl, .dk-h-cr { cursor: ew-resize; } .dk-h-ct, .dk-h-cb { cursor: ns-resize; }
+.sheet-grid td.locked { background-image: repeating-linear-gradient(135deg, #8883 0 2px, transparent 2px 7px); }

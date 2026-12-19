@@ -243,6 +243,8 @@
       function spanRows(m) { var n = 0; rowList.forEach(function (x) { if (x >= m.r1 && x <= m.r2) { n++; } }); return n; }
       function spanCols(m) { var n = 0; colList.forEach(function (x) { if (x >= m.c1 && x <= m.c2) { n++; } }); return n; }
       var pv = state.fill && state.fill.to ? state.fill.to : null;
+      var protRects = (grid.prot || []).length ? (grid.prot || []).map(function (x) { return (x.range || "").trim() ? S.rangesOf(x.range) : [{ r1: 0, c1: 0, r2: 1e9, c2: 1e9 }]; }) : null;
+      function protAt(r, c) { return protRects.some(function (list) { return list.some(function (b) { return r >= b.r1 && r <= b.r2 && c >= b.c1 && c <= b.c2; }); }); }
       rowList.forEach(function (r, ri) {
         var tr = el("tr"); tr.style.height = ROW_H + "px";
         var rh = el("th", "sheet-row" + (r >= s.r1 && r <= s.r2 ? " on" : "") + (fl && (fl.cols || []).length && r > fl.r1 && r <= fl.r2 ? " filtered" : ""), String(r + 1)); rh.dataset.r = r; tr.appendChild(rh);
@@ -293,6 +295,7 @@
           if (cc === fc - 1 && fc) { td.classList.add("edge-r"); }
           if (cc < fc) { td.style.left = leftAt[cc] + "px"; }
           if (frozenRow) { td.style.top = (ROW_H + fIndex * ROW_H) + "px"; }
+          if (protRects && protAt(ar, ac)) { td.classList.add("locked"); }
           var inSel = ar >= s.r1 && ar <= s.r2 && ac >= s.c1 && ac <= s.c2;
           if (inSel) { td.classList.add("in"); if (ar === state.sel.r && ac === state.sel.c) { td.classList.add("cur"); } if (ar === s.r2 && ac === s.c2 && canEdit && state.editing === null) { td.classList.add("fillh"); } }
           if (pv && ar >= pv.r1 && ar <= pv.r2 && ac >= pv.c1 && ac <= pv.c2) { td.classList.add("fillpv"); }
@@ -1293,6 +1296,30 @@
         row.appendChild(ok); panel.appendChild(row);
       }
     }
+    // ---- protected ranges and sheets: the server refuses edits by anyone not on a rule's list; a warning rule only asks ----
+    function openProtect() {
+      panel.textContent = ""; panel.hidden = false;
+      panel.appendChild(el("strong", "", "Protected sheets and ranges"));
+      (grid.prot || []).forEach(function (x) {
+        var line = el("div", "small sheet-rule", (x.range || "Whole sheet") + (x.desc ? "  " + x.desc : "") + (x.warn ? "  (warning only)" : "  (only editors)") + "  ");
+        if (canEdit) { var rm = el("button", "ghost small", "Remove"); rm.type = "button"; rm.addEventListener("click", function () { send({ t: "protect", id: x.id }); panel.hidden = true; }); line.appendChild(rm); }
+        panel.appendChild(line);
+      });
+      if (!canEdit) { return; }
+      var rng = input(selRange()), desc = input("", "What it is for"), warn = el("input"); warn.type = "checkbox";
+      var whole = el("input"); whole.type = "checkbox";
+      var row = el("div", "sheet-panel-row");
+      [field("Range", rng), field("Whole sheet", whole), field("Description", desc), field("Show a warning instead of refusing", warn)].forEach(function (n) { row.appendChild(n); });
+      var ok = el("button", "ghost small primary", "Protect"); ok.type = "button";
+      ok.addEventListener("click", function () {
+        var id = ruleId(), r = whole.checked ? "" : rng.value.trim().toUpperCase();
+        if (r && !S.rangesOf(r).length) { state.status = "Write the range like A1:B9."; draw(); return; }
+        var rule = { id: id, desc: desc.value }; if (r) { rule.range = r; } if (warn.checked) { rule.warn = true; }
+        send({ t: "protect", id: id, prot: rule }); panel.hidden = true;
+      });
+      row.appendChild(ok); panel.appendChild(row);
+      panel.appendChild(el("div", "small muted", "You can always edit what you protect. Other people cannot, unless the rule only warns."));
+    }
     // ---- find and replace ----
     var findBox = null;
     function openFind() {
@@ -1352,6 +1379,7 @@
     btn("Filter", "Turn the filter on or off for the selected block", toggleFilter);
     btn("Pivot table", "Summarize the data in a pivot table", openPivot);
     btn("Named ranges", "Name a block of cells so formulas can use the name", openNames);
+    btn("Protect", "Protect a range or the whole sheet from other people's edits", openProtect);
     btn("Filter views", "Saved filters that change only your own screen", openViews, "");
     group("Hide and group");
     function rowsSel() { var q = norm(state.sel); return { at: q.r1, n: q.r2 - q.r1 + 1 }; }

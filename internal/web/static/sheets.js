@@ -803,10 +803,11 @@
     moveMerges(g, row, op);
     moveRules(g, row, op);
     moveLayout(g, row, op);
+    moveProt(g, row, op);
     movePivots(g, row, op.t === "del", op.at, op.n, true, selfName);
   }
   // apply returns a new grid; the one it is given is left as it was.
-  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0, filter: op.filter, pivot: op.pivot, named: op.named }; }
+  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0, filter: op.filter, pivot: op.pivot, named: op.named, prot: op.prot }; }
   // ---- merged blocks and the frozen edge ----
   // shiftSpan moves the span lo..hi for a row or column insert or delete; null when a delete takes all of it
   function shiftSpan(lo, hi, del, at, n) {
@@ -1067,6 +1068,24 @@
     (root.names || []).forEach(function (x) { x.range = rewriteRefs(x.range, row, del, at, n, false, tab); if (x.range.indexOf("#REF!") < 0) { out.push(x); } });
     setList(root, "names", out);
   }
+  // ---- protection rules (internal/sheets/protect.go); who may edit is the server's to enforce ----
+  function setProtect(g, op) {
+    var id = op.id || (op.prot && op.prot.id) || "";
+    if (!id || id.length > 40) { throw new Error("bad edit"); }
+    if (op.prot && ((op.prot.desc || "").length > 200 || (op.prot.editors || []).length > 200 || ((op.prot.range || "").trim() !== "" && !rangesOf(op.prot.range).length))) { throw new Error("bad edit"); }
+    var out = [], replaced = false;
+    (g.prot || []).forEach(function (x) { if (x.id !== id) { out.push(x); return; } replaced = true; if (op.prot) { var n = clone(op.prot); n.id = id; out.push(n); } });
+    if (!replaced && op.prot) { if (out.length >= 100) { throw new Error("bad edit"); } var n2 = clone(op.prot); n2.id = id; out.push(n2); }
+    setList(g, "prot", out);
+  }
+  function moveProt(g, row, op) {
+    var out = [];
+    (g.prot || []).forEach(function (p) {
+      if ((p.range || "").trim() !== "") { p.range = shiftRanges(p.range, row, op.t === "del", op.at, op.n); if (!p.range) { return; } }
+      out.push(p);
+    });
+    setList(g, "prot", out);
+  }
   // setRule sets, replaces or (with no rule) removes the conditional formatting or validation rule with an ID
   function setRule(g, key, id, rule) {
     id = rule ? rule.id : id;
@@ -1195,6 +1214,7 @@
       case "filter": setFilter(g, op); break;
       case "fview": setView(g, op); break;
       case "pivot": setPivot(g, op); break;
+      case "protect": setProtect(g, op); break;
       case "ins": case "del":
         if (!(op.n >= 1) || !(op.at >= 0) || (op.axis !== "r" && op.axis !== "c")) { throw new Error("bad edit"); }
         structure(g, op, tabName(g));
@@ -1277,6 +1297,10 @@
       var hs = shiftSpan(a.at, a.at + a.n - 1, b.t === "del", b.at, b.n);
       if (!hs) { return { t: "noop" }; }
       a.at = hs[0]; a.n = hs[1] - hs[0] + 1;
+      return a;
+    }
+    if (a.t === "protect" && a.prot) {
+      if ((a.prot.range || "").trim() !== "") { var pr = clone(a.prot); pr.range = shiftRanges(pr.range, b.axis === "r", b.t === "del", b.at, b.n); if (!pr.range) { return { t: "noop" }; } a.prot = pr; }
       return a;
     }
     if (a.t === "pivot" && a.pivot) { a.pivot.src = rewriteRefs(a.pivot.src, b.axis === "r", b.t === "del", b.at, b.n); return a; }
