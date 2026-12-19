@@ -85,6 +85,12 @@ type Grid struct {
 	Cond   []CondRule `json:"cond,omitempty"`
 	Valid  []Valid    `json:"valid,omitempty"`
 	Charts []Chart    `json:"charts,omitempty"`
+	// Hide are the runs of rows and columns kept out of sight, Groups the runs that can be folded, Filter the filter over
+	// a block, and Views the saved filter views (see filter.go).
+	Hide   []Span   `json:"hide,omitempty"`
+	Groups []Group  `json:"groups,omitempty"`
+	Filter *Filter  `json:"filter,omitempty"`
+	Views  []Filter `json:"views,omitempty"`
 
 	// Name and ID belong to a tab. The grid a document holds is its first tab and has no ID; the others are in Tabs,
 	// each a grid of its own. A document with one tab reads exactly as it did before tabs.
@@ -249,6 +255,9 @@ type Op struct {
 	Header bool      `json:"header,omitempty"`
 	Cond   *CondRule `json:"cond,omitempty"`
 	Rule   *Valid    `json:"rule,omitempty"`
+	// Filter is the filter a filter or filter view edit sets; with it absent the edit removes the filter, or the view
+	// named by ID. Hide, group and fold edits use Axis, At and N for the run, and Un to show, ungroup or open it.
+	Filter *Filter `json:"filter,omitempty"`
 }
 
 // Kind is the editing layer's view of a sheet.
@@ -517,6 +526,16 @@ func (g *Grid) applyIn(op Op) error {
 		return g.setCond(op)
 	case "dv":
 		return g.setValid(op)
+	case "hide":
+		return g.hideSpan(op)
+	case "group":
+		return g.groupSpan(op)
+	case "fold":
+		return g.foldGroup(op)
+	case "filter":
+		return g.setFilter(op)
+	case "fview":
+		return g.setView(op)
 	case "set":
 		for _, s := range op.Cells {
 			r, c, ok := ParseAddr(s.C)
@@ -684,6 +703,7 @@ func (g *Grid) structure(op Op) error {
 	}
 	g.moveMerges(row, op)
 	g.shiftRules(row, op)
+	g.moveLayout(row, op)
 	return nil
 }
 
@@ -888,6 +908,24 @@ func TransformOp(a, b Op) Op {
 				v.Range = rng
 				a.Rule = &v
 			}
+		case "hide", "group", "fold":
+			if a.Axis != b.Axis {
+				return a
+			}
+			lo, hi, ok := shiftSpan(a.At, a.At+a.N-1, b.T == "del", b.At, b.N)
+			if !ok {
+				return Op{T: "noop"}
+			}
+			a.At, a.N = lo, hi-lo+1
+		case "filter", "fview":
+			if a.Filter == nil {
+				return a
+			}
+			nf := shiftFilter(*a.Filter, b.Axis == "r", b.T == "del", b.At, b.N)
+			if nf == nil {
+				return Op{T: "noop"}
+			}
+			a.Filter = nf
 		case "merge":
 			if a.Merge == nil {
 				return a
