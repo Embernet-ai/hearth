@@ -42,6 +42,9 @@ func (c *client) call(ctx context.Context, svc, method string, in, out any, tok 
 	if resp.StatusCode/100 != 2 {
 		var te struct{ Code, Msg string }
 		_ = json.Unmarshal(raw, &te)
+		if te.Code == "" {
+			te.Code, te.Msg = fmt.Sprint(resp.StatusCode), strings.TrimSpace(string(raw[:min(len(raw), 200)]))
+		}
 		return fmt.Errorf("meetings: %s %s: %s %s", svc, method, te.Code, te.Msg)
 	}
 	if out != nil {
