@@ -1273,3 +1273,8 @@ form.quick.sending label{opacity:.6;pointer-events:none}
 /* People editing the same document at once (collab.js) */
 .collab-peers { margin: 0 0 .35rem; }
 .collab-chip { display: inline-block; border: 2px solid; border-radius: 999px; padding: 0 .55rem; margin-right: .3rem; font-size: .8rem; }
+
+/* Other people's carets and selections in the document editor (editor.js setCarets) */
+.collab-sel { background: color-mix(in srgb, var(--peer) 22%, transparent); }
+.collab-caret { position: relative; display: inline-block; width: 0; height: 1.1em; margin: 0 -1px; border-left: 2px solid var(--peer); vertical-align: text-bottom; pointer-events: none; }
+.collab-caret-name { position: absolute; bottom: 100%; left: -2px; padding: 0 .4rem; border-radius: 4px 4px 4px 0; background: var(--peer); color: #fff; font: 600 .68rem/1.35 var(--font, system-ui, sans-serif); white-space: nowrap; opacity: .95; }

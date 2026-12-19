@@ -13,12 +13,35 @@ import { Editor } from '@tiptap/core'
 import { Markdown } from '@tiptap/markdown'
 import { Placeholder } from '@tiptap/extensions'
 import { Marked } from 'marked'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { extensions, patchManager, hearthMarked } from './hearth-md.js'
 
 patchManager()
 
 // The non-breaking space, U+00A0, spelled so no tool can quietly swap it.
 const NBSP = new RegExp(String.fromCharCode(160), 'g')
+
+// Other people's carets and selections while a document is edited together (collab.js hands them over as positions).
+const caretKey = new PluginKey('collab-carets')
+const caretPlugin = () => new Plugin({
+  key: caretKey,
+  state: {
+    init: () => DecorationSet.empty,
+    apply: (tr, set) => tr.getMeta(caretKey) || set.map(tr.mapping, tr.doc),
+  },
+  props: { decorations: (state) => caretKey.getState(state) },
+})
+function caretWidget(c) {
+  const el = document.createElement('span')
+  el.className = 'collab-caret'
+  el.style.setProperty('--peer', c.color)
+  const tag = document.createElement('span')
+  tag.className = 'collab-caret-name'
+  tag.textContent = c.name
+  el.appendChild(tag)
+  return el
+}
 
 function attach(box) {
   if (box.hearthRich || box.closest('[data-rich-off]')) return
@@ -47,6 +70,7 @@ function attach(box) {
     },
     onUpdate: () => sync(),
   })
+  editor.registerPlugin(caretPlugin())
 
   // The form submits the textarea, so it must always hold the current text.
   // An input event, so the Preview and anything else listening still hears it.
@@ -129,6 +153,17 @@ function attach(box) {
       holder.hidden = false
       editor.commands.focus('end')
       return false
+    },
+    // carets: [{from, to, color, name}] as editor positions; an empty list clears them.
+    setCarets(list) {
+      const size = editor.state.doc.content.size
+      const decos = []
+      for (const c of list) {
+        const from = Math.max(0, Math.min(c.from, size)), to = Math.max(0, Math.min(c.to, size))
+        if (from !== to) decos.push(Decoration.inline(Math.min(from, to), Math.max(from, to), { class: 'collab-sel', style: `--peer:${c.color}` }))
+        decos.push(Decoration.widget(to, () => caretWidget(c), { side: 1, key: c.name + c.color + to }))
+      }
+      editor.view.dispatch(editor.state.tr.setMeta(caretKey, DecorationSet.create(editor.state.doc, decos)).setMeta('addToHistory', false))
     },
     selectedText() {
       const { from, to } = editor.state.selection
