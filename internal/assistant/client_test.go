@@ -6,6 +6,7 @@ package assistant_test
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -88,5 +89,24 @@ func TestTheClientAgainstARealModel(t *testing.T) {
 	bad := assistant.New(assistant.Config{BaseURL: os.Getenv("HEARTH_TEST_OLLAMA"), Model: "no-such-model-xyz"})
 	if _, err := bad.Test(ctx); err == nil || !strings.Contains(err.Error(), "does not offer") {
 		t.Fatalf("a model the server lacks: %v", err)
+	}
+}
+
+func TestClientDialsThroughConfigDial(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"id":"m1"}]}`))
+	}))
+	defer srv.Close()
+	dialed := 0
+	c := assistant.New(assistant.Config{BaseURL: "http://model.flux.invalid:11434/v1", Model: "m1", Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		dialed++
+		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+	}})
+	got, err := c.Models(context.Background())
+	if err != nil || len(got) != 1 || got[0] != "m1" {
+		t.Fatalf("models over the custom dial: %v %v", got, err)
+	}
+	if dialed == 0 {
+		t.Fatal("the custom dial was never used")
 	}
 }

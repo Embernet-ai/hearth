@@ -226,8 +226,12 @@ type Config struct {
 	MoxIMAPHost, MoxSMTPHost, MoxAdminURL, MoxAdminPassword, MoxDomain string
 	// AssistantEmbedModel is the model the Notebook embeds with, on the same server.
 	AssistantEmbedModel string
-	AssistantModel      string
-	AssistantAPIKey     string
+	// AssistantFluxIdentity and AssistantFluxService send the model calls over Flux: the enrolled identity file and the Flux service
+	// that reaches the model server on another cluster. Empty means the plain network, as before.
+	AssistantFluxIdentity string
+	AssistantFluxService  string
+	AssistantModel        string
+	AssistantAPIKey       string
 	// The Fireball Hub is the third way in to that endpoint: it signs a person in at its own door and calls
 	// /mcp as them with its own assertion (internal/hubassert). HubJWKSURL is the Hub core's key set
 	// (HEARTH_HUB_JWKS_URL); empty turns it off. HubAudience is the name Hearth has in the Hub, hearth by default.
@@ -591,6 +595,11 @@ func Load() (*Config, error) {
 	cfg.AssistantEmbedModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_EMBED_MODEL"))
 	if cfg.AssistantEmbedModel == "" {
 		cfg.AssistantEmbedModel = "nomic-embed-text"
+	}
+	cfg.AssistantFluxIdentity = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_FLUX_IDENTITY"))
+	cfg.AssistantFluxService = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_FLUX_SERVICE"))
+	if (cfg.AssistantFluxIdentity == "") != (cfg.AssistantFluxService == "") {
+		fail("HEARTH_ASSISTANT_FLUX_IDENTITY and HEARTH_ASSISTANT_FLUX_SERVICE must be set together, or neither")
 	}
 	if cfg.AssistantBaseURL != "" {
 		if u, err := url.Parse(cfg.AssistantBaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

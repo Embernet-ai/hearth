@@ -51,6 +51,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/emberops"
 	"github.com/Embernet-ai/hearth/internal/emberops/stores"
 	"github.com/Embernet-ai/hearth/internal/files"
+	"github.com/Embernet-ai/hearth/internal/fluxdial"
 	"github.com/Embernet-ai/hearth/internal/forms"
 	"github.com/Embernet-ai/hearth/internal/github"
 	"github.com/Embernet-ai/hearth/internal/google"
@@ -723,7 +724,17 @@ func run() error {
 	}
 	// The assistant: a model the customer runs, answering with the same tools the connector serves, as the signed-in person. With no
 	// endpoint set it is built but off, and its pages say so.
-	aiClient := assistant.New(assistant.Config{BaseURL: cfg.AssistantBaseURL, Model: cfg.AssistantModel, EmbedModel: cfg.AssistantEmbedModel, APIKey: cfg.AssistantAPIKey})
+	aiCfg := assistant.Config{BaseURL: cfg.AssistantBaseURL, Model: cfg.AssistantModel, EmbedModel: cfg.AssistantEmbedModel, APIKey: cfg.AssistantAPIKey}
+	if cfg.AssistantFluxIdentity != "" {
+		// The model runs on another cluster (the private model in the house): every call to it rides the Flux service, TLS on 443.
+		fd, err := fluxdial.New(cfg.AssistantFluxIdentity, cfg.AssistantFluxService)
+		if err != nil {
+			return fmt.Errorf("assistant over Flux: %w", err)
+		}
+		defer fd.Close()
+		aiCfg.Dial = fd.DialContext
+	}
+	aiClient := assistant.New(aiCfg)
 	aiAudit := func(ctx context.Context, orgID, actorID, action string, details map[string]any) error {
 		return audit.Record(ctx, pools.Web, audit.Entry{OrgID: orgID, ActorID: actorID, Action: action, EntityType: "assistant", EntityID: orgID, After: details})
 	}

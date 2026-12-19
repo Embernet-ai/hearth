@@ -233,6 +233,16 @@ spec:
                   key: {{ .Values.assistant.apiKeySecretKey | quote }}
             {{- end }}
             {{- end }}
+            {{- if $aiURL }}
+            - name: HEARTH_ASSISTANT_EMBED_MODEL
+              value: {{ .Values.assistant.embedModel | default "nomic-embed-text" | quote }}
+            {{- if .Values.assistant.flux.identitySecret }}
+            - name: HEARTH_ASSISTANT_FLUX_IDENTITY
+              value: /secrets/assistant-flux/{{ .Values.assistant.flux.identityKey }}
+            - name: HEARTH_ASSISTANT_FLUX_SERVICE
+              value: {{ required "assistant.flux.service is required with assistant.flux.identitySecret" .Values.assistant.flux.service | quote }}
+            {{- end }}
+            {{- end }}
             {{- $lk := include "hearth.companion" (dict "ctx" . "app" "livekit") | fromJson }}
             {{- if and .Values.meetings.enabled $lk.name }}
             - name: HEARTH_LIVEKIT_API_URL
@@ -465,11 +475,21 @@ spec:
               mountPath: /secrets/vapid
               readOnly: true
             {{- end }}
+            {{- if .Values.assistant.flux.identitySecret }}
+            - name: assistant-flux
+              mountPath: /secrets/assistant-flux
+              readOnly: true
+            {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if .Values.assistant.flux.identitySecret }}
+        - name: assistant-flux
+          secret:
+            secretName: {{ .Values.assistant.flux.identitySecret | quote }}
+        {{- end }}
         {{- if .Values.push.enabled }}
         - name: vapid
           secret:

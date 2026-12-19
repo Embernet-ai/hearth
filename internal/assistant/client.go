@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -32,6 +33,8 @@ type Config struct {
 	EmbedModel string
 	// APIKey is sent as a bearer token when set.
 	APIKey string
+	// Dial, when set, opens every connection to the model server (a Flux service on another cluster). Empty uses the network.
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// Timeout bounds one call. A model on a GPU that is loading it can take minutes on its first answer.
 	Timeout time.Duration
 }
@@ -100,7 +103,11 @@ func New(cfg Config) *Client {
 		cfg.Timeout = 5 * time.Minute
 	}
 	cfg.BaseURL = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
-	return &Client{cfg: cfg, hc: &http.Client{Timeout: cfg.Timeout}}
+	hc := &http.Client{Timeout: cfg.Timeout}
+	if cfg.Dial != nil {
+		hc.Transport = &http.Transport{DialContext: cfg.Dial, MaxIdleConns: 4, IdleConnTimeout: 90 * time.Second, ForceAttemptHTTP2: false}
+	}
+	return &Client{cfg: cfg, hc: hc}
 }
 
 // Config is the client's settings, with the key left out.
