@@ -100,13 +100,15 @@ func (s *Server) postSheetImport(w http.ResponseWriter, r *http.Request) {
 	switch ext {
 	case ".xlsx", ".xlsm":
 		g, err = sheets.FromXLSX(io.LimitReader(f, maxSheetFile))
+	case ".ods":
+		g, err = sheets.FromODS(io.LimitReader(f, maxSheetFile))
 	case ".csv", ".tsv", ".txt":
 		var data []byte
 		if data, err = io.ReadAll(io.LimitReader(f, maxSheetFile)); err == nil {
 			g, err = sheets.FromCSV(data)
 		}
 	default:
-		s.sheetsList(w, r, "Hearth reads .xlsx and .csv files.")
+		s.sheetsList(w, r, "Hearth reads .xlsx, .ods, .csv and .tsv files.")
 		return
 	}
 	if err != nil {
@@ -171,6 +173,19 @@ func (s *Server) getSheetExport(w http.ResponseWriter, r *http.Request) {
 	case "csv":
 		data, err = g.CSV()
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	case "tsv":
+		data, err = g.TSV()
+		w.Header().Set("Content-Type", "text/tab-separated-values; charset=utf-8")
+	case "html":
+		data, err = g.HTML(d.Title)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "sandbox")
+	case "ods":
+		data, err = g.ODS()
+		w.Header().Set("Content-Type", "application/vnd.oasis.opendocument.spreadsheet")
+	case "pdf":
+		data, err = g.PDF(d.Title)
+		w.Header().Set("Content-Type", "application/pdf")
 	case "xlsx":
 		data, err = g.XLSX()
 		w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

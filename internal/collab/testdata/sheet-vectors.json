@@ -2063,6 +2063,86 @@
     "C3": "=\"A1\"\u0026A2"
    },
    "op": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "rows": 100,
+    "cols": 26,
+    "cells": {
+     "A1": {
+      "v": "1"
+     },
+     "A2": {
+      "v": "2"
+     },
+     "A3": {
+      "v": "=SUM(A1:A2)+A2"
+     },
+     "B2": {
+      "v": "=A2*2"
+     },
+     "C3": {
+      "v": "=\"A1\"\u0026A2"
+     }
+    },
+    "names": [
+     {
+      "id": "n1",
+      "name": "Nums",
+      "range": "Sheet1!A1:A2"
+     }
+    ]
+   }
+  },
+  {
+   "cells": {
+    "A1": "1",
+    "A2": "2",
+    "A3": "=SUM(A1:A2)+A2",
+    "B2": "=A2*2",
+    "C3": "=\"A1\"\u0026A2"
+   },
+   "op": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "rows": 100,
+    "cols": 26,
+    "cells": {
+     "A1": {
+      "v": "1"
+     },
+     "A2": {
+      "v": "2"
+     },
+     "A3": {
+      "v": "=SUM(A1:A2)+A2"
+     },
+     "B2": {
+      "v": "=A2*2"
+     },
+     "C3": {
+      "v": "=\"A1\"\u0026A2"
+     }
+    }
+   }
+  },
+  {
+   "cells": {
+    "A1": "1",
+    "A2": "2",
+    "A3": "=SUM(A1:A2)+A2",
+    "B2": "=A2*2",
+    "C3": "=\"A1\"\u0026A2"
+   },
+   "op": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -2998,6 +3078,47 @@
     "n": 1
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -3869,6 +3990,47 @@
     "n": 1
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -4658,6 +4820,43 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "ins",
@@ -5454,6 +5653,43 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "del",
@@ -6999,6 +7235,83 @@
     ]
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "a": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "a": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -7844,6 +8157,43 @@
     "px": 200
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   }
+  },
+  {
+   "a": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   }
+  },
+  {
+   "a": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -8919,6 +9269,59 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   }
+  },
+  {
+   "a": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   }
+  },
+  {
+   "a": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "chart",
@@ -9745,6 +10148,43 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "ins",
@@ -10555,6 +10995,43 @@
     "n": 2
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "del",
+    "axis": "r",
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "r",
+    "n": 2
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "del",
+    "axis": "r",
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "r",
+    "n": 2
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -11423,6 +11900,47 @@
     "n": 3
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -12283,6 +12801,47 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "ins",
@@ -13395,6 +13954,59 @@
     ]
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   }
+  },
+  {
+   "a": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   }
+  },
+  {
+   "a": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -14210,6 +14822,43 @@
     "px": 90
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   }
+  },
+  {
+   "a": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   }
+  },
+  {
+   "a": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -14993,6 +15642,43 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   }
+  },
+  {
+   "a": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   }
+  },
+  {
+   "a": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "freeze",
@@ -16082,6 +16768,59 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "merge",
@@ -17275,6 +18014,63 @@
     "un": true
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -18369,6 +19165,59 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "merge",
@@ -19696,6 +20545,71 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "cf",
@@ -21146,6 +22060,75 @@
     }
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -21908,6 +22891,39 @@
     "id": "k1"
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "cf",
+    "id": "k1"
+   }
+  },
+  {
+   "a": {
+    "t": "cf",
+    "id": "k1"
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "cf",
+    "id": "k1"
+   }
+  },
+  {
+   "a": {
+    "t": "cf",
+    "id": "k1"
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -23354,6 +24370,83 @@
     ]
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   }
+  },
+  {
+   "a": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   }
+  },
+  {
+   "a": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -24821,6 +25914,83 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   }
+  },
+  {
+   "a": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   }
+  },
+  {
+   "a": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "sort",
@@ -25760,6 +26930,47 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "hide",
@@ -26727,6 +27938,51 @@
     "un": true
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -27533,6 +28789,43 @@
     "n": 1
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -28317,6 +29610,43 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "group",
@@ -29197,6 +30527,47 @@
     "n": 1
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -30141,6 +31512,51 @@
     "un": true
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -30935,6 +32351,43 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "fold",
@@ -31822,6 +33275,47 @@
     "un": true
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -32679,6 +34173,47 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "group",
@@ -34315,6 +35850,87 @@
     }
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -35007,6 +36623,35 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "filter"
+   }
+  },
+  {
+   "a": {
+    "t": "filter"
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "filter"
+   }
+  },
+  {
+   "a": {
+    "t": "filter"
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "filter"
@@ -36921,6 +38566,103 @@
     }
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -37706,6 +39448,39 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "fview",
+    "id": "v1"
+   }
+  },
+  {
+   "a": {
+    "t": "fview",
+    "id": "v1"
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "fview",
+    "id": "v1"
+   }
+  },
+  {
+   "a": {
+    "t": "fview",
+    "id": "v1"
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "fview",
@@ -39485,6 +41260,95 @@
     }
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -40272,6 +42136,39 @@
     "id": "p1"
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "pivot",
+    "id": "p1"
+   }
+  },
+  {
+   "a": {
+    "t": "pivot",
+    "id": "p1"
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "pivot",
+    "id": "p1"
+   }
+  },
+  {
+   "a": {
+    "t": "pivot",
+    "id": "p1"
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -40314,6 +42211,1926 @@
    "out": {
     "t": "pivot",
     "id": "p1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "del",
+    "axis": "r",
+    "n": 2
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "cf",
+    "id": "k1"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "filter"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "fview",
+    "id": "v1"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "pivot",
+    "id": "p1"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "protect",
+    "id": "q1"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "del",
+    "axis": "r",
+    "n": 2
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "cf",
+    "id": "k1"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "filter"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "fview",
+    "id": "v1"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "pivot",
+    "id": "p1"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "protect",
+    "id": "q1"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
    }
   },
   {
@@ -41358,6 +45175,59 @@
     }
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -42100,6 +45970,39 @@
     "id": "q1"
    },
    "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "protect",
+    "id": "q1"
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
+    "id": "q1"
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "protect",
+    "id": "q1"
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
+    "id": "q1"
+   },
+   "b": {
     "t": "protect",
     "id": "q1",
     "prot": {
@@ -43024,6 +46927,51 @@
    "b": {
     "t": "pivot",
     "id": "p1"
+   },
+   "out": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
    },
    "out": {
     "t": "protect",
@@ -43751,6 +47699,69 @@
         "c": 1
        }
       ]
+     }
+    ]
+   }
+  },
+  {
+   "cells": {
+    "A1": "1",
+    "A2": "2",
+    "A3": "=SUM(A1:A2)+A2",
+    "B2": "=A2*2",
+    "C3": "=\"A1\"\u0026A2"
+   },
+   "ops": [
+    {
+     "t": "name",
+     "id": "n1",
+     "named": {
+      "id": "n1",
+      "name": "Nums",
+      "range": "Sheet1!A1:B2"
+     }
+    },
+    {
+     "t": "ins",
+     "axis": "r",
+     "n": 2
+    },
+    {
+     "t": "del",
+     "axis": "c",
+     "n": 1
+    },
+    {
+     "t": "name",
+     "id": "n2",
+     "named": {
+      "id": "n2",
+      "name": "Other",
+      "range": "Sheet1!C1"
+     }
+    }
+   ],
+   "out": {
+    "rows": 102,
+    "cols": 25,
+    "cells": {
+     "A4": {
+      "v": "=#REF!*2"
+     },
+     "B5": {
+      "v": "=\"A1\"\u0026#REF!"
+     }
+    },
+    "names": [
+     {
+      "id": "n1",
+      "name": "Nums",
+      "range": "Sheet1!A3:A4"
+     },
+     {
+      "id": "n2",
+      "name": "Other",
+      "range": "Sheet1!C1"
      }
     ]
    }

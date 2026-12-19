@@ -19,8 +19,8 @@
     </form>
     <form  method="post"  action="/sheets"  enctype="multipart/form-data"  class="card stack"  data-sheet-import>
       <h2>Bring in a file</h2>
-      <p  class="muted small">An Excel (.xlsx) or CSV file becomes a sheet, with its formulas, fonts, fills and number formats.</p>
-      <label  for="sheet-file">File</label><input  id="sheet-file"  name="file"  type="file"  accept=".xlsx,.xlsm,.csv,.tsv,.txt"  required>
+      <p  class="muted small">An Excel (.xlsx), OpenDocument (.ods) or CSV file becomes a sheet, with its formulas, fonts, fills and number formats.</p>
+      <label  for="sheet-file">File</label><input  id="sheet-file"  name="file"  type="file"  accept=".xlsx,.xlsm,.ods,.csv,.tsv,.txt"  required>
       <label  for="sheet-ititle">Name</label><input  id="sheet-ititle"  name="title"  placeholder="The file's name">
       <label  for="sheet-ispace">Folder</label>
       <select  id="sheet-ispace"  name="space"><option  value="">Not filed</option>{#each F.rng(dot?.Sheets?.Spaces) as [k2, d2]}<option  value={S(d2?.ID)}>{d2?.Path}</option>{/each}</select>
