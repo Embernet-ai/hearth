@@ -157,7 +157,112 @@ func readSheet(f *excelize.File, sheet string, styles map[int]*Format) (*Grid, e
 	for _, m := range g.Merges {
 		g.Rows, g.Cols = max(g.Rows, m.R2+1), max(g.Cols, m.C2+1)
 	}
+	readHidden(f, sheet, g, r)
 	return g, nil
+}
+
+// readHidden reads the hidden rows and columns and the outline levels (row and column groups) of an xlsx sheet. A row a
+// filter hid reads as a hidden row, which shows the sheet as the file showed it.
+func readHidden(f *excelize.File, sheet string, g *Grid, rows int) {
+	scan := func(ax string, n int, visible func(i int) bool, level func(i int) int) {
+		var hide []Span
+		levels := make([]int, n)
+		for i := 0; i < n; i++ {
+			if !visible(i) {
+				if k := len(hide); k > 0 && hide[k-1].B == i-1 {
+					hide[k-1].B = i
+				} else {
+					hide = append(hide, Span{ax, i, i})
+				}
+			}
+			levels[i] = level(i)
+		}
+		g.Hide = append(g.Hide, hide...)
+		for d := 1; d <= MaxDepth; d++ {
+			start := -1
+			for i := 0; i <= n; i++ {
+				in := i < n && levels[i] >= d
+				if in && start < 0 {
+					start = i
+				}
+				if !in && start >= 0 {
+					if len(g.Groups) < MaxGroups {
+						g.Groups = append(g.Groups, Group{ax, start, i - 1, false})
+					}
+					start = -1
+				}
+			}
+		}
+	}
+	scan("r", min(rows, MaxRows), func(i int) bool {
+		v, err := f.GetRowVisible(sheet, i+1)
+		return err != nil || v
+	}, func(i int) int {
+		l, err := f.GetRowOutlineLevel(sheet, i+1)
+		if err != nil {
+			return 0
+		}
+		return int(l)
+	})
+	scan("c", min(g.Cols, MaxCols), func(i int) bool {
+		v, err := f.GetColVisible(sheet, ColName(i))
+		return err != nil || v
+	}, func(i int) int {
+		l, err := f.GetColOutlineLevel(sheet, ColName(i))
+		if err != nil {
+			return 0
+		}
+		return int(l)
+	})
+	g.Hide = normSpans(g.Hide)
+	if len(g.Hide) > MaxHide {
+		g.Hide = g.Hide[:MaxHide]
+	}
+	if len(g.Hide) == 0 {
+		g.Hide = nil
+	}
+	g.sortGroups()
+}
+
+// writeHidden writes what the sheet keeps out of sight, its groups as outline levels, and its filter's range.
+func writeHidden(f *excelize.File, sheet string, g *Grid) error {
+	hr := g.HiddenRows(NewEval(g))
+	for r := range hr {
+		if err := f.SetRowVisible(sheet, r+1, false); err != nil {
+			return err
+		}
+	}
+	for c := range g.HiddenAxis("c") {
+		if err := f.SetColVisible(sheet, ColName(c), false); err != nil {
+			return err
+		}
+	}
+	rl, cl := map[int]int{}, map[int]int{}
+	for _, x := range g.Groups {
+		for i := x.A; i <= x.B; i++ {
+			if x.Ax == "r" {
+				rl[i]++
+			} else {
+				cl[i]++
+			}
+		}
+	}
+	for r, l := range rl {
+		if err := f.SetRowOutlineLevel(sheet, r+1, uint8(min(l, MaxDepth))); err != nil {
+			return err
+		}
+	}
+	for c, l := range cl {
+		if err := f.SetColOutlineLevel(sheet, ColName(c), uint8(min(l, MaxDepth))); err != nil {
+			return err
+		}
+	}
+	if fl := g.Filter; fl != nil {
+		if err := f.AutoFilter(sheet, Addr(fl.R1, fl.C1)+":"+Addr(fl.R2, fl.C2), nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 var xlsxBorderStyle = map[int]string{1: "thin", 2: "medium", 3: "dashed", 4: "dotted", 5: "thick", 6: "double"}
@@ -431,6 +536,9 @@ func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Fo
 		if err := f.MergeCell(sheet, Addr(m.R1, m.C1), Addr(m.R2, m.C2)); err != nil {
 			return err
 		}
+	}
+	if err := writeHidden(f, sheet, g); err != nil {
+		return err
 	}
 	if g.Fr > 0 || g.Fc > 0 {
 		p := &excelize.Panes{Freeze: true, XSplit: g.Fc, YSplit: g.Fr, TopLeftCell: Addr(g.Fr, g.Fc), ActivePane: "bottomRight"}

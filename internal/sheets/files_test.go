@@ -4,6 +4,7 @@ package sheets
 
 import (
 	"bytes"
+	"reflect"
 	"testing"
 )
 
@@ -85,5 +86,42 @@ func TestXLSXLayoutRoundTrip(t *testing.T) {
 	}
 	if f := back.Cells["B3"].F; f == nil || f.Fmt != "[h]:mm:ss" || f.Rot != 90 {
 		t.Fatalf("B3 look %+v", f)
+	}
+}
+
+func TestXLSXHiddenGroupsFilter(t *testing.T) {
+	g := filterSheet()
+	g.Apply(Op{T: "hide", Axis: "r", At: 1, N: 1})
+	g.Apply(Op{T: "hide", Axis: "c", At: 1, N: 1})
+	g.Apply(Op{T: "group", Axis: "r", At: 2, N: 3})
+	g.Apply(Op{T: "group", Axis: "r", At: 3, N: 1})
+	g.Apply(Op{T: "group", Axis: "c", At: 0, N: 2})
+	g.Apply(Op{T: "filter", Filter: &Filter{R1: 0, C1: 0, R2: 5, C2: 2, Cols: []Crit{{Col: 2, Hide: []string{"closed"}}}}})
+	data, err := g.XLSX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := FromXLSX(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the file shows what the sheet showed: rows 2 (hidden by hand), 3 and 5 (the filter turned away closed ones... rows 3 and 5)
+	want := keys(g.HiddenRows(NewEval(g)))
+	if got := keys(back.HiddenAxis("r")); !reflect.DeepEqual(got, want) {
+		t.Fatalf("hidden rows %v want %v", got, want)
+	}
+	if got := keys(back.HiddenAxis("c")); !reflect.DeepEqual(got, []int{1}) {
+		t.Fatalf("hidden columns %v", got)
+	}
+	var rows, cols []Group
+	for _, x := range back.Groups {
+		if x.Ax == "r" {
+			rows = append(rows, x)
+		} else {
+			cols = append(cols, x)
+		}
+	}
+	if !reflect.DeepEqual(rows, []Group{{"r", 2, 4, false}, {"r", 3, 3, false}}) || !reflect.DeepEqual(cols, []Group{{"c", 0, 1, false}}) {
+		t.Fatalf("groups %+v", back.Groups)
 	}
 }

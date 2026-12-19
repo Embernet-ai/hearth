@@ -119,7 +119,13 @@ func TestVectors(t *testing.T) {
 		Ops   []Op              `json:"ops"`
 		Out   json.RawMessage   `json:"out"`
 	}
+	type filterCase struct {
+		Cells  map[string]string `json:"cells"`
+		Filter Filter            `json:"filter"`
+		Hidden []int             `json:"hidden"`
+	}
 	type vec struct {
+		Filters  []filterCase  `json:"filters"`
 		Formulas []formulaCase `json:"formulas"`
 		Applies  []apply       `json:"applies"`
 		Over     []over        `json:"over"`
@@ -129,6 +135,21 @@ func TestVectors(t *testing.T) {
 	for _, c := range formulaCases {
 		c.Want = NewEval(grid(c.Cells)).Cell(c.Cell).Text()
 		v.Formulas = append(v.Formulas, c)
+	}
+	fcells := filterSheet().cellsText()
+	for _, f := range []Filter{
+		{R1: 0, C1: 0, R2: 5, C2: 2, Cols: []Crit{{Col: 2, Hide: []string{"closed"}}}},
+		{R1: 0, C1: 0, R2: 5, C2: 2, Cols: []Crit{{Col: 1, Kind: "gt", V1: "6"}}},
+		{R1: 0, C1: 0, R2: 5, C2: 2, Cols: []Crit{{Col: 1, Kind: "between", V1: "6", V2: "13"}}},
+		{R1: 0, C1: 0, R2: 5, C2: 2, Cols: []Crit{{Col: 0, Kind: "contains", V1: "P"}, {Col: 2, Kind: "ne", V1: "closed"}}},
+		{R1: 0, C1: 0, R2: 5, C2: 2, Cols: []Crit{{Col: 1, Hide: []string{"15", ""}}}},
+		{R1: 0, C1: 0, R2: 5, C2: 2, Cols: []Crit{{Col: 1, Kind: "empty"}}},
+		{R1: 0, C1: 0, R2: 5, C2: 2, Cols: []Crit{{Col: 0, Kind: "begins", V1: "k"}}},
+		{R1: 0, C1: 0, R2: 5, C2: 2, Cols: []Crit{{Col: 0, Kind: "ends", V1: "e"}}},
+		{R1: 0, C1: 0, R2: 5, C2: 2, Cols: []Crit{{Col: 1, Kind: "formula", V1: "=B2>6"}}},
+	} {
+		f := f
+		v.Filters = append(v.Filters, filterCase{fcells, f, keys(NewEval(filterSheet()).FilterHidden(&f))})
 	}
 	base := map[string]string{"A1": "1", "A2": "2", "A3": "=SUM(A1:A2)+A2", "B2": "=A2*2", "C3": `="A1"&A2`}
 	all := []Op{
@@ -144,6 +165,11 @@ func TestVectors(t *testing.T) {
 		{T: "cf", ID: "k1"},
 		{T: "sort", Merge: &Merge{R1: 0, C1: 0, R2: 2, C2: 2}, Keys: []SortKey{{Col: 0, Desc: true}}},
 		{T: "sort", Header: true, Merge: &Merge{R1: 0, C1: 0, R2: 2, C2: 2}, Keys: []SortKey{{Col: 1}}},
+		{T: "hide", Axis: "r", At: 1, N: 2}, {T: "hide", Un: true, Axis: "r", At: 2, N: 1}, {T: "hide", Axis: "c", At: 0, N: 1},
+		{T: "group", Axis: "r", At: 0, N: 3}, {T: "group", Axis: "r", At: 1, N: 1}, {T: "group", Un: true, Axis: "r", At: 1, N: 1},
+		{T: "fold", Axis: "r", At: 0, N: 3}, {T: "fold", Un: true, Axis: "r", At: 0, N: 3}, {T: "group", Axis: "c", At: 1, N: 2},
+		{T: "filter", Filter: &Filter{R1: 0, C1: 0, R2: 2, C2: 2, Cols: []Crit{{Col: 1, Kind: "gt", V1: "1"}}}}, {T: "filter"},
+		{T: "fview", ID: "v1", Filter: &Filter{ID: "v1", Name: "Big", R1: 0, C1: 0, R2: 2, C2: 2, Cols: []Crit{{Col: 0, Hide: []string{"1"}}}}}, {T: "fview", ID: "v1"},
 	}
 	for _, a := range all {
 		for _, b := range all {
@@ -164,6 +190,10 @@ func TestVectors(t *testing.T) {
 		{{T: "cf", Cond: &CondRule{ID: "k1", Range: "A1:A3,C2", Kind: "gt", V1: "1", Look: &Format{Bg: "#ffc9c9"}}}, {T: "ins", Axis: "r", At: 1, N: 2}, {T: "del", Axis: "c", At: 0, N: 1}},
 		{{T: "dv", Rule: &Valid{ID: "d1", Range: "B2:B4", Kind: "list", Items: []string{"a", "b"}}}, {T: "del", Axis: "r", At: 1, N: 3}},
 		{{T: "sort", Merge: &Merge{R1: 0, C1: 0, R2: 2, C2: 2}, Keys: []SortKey{{Col: 0, Desc: true}}}, {T: "ins", Axis: "r", At: 1, N: 1}},
+		{{T: "hide", Axis: "r", At: 1, N: 2}, {T: "ins", Axis: "r", At: 0, N: 1}, {T: "del", Axis: "r", At: 2, N: 1}, {T: "hide", Un: true, Axis: "r", At: 3, N: 1}},
+		{{T: "group", Axis: "r", At: 0, N: 3}, {T: "group", Axis: "r", At: 1, N: 1}, {T: "fold", Axis: "r", At: 1, N: 1}, {T: "ins", Axis: "r", At: 1, N: 2}, {T: "group", Un: true, Axis: "r", At: 2, N: 1}},
+		{{T: "filter", Filter: &Filter{R1: 0, C1: 0, R2: 2, C2: 2, Cols: []Crit{{Col: 1, Kind: "gt", V1: "1"}, {Col: 2, Hide: []string{"x"}}}}}, {T: "ins", Axis: "c", At: 1, N: 1}, {T: "del", Axis: "c", At: 3, N: 1}, {T: "ins", Axis: "r", At: 0, N: 2}},
+		{{T: "fview", ID: "v1", Filter: &Filter{ID: "v1", Name: "A", R1: 0, C1: 0, R2: 2, C2: 2}}, {T: "del", Axis: "r", At: 0, N: 3}},
 		{{T: "cf", Cond: &CondRule{ID: "k1", Range: "A1:A3", Kind: "empty", Look: &Format{B: true}}}, {T: "cf", Cond: &CondRule{ID: "k1", Range: "A1:A3", Kind: "nempty", Look: &Format{B: true}}}, {T: "cf", ID: "k1"}},
 	} {
 		g := grid(base)
