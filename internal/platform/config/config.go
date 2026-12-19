@@ -218,8 +218,14 @@ type Config struct {
 	// The assistant inside Hearth talks to a model the customer runs, over the OpenAI-compatible API. Empty AssistantBaseURL
 	// turns it off and the page says so: there is no default and never a cloud one. AssistantAPIKey is optional.
 	AssistantBaseURL string
-	AssistantModel   string
-	AssistantAPIKey  string
+	// Video meetings (the Video meetings Store app, LiveKit). All empty means meetings are off and the page says so.
+	// LiveKitURL is the address a browser joins (wss://), LiveKitAPIURL the address Hearth calls (http://), and the key pair signs join tokens.
+	LiveKitURL, LiveKitAPIURL, LiveKitAPIKey, LiveKitAPISecret, LiveKitDialIn string
+	// Mox is the mail server app: Hearth fills in the mail settings from it, and manages its group addresses and aliases through its
+	// admin API. MoxAdminURL is http://mox.ns.svc:1080, MoxAdminPassword the admin password, MoxDomain the mail domain.
+	MoxIMAPHost, MoxSMTPHost, MoxAdminURL, MoxAdminPassword, MoxDomain string
+	AssistantModel                                                     string
+	AssistantAPIKey                                                    string
 	// The Fireball Hub is the third way in to that endpoint: it signs a person in at its own door and calls
 	// /mcp as them with its own assertion (internal/hubassert). HubJWKSURL is the Hub core's key set
 	// (HEARTH_HUB_JWKS_URL); empty turns it off. HubAudience is the name Hearth has in the Hub, hearth by default.
@@ -565,6 +571,19 @@ func Load() (*Config, error) {
 	cfg.MCPRequiredRole = strings.TrimSpace(os.Getenv("HEARTH_MCP_REQUIRED_ROLE"))
 	cfg.AssistantBaseURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_BASE_URL")), "/")
 	cfg.AssistantModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_MODEL"))
+	cfg.LiveKitURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_LIVEKIT_URL")), "/")
+	cfg.LiveKitAPIURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_LIVEKIT_API_URL")), "/")
+	cfg.LiveKitAPIKey = strings.TrimSpace(os.Getenv("HEARTH_LIVEKIT_API_KEY"))
+	cfg.LiveKitAPISecret = strings.TrimSpace(os.Getenv("HEARTH_LIVEKIT_API_SECRET"))
+	cfg.LiveKitDialIn = strings.TrimSpace(os.Getenv("HEARTH_LIVEKIT_DIALIN"))
+	if cfg.LiveKitAPISecret != "" && (cfg.LiveKitURL == "" || cfg.LiveKitAPIURL == "" || cfg.LiveKitAPIKey == "" || len(cfg.LiveKitAPISecret) < 32) {
+		fail("HEARTH_LIVEKIT_API_SECRET (32 characters or more) needs HEARTH_LIVEKIT_URL, HEARTH_LIVEKIT_API_URL and HEARTH_LIVEKIT_API_KEY")
+	}
+	cfg.MoxIMAPHost = strings.TrimSpace(os.Getenv("HEARTH_MOX_IMAP_HOST"))
+	cfg.MoxSMTPHost = strings.TrimSpace(os.Getenv("HEARTH_MOX_SMTP_HOST"))
+	cfg.MoxAdminURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_MOX_ADMIN_URL")), "/")
+	cfg.MoxAdminPassword = strings.TrimSpace(os.Getenv("HEARTH_MOX_ADMIN_PASSWORD"))
+	cfg.MoxDomain = strings.TrimSpace(os.Getenv("HEARTH_MOX_DOMAIN"))
 	cfg.AssistantAPIKey = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_API_KEY"))
 	if cfg.AssistantBaseURL != "" {
 		if u, err := url.Parse(cfg.AssistantBaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

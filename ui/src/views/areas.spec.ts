@@ -116,3 +116,33 @@ describe('social, the rest of what the publishing app does', () => {
     expect(text(off)).not.toContain('Cannot GET');
   });
 });
+
+describe('calendar sharing', () => {
+  const day = (entries: any[]) => ({ Date: '2026-11-24T00:00:00Z', InMonth: true, Today: false, Entries: entries });
+  const cal = (entries: any[]) => page({ Month: '2026-11-01T00:00:00Z', PrevMonth: '2026-10', NextMonth: '2026-12', Days: [[day(entries)]], Departments: [] });
+  const shared = {
+    Sharing: {
+      With: ['o1'],
+      Others: [{ OwnerID: 'o1', OwnerName: 'Dana', CanEdit: true }, { OwnerID: 'o2', OwnerName: 'Lee', CanEdit: false }],
+      Mine: [{ ID: 's1', Kind: 'person', GranteeID: 'p9', GranteeName: 'Ravi', CanEdit: false }],
+      People: [{ ID: 'p9', Name: 'Ravi' }], Teams: [{ ID: 't1', Name: 'Sales' }],
+    },
+  };
+  test('shows the calendars shared with me, ticked, and who sees mine', () => {
+    const d = draw('calendar', { ...cal([]), ...shared });
+    expect((d.querySelector('input[name=with][value=o1]') as HTMLInputElement).checked).toBe(true);
+    expect((d.querySelector('input[name=with][value=o2]') as HTMLInputElement).checked).toBe(false);
+    expect(d.querySelector('form[action="/calendar/share/s1/remove"]')).not.toBeNull();
+    expect(d.querySelector('form[data-share] select[name=team] option[value=t1]')).not.toBeNull();
+  });
+  test('offers an event on a colleague calendar only where I may edit, and no Delete on one I may not', () => {
+    const d = draw('calendar', {
+      ...cal([{ ID: 'e1', Kind: 'event', Title: 'Theirs', Shared: true, Editable: false }, { ID: 'e2', Kind: 'event', Title: 'Editable', Shared: true, Editable: true }]),
+      ...shared,
+    });
+    expect(d.querySelector('select[name=calendar] option[value=o1]')).not.toBeNull();
+    expect(d.querySelector('select[name=calendar] option[value=o2]')).toBeNull();
+    expect(d.querySelector('form[action="/calendar/e1/delete"]')).toBeNull();
+    expect(d.querySelector('form[action="/calendar/e2/delete"]')).not.toBeNull();
+  });
+});

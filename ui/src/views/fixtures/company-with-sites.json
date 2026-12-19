@@ -245,6 +245,8 @@
  "ManageableSpaces": null,
  "Marketing": null,
  "Me": "",
+ "Meet": null,
+ "MeetingsOn": false,
  "MentionedIn": null,
  "Message": "",
  "Messages": null,
@@ -390,6 +392,7 @@
    "Path": "White Team Service / Cast Nylon"
   }
  ],
+ "Sharing": null,
  "Sheets": null,
  "ShowRemoved": false,
  "ShowSuspended": false,

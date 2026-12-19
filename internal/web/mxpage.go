@@ -9,9 +9,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Embernet-ai/hearth/internal/audience"
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/mail"
+	"github.com/Embernet-ai/hearth/internal/mailtools"
 	"github.com/Embernet-ai/hearth/internal/platform/secret"
+	"github.com/Embernet-ai/hearth/internal/teams"
 )
 
 // MXPage is the data of the mail pages. Each page fills the part it draws.
@@ -36,6 +39,20 @@ type MXPage struct {
 	Body       string
 	Error      string
 	Notice     string
+
+	// Group addresses, aliases, templates and merge (internal/mailtools).
+	ListsOn    bool
+	Domain     string
+	Lists      []mailtools.List
+	Teams      []*teams.Team
+	Audiences  []audience.List
+	Mailboxes  []mailtools.Mailbox
+	Account    string
+	Aliases    []string
+	Templates  []mailtools.Template
+	TemplateID string
+	Recipients string
+	Merged     *mailtools.MergeResult
 }
 
 const mxPage = 25
@@ -130,6 +147,17 @@ func (s *Server) getMailCompose(w http.ResponseWriter, r *http.Request) {
 	pg := s.mxBase(r)
 	pg.Compose = true
 	pg.To, pg.Subject = r.URL.Query().Get("to"), r.URL.Query().Get("subject")
+	if s.mailtools != nil {
+		id := auth.From(r.Context())
+		pg.Templates, _ = s.mailtools.Templates(r.Context(), id.OrgID, id.PrincipalID)
+		if tid := r.URL.Query().Get("template"); tid != "" {
+			for _, t := range pg.Templates {
+				if t.ID == tid {
+					pg.TemplateID, pg.Subject, pg.Body = t.ID, t.Subject, t.Body
+				}
+			}
+		}
+	}
 	s.render(w, r, "webmail", page{Title: "Write mail", MX: &pg})
 }
 

@@ -41,12 +41,17 @@ type Service struct {
 	db  *pgxpool.Pool
 	az  Authorizer
 	box *secret.Box
+	// fallback is the server an install is given when it has the mail server app beside it: used until an admin saves their own.
+	fallback *Server
 }
 
 // New builds the service. The box seals each person's mailbox password.
 func New(db *pgxpool.Pool, az Authorizer, box *secret.Box) *Service {
 	return &Service{db: db, az: az, box: box}
 }
+
+// SetDefault gives the service a server to use when an organisation has saved none (the Mox app installed beside Hearth).
+func (s *Service) SetDefault(v Server) { s.fallback = &v }
 
 func invalid(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
@@ -105,6 +110,9 @@ func (s *Service) GetServer(ctx context.Context, org string) (Server, error) {
 	err := s.db.QueryRow(ctx, `SELECT imap_host, imap_port, imap_security, smtp_host, smtp_port, smtp_security FROM mail_settings WHERE org_id=$1`, org).
 		Scan(&v.IMAPHost, &v.IMAPPort, &v.IMAPSecurity, &v.SMTPHost, &v.SMTPPort, &v.SMTPSecurity)
 	if errors.Is(err, pgx.ErrNoRows) {
+		if s.fallback != nil {
+			return *s.fallback, nil
+		}
 		return v, ErrNotConfigured
 	}
 	return v, err

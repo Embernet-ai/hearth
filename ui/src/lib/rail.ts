@@ -79,6 +79,7 @@ export const groups: RailGroup[] = [
       { label: 'Tags', href: '/tags' },
       { label: 'Calendar', href: '/calendar' },
       { label: 'Rooms', href: '/rooms' },
+      { label: 'Meetings', href: '/meetings', on: pre('/meetings'), show: (pg) => !!pg.MeetingsOn },
       { label: 'Wiki', href: '/wiki', on: pre('/wiki') },
       { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/app/help-article' : ''), show: (pg) => !!pg.KBURL },
       { label: 'GitHub', href: '/github' },

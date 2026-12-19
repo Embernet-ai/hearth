@@ -203,14 +203,18 @@
  "Load": null,
  "MCPURL": "",
  "MX": {
+  "Account": "",
   "Address": "sam@example.com",
   "Admin": false,
+  "Aliases": null,
+  "Audiences": null,
   "Body": "",
   "Body_md": "",
   "Cc": "",
   "Compose": false,
   "Configured": true,
   "Connected": true,
+  "Domain": "",
   "Error": "",
   "Folder": "Inbox",
   "Folders": [
@@ -227,6 +231,10 @@
   ],
   "HasNext": false,
   "HasPrev": false,
+  "Lists": null,
+  "ListsOn": false,
+  "Mailboxes": null,
+  "Merged": null,
   "Message": null,
   "Messages": [
    {
@@ -248,6 +256,7 @@
   "Notice": "",
   "Offset": 0,
   "Prev": 0,
+  "Recipients": "",
   "Server": {
    "IMAPHost": "",
    "IMAPPort": 0,
@@ -257,6 +266,9 @@
    "SMTPSecurity": ""
   },
   "Subject": "",
+  "Teams": null,
+  "TemplateID": "",
+  "Templates": null,
   "To": "",
   "Total": 2
  },
@@ -266,6 +278,8 @@
  "ManageableSpaces": null,
  "Marketing": null,
  "Me": "",
+ "Meet": null,
+ "MeetingsOn": false,
  "MentionedIn": null,
  "Message": "",
  "Messages": null,
@@ -405,6 +419,7 @@
  "SearchText": "",
  "SeeAllTime": false,
  "ServiceSpaces": null,
+ "Sharing": null,
  "Sheets": null,
  "ShowRemoved": false,
  "ShowSuspended": false,

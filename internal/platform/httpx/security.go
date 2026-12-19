@@ -49,6 +49,9 @@ type Security struct {
 	// EmbedOrigins are the sites that may show the chat in a frame. EmberOps and Thoth carry Hearth's one chat this way. Only the
 	// chat routes (see Embeddable) are framed by them; every other page keeps frame-ancestors 'none'. Empty frames nothing.
 	EmbedOrigins []string
+
+	// ConnectOrigins are other servers a page may open a connection to: the video meetings server a browser joins over a websocket.
+	ConnectOrigins []string
 }
 
 // Embeddable reports whether a path is part of the chat, the one part of Hearth another site may frame.
@@ -151,6 +154,8 @@ func (s Security) policy() string {
 		// connect-src fetch rather than a form post.
 		connect = append(connect, s.BlobOrigin)
 	}
+
+	connect = append(connect, s.ConnectOrigins...)
 
 	return strings.Join([]string{
 		"default-src 'self'",
