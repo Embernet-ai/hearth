@@ -63,6 +63,17 @@ func (s *Calendar) Create(ctx context.Context, orgID, actorID string, p calendar
 	if end.IsZero() {
 		end = p.StartsAt.Add(time.Hour)
 	}
+	// EmberOPS (Frappe) stores an Event that ends the second it starts with no end at all, and every window read filters on the end, so
+	// the event was saved and never shown: all day events (the form sends the same day for both) and any with an end equal to the
+	// start. All day ends at the close of its day; any other gets an hour, as an event with no end does.
+	if !end.After(p.StartsAt) {
+		if p.AllDay {
+			y, m, d := p.StartsAt.Date()
+			end = time.Date(y, m, d, 23, 59, 59, 0, p.StartsAt.Location())
+		} else {
+			end = p.StartsAt.Add(time.Hour)
+		}
+	}
 	e := &calendar.Entry{ID: uuid.NewString(), Kind: calendar.KindEvent, Title: strings.TrimSpace(p.Title),
 		Notes: strings.TrimSpace(p.Notes), Place: strings.TrimSpace(p.Place), StartsAt: p.StartsAt, EndsAt: end, AllDay: p.AllDay}
 	rec := mapping.Rec{"id": e.ID, "title": e.Title, "notes": e.Notes, "location": e.Place,
