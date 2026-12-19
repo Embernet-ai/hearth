@@ -18,7 +18,7 @@ export const SIZES = ['tiny', 'small', 'large', 'xlarge', 'huge', 'giant']
 
 // ++underline++ opens only where the text inside starts and ends with something that is not a space, so "C++ and C++"
 // stays text, as it does on the server.
-const HearthUnderline = Underline.extend({
+export const HearthUnderline = Underline.extend({
   markdownTokenizer: {
     name: 'underline',
     level: 'inline',
@@ -32,7 +32,7 @@ const HearthUnderline = Underline.extend({
 })
 
 // Ctrl/Cmd+Shift+X as well as tiptap's own Ctrl/Cmd+Shift+S, the way chat does it.
-const HearthStrike = Strike.extend({
+export const HearthStrike = Strike.extend({
   addKeyboardShortcuts() {
     return { ...this.parent?.(), 'Mod-Shift-x': () => this.editor.commands.toggleStrike() }
   },
@@ -107,7 +107,7 @@ const textOf = (node) => (node.content || []).map((c) => c.text || '').join('')
 //
 // Marks are rendered as an opening and a closing around a placeholder, with
 // the real text in ctx.meta.markText; whole nodes come with their content.
-const HearthLink = Link.extend({
+export const HearthLink = Link.extend({
   renderMarkdown(node, h, ctx) {
     const href = (node.attrs && node.attrs.href) || ''
     const text = ctx && ctx.meta && ctx.meta.markText != null ? ctx.meta.markText : textOf(node)
@@ -165,10 +165,12 @@ function encodeText(text, node, parent) {
   // back as a heading, list or quote; mark the first character literal.
   const first = parent && Array.isArray(parent.content) && parent.content[0] === node
   if (first && (!parent.type || parent.type === 'paragraph')) {
-    out = out.replace(/^(\s*)([#>+-])(?=\s|$)/, '$1\\$2')
+    out = out.replace(/^(\s*)(#{1,6}|[>+-])(?=\s|$)/, '$1\\$2')
     out = out.replace(/^(\s*\d+)([.)])(?=\s)/, '$1\\$2')
     out = out.replace(/^(\s*)(---|\*\*\*|___)\s*$/, '$1\\$2')
   }
+  // The same holds after a line break inside the paragraph: a line that begins "> ", "- ", "# " or "3. " would start a quote, list or heading.
+  out = out.replace(/(\n\s*)(#{1,6}|[>+-])(?=\s|$)/g, '$1\\$2').replace(/(\n\s*\d+)([.)])(?=\s)/g, '$1\\$2')
   return out
 }
 

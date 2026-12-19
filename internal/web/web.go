@@ -982,6 +982,8 @@ type page struct {
 	Sheets *SheetsPage
 	// Decks is the data of the slides pages.
 	Decks *DecksPage
+	// Write is the data of the Documents editor page.
+	Write *WritePage
 	// WSImport is the page that moves a Google Workspace or Microsoft 365 account over.
 	WSImport      *WorkspaceImportPage
 	UnownedType   string
@@ -1759,6 +1761,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /chat/api/search", s.chatSearch)
 	authed.HandleFunc("POST /dm", s.chatOpenDM)
 	authed.HandleFunc("POST /spaces/{id}/department", s.setDepartment)
+	authed.HandleFunc("GET /write/{id}", s.getWrite)
+	authed.HandleFunc("POST /write/{id}/title", s.postWriteTitle)
 	authed.HandleFunc("GET /sheets", s.getSheets)
 	authed.HandleFunc("POST /sheets", s.postSheetCreate)
 	authed.HandleFunc("GET /sheets/{id}", s.getSheet)
@@ -1773,6 +1777,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /collab/{id}/ops", s.collabOps)
 	authed.HandleFunc("POST /collab/{id}/ops", s.collabSubmit)
 	authed.HandleFunc("POST /collab/{id}/presence", s.collabPresence)
+	authed.HandleFunc("POST /collab/{id}/convert", s.collabConvert)
 	authed.HandleFunc("GET /chat/api/areas", s.chatAreas)
 	authed.HandleFunc("GET /search/unified", s.getUnifiedSearch)
 	authed.HandleFunc("GET /chat/api/channels", s.chatChannels)
@@ -3005,8 +3010,16 @@ func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notify(id.OrgID, "document")
+	// The document editor sends a picture and wants its address back, not a redirect to the page.
+	if r.URL.Query().Get("json") == "1" {
+		s.writeJSON(w, http.StatusOK, map[string]string{"id": uploaded.ID, "name": header.Filename, "src": "/documents/" + docID + "/files/" + uploaded.ID + "?inline=1"})
+		return
+	}
 	http.Redirect(w, r, "/documents/"+docID, http.StatusSeeOther)
 }
+
+// inlineTypes are the pictures a page may show in place. SVG is left out on purpose: it can carry script.
+var inlineTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true}
 
 func (s *Server) downloadFile(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
@@ -3028,8 +3041,12 @@ func (s *Server) downloadFile(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", meta.ContentType)
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", meta.Size))
+	disp := "attachment"
+	if r.URL.Query().Get("inline") == "1" && inlineTypes[strings.ToLower(meta.ContentType)] {
+		disp = "inline"
+	}
 	w.Header().Set("Content-Disposition",
-		fmt.Sprintf("attachment; filename=%q", meta.Filename))
+		fmt.Sprintf("%s; filename=%q", disp, meta.Filename))
 	// The digest travels with the bytes so a caller can verify independently.
 	w.Header().Set("X-Content-SHA256", meta.Digest())
 

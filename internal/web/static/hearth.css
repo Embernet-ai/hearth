@@ -1384,3 +1384,60 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .dk-pstage { display: flex; align-items: center; justify-content: center; }
 .dk-pframe { position: relative; overflow: hidden; background: #fff; }
 .dk-hint { position: absolute; bottom: .5rem; right: .8rem; color: #fff8; }
+/* Write: the Documents editor (richdoc.js) */
+.write-page { display: flex; flex-direction: column; gap: .75rem; }
+.write-page .write-head, .write-page .write-head .row { flex-wrap: wrap; gap: .6rem; }
+.write-title { font-size: 1.25rem; font-weight: 600; min-width: min(28rem, 100%); }
+.rd { display: flex; flex-direction: column; min-height: 70vh; }
+.rd-bar { display: flex; gap: .6rem; align-items: center; justify-content: space-between; min-height: 1.6rem; }
+.rd-peers { display: flex; gap: .4rem; flex-wrap: wrap; }
+.rd-chip { border: 2px solid; border-radius: 1rem; padding: 0 .5rem; font-size: .8rem; }
+.rd-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem; padding: .35rem; border: 1px solid var(--line, #d0d4da); border-radius: .5rem; background: var(--panel, #fff); position: sticky; top: 0; z-index: 3; }
+.rd-toolbar button { min-width: 2rem; padding: .2rem .45rem; }
+.rd-toolbar button[aria-pressed="true"] { background: var(--accent-soft, #ffe3d3); }
+.rd-select { max-width: 9.5rem; }
+.rd-color { width: 2rem; height: 1.7rem; padding: 0; border: 1px solid var(--line, #d0d4da); background: none; }
+.rd-sep { width: 1px; height: 1.4rem; background: var(--line, #d0d4da); margin: 0 .3rem; }
+.rd-scroll { flex: 1; overflow: auto; padding: 1rem 0; background: var(--bg-soft, #f1f3f4); }
+.rd-page { max-width: 52rem; min-height: 60vh; margin: 0 auto; padding: 2.5rem 3rem; background: var(--panel, #fff); border: 1px solid var(--line, #d0d4da); box-shadow: 0 1px 3px #0002; }
+.rd-doc { outline: none; min-height: 55vh; line-height: 1.5; overflow-wrap: anywhere; }
+.rd-doc table { border-collapse: collapse; table-layout: fixed; width: 100%; margin: .75rem 0; overflow: hidden; }
+.rd-doc td, .rd-doc th { border: 1px solid #9aa0a6; padding: .35rem .5rem; vertical-align: top; position: relative; min-width: 2rem; }
+.rd-doc th { background: #f1f3f4; font-weight: 600; text-align: left; }
+.rd-doc .selectedCell { background: #d3e3fd; }
+.rd-doc .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: 0; width: 4px; background: #1a73e8; pointer-events: none; }
+.rd-doc img { max-width: 100%; height: auto; }
+.rd-doc ul[data-type="taskList"] { list-style: none; padding-left: .25rem; }
+.rd-doc ul[data-type="taskList"] li { display: flex; gap: .4rem; }
+.rd-doc p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: #9aa0a6; float: left; height: 0; pointer-events: none; }
+.rd-caret { position: relative; border-left: 2px solid; margin-left: -1px; pointer-events: none; }
+.rd-caret-flag { position: absolute; top: -1.2rem; left: -2px; font-size: .7rem; color: #fff; padding: 0 .3rem; border-radius: .2rem .2rem .2rem 0; white-space: nowrap; }
+.rd-status { padding: .3rem 0; }
+@media (max-width: 640px) {
+  .rd-toolbar { flex-wrap: nowrap; overflow-x: auto; }
+  .rd-page { padding: 1rem; }
+}
+.rd-doc img[data-align="center"] { display: block; margin-left: auto; margin-right: auto; }
+.rd-doc img[data-align="right"] { display: block; margin-left: auto; }
+.rd-doc img.ProseMirror-selectednode { outline: 2px solid #1a73e8; }
+@media (max-width: 640px) { .rd-select { min-width: 6.5rem; } }
+/* Write: no frame around the page when it has focus (the caret says where you are), outline and find */
+.rd-doc:focus, .rd-doc:focus-visible { outline: none; box-shadow: none; }
+.rd-page:focus-within { border-color: #aab4be; }
+.rd-body { display: flex; gap: .75rem; align-items: stretch; min-height: 0; flex: 1; }
+.rd-outline { width: 15rem; flex: none; padding: .75rem; border: 1px solid var(--line, #d0d4da); border-radius: .5rem; background: var(--panel, #fff); max-height: 70vh; overflow: auto; position: sticky; top: 3.5rem; align-self: flex-start; }
+.rd-outline[hidden] { display: none; }
+.rd-outline-title, .rd-toc-title { font-weight: 600; margin-bottom: .4rem; }
+.rd-outline a, .rd-toc a { display: block; padding: .15rem 0; text-decoration: none; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-outline a:hover, .rd-toc a:hover { text-decoration: underline; }
+.rd-ol-2, .rd-toc-2 { padding-left: .9rem !important; } .rd-ol-3, .rd-toc-3 { padding-left: 1.8rem !important; } .rd-ol-4, .rd-toc-4, .rd-ol-5, .rd-toc-5, .rd-ol-6, .rd-toc-6 { padding-left: 2.7rem !important; }
+.rd-toc { margin: .75rem 0; padding: .6rem .9rem; border: 1px solid var(--line, #d0d4da); border-radius: .4rem; background: #f8f9fa; user-select: none; }
+.rd-find-bar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding: .4rem; margin-top: .3rem; border: 1px solid var(--line, #d0d4da); border-radius: .5rem; background: var(--panel, #fff); }
+.rd-find-bar[hidden] { display: none; }
+.rd-find-bar input[type="search"], .rd-find-bar input[type="text"] { min-width: 9rem; }
+.rd-find { background: #fff3a3; } .rd-find-now { background: #ffb74d; }
+@media (max-width: 640px) {
+  .rd-select { min-width: 7.5rem; font-size: .9rem; }
+  .rd-body { flex-direction: column; }
+  .rd-outline { width: auto; max-height: 30vh; position: static; }
+}

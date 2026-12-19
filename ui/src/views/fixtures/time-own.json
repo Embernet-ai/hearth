@@ -451,5 +451,6 @@
  "WeekTo": "2026-11-23T09:30:00Z",
  "Weeks": null,
  "Wide": false,
- "WorkerOn": false
+ "WorkerOn": false,
+ "Write": null
 }

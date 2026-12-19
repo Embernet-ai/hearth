@@ -17,6 +17,10 @@ func (s *Server) collabErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, collab.ErrNotFound):
 		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such document"})
+	case errors.Is(err, collab.ErrBehind):
+		s.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "behind": "1"})
+	case errors.Is(err, collab.ErrConverted):
+		s.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "reload": "1"})
 	case errors.Is(err, collab.ErrTooOld):
 		s.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "reload": "1"})
 	case errors.Is(err, collab.ErrAhead), errors.Is(err, collab.ErrBadOp), errors.Is(err, collab.ErrKind):
@@ -84,6 +88,27 @@ func (s *Server) collabSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) collabConvert(w http.ResponseWriter, r *http.Request) {
+	if !s.collabOn(w) {
+		return
+	}
+	id := auth.From(r.Context())
+	var in struct {
+		Body    json.RawMessage `json:"body"`
+		Version int64           `json:"version"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<20)).Decode(&in); err != nil || len(in.Body) == 0 {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed document"})
+		return
+	}
+	st, err := s.collab.Convert(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"), in.Body, in.Version)
+	if err != nil {
+		s.collabErr(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, st)
 }
 
 func (s *Server) collabPresence(w http.ResponseWriter, r *http.Request) {
