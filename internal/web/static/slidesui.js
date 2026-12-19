@@ -42,6 +42,18 @@
     if (!hex || !op || op >= 1 || !/^#[0-9a-f]{6}$/i.test(hex)) { return hex; }
     return "rgba(" + parseInt(hex.slice(1, 3), 16) + "," + parseInt(hex.slice(3, 5), 16) + "," + parseInt(hex.slice(5, 7), 16) + "," + op + ")";
   }
+  // a gradient fill: two colors, linear at an angle (0 left to right, 90 top to bottom) or radial
+  function gradCSS(e) {
+    if (!e.gk || !e.fill || !e.fill2) { return ""; }
+    var a = rgba(e.fill, e.op), b = rgba(e.fill2, e.op);
+    return e.gk === "radial" ? "radial-gradient(circle at 50% 50%, " + a + ", " + b + ")" : "linear-gradient(" + ((e.ga || 0) + 90) + "deg, " + a + ", " + b + ")";
+  }
+  function gradSVG(e, id) {
+    var a = e.fill, b = e.fill2, op = e.op && e.op < 1 ? ' stop-opacity="' + e.op + '"' : "";
+    var st = '<stop offset="0" stop-color="' + a + '"' + op + '/><stop offset="1" stop-color="' + b + '"' + op + "/>";
+    return e.gk === "radial" ? '<defs><radialGradient id="' + id + '" cx="0.5" cy="0.5" r="0.5">' + st + "</radialGradient></defs>"
+      : '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="0" gradientTransform="rotate(' + (e.ga || 0) + ' .5 .5)">' + st + "</linearGradient></defs>";
+  }
   function dashArr(e, sw) { return e.dash === "dot" ? sw + "," + sw * 2 : sw * 3 + "," + sw * 2; }
   // ---- text in runs: stretches of one item's text with their own style ----
   function runStyleAt(runs, p) {
@@ -349,11 +361,11 @@
       n.appendChild(tab);
       return n;
     }
-    var fill = rgba(e.fill, e.op);
+    var fill = rgba(e.fill, e.op), grad = gradCSS(e), gid = "gr" + e.id.replace(/[^A-Za-z0-9]/g, "");
     if (POLY[e.t]) {
-      n.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;left:0;top:0;transform:scale(' + sx + "," + sy + ')"><polygon points="' + POLY[e.t] + '" fill="' + (fill || "none") + '"' + (e.stroke && e.sw ? ' stroke="' + e.stroke + '" stroke-width="' + e.sw + '" vector-effect="non-scaling-stroke"' + (e.dash ? ' stroke-dasharray="' + dashArr(e, e.sw) + '"' : "") : "") + "/></svg>";
+      n.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;left:0;top:0;transform:scale(' + sx + "," + sy + ')">' + (grad ? gradSVG(e, gid) : "") + '<polygon points="' + POLY[e.t] + '" fill="' + (grad ? "url(#" + gid + ")" : (fill || "none")) + '"' + (e.stroke && e.sw ? ' stroke="' + e.stroke + '" stroke-width="' + e.sw + '" vector-effect="non-scaling-stroke"' + (e.dash ? ' stroke-dasharray="' + dashArr(e, e.sw) + '"' : "") : "") + "/></svg>";
     } else {
-      if (fill) { n.style.background = fill; }
+      if (grad) { n.style.background = grad; } else if (fill) { n.style.background = fill; }
       if (e.stroke && e.sw) { n.style.border = e.sw + "px " + (e.dash === "dot" ? "dotted" : e.dash === "dash" ? "dashed" : "solid") + " " + e.stroke; }
       if (e.t === "ellipse") { n.style.borderRadius = "50%"; }
       if (e.t === "round") { n.style.borderRadius = Math.min(e.w, e.h) * 0.16 + "px"; }
@@ -762,6 +774,14 @@
     }
     color("Text ", function (v) { putSel({ c: v }); }, "#000000");
     color("Fill ", function (v) { putSel({ fill: v }); }, "#1c7ed6");
+    pick(tools2, "Gradient", [["none", "No gradient"], ["linear:0", "Left to right"], ["linear:90", "Top to bottom"], ["linear:45", "Diagonal"], ["radial:0", "Radial"]], function (v) {
+      var p = v.split(":"), es = selEls().filter(function (e) { return e.fill || e.t === "rect" || e.t === "ellipse" || e.t === "round" || POLY[e.t]; });
+      run(es.map(function (e) {
+        if (p[0] === "none") { return put(e.id, { gk: "" }); }
+        return put(e.id, { gk: p[0], ga: +p[1], fill: e.fill || "#1c7ed6", fill2: e.fill2 || "#ffffff" });
+      }));
+    });
+    color("Gradient end ", function (v) { run(selEls().map(function (e) { return put(e.id, { fill2: v, fill: e.fill || "#1c7ed6", gk: e.gk || "linear", ga: e.ga || 0 }); })); }, "#ffffff");
     color("Line ", function (v) { run(selEls().map(function (e) { return put(e.id, { stroke: v, sw: e.sw || 3 }); })); }, "#000000");
     color("Background ", function (v) { run([{ t: "s~", id: slide().id, bg: v }]); }, "#ffffff");
     btn(tools2, "All slides", "Use this slide's background on every slide", function () { var bg = slide().bg || ""; run(deck.slides.map(function (s) { return { t: "s~", id: s.id, bg: bg }; })); });
@@ -930,7 +950,7 @@
       ["Edit", ["Copy", "Cut", "Paste", "Remove", "Find"]],
       ["View", ["Comments", "Sorter", "Master", "From start", "Presenter view", "Questions"]],
       ["Insert", ["Comment", "Text", "Shape", "Line", "Arrow", "Picture", "By link", "Video", "Audio", "Insert table", "From Sheets", "Diagram", "Word art", "Equation", "Special characters", "Slide number"]],
-      ["Format", ["Top", "Middle", "Bottom", "Text fit", "Spacing", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "L:Background", "All slides", "Image mask", "Crop", "Crop handles", "Brightness", "Contrast", "Gray", "Alt text", "Edit equation", "Autoplay", "Loop", "Start/stop", "Merge right", "Merge down", "Unmerge", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row"]],
+      ["Format", ["Top", "Middle", "Bottom", "Text fit", "Spacing", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "Gradient", "L:Gradient end", "L:Background", "All slides", "Image mask", "Crop", "Crop handles", "Brightness", "Contrast", "Gray", "Alt text", "Edit equation", "Autoplay", "Loop", "Start/stop", "Merge right", "Merge down", "Unmerge", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row"]],
       ["Slide", ["+ Slide", "New slide with layout", "Duplicate", "Delete slide", "Move up", "Move down", "Skip", "Theme", "Slide size", "Transition", "Animation", "Start"]],
       ["Arrange", ["Rotate", "Flip", "Flip down", "Front", "Forward", "Backward", "Back", "Align", "Group", "Ungroup"]],
       ["Tools", ["Update charts", "Shortcuts"]]

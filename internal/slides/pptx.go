@@ -137,6 +137,13 @@ func (d *Deck) PPTX() ([]byte, error) {
 				fill := `<a:noFill/>`
 				if e.Fill != "" {
 					fill = fmt.Sprintf(`<a:solidFill><a:srgbClr val="%s">%s</a:srgbClr></a:solidFill>`, hex6(e.Fill), alpha(e.Op))
+					if e.GK != "" && e.Fill2 != "" {
+						shade := `<a:lin ang="` + strconv.Itoa(int(math.Round(e.GA*60000))) + `" scaled="0"/>`
+						if e.GK == "radial" {
+							shade = `<a:path path="circle"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path>`
+						}
+						fill = fmt.Sprintf(`<a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="%s">%s</a:srgbClr></a:gs><a:gs pos="100000"><a:srgbClr val="%s">%s</a:srgbClr></a:gs></a:gsLst>%s</a:gradFill>`, hex6(e.Fill), alpha(e.Op), hex6(e.Fill2), alpha(e.Op), shade)
+					}
 				}
 				line := `<a:ln><a:noFill/></a:ln>`
 				if e.Stroke != "" && e.SW > 0 {
@@ -256,6 +263,15 @@ type xFill struct {
 		C xColor `xml:"srgbClr"`
 	} `xml:"solidFill"`
 	NoFill *struct{} `xml:"noFill"`
+	Grad   *struct {
+		Stops []struct {
+			C xColor `xml:"srgbClr"`
+		} `xml:"gsLst>gs"`
+		Lin *struct {
+			Ang int64 `xml:"ang,attr"`
+		} `xml:"lin"`
+		Path *struct{} `xml:"path"`
+	} `xml:"gradFill"`
 }
 
 type xXfrm struct {
@@ -729,6 +745,18 @@ func spToEl(sp xSp, layout map[string]xXfrm, k float64) (El, bool) {
 	hasFill := sp.SP.Solid != nil && len(sp.SP.Solid.C.Val) == 6
 	if hasFill {
 		e.Fill = "#" + strings.ToLower(sp.SP.Solid.C.Val)
+	} else if g := sp.SP.Grad; g != nil && len(g.Stops) >= 2 && len(g.Stops[0].C.Val) == 6 && len(g.Stops[len(g.Stops)-1].C.Val) == 6 {
+		hasFill = true
+		e.Fill = "#" + strings.ToLower(g.Stops[0].C.Val)
+		e.Fill2 = "#" + strings.ToLower(g.Stops[len(g.Stops)-1].C.Val)
+		if g.Path != nil {
+			e.GK = "radial"
+		} else {
+			e.GK = "linear"
+			if g.Lin != nil {
+				e.GA = math.Mod(float64(g.Lin.Ang)/60000, 360)
+			}
+		}
 	}
 	if sp.SP.Ln != nil && sp.SP.Ln.Solid != nil && len(sp.SP.Ln.Solid.C.Val) == 6 {
 		e.Stroke = "#" + strings.ToLower(sp.SP.Ln.Solid.C.Val)

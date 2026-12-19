@@ -79,7 +79,9 @@
       case "sw": if (!num(v, 0, 50)) { throw new Error("bad"); } e.sw = v; return;
       case "text": if (typeof v !== "string" || v.length > 20000) { throw new Error("bad"); } e.text = v; return;
       case "b": case "i": case "u": if (typeof v !== "boolean") { throw new Error("bad"); } e[k] = v; return;
-      case "c": case "fill": case "stroke": if (typeof v !== "string" || (v !== "" && !colorRE.test(v))) { throw new Error("bad"); } e[k] = v; return;
+      case "c": case "fill": case "fill2": case "stroke": if (typeof v !== "string" || (v !== "" && !colorRE.test(v))) { throw new Error("bad"); } e[k] = v; return;
+      case "gk": if (v !== "" && v !== "linear" && v !== "radial") { throw new Error("bad"); } e.gk = v; return;
+      case "ga": if (!num(v, -360, 360)) { throw new Error("bad"); } e.ga = v; return;
       case "al": if (v !== "" && v !== "l" && v !== "c" && v !== "r") { throw new Error("bad"); } e.al = v; return;
       case "rot": if (!num(v, -360, 360)) { throw new Error("bad"); } e.rot = v; return;
       case "op": if (!num(v, 0, 1)) { throw new Error("bad"); } e.op = v; return;

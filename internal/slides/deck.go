@@ -40,6 +40,9 @@ type El struct {
 	C      string  `json:"c,omitempty"` // text color
 	Al     string  `json:"al,omitempty"`
 	Fill   string  `json:"fill,omitempty"`
+	Fill2  string  `json:"fill2,omitempty"` // the second color of a gradient
+	GK     string  `json:"gk,omitempty"`    // gradient kind: linear or radial; empty means a flat fill
+	GA     float64 `json:"ga,omitempty"`    // a linear gradient's angle in degrees, 0 left to right and 90 top to bottom, as PowerPoint counts
 	Stroke string  `json:"stroke,omitempty"`
 	SW     float64 `json:"sw,omitempty"`
 	Src    string  `json:"src,omitempty"` // a picture, as a data: address
@@ -465,7 +468,7 @@ func (e *El) set(k string, v any) error {
 		default:
 			e.U = b
 		}
-	case "c", "fill", "stroke":
+	case "c", "fill", "fill2", "stroke":
 		s, ok := v.(string)
 		if !ok || (s != "" && !colorRE.MatchString(s)) {
 			return ErrBad
@@ -475,9 +478,23 @@ func (e *El) set(k string, v any) error {
 			e.C = s
 		case "fill":
 			e.Fill = s
+		case "fill2":
+			e.Fill2 = s
 		default:
 			e.Stroke = s
 		}
+	case "gk":
+		s, ok := v.(string)
+		if !ok || (s != "" && s != "linear" && s != "radial") {
+			return ErrBad
+		}
+		e.GK = s
+	case "ga":
+		f, ok := num(v, -360, 360)
+		if !ok {
+			return ErrBad
+		}
+		e.GA = f
 	case "al":
 		s, ok := v.(string)
 		if !ok || (s != "" && s != "l" && s != "c" && s != "r") {
