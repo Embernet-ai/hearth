@@ -237,65 +237,164 @@ func (root *Grid) HTML(title string) ([]byte, error) {
 // ---- PDF ----
 
 // PDF writes the sheet as a PDF, one section to a tab, rows and columns that are shown, split over pages that repeat the
-// frozen rows, landscape when the columns are wider than a portrait page.
+// frozen rows, set up as the sheet's print setup says (paper, direction, scale, margins, gridlines, header and footer,
+// page numbers). A merged block is one cell across the columns and rows it covers.
 func (root *Grid) PDF(title string) ([]byte, error) {
-	pdf := fpdf.New("L", "pt", "A4", "")
+	ps := root.Print.norm()
+	paperW, paperH := ps.paperSize()
+	pdf := fpdf.New(map[bool]string{true: "L", false: "P"}[ps.Orient == "l"], "pt", "A4", "")
+	if ps.Paper != "a4" {
+		pdf = fpdf.NewCustom(&fpdf.InitType{OrientationStr: map[bool]string{true: "L", false: "P"}[ps.Orient == "l"], UnitStr: "pt", Size: fpdf.SizeType{Wd: min(paperW, paperH), Ht: max(paperW, paperH)}})
+	}
 	pdf.AddUTF8FontFromBytes("Go", "", goregular.TTF)
 	pdf.AddUTF8FontFromBytes("Go", "B", gobold.TTF)
 	pdf.AddUTF8FontFromBytes("Go", "I", goitalic.TTF)
 	pdf.SetAutoPageBreak(false, 0)
-	pdf.SetMargins(30, 30, 30)
+	mg := ps.margin()
+	pdf.SetMargins(mg, mg, mg)
+	pdf.AliasNbPages("{nb}")
+	pw, ph := pdf.GetPageSize()
 	ts := &tabSet{root: root, ev: map[*Grid]*Eval{}}
 	rgb := func(h string) (int, int, int, bool) { return hexRGB(h) }
+	tabName := ""
+	pdf.SetHeaderFunc(func() {
+		pdf.SetFont("Go", "", 8)
+		pdf.SetTextColor(90, 90, 90)
+		if ps.Header != "" {
+			pdf.Text(mg, mg-10, printable(ps.expand(ps.Header, title, tabName, pdf.PageNo())))
+		}
+	})
+	pdf.SetFooterFunc(func() {
+		pdf.SetFont("Go", "", 8)
+		pdf.SetTextColor(90, 90, 90)
+		foot := ps.Footer
+		if ps.Numbers && foot == "" {
+			foot = "Page {page} of {pages}"
+		}
+		if foot != "" {
+			t := printable(ps.expand(foot, title, tabName, pdf.PageNo()))
+			pdf.Text((pw-pdf.GetStringWidth(t))/2, ph-mg+14, t)
+		}
+	})
 	for _, g := range root.All() {
 		e := ts.eval(g)
 		rows, cols := g.extent()
+		tabName = g.TabName()
 		pdf.AddPage()
 		pdf.SetFont("Go", "B", 12)
-		pdf.Text(30, 24, printable(title+" - "+g.TabName()))
+		pdf.SetTextColor(0, 0, 0)
+		pdf.Text(mg, mg-4+ps.headGap(), printable(title+" - "+g.TabName()))
 		if rows <= 0 {
 			continue
 		}
 		sr, sc := g.shownRows(e, rows), g.shownCols(cols)
-		pageW, pageH := 842.0-60, 595.0-80
+		pageW, pageH := pw-2*mg, ph-2*mg-ps.headGap()-18
 		colW := make([]float64, len(sc))
+		total := 0.0
 		for i, c := range sc {
 			w := 96.0
 			if px := g.W[ColName(c)]; px > 0 {
 				w = float64(px)
 			}
 			colW[i] = w * 0.75
+			total += colW[i]
 		}
+		k := ps.scale(total, pageW)
+		for i := range colW {
+			colW[i] *= k
+		}
+		rowH := 16.0 * k
+		fontK := k
 		// columns that do not fit a page go to the next band of pages
 		var bands [][2]int
 		for i := 0; i < len(sc); {
 			j, w := i, 0.0
-			for j < len(sc) && (j == i || w+colW[j] <= pageW) {
+			for j < len(sc) && (j == i || w+colW[j] <= pageW+0.01) {
 				w += colW[j]
 				j++
 			}
 			bands = append(bands, [2]int{i, j})
 			i = j
 		}
-		const rowH = 16.0
-		perPage := int(pageH / rowH)
+		colAt := map[int]int{} // a column's place among the shown ones
+		for i, c := range sc {
+			colAt[c] = i
+		}
+		rowAt := map[int]int{}
+		for i, r := range sr {
+			rowAt[r] = i
+		}
+		origin := map[string]Merge{}
+		covered := map[string]bool{}
+		for _, m := range g.Merges {
+			origin[Addr(m.R1, m.C1)] = m
+			for r := m.R1; r <= m.R2; r++ {
+				for c := m.C1; c <= m.C2; c++ {
+					if r != m.R1 || c != m.C1 {
+						covered[Addr(r, c)] = true
+					}
+				}
+			}
+		}
+		frozen := 0
+		if ps.Repeat {
+			for _, r := range sr {
+				if r < g.Fr {
+					frozen++
+				}
+			}
+		}
+		perPage := max(1, int(pageH/rowH)-frozen)
 		for _, bd := range bands {
 			first := true
-			for start := 0; start < len(sr) || first; start += perPage {
+			for start := frozen; start < len(sr) || first; start += perPage {
 				if !first {
 					pdf.AddPage()
 				}
 				first = false
-				y := 36.0
-				for _, r := range sr[start:min(start+perPage, len(sr))] {
-					x := 30.0
+				y := mg + ps.headGap() + 4
+				pageRows := append(append([]int{}, sr[:frozen]...), sr[min(start, len(sr)):min(start+perPage, len(sr))]...)
+				for pi, r := range pageRows {
+					x := mg
 					for i := bd[0]; i < bd[1]; i++ {
 						c := sc[i]
 						a := Addr(r, c)
+						w, h := colW[i], rowH
+						m, isOrigin := origin[a]
+						if isOrigin {
+							w, h = 0, 0
+							for cc := m.C1; cc <= m.C2; cc++ {
+								if j, ok := colAt[cc]; ok && j >= bd[0] && j < bd[1] {
+									w += colW[j]
+								}
+							}
+							for rr := m.R1; rr <= m.R2; rr++ {
+								if j, ok := rowAt[rr]; ok {
+									for _, pr := range pageRows[pi:] {
+										if pr == sr[j] {
+											h += rowH
+											break
+										}
+									}
+								}
+							}
+						}
 						cell := g.Cells[a]
 						var f *Format
 						if cell != nil {
 							f = cell.F
+						}
+						if covered[a] {
+							// a covered cell is drawn by the block's first cell, which, when the block began on an earlier page or
+							// band, is not here: its background still shows
+							if f != nil && f.Bg != "" {
+								if r1, g1, b1, ok := rgb(f.Bg); ok {
+									pdf.SetFillColor(r1, g1, b1)
+									pdf.Rect(x, y, colW[i], rowH, "F")
+								}
+							}
+							x += colW[i]
+							continue
 						}
 						txt, color := "", ""
 						if v := e.Cell(a); v.K != 0 {
@@ -304,7 +403,7 @@ func (root *Grid) PDF(title string) ([]byte, error) {
 						if f != nil && f.Bg != "" {
 							if r1, g1, b1, ok := rgb(f.Bg); ok {
 								pdf.SetFillColor(r1, g1, b1)
-								pdf.Rect(x, y, colW[i], rowH, "F")
+								pdf.Rect(x, y, w, h, "F")
 							}
 						}
 						style := ""
@@ -314,9 +413,9 @@ func (root *Grid) PDF(title string) ([]byte, error) {
 						if f != nil && f.I {
 							style += "I"
 						}
-						size := 8.0
+						size := 8.0 * fontK
 						if f != nil && f.Sz > 0 {
-							size = float64(f.Sz) * 0.8
+							size = float64(f.Sz) * 0.8 * fontK
 						}
 						pdf.SetFont("Go", style, size)
 						fg := ""
@@ -332,19 +431,28 @@ func (root *Grid) PDF(title string) ([]byte, error) {
 							pdf.SetTextColor(0, 0, 0)
 						}
 						t := printable(Show(txt))
-						for pdf.GetStringWidth(t) > colW[i]-4 && len(t) > 1 {
+						for pdf.GetStringWidth(t) > w-4 && len(t) > 1 {
 							t = t[:len(t)-1]
 						}
 						tw := pdf.GetStringWidth(t)
 						tx := x + 2
 						if (f != nil && f.Al == "r") || (f == nil || f.Al == "") && e.Cell(a).K == 'n' {
-							tx = x + colW[i] - 2 - tw
+							tx = x + w - 2 - tw
 						} else if f != nil && f.Al == "c" {
-							tx = x + (colW[i]-tw)/2
+							tx = x + (w-tw)/2
 						}
-						pdf.Text(tx, y+rowH-5, t)
-						pdf.SetDrawColor(200, 200, 200)
-						pdf.Rect(x, y, colW[i], rowH, "D")
+						ty := y + h - 5*k
+						if h > rowH*1.5 || (f != nil && f.Va == "m") {
+							ty = y + h/2 + size/3
+						}
+						pdf.Text(tx, ty, t)
+						if !ps.NoGrid {
+							pdf.SetDrawColor(200, 200, 200)
+							pdf.Rect(x, y, w, h, "D")
+						}
+						if f != nil {
+							pdfBorders(pdf, f, x, y, w, h)
+						}
 						x += colW[i]
 					}
 					y += rowH
@@ -357,6 +465,39 @@ func (root *Grid) PDF(title string) ([]byte, error) {
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+// pdfBorders draws a cell's own borders over the gridline.
+func pdfBorders(pdf *fpdf.Fpdf, f *Format, x, y, w, h float64) {
+	line := func(spec string, x1, y1, x2, y2 float64) {
+		if spec == "" {
+			return
+		}
+		style, col, _ := strings.Cut(spec, " ")
+		width := map[string]float64{"thin": .5, "medium": 1.2, "thick": 2, "dashed": .6, "dotted": .6, "double": 1.6}[style]
+		if width == 0 {
+			width = .5
+		}
+		r, g, b, ok := hexRGB(col)
+		if !ok {
+			r, g, b = 0, 0, 0
+		}
+		pdf.SetDrawColor(r, g, b)
+		pdf.SetLineWidth(width)
+		switch style {
+		case "dashed":
+			pdf.SetDashPattern([]float64{3, 2}, 0)
+		case "dotted":
+			pdf.SetDashPattern([]float64{1, 1.5}, 0)
+		}
+		pdf.Line(x1, y1, x2, y2)
+		pdf.SetDashPattern([]float64{}, 0)
+		pdf.SetLineWidth(.2)
+	}
+	line(f.Bt, x, y, x+w, y)
+	line(f.Bb, x, y+h, x+w, y+h)
+	line(f.Bl, x, y, x, y+h)
+	line(f.Br, x+w, y, x+w, y+h)
 }
 
 func printable(s string) string {

@@ -158,6 +158,7 @@ func readSheet(f *excelize.File, sheet string, styles map[int]*Format) (*Grid, e
 		g.Rows, g.Cols = max(g.Rows, m.R2+1), max(g.Cols, m.C2+1)
 	}
 	readHidden(f, sheet, g, r)
+	readRules(f, sheet, g)
 	return g, nil
 }
 
@@ -339,11 +340,12 @@ func readLook(f *excelize.File, sid int) *Format {
 			l.Va = "b"
 		}
 		l.Ind = min(st.Alignment.Indent, 8)
-		switch st.Alignment.TextRotation {
-		case 90:
-			l.Rot = 90
-		case 180:
-			l.Rot = -90
+		// xlsx writes 0 to 90 for counterclockwise and 91 to 180 for clockwise (91 is 1 degree down, 180 is 90 down); 255 is stacked
+		switch tr := st.Alignment.TextRotation; {
+		case tr >= 1 && tr <= 90:
+			l.Rot = tr
+		case tr >= 91 && tr <= 180:
+			l.Rot = 90 - tr
 		}
 	}
 	l.Fmt = xlsxToFmt(st)
@@ -502,11 +504,11 @@ func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Fo
 				case "b":
 					al.Vertical = "bottom"
 				}
-				switch cell.F.Rot {
-				case 90:
-					al.TextRotation = 90
-				case -90:
-					al.TextRotation = 180
+				switch r := cell.F.Rot; {
+				case r >= 1 && r <= 90:
+					al.TextRotation = r
+				case r <= -1 && r >= -90:
+					al.TextRotation = 90 - r
 				}
 				if al != (excelize.Alignment{}) {
 					st.Alignment = &al
@@ -538,6 +540,9 @@ func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Fo
 		}
 	}
 	if err := writeHidden(f, sheet, g); err != nil {
+		return err
+	}
+	if err := g.writeRules(f, sheet); err != nil {
 		return err
 	}
 	if g.Fr > 0 || g.Fc > 0 {
