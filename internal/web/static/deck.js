@@ -20,6 +20,17 @@
       { id: "e1", t: "text", x: 100, y: 250, w: 1080, h: 130, text: title, size: 64, b: true, al: "c" },
       { id: "e2", t: "text", x: 100, y: 400, w: 1080, h: 70, text: "Click to add a subtitle", size: 28, c: "#666666", al: "c" }] }] };
   }
+  var TYPES = { text: 1, rect: 1, ellipse: 1, img: 1, round: 1, tri: 1, diamond: 1, star: 1, rarrow: 1, larrow: 1, line: 1, arrow: 1 };
+  var TRANS = { "": 1, none: 1, fade: 1, slide: 1, zoom: 1, flip: 1, cube: 1, gallery: 1, dissolve: 1 };
+  function validLink(s) { return s === "" || (s.length <= 2000 && /^(https:\/\/|http:\/\/|mailto:|#slide:)/.test(s) && !/[\\"<> \n]/.test(s)); }
+  function validCrop(s) {
+    if (s === "") { return true; }
+    var p = s.split(",");
+    if (p.length !== 4) { return false; }
+    var v = p.map(function (x) { return /^[0-9]*\.?[0-9]+$|^[0-9]+\.$/.test(x) ? parseFloat(x) : NaN; });
+    for (var i = 0; i < 4; i++) { if (!(v[i] >= 0 && v[i] <= 0.9)) { return false; } }
+    return v[0] + v[2] <= 0.9 && v[1] + v[3] <= 0.9;
+  }
   function num(v, lo, hi) { return typeof v === "number" && v >= lo && v <= hi; }
   function setField(e, k, v) {
     switch (k) {
@@ -32,6 +43,21 @@
       case "b": case "i": case "u": if (typeof v !== "boolean") { throw new Error("bad"); } e[k] = v; return;
       case "c": case "fill": case "stroke": if (typeof v !== "string" || (v !== "" && !colorRE.test(v))) { throw new Error("bad"); } e[k] = v; return;
       case "al": if (v !== "" && v !== "l" && v !== "c" && v !== "r") { throw new Error("bad"); } e.al = v; return;
+      case "rot": if (!num(v, -360, 360)) { throw new Error("bad"); } e.rot = v; return;
+      case "op": if (!num(v, 0, 1)) { throw new Error("bad"); } e.op = v; return;
+      case "ls": if (!num(v, 0, 4)) { throw new Error("bad"); } e.ls = v; return;
+      case "font": if (typeof v !== "string" || (v !== "" && !/^[A-Za-z0-9 ._-]{1,60}$/.test(v))) { throw new Error("bad"); } e.font = v; return;
+      case "st": case "ah": case "at": case "fx": case "fy": if (typeof v !== "boolean") { throw new Error("bad"); } e[k] = v; return;
+      case "list": if (v !== "" && v !== "ul" && v !== "ol") { throw new Error("bad"); } e.list = v; return;
+      case "va": if (v !== "" && v !== "t" && v !== "m" && v !== "b") { throw new Error("bad"); } e.va = v; return;
+      case "dash": if (v !== "" && v !== "dash" && v !== "dot") { throw new Error("bad"); } e.dash = v; return;
+      case "br": case "ct": if (!num(v, -1, 1)) { throw new Error("bad"); } e[k] = v; return;
+      case "gs": case "sh": if (typeof v !== "boolean") { throw new Error("bad"); } e[k] = v; return;
+      case "mask": if (v !== "" && v !== "ellipse" && v !== "round" && v !== "tri" && v !== "diamond" && v !== "star") { throw new Error("bad"); } e.mask = v; return;
+      case "cr": if (typeof v !== "string" || !validCrop(v)) { throw new Error("bad"); } e.cr = v; return;
+      case "g": if (typeof v !== "string" || (v !== "" && !validID(v))) { throw new Error("bad"); } e.g = v; return;
+      case "link": if (typeof v !== "string" || !validLink(v)) { throw new Error("bad"); } e.link = v; return;
+      case "alt": if (typeof v !== "string" || v.length > 500) { throw new Error("bad"); } e.alt = v; return;
       case "src": if (typeof v !== "string" || v.length > 900 * 1024 || (v !== "" && v.indexOf("data:image/") !== 0)) { throw new Error("bad"); } e.src = v; return;
     }
     throw new Error("bad");
@@ -45,9 +71,16 @@
         if (!sl || !validID(sl.id) || d.slides.length >= MAX_SLIDES || (sl.els || []).length > MAX_ELS) { throw new Error("bad"); }
         if (slideAt(d, sl.id) >= 0) { break; }
         sl = clone(sl); sl.els = sl.els || [];
-        if (sl.bg && !colorRE.test(sl.bg)) { throw new Error("bad"); }
+        if ((sl.bg && !colorRE.test(sl.bg)) || !TRANS[sl.tr || ""]) { throw new Error("bad"); }
         sl.els.forEach(function (e) { if (!validID(e.id)) { throw new Error("bad"); } });
         d.slides.splice(clamp(op.at || 0, 0, d.slides.length), 0, sl);
+        break;
+      }
+      case "sz": {
+        if (!(op.w >= 400 && op.w <= 4000 && op.h >= 300 && op.h <= 4000)) { throw new Error("bad"); }
+        var kx = op.w / d.w, ky = op.h / d.h, r1 = function (v) { return Math.round(v * 10) / 10; };
+        d.slides.forEach(function (sl) { sl.els.forEach(function (e) { e.x = r1(e.x * kx); e.w = r1(e.w * kx); e.y = r1(e.y * ky); e.h = r1(e.h * ky); }); });
+        d.w = op.w; d.h = op.h;
         break;
       }
       case "s-": i = slideAt(d, op.id); if (i >= 0) { d.slides.splice(i, 1); } break;
@@ -57,6 +90,8 @@
         if (i < 0) { break; }
         if (op.bg !== undefined && op.bg !== null) { if (op.bg !== "" && !colorRE.test(op.bg)) { throw new Error("bad"); } d.slides[i].bg = op.bg; }
         if (op.notes !== undefined && op.notes !== null) { if (op.notes.length > 20000) { throw new Error("bad"); } d.slides[i].notes = op.notes; }
+        if (op.tr !== undefined && op.tr !== null) { if (!TRANS[op.tr]) { throw new Error("bad"); } d.slides[i].tr = op.tr; }
+        if (op.skip !== undefined && op.skip !== null) { d.slides[i].skip = !!op.skip; }
         break;
       case "e": case "e-": case "ez": {
         i = slideAt(d, op.sid);
@@ -65,12 +100,12 @@
         var id = op.t === "e" ? (op.el || {}).id : op.id, at = -1;
         s.els.forEach(function (e, k) { if (e.id === id) { at = k; } });
         if (op.t === "e-") { if (at >= 0) { s.els.splice(at, 1); } break; }
-        if (op.t === "ez") { if (at >= 0) { var m = s.els.splice(at, 1)[0]; if (op.z === "back") { s.els.unshift(m); } else { s.els.push(m); } } break; }
+        if (op.t === "ez") { if (at >= 0) { var m = s.els.splice(at, 1)[0]; if (op.z === "back") { s.els.unshift(m); } else if (op.z === "bwd" || op.z === "fwd") { s.els.splice(clamp(op.z === "fwd" ? at + 1 : at - 1, 0, s.els.length), 0, m); } else { s.els.push(m); } } break; }
         if (!validID(id)) { throw new Error("bad"); }
         var el;
         if (at >= 0) { el = s.els[at]; } else {
           var t = op.el.t;
-          if ((t !== "text" && t !== "rect" && t !== "ellipse" && t !== "img") || s.els.length >= MAX_ELS) { throw new Error("bad"); }
+          if (!TYPES[t] || s.els.length >= MAX_ELS) { throw new Error("bad"); }
           el = { id: id, t: t, x: 0, y: 0, w: 100, h: 60 };
         }
         Object.keys(op.el).forEach(function (k) { setField(el, k, op.el[k]); });

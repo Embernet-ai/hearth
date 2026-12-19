@@ -92,7 +92,6 @@ func (d *Deck) PPTX() ([]byte, error) {
 		srels := [][3]string{{"rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"}}
 		for k, e := range s.Els {
 			id := k + 2
-			off := fmt.Sprintf(`<a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm>`, emu(e.X*scale), emu(e.Y*scale), emu(e.W*scale), emu(e.H*scale))
 			switch e.T {
 			case "img":
 				mime, data, ok := dataURL(e.Src)
@@ -109,26 +108,40 @@ func (d *Deck) PPTX() ([]byte, error) {
 				}
 				rid := fmt.Sprintf("rId%d", len(srels)+1)
 				srels = append(srels, [3]string{rid, "image", "../media/" + name})
-				fmt.Fprintf(&sb, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="%s"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`, id, id, rid, off)
-			default:
-				geom := "rect"
-				if e.T == "ellipse" {
-					geom = "ellipse"
+				fmt.Fprintf(&sb, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d"%s/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="%s"/>%s<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>%s<a:prstGeom prst="%s"><a:avLst/></a:prstGeom></p:spPr></p:pic>`, id, id, descr(e), rid, srcRect(e.Cr), xfrmOf(e, scale), maskGeom(e.Mask))
+			case "line", "arrow":
+				ln := fmt.Sprintf(`<a:ln w="%d"><a:solidFill><a:srgbClr val="%s"/></a:solidFill>`, emu(max(1, e.SW)*scale), hex6(orStr(e.Stroke, "#000000")))
+				if e.Dash != "" {
+					ln += map[string]string{"dash": `<a:prstDash val="dash"/>`, "dot": `<a:prstDash val="sysDot"/>`}[e.Dash]
 				}
+				if e.AT {
+					ln += `<a:headEnd type="triangle"/>`
+				}
+				if e.AH || e.T == "arrow" && !e.AT {
+					ln += `<a:tailEnd type="triangle"/>`
+				}
+				ln += `</a:ln>`
+				fmt.Fprintf(&sb, `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="%d" name="Line %d"%s/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr>%s<a:prstGeom prst="line"><a:avLst/></a:prstGeom>%s</p:spPr></p:cxnSp>`, id, id, descr(e), xfrmOf(e, scale), ln)
+			default:
+				geom := map[string]string{"ellipse": "ellipse", "round": "roundRect", "tri": "triangle", "diamond": "diamond", "star": "star5", "rarrow": "rightArrow", "larrow": "leftArrow"}[e.T]
+				if geom == "" {
+					geom = "rect"
+				}
+				off := xfrmOf(e, scale)
 				fill := `<a:noFill/>`
 				if e.Fill != "" {
-					fill = fmt.Sprintf(`<a:solidFill><a:srgbClr val="%s"/></a:solidFill>`, hex6(e.Fill))
+					fill = fmt.Sprintf(`<a:solidFill><a:srgbClr val="%s">%s</a:srgbClr></a:solidFill>`, hex6(e.Fill), alpha(e.Op))
 				}
 				line := `<a:ln><a:noFill/></a:ln>`
 				if e.Stroke != "" && e.SW > 0 {
-					line = fmt.Sprintf(`<a:ln w="%d"><a:solidFill><a:srgbClr val="%s"/></a:solidFill></a:ln>`, emu(e.SW*scale), hex6(e.Stroke))
+					line = fmt.Sprintf(`<a:ln w="%d"><a:solidFill><a:srgbClr val="%s"/></a:solidFill>%s</a:ln>`, emu(e.SW*scale), hex6(e.Stroke), map[string]string{"dash": `<a:prstDash val="dash"/>`, "dot": `<a:prstDash val="sysDot"/>`}[e.Dash])
 				}
 				box := ""
 				if e.T == "text" {
 					box = ` txBox="1"`
 				}
-				fmt.Fprintf(&sb, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Shape %d"/><p:cNvSpPr%s/><p:nvPr/></p:nvSpPr><p:spPr>%s<a:prstGeom prst="%s"><a:avLst/></a:prstGeom>%s%s</p:spPr>`, id, id, box, off, geom, fill, line)
-				sb.WriteString(`<p:txBody><a:bodyPr wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" rtlCol="0" anchor="t"/><a:lstStyle/>`)
+				fmt.Fprintf(&sb, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Shape %d"%s/><p:cNvSpPr%s/><p:nvPr/></p:nvSpPr><p:spPr>%s<a:prstGeom prst="%s"><a:avLst/></a:prstGeom>%s%s</p:spPr>`, id, id, descr(e), box, off, geom, fill, line)
+				sb.WriteString(`<p:txBody><a:bodyPr wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" rtlCol="0" anchor="` + anchorOf(e) + `"/><a:lstStyle/>`)
 				algn := map[string]string{"c": "ctr", "r": "r"}[e.Al]
 				if algn == "" {
 					algn = "l"
@@ -139,7 +152,7 @@ func (d *Deck) PPTX() ([]byte, error) {
 				}
 				lines := strings.Split(e.Text, "\n")
 				for _, ln := range lines {
-					fmt.Fprintf(&sb, `<a:p><a:pPr algn="%s"/>`, algn)
+					fmt.Fprintf(&sb, `<a:p><a:pPr algn="%s"%s>%s%s</a:pPr>`, algn, bulletInd(e), lineSpacing(e), bullet(e))
 					if ln != "" {
 						attrs := fmt.Sprintf(` lang="en-US" sz="%d"`, int(math.Round(size*scale*75)))
 						if e.B {
@@ -151,11 +164,14 @@ func (d *Deck) PPTX() ([]byte, error) {
 						if e.U {
 							attrs += ` u="sng"`
 						}
+						if e.St {
+							attrs += ` strike="sngStrike"`
+						}
 						color := "000000"
 						if e.C != "" {
 							color = hex6(e.C)
 						}
-						fmt.Fprintf(&sb, `<a:r><a:rPr%s><a:solidFill><a:srgbClr val="%s"/></a:solidFill></a:rPr><a:t>%s</a:t></a:r>`, attrs, color, esc(ln))
+						fmt.Fprintf(&sb, `<a:r><a:rPr%s><a:solidFill><a:srgbClr val="%s"/></a:solidFill>%s</a:rPr><a:t>%s</a:t></a:r>`, attrs, color, fontFace(e), esc(ln))
 					}
 					sb.WriteString(`</a:p>`)
 				}
@@ -230,7 +246,10 @@ type xFill struct {
 }
 
 type xXfrm struct {
-	Off struct {
+	Rot   int64  `xml:"rot,attr"`
+	FlipH string `xml:"flipH,attr"`
+	FlipV string `xml:"flipV,attr"`
+	Off   struct {
 		X int64 `xml:"x,attr"`
 		Y int64 `xml:"y,attr"`
 	} `xml:"off"`
@@ -240,8 +259,36 @@ type xXfrm struct {
 	} `xml:"ext"`
 }
 
+// xCxn is a straight line or connector.
+type xCxn struct {
+	NV struct {
+		C struct {
+			Descr string `xml:"descr,attr"`
+		} `xml:"cNvPr"`
+	} `xml:"nvCxnSpPr"`
+	SP struct {
+		Xfrm *xXfrm `xml:"xfrm"`
+		Ln   *struct {
+			W int64 `xml:"w,attr"`
+			xFill
+			Dash *struct {
+				Val string `xml:"val,attr"`
+			} `xml:"prstDash"`
+			Head *struct {
+				Type string `xml:"type,attr"`
+			} `xml:"headEnd"`
+			Tail *struct {
+				Type string `xml:"type,attr"`
+			} `xml:"tailEnd"`
+		} `xml:"ln"`
+	} `xml:"spPr"`
+}
+
 type xSp struct {
 	NV struct {
+		C struct {
+			Descr string `xml:"descr,attr"`
+		} `xml:"cNvPr"`
 		PH *struct {
 			Type string `xml:"type,attr"`
 			Idx  string `xml:"idx,attr"`
@@ -256,19 +303,36 @@ type xSp struct {
 		Ln *struct {
 			W int64 `xml:"w,attr"`
 			xFill
+			Dash *struct {
+				Val string `xml:"val,attr"`
+			} `xml:"prstDash"`
 		} `xml:"ln"`
 	} `xml:"spPr"`
 	Body *struct {
+		Pr struct {
+			Anchor string `xml:"anchor,attr"`
+		} `xml:"bodyPr"`
 		Paras []struct {
 			PPr struct {
 				Algn string `xml:"algn,attr"`
+				Sp   *struct {
+					Pct struct {
+						Val int `xml:"val,attr"`
+					} `xml:"spcPct"`
+				} `xml:"lnSpc"`
+				BuChar *struct{} `xml:"buChar"`
+				BuNum  *struct{} `xml:"buAutoNum"`
 			} `xml:"pPr"`
 			Runs []struct {
 				RPr struct {
-					Sz   int    `xml:"sz,attr"`
-					B    string `xml:"b,attr"`
-					I    string `xml:"i,attr"`
-					U    string `xml:"u,attr"`
+					Sz  int    `xml:"sz,attr"`
+					B   string `xml:"b,attr"`
+					I   string `xml:"i,attr"`
+					U   string `xml:"u,attr"`
+					St  string `xml:"strike,attr"`
+					Lat struct {
+						Face string `xml:"typeface,attr"`
+					} `xml:"latin"`
 					Fill struct {
 						C xColor `xml:"srgbClr"`
 					} `xml:"solidFill"`
@@ -284,11 +348,25 @@ type xSp struct {
 }
 
 type xPic struct {
+	NV struct {
+		C struct {
+			Descr string `xml:"descr,attr"`
+		} `xml:"cNvPr"`
+	} `xml:"nvPicPr"`
 	Blip struct {
 		Embed string `xml:"embed,attr"`
 	} `xml:"blipFill>blip"`
+	Src *struct {
+		LS string `xml:"l,attr"`
+		TS string `xml:"t,attr"`
+		RS string `xml:"r,attr"`
+		BS string `xml:"b,attr"`
+	} `xml:"blipFill>srcRect"`
 	SP struct {
 		Xfrm *xXfrm `xml:"xfrm"`
+		Geom *struct {
+			Prst string `xml:"prst,attr"`
+		} `xml:"prstGeom"`
 	} `xml:"spPr"`
 }
 
@@ -443,6 +521,31 @@ func FromPPTX(data []byte) (*Deck, []string, error) {
 				if len(slide.Els) < maxEls {
 					slide.Els = append(slide.Els, e)
 				}
+			case "cxnSp":
+				var cx xCxn
+				if dec.DecodeElement(&cx, &st) != nil || cx.SP.Xfrm == nil {
+					continue
+				}
+				e := El{T: "line", X: round1(float64(cx.SP.Xfrm.Off.X) * k), Y: round1(float64(cx.SP.Xfrm.Off.Y) * k), W: max(1, round1(float64(cx.SP.Xfrm.Ext.CX)*k)), H: max(1, round1(float64(cx.SP.Xfrm.Ext.CY)*k)), Alt: cx.NV.C.Descr, Stroke: "#000000", SW: 3}
+				e.Rot, e.FX, e.FY = rotOf(cx.SP.Xfrm)
+				if l := cx.SP.Ln; l != nil {
+					if l.W > 0 {
+						e.SW = max(1, round1(float64(l.W)*k))
+					}
+					if l.Solid != nil && len(l.Solid.C.Val) == 6 {
+						e.Stroke = "#" + strings.ToLower(l.Solid.C.Val)
+					}
+					if l.Dash != nil {
+						e.Dash = dashOf(l.Dash.Val)
+					}
+					e.AH = l.Tail != nil && l.Tail.Type != "" && l.Tail.Type != "none"
+					e.AT = l.Head != nil && l.Head.Type != "" && l.Head.Type != "none"
+				}
+				n++
+				e.ID = "e" + strconv.Itoa(n)
+				if len(slide.Els) < maxEls {
+					slide.Els = append(slide.Els, e)
+				}
 			case "pic":
 				var pic xPic
 				if dec.DecodeElement(&pic, &st) != nil {
@@ -464,7 +567,21 @@ func FromPPTX(data []byte) (*Deck, []string, error) {
 				}
 				x := pic.SP.Xfrm
 				n++
-				slide.Els = append(slide.Els, El{ID: "e" + strconv.Itoa(n), T: "img", X: round1(float64(x.Off.X) * k), Y: round1(float64(x.Off.Y) * k), W: round1(float64(x.Ext.CX) * k), H: round1(float64(x.Ext.CY) * k), Src: src})
+				pe := El{ID: "e" + strconv.Itoa(n), T: "img", X: round1(float64(x.Off.X) * k), Y: round1(float64(x.Off.Y) * k), W: round1(float64(x.Ext.CX) * k), H: round1(float64(x.Ext.CY) * k), Src: src, Alt: pic.NV.C.Descr}
+				pe.Rot, pe.FX, pe.FY = rotOf(x)
+				if pic.Src != nil {
+					pe.Cr = cropOf(pic.Src.LS, pic.Src.TS, pic.Src.RS, pic.Src.BS)
+				}
+				if pic.SP.Geom != nil {
+					for m, g := range map[string]string{"ellipse": "ellipse", "round": "roundRect", "tri": "triangle", "diamond": "diamond", "star": "star5"} {
+						if g == pic.SP.Geom.Prst {
+							pe.Mask = m
+						}
+					}
+				}
+				if len(slide.Els) < maxEls {
+					slide.Els = append(slide.Els, pe)
+				}
 			case "graphicFrame":
 				skipped++
 				_ = dec.Skip()
@@ -532,6 +649,8 @@ func spToEl(sp xSp, layout map[string]xXfrm, k float64) (El, bool) {
 		B, I bool
 		U    bool
 		C    string
+		St   bool
+		Font string
 	}
 	al := ""
 	if sp.Body != nil {
@@ -549,7 +668,9 @@ func spToEl(sp xSp, layout map[string]xXfrm, k float64) (El, bool) {
 						B, I bool
 						U    bool
 						C    string
-					}{r.RPr.Sz, r.RPr.B == "1" || r.RPr.B == "true", r.RPr.I == "1" || r.RPr.I == "true", r.RPr.U != "" && r.RPr.U != "none", c}
+						St   bool
+						Font string
+					}{r.RPr.Sz, r.RPr.B == "1" || r.RPr.B == "true", r.RPr.I == "1" || r.RPr.I == "true", r.RPr.U != "" && r.RPr.U != "none", c, r.RPr.St != "" && r.RPr.St != "noStrike", plainFont(r.RPr.Lat.Face)}
 				}
 			}
 			for _, f := range p.Fields {
@@ -576,10 +697,37 @@ func spToEl(sp xSp, layout map[string]xXfrm, k float64) (El, bool) {
 		e.Stroke = "#" + strings.ToLower(sp.SP.Ln.Solid.C.Val)
 		e.SW = max(1, round1(float64(sp.SP.Ln.W)*k))
 	}
-	if sp.SP.Geom != nil && body == "" {
+	if sp.SP.Geom != nil && prstTypes[sp.SP.Geom.Prst] != "" {
+		e.T = prstTypes[sp.SP.Geom.Prst]
+	} else if sp.SP.Geom != nil && body == "" {
 		e.T = "rect"
-		if sp.SP.Geom.Prst == "ellipse" {
-			e.T = "ellipse"
+		if t, ok := prstTypes[sp.SP.Geom.Prst]; ok {
+			e.T = t
+		}
+	}
+	if sp.SP.Xfrm != nil {
+		e.Rot, e.FX, e.FY = rotOf(sp.SP.Xfrm)
+	}
+	e.Alt = sp.NV.C.Descr
+	if sp.SP.Ln != nil && sp.SP.Ln.Dash != nil {
+		e.Dash = dashOf(sp.SP.Ln.Dash.Val)
+	}
+	if sp.Body != nil {
+		switch sp.Body.Pr.Anchor {
+		case "ctr":
+			e.VA = "m"
+		case "b":
+			e.VA = "b"
+		}
+		for _, p := range sp.Body.Paras {
+			if p.PPr.BuChar != nil {
+				e.List = "ul"
+			} else if p.PPr.BuNum != nil {
+				e.List = "ol"
+			}
+			if p.PPr.Sp != nil && p.PPr.Sp.Pct.Val > 0 && e.LS == 0 {
+				e.LS = math.Round(float64(p.PPr.Sp.Pct.Val)/100000*1.2*100) / 100
+			}
 		}
 	}
 	if body == "" && !hasFill && e.Stroke == "" {
@@ -594,7 +742,150 @@ func spToEl(sp xSp, layout map[string]xXfrm, k float64) (El, bool) {
 				e.Size = math.Max(6, math.Min(400, round1(float64(first.Sz)/100/0.75*k*emuPerPx)))
 			}
 			e.B, e.I, e.U, e.C = first.B, first.I, first.U, first.C
+			e.St, e.Font = first.St, first.Font
 		}
 	}
 	return e, true
+}
+
+func orStr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// descr is a shape's text for a screen reader, in the file's own attribute.
+func descr(e El) string {
+	if e.Alt == "" {
+		return ""
+	}
+	return ` descr="` + esc(e.Alt) + `"`
+}
+
+// xfrmOf places an item, turned and flipped as it is on the slide.
+func xfrmOf(e El, scale float64) string {
+	attrs := ""
+	if e.Rot != 0 {
+		attrs += fmt.Sprintf(` rot="%d"`, int(math.Round(math.Mod(e.Rot+360, 360)*60000)))
+	}
+	if e.FX {
+		attrs += ` flipH="1"`
+	}
+	if e.FY {
+		attrs += ` flipV="1"`
+	}
+	return fmt.Sprintf(`<a:xfrm%s><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm>`, attrs, emu(e.X*scale), emu(e.Y*scale), emu(e.W*scale), emu(e.H*scale))
+}
+
+func alpha(op float64) string {
+	if op <= 0 || op >= 1 {
+		return ""
+	}
+	return fmt.Sprintf(`<a:alpha val="%d"/>`, int(math.Round(op*100000)))
+}
+
+func anchorOf(e El) string {
+	switch e.VA {
+	case "m":
+		return "ctr"
+	case "b":
+		return "b"
+	}
+	return "t"
+}
+
+func lineSpacing(e El) string {
+	if e.LS <= 0 {
+		return ""
+	}
+	return fmt.Sprintf(`<a:lnSpc><a:spcPct val="%d"/></a:lnSpc>`, int(math.Round(e.LS*100000/1.2)))
+}
+
+func bullet(e El) string {
+	switch e.List {
+	case "ul":
+		return `<a:buFont typeface="Arial"/><a:buChar char="&#8226;"/>`
+	case "ol":
+		return `<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"/>`
+	}
+	return ""
+}
+
+func bulletInd(e El) string {
+	if e.List == "" {
+		return ""
+	}
+	return ` marL="342900" indent="-342900"`
+}
+
+func fontFace(e El) string {
+	if e.Font == "" {
+		return ""
+	}
+	return `<a:latin typeface="` + esc(e.Font) + `"/>`
+}
+
+var prstTypes = map[string]string{"ellipse": "ellipse", "roundRect": "round", "triangle": "tri", "diamond": "diamond", "star5": "star", "rightArrow": "rarrow", "leftArrow": "larrow"}
+
+func rotOf(x *xXfrm) (rot float64, fx, fy bool) {
+	rot = math.Round(float64(x.Rot)/60000*10) / 10
+	if rot > 180 {
+		rot -= 360
+	}
+	return rot, x.FlipH == "1" || x.FlipH == "true", x.FlipV == "1" || x.FlipV == "true"
+}
+
+func dashOf(v string) string {
+	switch v {
+	case "dash", "lgDash", "dashDot", "lgDashDot", "sysDash":
+		return "dash"
+	case "sysDot", "dot", "sysDashDot":
+		return "dot"
+	}
+	return ""
+}
+
+// plainFont keeps a font name the deck accepts; theme names such as +mj-lt are dropped.
+func plainFont(f string) string {
+	if fontRE.MatchString(f) {
+		return f
+	}
+	return ""
+}
+
+// srcRect is a picture's crop, written in thousandths of a percent.
+func srcRect(cr string) string {
+	if cr == "" {
+		return ""
+	}
+	p := strings.Split(cr, ",")
+	if len(p) != 4 {
+		return ""
+	}
+	var v [4]int
+	for i := range p {
+		f, _ := strconv.ParseFloat(p[i], 64)
+		v[i] = int(math.Round(f * 100000))
+	}
+	return fmt.Sprintf(`<a:srcRect l="%d" t="%d" r="%d" b="%d"/>`, v[0], v[1], v[2], v[3])
+}
+
+func maskGeom(m string) string {
+	if g := map[string]string{"ellipse": "ellipse", "round": "roundRect", "tri": "triangle", "diamond": "diamond", "star": "star5"}[m]; g != "" {
+		return g
+	}
+	return "rect"
+}
+
+func cropOf(l, t, r, b string) string {
+	f := func(s string) float64 {
+		n, _ := strconv.Atoi(s)
+		return math.Max(0, math.Min(0.9, float64(n)/100000))
+	}
+	v := [4]float64{f(l), f(t), f(r), f(b)}
+	if v == [4]float64{} || v[0]+v[2] > 0.9 || v[1]+v[3] > 0.9 {
+		return ""
+	}
+	return fmt.Sprintf("%g,%g,%g,%g", v[0], v[1], v[2], v[3])
 }

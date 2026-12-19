@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -40,6 +42,61 @@ type El struct {
 	Stroke string  `json:"stroke,omitempty"`
 	SW     float64 `json:"sw,omitempty"`
 	Src    string  `json:"src,omitempty"` // a picture, as a data: address
+	Rot    float64 `json:"rot,omitempty"` // degrees, clockwise
+	Op     float64 `json:"op,omitempty"`  // opacity 0 to 1; 0 means fully opaque (unset)
+	Font   string  `json:"font,omitempty"`
+	St     bool    `json:"st,omitempty"`   // strikethrough
+	LS     float64 `json:"ls,omitempty"`   // line spacing, a multiple of the text size
+	List   string  `json:"list,omitempty"` // ul or ol
+	VA     string  `json:"va,omitempty"`   // t, m or b
+	Link   string  `json:"link,omitempty"` // an address, mailto: or #slide:<id>
+	Alt    string  `json:"alt,omitempty"`  // text for a screen reader
+	Dash   string  `json:"dash,omitempty"` // dash or dot
+	AH     bool    `json:"ah,omitempty"`   // arrowhead at the end of a line
+	AT     bool    `json:"at,omitempty"`   // arrowhead at the start of a line
+	FX     bool    `json:"fx,omitempty"`   // flipped across
+	FY     bool    `json:"fy,omitempty"`   // flipped down
+	Cr     string  `json:"cr,omitempty"`   // a picture's crop as "left,top,right,bottom", each 0 to 0.9 of its size
+	Mask   string  `json:"mask,omitempty"` // a picture shown through a shape
+	Br     float64 `json:"br,omitempty"`   // brightness, -1 to 1
+	Ct     float64 `json:"ct,omitempty"`   // contrast, -1 to 1
+	Gs     bool    `json:"gs,omitempty"`   // shown in grey
+	Sh     bool    `json:"sh,omitempty"`   // drop shadow
+	G      string  `json:"g,omitempty"`    // the group it belongs to; items with the same g move and select together
+}
+
+// ElTypes are the kinds of item a slide holds.
+var ElTypes = map[string]bool{"text": true, "rect": true, "ellipse": true, "img": true, "round": true, "tri": true, "diamond": true, "star": true,
+	"rarrow": true, "larrow": true, "line": true, "arrow": true}
+
+var transitions = map[string]bool{"": true, "none": true, "fade": true, "slide": true, "zoom": true, "flip": true, "cube": true, "gallery": true, "dissolve": true}
+
+var masks = map[string]bool{"": true, "ellipse": true, "round": true, "tri": true, "diamond": true, "star": true}
+
+// validCrop reads "l,t,r,b": four fractions, each 0 to 0.9, with the sides on each axis leaving at least a tenth of the picture.
+func validCrop(s string) bool {
+	if s == "" {
+		return true
+	}
+	parts := strings.Split(s, ",")
+	if len(parts) != 4 {
+		return false
+	}
+	var v [4]float64
+	for i, p := range parts {
+		f, err := strconv.ParseFloat(p, 64)
+		if err != nil || f < 0 || f > 0.9 {
+			return false
+		}
+		v[i] = f
+	}
+	return v[0]+v[2] <= 0.9 && v[1]+v[3] <= 0.9
+}
+
+var fontRE = regexp.MustCompile(`^[A-Za-z0-9 ._-]{1,60}$`)
+
+func validLink(s string) bool {
+	return s == "" || (len(s) <= 2000 && (strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "mailto:") || strings.HasPrefix(s, "#slide:")) && !strings.ContainsAny(s, "\\\"<> \n"))
 }
 
 // Slide is one slide.
@@ -47,6 +104,8 @@ type Slide struct {
 	ID    string `json:"id"`
 	Bg    string `json:"bg,omitempty"`
 	Notes string `json:"notes,omitempty"`
+	Tr    string `json:"tr,omitempty"`   // transition into this slide
+	Skip  bool   `json:"skip,omitempty"` // left out when presenting
 	Els   []El   `json:"els"`
 }
 
@@ -98,7 +157,11 @@ type Op struct {
 	El    map[string]any `json:"el,omitempty"`
 	Bg    *string        `json:"bg,omitempty"`
 	Notes *string        `json:"notes,omitempty"`
-	Z     string         `json:"z,omitempty"` // front or back
+	Z     string         `json:"z,omitempty"` // front, back, fwd or bwd
+	W     int            `json:"w,omitempty"` // sz: the new slide size
+	H     int            `json:"h,omitempty"`
+	Tr    *string        `json:"tr,omitempty"`
+	Skip  *bool          `json:"skip,omitempty"`
 }
 
 // Kind is the editing layer's view of a deck.
@@ -219,6 +282,119 @@ func (e *El) set(k string, v any) error {
 			return ErrBad
 		}
 		e.Al = s
+	case "rot":
+		f, ok := num(v, -360, 360)
+		if !ok {
+			return ErrBad
+		}
+		e.Rot = f
+	case "op":
+		f, ok := num(v, 0, 1)
+		if !ok {
+			return ErrBad
+		}
+		e.Op = f
+	case "ls":
+		f, ok := num(v, 0, 4)
+		if !ok {
+			return ErrBad
+		}
+		e.LS = f
+	case "font":
+		s, ok := v.(string)
+		if !ok || (s != "" && !fontRE.MatchString(s)) {
+			return ErrBad
+		}
+		e.Font = s
+	case "st", "ah", "at", "fx", "fy":
+		b, ok := v.(bool)
+		if !ok {
+			return ErrBad
+		}
+		switch k {
+		case "st":
+			e.St = b
+		case "ah":
+			e.AH = b
+		case "at":
+			e.AT = b
+		case "fx":
+			e.FX = b
+		default:
+			e.FY = b
+		}
+	case "list", "va", "dash":
+		s, ok := v.(string)
+		if !ok {
+			return ErrBad
+		}
+		switch k {
+		case "list":
+			if s != "" && s != "ul" && s != "ol" {
+				return ErrBad
+			}
+			e.List = s
+		case "va":
+			if s != "" && s != "t" && s != "m" && s != "b" {
+				return ErrBad
+			}
+			e.VA = s
+		default:
+			if s != "" && s != "dash" && s != "dot" {
+				return ErrBad
+			}
+			e.Dash = s
+		}
+	case "br", "ct":
+		f, ok := num(v, -1, 1)
+		if !ok {
+			return ErrBad
+		}
+		if k == "br" {
+			e.Br = f
+		} else {
+			e.Ct = f
+		}
+	case "gs", "sh":
+		b, ok := v.(bool)
+		if !ok {
+			return ErrBad
+		}
+		if k == "gs" {
+			e.Gs = b
+		} else {
+			e.Sh = b
+		}
+	case "mask":
+		s, ok := v.(string)
+		if !ok || !masks[s] {
+			return ErrBad
+		}
+		e.Mask = s
+	case "cr":
+		s, ok := v.(string)
+		if !ok || !validCrop(s) {
+			return ErrBad
+		}
+		e.Cr = s
+	case "g":
+		s, ok := v.(string)
+		if !ok || (s != "" && !validID(s)) {
+			return ErrBad
+		}
+		e.G = s
+	case "link":
+		s, ok := v.(string)
+		if !ok || !validLink(s) {
+			return ErrBad
+		}
+		e.Link = s
+	case "alt":
+		s, ok := v.(string)
+		if !ok || len(s) > 500 {
+			return ErrBad
+		}
+		e.Alt = s
 	case "src":
 		s, ok := v.(string)
 		if !ok || len(s) > maxPictureBytes || (s != "" && !strings.HasPrefix(s, "data:image/")) {
@@ -242,10 +418,9 @@ func (d *Deck) Apply(op Op) error {
 			return nil
 		}
 		s := *op.Slide
-		if s.Els == nil {
-			s.Els = []El{}
-		}
-		if s.Bg != "" && !colorRE.MatchString(s.Bg) {
+		s.Els = append([]El{}, op.Slide.Els...) // our own copy, so a later edit never reaches back into the op
+
+		if s.Bg != "" && !colorRE.MatchString(s.Bg) || !transitions[s.Tr] {
 			return ErrBad
 		}
 		for _, e := range s.Els {
@@ -257,6 +432,19 @@ func (d *Deck) Apply(op Op) error {
 		d.Slides = append(d.Slides, Slide{})
 		copy(d.Slides[at+1:], d.Slides[at:])
 		d.Slides[at] = s
+	case "sz":
+		if op.W < 400 || op.W > 4000 || op.H < 300 || op.H > 4000 {
+			return ErrBad
+		}
+		kx, ky := float64(op.W)/float64(d.W), float64(op.H)/float64(d.H)
+		r1 := func(v float64) float64 { return math.Round(v*10) / 10 }
+		for i := range d.Slides {
+			for k := range d.Slides[i].Els {
+				e := &d.Slides[i].Els[k]
+				e.X, e.W, e.Y, e.H = r1(e.X*kx), r1(e.W*kx), r1(e.Y*ky), r1(e.H*ky)
+			}
+		}
+		d.W, d.H = op.W, op.H
 	case "s-":
 		if i := d.slide(op.ID); i >= 0 {
 			d.Slides = append(d.Slides[:i], d.Slides[i+1:]...)
@@ -287,6 +475,15 @@ func (d *Deck) Apply(op Op) error {
 			}
 			d.Slides[i].Notes = *op.Notes
 		}
+		if op.Tr != nil {
+			if !transitions[*op.Tr] {
+				return ErrBad
+			}
+			d.Slides[i].Tr = *op.Tr
+		}
+		if op.Skip != nil {
+			d.Slides[i].Skip = *op.Skip
+		}
 	case "e", "e-", "ez":
 		i := d.slide(op.SID)
 		if i < 0 {
@@ -312,9 +509,19 @@ func (d *Deck) Apply(op Op) error {
 			if at >= 0 {
 				e := s.Els[at]
 				s.Els = append(s.Els[:at], s.Els[at+1:]...)
-				if op.Z == "back" {
+				switch op.Z {
+				case "back":
 					s.Els = append([]El{e}, s.Els...)
-				} else {
+				case "bwd", "fwd":
+					to := at - 1
+					if op.Z == "fwd" {
+						to = at + 1
+					}
+					to = clamp(to, 0, len(s.Els))
+					s.Els = append(s.Els, El{})
+					copy(s.Els[to+1:], s.Els[to:])
+					s.Els[to] = e
+				default:
 					s.Els = append(s.Els, e)
 				}
 			}
@@ -327,7 +534,7 @@ func (d *Deck) Apply(op Op) error {
 				e = s.Els[at]
 			} else {
 				t, _ := op.El["t"].(string)
-				if t != "text" && t != "rect" && t != "ellipse" && t != "img" || len(s.Els) >= maxEls {
+				if !ElTypes[t] || len(s.Els) >= maxEls {
 					return ErrBad
 				}
 				e = El{ID: id, T: t, W: 100, H: 60}

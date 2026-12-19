@@ -503,75 +503,19 @@
   },
   {
    "op": {
-    "t": "s-",
-    "id": "gone"
-   },
-   "out": {
-    "v": 1,
-    "w": 1280,
-    "h": 720,
-    "slides": [
-     {
-      "id": "s2",
-      "bg": "#fff3bf",
-      "els": [
-       {
-        "id": "a",
-        "t": "text",
-        "x": 80,
-        "y": 60,
-        "w": 600,
-        "h": 90,
-        "text": "Why now\nTwo lines",
-        "size": 40,
-        "b": true,
-        "c": "#1c7ed6",
-        "al": "l"
-       }
-      ]
-     },
-     {
-      "id": "s1",
-      "bg": "#e7f5ff",
-      "notes": "Open with the numbers.",
-      "els": [
-       {
-        "id": "e3",
-        "t": "rect",
-        "x": 40,
-        "y": 40,
-        "w": 200,
-        "h": 100,
-        "fill": "#2f9e44",
-        "stroke": "#000000",
-        "sw": 3
-       },
-       {
-        "id": "e1",
-        "t": "text",
-        "x": 100,
-        "y": 250,
-        "w": 1080,
-        "h": 130,
-        "text": "Quarterly review",
-        "size": 64,
-        "b": true,
-        "i": true,
-        "u": true,
-        "al": "c"
-       }
-      ]
-     }
-    ]
-   }
-  },
-  {
-   "op": {
     "t": "e",
-    "sid": "gone",
+    "sid": "s1",
     "el": {
-     "id": "x",
-     "t": "text"
+     "ah": true,
+     "dash": "dash",
+     "h": 4,
+     "id": "ln",
+     "stroke": "#1c7ed6",
+     "sw": 4,
+     "t": "arrow",
+     "w": 400,
+     "x": 100,
+     "y": 500
     }
    },
    "out": {
@@ -627,6 +571,996 @@
         "i": true,
         "u": true,
         "al": "c"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 100,
+        "y": 500,
+        "w": 400,
+        "h": 4,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "e",
+    "sid": "s1",
+    "el": {
+     "alt": "A green box",
+     "id": "e3",
+     "link": "https://hearth.example/x",
+     "op": 0.5,
+     "rot": 15,
+     "t": "rect"
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 100,
+        "y": 500,
+        "w": 400,
+        "h": 4,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "e",
+    "sid": "s1",
+    "el": {
+     "font": "Georgia",
+     "id": "e1",
+     "link": "#slide:s2",
+     "list": "ul",
+     "ls": 1.5,
+     "st": true,
+     "va": "m"
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 100,
+        "y": 500,
+        "w": 400,
+        "h": 4,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "ez",
+    "id": "e3",
+    "sid": "s1",
+    "z": "fwd"
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2"
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 100,
+        "y": 500,
+        "w": 400,
+        "h": 4,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "ez",
+    "id": "ln",
+    "sid": "s1",
+    "z": "bwd"
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 100,
+        "y": 500,
+        "w": 400,
+        "h": 4,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "s~",
+    "id": "s2",
+    "tr": "fade",
+    "skip": true
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 100,
+        "y": 500,
+        "w": 400,
+        "h": 4,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "e",
+    "sid": "s1",
+    "el": {
+     "g": "grp1",
+     "id": "e1"
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "g": "grp1"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 100,
+        "y": 500,
+        "w": 400,
+        "h": 4,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "e",
+    "sid": "s1",
+    "el": {
+     "br": 0.2,
+     "cr": "0.1,0.1,0.2,0.2",
+     "ct": -0.3,
+     "gs": true,
+     "h": 100,
+     "id": "pic",
+     "mask": "ellipse",
+     "sh": true,
+     "src": "data:image/png;base64,AAAA",
+     "t": "img",
+     "w": 100,
+     "x": 10,
+     "y": 10
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1280,
+    "h": 720,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 80,
+        "y": 60,
+        "w": 600,
+        "h": 90,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 100,
+        "y": 250,
+        "w": 1080,
+        "h": 130,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "g": "grp1"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 100,
+        "y": 500,
+        "w": 400,
+        "h": 4,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 200,
+        "h": 100,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 10,
+        "y": 10,
+        "w": 100,
+        "h": 100,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "sz",
+    "w": 1024,
+    "h": 768
+   },
+   "out": {
+    "v": 1,
+    "w": 1024,
+    "h": 768,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 64,
+        "y": 64,
+        "w": 480,
+        "h": 96,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 80,
+        "y": 266.7,
+        "w": 864,
+        "h": 138.7,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "g": "grp1"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 80,
+        "y": 533.3,
+        "w": 320,
+        "h": 4.3,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 32,
+        "y": 42.7,
+        "w": 160,
+        "h": 106.7,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 8,
+        "y": 10.7,
+        "w": 80,
+        "h": 106.7,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "s-",
+    "id": "gone"
+   },
+   "out": {
+    "v": 1,
+    "w": 1024,
+    "h": 768,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 64,
+        "y": 64,
+        "w": 480,
+        "h": 96,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 80,
+        "y": 266.7,
+        "w": 864,
+        "h": 138.7,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "g": "grp1"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 80,
+        "y": 533.3,
+        "w": 320,
+        "h": 4.3,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 32,
+        "y": 42.7,
+        "w": 160,
+        "h": 106.7,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 8,
+        "y": 10.7,
+        "w": 80,
+        "h": 106.7,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "e",
+    "sid": "gone",
+    "el": {
+     "id": "x",
+     "t": "text"
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1024,
+    "h": 768,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 64,
+        "y": 64,
+        "w": 480,
+        "h": 96,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 80,
+        "y": 266.7,
+        "w": 864,
+        "h": 138.7,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "g": "grp1"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 80,
+        "y": 533.3,
+        "w": 320,
+        "h": 4.3,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 32,
+        "y": 42.7,
+        "w": 160,
+        "h": 106.7,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 8,
+        "y": 10.7,
+        "w": 80,
+        "h": 106.7,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true
        }
       ]
      }
