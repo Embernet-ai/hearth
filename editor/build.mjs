@@ -10,6 +10,7 @@ import { join } from 'node:path'
 const bundles = [
   { entry: 'src/editor.js', out: '../internal/web/static/editor.js', lic: '../internal/web/static/editor-licenses.txt', what: 'rich-text editor' },
   { entry: 'src/richdoc.js', out: '../internal/web/static/richdoc.js', lic: '../internal/web/static/richdoc-licenses.txt', what: 'Documents editor' },
+  { entry: 'src/spell.js', out: '../internal/web/static/spell.js', lic: '../internal/web/static/spell-licenses.txt', what: 'spell checker' },
   { entry: 'src/math.js', out: '../internal/web/static/math.js', lic: '../internal/web/static/math-licenses.txt', what: 'equation renderer' },
 ]
 
@@ -56,3 +57,10 @@ for (const f of readdirSync(join(kdist, 'fonts')).filter((f) => f.endsWith('.wof
 const css = readFileSync(join(kdist, 'katex.min.css'), 'utf8').replace(/,url\(fonts\/[^)]+\.woff\) format\("woff"\)/g, '').replace(/,url\(fonts\/[^)]+\.ttf\) format\("truetype"\)/g, '')
 writeFileSync('../internal/web/static/katex/katex.css', css)
 console.log('katex.css and fonts written to static/katex/')
+
+// The spell checker's dictionary: Hunspell US English from dictionary-en (MIT and BSD), with its licence text beside it.
+mkdirSync('../internal/web/static/spell', { recursive: true })
+copyFileSync('node_modules/dictionary-en/index.aff', '../internal/web/static/spell/en_US.aff')
+copyFileSync('node_modules/dictionary-en/index.dic', '../internal/web/static/spell/en_US.dic')
+copyFileSync('node_modules/dictionary-en/license', '../internal/web/static/spell/LICENSE.txt')
+console.log('spell dictionary written to static/spell/')

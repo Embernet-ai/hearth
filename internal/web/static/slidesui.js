@@ -230,6 +230,42 @@
     s.onerror = function () { mathState = ""; };
     document.head.appendChild(s);
   }
+  // ---- spelling: nspell over a Hunspell US dictionary, loaded the first time it is wanted ----
+  var spell = { on: window.localStorage && window.localStorage.getItem("hearth.spell") !== "0", api: null, wait: [], state: "", mine: {}, ignore: {} };
+  try { (JSON.parse(window.localStorage.getItem("hearth.spell.words") || "[]") || []).forEach(function (w) { spell.mine[w.toLowerCase()] = 1; }); } catch (x) { /* none yet */ }
+  function needSpell(fn) {
+    if (spell.api) { fn(spell.api); return; }
+    spell.wait.push(fn);
+    if (spell.state) { return; }
+    spell.state = "loading";
+    var sc = el("script"); sc.src = MATHBASE + "spell.js"; sc.async = true;
+    sc.onload = function () { window.hearthSpell.load(MATHBASE).then(function (api) { spell.api = api; var w = spell.wait; spell.wait = []; w.forEach(function (f) { f(api); }); }); };
+    sc.onerror = function () { spell.state = ""; };
+    document.head.appendChild(sc);
+  }
+  var SPELLWORD = /[A-Za-z][A-Za-z'\u2019]*/g;
+  function wrong(api, w) {
+    var lw = w.toLowerCase().replace(/\u2019/g, "'");
+    if (w.length < 2 || (w === w.toUpperCase() && w.length <= 6) || spell.mine[lw] || spell.ignore[lw]) { return false; }
+    return !api.ok(w.replace(/\u2019/g, "'")) && !api.ok(lw);
+  }
+  // every misspelled word of a piece of text: [{word, at}]
+  function misspelled(api, text) { var out = [], m; SPELLWORD.lastIndex = 0; while ((m = SPELLWORD.exec(text))) { if (wrong(api, m[0])) { out.push({ word: m[0], at: m.index }); } } return out; }
+  // red wavy marks under the misspelled words of the stage, drawn with the CSS highlight API so the text itself is never touched
+  function spellPass(canvas) {
+    if (!window.CSS || !CSS.highlights || typeof Highlight === "undefined") { return; }
+    if (!spell.on) { CSS.highlights.delete("dk-misspelled"); return; }
+    needSpell(function (api) {
+      if (!canvas.isConnected) { return; }
+      var hl = new Highlight();
+      Array.prototype.forEach.call(canvas.querySelectorAll(".dk-text"), function (t) {
+        if (t.isContentEditable) { return; }
+        var w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), n;
+        while ((n = w.nextNode())) { misspelled(api, n.textContent).forEach(function (m) { var r = document.createRange(); r.setStart(n, m.at); r.setEnd(n, m.at + m.word.length); hl.add(r); }); }
+      });
+      CSS.highlights.set("dk-misspelled", hl);
+    });
+  }
   function eqNode(e) {
     var box = el("div", "dk-eqbox"), inner = el("div", "dk-eqin");
     box.style.fontSize = (e.size || 36) + "px"; box.style.color = e.c || "#000000";
@@ -1000,6 +1036,50 @@
     btn(tools2, "Crop handles", "Drag the edges of the selected picture to crop it", function () { st.crop = !st.crop; draw(); });
     btn(tools2, "Alt text", "Describe the selected item for a screen reader", function () { var e = selEls()[0]; if (!e) { return; } var v = window.prompt("Alt text for a screen reader", e.alt || ""); if (v !== null) { putSel({ alt: v.slice(0, 500) }); } });
     btn(tools2, "Shortcuts", "Keyboard shortcuts", function () { shortcuts(); }, "", true);
+    // the spelling dialog: every misspelled word of the deck in turn, with the dictionary's suggestions
+    function spellDialog() {
+      var o = el("div", "dk-help"), box = el("div", "dk-helpbox dk-spelldlg"), body = el("div");
+      box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Spelling");
+      box.appendChild(el("h3", "", "Spelling")); box.appendChild(body);
+      var c = el("button", "ghost small", "Close"); c.type = "button"; c.addEventListener("click", function () { o.remove(); }); box.appendChild(c);
+      o.appendChild(box); o.addEventListener("click", function (e) { if (e.target === o) { o.remove(); } }); document.body.appendChild(o);
+      body.textContent = "Loading the dictionary...";
+      needSpell(function (api) {
+        function find() {
+          for (var si = 0; si < deck.slides.length; si++) {
+            var els = deck.slides[si].els || [];
+            for (var k = 0; k < els.length; k++) { var e = els[k]; if (typeof e.text === "string" && e.t !== "eq" && e.t !== "table") { var m = misspelled(api, e.text)[0]; if (m) { return { si: si, e: e, m: m }; } } }
+          }
+          return null;
+        }
+        function replace(hit, word) {
+          var e = hit.e, d = word.length - hit.m.word.length, end = hit.m.at + hit.m.word.length;
+          var patch = { text: e.text.slice(0, hit.m.at) + word + e.text.slice(end) };
+          if (e.runs && e.runs.length) { patch.runs = e.runs.map(function (r) { var q = clone(r); if (q.s >= end) { q.s += d; } else if (q.s > hit.m.at) { q.s = hit.m.at; } if (q.e >= end) { q.e += d; } else if (q.e > hit.m.at) { q.e = hit.m.at + word.length; } return q; }).filter(function (r) { return r.e > r.s; }); }
+          st.cur = hit.si; st.master = false; run([put(hit.e.id, patch)]);
+        }
+        function step() {
+          var hit = find(); body.textContent = "";
+          if (!hit) { body.appendChild(el("p", "", "No misspelled words. Spelling is checked against US English.")); return; }
+          st.cur = hit.si; st.ids = [hit.e.id]; draw();
+          var ctx = hit.e.text.slice(Math.max(0, hit.m.at - 25), hit.m.at + hit.m.word.length + 25);
+          body.appendChild(el("p", "small", "Slide " + (hit.si + 1) + ": \u2026" + ctx.replace(/\n/g, " ") + "\u2026"));
+          var w = el("p"); w.appendChild(el("b", "", hit.m.word)); body.appendChild(w);
+          var sug = api.suggest(hit.m.word), row = el("div", "dk-symrow");
+          if (!sug.length) { row.appendChild(el("span", "small", "No suggestions.")); }
+          sug.forEach(function (x) { var b = el("button", "ghost small", x); b.type = "button"; b.addEventListener("click", function () { replace(hit, x); step(); }); row.appendChild(b); });
+          body.appendChild(row);
+          var acts = el("div", "dk-eqrow");
+          [["Ignore all", function () { spell.ignore[hit.m.word.toLowerCase()] = 1; draw(); step(); }], ["Add to dictionary", function () { var lw = hit.m.word.toLowerCase(); spell.mine[lw] = 1; try { window.localStorage.setItem("hearth.spell.words", JSON.stringify(Object.keys(spell.mine))); } catch (x) { /* storage off */ } draw(); step(); }]].forEach(function (a) {
+            var b = el("button", "ghost small", a[0]); b.type = "button"; b.addEventListener("click", a[1]); acts.appendChild(b);
+          });
+          body.appendChild(acts);
+        }
+        step();
+      });
+    }
+    btn(tools2, "Spelling", "Go through the misspelled words of this presentation", function () { spellDialog(); }, "", true);
+    btn(tools2, "Underline misspellings", "Show or hide the red marks under misspelled words", function () { spell.on = !spell.on; try { window.localStorage.setItem("hearth.spell", spell.on ? "1" : "0"); } catch (x) { /* storage off */ } st.status = spell.on ? "Misspelled words are underlined." : "Spelling marks are off."; draw(); }, "", true);
     pick(tools2, "Download", [["pptx", "PowerPoint (.pptx)"], ["odp", "OpenDocument (.odp)"], ["png", "This slide as PNG"], ["jpg", "This slide as JPEG"], ["allpng", "Every slide as PNG (zip)"], ["svg", "This slide as SVG"], ["txt", "Plain text (.txt)"], ["pdf", "PDF (print every slide)"], ["notes", "Slides with notes"], ["h2", "Handout, 2 per page"], ["h4", "Handout, 4 per page"], ["h6", "Handout, 6 per page"]], function (v) { exportAs(v); }, true);
     // ---- the menu bar and the one context toolbar: every control above is moved into one of them, so every action stays reachable ----
     var MENUS = [
@@ -1010,7 +1090,7 @@
       ["Format", ["Top", "Middle", "Bottom", "Text fit", "Spacing", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "Gradient", "L:Gradient end", "L:Background", "All slides", "Image mask", "Crop", "Crop handles", "Brightness", "Contrast", "Gray", "Alt text", "Edit equation", "Autoplay", "Loop", "Start/stop", "Merge right", "Merge down", "Unmerge", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row"]],
       ["Slide", ["+ Slide", "New slide with layout", "Duplicate", "Delete slide", "Move up", "Move down", "Skip", "Theme", "Slide size", "Transition", "Animation", "Start"]],
       ["Arrange", ["Rotate", "Flip", "Flip down", "Front", "Forward", "Backward", "Back", "Align", "Group", "Ungroup"]],
-      ["Tools", ["Update charts", "Shortcuts"]]
+      ["Tools", ["Spelling", "Underline misspellings", "Update charts", "Shortcuts"]]
     ];
     var CTX = ["Undo", "Redo", "|", "Font", "Text size", "B", "I", "U", "S", "L:Text", "L:Fill", "L:Line", "|", "Left", "Center", "Right", "Bullets", "Numbers", "Link"];
     var CTXSLIDE = ["L:Background"], CTXIMAGE = ["Image mask", "Crop", "Crop handles"];
@@ -1481,6 +1561,7 @@
       if (document.activeElement !== notes) { notes.value = s.notes || ""; }
       status.textContent = (st.master ? "Editing the master. Items here show on every slide; {n} is the slide number. " : "") + st.status + (s.skip ? " This slide is skipped when presenting." : "") + (s.tr ? " Transition: " + s.tr + "." : "");
       stageBox.dataset.canvas = "1"; st.canvas = canvas;
+      spellPass(canvas);
     }
     window.addEventListener("resize", draw);
 
