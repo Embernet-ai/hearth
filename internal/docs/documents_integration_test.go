@@ -424,3 +424,43 @@ func TestTemplatesAreListedOnlyToPeopleWhoCanSeeThem(t *testing.T) {
 		t.Fatalf("a stranger sees %d templates", len(theirs))
 	}
 }
+
+// A version can be named, the name comes back in the history, the current state can be saved under a name even when no
+// snapshot of it exists yet, and a stranger can neither name nor read.
+func TestAVersionCanBeNamedAndFound(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	alice := f.subj(t, f.alice)
+	d, err := f.svc.Create(ctx, f.org, alice, docs.CreateParams{Kind: docs.KindDoc, Title: "Terms", Body: "Net 30."})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if err := f.svc.NameVersion(ctx, f.org, alice, d.ID, 1, "First draft"); err != nil {
+		t.Fatalf("name: %v", err)
+	}
+	v, err := f.svc.VersionAt(ctx, f.org, alice, d.ID, 1)
+	if err != nil || v.Name != "First draft" {
+		t.Fatalf("version 1 = %+v, %v; want the name First draft", v, err)
+	}
+	if err := f.svc.NameVersion(ctx, f.org, alice, d.ID, 99, "Nothing"); err == nil {
+		t.Error("naming a version that does not exist succeeded")
+	}
+	if err := f.svc.NameVersion(ctx, f.org, f.subj(t, f.dave), d.ID, 1, "Mine"); err == nil {
+		t.Error("a stranger named a version")
+	}
+	if err := f.svc.NameVersion(ctx, f.org, alice, d.ID, 1, strings.Repeat("x", 121)); err == nil {
+		t.Error("a 121 character name was accepted")
+	}
+	n, err := f.svc.SaveNamedVersion(ctx, f.org, alice, d.ID, "Sent to the customer")
+	if err != nil {
+		t.Fatalf("save named: %v", err)
+	}
+	again, err := f.svc.SaveNamedVersion(ctx, f.org, alice, d.ID, "Sent again")
+	if err != nil || again != n {
+		t.Fatalf("saving the same state twice = %d, %v; want the same version %d", again, err, n)
+	}
+	h, _ := f.svc.History(ctx, f.org, alice, d.ID, 10)
+	if len(h) == 0 || h[0].Name != "Sent again" {
+		t.Fatalf("history head = %+v, want the latest name", h)
+	}
+}

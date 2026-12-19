@@ -5,6 +5,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -89,6 +90,17 @@ func (s *Server) getHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// "Named versions only" is how a person finds "Sent to the customer" in a long history; the current version stays
+	// in the list so the page never loses its place.
+	if r.URL.Query().Get("named") == "1" {
+		kept := history[:0:0]
+		for _, h := range history {
+			if h.Name != "" || h.Current {
+				kept = append(kept, h)
+			}
+		}
+		history = kept
+	}
 	p := page{Title: "History of " + d.Title, Doc: d, History: history}
 
 	// Comparing two versions, or a version against the one before it, which is
@@ -128,7 +140,76 @@ func (s *Server) diffVersions(r *http.Request, id *auth.Identity, docID string, 
 			return nil, nil, nil, err
 		}
 	}
-	return docs.Diff(older.Body, newer.Body), older, newer, nil
+	return docs.DiffVersions(older, newer), older, newer, nil
+}
+
+// nameVersion gives a saved version a name, or clears it.
+func (s *Server) nameVersion(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	docID := r.PathValue("id")
+	version, err := strconv.ParseInt(r.PathValue("version"), 10, 64)
+	if err != nil {
+		s.fail(w, r, http.StatusBadRequest, "that is not a version")
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	if err := s.docs.NameVersion(r.Context(), id.OrgID, id.Subjects, docID, version, r.FormValue("name")); err != nil {
+		switch {
+		case errors.Is(err, docs.ErrNotFound):
+			s.fail(w, r, http.StatusNotFound, "no such version")
+		case errors.Is(err, docs.ErrField):
+			s.fail(w, r, http.StatusBadRequest, "a version name is 120 characters or fewer")
+		default:
+			s.fail(w, r, http.StatusForbidden, "you cannot name this version")
+		}
+		return
+	}
+	http.Redirect(w, r, "/documents/"+docID+"/history", http.StatusSeeOther)
+}
+
+// saveVersion names the document as it is right now, from the editor.
+func (s *Server) saveVersion(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	v, err := s.docs.SaveNamedVersion(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"), r.FormValue("name"))
+	if err != nil {
+		switch {
+		case errors.Is(err, docs.ErrField):
+			s.fail(w, r, http.StatusBadRequest, "a version name is 1 to 120 characters")
+		case errors.Is(err, docs.ErrNotFound):
+			s.fail(w, r, http.StatusNotFound, "no such document")
+		default:
+			s.log.ErrorContext(r.Context(), "save version", "error", err)
+			s.fail(w, r, http.StatusInternalServerError, "could not save the version")
+		}
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"version": v})
+}
+
+// versionJSON is a saved version as the editor reads it, to put it back or to lay it beside the page.
+func (s *Server) versionJSON(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	version, err := strconv.ParseInt(r.PathValue("version"), 10, 64)
+	if err != nil {
+		s.fail(w, r, http.StatusBadRequest, "that is not a version")
+		return
+	}
+	v, err := s.docs.VersionAt(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"), version)
+	if err != nil {
+		s.fail(w, r, http.StatusNotFound, "no such version")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]any{"version": v.Version, "name": v.Name, "format": v.BodyFormat, "body": v.Body, "by": v.AuthorName, "at": v.CreatedAt})
 }
 
 func (s *Server) restoreVersion(w http.ResponseWriter, r *http.Request) {
@@ -140,6 +221,12 @@ func (s *Server) restoreVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A rich document is put back by the editor, as one more edit that everybody typing sees arrive, so the person
+	// restoring never pulls the page out from under a co-editor.
+	if d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, docID); err == nil && d.BodyFormat == docs.BodyRich {
+		http.Redirect(w, r, "/write/"+docID+"?restore="+strconv.FormatInt(version, 10), http.StatusSeeOther)
+		return
+	}
 	if _, err := s.docs.Restore(r.Context(), id.OrgID, id.Subjects, docID, version); err != nil {
 		if errors.Is(err, docs.ErrNotFound) {
 			s.fail(w, r, http.StatusNotFound, "no such version")

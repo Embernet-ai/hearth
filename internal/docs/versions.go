@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,6 +27,10 @@ type Version struct {
 	AuthorID   string
 	AuthorName string
 	CreatedAt  time.Time
+	// Name is what a person called this version ("Sent to the customer"); empty when nobody did.
+	Name string
+	// BodyFormat is how Body is written: markdown, plain or rich (a ProseMirror document as JSON).
+	BodyFormat string
 	// Current marks the version the document is on now.
 	Current bool
 }
@@ -41,7 +46,7 @@ func (s *Service) History(ctx context.Context, orgID string, actor core.Subjects
 	rows, err := s.db.Query(ctx, `
 		SELECT v.version, v.title, v.body, v.author_id::text,
 		       COALESCE(NULLIF(p.display_name,''), v.author_id::text),
-		       v.created_at, (v.version = d.version)
+		       v.created_at, (v.version = d.version), v.name, v.body_format
 		FROM document_versions v
 		JOIN documents d ON d.id = v.document_id
 		JOIN principals p ON p.id = v.author_id
@@ -56,7 +61,7 @@ func (s *Service) History(ctx context.Context, orgID string, actor core.Subjects
 	for rows.Next() {
 		v := &Version{}
 		if err := rows.Scan(&v.Version, &v.Title, &v.Body, &v.AuthorID,
-			&v.AuthorName, &v.CreatedAt, &v.Current); err != nil {
+			&v.AuthorName, &v.CreatedAt, &v.Current, &v.Name, &v.BodyFormat); err != nil {
 			return nil, fmt.Errorf("docs: scan version: %w", err)
 		}
 		out = append(out, v)
@@ -73,13 +78,13 @@ func (s *Service) VersionAt(ctx context.Context, orgID string, actor core.Subjec
 	err := s.db.QueryRow(ctx, `
 		SELECT v.version, v.title, v.body, v.author_id::text,
 		       COALESCE(NULLIF(p.display_name,''), v.author_id::text),
-		       v.created_at, (v.version = d.version)
+		       v.created_at, (v.version = d.version), v.name, v.body_format
 		FROM document_versions v
 		JOIN documents d ON d.id = v.document_id
 		JOIN principals p ON p.id = v.author_id
 		WHERE v.document_id = $1 AND d.org_id = $2 AND v.version = $3`,
 		docID, orgID, version).
-		Scan(&v.Version, &v.Title, &v.Body, &v.AuthorID, &v.AuthorName, &v.CreatedAt, &v.Current)
+		Scan(&v.Version, &v.Title, &v.Body, &v.AuthorID, &v.AuthorName, &v.CreatedAt, &v.Current, &v.Name, &v.BodyFormat)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, ErrNotFound
@@ -118,9 +123,18 @@ type DiffOp struct {
 	// Kind is " " for unchanged, "-" for removed, "+" for added.
 	Kind string
 	Text string
+	// Words is the same line broken into words when a removed line and an added line stand in for one another, so a
+	// changed sentence shows which words changed instead of two whole paragraphs.
+	Words []DiffWord
 	// Line numbers in the old and new texts, zero where the line is absent.
 	Old int
 	New int
+}
+
+// DiffWord is one run of a changed line: " " kept, "-" removed (only on the old line), "+" added (only on the new line).
+type DiffWord struct {
+	Kind string
+	Text string
 }
 
 // Diff compares two versions line by line.
@@ -131,7 +145,193 @@ type DiffOp struct {
 func Diff(before, after string) []DiffOp {
 	a := splitLines(before)
 	b := splitLines(after)
-	return diffLines(a, b)
+	return pairWords(diffLines(a, b))
+}
+
+// DiffVersions compares two snapshots. A rich document is JSON, so it is read as the paragraphs it holds before the lines
+// are compared; a Markdown or plain one is compared as written.
+func DiffVersions(before, after *Version) []DiffOp {
+	a, b := VersionText(before), VersionText(after)
+	// A rich document has one line to a block and no blank lines between them, where Markdown has a blank line between
+	// blocks; against a rich version the blanks are dropped so the same words are not reported as moved.
+	if (before != nil && before.BodyFormat == BodyRich) || (after != nil && after.BodyFormat == BodyRich) {
+		a, b = dropBlankLines(a), dropBlankLines(b)
+	}
+	return Diff(a, b)
+}
+
+func dropBlankLines(s string) string {
+	var keep []string
+	for _, l := range splitLines(s) {
+		if strings.TrimSpace(l) != "" {
+			keep = append(keep, l)
+		}
+	}
+	return strings.Join(keep, "\n")
+}
+
+// VersionText is the text a person reads in a snapshot, one block per line.
+func VersionText(v *Version) string {
+	if v == nil {
+		return ""
+	}
+	if v.BodyFormat == BodyRich {
+		return RichText(v.Body)
+	}
+	return v.Body
+}
+
+// pairWords walks the diff and, where a run of removed lines is followed by an equal run of added lines, lays each pair
+// out word by word.
+func pairWords(ops []DiffOp) []DiffOp {
+	for i := 0; i < len(ops); {
+		if ops[i].Kind != "-" {
+			i++
+			continue
+		}
+		r := i
+		for r < len(ops) && ops[r].Kind == "-" {
+			r++
+		}
+		a := r
+		for a < len(ops) && ops[a].Kind == "+" {
+			a++
+		}
+		if n := r - i; a-r == n {
+			for k := 0; k < n; k++ {
+				ow, nw := wordDiff(ops[i+k].Text, ops[r+k].Text)
+				ops[i+k].Words, ops[r+k].Words = ow, nw
+			}
+		}
+		i = a
+	}
+	return ops
+}
+
+// wordDiff returns the old line with its removed words marked and the new line with its added words marked.
+func wordDiff(before, after string) (old, new []DiffWord) {
+	a, b := splitWords(before), splitWords(after)
+	if len(a) > 600 || len(b) > 600 {
+		return []DiffWord{{Kind: "-", Text: before}}, []DiffWord{{Kind: "+", Text: after}}
+	}
+	lcs := make([][]int, len(a)+1)
+	for i := range lcs {
+		lcs[i] = make([]int, len(b)+1)
+	}
+	for i := len(a) - 1; i >= 0; i-- {
+		for j := len(b) - 1; j >= 0; j-- {
+			switch {
+			case a[i] == b[j]:
+				lcs[i][j] = lcs[i+1][j+1] + 1
+			case lcs[i+1][j] >= lcs[i][j+1]:
+				lcs[i][j] = lcs[i+1][j]
+			default:
+				lcs[i][j] = lcs[i][j+1]
+			}
+		}
+	}
+	push := func(w *[]DiffWord, kind, text string) {
+		if n := len(*w); n > 0 && (*w)[n-1].Kind == kind {
+			(*w)[n-1].Text += text
+			return
+		}
+		*w = append(*w, DiffWord{Kind: kind, Text: text})
+	}
+	i, j := 0, 0
+	for i < len(a) && j < len(b) {
+		switch {
+		case a[i] == b[j]:
+			push(&old, " ", a[i])
+			push(&new, " ", b[j])
+			i++
+			j++
+		case lcs[i+1][j] >= lcs[i][j+1]:
+			push(&old, "-", a[i])
+			i++
+		default:
+			push(&new, "+", b[j])
+			j++
+		}
+	}
+	for ; i < len(a); i++ {
+		push(&old, "-", a[i])
+	}
+	for ; j < len(b); j++ {
+		push(&new, "+", b[j])
+	}
+	return old, new
+}
+
+// splitWords cuts a line into words and the spaces between them, so joining the pieces gives the line back.
+func splitWords(s string) []string {
+	var out []string
+	start := 0
+	space := func(r byte) bool { return r == ' ' || r == '\t' }
+	for i := 1; i <= len(s); i++ {
+		if i == len(s) || space(s[i]) != space(s[i-1]) {
+			out = append(out, s[start:i])
+			start = i
+		}
+	}
+	return out
+}
+
+// SaveNamedVersion names the document as it is now. A burst of live edits writes a snapshot at most once a minute, so the
+// current version may have none yet; this writes it, so "Sent to the customer" is exactly what was on the page.
+func (s *Service) SaveNamedVersion(ctx context.Context, orgID string, actor core.Subjects, docID, name string) (int64, error) {
+	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessEdit); err != nil {
+		return 0, ErrNotFound
+	}
+	name = strings.TrimSpace(name)
+	if name == "" || len([]rune(name)) > 120 {
+		return 0, fmt.Errorf("%w: a version name is 1 to 120 characters", ErrField)
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("docs: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var version int64
+	var title, body string
+	err = tx.QueryRow(ctx, `SELECT version, title, body FROM documents WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL FOR UPDATE`, docID, orgID).Scan(&version, &title, &body)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return 0, ErrNotFound
+	case err != nil:
+		return 0, fmt.Errorf("docs: lock: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO document_versions (document_id, version, title, body, author_id) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (document_id, version) DO NOTHING`,
+		docID, version, title, body, actor.Principal()); err != nil {
+		return 0, fmt.Errorf("docs: snapshot: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE document_versions SET name=$3 WHERE document_id=$1 AND version=$2`, docID, version, name); err != nil {
+		return 0, fmt.Errorf("docs: name: %w", err)
+	}
+	return version, tx.Commit(ctx)
+}
+
+// NameVersion gives a saved version a name, or clears it with an empty one. Naming needs edit access: it changes what the
+// next person scanning the history sees.
+func (s *Service) NameVersion(ctx context.Context, orgID string, actor core.Subjects, docID string, version int64, name string) error {
+	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessEdit); err != nil {
+		return ErrNotFound
+	}
+	name = strings.TrimSpace(name)
+	if len([]rune(name)) > 120 {
+		return fmt.Errorf("%w: a version name is 120 characters or fewer", ErrField)
+	}
+	tag, err := s.db.Exec(ctx, `
+		UPDATE document_versions v SET name = $4
+		FROM documents d
+		WHERE v.document_id = $1 AND d.id = v.document_id AND d.org_id = $2 AND v.version = $3`,
+		docID, orgID, version, name)
+	if err != nil {
+		return fmt.Errorf("docs: name version: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func splitLines(s string) []string {

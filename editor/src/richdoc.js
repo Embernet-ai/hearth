@@ -12,6 +12,7 @@ import { Extension } from '@tiptap/core'
 import { collab, sendableSteps, receiveTransaction } from 'prosemirror-collab'
 import { markdownToRich, richToMarkdown } from './convert.js'
 import { richExtensions } from './rich-ext.js'
+import { SuggestPlugin, suggestKey, suggestions, resolve as resolveSuggestions } from './suggest.js'
 import { headings, findState, findSet, findStep, replaceOne, replaceAll } from './features.js'
 
 const carets = new PluginKey('hearthCarets')
@@ -77,6 +78,12 @@ class Session {
     this.dead = false
     this.me = ''
     this.peers = []
+    this.names = {}
+    this.mode = 'edit'
+  }
+
+  myName() {
+    return this.names[this.me] || 'Someone'
   }
 
   async start() {
@@ -121,6 +128,7 @@ class Session {
       extensions: [
         ...richExtensions(),
         Carets,
+        Extension.create({ name: 'hearthSuggest', addProseMirrorPlugins: () => [SuggestPlugin(() => ({ by: s.me, name: s.myName() }), () => s.mode)] }),
         Extension.create({
           name: 'hearthCollab',
           addProseMirrorPlugins: () => [collab({ version: 0, clientID: s.client })],
@@ -147,6 +155,7 @@ class Session {
         s.status()
         s.toolbarState()
         s.schedule()
+        s.suggestSoon()
       },
       onSelectionUpdate: () => s.caretMoved(),
     })
@@ -264,6 +273,7 @@ class Session {
   }
 
   showPeers(peers) {
+    for (const p of peers) this.names[p.id] = p.name
     const list = peers.filter((p) => p.id !== this.me && p.sel && p.sel.length === 2).map((p) => ({ id: p.id, name: p.name, color: p.color, from: p.sel[0], to: p.sel[1] }))
     this.editor.view.dispatch(this.editor.state.tr.setMeta(carets, list).setMeta('addToHistory', false))
     const chips = this.host.querySelector('.rd-peers')
@@ -505,6 +515,120 @@ class Session {
     }
   }
 
+  // ---- Editing, Suggesting, Viewing ----
+  setMode(mode) {
+    if (!this.canEdit && mode !== 'view') mode = 'view'
+    this.mode = mode
+    this.editor.setEditable(mode !== 'view')
+    this.host.dataset.mode = mode
+    for (const sel of this.host.querySelectorAll('[data-mode-select]')) sel.value = mode
+    this.setSaved(mode === 'suggest' ? 'Suggesting: your changes are proposals' : mode === 'view' ? 'Viewing' : '')
+    if (mode === 'suggest') this.toggleSuggestions(true)
+  }
+
+  toggleSuggestions(show) {
+    const el = this.host.querySelector('.rd-suggest')
+    el.hidden = show === undefined ? !el.hidden : !show
+    for (const b of this.host.querySelectorAll('[data-active="suggest-toggle"]')) b.setAttribute('aria-pressed', String(!el.hidden))
+    this.drawSuggestions()
+  }
+
+  suggestSoon() {
+    if (this.sugTimer) return
+    this.sugTimer = setTimeout(() => {
+      this.sugTimer = null
+      this.drawSuggestions()
+    }, 250)
+  }
+
+  drawSuggestions() {
+    const el = this.host.querySelector('.rd-suggest')
+    if (!el || el.hidden || !this.editor) return
+    const list = suggestions(this.editor.state.doc)
+    el.textContent = ''
+    const mk = (tag, cls, text) => {
+      const n = document.createElement(tag)
+      if (cls) n.className = cls
+      if (text !== undefined) n.textContent = text
+      return n
+    }
+    const b = (label, fn, cls) => {
+      const x = mk('button', 'ghost small' + (cls ? ' ' + cls : ''), label)
+      x.type = 'button'
+      x.addEventListener('click', fn)
+      return x
+    }
+    el.appendChild(mk('div', 'rd-outline-title', 'Suggestions'))
+    if (!list.length) {
+      el.appendChild(mk('div', 'muted small', this.mode === 'suggest' ? 'Type or delete and your changes appear here.' : 'No suggestions. Switch to Suggesting to propose changes.'))
+      return
+    }
+    const v = () => this.editor.view
+    if (this.canEdit) {
+      const row = mk('div', 'row')
+      row.appendChild(b('Accept all', () => resolveSuggestions(v(), 'accept', () => true), 'rd-accept-all'))
+      row.appendChild(b('Reject all', () => resolveSuggestions(v(), 'reject', () => true), 'rd-reject-all'))
+      el.appendChild(row)
+    }
+    const people = new Map()
+    for (const s of list) people.set(s.by, s.name || this.names[s.by] || 'Someone')
+    if (this.canEdit && people.size > 1) {
+      for (const [id, name] of people) {
+        const row = mk('div', 'row small')
+        row.appendChild(mk('span', 'muted', name + ': '))
+        row.appendChild(b('Accept', () => resolveSuggestions(v(), 'accept', (s) => s.by === id)))
+        row.appendChild(b('Reject', () => resolveSuggestions(v(), 'reject', (s) => s.by === id)))
+        el.appendChild(row)
+      }
+    }
+    for (const s of list) {
+      const t = mk('div', 'rd-thread rd-sug-item')
+      t.dataset.sug = s.id
+      t.style.borderLeft = `3px solid ${s.color}`
+      const who = people.get(s.by)
+      t.appendChild(mk('div', 'small', (s.kind === 'insert' ? 'Add' : 'Delete') + ' by ' + who + (s.at ? ', ' + new Date(s.at).toLocaleString() : '')))
+      const q = mk('div', 'rd-quote' + (s.kind === 'delete' ? ' rd-quote-del' : ''), '\u201c' + s.text.slice(0, 160) + '\u201d')
+      q.addEventListener('click', () => {
+        const m = this.host.querySelector(`[data-sug="${s.id}"]`)
+        if (m && m.scrollIntoView) m.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      })
+      t.appendChild(q)
+      if (this.canEdit) {
+        const row = mk('div', 'row')
+        row.appendChild(b('Accept', () => resolveSuggestions(v(), 'accept', (x) => x.id === s.id), 'rd-accept'))
+        row.appendChild(b('Reject', () => resolveSuggestions(v(), 'reject', (x) => x.id === s.id), 'rd-reject'))
+        t.appendChild(row)
+      }
+      el.appendChild(t)
+    }
+  }
+
+  // The document as it is now, saved under a name the history can be searched by.
+  async nameVersion() {
+    const name = window.prompt('Name this version', '')
+    if (!name || !name.trim()) return
+    await this.flush()
+    const r = await fetch(`/documents/${this.id}/versions`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'name=' + encodeURIComponent(name.trim()) })
+    this.setSaved(r.ok ? `Saved as "${name.trim()}"` : 'The version was not saved')
+  }
+
+  // A version from the history put back as one more edit, so anybody typing at the time sees it arrive and nothing is lost.
+  async restoreFromHistory() {
+    const m = /[?&]restore=(\d+)/.exec(window.location.search)
+    if (!m || !this.canEdit) return
+    const r = await json(`/documents/${this.id}/versions/${m[1]}/json`)
+    if (r.status !== 200) {
+      this.setSaved('That version could not be read')
+      return
+    }
+    const doc = r.json.format === 'rich' ? JSON.parse(r.json.body) : markdownToRich(r.json.body || '')
+    const node = this.editor.state.schema.nodeFromJSON(doc)
+    const tr = this.editor.state.tr.replaceWith(0, this.editor.state.doc.content.size, node.content).setMeta(suggestKey, { skip: true })
+    this.editor.view.dispatch(tr)
+    this.setSaved(`Restored version ${m[1]}`)
+    window.history.replaceState(null, '', window.location.pathname)
+  }
+
   openFind() {
     this.findEl.hidden = false
     const i = this.findEl.querySelector('.rd-find-in')
@@ -604,7 +728,11 @@ function toolbar(s) {
     x.className = 'rd-sep'
     return x
   }
+  const mode = select('data-mode-select', 'Editing mode', [['edit', 'Editing'], ['suggest', 'Suggesting'], ['view', 'Viewing']], (v) => s.setMode(v))
+  mode.value = 'edit'
   add(
+    mode,
+    sep(),
     btn('&#8630;', 'Undo (Ctrl+Z)', () => e().undo().run()),
     btn('&#8631;', 'Redo (Ctrl+Y)', () => e().redo().run()),
     sep(),
@@ -661,7 +789,10 @@ function toolbar(s) {
     btn('Outline', 'Show or hide the outline', () => s.toggleOutline(), 'outline-toggle'),
     btn('Comment', 'Comment on the selected words (Ctrl+Alt+M)', () => s.startComment()),
     btn('Comments', 'Show or hide the comments', () => s.toggleComments(), 'comments-toggle'),
+    btn('Suggestions', 'Show or hide the suggestions', () => s.toggleSuggestions(), 'suggest-toggle'),
     btn('Find', 'Find and replace (Ctrl+H)', () => s.openFind()),
+    btn('Name version', 'Save the document as a named version', () => s.nameVersion()),
+    btn('History', 'Version history', () => { window.location.href = `/documents/${s.id}/history` }),
     btn('Contents', 'Insert a table of contents', () => e().insertTableOfContents().run()),
     btn('25%', 'Picture width 25%', () => e().updateAttributes('image', { width: '25%' }).run()),
     btn('50%', 'Picture width 50%', () => e().updateAttributes('image', { width: '50%' }).run()),
@@ -746,6 +877,7 @@ function viewBar(s) {
   const b = document.createElement('div')
   b.className = 'rd-toolbar'
   b.appendChild(btn('Outline', 'Show or hide the outline', () => s.toggleOutline(), 'outline-toggle'))
+  b.appendChild(btn('Suggestions', 'Show or hide the suggestions', () => s.toggleSuggestions(), 'suggest-toggle'))
   b.appendChild(btn('Find', 'Find (Ctrl+F)', () => s.openFind()))
   return b
 }
@@ -756,7 +888,7 @@ export function mount(host) {
   const id = host.dataset.richdoc
   const canEdit = host.dataset.edit === '1'
   host.classList.add('rd')
-  host.innerHTML = '<div class="rd-bar"><span class="rd-peers"></span><span class="rd-saved muted small"></span></div><div class="rd-body"><aside class="rd-outline" aria-label="Outline" hidden></aside><div class="rd-scroll"></div><aside class="rd-comments" aria-label="Comments" hidden></aside></div><div class="rd-status muted small"><span class="rd-count"></span></div>'
+  host.innerHTML = '<div class="rd-bar"><span class="rd-peers"></span><span class="rd-saved muted small"></span></div><div class="rd-body"><aside class="rd-outline" aria-label="Outline" hidden></aside><div class="rd-scroll"></div><aside class="rd-comments" aria-label="Comments" hidden></aside><aside class="rd-suggest" aria-label="Suggestions" hidden></aside></div><div class="rd-status muted small"><span class="rd-count"></span></div>'
   const s = new Session(host, id, canEdit)
   host.hearthSession = s
   s.start()
@@ -767,6 +899,7 @@ export function mount(host) {
       s.outline()
       s.editor.on('update', () => s.outlineSoon())
       s.loadComments()
+      s.restoreFromHistory()
       s.host.addEventListener('keydown', (ev) => {
         if ((ev.ctrlKey || ev.metaKey) && ev.altKey && (ev.key === 'm' || ev.key === 'M')) {
           ev.preventDefault()
