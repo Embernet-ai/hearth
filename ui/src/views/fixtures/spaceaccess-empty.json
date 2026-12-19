@@ -217,6 +217,8 @@
  "ManageableSpaces": null,
  "Marketing": null,
  "Me": "",
+ "Meet": null,
+ "MeetingsOn": false,
  "MentionedIn": null,
  "Message": "Nobody here signs in with that address. Ask an admin to add the account first.",
  "Messages": null,

@@ -82,6 +82,7 @@ func (s *Server) getCalendar(w http.ResponseWriter, r *http.Request) {
 		// render. It is never read back from anywhere.
 		FeedToken: strings.TrimSpace(r.URL.Query().Get("token")),
 		BaseURL:   s.baseURL,
+		Meet:      &MeetPage{On: s.meetOn()},
 	})
 }
 

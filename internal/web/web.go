@@ -66,6 +66,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/mailsettings"
 	"github.com/Embernet-ai/hearth/internal/maint"
 	"github.com/Embernet-ai/hearth/internal/mautic"
+	"github.com/Embernet-ai/hearth/internal/meetings"
 	"github.com/Embernet-ai/hearth/internal/notify"
 	"github.com/Embernet-ai/hearth/internal/offline"
 	"github.com/Embernet-ai/hearth/internal/plant"
@@ -122,6 +123,8 @@ type Server struct {
 	crmMkt *crmmarketing.Service
 	// audience is the named lists a release or mailing goes to, on the contacts list and the lists page.
 	audience *audience.Service
+	// meet is video meetings on the company's own LiveKit server. Nil, or not On, and the Meetings page says it is not set up.
+	meet *meetings.Service
 	// crmForms is the contact page's form responses.
 	crmForms *crmforms.Service
 	// crmViews are the saved views of the companies, contacts and deals lists. Nil switches the saving off.
@@ -300,6 +303,8 @@ type Deps struct {
 	Ops crmops.Lister
 	// Audience keeps the named lists a press release or mailing goes to.
 	Audience *audience.Service
+	// Meetings is video meetings.
+	Meetings *meetings.Service
 	// CRMMarketing shows a contact's Mautic segments and campaigns on their page. Nil when Mautic is not connected.
 	CRMMarketing *crmmarketing.Service
 	// CRMForms shows a contact's Formbricks responses on their page. Nil when Formbricks is not connected.
@@ -372,6 +377,7 @@ func New(d Deps) (*Server, error) {
 		crmOps:     newCRMOps(d.Ops),
 		crmMkt:     d.CRMMarketing,
 		audience:   d.Audience,
+		meet:       d.Meetings,
 		crmForms:   d.CRMForms,
 		forms:      d.Forms,
 		social:     d.Social,
@@ -970,8 +976,12 @@ type page struct {
 	// Uni is the data of the University page, and UniversityOn shows its entry in the rail.
 	Uni          *UniversityView `json:",omitempty"`
 	UniversityOn bool            `json:",omitempty"`
+	// MeetingsOn shows Meetings in the rail: the Video meetings app is installed beside Hearth.
+	MeetingsOn bool `json:",omitempty"`
 	// MX is the data of the mail pages.
 	MX *MXPage
+	// Meet is the data of the meetings pages.
+	Meet *MeetPage
 	// AI is the data of the assistant pages.
 	AI *AIPage
 	// WS is the data of the workspace pages.
@@ -1113,6 +1123,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.ToolsOn = len(s.tools) > 0
 	p.PhoneURL = s.phoneURL
 	p.UniversityOn = s.uni != nil
+	p.MeetingsOn = s.meetOn()
 	p.Today = time.Now().Format("2006-01-02")
 	// The list page drives its space filter entirely from this query param and
 	// never sets SpaceID itself, so reading it here is the only place it comes
@@ -1503,6 +1514,10 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /settings/blocklist", s.getBlocklist)
 	authed.HandleFunc("POST /settings/blocklist", s.postBlocklistAdd)
 	authed.HandleFunc("POST /settings/blocklist/{id}/remove", s.postBlocklistRemove)
+	authed.HandleFunc("GET /meetings", s.getMeetings)
+	authed.HandleFunc("POST /meetings", s.postMeetingStart)
+	authed.HandleFunc("GET /meetings/{id}", s.getMeeting)
+	authed.HandleFunc("POST /meetings/{id}/{verb}", s.postMeetingVerb)
 	authed.HandleFunc("GET /mail", s.getMail)
 	authed.HandleFunc("GET /mail/message", s.getMailMessage)
 	authed.HandleFunc("GET /mail/write", s.getMailCompose)

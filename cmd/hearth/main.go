@@ -6,9 +6,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/meetings"
 	"github.com/Embernet-ai/hearth/internal/remotearchive"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"slices"
@@ -495,6 +497,11 @@ func run() error {
 	mailSvc := mailint.New(pools.Web, docsSvc, channelsSvc, crmSvc,
 		cfg.PublicBaseURL.Hostname())
 	callsSvc := calls.New(pools.Web, azSvc, filesSvc)
+	meetSvc := meetings.New(pools.Web, meetings.Config{URL: cfg.LiveKitURL, APIURL: cfg.LiveKitAPIURL, APIKey: cfg.LiveKitAPIKey, APISecret: cfg.LiveKitAPISecret, DialIn: cfg.LiveKitDialIn},
+		func(ctx context.Context, org, who, id string) error {
+			_, err := channelsSvc.Get(ctx, org, who, id)
+			return err
+		})
 
 	// Agents, which are principals, and the protocol endpoint they reach the
 	// product through. Every tool behind it goes through the same authz call a
@@ -707,7 +714,7 @@ func run() error {
 	site, err := web.New(web.Deps{
 		KBBase:  kbBase,
 		Mailbox: mailboxSvc, Assistant: aiSvc, AssistantKeySet: cfg.AssistantAPIKey != "", AssistantAudit: aiAudit,
-		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Machine: machineSvc, University: uniSvc, UniversityURL: cfg.UniversityPublicURL, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, Workspace: wsSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc,
+		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Machine: machineSvc, University: uniSvc, UniversityURL: cfg.UniversityPublicURL, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, Workspace: wsSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc, Meetings: meetSvc,
 		Agents: agentsSvc, Connector: mcpSrv, Canvas: set.Canvas, API: apiSvc,
 		Offline: offlineSvc, Search: searchSvc, OpsSearch: opsSearcher(ops),
 		Playground:   playground.New(pools.Web, azSvc, set.Plant, set.Docs, channelsSvc, set.Time, set.TimeOff),
@@ -797,6 +804,8 @@ func run() error {
 		BlobOrigin: blobOrigin(cfg.S3PublicEndpoint, cfg.S3PublicUseSSL),
 		// EmberOps and Thoth show this chat in a frame, so their addresses may frame the chat routes and nothing else.
 		EmbedOrigins: cfg.EmbedOrigins,
+		// The video meetings server a browser joins: its websocket and its https side.
+		ConnectOrigins: liveKitOrigins(cfg.LiveKitURL),
 	}
 
 	siteHandler := site.Routes()
@@ -1318,4 +1327,13 @@ func keepUniversity(ctx context.Context, svc *university.Service, m *machine.Ser
 		case <-t.C:
 		}
 	}
+}
+
+// liveKitOrigins is the meetings server's address as a page's connect-src names it: the websocket and the https side of the same host.
+func liveKitOrigins(raw string) []string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return nil
+	}
+	return []string{"wss://" + u.Host, "https://" + u.Host}
 }
