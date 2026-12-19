@@ -14,7 +14,8 @@ type richNode struct {
 }
 
 type richAttrs struct {
-	Level int `json:"level"`
+	Level int    `json:"level"`
+	Text  string `json:"text"`
 }
 
 // RichText reads a rich document (ProseMirror JSON) as the words in it, one block to a line, so a history comparison, a
@@ -42,6 +43,12 @@ func RichText(body string) string {
 		case "tableOfContents":
 			lines = append(lines, "[table of contents]")
 			return
+		case "pageBreak":
+			lines = append(lines, "[page break]")
+			return
+		case "columnBreak":
+			lines = append(lines, "[column break]")
+			return
 		}
 		for _, c := range n.Content {
 			walk(c)
@@ -61,6 +68,9 @@ func inlineText(n *richNode) string {
 			b.WriteByte(' ')
 		case "image":
 			b.WriteString("[picture]")
+		case "footnote":
+			// the note is part of what the document says, so a comparison and a search see it where it is cited
+			b.WriteString(" [note: " + c.Attrs.Text + "]")
 		default:
 			b.WriteString(inlineText(c))
 		}

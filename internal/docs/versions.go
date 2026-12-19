@@ -33,6 +33,20 @@ type Version struct {
 	BodyFormat string
 	// Current marks the version the document is on now.
 	Current bool
+	// AuthorColor is the color the history draws this person in, the same one every time, so a long list of edits reads as who did what.
+	AuthorColor string
+}
+
+// authorPalette is eight colors that read on a white page and a dark one.
+var authorPalette = []string{"#1a73e8", "#d93025", "#188038", "#e37400", "#9334e6", "#007b83", "#c5221f", "#5f6368"}
+
+// colorFor gives a person the same color in every history.
+func colorFor(id string) string {
+	var h uint32 = 2166136261
+	for i := 0; i < len(id); i++ {
+		h = (h ^ uint32(id[i])) * 16777619
+	}
+	return authorPalette[h%uint32(len(authorPalette))]
 }
 
 // History returns a document's versions, newest first.
@@ -64,6 +78,7 @@ func (s *Service) History(ctx context.Context, orgID string, actor core.Subjects
 			&v.AuthorName, &v.CreatedAt, &v.Current, &v.Name, &v.BodyFormat); err != nil {
 			return nil, fmt.Errorf("docs: scan version: %w", err)
 		}
+		v.AuthorColor = colorFor(v.AuthorID)
 		out = append(out, v)
 	}
 	return out, rows.Err()
@@ -431,4 +446,56 @@ func Changed(ops []DiffOp) bool {
 		}
 	}
 	return false
+}
+
+// CopyVersion makes a new document out of one saved version, the way Docs' "Make a copy" does from a version in the history. The
+// copy belongs to whoever asks, starts its own history, and is rich when the version was rich, so it opens in the editor the same way.
+// Reading the version needs view access; the copy needs nothing more, because anyone who can read a document can copy its words.
+func (s *Service) CopyVersion(ctx context.Context, orgID string, actor core.Subjects, docID string, version int64) (*Document, error) {
+	v, err := s.VersionAt(ctx, orgID, actor, docID, version)
+	if err != nil {
+		return nil, err
+	}
+	var kind string
+	if err := s.db.QueryRow(ctx, `SELECT kind FROM documents WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, docID, orgID).Scan(&kind); err != nil {
+		return nil, ErrNotFound
+	}
+	if kind != KindDoc {
+		return nil, fmt.Errorf("%w: only a document has a version to copy", ErrField)
+	}
+	title := "Copy of " + strings.TrimSpace(v.Title)
+	if strings.TrimSpace(v.Title) == "" {
+		title = "Copy of Untitled"
+	}
+	if v.Name != "" {
+		title += " (" + v.Name + ")"
+	}
+	body := v.Body
+	if v.BodyFormat == BodyRich {
+		// the new document is made as an empty Markdown one and then takes the rich body, so every rule Create keeps (the grant, the first version) holds
+		body = ""
+	}
+	d, err := s.Create(ctx, orgID, actor, CreateParams{Kind: KindDoc, Title: title, Body: body})
+	if err != nil {
+		return nil, err
+	}
+	if v.BodyFormat != BodyRich {
+		return d, nil
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("docs: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `UPDATE documents SET body=$1, body_format='rich' WHERE id=$2`, v.Body, d.ID); err != nil {
+		return nil, fmt.Errorf("docs: copy body: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE document_versions SET body=$1, body_format='rich' WHERE document_id=$2 AND version=$3`, v.Body, d.ID, d.Version); err != nil {
+		return nil, fmt.Errorf("docs: copy version: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("docs: commit copy: %w", err)
+	}
+	d.Body, d.BodyFormat = v.Body, BodyRich
+	return d, nil
 }

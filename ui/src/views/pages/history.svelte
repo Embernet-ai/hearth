@@ -61,9 +61,12 @@
             </form>
           </td>
           <td>{#if F.t(d2?.Title)}{d2?.Title}{:else}Untitled{/if}</td>
-          <td  class="muted">{d2?.AuthorName}</td>
+          <td  class="muted"><span  class="rd-author-dot"  style={"background:" + S(d2?.AuthorColor)}  aria-hidden="true"></span> {d2?.AuthorName}</td>
           <td  class="muted">{F.ago(d2?.CreatedAt)}</td>
           <td>
+            <form  method="post"  action={"/documents/" + S(dot?.Doc?.ID) + "/versions/" + S(d2?.Version) + "/copy"}  class="inline">
+              <button  type="submit"  class="ghost small">Make a copy</button>
+            </form>
             {#if F.t(F.not(d2?.Current))}
               <form  method="post"  action={"/documents/" + S(dot?.Doc?.ID) + "/restore/" + S(d2?.Version)}                      class="inline"                      data-confirm={"Restore version " + S(d2?.Version) + "? It becomes a new version, so nothing is lost."}>
                 <button  type="submit"  class="ghost small">Restore</button>

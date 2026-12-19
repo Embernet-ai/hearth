@@ -5,10 +5,11 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test/roundtrip.mjs && node test/convert.mjs && node test/collab.mjs && node test/collab-session.mjs && node test/suggest.mjs"
+    "test": "node test/roundtrip.mjs && node test/convert.mjs && node test/collab.mjs && node test/collab-session.mjs && node test/suggest.mjs && node test/pages.mjs"
   },
   "dependencies": {
     "@tiptap/core": "3.31.4",
+    "@tiptap/extension-document": "3.31.4",
     "@tiptap/extension-highlight": "3.31.4",
     "@tiptap/extension-image": "3.31.4",
     "@tiptap/extension-link": "3.31.4",

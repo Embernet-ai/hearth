@@ -212,6 +212,35 @@ func (s *Server) versionJSON(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"version": v.Version, "name": v.Name, "format": v.BodyFormat, "body": v.Body, "by": v.AuthorName, "at": v.CreatedAt})
 }
 
+// copyVersion makes a new document from a saved version and opens it.
+func (s *Server) copyVersion(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	version, err := strconv.ParseInt(r.PathValue("version"), 10, 64)
+	if err != nil {
+		s.fail(w, r, http.StatusBadRequest, "that is not a version")
+		return
+	}
+	d, err := s.docs.CopyVersion(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"), version)
+	if err != nil {
+		switch {
+		case errors.Is(err, docs.ErrNotFound):
+			s.fail(w, r, http.StatusNotFound, "no such version")
+		case errors.Is(err, docs.ErrField):
+			s.fail(w, r, http.StatusBadRequest, "only a document has a version to copy")
+		default:
+			s.log.ErrorContext(r.Context(), "copy version", "error", err)
+			s.fail(w, r, http.StatusInternalServerError, "could not make the copy")
+		}
+		return
+	}
+	s.notify(id.OrgID, "documents")
+	if d.BodyFormat == docs.BodyRich {
+		http.Redirect(w, r, "/write/"+d.ID, http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/documents/"+d.ID, http.StatusSeeOther)
+}
+
 func (s *Server) restoreVersion(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	docID := r.PathValue("id")
