@@ -248,9 +248,11 @@
       var tot = 0, cw = tb && tb.cw && tb.cw.length ? tb.cw : null;
       if (tb && tb.rows.length) {
         if (cw) { cw.forEach(function (w) { tot += w; }); var cg = el("colgroup"); cw.forEach(function (w) { var c = el("col"); c.style.width = (100 * w / tot) + "%"; cg.appendChild(c); }); tab.appendChild(cg); }
+        var mgs = tb.mg || [], covered = {}, opens = {};
+        mgs.forEach(function (m) { opens[m[0] + "," + m[1]] = m; for (var rr = m[0]; rr < m[0] + m[2]; rr++) { for (var cc = m[1]; cc < m[1] + m[3]; cc++) { if (rr !== m[0] || cc !== m[1]) { covered[rr + "," + cc] = 1; } } } });
         tb.rows.forEach(function (r, ri) {
           var tr = el("tr");
-          r.forEach(function (c, ci) { var td = el(tb.head && ri === 0 ? "th" : "td", "", c); td.dataset.r = ri; td.dataset.c = ci; td.style.border = "1px solid " + line; td.style.padding = "4px 8px"; td.style.whiteSpace = "pre-wrap"; if (tb.head && ri === 0) { td.style.background = e.fill || "#e9ecef"; td.style.textAlign = "left"; } tr.appendChild(td); });
+          r.forEach(function (c, ci) { if (covered[ri + "," + ci]) { return; } var td = el(tb.head && ri === 0 ? "th" : "td", "", c); var mo = opens[ri + "," + ci]; if (mo) { if (mo[2] > 1) { td.rowSpan = mo[2]; } if (mo[3] > 1) { td.colSpan = mo[3]; } } td.dataset.r = ri; td.dataset.c = ci; td.style.border = "1px solid " + line; td.style.padding = "4px 8px"; td.style.whiteSpace = "pre-wrap"; if (tb.head && ri === 0) { td.style.background = e.fill || "#e9ecef"; td.style.textAlign = "left"; } tr.appendChild(td); });
           tab.appendChild(tr);
         });
       }
@@ -267,6 +269,7 @@
       if (e.t === "round") { n.style.borderRadius = Math.min(e.w, e.h) * 0.16 + "px"; }
     }
     var t = textBody(e);
+    if (e.fit === "shrink") { n.dataset.fit = "shrink"; }
     if (e.t !== "text" || e.va) {
       n.style.display = "flex"; n.style.flexDirection = "column";
       n.style.justifyContent = e.va === "b" ? "flex-end" : e.va === "t" ? "flex-start" : (e.t === "text" ? "flex-start" : "center");
@@ -274,6 +277,18 @@
     }
     n.appendChild(t);
     return n;
+  }
+  // shrink to fit: the text gets smaller, a step at a time, until it sits inside its box (zoom, so every style inside shrinks together)
+  function fitText(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('[data-fit="shrink"]'), function (n) {
+      var t = n.querySelector(".dk-text"); if (!t || !n.offsetHeight) { return; }
+      // the page may scale the whole slide, so heights are read as drawn and brought back to the box's own units
+      var k = n.getBoundingClientRect().height / n.offsetHeight || 1, z = 1, guard = 0;
+      var rg = document.createRange(); rg.selectNodeContents(t);
+      function used() { return rg.getBoundingClientRect().height / k; } // the text itself, even where the box would cut it off
+      t.style.zoom = "";
+      while (used() > n.offsetHeight + 1 && z > 0.25 && guard++ < 60) { z -= 0.02; t.style.zoom = String(Math.round(z * 100) / 100); }
+    });
   }
   function drawSlide(deck, slide, live) {
     var box = el("div", "dk-slide"), m = deck.master, num = deck.slides.indexOf(slide) + 1;
@@ -286,7 +301,13 @@
         var n = drawEl(c, live); n.classList.add("dk-m"); n.dataset.id = "m-" + e.id; box.appendChild(n);
       });
     }
-    (slide.els || []).forEach(function (e) { box.appendChild(drawEl(e, live)); });
+    // a placeholder's "Click to add" hint hides once another object sits on it, as in Google Slides
+    var all = slide.els || [];
+    function covered(e) {
+      return all.some(function (o) { return o !== e && o.x < e.x + e.w && o.x + o.w > e.x && o.y < e.y + e.h && o.y + o.h > e.y && !/^Click to add/.test(o.text || ""); });
+    }
+    all.forEach(function (e) { if (e.t === "text" && /^Click to add/.test(e.text || "") && !e.runs && covered(e)) { return; } box.appendChild(drawEl(e, live)); });
+    if ((slide.els || []).some(function (e) { return e.fit === "shrink"; }) || (m && (m.els || []).some(function (e) { return e.fit === "shrink"; }))) { requestAnimationFrame(function () { fitText(box); }); }
     return box;
   }
   function scaled(deck, slide, width) {
@@ -652,12 +673,43 @@
       if (patch.tbl.length > 60000) { st.status = "That table is too large."; draw(); return; }
       run([put(e.id, patch)]);
     }
-    btn(tools2, "Row above", "Insert a row above the selected cell", function () { tableEdit(function (t, c) { t.rows.splice(t.head && c.r === 0 ? 1 : c.r, 0, t.rows[0].map(function () { return ""; })); }); });
-    btn(tools2, "Row below", "Insert a row below the selected cell", function () { tableEdit(function (t, c) { if (t.rows.length < 50) { t.rows.splice(c.r + 1, 0, t.rows[0].map(function () { return ""; })); } }); });
-    btn(tools2, "Column left", "Insert a column left of the selected cell", function () { tableEdit(function (t, c) { if (t.rows[0].length < 20) { t.rows.forEach(function (r) { r.splice(c.c, 0, ""); }); if (t.cw) { t.cw.splice(c.c, 0, t.cw[c.c] || 1); } } }); });
-    btn(tools2, "Column right", "Insert a column right of the selected cell", function () { tableEdit(function (t, c) { if (t.rows[0].length < 20) { t.rows.forEach(function (r) { r.splice(c.c + 1, 0, ""); }); if (t.cw) { t.cw.splice(c.c + 1, 0, t.cw[c.c] || 1); } } }); });
-    btn(tools2, "Delete row", "Delete the selected cell's row", function () { tableEdit(function (t, c) { if (t.rows.length > 1) { t.rows.splice(c.r, 1); } }); });
-    btn(tools2, "Delete column", "Delete the selected cell's column", function () { tableEdit(function (t, c) { if (t.rows[0].length > 1) { t.rows.forEach(function (r) { r.splice(c.c, 1); }); if (t.cw) { t.cw.splice(c.c, 1); } } }); });
+    // merged cells follow the rows and columns that are added and taken away
+    function mgShift(t, axis, at, by) {
+      if (!t.mg) { return; }
+      var out = [];
+      t.mg.forEach(function (m) {
+        var a = axis === "r" ? 0 : 1, sp = axis === "r" ? 2 : 3, g = m.slice();
+        if (by > 0) { if (g[a] >= at) { g[a] += by; } else if (at < g[a] + g[sp]) { g[sp] += by; } }
+        else if (at < g[a]) { g[a] -= 1; }
+        else if (at < g[a] + g[sp]) { if (at === g[a] && g[sp] > 1) { g[sp] -= 1; } else if (g[sp] > 1) { g[sp] -= 1; } else { return; } }
+        if (g[2] * g[3] >= 2) { out.push(g); }
+      });
+      t.mg = out.length ? out : undefined;
+    }
+    function mergeCell(dr, dc) {
+      tableEdit(function (t, c, patch) {
+        var mg = t.mg || [], hit = null;
+        mg.forEach(function (m) { if (c.r >= m[0] && c.r < m[0] + m[2] && c.c >= m[1] && c.c < m[1] + m[3]) { hit = m; } });
+        var m = hit ? hit.slice() : [c.r, c.c, 1, 1];
+        if (dr) { m[2] += 1; } if (dc) { m[3] += 1; }
+        if (m[0] + m[2] > t.rows.length || m[1] + m[3] > t.rows[0].length) { return; }
+        var keep = mg.filter(function (g) { return g !== hit && !(g[0] < m[0] + m[2] && g[0] + g[2] > m[0] && g[1] < m[1] + m[3] && g[1] + g[3] > m[1]); });
+        var texts = [];
+        for (var rr = m[0]; rr < m[0] + m[2]; rr++) { for (var cc = m[1]; cc < m[1] + m[3]; cc++) { if ((rr !== m[0] || cc !== m[1]) && t.rows[rr][cc]) { texts.push(t.rows[rr][cc]); } t.rows[rr][cc] = (rr === m[0] && cc === m[1]) ? t.rows[rr][cc] : ""; } }
+        if (texts.length) { t.rows[m[0]][m[1]] = [t.rows[m[0]][m[1]]].concat(texts).filter(Boolean).join("\n"); }
+        keep.push(m); t.mg = keep;
+      });
+    }
+    function unmergeCell() { tableEdit(function (t, c) { if (!t.mg) { return; } t.mg = t.mg.filter(function (m) { return !(c.r >= m[0] && c.r < m[0] + m[2] && c.c >= m[1] && c.c < m[1] + m[3]); }); if (!t.mg.length) { t.mg = undefined; } }); }
+    btn(tools2, "Merge right", "Merge the selected cell with the one to its right", function () { mergeCell(0, 1); });
+    btn(tools2, "Merge down", "Merge the selected cell with the one below it", function () { mergeCell(1, 0); });
+    btn(tools2, "Unmerge", "Split the merged cell the selection is in", function () { unmergeCell(); });
+    btn(tools2, "Row above", "Insert a row above the selected cell", function () { tableEdit(function (t, c) { var at = t.head && c.r === 0 ? 1 : c.r; t.rows.splice(at, 0, t.rows[0].map(function () { return ""; })); mgShift(t, "r", at, 1); }); });
+    btn(tools2, "Row below", "Insert a row below the selected cell", function () { tableEdit(function (t, c) { if (t.rows.length < 50) { t.rows.splice(c.r + 1, 0, t.rows[0].map(function () { return ""; })); mgShift(t, "r", c.r + 1, 1); } }); });
+    btn(tools2, "Column left", "Insert a column left of the selected cell", function () { tableEdit(function (t, c) { if (t.rows[0].length < 20) { t.rows.forEach(function (r) { r.splice(c.c, 0, ""); }); mgShift(t, "c", c.c, 1); if (t.cw) { t.cw.splice(c.c, 0, t.cw[c.c] || 1); } } }); });
+    btn(tools2, "Column right", "Insert a column right of the selected cell", function () { tableEdit(function (t, c) { if (t.rows[0].length < 20) { t.rows.forEach(function (r) { r.splice(c.c + 1, 0, ""); }); mgShift(t, "c", c.c + 1, 1); if (t.cw) { t.cw.splice(c.c + 1, 0, t.cw[c.c] || 1); } } }); });
+    btn(tools2, "Delete row", "Delete the selected cell's row", function () { tableEdit(function (t, c) { if (t.rows.length > 1) { t.rows.splice(c.r, 1); mgShift(t, "r", c.r, -1); } }); });
+    btn(tools2, "Delete column", "Delete the selected cell's column", function () { tableEdit(function (t, c) { if (t.rows[0].length > 1) { t.rows.forEach(function (r) { r.splice(c.c, 1); }); mgShift(t, "c", c.c, -1); if (t.cw) { t.cw.splice(c.c, 1); } } }); });
     btn(tools2, "Header row", "Style the first row as a header, or not", function () { tableEdit(function (t) { t.head = !t.head; }); });
     tools2 = grp(bar2, "Picture");
     pick(tools2, "Image mask", [["none", "None"], ["ellipse", "Ellipse"], ["round", "Rounded"], ["tri", "Triangle"], ["diamond", "Diamond"], ["star", "Star"]], function (v) { putSel({ mask: v === "none" ? "" : v }); });
@@ -666,6 +718,8 @@
     pick(tools2, "Contrast", [["-0.3", "Softer"], ["0", "Normal"], ["0.4", "Sharper"]], function (v) { putSel({ ct: +v }); });
     btn(tools2, "Gray", "Show a picture in gray", tog("gs"));
     tools2 = grp(bar2, "More");
+    pick(tools2, "Text fit", [["", "Do not autofit"], ["shrink", "Shrink text on overflow"]], function (v) { putSel({ fit: v }); });
+    btn(tools2, "Crop handles", "Drag the edges of the selected picture to crop it", function () { st.crop = !st.crop; draw(); });
     btn(tools2, "Alt text", "Describe the selected item for a screen reader", function () { var e = selEls()[0]; if (!e) { return; } var v = window.prompt("Alt text for a screen reader", e.alt || ""); if (v !== null) { putSel({ alt: v.slice(0, 500) }); } });
     btn(tools2, "Shortcuts", "Keyboard shortcuts", function () { shortcuts(); }, "", true);
     pick(tools2, "Download", [["pptx", "PowerPoint (.pptx)"], ["odp", "OpenDocument (.odp)"], ["png", "This slide as PNG"], ["svg", "This slide as SVG"], ["pdf", "PDF (print every slide)"], ["notes", "Slides with notes"], ["h2", "Handout, 2 per page"], ["h4", "Handout, 4 per page"], ["h6", "Handout, 6 per page"]], function (v) { exportAs(v); }, true);
@@ -675,13 +729,13 @@
       ["Edit", ["Copy", "Cut", "Paste", "Remove", "Find"]],
       ["View", ["Comments", "Sorter", "Master", "From start", "Presenter view", "Questions"]],
       ["Insert", ["Comment", "Text", "Shape", "Line", "Arrow", "Picture", "By link", "Video", "Audio", "Insert table", "From Sheets", "Slide number"]],
-      ["Format", ["Top", "Middle", "Bottom", "Spacing", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "L:Background", "All slides", "Image mask", "Crop", "Brightness", "Contrast", "Gray", "Alt text", "Autoplay", "Loop", "Start/stop", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row"]],
+      ["Format", ["Top", "Middle", "Bottom", "Text fit", "Spacing", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "L:Background", "All slides", "Image mask", "Crop", "Crop handles", "Brightness", "Contrast", "Gray", "Alt text", "Autoplay", "Loop", "Start/stop", "Merge right", "Merge down", "Unmerge", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row"]],
       ["Slide", ["+ Slide", "New slide with layout", "Duplicate", "Delete slide", "Move up", "Move down", "Skip", "Theme", "Slide size", "Transition", "Animation", "Start"]],
       ["Arrange", ["Rotate", "Flip", "Flip down", "Front", "Forward", "Backward", "Back", "Align", "Group", "Ungroup"]],
       ["Tools", ["Update charts", "Shortcuts"]]
     ];
     var CTX = ["Undo", "Redo", "|", "Font", "Text size", "B", "I", "U", "S", "L:Text", "L:Fill", "L:Line", "|", "Left", "Center", "Right", "Bullets", "Numbers", "Link"];
-    var CTXSLIDE = ["L:Background"], CTXIMAGE = ["Image mask", "Crop"];
+    var CTXSLIDE = ["L:Background"], CTXIMAGE = ["Image mask", "Crop", "Crop handles"];
     var pool = {};
     function keyOf(n) {
       if (n.tagName === "BUTTON") { return n.textContent; }
@@ -1121,7 +1175,7 @@
       st.ids = st.ids.filter(function (i) { return !!find(i); });
       st.ids.forEach(function (id) {
         var n2 = canvas.querySelector('[data-id="' + id + '"]');
-        if (n2) { n2.classList.add("sel"); if (canEdit && st.ids.length === 1) { ["nw", "ne", "sw", "se"].forEach(function (h) { var g = el("span", "dk-h dk-h-" + h); g.dataset.h = h; n2.appendChild(g); }); } }
+        if (n2) { n2.classList.add("sel"); if (canEdit && st.ids.length === 1) { var itm = find(id), hs = st.crop && itm && itm.t === "img" ? ["cl", "ct", "cr", "cb"] : ["nw", "ne", "sw", "se"]; hs.forEach(function (h) { var g = el("span", "dk-h dk-h-" + h); g.dataset.h = h; n2.appendChild(g); }); } }
       });
       (s.an || []).forEach(function (a, k) { var nn = canvas.querySelector('[data-id="' + a.id + '"]'); if (nn) { var b = el("span", "dk-anbadge", String(k + 1)); b.title = a.fx + ", " + a.on; nn.appendChild(b); } });
       var one = selEls()[0];
@@ -1201,6 +1255,19 @@
           drawGuides(canvas, sn.gx, sn.gy); return;
         }
         var g = o[0], nx = g.x, ny = g.y, nw = g.w, nh = g.h;
+        if (/^c[ltrb]$/.test(handle)) {
+          // cropping: the edge moves, the picture stays where it was, and the crop numbers follow
+          var c0 = (item.cr || "0,0,0,0").split(",").map(Number), L = c0[0] || 0, T0 = c0[1] || 0, R = c0[2] || 0, B = c0[3] || 0, cwid = 1 - L - R, chei = 1 - T0 - B, d;
+          if (handle === "cl") { d = Math.max(-L * g.w / cwid, Math.min(dx, (0.9 - L - R) * g.w / cwid)); L += d * cwid / g.w; nx = g.x + d; nw = g.w - d; }
+          if (handle === "cr") { d = Math.min(R * g.w / cwid, Math.max(dx, -(0.9 - L - R) * g.w / cwid)); R -= d * cwid / g.w; nw = g.w + d; }
+          if (handle === "ct") { d = Math.max(-T0 * g.h / chei, Math.min(dy, (0.9 - T0 - B) * g.h / chei)); T0 += d * chei / g.h; ny = g.y + d; nh = g.h - d; }
+          if (handle === "cb") { d = Math.min(B * g.h / chei, Math.max(dy, -(0.9 - T0 - B) * g.h / chei)); B -= d * chei / g.h; nh = g.h + d; }
+          var nn = nodes[0], cw2 = 1 - L - R, ch2 = 1 - T0 - B, im2 = nn.querySelector("img");
+          nn.style.left = nx + "px"; nn.style.top = ny + "px"; nn.style.width = nw + "px"; nn.style.height = nh + "px";
+          if (im2) { im2.style.width = (100 / cw2) + "%"; im2.style.height = (100 / ch2) + "%"; im2.style.left = (-100 * L / cw2) + "%"; im2.style.top = (-100 * T0 / ch2) + "%"; }
+          nn.dataset.crop = [nx, ny, nw, nh].join(",") + "|" + [L, T0, R, B].map(function (v) { return Math.round(v * 10000) / 10000; }).join(",");
+          return;
+        }
         if (handle.indexOf("e") >= 0) { nw = Math.max(20, g.w + dx); }
         if (handle.indexOf("s") >= 0) { nh = Math.max(20, g.h + dy); }
         if (handle.indexOf("w") >= 0) { nw = Math.max(20, g.w - dx); nx = g.x + g.w - nw; }
@@ -1214,7 +1281,8 @@
         st.busy = false; drawGuides(canvas, null, null);
         if (!handle) {
           if (cur && Math.abs(cur.dx) + Math.abs(cur.dy) > 2) { run(o.map(function (g) { return put(g.id, { x: Math.round(g.x + cur.dx), y: Math.round(g.y + cur.dy) }); })); } else { draw(); }
-        } else if (nodes[0].dataset.box) { var b = nodes[0].dataset.box.split(",").map(Number); run([put(item.id, { x: Math.round(b[0]), y: Math.round(b[1]), w: Math.round(b[2]), h: Math.round(b[3]) })]); }
+        } else if (nodes[0].dataset.crop) { var cp = nodes[0].dataset.crop.split("|"), cb = cp[0].split(",").map(Number); run([put(item.id, { x: Math.round(cb[0]), y: Math.round(cb[1]), w: Math.round(cb[2]), h: Math.round(cb[3]), cr: cp[1] === "0,0,0,0" ? "" : cp[1] })]); }
+        else if (nodes[0].dataset.box) { var b = nodes[0].dataset.box.split(",").map(Number); run([put(item.id, { x: Math.round(b[0]), y: Math.round(b[1]), w: Math.round(b[2]), h: Math.round(b[3]) })]); }
         else { draw(); }
       }
       document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);

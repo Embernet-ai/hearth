@@ -50,6 +50,7 @@ type El struct {
 	LS     float64 `json:"ls,omitempty"`   // line spacing, a multiple of the text size
 	List   string  `json:"list,omitempty"` // ul or ol
 	VA     string  `json:"va,omitempty"`   // t, m or b
+	Fit    string  `json:"fit,omitempty"`  // shrink: the text gets smaller until it fits the box
 	Link   string  `json:"link,omitempty"` // an address, mailto: or #slide:<id>
 	Alt    string  `json:"alt,omitempty"`  // text for a screen reader
 	Dash   string  `json:"dash,omitempty"` // dash or dot
@@ -193,11 +194,47 @@ type Table struct {
 	Rows [][]string `json:"rows"`
 	Head bool       `json:"head,omitempty"`
 	CW   []float64  `json:"cw,omitempty"` // column widths as proportions
+	MG   [][4]int   `json:"mg,omitempty"` // merged cells: row, column, rows spanned, columns spanned
 }
 
 const (
 	maxTblRows, maxTblCols, maxTblCell, maxTblBytes = 50, 20, 2000, 60000
 )
+
+// validMerges checks that every merge sits inside the table and no two cover the same cell.
+func validMerges(mg [][4]int, rows, cols int) bool {
+	if len(mg) > 200 {
+		return false
+	}
+	seen := map[[2]int]bool{}
+	for _, m := range mg {
+		if m[0] < 0 || m[1] < 0 || m[2] < 1 || m[3] < 1 || m[2]*m[3] < 2 || m[0]+m[2] > rows || m[1]+m[3] > cols {
+			return false
+		}
+		for r := m[0]; r < m[0]+m[2]; r++ {
+			for c := m[1]; c < m[1]+m[3]; c++ {
+				if seen[[2]int{r, c}] {
+					return false
+				}
+				seen[[2]int{r, c}] = true
+			}
+		}
+	}
+	return true
+}
+
+// mergeAt says whether the cell at r, c opens a merge (and which), or sits under one.
+func (t *Table) mergeAt(r, c int) (m [4]int, opens, covered bool) {
+	for _, g := range t.MG {
+		if g[0] == r && g[1] == c {
+			return g, true, false
+		}
+		if r >= g[0] && r < g[0]+g[2] && c >= g[1] && c < g[1]+g[3] {
+			covered = true
+		}
+	}
+	return m, false, covered
+}
 
 // ParseTable reads a table's JSON.
 func ParseTable(s string) (*Table, error) {
@@ -232,6 +269,9 @@ func validTable(s string) bool {
 				return false
 			}
 		}
+	}
+	if !validMerges(t.MG, len(t.Rows), cols) {
+		return false
 	}
 	if len(t.CW) != 0 {
 		if len(t.CW) != cols {
@@ -481,7 +521,7 @@ func (e *El) set(k string, v any) error {
 		default:
 			e.FY = b
 		}
-	case "list", "va", "dash":
+	case "list", "va", "dash", "fit":
 		s, ok := v.(string)
 		if !ok {
 			return ErrBad
@@ -497,6 +537,11 @@ func (e *El) set(k string, v any) error {
 				return ErrBad
 			}
 			e.VA = s
+		case "fit":
+			if s != "" && s != "shrink" {
+				return ErrBad
+			}
+			e.Fit = s
 		default:
 			if s != "" && s != "dash" && s != "dot" {
 				return ErrBad
