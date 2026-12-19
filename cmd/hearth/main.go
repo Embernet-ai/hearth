@@ -723,10 +723,14 @@ func run() error {
 	notebookSvc, err := notebook.New(aiClient, searchSvc, docsSvc, pools.Web, notebook.Audit(aiAudit))
 	if notebookSvc != nil {
 		notebookSvc.WithMail(mailboxSvc)
+		// Warm now, and again every six hours: a model that has been idle a day is unloaded, and loading the chat model took 3.5 minutes cold.
 		go func() {
-			wctx, stop := context.WithTimeout(context.Background(), 6*time.Minute)
-			defer stop()
-			notebookSvc.Warm(wctx)
+			for {
+				wctx, stop := context.WithTimeout(context.Background(), 8*time.Minute)
+				notebookSvc.Warm(wctx)
+				stop()
+				time.Sleep(6 * time.Hour)
+			}
 		}()
 	}
 	if err != nil {
