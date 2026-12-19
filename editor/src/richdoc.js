@@ -14,6 +14,8 @@ import { markdownToRich, richToMarkdown } from './convert.js'
 import { richExtensions } from './rich-ext.js'
 import { SuggestPlugin, suggestKey, suggestions, resolve as resolveSuggestions } from './suggest.js'
 import { headings, findState, findSet, findStep, replaceOne, replaceAll } from './features.js'
+import { pageOf, PAPER, PAGE_DEFAULT } from './layout-nodes.js'
+import { LayoutPlugin, layoutState, geometry, redraw } from './pages.js'
 
 const carets = new PluginKey('hearthCarets')
 const Carets = Extension.create({
@@ -122,6 +124,7 @@ class Session {
     const el = document.createElement('div')
     el.className = 'rd-page'
     s.host.querySelector('.rd-scroll').appendChild(el)
+    s.pageEl = el
     const editor = new Editor({
       element: el,
       editable: s.canEdit,
@@ -129,6 +132,20 @@ class Session {
         ...richExtensions(),
         Carets,
         Extension.create({ name: 'hearthSuggest', addProseMirrorPlugins: () => [SuggestPlugin(() => ({ by: s.me, name: s.myName() }), () => s.mode)] }),
+        Extension.create({
+          name: 'hearthLayout',
+          addProseMirrorPlugins: () => [
+            LayoutPlugin({
+              canEdit: () => s.canEdit && s.mode !== 'view',
+              setBar: (kind, which, v) => s.setPage({ [kind]: { [which]: v } }),
+              setFootnote: (pos, v) => s.setFootnote(pos, v),
+              onLayout: () => {
+                s.status()
+                s.applyPage()
+              },
+            }),
+          ],
+        }),
         Extension.create({
           name: 'hearthCollab',
           addProseMirrorPlugins: () => [collab({ version: 0, clientID: s.client })],
@@ -152,6 +169,7 @@ class Session {
         attributes: { class: 'rd-doc', spellcheck: 'true', 'aria-label': 'Document', role: 'textbox', 'aria-multiline': 'true' },
       },
       onTransaction: () => {
+        s.applyPage()
         s.status()
         s.toolbarState()
         s.schedule()
@@ -297,7 +315,342 @@ class Session {
     const el = this.host.querySelector('.rd-count')
     if (!el) return
     const cc = this.editor.storage.characterCount
-    el.textContent = `${cc.words()} words, ${cc.characters()} characters`
+    const ls = layoutState(this.editor.state)
+    const pages = ls && ls.paged ? `, ${ls.total} ${ls.total === 1 ? 'page' : 'pages'}` : ''
+    el.textContent = `${cc.words()} words, ${cc.characters()} characters${pages}`
+  }
+
+  // ---- page setup: the document carries it, so everybody editing sees a change at once ----
+  page() {
+    return pageOf(this.editor.state.doc)
+  }
+
+  setPage(patch) {
+    if (!this.canEdit || this.mode === 'view' || !this.editor) return
+    const cur = this.page()
+    const next = { ...cur, ...patch }
+    for (const k of ['header', 'footer']) if (patch[k]) next[k] = { ...cur[k], ...patch[k] }
+    this.editor.view.dispatch(this.editor.state.tr.setDocAttribute('page', next).setMeta(suggestKey, { skip: true }))
+  }
+
+  setFootnote(pos, text) {
+    if (!this.canEdit || this.mode === 'view') return
+    const node = this.editor.state.doc.nodeAt(pos)
+    if (!node || node.type.name !== 'footnote') return
+    this.editor.view.dispatch(this.editor.state.tr.setNodeMarkup(pos, undefined, { text }).setMeta(suggestKey, { skip: true }))
+  }
+
+  // The page's size, margins and color go to the page element as CSS, and the ruler follows.
+  applyPage() {
+    const el = this.pageEl
+    if (!el || !this.editor) return
+    const ls = layoutState(this.editor.state)
+    if (!ls) return
+    if (this.pageRaw === ls.raw && this.pagedWas === ls.paged && this.pageDone) return
+    this.pageDone = true
+    this.pagedWas = ls.paged
+    this.pageRaw = ls.raw
+    const p = ls.page
+    const g = geometry(p)
+    el.classList.toggle('rd-paged', ls.paged)
+    el.classList.toggle('rd-pageless', !ls.paged)
+    const set = (k, v) => el.style.setProperty(k, v)
+    set('--rd-w', g.W + 'px')
+    set('--rd-h', g.H + 'px')
+    set('--rd-mt', g.MT + 'px')
+    set('--rd-mb', g.MB + 'px')
+    set('--rd-ml', g.ML + 'px')
+    set('--rd-mr', g.MR + 'px')
+    if (p.color) set('--rd-color', p.color)
+    else el.style.removeProperty('--rd-color')
+    this.host.dataset.pages = ls.paged ? 'on' : 'off'
+    this.drawRuler()
+  }
+
+  drawRuler() {
+    const r = this.host.querySelector('.rd-ruler')
+    if (!r || !this.editor) return
+    const ls = layoutState(this.editor.state)
+    r.hidden = !ls.paged || this.rulerOff
+    if (r.hidden) return
+    const g = geometry(ls.page)
+    r.style.width = g.W + 'px'
+    r.style.setProperty('--rd-ml', g.ML + 'px')
+    r.style.setProperty('--rd-mr', g.MR + 'px')
+    r.textContent = ''
+    const mk = (cls, left, text) => {
+      const n = document.createElement('span')
+      n.className = cls
+      n.style.left = left + 'px'
+      if (text !== undefined) n.textContent = text
+      return n
+    }
+    const inches = Math.floor((g.W - g.ML - g.MR) / 96)
+    for (let k = 1; k <= inches; k++) r.appendChild(mk('rd-ruler-n', g.ML + k * 96, String(k)))
+    for (let k = 1; k <= Math.floor(g.ML / 96); k++) r.appendChild(mk('rd-ruler-n', g.ML - k * 96, String(k)))
+    const handle = (side) => {
+      const h = document.createElement('span')
+      h.className = 'rd-ruler-h rd-ruler-' + side
+      h.style.left = (side === 'l' ? g.ML : g.W - g.MR) + 'px'
+      h.title = side === 'l' ? 'Left margin, drag to change' : 'Right margin, drag to change'
+      h.setAttribute('role', 'slider')
+      h.setAttribute('aria-label', h.title)
+      h.setAttribute('aria-valuenow', ((side === 'l' ? g.ML : g.MR) / 96).toFixed(2))
+      h.tabIndex = 0
+      const commit = (px) => {
+        const inch = Math.max(0, Math.min(Math.round((px / 96) * 20) / 20, (g.W - 96) / 96 - (side === 'l' ? g.MR : g.ML) / 96))
+        this.setPage(side === 'l' ? { ml: inch } : { mr: inch })
+      }
+      h.addEventListener('pointerdown', (ev) => {
+        if (!this.canEdit || this.mode === 'view') return
+        ev.preventDefault()
+        h.setPointerCapture(ev.pointerId)
+        const x0 = r.getBoundingClientRect().left
+        const at = (e) => (side === 'l' ? e.clientX - x0 : g.W - (e.clientX - x0))
+        const move = (e) => {
+          const px = Math.max(0, Math.min(at(e), g.W - 96 - (side === 'l' ? g.MR : g.ML)))
+          h.style.left = (side === 'l' ? px : g.W - px) + 'px'
+          this.pageEl.style.setProperty(side === 'l' ? '--rd-ml' : '--rd-mr', px + 'px')
+        }
+        const up = (e) => {
+          h.removeEventListener('pointermove', move)
+          h.removeEventListener('pointerup', up)
+          commit(Math.max(0, at(e)))
+        }
+        h.addEventListener('pointermove', move)
+        h.addEventListener('pointerup', up)
+      })
+      h.addEventListener('keydown', (ev) => {
+        if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return
+        ev.preventDefault()
+        const cur = (side === 'l' ? g.ML : g.MR) / 96
+        const dir = (ev.key === 'ArrowRight' ? 1 : -1) * (side === 'l' ? 1 : -1)
+        commit((cur + dir * 0.05) * 96)
+      })
+      return h
+    }
+    r.appendChild(handle('l'))
+    r.appendChild(handle('r'))
+  }
+
+  toggleRuler() {
+    this.rulerOff = !this.rulerOff
+    this.drawRuler()
+  }
+
+  togglePages() {
+    const p = this.page()
+    this.setPage({ view: p.view === 'pages' ? 'pageless' : 'pages' })
+  }
+
+  // a footnote at the caret, then the cursor goes to its text at the foot of the page
+  addFootnote() {
+    this.editor.chain().focus().insertFootnote('').run()
+    let tries = 0
+    const go = () => {
+      const n = footnoteCount(this.editor.state.doc, this.editor.state.selection.from)
+      const box = this.host.querySelector(`.rd-fnl-item[data-fn="${n}"] .rd-fn-text`)
+      if (box) box.click()
+      else if (tries++ < 20) setTimeout(go, 60)
+    }
+    setTimeout(go, 60)
+  }
+
+  dialog(title, body, apply) {
+    const d = document.createElement('dialog')
+    d.className = 'rd-dialog'
+    d.setAttribute('aria-label', title)
+    // not a <form>: Hearth's page script takes over every form submit on a page
+    const f = document.createElement('div')
+    const h = document.createElement('h2')
+    h.textContent = title
+    f.appendChild(h)
+    f.appendChild(body)
+    const row = document.createElement('div')
+    row.className = 'row rd-dialog-row'
+    const ok = document.createElement('button')
+    ok.type = 'button'
+    ok.textContent = 'Apply'
+    const no = document.createElement('button')
+    no.type = 'button'
+    no.className = 'ghost'
+    no.textContent = 'Cancel'
+    no.addEventListener('click', () => d.close())
+    row.append(ok, no)
+    f.appendChild(row)
+    const done = () => {
+      apply()
+      d.close()
+    }
+    ok.addEventListener('click', done)
+    f.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && ev.target.tagName === 'INPUT' && ev.target.type !== 'checkbox') {
+        ev.preventDefault()
+        done()
+      }
+    })
+    d.appendChild(f)
+    // the caret goes back where it was, so the next thing typed lands where the person was working
+    const was = this.editor.state.selection
+    d.addEventListener('close', () => {
+      d.remove()
+      const size = this.editor.state.doc.content.size
+      this.editor.chain().focus().setTextSelection({ from: Math.min(was.from, size), to: Math.min(was.to, size) }).run()
+    })
+    this.host.appendChild(d)
+    d.showModal()
+    return d
+  }
+
+  pageSetupDialog() {
+    const p = this.page()
+    const body = document.createElement('div')
+    body.className = 'rd-fields'
+    const field = (label, input) => {
+      const l = document.createElement('label')
+      l.className = 'rd-field'
+      const t = document.createElement('span')
+      t.textContent = label
+      l.append(t, input)
+      body.appendChild(l)
+      return input
+    }
+    const sel = (opts, v) => {
+      const x = document.createElement('select')
+      for (const [val, text] of opts) {
+        const o = document.createElement('option')
+        o.value = val
+        o.textContent = text
+        x.appendChild(o)
+      }
+      x.value = v
+      return x
+    }
+    const numIn = (v) => {
+      const x = document.createElement('input')
+      x.type = 'number'
+      x.step = '0.05'
+      x.min = '0'
+      x.value = String(v)
+      return x
+    }
+    const view = field('View', sel([['pages', 'Pages'], ['pageless', 'Pageless']], p.view))
+    const size = field('Paper size', sel([...Object.entries(PAPER).map(([k, v]) => [k, v.name]), ['custom', 'Custom size']], p.size))
+    const w = field('Width (in)', numIn(p.w))
+    const h = field('Height (in)', numIn(p.h))
+    const orient = field('Orientation', sel([['portrait', 'Portrait'], ['landscape', 'Landscape']], p.orient))
+    const mt = field('Top margin (in)', numIn(p.mt))
+    const mb = field('Bottom margin (in)', numIn(p.mb))
+    const ml = field('Left margin (in)', numIn(p.ml))
+    const mr = field('Right margin (in)', numIn(p.mr))
+    const color = field('Page color', Object.assign(document.createElement('input'), { type: 'color', value: p.color || '#ffffff' }))
+    const theme = document.createElement('input')
+    theme.type = 'checkbox'
+    theme.checked = !p.color
+    field('Use the theme color', theme)
+    const start = field('Start page numbers at', Object.assign(numIn(p.start), { step: '1' }))
+    for (const n of [view, size, w, h, orient, mt, mb, ml, mr, color, theme, start]) n.dataset.f = ''
+    const sync = () => {
+      const c = size.value === 'custom'
+      w.disabled = h.disabled = !c
+      if (!c) {
+        w.value = PAPER[size.value].w
+        h.value = PAPER[size.value].h
+      }
+    }
+    size.addEventListener('change', sync)
+    sync()
+    this.dialog('Page setup', body, () =>
+      this.setPage({
+        view: view.value,
+        size: size.value,
+        w: +w.value,
+        h: +h.value,
+        orient: orient.value,
+        mt: +mt.value,
+        mb: +mb.value,
+        ml: +ml.value,
+        mr: +mr.value,
+        color: theme.checked ? '' : color.value,
+        start: Math.round(+start.value),
+      }),
+    )
+  }
+
+  headerFooterDialog() {
+    const p = this.page()
+    const body = document.createElement('div')
+    body.className = 'rd-fields'
+    const note = document.createElement('p')
+    note.className = 'muted small'
+    note.textContent = 'Write {page} where the page number goes and {pages} for the number of pages.'
+    body.appendChild(note)
+    const field = (label, input) => {
+      const l = document.createElement('label')
+      l.className = 'rd-field'
+      const t = document.createElement('span')
+      t.textContent = label
+      l.append(t, input)
+      body.appendChild(l)
+      return input
+    }
+    const text = (v) => Object.assign(document.createElement('input'), { type: 'text', value: v, maxLength: 500 })
+    const check = (v) => Object.assign(document.createElement('input'), { type: 'checkbox', checked: v })
+    const align = (v) => {
+      const x = document.createElement('select')
+      for (const a of ['left', 'center', 'right']) x.appendChild(Object.assign(document.createElement('option'), { value: a, textContent: a[0].toUpperCase() + a.slice(1) }))
+      x.value = v
+      return x
+    }
+    const got = {}
+    for (const k of ['header', 'footer']) {
+      const T = k[0].toUpperCase() + k.slice(1)
+      got[k] = {
+        text: field(T, text(p[k].text)),
+        align: field(T + ' alignment', align(p[k].align)),
+        diffFirst: field('Different first page', check(p[k].diffFirst)),
+        first: field(T + ' on the first page', text(p[k].first)),
+        oddEven: field('Different odd and even pages', check(p[k].oddEven)),
+        even: field(T + ' on even pages', text(p[k].even)),
+      }
+    }
+    this.dialog('Headers, footers and page numbers', body, () => {
+      const out = {}
+      for (const k of ['header', 'footer']) {
+        const g = got[k]
+        out[k] = { text: g.text.value, align: g.align.value, diffFirst: g.diffFirst.checked, first: g.first.value, oddEven: g.oddEven.checked, even: g.even.value }
+      }
+      this.setPage(out)
+    })
+  }
+
+  // the quick ways to a page number: it goes where Docs puts it, and any words already there stay
+  pageNumber(kind, align) {
+    const b = this.page()[kind]
+    const text = /\{page\}/i.test(b.text) ? b.text : (b.text ? b.text + '  ' : '') + '{page}'
+    this.setPage({ [kind]: { text, align } })
+  }
+
+  columnsDialog() {
+    const body = document.createElement('div')
+    body.className = 'rd-fields'
+    let cur = { count: 2, gap: 0.5, line: false }
+    const { $from } = this.editor.state.selection
+    for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'columns') cur = $from.node(d).attrs
+    const field = (label, input) => {
+      const l = document.createElement('label')
+      l.className = 'rd-field'
+      const t = document.createElement('span')
+      t.textContent = label
+      l.append(t, input)
+      body.appendChild(l)
+      return input
+    }
+    const count = field('Columns', Object.assign(document.createElement('select'), { innerHTML: '<option value="1">1</option><option value="2">2</option><option value="3">3</option>' }))
+    count.value = String(cur.count)
+    const gap = field('Spacing between columns (in)', Object.assign(document.createElement('input'), { type: 'number', step: '0.05', min: '0.1', max: '2', value: String(cur.gap) }))
+    const line = field('Line between columns', Object.assign(document.createElement('input'), { type: 'checkbox', checked: !!cur.line }))
+    this.dialog('Columns', body, () => this.editor.chain().focus().setColumns(+count.value, { gap: Math.min(2, Math.max(0.1, +gap.value || 0.5)), line: line.checked }).run())
   }
 
   toolbarState() {
@@ -520,6 +873,7 @@ class Session {
     if (!this.canEdit && mode !== 'view') mode = 'view'
     this.mode = mode
     this.editor.setEditable(mode !== 'view')
+    redraw(this.editor.view)
     this.host.dataset.mode = mode
     for (const sel of this.host.querySelectorAll('[data-mode-select]')) sel.value = mode
     this.setSaved(mode === 'suggest' ? 'Suggesting: your changes are proposals' : mode === 'view' ? 'Viewing' : '')
@@ -674,6 +1028,20 @@ class Session {
   }
 }
 
+// which footnote of the document the caret has just passed: the number its text carries at the foot of the page
+function footnoteCount(doc, pos) {
+  let n = 0
+  let at = 0
+  doc.descendants((node, p) => {
+    if (node.type.name === 'footnote') {
+      n++
+      if (p < pos) at = n
+    }
+    return !node.isLeaf
+  })
+  return at || n
+}
+
 // A picture goes to the document's files and comes back as an address the page can show.
 async function uploadImage(id, file) {
   const fd = new FormData()
@@ -810,6 +1178,19 @@ function toolbar(s) {
     btn('Name version', 'Save the document as a named version', () => s.nameVersion()),
     btn('History', 'Version history', () => { window.location.href = `/documents/${s.id}/history` }),
     btn('Contents', 'Insert a table of contents', () => e().insertTableOfContents().run()),
+    btn('Page setup', 'Page setup', () => s.pageSetupDialog()),
+    btn('Pages', 'Switch between pages and pageless', () => s.togglePages()),
+    btn('Ruler', 'Show or hide the ruler', () => s.toggleRuler()),
+    btn('Headers', 'Headers, footers and page numbers', () => s.headerFooterDialog()),
+    btn('No. top', 'Page number, top right', () => s.pageNumber('header', 'right')),
+    btn('No. bottom', 'Page number, bottom center', () => s.pageNumber('footer', 'center')),
+    btn('Footnote', 'Insert footnote (Ctrl+Alt+F)', () => s.addFootnote()),
+    btn('Page break', 'Insert page break (Ctrl+Enter)', () => e().insertPageBreak().run()),
+    btn('Col. break', 'Insert column break', () => e().insertColumnBreak().run()),
+    btn('1 col', 'One column', () => e().setColumns(1).run()),
+    btn('2 col', 'Two columns', () => e().setColumns(2).run()),
+    btn('3 col', 'Three columns', () => e().setColumns(3).run()),
+    btn('Columns', 'Column spacing and line', () => s.columnsDialog()),
     btn('25%', 'Picture width 25%', () => e().updateAttributes('image', { width: '25%' }).run()),
     btn('50%', 'Picture width 50%', () => e().updateAttributes('image', { width: '50%' }).run()),
     btn('100%', 'Picture width 100%', () => e().updateAttributes('image', { width: '100%' }).run()),
@@ -877,11 +1258,11 @@ function arrange(flat, s) {
     Object.assign(panel.style, { position: 'fixed', top: r.bottom + 'px', left: '8px', width: window.innerWidth - 16 + 'px', maxHeight: window.innerHeight - r.bottom - 12 + 'px' })
   }
   const menus = [
-    ['File', ['Save the document as a named version', 'Version history']],
+    ['File', ['Save the document as a named version', 'Version history', '|', 'Page setup']],
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)']],
-    ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions']],
-    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Describe the picture for screen readers']],
-    ['Format', ['Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Tab in a list)', 'Decrease indent (Shift+Tab in a list)', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
+    ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler']],
+    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Describe the picture for screen readers']],
+    ['Format', ['One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Tab in a list)', 'Decrease indent (Shift+Tab in a list)', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
     ['Tools', []],
   ]
   const panels = menus.map(([name, keys]) => {
@@ -1041,6 +1422,13 @@ export function mount(host) {
     .then(() => {
       if (canEdit) host.insertBefore(arrange(toolbar(s), s), host.querySelector('.rd-body'))
       host.insertBefore(findBar(s), host.querySelector('.rd-body'))
+      const ruler = document.createElement('div')
+      ruler.className = 'rd-ruler'
+      ruler.setAttribute('aria-label', 'Ruler')
+      const scroll = host.querySelector('.rd-scroll')
+      scroll.insertBefore(ruler, scroll.firstChild)
+      s.pageDone = false
+      s.applyPage()
       if (!canEdit) host.insertBefore(viewBar(s), host.querySelector('.rd-body'))
       s.outline()
       s.editor.on('update', () => s.outlineSoon())
@@ -1051,7 +1439,23 @@ export function mount(host) {
           ev.preventDefault()
           s.startComment()
         }
+        if (canEdit && (ev.ctrlKey || ev.metaKey) && ev.altKey && (ev.key === 'f' || ev.key === 'F')) {
+          ev.preventDefault()
+          s.addFootnote()
+        }
       })
+      // Ctrl+Enter is a page break here; the editor would otherwise read it as a line break, so this listens first
+      s.host.addEventListener(
+        'keydown',
+        (ev) => {
+          if (canEdit && s.mode !== 'view' && (ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && ev.key === 'Enter' && s.editor.view.hasFocus()) {
+            ev.preventDefault()
+            ev.stopPropagation()
+            s.editor.chain().focus().insertPageBreak().run()
+          }
+        },
+        true,
+      )
       s.status()
       s.toolbarState()
     })

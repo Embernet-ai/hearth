@@ -10,6 +10,7 @@ import Superscript from '@tiptap/extension-superscript'
 import { CharacterCount, Placeholder } from '@tiptap/extensions'
 import { Find, TableOfContents, CommentMark } from './features.js'
 import { SuggestInsert, SuggestDelete } from './suggest.js'
+import { RichDocument, PageBreak, ColumnBreak, Columns, Footnote } from './layout-nodes.js'
 import { HearthUnderline, HearthStrike, HearthLink, TextSize } from './hearth-md.js'
 
 // The rich document (internal/collab Rich): everything the Markdown box makes, with the headings down to level 6, and what Markdown
@@ -57,7 +58,7 @@ const RichLink = HearthLink.extend({
 
 export function richExtensions(opts = {}) {
   return [
-    StarterKit.configure({ strike: false, underline: false, link: false, orderedList: false, heading: { levels: [1, 2, 3, 4, 5, 6] } }),
+    StarterKit.configure({ document: false, strike: false, underline: false, link: false, orderedList: false, heading: { levels: [1, 2, 3, 4, 5, 6] } }),
     // Tiptap also reads "a.", "i." and "Lic." or "vs." at the start of a line as list markers; Hearth's renderer reads digits only, so only
     // digits start a list here too, and a line that begins with an abbreviation stays a line.
     OrderedList.extend({
@@ -100,6 +101,11 @@ export function richExtensions(opts = {}) {
     CommentMark,
     SuggestInsert,
     SuggestDelete,
+    RichDocument,
+    PageBreak,
+    ColumnBreak,
+    Columns,
+    Footnote,
     Placeholder.configure({ placeholder: opts.placeholder || 'Start writing' }),
   ]
 }

@@ -464,3 +464,54 @@ func TestAVersionCanBeNamedAndFound(t *testing.T) {
 		t.Fatalf("history head = %+v, want the latest name", h)
 	}
 }
+
+// A saved version becomes a new document of its own: rich stays rich, the copy is the asker's, and a stranger gets nothing.
+func TestAVersionCanBeCopiedToANewDocument(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	alice := f.subj(t, f.alice)
+	d, err := f.svc.Create(ctx, f.org, alice, docs.CreateParams{Kind: docs.KindDoc, Title: "Terms", Body: "Net 30."})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if err := f.svc.NameVersion(ctx, f.org, alice, d.ID, 1, "First draft"); err != nil {
+		t.Fatalf("name: %v", err)
+	}
+	c, err := f.svc.CopyVersion(ctx, f.org, alice, d.ID, 1)
+	if err != nil {
+		t.Fatalf("copy: %v", err)
+	}
+	if c.ID == d.ID || c.Title != "Copy of Terms (First draft)" || c.Body != "Net 30." || c.BodyFormat != docs.FormatMarkdown {
+		t.Fatalf("copy = %+v, want a new Markdown document titled Copy of Terms (First draft)", c)
+	}
+	if _, err := f.svc.Get(ctx, f.org, alice, c.ID); err != nil {
+		t.Fatalf("the person who copied cannot open the copy: %v", err)
+	}
+	if _, err := f.svc.CopyVersion(ctx, f.org, alice, d.ID, 99); err == nil {
+		t.Error("copying a version that does not exist succeeded")
+	}
+	if _, err := f.svc.CopyVersion(ctx, f.org, f.subj(t, f.dave), d.ID, 1); err == nil {
+		t.Error("a stranger copied a version")
+	}
+
+	// a rich document: its version is a ProseMirror body, and the copy keeps it
+	rich := `{"type":"doc","attrs":{"page":{"size":"a4"}},"content":[{"type":"paragraph","content":[{"type":"text","text":"Hello"}]}]}`
+	if _, err := f.pools.Web.Exec(ctx, `UPDATE documents SET body=$1, body_format='rich' WHERE id=$2`, rich, d.ID); err != nil {
+		t.Fatalf("make rich: %v", err)
+	}
+	if _, err := f.pools.Web.Exec(ctx, `UPDATE document_versions SET body=$1, body_format='rich' WHERE document_id=$2 AND version=1`, rich, d.ID); err != nil {
+		t.Fatalf("make version rich: %v", err)
+	}
+	rc, err := f.svc.CopyVersion(ctx, f.org, alice, d.ID, 1)
+	if err != nil {
+		t.Fatalf("copy rich: %v", err)
+	}
+	got, err := f.svc.Get(ctx, f.org, alice, rc.ID)
+	if err != nil || got.BodyFormat != docs.BodyRich || got.Body != rich {
+		t.Fatalf("rich copy = %+v, %v; want the same rich body", got, err)
+	}
+	hv, err := f.svc.VersionAt(ctx, f.org, alice, rc.ID, rc.Version)
+	if err != nil || hv.BodyFormat != docs.BodyRich || hv.Body != rich {
+		t.Fatalf("the copy's first version = %+v, %v; want the rich body", hv, err)
+	}
+}

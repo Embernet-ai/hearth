@@ -42,3 +42,14 @@ func TestDiffAcrossFormatsIgnoresBlankLines(t *testing.T) {
 		t.Fatalf("%d changed lines, want 2 (the Friday line out and the Monday line in)", changed)
 	}
 }
+
+// Page setup rides on the document node, and a footnote or a column section is words like any other: a comparison and a search see them.
+func TestRichTextReadsPagesFootnotesAndColumns(t *testing.T) {
+	doc := `{"type":"doc","attrs":{"page":{"view":"pages","size":"a4"}},"content":[` +
+		`{"type":"columns","attrs":{"count":2},"content":[{"type":"paragraph","content":[{"type":"text","text":"Left"},{"type":"footnote","attrs":{"text":"see the plan"}}]}]},` +
+		`{"type":"pageBreak"},{"type":"paragraph","content":[{"type":"text","text":"Next page"}]}]}`
+	want := "Left [note: see the plan]\n[page break]\nNext page"
+	if got := RichText(doc); got != want {
+		t.Fatalf("RichText = %q, want %q", got, want)
+	}
+}
