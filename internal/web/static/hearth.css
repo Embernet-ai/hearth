@@ -1585,3 +1585,7 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .dk-ctxbar .dk-glyph { min-width: 0; padding-left: .4rem; padding-right: .4rem; }
 .dk-ctxbar select.dk-compact { max-width: 7rem; }
 .dk-ctxbar .dk-size { width: 3.2rem; }
+.dk-cm-panel { max-height: 18rem; overflow: auto; } .dk-cm-title { font-weight: 600; }
+.dk-cm-thread { border: 1px solid #8884; border-radius: 6px; padding: .4rem; display: flex; flex-direction: column; gap: .3rem; } .dk-cm-thread.done { opacity: .65; }
+.dk-cm-new { display: flex; flex-direction: column; gap: .3rem; } .dk-cm-assigned { color: #1971c2; }
+.dk-cmn { position: absolute; right: 4px; top: 4px; background: #f59f00; color: #000; border-radius: 9px; min-width: 1.1rem; padding: 0 .3rem; font-size: .75rem; text-align: center; }
