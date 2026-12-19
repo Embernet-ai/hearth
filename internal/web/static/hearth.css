@@ -1441,3 +1441,15 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
   .rd-body { flex-direction: column; }
   .rd-outline { width: auto; max-height: 30vh; position: static; }
 }
+/* Write: comments */
+.rd-comment { background: #fff3a3; border-bottom: 2px solid #f4b400; cursor: pointer; }
+.rd-comment-done { background: none; border-bottom: none; }
+.rd-comments { width: 18rem; flex: none; padding: .75rem; border: 1px solid var(--line, #d0d4da); border-radius: .5rem; background: var(--panel, #fff); max-height: 75vh; overflow: auto; position: sticky; top: 3.5rem; align-self: flex-start; display: flex; flex-direction: column; gap: .6rem; }
+.rd-comments[hidden] { display: none; }
+.rd-thread { border: 1px solid var(--line, #d0d4da); border-radius: .4rem; padding: .5rem; display: flex; flex-direction: column; gap: .35rem; }
+.rd-thread-done { opacity: .65; }
+.rd-quote { font-size: .85rem; color: #5f6368; border-left: 3px solid #f4b400; padding-left: .4rem; cursor: pointer; overflow-wrap: anywhere; }
+.rd-new-comment { display: flex; flex-direction: column; gap: .35rem; }
+.rd-new-comment textarea, .rd-thread input[type="text"] { width: 100%; }
+.rd-thread .row { display: flex; gap: .3rem; flex-wrap: wrap; align-items: center; }
+@media (max-width: 640px) { .rd-comments { width: auto; max-height: 40vh; position: static; } }

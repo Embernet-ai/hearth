@@ -1,0 +1,316 @@
+// Package comments holds comments tied to a place in a document, a slide or a cell. The same table and the same rules serve
+// Documents, Slides and Sheets: the anchor says where, in the shape of its kind, and who may comment is decided by the document the
+// comment sits on, never by the comment.
+package comments
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Embernet-ai/hearth/internal/core"
+	"github.com/Embernet-ai/hearth/internal/realtime"
+)
+
+var (
+	ErrNotFound  = errors.New("no such comment")
+	ErrBad       = errors.New("that comment is not valid")
+	ErrForbidden = errors.New("you may not do that to this comment")
+)
+
+// Kinds an anchor can be.
+const (
+	KindDoc   = "doc"
+	KindSlide = "slide"
+	KindSheet = "sheet"
+)
+
+// Authorizer is the slice of access control this package needs.
+type Authorizer interface {
+	Require(ctx context.Context, subjects core.Subjects, ref core.Ref, required core.AccessLevel) error
+}
+
+// Service reads and writes comments.
+type Service struct {
+	db  *pgxpool.Pool
+	az  Authorizer
+	hub *realtime.Hub
+}
+
+func New(db *pgxpool.Pool, az Authorizer, hub *realtime.Hub) *Service {
+	return &Service{db: db, az: az, hub: hub}
+}
+
+// Comment is one comment, a thread root or a reply.
+type Comment struct {
+	ID           string          `json:"id"`
+	DocumentID   string          `json:"document_id"`
+	AnchorKind   string          `json:"anchor_kind"`
+	Anchor       json.RawMessage `json:"anchor"`
+	ParentID     *string         `json:"parent_id"`
+	AuthorID     string          `json:"author_id"`
+	AuthorName   string          `json:"author_name"`
+	Body         string          `json:"body"`
+	AssigneeID   *string         `json:"assignee_id"`
+	AssigneeName string          `json:"assignee_name"`
+	ResolvedAt   *time.Time      `json:"resolved_at"`
+	ResolvedBy   *string         `json:"resolved_by"`
+	CreatedAt    time.Time       `json:"created_at"`
+	UpdatedAt    time.Time       `json:"updated_at"`
+}
+
+func docRef(id string) core.Ref { return core.Ref{Type: core.EntityDocument, ID: id} }
+
+func (s *Service) canView(ctx context.Context, a core.Subjects, doc string) error {
+	if err := s.az.Require(ctx, a, docRef(doc), core.AccessView); err != nil {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Service) canComment(ctx context.Context, a core.Subjects, doc string) error {
+	if err := s.az.Require(ctx, a, docRef(doc), core.AccessComment); err != nil {
+		if s.az.Require(ctx, a, docRef(doc), core.AccessView) != nil {
+			return ErrNotFound
+		}
+		return err
+	}
+	return nil
+}
+
+const cols = `c.id::text, c.document_id::text, c.anchor_kind, c.anchor, c.parent_id::text, c.author_id::text, coalesce(nullif(au.display_name,''), ''),
+	c.body, c.assignee_id::text, coalesce(nullif(asg.display_name,''), ''), c.resolved_at, c.resolved_by::text, c.created_at, c.updated_at`
+
+const from = ` FROM document_comments c JOIN principals au ON au.id = c.author_id LEFT JOIN principals asg ON asg.id = c.assignee_id`
+
+func scan(r pgx.Row) (*Comment, error) {
+	var c Comment
+	var anchor []byte
+	if err := r.Scan(&c.ID, &c.DocumentID, &c.AnchorKind, &anchor, &c.ParentID, &c.AuthorID, &c.AuthorName, &c.Body, &c.AssigneeID, &c.AssigneeName,
+		&c.ResolvedAt, &c.ResolvedBy, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		return nil, err
+	}
+	c.Anchor = anchor
+	return &c, nil
+}
+
+// List is every comment on a document, oldest first, replies after the thread they belong to. Resolved threads are included; the
+// caller decides whether to show them.
+func (s *Service) List(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]*Comment, error) {
+	if err := s.canView(ctx, actor, docID); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(ctx, `SELECT `+cols+from+` WHERE c.document_id=$1 AND c.org_id=$2 AND c.deleted_at IS NULL ORDER BY c.created_at, c.id`, docID, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []*Comment{}
+	for rows.Next() {
+		c, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// NewParams is what a new comment needs. A reply names its thread's root in ParentID and takes the root's anchor.
+type NewParams struct {
+	AnchorKind string
+	Anchor     json.RawMessage
+	ParentID   string
+	Body       string
+	AssigneeID string
+}
+
+func (s *Service) changed(docID string) {
+	if s.hub != nil {
+		s.hub.Publish(realtime.DocTopic(docID), realtime.Event{Name: "collab", Data: `{"comments":1}`})
+	}
+}
+
+// Create adds a thread or a reply.
+func (s *Service) Create(ctx context.Context, orgID string, actor core.Subjects, docID string, p NewParams) (*Comment, error) {
+	if err := s.canComment(ctx, actor, docID); err != nil {
+		return nil, err
+	}
+	body := strings.TrimSpace(p.Body)
+	if body == "" || len(body) > 20000 {
+		return nil, ErrBad
+	}
+	me := actor.Principal()
+	id := uuid.NewString()
+	kind, anchor := p.AnchorKind, []byte(p.Anchor)
+	var parent *string
+	if p.ParentID != "" {
+		var pk string
+		var pa []byte
+		var pp *string
+		err := s.db.QueryRow(ctx, `SELECT anchor_kind, anchor, parent_id::text FROM document_comments WHERE id=$1 AND document_id=$2 AND org_id=$3 AND deleted_at IS NULL`, p.ParentID, docID, orgID).Scan(&pk, &pa, &pp)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		root := p.ParentID
+		if pp != nil {
+			root = *pp // a reply to a reply goes on the thread
+		}
+		parent, kind, anchor = &root, pk, pa
+	} else {
+		if kind != KindDoc && kind != KindSlide && kind != KindSheet {
+			return nil, ErrBad
+		}
+		if len(anchor) == 0 || !json.Valid(anchor) {
+			anchor = []byte(`{}`)
+		}
+	}
+	var assignee *string
+	if p.AssigneeID != "" {
+		assignee = &p.AssigneeID
+	}
+	if _, err := s.db.Exec(ctx, `INSERT INTO document_comments (id, org_id, document_id, anchor_kind, anchor, parent_id, author_id, body, assignee_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		id, orgID, docID, kind, anchor, parent, me, body, assignee); err != nil {
+		return nil, err
+	}
+	s.changed(docID)
+	return s.one(ctx, orgID, id)
+}
+
+func (s *Service) one(ctx context.Context, orgID, id string) (*Comment, error) {
+	c, err := scan(s.db.QueryRow(ctx, `SELECT `+cols+from+` WHERE c.id=$1 AND c.org_id=$2 AND c.deleted_at IS NULL`, id, orgID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return c, err
+}
+
+// load finds a comment and checks the actor may comment on its document.
+func (s *Service) load(ctx context.Context, orgID string, actor core.Subjects, docID, id string) (*Comment, error) {
+	if err := s.canComment(ctx, actor, docID); err != nil {
+		return nil, err
+	}
+	c, err := s.one(ctx, orgID, id)
+	if err != nil || c.DocumentID != docID {
+		return nil, ErrNotFound
+	}
+	return c, nil
+}
+
+// Resolve closes a thread and Reopen opens it again. Anyone who may comment may do either, as in Google Docs.
+func (s *Service) Resolve(ctx context.Context, orgID string, actor core.Subjects, docID, id string, resolved bool) (*Comment, error) {
+	c, err := s.load(ctx, orgID, actor, docID, id)
+	if err != nil {
+		return nil, err
+	}
+	root := id
+	if c.ParentID != nil {
+		root = *c.ParentID
+	}
+	if resolved {
+		_, err = s.db.Exec(ctx, `UPDATE document_comments SET resolved_at=now(), resolved_by=$2, updated_at=now() WHERE id=$1`, root, actor.Principal())
+	} else {
+		_, err = s.db.Exec(ctx, `UPDATE document_comments SET resolved_at=NULL, resolved_by=NULL, updated_at=now() WHERE id=$1`, root)
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.changed(docID)
+	return s.one(ctx, orgID, root)
+}
+
+// Assign gives a thread to a person, or takes the assignment off when assignee is empty.
+func (s *Service) Assign(ctx context.Context, orgID string, actor core.Subjects, docID, id, assignee string) (*Comment, error) {
+	c, err := s.load(ctx, orgID, actor, docID, id)
+	if err != nil {
+		return nil, err
+	}
+	root := id
+	if c.ParentID != nil {
+		root = *c.ParentID
+	}
+	var a *string
+	if assignee != "" {
+		a = &assignee
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE document_comments SET assignee_id=$2, updated_at=now() WHERE id=$1`, root, a); err != nil {
+		return nil, err
+	}
+	s.changed(docID)
+	return s.one(ctx, orgID, root)
+}
+
+// Edit changes a comment's words; only its author may.
+func (s *Service) Edit(ctx context.Context, orgID string, actor core.Subjects, docID, id, body string) (*Comment, error) {
+	c, err := s.load(ctx, orgID, actor, docID, id)
+	if err != nil {
+		return nil, err
+	}
+	if c.AuthorID != actor.Principal() {
+		return nil, ErrForbidden
+	}
+	body = strings.TrimSpace(body)
+	if body == "" || len(body) > 20000 {
+		return nil, ErrBad
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE document_comments SET body=$2, updated_at=now() WHERE id=$1`, id, body); err != nil {
+		return nil, err
+	}
+	s.changed(docID)
+	return s.one(ctx, orgID, id)
+}
+
+// Delete removes a comment (a root takes its replies with it). Its author may, and so may anyone who can edit the document. It is
+// archived, not erased, like everything in Hearth: deleted_at is set and the row stays.
+func (s *Service) Delete(ctx context.Context, orgID string, actor core.Subjects, docID, id string) error {
+	c, err := s.load(ctx, orgID, actor, docID, id)
+	if err != nil {
+		return err
+	}
+	if c.AuthorID != actor.Principal() {
+		if err := s.az.Require(ctx, actor, docRef(docID), core.AccessEdit); err != nil {
+			return ErrForbidden
+		}
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE document_comments SET deleted_at=now() WHERE id=$1 OR parent_id=$1`, id); err != nil {
+		return err
+	}
+	s.changed(docID)
+	return nil
+}
+
+// Person is somebody a thread can be given to.
+type Person struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// People are the people of the organization who can be named as an assignee.
+func (s *Service) People(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]Person, error) {
+	if err := s.canView(ctx, actor, docID); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(ctx, `SELECT id::text, display_name FROM principals WHERE org_id=$1 AND kind='user' AND coalesce(display_name,'') <> '' ORDER BY display_name LIMIT 500`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Person{}
+	for rows.Next() {
+		var p Person
+		if err := rows.Scan(&p.ID, &p.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
