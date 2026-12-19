@@ -9,6 +9,7 @@ import Subscript from '@tiptap/extension-subscript'
 import Superscript from '@tiptap/extension-superscript'
 import { CharacterCount, Placeholder } from '@tiptap/extensions'
 import { Find, TableOfContents, CommentMark } from './features.js'
+import { SuggestInsert, SuggestDelete } from './suggest.js'
 import { HearthUnderline, HearthStrike, HearthLink, TextSize } from './hearth-md.js'
 
 // The rich document (internal/collab Rich): everything the Markdown box makes, with the headings down to level 6, and what Markdown
@@ -97,6 +98,8 @@ export function richExtensions(opts = {}) {
     Find,
     TableOfContents,
     CommentMark,
+    SuggestInsert,
+    SuggestDelete,
     Placeholder.configure({ placeholder: opts.placeholder || 'Start writing' }),
   ]
 }

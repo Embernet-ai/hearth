@@ -585,6 +585,7 @@ ul.checklist .stepnote p{margin:.3rem 0 0}
 .dl .ln{color:var(--muted);min-width:2.2rem;text-align:right;user-select:none}
 .dl .dk{width:1ch;color:var(--muted)}
 .dl.add{background:#12291a}.dl.add .dk{color:var(--ok)}
+.dl del.dw{background:#5a1f1f;text-decoration:line-through}.dl ins.dw{background:#1f5a33;text-decoration:none}
 .dl.del{background:#2b1618}.dl.del .dk{color:var(--err)}
 
 /* ---- time -------------------------------------------------------------- */
@@ -1480,17 +1481,27 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .rd-comment-done { background: none; border-bottom: none; }
 .rd-comments { width: 18rem; flex: none; padding: .75rem; border: 1px solid var(--line, #d0d4da); border-radius: .5rem; background: var(--panel, #fff); max-height: 75vh; overflow: auto; position: sticky; top: 3.5rem; align-self: flex-start; display: flex; flex-direction: column; gap: .6rem; }
 .rd-comments[hidden] { display: none; }
+form[aria-label="Compare two versions"] { align-items: center; flex-wrap: wrap; gap: .5rem; }
+form[aria-label="Compare two versions"] select { min-width: 13rem; }
+.rd-toolbar [data-mode-select] { min-width: 8.5rem; }
+.rd-suggest { width: 18rem; flex: none; padding: .75rem; border: 1px solid var(--line, #d0d4da); border-radius: .5rem; background: var(--panel, #fff); max-height: 75vh; overflow: auto; position: sticky; top: 3.5rem; align-self: flex-start; display: flex; flex-direction: column; gap: .6rem; }
+.rd-suggest[hidden] { display: none; }
+.rd-sug { text-decoration-thickness: 2px; }
+.rd-sug-ins { color: var(--sug, #2563eb); text-decoration: underline; background: color-mix(in srgb, var(--sug, #2563eb) 12%, transparent); }
+.rd-sug-del { color: var(--sug, #2563eb); text-decoration: line-through; background: color-mix(in srgb, var(--sug, #2563eb) 8%, transparent); }
+.rd-quote-del { text-decoration: line-through; }
+.rd[data-mode="suggest"] .rd-page { box-shadow: inset 3px 0 0 #2563eb; }
 .rd-thread { border: 1px solid var(--line, #d0d4da); border-radius: .4rem; padding: .5rem; display: flex; flex-direction: column; gap: .35rem; }
 .rd-thread-done { opacity: .65; }
 .rd-quote { font-size: .85rem; color: #5f6368; border-left: 3px solid #f4b400; padding-left: .4rem; cursor: pointer; overflow-wrap: anywhere; }
 .rd-new-comment { display: flex; flex-direction: column; gap: .35rem; }
 .rd-new-comment textarea, .rd-thread input[type="text"] { width: 100%; }
 .rd-thread .row { display: flex; gap: .3rem; flex-wrap: wrap; align-items: center; }
-@media (max-width: 640px) { .rd-comments { width: auto; max-height: 40vh; position: static; } }
 .notebook-wait { display: inline-flex; gap: .35rem; align-items: center; }
 .notebook-dots::after { content: ""; animation: notebook-dots 1.2s steps(4, end) infinite; }
 @keyframes notebook-dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
 
+@media (max-width: 640px) { .rd-suggest { width: auto; max-height: 40vh; position: static; } .rd-comments { width: auto; max-height: 40vh; position: static; } }
 
 /* Slides parity (slidesui.js) */
 .dk-tools { row-gap: .25rem; }
