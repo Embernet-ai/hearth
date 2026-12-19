@@ -97,29 +97,83 @@ var arrayMakers = map[string]bool{
 	"CHOOSEROWS": true, "WRAPCOLS": true, "WRAPROWS": true, "ARRAY_CONSTRAIN": true, "MMULT": true, "MINVERSE": true,
 	"MUNIT": true, "FREQUENCY": true, "TREND": true, "GROWTH": true, "LINEST": true, "LOGEST": true, "MAP": true,
 	"SCAN": true, "MAKEARRAY": true, "BYROW": true, "BYCOL": true, "ARRAYFORMULA": true, "QUERY": true, "MODE.MULT": true,
+	"LET": true, "LAMBDA": true, "OFFSET": true, "INDEX": true, "XLOOKUP": true, "IMPORTRANGE": true,
 }
 
+// makesArray says whether a formula can fill cells beside its own: an array written in braces, a function that makes
+// one, or a bare range as the whole formula. A range inside SUM or IF fills nothing, and counting it here made every
+// SUM over a column run before the first cell was shown.
 func makesArray(n *node) bool {
+	return n != nil && (n.k == 'g' || makesArrayIn(n))
+}
+
+func makesArrayIn(n *node) bool {
 	if n == nil {
 		return false
 	}
 	switch n.k {
-	case 'A', 'g':
+	case 'A':
 		return true
 	case 'f':
 		if arrayMakers[n.s] {
 			return true
 		}
 	}
-	if makesArray(n.a) || makesArray(n.b) {
+	if makesArrayIn(n.a) || makesArrayIn(n.b) {
 		return true
 	}
 	for _, a := range n.args {
-		if makesArray(a) {
+		if makesArrayIn(a) {
 			return true
 		}
 	}
 	return false
+}
+
+// mayMakeArray is a cheap look at a formula's text that rules out the ones that cannot make an array: no range, no
+// array literal and no function that makes one. A formula it lets through is read properly by makesArray, so this never
+// changes an answer, it only keeps a sheet of thousands of plain formulas from being read twice.
+func mayMakeArray(src string) bool {
+	if strings.IndexByte(src, '{') >= 0 || isBareRange(src) {
+		return true
+	}
+	for i := 0; i < len(src); {
+		if !isAlpha(src[i]) && src[i] != '_' {
+			i++
+			continue
+		}
+		j := i
+		for j < len(src) && isNameChar(src[j]) {
+			j++
+		}
+		if j < len(src) && src[j] == '(' && arrayMakers[strings.ToUpper(src[i:j])] {
+			return true
+		}
+		i = j
+	}
+	return false
+}
+
+// formulaMakesArray says whether the text of a cell is a formula that can fill cells beside its own.
+func (e *Eval) formulaMakesArray(v string) bool {
+	if !strings.HasPrefix(v, "=") {
+		return false
+	}
+	src := v[1:]
+	if !mayMakeArray(src) {
+		return false
+	}
+	n, ok := e.asts[src]
+	if !ok {
+		p := &parser{s: src}
+		n = p.cmp()
+		p.ws()
+		if p.err || p.i < len(p.s) {
+			n = &node{k: 'x', s: ErrParse}
+		}
+		e.asts[src] = n
+	}
+	return makesArray(n)
 }
 
 // prepare works out the cells whose formulas make arrays, top to bottom, before anything else is asked, so that a
@@ -130,24 +184,19 @@ func (e *Eval) prepare() {
 		r, c int
 	}
 	var order []at
-	for a, c := range e.g.Cells {
-		if c == nil || !strings.HasPrefix(c.V, "=") {
-			continue
+	add := func(a string) {
+		r, col, _ := ParseAddr(a)
+		order = append(order, at{a, r, col})
+	}
+	if e.makers != nil { // a session keeps the list between edits, so an edit does not look at every cell again
+		for a := range e.makers {
+			add(a)
 		}
-		src := c.V[1:]
-		n, ok := e.asts[src]
-		if !ok {
-			p := &parser{s: src}
-			n = p.cmp()
-			p.ws()
-			if p.err || p.i < len(p.s) {
-				n = &node{k: 'x', s: ErrParse}
+	} else {
+		for a, c := range e.g.Cells {
+			if c != nil && e.formulaMakesArray(c.V) {
+				add(a)
 			}
-			e.asts[src] = n
-		}
-		if makesArray(n) {
-			r, col, _ := ParseAddr(a)
-			order = append(order, at{a, r, col})
 		}
 	}
 	sort.Slice(order, func(i, j int) bool {
@@ -211,7 +260,7 @@ func (e *Eval) lift(n *node) (Val, bool) {
 				if v.K == 'a' {
 					v = v.A.at(i%v.A.R, j%v.A.C)
 				}
-				args[k] = &node{k: 'V', val: v}
+				args[k] = &node{k: 'V', val: &v}
 			}
 			cell := e.call(&node{k: 'f', s: n.s, args: args})
 			if cell.K == 'a' {
@@ -1284,4 +1333,59 @@ func fit(x, y []float64) (slope, icpt float64, ok bool) {
 	}
 	slope = sxy / sxx
 	return slope, my - slope*mx, true
+}
+
+func init() {
+	registry["QUERY"] = func(e *Eval, n *node) Val {
+		if len(n.args) < 2 {
+			return errv(ErrValue)
+		}
+		a, er := e.arrArg(n, 0)
+		if er != "" {
+			return errv(er)
+		}
+		q, er := e.fstr(n, 1)
+		if er != "" {
+			return errv(er)
+		}
+		hdr := guessHeaders(a)
+		if len(n.args) > 2 {
+			h, er := e.fnum(n, 2)
+			if er != "" {
+				return errv(er)
+			}
+			if h >= 0 {
+				hdr = int(h)
+			}
+		}
+		res, er := RunQuery(a, q, hdr)
+		if er != "" {
+			return errv(er)
+		}
+		return Val{K: 'a', A: res}
+	}
+}
+
+// guessHeaders is what QUERY does when it is not told: the first row is a header when it is text over columns that are not.
+func guessHeaders(a *Arr) int {
+	if a.R < 2 {
+		return 0
+	}
+	for c := 0; c < a.C; c++ {
+		if a.at(0, c).K != 's' {
+			return 0
+		}
+	}
+	for c := 0; c < a.C; c++ {
+		if a.at(1, c).K == 'n' || a.at(1, c).K == 'b' {
+			return 1
+		}
+	}
+	return 0
+}
+
+// isBareRange is true for a formula that is nothing but a range, like B2:D9, the only range that fills cells by itself.
+func isBareRange(src string) bool {
+	src = strings.TrimSpace(src)
+	return strings.IndexByte(src, ':') > 0 && strings.IndexAny(src, "()+-*/^&=<>,\"") < 0
 }

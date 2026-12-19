@@ -1927,10 +1927,19 @@ func registerLookup() {
 			return errv(er)
 		}
 		s = strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), "$", ""))
+		ev := e
+		if i := strings.LastIndexByte(s, '!'); i > 0 { // Tab!A1
+			name := strings.Trim(s[:i], "'")
+			t := e.tabs.root.ByName(name)
+			if t == nil {
+				return errv(ErrRef)
+			}
+			ev, s = e.tabs.eval(t), s[i+1:]
+		}
 		if _, _, ok := ParseAddr(s); !ok {
 			return errv(ErrRef)
 		}
-		return e.Cell(s)
+		return ev.Cell(s)
 	}
 }
 

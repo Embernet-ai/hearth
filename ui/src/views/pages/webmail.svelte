@@ -7,7 +7,7 @@
 
 {#snippet content(dot: any)}
 <section>
-  <div  class="row spread"><h1>Mail</h1>{#if F.t(dot?.MX?.Connected)}<span  class="row"><a  class="chip"  href={("/mail/write")}>Write</a><form  method="post"  action="/mail/disconnect"><button  type="submit"  class="ghost small">Disconnect</button></form></span>{/if}</div>
+  <div  class="row spread"><h1>Mail</h1>{#if F.t(dot?.MX?.Connected)}<span  class="row"><a  class="chip"  href={("/mail/write")}>Write</a><a  class="chip"  href="/mail/templates">Templates</a><a  class="chip"  href="/mail/lists">Group addresses</a><form  method="post"  action="/mail/disconnect"><button  type="submit"  class="ghost small">Disconnect</button></form></span>{/if}</div>
   {#if F.t(dot?.MX?.Notice)}<p  class="muted"  data-mail-notice>{dot?.MX?.Notice}</p>{/if}
   {#if F.t(dot?.MX?.Error)}<p  class="error"  data-mail-error>{dot?.MX?.Error}</p>{/if}
   {#if !F.t(dot?.MX?.Configured)}
@@ -21,6 +21,7 @@
   </form>
   {:else if F.t(dot?.MX?.Compose)}
   <form  method="post"  action="/mail/send"  class="fields"  data-mail-write>
+    {#if F.len(dot?.MX?.Templates) > 0}<label  for="mxtp">Template</label><select  id="mxtp"  onchange={(e) => { if (e.currentTarget.value) location.assign("/mail/write?template=" + e.currentTarget.value); }}><option  value="">None</option>{#each F.rng(dot?.MX?.Templates) as [kt, tt]}<option  value={S(tt?.ID)}  selected={F.eq(dot?.MX?.TemplateID, tt?.ID)}>{tt?.Name}</option>{/each}</select>{/if}
     <label  for="mxt">To</label><input  id="mxt"  name="to"  value={S(dot?.MX?.To)}  required>
     <label  for="mxc">Cc</label><input  id="mxc"  name="cc"  value={S(dot?.MX?.Cc)}>
     <label  for="mxs">Subject</label><input  id="mxs"  name="subject"  value={S(dot?.MX?.Subject)}>

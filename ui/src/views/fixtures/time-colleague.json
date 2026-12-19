@@ -209,6 +209,8 @@
  "ManageableSpaces": null,
  "Marketing": null,
  "Me": "",
+ "Meet": null,
+ "MeetingsOn": false,
  "MentionedIn": null,
  "Message": "",
  "Messages": null,
@@ -375,6 +377,7 @@
  "SearchText": "",
  "SeeAllTime": false,
  "ServiceSpaces": null,
+ "Sharing": null,
  "Sheets": null,
  "ShowRemoved": false,
  "ShowSuspended": false,
@@ -455,5 +458,6 @@
  "WeekTo": "2026-12-16T09:30:00Z",
  "Weeks": null,
  "Wide": false,
- "WorkerOn": false
+ "WorkerOn": false,
+ "Write": null
 }

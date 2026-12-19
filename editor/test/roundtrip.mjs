@@ -47,6 +47,7 @@ const typed = [
   ['5*3 file_name [x]', r`5\*3 file\_name \[x\]`],
   ['# not a heading', r`\# not a heading`],
   ['> not a quote', r`\> not a quote`],
+  ['### not a heading', r`\### not a heading`],
   ['1. not a list', r`1\. not a list`],
   [r`C:\Users and \\server`, r`C:\Users and \\server`],
   ['a++b++c and ~~x~~', r`a\++b\++c and \~~x\~~`],

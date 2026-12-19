@@ -233,6 +233,46 @@ spec:
                   key: {{ .Values.assistant.apiKeySecretKey | quote }}
             {{- end }}
             {{- end }}
+            {{- $lk := include "hearth.companion" (dict "ctx" . "app" "livekit") | fromJson }}
+            {{- if and .Values.meetings.enabled $lk.name }}
+            - name: HEARTH_LIVEKIT_API_URL
+              value: {{ printf "http://%s.%s.svc.cluster.local:7880" $lk.name .Release.Namespace | quote }}
+            - name: HEARTH_LIVEKIT_URL
+              value: {{ .Values.meetings.publicUrl | default (index $lk.annotations "embernet.ai/public-url") | quote }}
+            - name: HEARTH_LIVEKIT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-keys" $lk.name | quote }}
+                  key: apiKey
+                  optional: true
+            - name: HEARTH_LIVEKIT_API_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-keys" $lk.name | quote }}
+                  key: apiSecret
+                  optional: true
+            {{- with .Values.meetings.dialIn }}
+            - name: HEARTH_LIVEKIT_DIALIN
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- $mox := include "hearth.companion" (dict "ctx" . "app" "mox") | fromJson }}
+            {{- if and .Values.moxApp.enabled $mox.name }}
+            - name: HEARTH_MOX_IMAP_HOST
+              value: {{ printf "%s.%s.svc.cluster.local" $mox.name .Release.Namespace | quote }}
+            - name: HEARTH_MOX_SMTP_HOST
+              value: {{ printf "%s.%s.svc.cluster.local" $mox.name .Release.Namespace | quote }}
+            - name: HEARTH_MOX_ADMIN_URL
+              value: {{ printf "http://%s.%s.svc.cluster.local:1080" $mox.name .Release.Namespace | quote }}
+            - name: HEARTH_MOX_DOMAIN
+              value: {{ index $mox.annotations "embernet.ai/mail-domain" | default "" | quote }}
+            - name: HEARTH_MOX_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-credentials" $mox.name | quote }}
+                  key: adminPassword
+                  optional: true
+            {{- end }}
             {{- if .Values.chat.gifs.apiKeySecret }}
             - name: HEARTH_GIPHY_API_KEY
               valueFrom:

@@ -40,15 +40,13 @@ const (
 	ErrParse = "#ERROR!"
 )
 
-var numRE = regexp.MustCompile(`^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
-
 // FromTyped reads what somebody typed in a cell that is not a formula.
 func FromTyped(s string) Val {
 	t := strings.TrimSpace(s)
 	switch {
 	case s == "":
 		return Val{}
-	case numRE.MatchString(t):
+	case isNumber(t):
 		f, err := strconv.ParseFloat(t, 64)
 		if err == nil {
 			return num(f)
@@ -100,7 +98,7 @@ func (v Val) number() (float64, string) {
 		return 0, v.S
 	}
 	t := strings.TrimSpace(v.S)
-	if numRE.MatchString(t) {
+	if isNumber(t) {
 		if f, err := strconv.ParseFloat(t, 64); err == nil {
 			return f, ""
 		}
@@ -136,8 +134,9 @@ type node struct {
 	args []*node
 	r1   string // ref or range ends
 	r2   string
-	val  Val // a worked out value standing in the tree
-	nr   int // rows of an array written in braces
+	val  *Val   // a worked out value standing in the tree
+	sh   string // the tab a reference names, "" for the formula's own
+	nr   int    // rows of an array written in braces
 	nc   int
 }
 
@@ -246,9 +245,41 @@ func (p *parser) postfix() *node {
 	return n
 }
 
-var tokRef = regexp.MustCompile(`^(?i)\$?[A-Z]{1,3}\$?[0-9]{1,5}`)
-var tokName = regexp.MustCompile(`^(?i)[A-Z_][A-Z0-9_.]*`)
-var tokNum = regexp.MustCompile(`^([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?`)
+// qualRefAt gives how many bytes of s are a tab name and its "!" when a cell or range follows, else 0.
+func qualRefAt(s string) int {
+	var l int
+	switch {
+	case len(s) > 0 && s[0] == '\'':
+		j := 1
+		for j < len(s) {
+			if s[j] == '\'' {
+				if j+1 < len(s) && s[j+1] == '\'' {
+					j += 2
+					continue
+				}
+				break
+			}
+			j++
+		}
+		if j+1 >= len(s) || s[j+1] != '!' {
+			return 0
+		}
+		l = j + 2
+	default:
+		j := 0
+		for j < len(s) && isNameChar(s[j]) {
+			j++
+		}
+		if j == 0 || j >= len(s) || s[j] != '!' {
+			return 0
+		}
+		l = j + 1
+	}
+	if scanRef(s[l:]) == 0 {
+		return 0
+	}
+	return l
+}
 
 func (p *parser) atom() *node {
 	p.ws()
@@ -284,6 +315,21 @@ func (p *parser) atom() *node {
 		p.err = true
 		p.i = len(p.s)
 		return &node{k: 's'}
+	case qualRefAt(rest) > 0:
+		l := qualRefAt(rest)
+		q := rest[:l-1]
+		name := q
+		if strings.HasPrefix(q, "'") {
+			name = strings.ReplaceAll(q[1:len(q)-1], "''", "'")
+		}
+		p.i += l
+		n := p.atom()
+		if n.k != 'r' && n.k != 'g' {
+			p.err = true
+			return n
+		}
+		n.sh = name
+		return n
 	case rest[0] == '{':
 		p.i++
 		n := &node{k: 'A', nr: 1, nc: 1}
@@ -315,27 +361,31 @@ func (p *parser) atom() *node {
 		p.i += 5
 		return &node{k: 'x', s: ErrRef}
 	}
-	if m := tokNum.FindString(rest); m != "" {
+	if n := scanNum(rest); n > 0 {
+		m := rest[:n]
 		p.i += len(m)
 		f, _ := strconv.ParseFloat(m, 64)
 		return &node{k: 'n', n: f}
 	}
-	if m := tokRef.FindString(rest); m != "" && (len(rest) == len(m) || !isNameChar(rest[len(m)]) && rest[len(m)] != '(') {
+	if n := scanRef(rest); n > 0 && (len(rest) == n || !isNameChar(rest[n]) && rest[n] != '(') {
+		m := rest[:n]
 		p.i += len(m)
 		a := strings.ToUpper(strings.ReplaceAll(m, "$", ""))
 		if p.peek(":") {
 			save := p.i
 			p.i++
-			if m2 := tokRef.FindString(p.s[p.i:]); m2 != "" {
-				p.i += len(m2)
+			if n2 := scanRef(p.s[p.i:]); n2 > 0 {
+				m2 := p.s[p.i : p.i+n2]
+				p.i += n2
 				return &node{k: 'g', r1: a, r2: strings.ToUpper(strings.ReplaceAll(m2, "$", ""))}
 			}
 			p.i = save
 		}
 		return &node{k: 'r', r1: a}
 	}
-	if m := tokName.FindString(rest); m != "" {
-		p.i += len(m)
+	if n := scanName(rest); n > 0 {
+		m := rest[:n]
+		p.i += n
 		up := strings.ToUpper(m)
 		if p.eat("(") {
 			var args []*node
@@ -373,7 +423,22 @@ func isNameChar(b byte) bool {
 // ---- evaluating ----
 
 // Eval works out the cells of one sheet.
+type tabSet struct {
+	root *Grid
+	ev   map[*Grid]*Eval
+}
+
+func (t *tabSet) eval(g *Grid) *Eval {
+	if e, ok := t.ev[g]; ok {
+		return e
+	}
+	e := &Eval{g: g, memo: map[string]Val{}, stack: map[string]bool{}, asts: map[string]*node{}, tabs: t}
+	t.ev[g] = e
+	return e
+}
+
 type Eval struct {
+	tabs  *tabSet
 	g     *Grid
 	memo  map[string]Val
 	stack map[string]bool
@@ -382,11 +447,34 @@ type Eval struct {
 	spill map[string]Val   // cells an array formula filled beside its own
 	arr   int              // above 0 while inside ARRAYFORMULA, where a range is an array
 	prep  bool
+	// makers, when set, lists the cells whose formulas fill others, so prepare need not look at every cell
+	makers map[string]bool
 }
 
 // NewEval starts working out g.
 func NewEval(g *Grid) *Eval {
-	return &Eval{g: g, memo: map[string]Val{}, stack: map[string]bool{}, asts: map[string]*node{}}
+	return (&tabSet{root: g, ev: map[*Grid]*Eval{}}).eval(g)
+}
+
+// NewTabEval works out one tab of a sheet that has several; formulas on it may name the others.
+func NewTabEval(root *Grid, tab string) *Eval {
+	t := root.Tab(tab)
+	if t == nil {
+		t = root
+	}
+	return (&tabSet{root: root, ev: map[*Grid]*Eval{}}).eval(t)
+}
+
+// forNode is the evaluator for the tab a reference points at: this one unless the reference names another.
+func (e *Eval) forNode(n *node) *Eval {
+	if n.sh == "" || e.tabs == nil {
+		return e
+	}
+	t := e.tabs.root.ByName(n.sh)
+	if t == nil {
+		return nil
+	}
+	return e.tabs.eval(t)
 }
 
 // Cell is the worked out value at an address.
@@ -396,6 +484,9 @@ func (e *Eval) Cell(a string) Val {
 		e.prepare()
 	}
 	if v, ok := e.memo[a]; ok {
+		if v.K == '~' { // asked for again while being worked out
+			return errv(ErrCirc)
+		}
 		return v
 	}
 	c := e.g.Cells[a]
@@ -410,12 +501,8 @@ func (e *Eval) Cell(a string) Val {
 		e.memo[a] = v
 		return v
 	}
-	if e.stack[a] {
-		return errv(ErrCirc)
-	}
-	e.stack[a] = true
+	e.memo[a] = Val{K: '~'}
 	v := e.formula(c.V[1:])
-	delete(e.stack, a)
 	if v.K == 'a' {
 		v = e.spillOut(a, v.A)
 	}
@@ -458,7 +545,11 @@ func (e *Eval) eval(n *node) Val {
 	case 'x':
 		return errv(n.s)
 	case 'r':
-		return e.Cell(n.r1)
+		ev := e.forNode(n)
+		if ev == nil {
+			return errv(ErrRef)
+		}
+		return ev.Cell(n.r1)
 	case 'g':
 		if e.arr > 0 {
 			vs, r, c := e.cells(n)
@@ -472,7 +563,7 @@ func (e *Eval) eval(n *node) Val {
 		}
 		return Val{K: 'a', A: &Arr{R: n.nr, C: n.nc, V: vs}}
 	case 'V':
-		return n.val
+		return *n.val
 	case 'v':
 		for i := len(e.env) - 1; i >= 0; i-- {
 			if v, ok := e.env[i][strings.ToUpper(n.s)]; ok {
@@ -620,6 +711,13 @@ func (e *Eval) binaryVals(op string, a, b Val) Val {
 
 // cells lists the values of a range, row by row.
 func (e *Eval) cells(n *node) ([]Val, int, int) {
+	ev := e.forNode(n)
+	if ev == nil {
+		return []Val{errv(ErrRef)}, 1, 1
+	}
+	if ev != e {
+		return ev.cells(&node{k: n.k, r1: n.r1, r2: n.r2})
+	}
 	r1, c1, ok1 := ParseAddr(n.r1)
 	r2, c2, ok2 := ParseAddr(n.r2)
 	if !ok1 || !ok2 {
@@ -946,10 +1044,14 @@ func (e *Eval) call(n *node) Val {
 		}
 		var v Val
 		if arg(0).k == 'r' {
-			if c := e.g.Cells[arg(0).r1]; c == nil || c.V == "" {
+			ev := e.forNode(arg(0))
+			if ev == nil {
+				return errv(ErrRef)
+			}
+			if c := ev.g.Cells[arg(0).r1]; c == nil || c.V == "" {
 				v = Val{}
 			} else {
-				v = e.Cell(arg(0).r1)
+				v = ev.Cell(arg(0).r1)
 			}
 		} else {
 			v = e.eval(arg(0))
@@ -1111,8 +1213,10 @@ func group(x float64, dec int, thousands bool, pre, post string) string {
 
 // FormulaValues works out every formula cell of the sheet once, for a client that would rather be handed the answers
 // than compute them cell by cell. Typed cells are left out: the client reads those itself.
-func FormulaValues(g *Grid) map[string]Val {
-	e := NewEval(g)
+func FormulaValues(g *Grid) map[string]Val { return formulaValuesOn(NewEval(g)) }
+
+func formulaValuesOn(e *Eval) map[string]Val {
+	g := e.g
 	type at struct {
 		a    string
 		r, c int
@@ -1142,6 +1246,16 @@ func FormulaValues(g *Grid) map[string]Val {
 				out[a] = v
 			}
 		}
+	}
+	return out
+}
+
+// TabValues works out every formula cell of every tab, keyed by tab ID ("" for the first).
+func TabValues(root *Grid) map[string]map[string]Val {
+	ts := &tabSet{root: root, ev: map[*Grid]*Eval{}}
+	out := map[string]map[string]Val{}
+	for _, t := range root.All() {
+		out[t.ID] = formulaValuesOn(ts.eval(t))
 	}
 	return out
 }

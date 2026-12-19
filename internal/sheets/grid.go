@@ -56,6 +56,49 @@ type Grid struct {
 	Cells  map[string]*Cell `json:"cells"`
 	W      map[string]int   `json:"w,omitempty"`
 	Charts []Chart          `json:"charts,omitempty"`
+
+	// Name and ID belong to a tab. The grid a document holds is its first tab and has no ID; the others are in Tabs,
+	// each a grid of its own. A document with one tab reads exactly as it did before tabs.
+	Name string  `json:"name,omitempty"`
+	ID   string  `json:"id,omitempty"`
+	Tabs []*Grid `json:"tabs,omitempty"`
+}
+
+// MaxTabs bounds how many tabs one sheet holds.
+const MaxTabs = 50
+
+// TabName is what a tab is called.
+func (g *Grid) TabName() string {
+	if g.Name == "" {
+		return "Sheet1"
+	}
+	return g.Name
+}
+
+// All lists the tabs in order, the first being the document's own grid.
+func (g *Grid) All() []*Grid { return append([]*Grid{g}, g.Tabs...) }
+
+// Tab finds a tab by its ID; the empty ID is the first tab.
+func (g *Grid) Tab(id string) *Grid {
+	if id == "" {
+		return g
+	}
+	for _, t := range g.Tabs {
+		if t.ID == id {
+			return t
+		}
+	}
+	return nil
+}
+
+// ByName finds a tab by its name, ignoring case.
+func (g *Grid) ByName(name string) *Grid {
+	for _, t := range g.All() {
+		if strings.EqualFold(t.TabName(), name) {
+			return t
+		}
+	}
+	return nil
 }
 
 // New is an empty sheet.
@@ -115,20 +158,27 @@ func ColIndex(s string) int {
 	return n - 1
 }
 
-var addrRE = regexp.MustCompile(`^([A-Z]{1,3})([0-9]{1,5})$`)
-
 // ParseAddr reads A1 into zero based row and column.
 func ParseAddr(a string) (row, col int, ok bool) {
-	m := addrRE.FindStringSubmatch(a)
-	if m == nil {
+	i, c := 0, 0
+	for i < len(a) && i < 3 && a[i] >= 'A' && a[i] <= 'Z' {
+		c = c*26 + int(a[i]-'A') + 1
+		i++
+	}
+	if i == 0 || i == len(a) || len(a)-i > 5 {
 		return 0, 0, false
 	}
-	r, _ := strconv.Atoi(m[2])
-	c := ColIndex(m[1])
-	if r < 1 || c < 0 {
+	r := 0
+	for j := i; j < len(a); j++ {
+		if !isDigit(a[j]) {
+			return 0, 0, false
+		}
+		r = r*10 + int(a[j]-'0')
+	}
+	if r < 1 {
 		return 0, 0, false
 	}
-	return r - 1, c, true
+	return r - 1, c - 1, true
 }
 
 // Addr writes zero based row and column as A1.
@@ -154,6 +204,8 @@ type Op struct {
 	Px    int       `json:"px,omitempty"`
 	Chart *Chart    `json:"chart,omitempty"`
 	ID    string    `json:"id,omitempty"`
+	Tab   string    `json:"tab,omitempty"`  // which tab a cell, row, column or chart edit is for; empty is the first
+	Name  string    `json:"name,omitempty"` // the name of a tab being added or renamed
 }
 
 // Kind is the editing layer's view of a sheet.
@@ -187,8 +239,226 @@ func (Kind) Transform(raw, done json.RawMessage) (json.RawMessage, error) {
 	return json.Marshal(TransformOp(a, b))
 }
 
-// Apply changes the sheet.
+// Apply changes the sheet. Edits to one tab go to that tab; adding, renaming, moving and removing tabs change the sheet.
 func (g *Grid) Apply(op Op) error {
+	switch op.T {
+	case "addtab", "duptab":
+		return g.addTab(op)
+	case "rntab":
+		t := g.Tab(op.Tab)
+		if t == nil {
+			return nil // the tab was removed first
+		}
+		if err := g.checkName(op.Name, t); err != nil {
+			return err
+		}
+		old := t.TabName()
+		t.Name = op.Name
+		g.renameRefs(old, op.Name)
+		return nil
+	case "deltab":
+		return g.delTab(op.Tab)
+	case "mvtab":
+		for i, t := range g.Tabs {
+			if t.ID == op.Tab {
+				to := min(max(op.At, 0), len(g.Tabs)-1)
+				g.Tabs = append(g.Tabs[:i], g.Tabs[i+1:]...)
+				g.Tabs = append(g.Tabs[:to], append([]*Grid{t}, g.Tabs[to:]...)...)
+				return nil
+			}
+		}
+		return nil
+	case "noop":
+		return nil
+	}
+	t := g.Tab(op.Tab)
+	if t == nil {
+		return nil // an edit for a tab that has since gone is dropped, the way a removed row drops its cells
+	}
+	op.Tab = ""
+	if err := t.applyIn(op); err != nil {
+		return err
+	}
+	if op.T == "ins" || op.T == "del" {
+		// other tabs may point into the tab that moved
+		for _, o := range g.All() {
+			if o == t {
+				continue
+			}
+			for _, c := range o.Cells {
+				if strings.HasPrefix(c.V, "=") {
+					c.V = rewriteRefsFor(c.V, op.Axis == "r", op.T == "del", op.At, op.N, false, t.TabName())
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (g *Grid) checkName(name string, self *Grid) error {
+	if strings.TrimSpace(name) == "" || len(name) > 100 {
+		return ErrBad
+	}
+	for _, o := range g.All() {
+		if o != self && strings.EqualFold(o.TabName(), name) {
+			return ErrBad
+		}
+	}
+	return nil
+}
+
+func (g *Grid) addTab(op Op) error {
+	if len(g.Tabs)+1 >= MaxTabs || op.ID == "" || g.Tab(op.ID) != nil || len(op.ID) > 40 {
+		return ErrBad
+	}
+	name := op.Name
+	if name == "" {
+		for i := len(g.Tabs) + 2; ; i++ {
+			name = "Sheet" + strconv.Itoa(i)
+			if g.ByName(name) == nil {
+				break
+			}
+		}
+	}
+	if err := g.checkName(name, nil); err != nil {
+		return err
+	}
+	nt := &Grid{ID: op.ID, Name: name, Rows: StartRows, Cols: StartCols, Cells: map[string]*Cell{}}
+	if op.T == "duptab" {
+		src := g.Tab(op.Tab)
+		if src == nil {
+			return ErrBad
+		}
+		b, _ := json.Marshal(src)
+		if err := json.Unmarshal(b, nt); err != nil {
+			return ErrBad
+		}
+		nt.ID, nt.Name, nt.Tabs = op.ID, name, nil
+		if nt.Cells == nil {
+			nt.Cells = map[string]*Cell{}
+		}
+	}
+	g.Tabs = append(g.Tabs, nt)
+	return nil
+}
+
+func (g *Grid) delTab(id string) error {
+	if len(g.Tabs) == 0 {
+		return ErrBad // a sheet keeps at least one tab
+	}
+	gone := g.Tab(id)
+	if gone == nil {
+		return nil
+	}
+	if id == "" {
+		// the first tab goes: the next one becomes the document's own grid
+		next := g.Tabs[0]
+		rest := g.Tabs[1:]
+		*g = Grid{Rows: next.Rows, Cols: next.Cols, Cells: next.Cells, W: next.W, Charts: next.Charts, Name: next.Name, Tabs: rest}
+	} else {
+		for i, t := range g.Tabs {
+			if t.ID == id {
+				g.Tabs = append(g.Tabs[:i], g.Tabs[i+1:]...)
+				break
+			}
+		}
+	}
+	// anything pointing at the removed tab is a #REF! now
+	for _, o := range g.All() {
+		for _, c := range o.Cells {
+			if strings.HasPrefix(c.V, "=") {
+				c.V = dropTabRefs(c.V, gone.TabName())
+			}
+		}
+	}
+	return nil
+}
+
+// renameRefs follows a renamed tab in every formula that names it.
+func (g *Grid) renameRefs(old, name string) {
+	for _, o := range g.All() {
+		for _, c := range o.Cells {
+			if strings.HasPrefix(c.V, "=") {
+				c.V = mapQualified(c.V, func(q, ref string) (string, bool) {
+					if strings.EqualFold(q, old) {
+						return quoteTab(name) + "!" + ref, true
+					}
+					return "", false
+				})
+			}
+		}
+	}
+}
+
+// dropTabRefs turns every reference to a removed tab into #REF!.
+func dropTabRefs(f, gone string) string {
+	return mapQualified(f, func(q, ref string) (string, bool) {
+		if strings.EqualFold(q, gone) {
+			return "#REF!", true
+		}
+		return "", false
+	})
+}
+
+var plainTab = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*$`)
+var cellLike = regexp.MustCompile(`(?i)^[A-Z]{1,3}[0-9]{1,5}$`)
+
+// quoteTab writes a tab's name the way a formula needs it.
+func quoteTab(name string) string {
+	if plainTab.MatchString(name) && !cellLike.MatchString(name) {
+		return name
+	}
+	return "'" + strings.ReplaceAll(name, "'", "''") + "'"
+}
+
+var qualRE = regexp.MustCompile(`(?i)(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(\$?[A-Z]{1,3}\$?[0-9]{1,5}(?::\$?[A-Z]{1,3}\$?[0-9]{1,5})?)`)
+
+// mapQualified rewrites the Tab!A1 references of a formula, leaving string literals alone.
+func mapQualified(f string, fn func(q, ref string) (string, bool)) string {
+	var out strings.Builder
+	i := 0
+	for i < len(f) {
+		if f[i] == '"' {
+			j := i + 1
+			for j < len(f) {
+				if f[j] == '"' {
+					if j+1 < len(f) && f[j+1] == '"' {
+						j += 2
+						continue
+					}
+					break
+				}
+				j++
+			}
+			if j >= len(f) {
+				j = len(f) - 1
+			}
+			out.WriteString(f[i : j+1])
+			i = j + 1
+			continue
+		}
+		next := strings.IndexByte(f[i:], '"')
+		seg := f[i:]
+		if next >= 0 {
+			seg = f[i : i+next]
+		}
+		out.WriteString(qualRE.ReplaceAllStringFunc(seg, func(m string) string {
+			sm := qualRE.FindStringSubmatch(m)
+			q := sm[2]
+			if sm[1] != "" || strings.HasPrefix(m, "'") {
+				q = strings.ReplaceAll(sm[1], "''", "'")
+			}
+			if r, ok := fn(q, sm[3]); ok {
+				return r
+			}
+			return m
+		}))
+		i += len(seg)
+	}
+	return out.String()
+}
+
+func (g *Grid) applyIn(op Op) error {
 	switch op.T {
 	case "set":
 		for _, s := range op.Cells {
@@ -349,7 +619,7 @@ func (g *Grid) structure(op Op) error {
 	}
 	for _, c := range g.Cells {
 		if strings.HasPrefix(c.V, "=") {
-			c.V = RewriteRefs(c.V, row, op.T == "del", op.At, op.N)
+			c.V = rewriteRefsFor(c.V, row, op.T == "del", op.At, op.N, true, g.TabName())
 		}
 	}
 	for i := range g.Charts {
@@ -362,6 +632,16 @@ func (g *Grid) structure(op Op) error {
 // no change; what moves is what a row or column change carries along. A browser rebases its unsent edits over what it
 // receives the same way, then replays them on the settled sheet, so every copy is the server's sheet plus its own edits.
 func TransformOp(a, b Op) Op {
+	switch b.T {
+	case "deltab":
+		if a.Tab == b.Tab && a.T != "addtab" && a.T != "duptab" {
+			return Op{T: "noop"} // the tab it was for is gone
+		}
+		return a
+	}
+	if a.Tab != b.Tab || b.T == "addtab" || b.T == "duptab" || b.T == "rntab" || b.T == "mvtab" || b.T == "noop" {
+		return a
+	}
 	switch b.T {
 	case "ins", "del":
 		switch a.T {
@@ -474,6 +754,42 @@ func identChar(b byte) bool {
 // RewriteRefs moves the cell references of a formula when rows or columns are inserted or removed, the way a
 // spreadsheet does: a reference past the change follows its cell, a reference to a removed cell becomes #REF!.
 func RewriteRefs(f string, row, del bool, at, n int) string {
+	return rewriteRefsFor(f, row, del, at, n, true, "")
+}
+
+// qualifierBefore reads the tab name written just before a reference, "" when there is none.
+func qualifierBefore(f string, s int) string {
+	if s < 2 || f[s-1] != '!' {
+		return ""
+	}
+	if f[s-2] == '\'' {
+		j := s - 3
+		for j >= 0 {
+			if f[j] == '\'' {
+				if j > 0 && f[j-1] == '\'' {
+					j -= 2
+					continue
+				}
+				break
+			}
+			j--
+		}
+		if j < 0 {
+			return ""
+		}
+		return strings.ReplaceAll(f[j+1:s-2], "''", "'")
+	}
+	j := s - 2
+	for j >= 0 && identChar(f[j]) {
+		j--
+	}
+	return f[j+1 : s-1]
+}
+
+// rewriteRefsFor is RewriteRefs for a formula that lives on a tab: references with no tab named belong to the formula's
+// own tab and move only when that tab is the one that changed (selfIsTarget); references that name a tab move when it
+// is the tab that changed.
+func rewriteRefsFor(f string, row, del bool, at, n int, selfIsTarget bool, target string) string {
 	var out strings.Builder
 	i := 0
 	for i < len(f) {
@@ -516,7 +832,12 @@ func RewriteRefs(f string, row, del bool, at, n int) string {
 		}
 		out.WriteString(f[i:s])
 		m := refRE.FindStringSubmatch(f[s:e])
-		out.WriteString(moveRef(m, row, del, at, n))
+		q := qualifierBefore(f, s)
+		if (q == "" && selfIsTarget) || (q != "" && target != "" && strings.EqualFold(q, target)) {
+			out.WriteString(moveRef(m, row, del, at, n))
+		} else {
+			out.WriteString(f[s:e])
+		}
 		i = e
 	}
 	return out.String()

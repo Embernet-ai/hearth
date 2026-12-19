@@ -65,8 +65,10 @@ import (
 	"github.com/Embernet-ai/hearth/internal/mail"
 	"github.com/Embernet-ai/hearth/internal/mailint"
 	"github.com/Embernet-ai/hearth/internal/mailsettings"
+	"github.com/Embernet-ai/hearth/internal/mailtools"
 	"github.com/Embernet-ai/hearth/internal/maint"
 	"github.com/Embernet-ai/hearth/internal/mautic"
+	"github.com/Embernet-ai/hearth/internal/meetings"
 	"github.com/Embernet-ai/hearth/internal/notify"
 	"github.com/Embernet-ai/hearth/internal/offline"
 	"github.com/Embernet-ai/hearth/internal/plant"
@@ -123,6 +125,10 @@ type Server struct {
 	crmMkt *crmmarketing.Service
 	// audience is the named lists a release or mailing goes to, on the contacts list and the lists page.
 	audience *audience.Service
+	// meet is video meetings on the company's own LiveKit server. Nil, or not On, and the Meetings page says it is not set up.
+	meet *meetings.Service
+	// mailtools is mail templates, merge, group addresses and aliases beside the mailbox.
+	mailtools *mailtools.Service
 	// crmForms is the contact page's form responses.
 	crmForms *crmforms.Service
 	// crmViews are the saved views of the companies, contacts and deals lists. Nil switches the saving off.
@@ -304,6 +310,10 @@ type Deps struct {
 	Ops crmops.Lister
 	// Audience keeps the named lists a press release or mailing goes to.
 	Audience *audience.Service
+	// Meetings is video meetings.
+	Meetings *meetings.Service
+	// MailTools is mail templates, merge, group addresses and aliases.
+	MailTools *mailtools.Service
 	// CRMMarketing shows a contact's Mautic segments and campaigns on their page. Nil when Mautic is not connected.
 	CRMMarketing *crmmarketing.Service
 	// CRMForms shows a contact's Formbricks responses on their page. Nil when Formbricks is not connected.
@@ -376,6 +386,8 @@ func New(d Deps) (*Server, error) {
 		crmOps:     newCRMOps(d.Ops),
 		crmMkt:     d.CRMMarketing,
 		audience:   d.Audience,
+		meet:       d.Meetings,
+		mailtools:  d.MailTools,
 		crmForms:   d.CRMForms,
 		forms:      d.Forms,
 		social:     d.Social,
@@ -976,8 +988,14 @@ type page struct {
 	// Uni is the data of the University page, and UniversityOn shows its entry in the rail.
 	Uni          *UniversityView `json:",omitempty"`
 	UniversityOn bool            `json:",omitempty"`
+	// MeetingsOn shows Meetings in the rail: the Video meetings app is installed beside Hearth.
+	MeetingsOn bool `json:",omitempty"`
 	// MX is the data of the mail pages.
 	MX *MXPage
+	// Meet is the data of the meetings pages.
+	Meet *MeetPage
+	// Sharing is the calendar's sharing section: shared calendars to draw, and who this person has shared theirs with.
+	Sharing *CalSharePage
 	// AI is the data of the assistant pages.
 	AI *AIPage
 	// WS is the data of the workspace pages.
@@ -988,6 +1006,8 @@ type page struct {
 	Notebook *NotebookPage
 	// Decks is the data of the slides pages.
 	Decks *DecksPage
+	// Write is the data of the Documents editor page.
+	Write *WritePage
 	// WSImport is the page that moves a Google Workspace or Microsoft 365 account over.
 	WSImport      *WorkspaceImportPage
 	UnownedType   string
@@ -1125,6 +1145,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.ToolsOn = len(s.tools) > 0
 	p.PhoneURL = s.phoneURL
 	p.UniversityOn = s.uni != nil
+	p.MeetingsOn = s.meetOn()
 	p.Today = time.Now().Format("2006-01-02")
 	// The list page drives its space filter entirely from this query param and
 	// never sets SpaceID itself, so reading it here is the only place it comes
@@ -1515,6 +1536,19 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /settings/blocklist", s.getBlocklist)
 	authed.HandleFunc("POST /settings/blocklist", s.postBlocklistAdd)
 	authed.HandleFunc("POST /settings/blocklist/{id}/remove", s.postBlocklistRemove)
+	authed.HandleFunc("GET /meetings", s.getMeetings)
+	authed.HandleFunc("POST /meetings", s.postMeetingStart)
+	authed.HandleFunc("GET /meetings/{id}", s.getMeeting)
+	authed.HandleFunc("POST /meetings/{id}/{verb}", s.postMeetingVerb)
+	authed.HandleFunc("GET /mail/lists", s.getMailLists)
+	authed.HandleFunc("POST /mail/lists", s.postMailListCreate)
+	authed.HandleFunc("POST /mail/lists/{id}/{verb}", s.postMailListVerb)
+	authed.HandleFunc("POST /mail/aliases", s.postMailAlias)
+	authed.HandleFunc("POST /mail/aliases/remove", s.postMailAliasRemove)
+	authed.HandleFunc("GET /mail/templates", s.getMailTemplates)
+	authed.HandleFunc("POST /mail/templates", s.postMailTemplate)
+	authed.HandleFunc("POST /mail/templates/{id}/archive", s.postMailTemplateArchive)
+	authed.HandleFunc("POST /mail/merge", s.postMailMerge)
 	authed.HandleFunc("GET /mail", s.getMail)
 	authed.HandleFunc("GET /mail/message", s.getMailMessage)
 	authed.HandleFunc("GET /mail/write", s.getMailCompose)
@@ -1675,6 +1709,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /calendar", s.postCalendarEvent)
 	authed.HandleFunc("POST /calendar/{id}/delete", s.deleteCalendarEvent)
 	authed.HandleFunc("POST /calendar/feed", s.postCalendarFeed)
+	authed.HandleFunc("POST /calendar/share", s.postCalendarShare)
+	authed.HandleFunc("POST /calendar/share/{id}/remove", s.postCalendarUnshare)
 	authed.HandleFunc("GET /time/approvals", s.getApprovals)
 	authed.HandleFunc("POST /time/approvals/bulk", s.postApprovalsBulk)
 	authed.HandleFunc("POST /time/approvals/{entry}", s.postApproval)
@@ -1767,6 +1803,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /chat/api/search", s.chatSearch)
 	authed.HandleFunc("POST /dm", s.chatOpenDM)
 	authed.HandleFunc("POST /spaces/{id}/department", s.setDepartment)
+	authed.HandleFunc("GET /write/{id}", s.getWrite)
+	authed.HandleFunc("POST /write/{id}/title", s.postWriteTitle)
 	authed.HandleFunc("GET /sheets", s.getSheets)
 	authed.HandleFunc("POST /sheets", s.postSheetCreate)
 	authed.HandleFunc("GET /sheets/{id}", s.getSheet)
@@ -1781,6 +1819,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /collab/{id}/ops", s.collabOps)
 	authed.HandleFunc("POST /collab/{id}/ops", s.collabSubmit)
 	authed.HandleFunc("POST /collab/{id}/presence", s.collabPresence)
+	authed.HandleFunc("POST /collab/{id}/convert", s.collabConvert)
 	authed.HandleFunc("GET /chat/api/areas", s.chatAreas)
 	authed.HandleFunc("GET /search/unified", s.getUnifiedSearch)
 	authed.HandleFunc("GET /chat/api/channels", s.chatChannels)
@@ -3013,8 +3052,16 @@ func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notify(id.OrgID, "document")
+	// The document editor sends a picture and wants its address back, not a redirect to the page.
+	if r.URL.Query().Get("json") == "1" {
+		s.writeJSON(w, http.StatusOK, map[string]string{"id": uploaded.ID, "name": header.Filename, "src": "/documents/" + docID + "/files/" + uploaded.ID + "?inline=1"})
+		return
+	}
 	http.Redirect(w, r, "/documents/"+docID, http.StatusSeeOther)
 }
+
+// inlineTypes are the pictures a page may show in place. SVG is left out on purpose: it can carry script.
+var inlineTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true}
 
 func (s *Server) downloadFile(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
@@ -3036,8 +3083,12 @@ func (s *Server) downloadFile(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", meta.ContentType)
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", meta.Size))
+	disp := "attachment"
+	if r.URL.Query().Get("inline") == "1" && inlineTypes[strings.ToLower(meta.ContentType)] {
+		disp = "inline"
+	}
 	w.Header().Set("Content-Disposition",
-		fmt.Sprintf("attachment; filename=%q", meta.Filename))
+		fmt.Sprintf("%s; filename=%q", disp, meta.Filename))
 	// The digest travels with the bytes so a caller can verify independently.
 	w.Header().Set("X-Content-SHA256", meta.Digest())
 

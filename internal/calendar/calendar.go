@@ -71,6 +71,9 @@ type Entry struct {
 	OwnerName string
 	// Link is an address somewhere else, for an entry Hearth does not own.
 	Link string
+	// Shared is an event on a colleague's calendar shared with the viewer, and Editable says they may remove it.
+	Shared   bool
+	Editable bool
 }
 
 // Service reads and writes the calendar.

@@ -30,7 +30,7 @@ fullnameOverride: ""
 # probe reports healthy. That failure is completely silent and has happened once.
 image:
   repository: ghcr.io/embernet-ai/hearth-community
-  tag: "2.54.7"
+  tag: "2.55.0"
   pullPolicy: Always
   # Not needed for the default image, which is public. Set it only if you pull from a private mirror.
   pullSecrets: []
@@ -182,6 +182,21 @@ assistant:
     service: ""
     port: 11434
     model: llama3.1:8b
+
+# ─── Companion apps from the Store ──────────────────────────────────────────────
+# Video meetings (the livekit app) and the mail server (the mox app) are installed from the Store in the same namespace. Hearth finds
+# each by its app label and fills in its own settings: nothing to type. With neither installed Hearth runs as it always has.
+meetings:
+  # Use the Video meetings app when it is in this namespace.
+  enabled: true
+  # The address browsers join (wss://...). Empty takes the one the app publishes.
+  publicUrl: ""
+  # The phone number people call to join by phone, when the app's dial-in is wired to a trunk.
+  dialIn: ""
+# Use the mail server app (mox) when it is in this namespace: Hearth fills in the mail server settings and manages group addresses
+# and aliases through its admin API.
+moxApp:
+  enabled: true
 
 # ─── Secrets ───────────────────────────────────────────────────────────────────
 # The Secret Hearth reads. An install that brings its own names it here and the chart never touches it. An install with none (a Store

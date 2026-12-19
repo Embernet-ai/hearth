@@ -11,6 +11,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -43,6 +44,10 @@ func (s *Server) getCalendar(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusInternalServerError, "could not read the calendar")
 		return
 	}
+
+	// Colleagues' calendars shared with this person, drawn over their own when ticked. Sharing is the Postgres calendar's; a
+	// deployment whose calendar is kept elsewhere simply has no sharing section.
+	sharing := s.calendarSharing(r, from, to, &entries)
 
 	// Whether they already have a feed. The token itself is never shown again,
 	// because only its hash is stored, so the page offers to replace rather
@@ -82,6 +87,8 @@ func (s *Server) getCalendar(w http.ResponseWriter, r *http.Request) {
 		// render. It is never read back from anywhere.
 		FeedToken: strings.TrimSpace(r.URL.Query().Get("token")),
 		BaseURL:   s.baseURL,
+		Meet:      &MeetPage{On: s.meetOn()},
+		Sharing:   sharing,
 	})
 }
 
@@ -174,13 +181,26 @@ func (s *Server) postCalendarEvent(w http.ResponseWriter, r *http.Request) {
 		end = start
 	}
 
-	if _, err := s.calendar.Create(r.Context(), id.OrgID, id.PrincipalID, cal.Params{
+	params := cal.Params{
 		Title:    r.FormValue("title"),
 		Notes:    r.FormValue("notes"),
 		Place:    r.FormValue("location"),
 		StartsAt: start, EndsAt: end, AllDay: allDay,
 		SpaceID: strings.TrimSpace(r.FormValue("department")),
-	}); err != nil {
+	}
+	var err2 error
+	// An event for a colleague whose calendar was shared with edit rights goes on their calendar.
+	if owner := strings.TrimSpace(r.FormValue("calendar")); owner != "" && owner != id.PrincipalID {
+		sh, ok := s.calendar.(*cal.Service)
+		if !ok {
+			s.fail(w, r, http.StatusNotFound, "calendars are not shared on this deployment")
+			return
+		}
+		_, err2 = sh.CreateOn(r.Context(), id.OrgID, id.PrincipalID, owner, params)
+	} else {
+		_, err2 = s.calendar.Create(r.Context(), id.OrgID, id.PrincipalID, params)
+	}
+	if err := err2; err != nil {
 		s.log.WarnContext(r.Context(), "create event refused", "error", err)
 		s.fail(w, r, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "calendar: "))
 		return
@@ -203,6 +223,12 @@ func parseWhen(v string, allDay bool) (time.Time, error) {
 func (s *Server) deleteCalendarEvent(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	err := s.calendar.Delete(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"))
+	if errors.Is(err, cal.ErrNotFound) {
+		// Not theirs: it may be on a calendar whose owner gave them edit rights.
+		if sh, ok := s.calendar.(*cal.Service); ok {
+			err = sh.DeleteShared(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"))
+		}
+	}
 	switch {
 	case errors.Is(err, cal.ErrNotFound):
 		s.fail(w, r, http.StatusForbidden, "that is not yours to remove")
@@ -274,4 +300,91 @@ func (s *Server) getCalendarFeed(w http.ResponseWriter, r *http.Request) {
 	// its content is somebody's movements.
 	w.Header().Set("Cache-Control", "private, no-store")
 	_, _ = w.Write([]byte(cal.ICS(name+" · Hearth", s.baseURL, entries, time.Now())))
+}
+
+// CalSharePage is the calendar sharing section: whose calendars are drawn over this one, who has been given this person's, and the
+// people and teams to give it to.
+type CalSharePage struct {
+	// With are the owners ticked, Others the calendars shared with this person, Mine the grants they have made.
+	With   []string
+	Others []cal.Shared
+	Mine   []cal.Share
+	People []docsPerson
+	Teams  []calTeam
+}
+
+type docsPerson struct{ ID, Name string }
+type calTeam struct{ ID, Name string }
+
+// calendarSharing reads the sharing section and adds the ticked colleagues' events to the entries.
+func (s *Server) calendarSharing(r *http.Request, from, to time.Time, entries *[]cal.Entry) *CalSharePage {
+	sh, ok := s.calendar.(*cal.Service)
+	if !ok {
+		return nil
+	}
+	id := auth.From(r.Context())
+	pg := &CalSharePage{With: r.URL.Query()["with"]}
+	var err error
+	if pg.Others, err = sh.SharedWithMe(r.Context(), id.OrgID, id.PrincipalID); err != nil {
+		s.log.WarnContext(r.Context(), "shared calendars", "error", err)
+		return nil
+	}
+	pg.Mine, _ = sh.MyShares(r.Context(), id.OrgID, id.PrincipalID)
+	if len(pg.With) > 0 {
+		if extra, err := sh.SharedBetween(r.Context(), id.OrgID, id.PrincipalID, pg.With, from, to); err == nil {
+			*entries = append(*entries, extra...)
+			sort.SliceStable(*entries, func(i, j int) bool { return (*entries)[i].StartsAt.Before((*entries)[j].StartsAt) })
+		}
+	}
+	if people, err := s.assignable(r); err == nil {
+		for _, p := range people {
+			if p.ID != id.PrincipalID {
+				pg.People = append(pg.People, docsPerson{ID: p.ID, Name: p.Name})
+			}
+		}
+	}
+	if s.teams != nil {
+		if ts, err := s.teams.List(r.Context(), id.OrgID); err == nil {
+			for _, t := range ts {
+				pg.Teams = append(pg.Teams, calTeam{ID: t.ID, Name: t.Name})
+			}
+		}
+	}
+	return pg
+}
+
+func (s *Server) postCalendarShare(w http.ResponseWriter, r *http.Request) {
+	sh, ok := s.calendar.(*cal.Service)
+	if !ok {
+		s.fail(w, r, http.StatusNotFound, "calendars are not shared on this deployment")
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	id := auth.From(r.Context())
+	kind, who := "person", r.FormValue("person")
+	if t := r.FormValue("team"); t != "" {
+		kind, who = "team", t
+	}
+	if err := sh.Share(r.Context(), id.OrgID, id.PrincipalID, kind, who, r.FormValue("edit") == "1"); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "pick somebody else to share with")
+		return
+	}
+	http.Redirect(w, r, "/calendar", http.StatusSeeOther)
+}
+
+func (s *Server) postCalendarUnshare(w http.ResponseWriter, r *http.Request) {
+	sh, ok := s.calendar.(*cal.Service)
+	if !ok {
+		s.fail(w, r, http.StatusNotFound, "calendars are not shared on this deployment")
+		return
+	}
+	id := auth.From(r.Context())
+	if err := sh.Unshare(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id")); err != nil {
+		s.fail(w, r, http.StatusNotFound, "that share is not there")
+		return
+	}
+	http.Redirect(w, r, "/calendar", http.StatusSeeOther)
 }

@@ -1,0 +1,631 @@
+// The Documents editor: a ProseMirror document written as JSON, edited by several people at once. The page holds
+// <div data-richdoc="<document id>" data-edit="1|0">; this draws the toolbar, the page and the status line into it.
+//
+// Editing together is the prosemirror-collab model against internal/collab Rich: steps go up with the revision they were written
+// against, a 409 "behind" means fetch what was missed, rebase, send again. The server's revision counts edits; prosemirror-collab
+// counts steps, so the two are kept apart (rev here, collab version inside the plugin).
+import { Editor } from '@tiptap/core'
+import { Step } from '@tiptap/pm/transform'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { Extension } from '@tiptap/core'
+import { collab, sendableSteps, receiveTransaction } from 'prosemirror-collab'
+import { markdownToRich, richToMarkdown } from './convert.js'
+import { richExtensions } from './rich-ext.js'
+import { headings, findState, findSet, findStep, replaceOne, replaceAll } from './features.js'
+
+const carets = new PluginKey('hearthCarets')
+const Carets = Extension.create({
+  name: 'hearthCarets',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: carets,
+        state: {
+          init: () => DecorationSet.empty,
+          apply(tr, set) {
+            const list = tr.getMeta(carets)
+            if (list) {
+              const size = tr.doc.content.size
+              const ds = []
+              for (const p of list) {
+                const a = Math.max(0, Math.min(p.from, size)), b = Math.max(0, Math.min(p.to, size))
+                if (a !== b) ds.push(Decoration.inline(Math.min(a, b), Math.max(a, b), { class: 'rd-sel', style: `background:${p.color}33` }))
+                const w = document.createElement('span')
+                w.className = 'rd-caret'
+                w.style.borderColor = p.color
+                const f = document.createElement('span')
+                f.className = 'rd-caret-flag'
+                f.style.background = p.color
+                f.textContent = p.name
+                w.appendChild(f)
+                ds.push(Decoration.widget(b, w, { side: 1, key: 'c' + p.id }))
+              }
+              return DecorationSet.create(tr.doc, ds)
+            }
+            return set.map(tr.mapping, tr.doc)
+          },
+        },
+        props: { decorations: (state) => carets.getState(state) },
+      }),
+    ]
+  },
+})
+
+const FONTS = ['Arial', 'Georgia', 'Times New Roman', 'Courier New', 'Verdana', 'Trebuchet MS', 'Comic Sans MS', 'Impact', 'Inter', 'Roboto', 'Lato', 'Open Sans', 'Merriweather']
+const SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 30, 36, 48, 60, 72, 96]
+
+function json(url, body) {
+  const opt = { credentials: 'same-origin', headers: { Accept: 'application/json' } }
+  if (body !== undefined) {
+    opt.method = 'POST'
+    opt.headers['Content-Type'] = 'application/json'
+    opt.body = JSON.stringify(body)
+  }
+  return fetch(url, opt).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
+}
+
+class Session {
+  constructor(host, id, canEdit) {
+    this.host = host
+    this.id = id
+    this.canEdit = canEdit
+    this.rev = 0
+    this.client = 'c' + Math.random().toString(36).slice(2, 10)
+    this.sending = false
+    this.again = false
+    this.dead = false
+    this.me = ''
+    this.peers = []
+  }
+
+  async start() {
+    const r = await json(`/collab/${this.id}/open`)
+    if (r.status !== 200) throw new Error(r.json.error || 'cannot open')
+    let doc
+    if (r.json.format === 'rich') {
+      this.rev = r.json.rev
+      doc = JSON.parse(r.json.body)
+    } else {
+      // The first time an older document is opened it becomes a rich one, and what it said stays in its history.
+      const conv = markdownToRich(r.json.body || '')
+      if (this.canEdit) {
+        const c = await json(`/collab/${this.id}/convert`, { body: conv, version: r.json.version })
+        // somebody opened it first: open it again, now it is rich
+        if (c.status === 409 && !this.retried) {
+          this.retried = true
+          return this.start()
+        }
+        if (c.status !== 200) throw new Error(c.json.error || 'cannot convert')
+        this.rev = c.json.rev
+      } else {
+        this.rev = r.json.rev
+      }
+      doc = conv
+    }
+    this.title = r.json.title
+    this.build(doc)
+    window.addEventListener('hearth:collab', (this.onLive = (ev) => this.live(ev.detail || {})))
+    this.beat = setInterval(() => this.ping(), 4000)
+    this.ping()
+  }
+
+  build(doc) {
+    const s = this
+    const el = document.createElement('div')
+    el.className = 'rd-page'
+    s.host.querySelector('.rd-scroll').appendChild(el)
+    const editor = new Editor({
+      element: el,
+      editable: s.canEdit,
+      extensions: [
+        ...richExtensions(),
+        Carets,
+        Extension.create({
+          name: 'hearthCollab',
+          addProseMirrorPlugins: () => [collab({ version: 0, clientID: s.client })],
+        }),
+      ],
+      content: doc,
+      editorProps: {
+        handlePaste: (_v, ev) => {
+          const fs = [...(ev.clipboardData ? ev.clipboardData.files : [])].filter((f) => f.type.startsWith('image/'))
+          if (!fs.length || !s.canEdit) return false
+          s.addImages(fs)
+          return true
+        },
+        handleDrop: (_v, ev) => {
+          const fs = [...(ev.dataTransfer ? ev.dataTransfer.files : [])].filter((f) => f.type.startsWith('image/'))
+          if (!fs.length || !s.canEdit) return false
+          ev.preventDefault()
+          s.addImages(fs)
+          return true
+        },
+        attributes: { class: 'rd-doc', spellcheck: 'true', 'aria-label': 'Document', role: 'textbox', 'aria-multiline': 'true' },
+      },
+      onTransaction: () => {
+        s.status()
+        s.toolbarState()
+        s.schedule()
+      },
+      onSelectionUpdate: () => s.caretMoved(),
+    })
+    s.editor = editor
+    editor.on('selectionUpdate', () => s.toolbarState())
+  }
+
+  schedule() {
+    if (this.timer || this.dead || !this.editor) return
+    this.timer = setTimeout(() => {
+      this.timer = null
+      this.flush()
+    }, 120)
+  }
+
+  async flush() {
+    const s = this
+    if (s.dead || s.sending || !s.canEdit) return
+    const sendable = sendableSteps(s.editor.state)
+    if (!sendable) return
+    s.sending = true
+    s.setSaved('Saving')
+    let r
+    try {
+      r = await json(`/collab/${s.id}/ops`, {
+        base: s.rev,
+        op: { client: s.client, steps: sendable.steps.map((x) => x.toJSON()), doc: s.editor.state.doc.toJSON() },
+      })
+    } catch (e) {
+      s.sending = false
+      setTimeout(() => s.flush(), 1500)
+      return
+    }
+    s.sending = false
+    if (r.status === 409 && r.json.behind) {
+      await s.pull()
+      return s.flush()
+    }
+    if (r.status === 429 || r.status >= 500) {
+      // told to slow down, or the server is busy: keep what is typed and try again in a moment
+      s.setSaved('Retrying')
+      setTimeout(() => s.flush(), 1500)
+      return
+    }
+    if (r.status !== 200) {
+      s.setSaved(r.json.error || 'Not saved')
+      return
+    }
+    const op = r.json.op
+    const steps = op.steps.map((j) => Step.fromJSON(s.editor.schema, j))
+    s.editor.view.dispatch(receiveTransaction(s.editor.state, steps, steps.map(() => s.client)))
+    s.rev = r.json.rev
+    s.setSaved(sendableSteps(s.editor.state) ? 'Saving' : 'Saved')
+    // what was typed while that edit was on its way goes up as one edit after a short wait, not one request per key
+    if (sendableSteps(s.editor.state)) s.schedule()
+    else if (s.again) {
+      s.again = false
+      s.pull()
+    }
+  }
+
+  async pull() {
+    const s = this
+    if (s.pulling || s.dead) {
+      s.again = true
+      return
+    }
+    s.pulling = true
+    try {
+      const r = await json(`/collab/${s.id}/ops?since=${s.rev}`)
+      if (r.status !== 200) return
+      s.me = r.json.me || s.me
+      for (const o of r.json.ops || []) {
+        if (o.rev !== s.rev + 1) continue
+        const steps = (o.op.steps || []).map((j) => Step.fromJSON(s.editor.schema, j))
+        s.editor.view.dispatch(receiveTransaction(s.editor.state, steps, steps.map(() => o.op.client)))
+        s.rev = o.rev
+      }
+    } finally {
+      s.pulling = false
+    }
+    if (s.again) {
+      s.again = false
+      s.pull()
+    }
+  }
+
+  live(d) {
+    if (d.name === 'presence') return this.showPeers(d.peers || [])
+    if (d.name === 'collab' && d.rev > this.rev) this.pull()
+  }
+
+  caretMoved() {
+    if (this.moved || this.dead) return
+    this.moved = setTimeout(() => {
+      this.moved = null
+      this.ping()
+    }, 350)
+  }
+
+  async ping() {
+    if (this.dead) return
+    const sel = this.editor ? [this.editor.state.selection.anchor, this.editor.state.selection.head] : [0, 0]
+    try {
+      const r = await json(`/collab/${this.id}/presence`, { sel })
+      if (r.status === 200) {
+        this.me = r.json.me || this.me
+        this.showPeers(r.json.peers || [])
+        if (r.json.rev > this.rev) this.pull()
+      }
+    } catch (e) {
+      /* the next beat tries again */
+    }
+  }
+
+  showPeers(peers) {
+    const list = peers.filter((p) => p.id !== this.me && p.sel && p.sel.length === 2).map((p) => ({ id: p.id, name: p.name, color: p.color, from: p.sel[0], to: p.sel[1] }))
+    this.editor.view.dispatch(this.editor.state.tr.setMeta(carets, list).setMeta('addToHistory', false))
+    const chips = this.host.querySelector('.rd-peers')
+    chips.textContent = ''
+    for (const p of peers.filter((q) => q.id !== this.me)) {
+      const c = document.createElement('span')
+      c.className = 'rd-chip'
+      c.style.borderColor = p.color
+      c.textContent = p.name
+      chips.appendChild(c)
+    }
+  }
+
+  setSaved(t) {
+    const el = this.host.querySelector('.rd-saved')
+    if (el) el.textContent = t
+  }
+
+  status() {
+    if (!this.editor) return
+    const el = this.host.querySelector('.rd-count')
+    if (!el) return
+    const cc = this.editor.storage.characterCount
+    el.textContent = `${cc.words()} words, ${cc.characters()} characters`
+  }
+
+  toolbarState() {
+    if (!this.editor) return
+    const tb = this.host.querySelector('.rd-toolbar')
+    if (!tb) return
+    const e = this.editor
+    for (const b of tb.querySelectorAll('[data-active]')) {
+      const cut = b.dataset.active.indexOf(':')
+      const name = cut < 0 ? b.dataset.active : b.dataset.active.slice(0, cut)
+      const attrs = cut < 0 ? '' : b.dataset.active.slice(cut + 1)
+      b.setAttribute('aria-pressed', String(attrs ? e.isActive(name, JSON.parse(attrs)) : e.isActive(name)))
+    }
+    const head = tb.querySelector('[data-style]')
+    if (head) {
+      let v = 'p'
+      for (let i = 1; i <= 6; i++) if (e.isActive('heading', { level: i })) v = 'h' + i
+      head.value = v
+    }
+    const ff = tb.querySelector('[data-font]')
+    if (ff) ff.value = e.getAttributes('textStyle').fontFamily || ''
+    const fs = tb.querySelector('[data-size]')
+    if (fs) fs.value = (e.getAttributes('textStyle').fontSize || '').replace('pt', '')
+  }
+
+  outlineSoon() {
+    if (this.outlineTimer) return
+    this.outlineTimer = setTimeout(() => {
+      this.outlineTimer = null
+      this.outline()
+    }, 300)
+  }
+
+  outline() {
+    const el = this.host.querySelector('.rd-outline')
+    if (!el || !this.editor) return
+    el.textContent = ''
+    const t = document.createElement('div')
+    t.className = 'rd-outline-title'
+    t.textContent = 'Outline'
+    el.appendChild(t)
+    const hs = headings(this.editor.state.doc)
+    if (!hs.length) {
+      const p = document.createElement('div')
+      p.className = 'muted small'
+      p.textContent = 'Headings you add appear here.'
+      el.appendChild(p)
+      return
+    }
+    for (const h of hs) {
+      const a = document.createElement('a')
+      a.href = '#'
+      a.className = 'rd-ol-' + h.level
+      a.textContent = h.text
+      a.addEventListener('click', (ev) => {
+        ev.preventDefault()
+        const d = this.editor.view.nodeDOM(h.pos)
+        if (d && d.scrollIntoView) d.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      })
+      el.appendChild(a)
+    }
+  }
+
+  toggleOutline() {
+    const el = this.host.querySelector('.rd-outline')
+    el.hidden = !el.hidden
+    for (const b of this.host.querySelectorAll('[data-active="outline-toggle"]')) b.setAttribute('aria-pressed', String(!el.hidden))
+  }
+
+  openFind() {
+    this.findEl.hidden = false
+    const i = this.findEl.querySelector('.rd-find-in')
+    const sel = this.editor.state.selection
+    if (!sel.empty && sel.to - sel.from < 80) i.value = this.editor.state.doc.textBetween(sel.from, sel.to)
+    i.focus()
+    i.select()
+    i.dispatchEvent(new Event('input'))
+  }
+
+  closeFind() {
+    this.findEl.hidden = true
+    findSet(this.editor.view, { term: '', matches: [] })
+    this.editor.commands.focus()
+  }
+
+  async addImages(files) {
+    for (const f of files) {
+      if (!/^image\/(png|jpeg|gif|webp)$/.test(f.type)) continue
+      try {
+        const up = await uploadImage(this.id, f)
+        this.editor.chain().focus().setImage({ src: up.src, alt: f.name.replace(/\.[^.]+$/, '') }).run()
+      } catch (err) {
+        this.setSaved(err.message)
+      }
+    }
+  }
+
+  pickImage() {
+    const i = document.createElement('input')
+    i.type = 'file'
+    i.accept = 'image/png,image/jpeg,image/gif,image/webp'
+    i.multiple = true
+    i.addEventListener('change', () => this.addImages([...i.files]))
+    i.click()
+  }
+
+  stop() {
+    this.dead = true
+    clearInterval(this.beat)
+    window.removeEventListener('hearth:collab', this.onLive)
+    this.editor && this.editor.destroy()
+  }
+}
+
+// A picture goes to the document's files and comes back as an address the page can show.
+async function uploadImage(id, file) {
+  const fd = new FormData()
+  fd.append('file', file, file.name || 'picture.png')
+  const r = await fetch(`/documents/${id}/files?json=1`, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } })
+  if (!r.ok) throw new Error('The picture could not be saved')
+  return r.json()
+}
+
+function btn(label, title, cmd, active) {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = 'ghost small'
+  b.innerHTML = label
+  b.title = title
+  b.setAttribute('aria-label', title)
+  if (active) {
+    b.dataset.active = active
+    b.setAttribute('aria-pressed', 'false')
+  }
+  b.addEventListener('mousedown', (ev) => ev.preventDefault())
+  b.addEventListener('click', cmd)
+  return b
+}
+function select(cls, title, options, onChange) {
+  const el = document.createElement('select')
+  el.className = 'rd-select'
+  el.title = title
+  el.setAttribute('aria-label', title)
+  el.setAttribute(cls, '')
+  for (const [v, t] of options) {
+    const o = document.createElement('option')
+    o.value = v
+    o.textContent = t
+    el.appendChild(o)
+  }
+  el.addEventListener('change', () => onChange(el.value))
+  return el
+}
+
+function toolbar(s) {
+  // at phone width the three lists carry short labels so none is cut off
+  const small = window.matchMedia && window.matchMedia('(max-width: 640px)').matches
+  const e = () => s.editor.chain().focus()
+  const tb = document.createElement('div')
+  tb.className = 'rd-toolbar'
+  tb.setAttribute('role', 'toolbar')
+  tb.setAttribute('aria-label', 'Formatting')
+  const add = (...els) => els.forEach((x) => tb.appendChild(x))
+  const sep = () => {
+    const x = document.createElement('span')
+    x.className = 'rd-sep'
+    return x
+  }
+  add(
+    btn('&#8630;', 'Undo (Ctrl+Z)', () => e().undo().run()),
+    btn('&#8631;', 'Redo (Ctrl+Y)', () => e().redo().run()),
+    sep(),
+    select('data-style', 'Paragraph style', [['p', small ? 'Normal' : 'Normal text'], ...[1, 2, 3, 4, 5, 6].map((n) => ['h' + n, small ? 'H' + n : 'Heading ' + n])], (v) => (v === 'p' ? e().setParagraph().run() : e().toggleHeading({ level: +v[1] }).run())),
+    select('data-font', 'Font', [['', small ? 'Font' : 'Default font'], ...FONTS.map((f) => [f, f])], (v) => (v ? e().setFontFamily(v).run() : e().unsetFontFamily().run())),
+    select('data-size', 'Font size', [['', 'Size'], ...SIZES.map((n) => [String(n), String(n)])], (v) => (v ? e().setFontSize(v + 'pt').run() : e().unsetFontSize().run())),
+    sep(),
+    btn('<b>B</b>', 'Bold (Ctrl+B)', () => e().toggleBold().run(), 'bold'),
+    btn('<i>I</i>', 'Italic (Ctrl+I)', () => e().toggleItalic().run(), 'italic'),
+    btn('<u>U</u>', 'Underline (Ctrl+U)', () => e().toggleUnderline().run(), 'underline'),
+    btn('<s>S</s>', 'Strikethrough (Ctrl+Shift+X)', () => e().toggleStrike().run(), 'strike'),
+    btn('x<sup>2</sup>', 'Superscript (Ctrl+.)', () => e().toggleSuperscript().run(), 'superscript'),
+    btn('x<sub>2</sub>', 'Subscript (Ctrl+,)', () => e().toggleSubscript().run(), 'subscript'),
+    sep(),
+  )
+  const color = document.createElement('input')
+  color.type = 'color'
+  color.title = 'Text color'
+  color.setAttribute('aria-label', 'Text color')
+  color.className = 'rd-color'
+  color.value = '#000000'
+  color.addEventListener('input', () => e().setColor(color.value).run())
+  const hl = document.createElement('input')
+  hl.type = 'color'
+  hl.title = 'Highlight color'
+  hl.setAttribute('aria-label', 'Highlight color')
+  hl.className = 'rd-color'
+  hl.value = '#ffff00'
+  hl.addEventListener('input', () => e().setHighlight({ color: hl.value }).run())
+  add(
+    color,
+    hl,
+    btn('Clear', 'Clear formatting (Ctrl+\\)', () => e().unsetAllMarks().clearNodes().run()),
+    sep(),
+    btn('&#8676;', 'Align left (Ctrl+Shift+L)', () => e().setTextAlign('left').run(), 'textAlign:{"textAlign":"left"}'),
+    btn('&#8801;', 'Center (Ctrl+Shift+E)', () => e().setTextAlign('center').run(), 'textAlign:{"textAlign":"center"}'),
+    btn('&#8677;', 'Align right (Ctrl+Shift+R)', () => e().setTextAlign('right').run(), 'textAlign:{"textAlign":"right"}'),
+    btn('&#9776;', 'Justify (Ctrl+Shift+J)', () => e().setTextAlign('justify').run(), 'textAlign:{"textAlign":"justify"}'),
+    sep(),
+    btn('&bull; List', 'Bulleted list (Ctrl+Shift+8)', () => e().toggleBulletList().run(), 'bulletList'),
+    btn('1. List', 'Numbered list (Ctrl+Shift+7)', () => e().toggleOrderedList().run(), 'orderedList'),
+    btn('&#9745; List', 'Checklist (Ctrl+Shift+9)', () => e().toggleTaskList().run(), 'taskList'),
+    btn('&rarr;', 'Increase indent (Tab in a list)', () => e().sinkListItem('listItem').run()),
+    btn('&larr;', 'Decrease indent (Shift+Tab in a list)', () => e().liftListItem('listItem').run()),
+    sep(),
+    btn('Link', 'Insert link (Ctrl+K)', () => {
+      const prev = s.editor.getAttributes('link').href || ''
+      const url = window.prompt('Link address', prev)
+      if (url === null) return
+      if (url === '') e().unsetLink().run()
+      else e().setLink({ href: url }).run()
+    }, 'link'),
+    btn('Image', 'Insert image', () => s.pickImage()),
+    btn('Outline', 'Show or hide the outline', () => s.toggleOutline(), 'outline-toggle'),
+    btn('Find', 'Find and replace (Ctrl+H)', () => s.openFind()),
+    btn('Contents', 'Insert a table of contents', () => e().insertTableOfContents().run()),
+    btn('25%', 'Picture width 25%', () => e().updateAttributes('image', { width: '25%' }).run()),
+    btn('50%', 'Picture width 50%', () => e().updateAttributes('image', { width: '50%' }).run()),
+    btn('100%', 'Picture width 100%', () => e().updateAttributes('image', { width: '100%' }).run()),
+    btn('Alt', 'Describe the picture for screen readers', () => {
+      const a = s.editor.getAttributes('image')
+      const t = window.prompt('Describe the picture', a.alt || '')
+      if (t !== null) e().updateAttributes('image', { alt: t }).run()
+    }),
+    btn('&#8213;', 'Horizontal line', () => e().setHorizontalRule().run()),
+    btn('&ldquo;&rdquo;', 'Quote', () => e().toggleBlockquote().run(), 'blockquote'),
+    btn('&lt;/&gt;', 'Code block', () => e().toggleCodeBlock().run(), 'codeBlock'),
+    sep(),
+    btn('Table', 'Insert table', () => e().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()),
+    btn('+Row', 'Add row below', () => e().addRowAfter().run()),
+    btn('+Col', 'Add column right', () => e().addColumnAfter().run()),
+    btn('-Row', 'Delete row', () => e().deleteRow().run()),
+    btn('-Col', 'Delete column', () => e().deleteColumn().run()),
+    btn('Merge', 'Merge cells', () => e().mergeCells().run()),
+    btn('Split', 'Split cell', () => e().splitCell().run()),
+    btn('Hdr', 'Toggle header row', () => e().toggleHeaderRow().run()),
+    btn('-Table', 'Delete table', () => e().deleteTable().run()),
+  )
+  return tb
+}
+
+function findBar(s) {
+  const bar = document.createElement('div')
+  bar.className = 'rd-find-bar'
+  bar.hidden = true
+  bar.setAttribute('role', 'search')
+  bar.innerHTML = '<input type="search" class="rd-find-in" placeholder="Find" aria-label="Find"><input type="text" class="rd-repl-in" placeholder="Replace with" aria-label="Replace with"><label class="small"><input type="checkbox" class="rd-find-case"> Match case</label><label class="small"><input type="checkbox" class="rd-find-re"> Regex</label><button type="button" class="ghost small" data-f="prev" aria-label="Previous match">&uarr;</button><button type="button" class="ghost small" data-f="next" aria-label="Next match">&darr;</button><button type="button" class="ghost small" data-f="one">Replace</button><button type="button" class="ghost small" data-f="all">Replace all</button><span class="rd-find-n muted small" aria-live="polite"></span><button type="button" class="ghost small" data-f="close" aria-label="Close find">&times;</button>'
+  const q = (c) => bar.querySelector(c)
+  const refresh = () => {
+    const st = findState(s.editor.state)
+    q('.rd-find-n').textContent = st.term ? (st.matches.length ? `${st.index + 1} of ${st.matches.length}` : 'No matches') : ''
+  }
+  const apply = () => {
+    findSet(s.editor.view, { term: q('.rd-find-in').value, matchCase: q('.rd-find-case').checked, regex: q('.rd-find-re').checked, index: 0 })
+    refresh()
+  }
+  q('.rd-find-in').addEventListener('input', apply)
+  q('.rd-find-case').addEventListener('change', apply)
+  q('.rd-find-re').addEventListener('change', apply)
+  q('.rd-find-in').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault()
+      findStep(s.editor.view, ev.shiftKey ? -1 : 1)
+      refresh()
+    }
+    if (ev.key === 'Escape') s.closeFind()
+  })
+  bar.addEventListener('click', (ev) => {
+    const f = ev.target.closest('[data-f]')
+    if (!f) return
+    const v = s.editor.view
+    const k = f.dataset.f
+    if (k === 'next') findStep(v, 1)
+    if (k === 'prev') findStep(v, -1)
+    if (k === 'one') {
+      replaceOne(v, q('.rd-repl-in').value)
+      findStep(v, 1)
+    }
+    if (k === 'all') replaceAll(v, q('.rd-repl-in').value)
+    if (k === 'close') s.closeFind()
+    refresh()
+  })
+  s.editor.on('transaction', refresh)
+  s.findEl = bar
+  // Ctrl+F and Ctrl+H inside the editor open this instead of the browser's find
+  s.host.addEventListener('keydown', (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && (ev.key === 'f' || ev.key === 'h')) {
+      ev.preventDefault()
+      s.openFind()
+    }
+  })
+  return bar
+}
+
+// A reader who cannot edit still gets the outline and find.
+function viewBar(s) {
+  const b = document.createElement('div')
+  b.className = 'rd-toolbar'
+  b.appendChild(btn('Outline', 'Show or hide the outline', () => s.toggleOutline(), 'outline-toggle'))
+  b.appendChild(btn('Find', 'Find (Ctrl+F)', () => s.openFind()))
+  return b
+}
+
+export function mount(host) {
+  if (host.hearthRichdoc) return
+  host.hearthRichdoc = true
+  const id = host.dataset.richdoc
+  const canEdit = host.dataset.edit === '1'
+  host.classList.add('rd')
+  host.innerHTML = '<div class="rd-bar"><span class="rd-peers"></span><span class="rd-saved muted small"></span></div><div class="rd-body"><aside class="rd-outline" aria-label="Outline" hidden></aside><div class="rd-scroll"></div></div><div class="rd-status muted small"><span class="rd-count"></span></div>'
+  const s = new Session(host, id, canEdit)
+  host.hearthSession = s
+  s.start()
+    .then(() => {
+      if (canEdit) host.insertBefore(toolbar(s), host.querySelector('.rd-body'))
+      host.insertBefore(findBar(s), host.querySelector('.rd-body'))
+      if (!canEdit) host.insertBefore(viewBar(s), host.querySelector('.rd-body'))
+      s.outline()
+      s.editor.on('update', () => s.outlineSoon())
+      s.status()
+      s.toolbarState()
+    })
+    .catch((err) => {
+      host.querySelector('.rd-scroll').textContent = 'This document could not be opened: ' + err.message
+    })
+}
+
+function scan() {
+  document.querySelectorAll('[data-richdoc]').forEach(mount)
+}
+document.addEventListener('hearth:load', scan)
+window.addEventListener('load', scan)
+window.HearthRichdoc = { mount, markdownToRich, richToMarkdown }

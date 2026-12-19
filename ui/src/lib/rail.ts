@@ -80,6 +80,7 @@ export const groups: RailGroup[] = [
       { label: 'Tags', href: '/tags' },
       { label: 'Calendar', href: '/calendar' },
       { label: 'Rooms', href: '/rooms' },
+      { label: 'Meetings', href: '/meetings', on: pre('/meetings'), show: (pg) => !!pg.MeetingsOn },
       { label: 'Wiki', href: '/wiki', on: pre('/wiki') },
       { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/app/help-article' : ''), show: (pg) => !!pg.KBURL },
       { label: 'GitHub', href: '/github' },
@@ -123,7 +124,7 @@ export function isOn(item: RailItem, path: string): boolean {
  * refuses every other address to such an account (internal/web/contractorgate.go), so this is only the rail not offering
  * what would answer "no such page".
  */
-export const contractorHrefs = new Set(['/inbox', '/tasks', '/documents', '/sheets', '/slides', '/projects', '/spaces', '/views']);
+export const contractorHrefs = new Set(['/inbox', '/tasks', '/documents', '/write', '/sheets', '/slides', '/projects', '/spaces', '/views']);
 
 /** The items of a group this page's reader is offered: a contractor account only the work, everybody else by their capabilities. */
 export function visibleItems(items: RailItem[], pg: Page): RailItem[] {

@@ -313,7 +313,7 @@ func (s *Server) chatSettingsGet(w http.ResponseWriter, r *http.Request) {
 	admin, _ := s.auth.IsAdmin(r.Context(), id.OrgID, id.PrincipalID)
 	canRooms, _ := s.channels.MayManageRooms(r.Context(), id.OrgID, id.PrincipalID)
 	s.writeJSON(w, http.StatusOK, map[string]any{"gifEnabled": st.GifEnabled && s.gifKey() != "", "gifRating": st.GifRating,
-		"maxImageMb": st.MaxImageMB, "maxVideoMb": st.MaxVideoMB, "maxVoiceSecs": st.MaxVoiceSecs, "admin": admin, "canManageRooms": canRooms})
+		"maxImageMb": st.MaxImageMB, "maxVideoMb": st.MaxVideoMB, "maxVoiceSecs": st.MaxVoiceSecs, "admin": admin, "canManageRooms": canRooms, "meetings": s.meetOn()})
 }
 
 func (s *Server) chatSettingsSave(w http.ResponseWriter, r *http.Request) {

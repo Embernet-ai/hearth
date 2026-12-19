@@ -34,6 +34,9 @@ var (
 	ErrTooOld = errors.New("this copy is too far behind, reload the document")
 	ErrAhead  = errors.New("that edit is from a revision the server has not reached")
 	ErrKind   = errors.New("this kind of document cannot be edited together")
+	// ErrBehind is the answer a strict Kind gives when an edit was written against an older revision: the browser fetches the
+	// edits it missed, rebases its own steps over them, and sends again.
+	ErrBehind = errors.New("others edited first, catch up and send again")
 )
 
 // Kind knows one shape of body: how to apply an edit to it and how to rebase an edit over one already committed.
@@ -42,6 +45,23 @@ type Kind interface {
 	Apply(body string, op json.RawMessage) (string, error)
 	// Transform rebases op over done, which was committed first.
 	Transform(op, done json.RawMessage) (json.RawMessage, error)
+}
+
+// Strict is a Kind that cannot rebase an edit on the server. It rejects an edit written against an old revision with
+// ErrBehind and the browser rebases it (the model prosemirror-collab uses), so the server never needs the document's schema.
+type Strict interface{ Strict() }
+
+// kindFor finds the Kind that edits a document: "<kind>:<body_format>" first, then the document kind alone.
+func (e *Engine) kindFor(kind, format string) Kind {
+	if k := e.kinds[kind+":"+format]; k != nil {
+		return k
+	}
+	return e.kinds[kind]
+}
+
+// Compacter is a Kind whose log keeps less than the edit it was sent (Rich drops the whole document, keeping the steps).
+type Compacter interface {
+	Compact(op json.RawMessage) json.RawMessage
 }
 
 // Authorizer is the slice of access control this package needs, the same one the documents package declares.
@@ -72,6 +92,7 @@ const snapshotEvery = time.Minute
 func New(db *pgxpool.Pool, az Authorizer, hub *realtime.Hub, log *slog.Logger) *Engine {
 	e := &Engine{db: db, az: az, hub: hub, log: log, kinds: map[string]Kind{}, presence: map[string]map[string]*Peer{}, lastPing: map[string]time.Time{}}
 	e.Register("doc", text{})
+	e.Register("doc:rich", Rich{})
 	return e
 }
 
@@ -90,10 +111,12 @@ type Result struct {
 
 // State is a document as a browser starts editing it.
 type State struct {
-	Kind  string `json:"kind"`
-	Body  string `json:"body"`
-	Rev   int64  `json:"rev"`
-	Title string `json:"title"`
+	Kind string `json:"kind"`
+	// Format is how the body is written: markdown, plain or rich.
+	Format string `json:"format"`
+	Body   string `json:"body"`
+	Rev    int64  `json:"rev"`
+	Title  string `json:"title"`
 	// Version is the document's version, so a form that saves it can carry the current one.
 	Version int64 `json:"version"`
 }
@@ -106,15 +129,15 @@ func (e *Engine) Open(ctx context.Context, orgID string, actor core.Subjects, do
 		return nil, ErrNotFound
 	}
 	var st State
-	err := e.db.QueryRow(ctx, `SELECT kind, body, collab_rev, title, version FROM documents WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, docID, orgID).
-		Scan(&st.Kind, &st.Body, &st.Rev, &st.Title, &st.Version)
+	err := e.db.QueryRow(ctx, `SELECT kind, body_format, body, collab_rev, title, version FROM documents WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, docID, orgID).
+		Scan(&st.Kind, &st.Format, &st.Body, &st.Rev, &st.Title, &st.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	if e.kinds[st.Kind] == nil {
+	if e.kindFor(st.Kind, st.Format) == nil {
 		return nil, ErrKind
 	}
 	return &st, nil
@@ -184,17 +207,17 @@ func (e *Engine) Submit(ctx context.Context, orgID string, actor core.Subjects, 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var kind, body, title string
+	var kind, format, body, title string
 	var rev, version int64
-	err = tx.QueryRow(ctx, `SELECT kind, body, collab_rev, version, title FROM documents WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL FOR UPDATE`, docID, orgID).
-		Scan(&kind, &body, &rev, &version, &title)
+	err = tx.QueryRow(ctx, `SELECT kind, body_format, body, collab_rev, version, title FROM documents WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL FOR UPDATE`, docID, orgID).
+		Scan(&kind, &format, &body, &rev, &version, &title)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	k := e.kinds[kind]
+	k := e.kindFor(kind, format)
 	if k == nil {
 		return nil, ErrKind
 	}
@@ -203,6 +226,9 @@ func (e *Engine) Submit(ctx context.Context, orgID string, actor core.Subjects, 
 	}
 	var missed []Logged
 	if base < rev {
+		if _, strict := k.(Strict); strict {
+			return nil, ErrBehind
+		}
 		missed, err = e.since(ctx, tx, orgID, docID, base)
 		if err != nil {
 			return nil, err
@@ -219,6 +245,9 @@ func (e *Engine) Submit(ctx context.Context, orgID string, actor core.Subjects, 
 	nb, err := k.Apply(body, op)
 	if err != nil {
 		return nil, err
+	}
+	if c, ok := k.(Compacter); ok {
+		op = c.Compact(op)
 	}
 	rev++
 	version++
