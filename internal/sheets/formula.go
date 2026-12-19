@@ -40,15 +40,13 @@ const (
 	ErrParse = "#ERROR!"
 )
 
-var numRE = regexp.MustCompile(`^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
-
 // FromTyped reads what somebody typed in a cell that is not a formula.
 func FromTyped(s string) Val {
 	t := strings.TrimSpace(s)
 	switch {
 	case s == "":
 		return Val{}
-	case numRE.MatchString(t):
+	case isNumber(t):
 		f, err := strconv.ParseFloat(t, 64)
 		if err == nil {
 			return num(f)
@@ -100,7 +98,7 @@ func (v Val) number() (float64, string) {
 		return 0, v.S
 	}
 	t := strings.TrimSpace(v.S)
-	if numRE.MatchString(t) {
+	if isNumber(t) {
 		if f, err := strconv.ParseFloat(t, 64); err == nil {
 			return f, ""
 		}
@@ -136,7 +134,7 @@ type node struct {
 	args []*node
 	r1   string // ref or range ends
 	r2   string
-	val  Val    // a worked out value standing in the tree
+	val  *Val   // a worked out value standing in the tree
 	sh   string // the tab a reference names, "" for the formula's own
 	nr   int    // rows of an array written in braces
 	nc   int
@@ -277,15 +275,11 @@ func qualRefAt(s string) int {
 		}
 		l = j + 1
 	}
-	if tokRef.FindString(s[l:]) == "" {
+	if scanRef(s[l:]) == 0 {
 		return 0
 	}
 	return l
 }
-
-var tokRef = regexp.MustCompile(`^(?i)\$?[A-Z]{1,3}\$?[0-9]{1,5}`)
-var tokName = regexp.MustCompile(`^(?i)[A-Z_][A-Z0-9_.]*`)
-var tokNum = regexp.MustCompile(`^([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?`)
 
 func (p *parser) atom() *node {
 	p.ws()
@@ -367,27 +361,31 @@ func (p *parser) atom() *node {
 		p.i += 5
 		return &node{k: 'x', s: ErrRef}
 	}
-	if m := tokNum.FindString(rest); m != "" {
+	if n := scanNum(rest); n > 0 {
+		m := rest[:n]
 		p.i += len(m)
 		f, _ := strconv.ParseFloat(m, 64)
 		return &node{k: 'n', n: f}
 	}
-	if m := tokRef.FindString(rest); m != "" && (len(rest) == len(m) || !isNameChar(rest[len(m)]) && rest[len(m)] != '(') {
+	if n := scanRef(rest); n > 0 && (len(rest) == n || !isNameChar(rest[n]) && rest[n] != '(') {
+		m := rest[:n]
 		p.i += len(m)
 		a := strings.ToUpper(strings.ReplaceAll(m, "$", ""))
 		if p.peek(":") {
 			save := p.i
 			p.i++
-			if m2 := tokRef.FindString(p.s[p.i:]); m2 != "" {
-				p.i += len(m2)
+			if n2 := scanRef(p.s[p.i:]); n2 > 0 {
+				m2 := p.s[p.i : p.i+n2]
+				p.i += n2
 				return &node{k: 'g', r1: a, r2: strings.ToUpper(strings.ReplaceAll(m2, "$", ""))}
 			}
 			p.i = save
 		}
 		return &node{k: 'r', r1: a}
 	}
-	if m := tokName.FindString(rest); m != "" {
-		p.i += len(m)
+	if n := scanName(rest); n > 0 {
+		m := rest[:n]
+		p.i += n
 		up := strings.ToUpper(m)
 		if p.eat("(") {
 			var args []*node
@@ -449,6 +447,8 @@ type Eval struct {
 	spill map[string]Val   // cells an array formula filled beside its own
 	arr   int              // above 0 while inside ARRAYFORMULA, where a range is an array
 	prep  bool
+	// makers, when set, lists the cells whose formulas fill others, so prepare need not look at every cell
+	makers map[string]bool
 }
 
 // NewEval starts working out g.
@@ -484,6 +484,9 @@ func (e *Eval) Cell(a string) Val {
 		e.prepare()
 	}
 	if v, ok := e.memo[a]; ok {
+		if v.K == '~' { // asked for again while being worked out
+			return errv(ErrCirc)
+		}
 		return v
 	}
 	c := e.g.Cells[a]
@@ -498,12 +501,8 @@ func (e *Eval) Cell(a string) Val {
 		e.memo[a] = v
 		return v
 	}
-	if e.stack[a] {
-		return errv(ErrCirc)
-	}
-	e.stack[a] = true
+	e.memo[a] = Val{K: '~'}
 	v := e.formula(c.V[1:])
-	delete(e.stack, a)
 	if v.K == 'a' {
 		v = e.spillOut(a, v.A)
 	}
@@ -564,7 +563,7 @@ func (e *Eval) eval(n *node) Val {
 		}
 		return Val{K: 'a', A: &Arr{R: n.nr, C: n.nc, V: vs}}
 	case 'V':
-		return n.val
+		return *n.val
 	case 'v':
 		for i := len(e.env) - 1; i >= 0; i-- {
 			if v, ok := e.env[i][strings.ToUpper(n.s)]; ok {

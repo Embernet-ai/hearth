@@ -79,6 +79,9 @@
       }
       var thead = el("thead"); thead.appendChild(head);
       var tbody = el("tbody");
+      var wa = [];
+      for (var wr = first; wr <= last; wr++) { for (var wc = 0; wc < colsN(); wc++) { wa.push(S.addr(wr, wc)); } }
+      evaluator().warm(wa); // the Go engine works out the drawn cells in one go
       for (var r = first; r <= last; r++) {
         var tr = el("tr"); tr.style.height = ROW_H + "px";
         var rh = el("th", "sheet-row" + (r >= s.r1 && r <= s.r2 ? " on" : ""), String(r + 1)); rh.dataset.r = r; tr.appendChild(rh);
@@ -87,7 +90,7 @@
           td.dataset.r = r; td.dataset.c = cc;
           var f = cell && cell.f;
           var sv = null; // a cell an array formula filled
-          if (!(cell && cell.v) && evaluator().pre && evaluator().pre[a]) { sv = evaluator().cell(a); }
+          if (!(cell && cell.v) && evaluator().pre && evaluator().pre.any() && evaluator().pre.get(a)) { sv = evaluator().cell(a); }
           if ((cell && cell.v) || sv) {
             var v = sv || evaluator().cell(a);
             td.textContent = S.display(v, f);
