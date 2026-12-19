@@ -91,6 +91,8 @@ type Grid struct {
 	Groups []Group  `json:"groups,omitempty"`
 	Filter *Filter  `json:"filter,omitempty"`
 	Views  []Filter `json:"views,omitempty"`
+	// Pivots are the pivot table definitions of the tab (see pivot.go); each is drawn by a PIVOTTABLE formula.
+	Pivots []Pivot `json:"pivots,omitempty"`
 
 	// Name and ID belong to a tab. The grid a document holds is its first tab and has no ID; the others are in Tabs,
 	// each a grid of its own. A document with one tab reads exactly as it did before tabs.
@@ -258,6 +260,8 @@ type Op struct {
 	// Filter is the filter a filter or filter view edit sets; with it absent the edit removes the filter, or the view
 	// named by ID. Hide, group and fold edits use Axis, At and N for the run, and Un to show, ungroup or open it.
 	Filter *Filter `json:"filter,omitempty"`
+	// Pivot is the definition a pivot edit sets; with it absent the edit removes the pivot named by ID.
+	Pivot *Pivot `json:"pivot,omitempty"`
 }
 
 // Kind is the editing layer's view of a sheet.
@@ -337,6 +341,7 @@ func (g *Grid) Apply(op Op) error {
 			if o == t {
 				continue
 			}
+			o.movePivots(op.Axis == "r", op.T == "del", op.At, op.N, false, t.TabName())
 			for _, c := range o.Cells {
 				if strings.HasPrefix(c.V, "=") {
 					c.V = rewriteRefsFor(c.V, op.Axis == "r", op.T == "del", op.At, op.N, false, t.TabName())
@@ -536,6 +541,8 @@ func (g *Grid) applyIn(op Op) error {
 		return g.setFilter(op)
 	case "fview":
 		return g.setView(op)
+	case "pivot":
+		return g.setPivot(op)
 	case "set":
 		for _, s := range op.Cells {
 			r, c, ok := ParseAddr(s.C)
@@ -704,6 +711,7 @@ func (g *Grid) structure(op Op) error {
 	g.moveMerges(row, op)
 	g.shiftRules(row, op)
 	g.moveLayout(row, op)
+	g.movePivots(row, op.T == "del", op.At, op.N, true, g.TabName())
 	return nil
 }
 
@@ -917,6 +925,12 @@ func TransformOp(a, b Op) Op {
 				return Op{T: "noop"}
 			}
 			a.At, a.N = lo, hi-lo+1
+		case "pivot":
+			if a.Pivot != nil {
+				np := *a.Pivot
+				np.Src = RewriteRefs(np.Src, b.Axis == "r", b.T == "del", b.At, b.N)
+				a.Pivot = &np
+			}
 		case "filter", "fview":
 			if a.Filter == nil {
 				return a

@@ -970,6 +970,124 @@
       }
     }
 
+    // ---- pivot tables: a definition per table, drawn by a PIVOTTABLE formula in its first cell; every change is saved as you make it ----
+    var PIVOT_FNS = [["SUM", "Sum"], ["COUNT", "Count (numbers)"], ["COUNTA", "Count (not empty)"], ["COUNTUNIQUE", "Count unique"], ["AVERAGE", "Average"], ["MAX", "Max"], ["MIN", "Min"], ["MEDIAN", "Median"], ["PRODUCT", "Product"], ["STDEV", "Standard deviation"], ["STDEVP", "Standard deviation (population)"], ["VAR", "Variance"], ["VARP", "Variance (population)"]];
+    function quoteTabName(nm) { return /^[A-Za-z_][A-Za-z0-9_.]*$/.test(nm) && !/^[A-Za-z]{1,3}[0-9]{1,5}$/.test(nm) ? nm : "'" + nm.replace(/'/g, "''") + "'"; }
+    function pivotRef(b) { return quoteTabName(S.tabName(grid)) + "!" + S.addr(b.r1, b.c1) + ":" + S.addr(b.r2, b.c2); }
+    // the grid and evaluator a pivot's source range reads from
+    function pivotSource(src) {
+      var m = /^(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*)!)?\$?([A-Za-z]{1,3})\$?([0-9]+):\$?([A-Za-z]{1,3})\$?([0-9]+)$/.exec(src || "");
+      if (!m) { return null; }
+      var name = m[1] !== undefined ? m[1].replace(/''/g, "'") : m[2], tab = name ? S.allTabs(doc).filter(function (t) { return S.tabName(t).toLowerCase() === name.toLowerCase(); })[0] : grid;
+      if (!tab) { return null; }
+      return { tab: tab, id: tab.id || "", c1: S.colIndex(m[3].toUpperCase()), r1: +m[4] - 1, c2: S.colIndex(m[5].toUpperCase()), r2: +m[6] - 1 };
+    }
+    function openPivot() {
+      panel.textContent = ""; panel.hidden = false;
+      var found = [];
+      S.allTabs(doc).forEach(function (t) { (t.pivots || []).forEach(function (p) { found.push({ tab: t.id || "", def: p }); }); });
+      var model = null;
+      var host = el("div", "sheet-pivot");
+      panel.appendChild(el("strong", "", "Pivot table")); panel.appendChild(host);
+      function begin(existing) {
+        if (existing) { model = { tab: existing.tab, def: clone(existing.def), isNew: false }; }
+        else {
+          var s0 = norm(state.sel), b = (s0.r1 === s0.r2 && s0.c1 === s0.c2) ? currentRegion(s0.r1, s0.c1) : s0;
+          model = { tab: "", def: { id: ruleId(), src: pivotRef(b), rows: [], cols: [], vals: [], filters: [] }, isNew: true };
+        }
+        render();
+      }
+      function change() {
+        if (!model.isNew) { send({ t: "pivot", tab: model.tab, id: model.def.id, pivot: clone(model.def) }); }
+        render();
+      }
+      function headers() {
+        var so = pivotSource(model.def.src); if (!so) { return []; }
+        var e = so.tab === grid ? evaluator() : new S.Eval(so.tab, doc, so.id), out = [];
+        for (var c = so.c1; c <= so.c2; c++) { out.push(S.text(e.cell(S.addr(so.r1, c))) || ("Column " + S.colName(c))); }
+        return out;
+      }
+      function itemsOf(ci) {
+        var so = pivotSource(model.def.src); if (!so) { return []; }
+        var e = so.tab === grid ? evaluator() : new S.Eval(so.tab, doc, so.id), seen = {}, out = [];
+        for (var r = so.r1 + 1; r <= so.r2 && out.length < 300; r++) { var t = S.text(e.cell(S.addr(r, so.c1 + ci))); if (!seen[t]) { seen[t] = true; out.push(t); } }
+        return out.sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
+      }
+      function render() {
+        host.textContent = "";
+        if (!model) {
+          if (found.length) {
+            host.appendChild(el("div", "small muted", "Pivot tables in this file:"));
+            found.forEach(function (f) { var b = el("button", "ghost small", S.tabName(S.tabOf(doc, f.tab)) + ": " + f.def.src); b.type = "button"; b.addEventListener("click", function () { if (f.tab !== active) { switchTo(f.tab); } begin(f); }); host.appendChild(b); });
+          }
+          if (canEdit) { var nb = el("button", "ghost small primary", "Create a pivot table from the selection"); nb.type = "button"; nb.addEventListener("click", function () { begin(null); }); host.appendChild(nb); }
+          return;
+        }
+        var d = model.def, hs = headers();
+        var top = el("div", "sheet-panel-row");
+        var rng = input(d.src); rng.style.width = "16rem";
+        rng.addEventListener("change", function () { d.src = rng.value.trim(); change(); });
+        top.appendChild(field("Data range", rng)); host.appendChild(top);
+        if (!hs.length) { host.appendChild(el("div", "small", "Write the data range like Sheet1!A1:D99, with the column names in its first row.")); }
+        function fieldSel(cur, fn) { var sl = el("select", "small"); hs.forEach(function (h, i) { var o = el("option", "", h); o.value = String(i); sl.appendChild(o); }); sl.value = String(cur); sl.addEventListener("change", function () { fn(+sl.value); }); return sl; }
+        function area(title, key, make) {
+          var box = el("div", "sheet-pivot-area"); box.appendChild(el("strong", "small", title));
+          d[key].forEach(function (x, i) {
+            var row = el("div", "sheet-panel-row"); row.appendChild(fieldSel(x.c, function (v) { x.c = v; change(); }));
+            make(row, x, i);
+            var rm = el("button", "ghost small", "Remove"); rm.type = "button"; rm.addEventListener("click", function () { d[key].splice(i, 1); change(); }); row.appendChild(rm);
+            box.appendChild(row);
+          });
+          var add = el("select", "small"); add.setAttribute("aria-label", "Add " + title);
+          var o0 = el("option", "", "Add"); o0.value = ""; add.appendChild(o0);
+          hs.forEach(function (h, i) { var o = el("option", "", h); o.value = String(i); add.appendChild(o); });
+          add.addEventListener("change", function () { if (add.value !== "") { var nx = { c: +add.value }; if (key === "vals") { nx.fn = "SUM"; } d[key].push(nx); change(); } });
+          box.appendChild(add); host.appendChild(box);
+        }
+        function order(row, x) { var sl = choose([["", "A to Z"], ["desc", "Z to A"]], x.desc ? "desc" : ""); sl.addEventListener("change", function () { if (sl.value) { x.desc = true; } else { delete x.desc; } change(); }); row.appendChild(sl); }
+        area("Rows", "rows", order); area("Columns", "cols", order);
+        area("Values", "vals", function (row, x) {
+          var fn = choose(PIVOT_FNS, (x.fn || "SUM").toUpperCase()); fn.addEventListener("change", function () { x.fn = fn.value; change(); }); row.appendChild(fn);
+          var sh = choose([["", "Show as value"], ["row", "% of row total"], ["col", "% of column total"], ["all", "% of grand total"]], x.show || ""); sh.addEventListener("change", function () { if (sh.value) { x.show = sh.value; } else { delete x.show; } change(); }); row.appendChild(sh);
+        });
+        d.filters = d.filters || [];
+        area("Filters", "filters", function (row, x) {
+          var items = itemsOf(x.c), hide = x.hide || [];
+          var sum = el("button", "ghost small", (items.length - hide.length) + " of " + items.length + " items shown"); sum.type = "button";
+          sum.addEventListener("click", function () {
+            var list = el("div", "sheet-flist");
+            items.forEach(function (it) { var l = el("label", "sheet-fitem"), cb = el("input"); cb.type = "checkbox"; cb.checked = hide.indexOf(it) < 0; cb.addEventListener("change", function () { var h = (x.hide || []).filter(function (y) { return y !== it; }); if (!cb.checked) { h.push(it); } if (h.length) { x.hide = h; } else { delete x.hide; } change(); }); l.appendChild(cb); l.appendChild(document.createTextNode(" " + (it === "" ? "(Blanks)" : it))); list.appendChild(l); });
+            row.parentNode.insertBefore(list, row.nextSibling); sum.disabled = true;
+          });
+          row.appendChild(sum);
+        });
+        var opts = el("div", "sheet-panel-row");
+        [["norowto", "Hide the grand total column"], ["nocolto", "Hide the grand total row"], ["nosub", "Hide subtotals"], ["valrows", "Show several values down the rows"]].forEach(function (o) {
+          var cb = el("input"); cb.type = "checkbox"; cb.checked = !!d[o[0]]; cb.addEventListener("change", function () { if (cb.checked) { d[o[0]] = true; } else { delete d[o[0]]; } change(); });
+          opts.appendChild(field(o[1], cb));
+        });
+        host.appendChild(opts);
+        var act = el("div", "sheet-panel-row");
+        if (model.isNew) {
+          var mk = el("button", "ghost small primary", "Create on a new sheet"); mk.type = "button";
+          mk.addEventListener("click", function () {
+            var id = tabId(); model.tab = id; model.isNew = false;
+            send({ t: "addtab", id: id, name: "Pivot table " + (found.length + 1) });
+            active = id;
+            send({ t: "pivot", tab: id, id: d.id, pivot: clone(d) });
+            send({ t: "set", tab: id, cells: [{ c: "A1", v: '=PIVOTTABLE("' + d.id + '")' }] });
+            found.push({ tab: id, def: d }); render();
+          });
+          act.appendChild(mk);
+        } else {
+          var rmv = el("button", "ghost small", "Delete this pivot table"); rmv.type = "button";
+          rmv.addEventListener("click", function () { send({ t: "pivot", tab: model.tab, id: d.id }); send({ t: "set", tab: model.tab, cells: [{ c: "A1", v: "" }] }); model = null; panel.hidden = true; });
+          act.appendChild(rmv);
+        }
+        host.appendChild(act);
+      }
+      render();
+    }
     // ---- find and replace ----
     var findBox = null;
     function openFind() {
@@ -1027,6 +1145,7 @@
     btn("Smart fill", "Fill the column from the examples you typed (Ctrl+E)", function () { smartFillSel(); });
     group("Filter");
     btn("Filter", "Turn the filter on or off for the selected block", toggleFilter);
+    btn("Pivot table", "Summarize the data in a pivot table", openPivot);
     btn("Filter views", "Saved filters that change only your own screen", openViews, "");
     group("Hide and group");
     function rowsSel() { var q = norm(state.sel); return { at: q.r1, n: q.r2 - q.r1 + 1 }; }

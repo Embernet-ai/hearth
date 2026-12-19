@@ -1622,3 +1622,8 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .sheet-grid td.fillh { position: relative; }
 .sheet-grid td.fillh::after { content: ""; position: absolute; right: -4px; bottom: -4px; width: 8px; height: 8px; background: #1c7ed6; border: 1px solid #fff; cursor: crosshair; z-index: 6; }
 .sheet-grid td.fillpv { outline: 2px dashed #1c7ed6; outline-offset: -2px; background: #1c7ed61a; }
+.sheet-pivot { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-start; }
+.sheet-pivot > .sheet-panel-row { flex-basis: 100%; }
+.sheet-pivot-area { display: flex; flex-direction: column; gap: .3rem; padding: .4rem .6rem; border: 1px solid var(--line, #8886); border-radius: 8px; flex: 1 1 16rem; min-width: 0; }
+.sheet-pivot select { width: auto; max-width: 100%; min-height: 1.9rem; }
+.sheet-pivot .sheet-field input[type=checkbox] { width: auto; min-height: 0; }
