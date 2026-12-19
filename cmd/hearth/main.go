@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/agents"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Embernet-ai/hearth/internal/api"
@@ -275,6 +276,10 @@ func run() error {
 	collabEngine.Register(docs.KindSheet, sheets.Kind{})
 	collabEngine.Register(docs.KindDeck, slides.Kind{})
 	commentSvc := comments.New(pools.Web, azSvc, hub)
+	// a comment pinned to a cell follows the cell when rows or columns move
+	collabEngine.OnMove(func(ctx context.Context, tx pgx.Tx, docID string, m collab.Move) error {
+		return commentSvc.Follow(ctx, tx, docID, m.Tab, m.Row, m.Del, m.At, m.N, sheets.ShiftCell)
+	})
 
 	// Single sign-on is optional. Discovery happens HERE, at startup, so a
 	// wrong issuer fails loudly now rather than on somebody's first login.

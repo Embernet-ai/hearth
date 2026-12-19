@@ -804,10 +804,11 @@
     moveRules(g, row, op);
     moveLayout(g, row, op);
     moveProt(g, row, op);
+    moveNotes(g, row, op);
     movePivots(g, row, op.t === "del", op.at, op.n, true, selfName);
   }
   // apply returns a new grid; the one it is given is left as it was.
-  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0, filter: op.filter, pivot: op.pivot, named: op.named, prot: op.prot }; }
+  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0, filter: op.filter, pivot: op.pivot, named: op.named, prot: op.prot, note: op.note }; }
   // ---- merged blocks and the frozen edge ----
   // shiftSpan moves the span lo..hi for a row or column insert or delete; null when a delete takes all of it
   function shiftSpan(lo, hi, del, at, n) {
@@ -1078,6 +1079,19 @@
     if (!replaced && op.prot) { if (out.length >= 100) { throw new Error("bad edit"); } var n2 = clone(op.prot); n2.id = id; out.push(n2); }
     setList(g, "prot", out);
   }
+  // ---- notes pinned to cells (internal/sheets/notes.go); they move with the cell and go when it does ----
+  function setNote(g, op) {
+    var cell = String(op.id || "").trim().toUpperCase(), p = parseAddr(cell), text = op.note || "";
+    if (!p || p.r >= 1048576 || text.length > 2000) { throw new Error("bad edit"); }
+    var out = (g.notes || []).filter(function (n) { return n.c !== cell; });
+    if (text.trim() !== "") { if (out.length >= 5000) { throw new Error("bad edit"); } out.push({ c: cell, t: text }); }
+    setList(g, "notes", out);
+  }
+  function moveNotes(g, row, op) {
+    var out = [];
+    (g.notes || []).forEach(function (n) { var c = rewriteRefs(n.c, row, op.t === "del", op.at, op.n); if (c && c.indexOf("#REF!") < 0) { n.c = c; out.push(n); } });
+    setList(g, "notes", out);
+  }
   function moveProt(g, row, op) {
     var out = [];
     (g.prot || []).forEach(function (p) {
@@ -1215,6 +1229,7 @@
       case "fview": setView(g, op); break;
       case "pivot": setPivot(g, op); break;
       case "protect": setProtect(g, op); break;
+      case "note": setNote(g, op); break;
       case "ins": case "del":
         if (!(op.n >= 1) || !(op.at >= 0) || (op.axis !== "r" && op.axis !== "c")) { throw new Error("bad edit"); }
         structure(g, op, tabName(g));
@@ -1297,6 +1312,12 @@
       var hs = shiftSpan(a.at, a.at + a.n - 1, b.t === "del", b.at, b.n);
       if (!hs) { return { t: "noop" }; }
       a.at = hs[0]; a.n = hs[1] - hs[0] + 1;
+      return a;
+    }
+    if (a.t === "note") {
+      var nc = rewriteRefs(String(a.id || ""), b.axis === "r", b.t === "del", b.at, b.n);
+      if (!nc || nc.indexOf("#REF!") >= 0) { return { t: "noop" }; }
+      a.id = nc;
       return a;
     }
     if (a.t === "protect" && a.prot) {

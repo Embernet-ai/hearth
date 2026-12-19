@@ -244,6 +244,8 @@
       function spanCols(m) { var n = 0; colList.forEach(function (x) { if (x >= m.c1 && x <= m.c2) { n++; } }); return n; }
       var pv = state.fill && state.fill.to ? state.fill.to : null;
       var protRects = (grid.prot || []).length ? (grid.prot || []).map(function (x) { return (x.range || "").trim() ? S.rangesOf(x.range) : [{ r1: 0, c1: 0, r2: 1e9, c2: 1e9 }]; }) : null;
+      var noteMap = null;
+      (grid.notes || []).forEach(function (n) { noteMap = noteMap || {}; noteMap[n.c] = n.t; });
       function protAt(r, c) { return protRects.some(function (list) { return list.some(function (b) { return r >= b.r1 && r <= b.r2 && c >= b.c1 && c <= b.c2; }); }); }
       rowList.forEach(function (r, ri) {
         var tr = el("tr"); tr.style.height = ROW_H + "px";
@@ -296,6 +298,7 @@
           if (cc < fc) { td.style.left = leftAt[cc] + "px"; }
           if (frozenRow) { td.style.top = (ROW_H + fIndex * ROW_H) + "px"; }
           if (protRects && protAt(ar, ac)) { td.classList.add("locked"); }
+          if (noteMap && noteMap[a] !== undefined) { td.classList.add("has-note"); td.title = (td.title ? td.title + "\n" : "") + noteMap[a]; }
           if (cmMarkOf(a)) { td.classList.add("has-comment"); td.title = (td.title ? td.title + "\n" : "") + cmMarkOf(a) + " open comment" + (cmMarkOf(a) > 1 ? "s" : ""); }
           var inSel = ar >= s.r1 && ar <= s.r2 && ac >= s.c1 && ac <= s.c2;
           if (inSel) { td.classList.add("in"); if (ar === state.sel.r && ac === state.sel.c) { td.classList.add("cur"); } if (ar === s.r2 && ac === s.c2 && canEdit && state.editing === null) { td.classList.add("fillh"); } }
@@ -1298,32 +1301,81 @@
       }
     }
     // ---- protected ranges and sheets: the server refuses edits by anyone not on a rule's list; a warning rule only asks ----
-    function openProtect() {
+    function personName(id) { var n = id; cm.people.forEach(function (p) { if (p.id === id) { n = p.name; } }); return n; }
+    // a picker that finds people by name and keeps the chosen ones as chips; list is the array it edits
+    function peoplePicker(list, onChange) {
+      var box = el("div", "sheet-picker"), chips = el("div", "sheet-picker-chips"), q = input("", "Find a person"), res = el("div", "sheet-picker-list");
+      q.setAttribute("aria-label", "Find a person to let edit");
+      function draw2() {
+        chips.textContent = "";
+        list.forEach(function (id, i) {
+          var c = el("span", "sheet-picker-chip", personName(id)), x = el("button", "ghost small", "x"); x.type = "button"; x.setAttribute("aria-label", "Remove " + personName(id));
+          x.addEventListener("click", function () { list.splice(i, 1); draw2(); onChange(); });
+          c.appendChild(x); chips.appendChild(c);
+        });
+        res.textContent = ""; var term = q.value.trim().toLowerCase(), shown = 0;
+        cm.people.forEach(function (p) {
+          if (list.indexOf(p.id) >= 0 || shown >= 20 || (term && p.name.toLowerCase().indexOf(term) < 0)) { return; }
+          shown++; var b2 = el("button", "ghost small", p.name); b2.type = "button";
+          b2.addEventListener("click", function () { list.push(p.id); q.value = ""; draw2(); onChange(); });
+          res.appendChild(b2);
+        });
+        res.hidden = !shown;
+      }
+      q.addEventListener("input", draw2); draw2();
+      box.appendChild(chips); box.appendChild(q); box.appendChild(res);
+      return box;
+    }
+    function openProtect(edit) {
       panel.textContent = ""; panel.hidden = false;
       panel.appendChild(el("strong", "", "Protected sheets and ranges"));
       (grid.prot || []).forEach(function (x) {
-        var line = el("div", "small sheet-rule", (x.range || "Whole sheet") + (x.desc ? "  " + x.desc : "") + (x.warn ? "  (warning only)" : "  (only editors)") + "  ");
-        if (canEdit) { var rm = el("button", "ghost small", "Remove"); rm.type = "button"; rm.addEventListener("click", function () { send({ t: "protect", id: x.id }); panel.hidden = true; }); line.appendChild(rm); }
+        var who = (x.editors || []).map(personName).join(", ");
+        var line = el("div", "small sheet-rule", (x.range || "Whole sheet") + (x.desc ? "  " + x.desc : "") + (x.warn ? "  (warning only)" : "  (only " + (who || "editors") + ")") + "  ");
+        if (canEdit) {
+          var ed = el("button", "ghost small", "Edit"); ed.type = "button"; ed.addEventListener("click", function () { openProtect(x); }); line.appendChild(ed);
+          var rm = el("button", "ghost small", "Remove"); rm.type = "button"; rm.addEventListener("click", function () { send({ t: "protect", id: x.id }); panel.hidden = true; }); line.appendChild(rm);
+        }
         panel.appendChild(line);
       });
       if (!canEdit) { return; }
-      var rng = input(selRange()), desc = input("", "What it is for"), warn = el("input"); warn.type = "checkbox";
-      var whole = el("input"); whole.type = "checkbox";
+      var cur2 = edit || {}, editors = (cur2.editors || []).slice();
+      var rng = input(cur2.id ? (cur2.range || "") : selRange()), desc = input(cur2.desc || "", "What it is for"), warn = el("input"); warn.type = "checkbox"; warn.checked = !!cur2.warn;
+      var whole = el("input"); whole.type = "checkbox"; whole.checked = !!cur2.id && !cur2.range;
       var row = el("div", "sheet-panel-row");
       [field("Range", rng), field("Whole sheet", whole), field("Description", desc), field("Show a warning instead of refusing", warn)].forEach(function (n) { row.appendChild(n); });
-      var ok = el("button", "ghost small primary", "Protect"); ok.type = "button";
+      row.appendChild(el("div", "small muted", "Who can edit (you always can)"));
+      row.appendChild(peoplePicker(editors, function () {}));
+      var ok = el("button", "ghost small primary", cur2.id ? "Save rule" : "Protect"); ok.type = "button";
       ok.addEventListener("click", function () {
-        var id = ruleId(), r = whole.checked ? "" : rng.value.trim().toUpperCase();
+        var id = cur2.id || ruleId(), r = whole.checked ? "" : rng.value.trim().toUpperCase();
         if (r && !S.rangesOf(r).length) { state.status = "Write the range like A1:B9."; draw(); return; }
         var rule = { id: id, desc: desc.value }; if (r) { rule.range = r; } if (warn.checked) { rule.warn = true; }
+        if (cm.me && editors.indexOf(cm.me) < 0) { editors.unshift(cm.me); }
+        if (editors.length) { rule.editors = editors; }
         send({ t: "protect", id: id, prot: rule }); panel.hidden = true;
       });
       row.appendChild(ok); panel.appendChild(row);
-      panel.appendChild(el("div", "small muted", "You can always edit what you protect. Other people cannot, unless the rule only warns."));
+      panel.appendChild(el("div", "small muted", "You can always edit what you protect. Other people cannot, unless they are named here or the rule only warns."));
+    }
+    // ---- notes on cells: plain text in the sheet itself, moved with the cell (internal/sheets/notes.go) ----
+    function openNote() {
+      var cell = S.addr(state.sel.r, state.sel.c), cur = "";
+      (grid.notes || []).forEach(function (n) { if (n.c === cell) { cur = n.t; } });
+      panel.textContent = ""; panel.hidden = false;
+      panel.appendChild(el("strong", "", "Note on " + cell));
+      var ta = el("textarea"); ta.rows = 4; ta.value = cur; ta.maxLength = 2000; ta.readOnly = !canEdit; ta.setAttribute("aria-label", "Note"); panel.appendChild(ta);
+      if (!canEdit) { return; }
+      var row = el("div", "sheet-panel-row"), ok = el("button", "ghost small primary", "Save note"), rm = el("button", "ghost small", "Remove note");
+      ok.type = "button"; rm.type = "button";
+      ok.addEventListener("click", function () { send({ t: "note", id: cell, note: ta.value }); panel.hidden = true; });
+      rm.addEventListener("click", function () { send({ t: "note", id: cell, note: "" }); panel.hidden = true; });
+      row.appendChild(ok); if (cur) { row.appendChild(rm); } panel.appendChild(row);
+      ta.focus();
     }
     // ---- comments on cells: the shared document_comments table, anchor {"cell": "B3", "tab": id} ----
     var cmPanel = el("div", "sheet-panel card sheet-cm-panel"); cmPanel.hidden = true; cmPanel.setAttribute("aria-label", "Comments"); root.insertBefore(cmPanel, bar);
-    var cm = { threads: [], people: [], pending: null };
+    var cm = { threads: [], people: [], pending: null, me: "" };
     function cmJSON(url, body) {
       var opt = { credentials: "same-origin", headers: { "Accept": "application/json" } };
       if (body !== undefined) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
@@ -1332,7 +1384,7 @@
     function loadComments() {
       return cmJSON("/comments/" + docId).then(function (r) {
         if (r.status !== 200) { return; }
-        cm.threads = r.json.comments || []; cm.people = r.json.people || []; cmMarks = null; drawComments(); draw();
+        cm.threads = r.json.comments || []; cm.people = r.json.people || []; cm.me = r.json.me || ""; cmMarks = null; drawComments(); draw();
       }).catch(function () {});
     }
     var cmMarks = null;
@@ -1369,7 +1421,7 @@
       if (!roots.length && !cm.pending) { cmPanel.appendChild(el("p", "muted small", "Select a cell and press Comment.")); }
       function thread(c, done) {
         var t = el("div", "sheet-cm-thread" + (done ? " done" : "")); t.dataset.thread = c.id;
-        var head = el("button", "ghost small", "Cell " + ((c.anchor && c.anchor.cell) || "")); head.type = "button";
+        var head = el("button", "ghost small" + (c.anchor && c.anchor.cell ? "" : " sheet-cm-gone"), c.anchor && c.anchor.cell ? "Cell " + c.anchor.cell : "Its cell was deleted (was " + ((c.anchor && c.anchor.gone) || "") + ")"); head.type = "button";
         head.addEventListener("click", function () {
           var a = c.anchor || {}, p = S.parseAddr(a.cell || ""); if (!p) { return; }
           if ((a.tab || "") !== active && S.tabOf(doc, a.tab || "")) { switchTo(a.tab || ""); }
@@ -1458,9 +1510,11 @@
     btn("Filter", "Turn the filter on or off for the selected block", toggleFilter);
     btn("Pivot table", "Summarize the data in a pivot table", openPivot);
     btn("Named ranges", "Name a block of cells so formulas can use the name", openNames);
-    btn("Protect", "Protect a range or the whole sheet from other people's edits", openProtect);
+    btn("Protect", "Protect a range or the whole sheet from other people's edits", function () { openProtect(); });
     var cmStart = function () { startComment(); }, cmToggle = function () { cmPanel.hidden = !cmPanel.hidden; if (!cmPanel.hidden) { loadComments(); } };
     cmStart.readonly = cmToggle.readonly = true;
+    openNote.readonly = true;
+    btn("Note", "Add or edit a note on the selected cell", openNote);
     btn("Comment", "Comment on the selected cell (Ctrl+Alt+M)", cmStart);
     btn("Comments", "Show or hide the comments", cmToggle);
     btn("Filter views", "Saved filters that change only your own screen", openViews, "");
