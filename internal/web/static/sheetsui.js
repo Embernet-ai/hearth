@@ -1358,6 +1358,48 @@
       row.appendChild(ok); panel.appendChild(row);
       panel.appendChild(el("div", "small muted", "You can always edit what you protect. Other people cannot, unless they are named here or the rule only warns."));
     }
+    // ---- history of a range: who changed it and what it held, from the saved versions (GET /sheets/{id}/history) ----
+    function openHistory() {
+      panel.textContent = ""; panel.hidden = false;
+      panel.appendChild(el("strong", "", "History of a range"));
+      var rng = input(selRange()), list = el("div", "sheet-hist"), row = el("div", "sheet-panel-row"), go = el("button", "ghost small primary", "Show history"); go.type = "button";
+      row.appendChild(field("Range", rng)); row.appendChild(go); panel.appendChild(row); panel.appendChild(list);
+      function setCells(map, label) {
+        var cells = Object.keys(map).map(function (k) { return { c: k, v: map[k] }; });
+        if (!cells.length) { return; }
+        send({ t: "set", cells: cells }); state.status = label; panel.hidden = true; draw();
+      }
+      function load() {
+        var r = rng.value.trim().toUpperCase();
+        if (!r || !S.rangesOf(r).length) { list.textContent = "Write the range like A1:B9."; return; }
+        list.textContent = "Reading the saved versions";
+        fetch("/sheets/" + docId + "/history?tab=" + encodeURIComponent(active) + "&range=" + encodeURIComponent(r), { credentials: "same-origin", headers: { "Accept": "application/json" } })
+          .then(function (x) { return x.json().then(function (j) { return { status: x.status, json: j }; }); })
+          .then(function (x) {
+            list.textContent = "";
+            if (x.status !== 200) { list.textContent = x.json.error || "No history."; return; }
+            var es = x.json.entries || [];
+            if (!es.length) { list.appendChild(el("p", "muted small", "Nothing in " + r + " has changed in the " + x.json.kept + " saved versions.")); return; }
+            es.forEach(function (e) {
+              var box = el("div", "sheet-cm-thread"), head = el("div", "small");
+              head.appendChild(el("b", "", e.by || "Someone")); head.appendChild(el("span", "muted", "  " + new Date(e.at).toLocaleString([], { hour12: false }) + (e.name ? "  " + e.name : "")));
+              box.appendChild(head);
+              e.changes.slice(0, 8).forEach(function (c) { box.appendChild(el("div", "small sheet-hist-line", c.c + ":  " + (c.from || "(empty)") + "  to  " + (c.to || "(empty)"))); });
+              if (e.changes.length > 8) { box.appendChild(el("div", "small muted", "and " + (e.changes.length - 8) + " more cells")); }
+              if (canEdit) {
+                var br = el("div", "sheet-panel-row"), undo = el("button", "ghost small", "Undo this change"); undo.type = "button";
+                undo.addEventListener("click", function () { var m = {}; e.changes.forEach(function (c) { m[c.c] = c.from; }); setCells(m, "Put " + e.changes.length + " cell" + (e.changes.length > 1 ? "s" : "") + " back."); });
+                br.appendChild(undo);
+                if (e.cells) { var rs = el("button", "ghost small", "Restore this version"); rs.type = "button"; rs.addEventListener("click", function () { setCells(e.cells, "Restored " + r + " to how " + (e.by || "someone") + " left it."); }); br.appendChild(rs); }
+                box.appendChild(br);
+              }
+              list.appendChild(box);
+            });
+          }).catch(function () { list.textContent = "The history could not be read."; });
+      }
+      go.addEventListener("click", load); load();
+    }
+    openHistory.readonly = true;
     // ---- notes on cells: plain text in the sheet itself, moved with the cell (internal/sheets/notes.go) ----
     function openNote() {
       var cell = S.addr(state.sel.r, state.sel.c), cur = "";
@@ -1513,6 +1555,7 @@
     btn("Protect", "Protect a range or the whole sheet from other people's edits", function () { openProtect(); });
     var cmStart = function () { startComment(); }, cmToggle = function () { cmPanel.hidden = !cmPanel.hidden; if (!cmPanel.hidden) { loadComments(); } };
     cmStart.readonly = cmToggle.readonly = true;
+    btn("History", "Who changed the selected cells, and what they held (range history)", openHistory);
     openNote.readonly = true;
     btn("Note", "Add or edit a note on the selected cell", openNote);
     btn("Comment", "Comment on the selected cell (Ctrl+Alt+M)", cmStart);

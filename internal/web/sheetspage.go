@@ -203,6 +203,36 @@ func (s *Server) getSheetExport(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
+// getSheetHistory answers who changed a range of a tab, and what it held before each change, from the sheet's saved versions.
+func (s *Server) getSheetHistory(w http.ResponseWriter, r *http.Request) {
+	d, _, ok := s.openSheet(w, r)
+	if !ok {
+		return
+	}
+	id := auth.From(r.Context())
+	vs, err := s.docs.History(r.Context(), id.OrgID, id.Subjects, d.ID, 200)
+	if err != nil {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such sheet"})
+		return
+	}
+	snaps := make([]sheets.Snapshot, 0, len(vs)) // History is newest first; the range walk wants oldest first
+	for i := len(vs) - 1; i >= 0; i-- {
+		snaps = append(snaps, sheets.Snapshot{Version: vs[i].Version, By: vs[i].AuthorName, At: vs[i].CreatedAt, Name: vs[i].Name, Body: vs[i].Body})
+	}
+	entries, err := sheets.RangeHistory(snaps, r.URL.Query().Get("tab"), r.URL.Query().Get("range"))
+	if err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if len(entries) > 50 {
+		entries = entries[:50]
+	}
+	if entries == nil {
+		entries = []sheets.HistoryEntry{}
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "kept": len(vs)})
+}
+
 func (s *Server) postSheetTitle(w http.ResponseWriter, r *http.Request) {
 	d, can, ok := s.openSheet(w, r)
 	if !ok {
