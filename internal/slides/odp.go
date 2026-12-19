@@ -16,8 +16,10 @@ import (
 	"io"
 	"math"
 	"path"
+	"reflect"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 )
 
 const odpMime = "application/vnd.oasis.opendocument.presentation"
@@ -111,6 +113,9 @@ func (d *Deck) ODP() ([]byte, error) {
 			if e.AT {
 				ends += ` draw:marker-start="Arrow" draw:marker-start-width="0.12in"`
 			}
+			if e.Fit == "shrink" {
+				ends += ` style:shrink-to-fit="true"`
+			}
 			st.add(gs, "graphic", fmt.Sprintf(`<style:graphic-properties %s %s%s draw:textarea-vertical-align="%s" draw:textarea-horizontal-align="%s" fo:padding="0.04in"/>`, fill, stroke, ends, va, "justify"))
 			align := map[string]string{"c": "center", "r": "end"}[e.Al]
 			if align == "" {
@@ -154,16 +159,26 @@ func (d *Deck) ODP() ([]byte, error) {
 			text := func() string {
 				lines := strings.Split(e.Text, "\n")
 				var tb strings.Builder
+				pos := 0
+				span := func(ln string) string {
+					out := odpSpans(ln, pos, e.Runs, func(r Run) string {
+						name := next("T")
+						st.add(name, "text", odpRunProps(r))
+						return name
+					})
+					pos += len(utf16.Encode([]rune(ln))) + 1
+					return out
+				}
 				if e.List != "" {
 					tb.WriteString(`<text:list text:style-name="` + map[string]string{"ul": "Lbullet", "ol": "Lnumber"}[e.List] + `">`)
 					for _, ln := range lines {
-						fmt.Fprintf(&tb, `<text:list-item><text:p text:style-name="%s">%s</text:p></text:list-item>`, ps, esc(ln))
+						fmt.Fprintf(&tb, `<text:list-item><text:p text:style-name="%s">%s</text:p></text:list-item>`, ps, span(ln))
 					}
 					tb.WriteString(`</text:list>`)
 					return tb.String()
 				}
 				for _, ln := range lines {
-					fmt.Fprintf(&tb, `<text:p text:style-name="%s">%s</text:p>`, ps, esc(ln))
+					fmt.Fprintf(&tb, `<text:p text:style-name="%s">%s</text:p>`, ps, span(ln))
 				}
 				return tb.String()
 			}
@@ -231,12 +246,19 @@ func (d *Deck) ODP() ([]byte, error) {
 						body.WriteString(`<table:table-header-rows>`)
 					}
 					body.WriteString(`<table:table-row>`)
-					for _, c := range r {
+					for ci, c := range r {
 						cs := cell
 						if t.Head && ri == 0 {
 							cs = head
 						}
-						fmt.Fprintf(&body, `<table:table-cell table:style-name="%s" office:value-type="string">`, cs)
+						if m, opens, covered := t.mergeAt(ri, ci); covered && !opens {
+							fmt.Fprintf(&body, `<table:covered-table-cell table:style-name="%s"/>`, cs)
+							continue
+						} else if opens {
+							fmt.Fprintf(&body, `<table:table-cell table:style-name="%s" office:value-type="string" table:number-rows-spanned="%d" table:number-columns-spanned="%d">`, cs, m[2], m[3])
+						} else {
+							fmt.Fprintf(&body, `<table:table-cell table:style-name="%s" office:value-type="string">`, cs)
+						}
 						for _, ln := range strings.Split(c, "\n") {
 							fmt.Fprintf(&body, `<text:p text:style-name="%s">%s</text:p>`, ps, esc(ln))
 						}
@@ -300,6 +322,7 @@ type onode struct {
 	Attr  map[string]string
 	Kids  []*onode
 	Chars string // text that sits directly in this node
+	Pos   int    // how much of the parent's Chars came before this node, so mixed text and spans keep their order
 }
 
 func parseODF(data []byte) (*onode, error) {
@@ -335,6 +358,7 @@ func parseODF(data []byte) (*onode, error) {
 			}
 			if len(stack) > 0 {
 				p := stack[len(stack)-1]
+				n.Pos = len(p.Chars)
 				p.Kids = append(p.Kids, n)
 			} else {
 				root = n
@@ -389,11 +413,114 @@ func (n *onode) plain() string {
 		return strings.Repeat(" ", max(1, c))
 	}
 	var sb strings.Builder
-	sb.WriteString(n.Chars)
+	last := 0
 	for _, k := range n.Kids {
+		if k.Pos > last && k.Pos <= len(n.Chars) {
+			sb.WriteString(n.Chars[last:k.Pos])
+			last = k.Pos
+		}
 		sb.WriteString(k.plain())
 	}
+	sb.WriteString(n.Chars[last:])
 	return sb.String()
+}
+
+// odpPieces is a paragraph's text cut into pieces, each with the text properties of the spans around it, in order.
+type odpPiece struct {
+	text  string
+	attrs map[string]string
+	link  string
+}
+
+func (n *onode) pieces(styles func(string) *onode, inh map[string]string, link string, out *[]odpPiece) {
+	attrs := inh
+	if n.Name == "text:span" {
+		if ts := styles(n.Attr["text:style-name"]); ts != nil {
+			attrs = map[string]string{}
+			for k, v := range inh {
+				attrs[k] = v
+			}
+			for k, v := range ts.Attr {
+				attrs[k] = v
+			}
+		}
+	}
+	if n.Name == "text:a" {
+		link = n.Attr["xlink:href"]
+	}
+	switch n.Name {
+	case "text:line-break", "text:tab", "text:s":
+		*out = append(*out, odpPiece{n.plain(), attrs, link})
+		return
+	}
+	last := 0
+	for _, k := range n.Kids {
+		if k.Pos > last && k.Pos <= len(n.Chars) {
+			*out = append(*out, odpPiece{n.Chars[last:k.Pos], attrs, link})
+			last = k.Pos
+		}
+		k.pieces(styles, attrs, link, out)
+	}
+	if last < len(n.Chars) {
+		*out = append(*out, odpPiece{n.Chars[last:], attrs, link})
+	}
+}
+
+// odpRuns is the stretches of a box's text whose style differs from the box's own, over UTF-16 positions, the way Run counts them.
+func odpRuns(ps []*onode, styles func(string) *onode, base El) []Run {
+	var runs []Run
+	off := 0
+	for _, p := range ps {
+		var pcs []odpPiece
+		p.pieces(styles, nil, "", &pcs)
+		for _, pc := range pcs {
+			n := len(utf16.Encode([]rune(pc.text)))
+			if n == 0 {
+				continue
+			}
+			r := Run{S: off, E: off + n}
+			any := false
+			a := pc.attrs
+			if v, ok := a["fo:font-weight"]; ok && (v == "bold") != base.B {
+				b := v == "bold"
+				r.B, any = &b, true
+			}
+			if v, ok := a["fo:font-style"]; ok && (v == "italic") != base.I {
+				b := v == "italic"
+				r.I, any = &b, true
+			}
+			if v, ok := a["style:text-underline-style"]; ok && (v != "" && v != "none") != base.U {
+				b := v != "" && v != "none"
+				r.U, any = &b, true
+			}
+			if v, ok := a["style:text-line-through-style"]; ok && (v != "" && v != "none") != base.St {
+				b := v != "" && v != "none"
+				r.St, any = &b, true
+			}
+			if c := hexColour(a["fo:color"]); c != "" && c != base.C {
+				r.C, any = c, true
+			}
+			if px := pxOf(a["fo:font-size"]); px >= 6 && px <= 400 && math.Abs(math.Round(px*10)/10-base.Size) > 0.5 {
+				r.Size, any = math.Round(px*10)/10, true
+			}
+			if f := plainFont(a["style:font-name"]); f != "" && f != base.Font {
+				r.Font, any = f, true
+			}
+			if pc.link != "" && len(pc.link) <= 2000 && (strings.HasPrefix(pc.link, "http") || strings.HasPrefix(pc.link, "mailto:")) {
+				r.Link, any = pc.link, true
+			}
+			if any && len(runs) < maxRuns && r.E <= 20000 {
+				if k := len(runs); k > 0 && runs[k-1].E == r.S && sameRun(runs[k-1], r) && runs[k-1].Link == r.Link {
+					runs[k-1].E = r.E
+				} else {
+					runs = append(runs, r)
+				}
+			}
+			off += n
+		}
+		off++
+	}
+	return runs
 }
 
 // pxOf reads a length in any unit ODF uses.
@@ -597,6 +724,9 @@ func FromODP(data []byte) (*Deck, []string, error) {
 						e.Dash = "dash"
 					}
 				}
+				if g.Attr["style:shrink-to-fit"] == "true" {
+					e.Fit = "shrink"
+				}
 				switch g.Attr["draw:textarea-vertical-align"] {
 				case "middle":
 					e.VA = "m"
@@ -757,6 +887,10 @@ func FromODP(data []byte) (*Deck, []string, error) {
 			if e.T != "img" && e.T != "line" && e.T != "table" && len(ps) > 0 {
 				applyText(ps[0])
 				e.Text, e.List = text, list
+				e.Runs = odpRuns(ps, func(name string) *onode { return styles[name].text }, e)
+				if !validRuns(e.Runs) {
+					e.Runs = nil
+				}
 				if e.Size == 0 {
 					e.Size = 24
 				}
@@ -848,11 +982,18 @@ func odpTable(t *onode, _ struct{ gfx, para, text, page, cell, col *onode }, col
 				cells = append(cells, c)
 			}
 		}
+		colAt := 0
 		for _, c := range cells {
+			rs, _ := strconv.Atoi(c.Attr["table:number-rows-spanned"])
+			cs, _ := strconv.Atoi(c.Attr["table:number-columns-spanned"])
+			if c.Name == "table:table-cell" && (rs > 1 || cs > 1) {
+				tb.MG = append(tb.MG, [4]int{ri, colAt, max(1, rs), max(1, cs)})
+			}
 			rep := 1
 			if v, err := strconv.Atoi(c.Attr["table:number-columns-repeated"]); err == nil && v > 0 && v < maxTblCols {
 				rep = v
 			}
+			colAt += rep
 			var ps []*onode
 			c.all("text:p", &ps)
 			var lines []string
@@ -885,6 +1026,13 @@ func odpTable(t *onode, _ struct{ gfx, para, text, page, cell, col *onode }, col
 		return ""
 	}
 	tb.Head = t.find("table:table-header-rows") != nil
+	for i, m := range tb.MG {
+		m[2], m[3] = min(m[2], len(tb.Rows)-m[0]), min(m[3], ncols-m[1])
+		tb.MG[i] = m
+	}
+	if !validMerges(tb.MG, len(tb.Rows), ncols) {
+		tb.MG = nil
+	}
 	if len(widths) >= ncols {
 		var sum float64
 		for _, w := range widths[:ncols] {
@@ -896,4 +1044,105 @@ func odpTable(t *onode, _ struct{ gfx, para, text, page, cell, col *onode }, col
 	}
 	b, _ := json.Marshal(tb)
 	return string(b)
+}
+
+// odpRunProps is the text properties one run asks for.
+func odpRunProps(r Run) string {
+	p := `<style:text-properties`
+	if r.B != nil {
+		p += map[bool]string{true: ` fo:font-weight="bold"`, false: ` fo:font-weight="normal"`}[*r.B]
+	}
+	if r.I != nil {
+		p += map[bool]string{true: ` fo:font-style="italic"`, false: ` fo:font-style="normal"`}[*r.I]
+	}
+	if r.U != nil {
+		p += map[bool]string{true: ` style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"`, false: ` style:text-underline-style="none"`}[*r.U]
+	}
+	if r.St != nil {
+		p += map[bool]string{true: ` style:text-line-through-style="solid"`, false: ` style:text-line-through-style="none"`}[*r.St]
+	}
+	if hexColour(r.C) != "" {
+		p += fmt.Sprintf(` fo:color="%s"`, r.C)
+	}
+	if r.Size > 0 {
+		p += fmt.Sprintf(` fo:font-size="%.1fpt"`, r.Size*0.75)
+	}
+	if r.Font != "" {
+		p += fmt.Sprintf(` fo:font-family="%s" style:font-name="%s"`, esc(r.Font), esc(r.Font))
+	}
+	return p + `/>`
+}
+
+// odpSpans writes one line of a box's text, wrapping each stretch a run styles in a span. start is the line's first UTF-16 position in the whole text.
+func odpSpans(line string, start int, runs []Run, style func(Run) string) string {
+	if len(runs) == 0 {
+		return esc(line)
+	}
+	rs := []rune(line)
+	var sb strings.Builder
+	pos := start
+	var cur *Run
+	var curLink string
+	open := false
+	closeSpan := func() {
+		if open {
+			if curLink != "" {
+				sb.WriteString(`</text:a>`)
+			}
+			sb.WriteString(`</text:span>`)
+			open = false
+		}
+	}
+	for _, ch := range rs {
+		var eff Run
+		has := false
+		for _, r := range runs {
+			if pos >= r.S && pos < r.E {
+				has = true
+				if r.B != nil {
+					eff.B = r.B
+				}
+				if r.I != nil {
+					eff.I = r.I
+				}
+				if r.U != nil {
+					eff.U = r.U
+				}
+				if r.St != nil {
+					eff.St = r.St
+				}
+				if r.C != "" {
+					eff.C = r.C
+				}
+				if r.Size > 0 {
+					eff.Size = r.Size
+				}
+				if r.Font != "" {
+					eff.Font = r.Font
+				}
+				if r.Link != "" {
+					eff.Link = r.Link
+				}
+			}
+		}
+		eff.S, eff.E = 0, 0
+		if !has || cur == nil || !reflect.DeepEqual(*cur, eff) {
+			closeSpan()
+			cur = nil
+		}
+		if has && cur == nil {
+			e := eff
+			cur = &e
+			curLink = eff.Link
+			fmt.Fprintf(&sb, `<text:span text:style-name="%s">`, style(eff))
+			if curLink != "" {
+				fmt.Fprintf(&sb, `<text:a xlink:href="%s" xlink:type="simple">`, esc(curLink))
+			}
+			open = true
+		}
+		sb.WriteString(esc(string(ch)))
+		pos += len(utf16.Encode([]rune{ch}))
+	}
+	closeSpan()
+	return sb.String()
 }

@@ -147,7 +147,7 @@ func (d *Deck) PPTX() ([]byte, error) {
 					box = ` txBox="1"`
 				}
 				fmt.Fprintf(&sb, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Shape %d"%s/><p:cNvSpPr%s/><p:nvPr/></p:nvSpPr><p:spPr>%s<a:prstGeom prst="%s"><a:avLst/></a:prstGeom>%s%s</p:spPr>`, id, id, descr(e), box, off, geom, fill, line)
-				sb.WriteString(`<p:txBody><a:bodyPr wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" rtlCol="0" anchor="` + anchorOf(e) + `"/><a:lstStyle/>`)
+				sb.WriteString(`<p:txBody><a:bodyPr wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" rtlCol="0" anchor="` + anchorOf(e) + `">` + map[bool]string{true: `<a:normAutofit/>`, false: ""}[e.Fit == "shrink"] + `</a:bodyPr><a:lstStyle/>`)
 				algn := map[string]string{"c": "ctr", "r": "r"}[e.Al]
 				if algn == "" {
 					algn = "l"
@@ -323,7 +323,8 @@ type xSp struct {
 	} `xml:"spPr"`
 	Body *struct {
 		Pr struct {
-			Anchor string `xml:"anchor,attr"`
+			Anchor string    `xml:"anchor,attr"`
+			Shrink *struct{} `xml:"normAutofit"`
 		} `xml:"bodyPr"`
 		Paras []struct {
 			PPr struct {
@@ -749,6 +750,9 @@ func spToEl(sp xSp, layout map[string]xXfrm, k float64) (El, bool) {
 		e.Dash = dashOf(sp.SP.Ln.Dash.Val)
 	}
 	if sp.Body != nil {
+		if sp.Body.Pr.Shrink != nil {
+			e.Fit = "shrink"
+		}
 		switch sp.Body.Pr.Anchor {
 		case "ctr":
 			e.VA = "m"
@@ -946,7 +950,11 @@ type xFrame struct {
 		} `xml:"tblGrid>gridCol"`
 		Rows []struct {
 			Cells []struct {
-				Paras []struct {
+				GridSpan int    `xml:"gridSpan,attr"`
+				RowSpan  int    `xml:"rowSpan,attr"`
+				HMerge   string `xml:"hMerge,attr"`
+				VMerge   string `xml:"vMerge,attr"`
+				Paras    []struct {
 					Runs []struct {
 						Pr struct {
 							Sz int `xml:"sz,attr"`
@@ -993,6 +1001,20 @@ func tableEl(f xFrame, k float64) El {
 			}
 		}
 		t.Rows = append(t.Rows, row)
+		var mrow [][4]int
+		for i, c := range r.Cells {
+			if i < cols && (c.GridSpan > 1 || c.RowSpan > 1) {
+				mrow = append(mrow, [4]int{len(t.Rows) - 1, i, max(1, c.RowSpan), max(1, c.GridSpan)})
+			}
+		}
+		t.MG = append(t.MG, mrow...)
+	}
+	for i, m := range t.MG { // a span that runs off the table is cut to it
+		m[2], m[3] = min(m[2], len(t.Rows)-m[0]), min(m[3], cols-m[1])
+		t.MG[i] = m
+	}
+	if !validMerges(t.MG, len(t.Rows), cols) {
+		t.MG = nil
 	}
 	if len(f.Tbl.Cols) == cols {
 		var sum float64
@@ -1046,8 +1068,28 @@ func tableXML(e El, id int, scale float64) string {
 	rowH := emu(e.H * scale / float64(len(t.Rows)))
 	for ri, r := range t.Rows {
 		fmt.Fprintf(&sb, `<a:tr h="%d">`, rowH)
-		for _, c := range r {
-			fmt.Fprintf(&sb, `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>`)
+		for ci, c := range r {
+			span := ""
+			if m, opens, covered := t.mergeAt(ri, ci); opens {
+				if m[3] > 1 {
+					span += fmt.Sprintf(` gridSpan="%d"`, m[3])
+				}
+				if m[2] > 1 {
+					span += fmt.Sprintf(` rowSpan="%d"`, m[2])
+				}
+			} else if covered {
+				for _, g := range t.MG {
+					if ri >= g[0] && ri < g[0]+g[2] && ci >= g[1] && ci < g[1]+g[3] {
+						if ci > g[1] {
+							span += ` hMerge="1"`
+						}
+						if ri > g[0] {
+							span += ` vMerge="1"`
+						}
+					}
+				}
+			}
+			fmt.Fprintf(&sb, `<a:tc%s><a:txBody><a:bodyPr/><a:lstStyle/>`, span)
 			for _, ln := range strings.Split(c, "\n") {
 				sb.WriteString(`<a:p>`)
 				if ln != "" {

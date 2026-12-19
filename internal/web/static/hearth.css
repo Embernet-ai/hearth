@@ -1628,3 +1628,6 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .sheet-pivot select { width: auto; max-width: 100%; min-height: 1.9rem; }
 .sheet-pivot .sheet-field input[type=checkbox] { width: auto; min-height: 0; }
 .sheet-chart-table { width: 100%; font-size: 11px; border-collapse: collapse; } .sheet-chart-table th, .sheet-chart-table td { border: 1px solid var(--line, #8886); padding: 1px 4px; text-align: left; }
+.dk-h-cl, .dk-h-cr { top: 50%; margin-top: -11px; } .dk-h-cl { left: 0; } .dk-h-cr { right: 0; }
+.dk-h-ct, .dk-h-cb { left: 50%; margin-left: -11px; } .dk-h-ct { top: 0; } .dk-h-cb { bottom: 0; }
+.dk-h-cl, .dk-h-cr { cursor: ew-resize; } .dk-h-ct, .dk-h-cb { cursor: ns-resize; }

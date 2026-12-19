@@ -51,6 +51,14 @@
       if (!Array.isArray(t.cw) || t.cw.length !== cols) { return false; }
       t.cw.forEach(function (w) { if (!(typeof w === "number" && w > 0 && w < 1000)) { ok = false; } });
     }
+    if (ok && t.mg !== undefined && t.mg !== null) {
+      if (!Array.isArray(t.mg) || t.mg.length > 200) { return false; }
+      var seen = {};
+      t.mg.forEach(function (m) {
+        if (!Array.isArray(m) || m.length !== 4 || !m.every(function (x) { return Number.isInteger(x); }) || m[0] < 0 || m[1] < 0 || m[2] < 1 || m[3] < 1 || m[2] * m[3] < 2 || m[0] + m[2] > t.rows.length || m[1] + m[3] > cols) { ok = false; return; }
+        for (var r = m[0]; r < m[0] + m[2]; r++) { for (var c = m[1]; c < m[1] + m[3]; c++) { if (seen[r + "," + c]) { ok = false; } seen[r + "," + c] = 1; } }
+      });
+    }
     return ok;
   }
   function validCrop(s) {
@@ -80,6 +88,7 @@
       case "st": case "ah": case "at": case "fx": case "fy": if (typeof v !== "boolean") { throw new Error("bad"); } e[k] = v; return;
       case "list": if (v !== "" && v !== "ul" && v !== "ol") { throw new Error("bad"); } e.list = v; return;
       case "va": if (v !== "" && v !== "t" && v !== "m" && v !== "b") { throw new Error("bad"); } e.va = v; return;
+      case "fit": if (v !== "" && v !== "shrink") { throw new Error("bad"); } e.fit = v; return;
       case "dash": if (v !== "" && v !== "dash" && v !== "dot") { throw new Error("bad"); } e.dash = v; return;
       case "br": case "ct": if (!num(v, -1, 1)) { throw new Error("bad"); } e[k] = v; return;
       case "gs": case "sh": if (typeof v !== "boolean") { throw new Error("bad"); } e[k] = v; return;

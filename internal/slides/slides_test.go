@@ -375,3 +375,91 @@ func TestMasterIsBakedIntoEverySlide(t *testing.T) {
 		t.Fatal("a deck with no master changed")
 	}
 }
+
+func TestODPKeepsWordStylesAndMergedCells(t *testing.T) {
+	tr := true
+	d := New("Words")
+	tbl := `{"rows":[["Item","Qty","Note"],["Pumps","4","x"],["Valves","12","y"]],"head":true,"mg":[[0,1,1,2],[1,0,2,1]]}`
+	for _, op := range []Op{
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "w", "t": "text", "x": 80.0, "y": 80.0, "w": 700.0, "h": 200.0, "size": 28.0, "fit": "shrink", "text": "plain bold & red \u00e9 big\nsecond line ok", "c": "#111111"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "tb", "t": "table", "x": 60.0, "y": 300.0, "w": 600.0, "h": 150.0, "size": 20.0, "tbl": tbl})},
+	} {
+		if err := d.Apply(op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs := []Run{{S: 6, E: 10, B: &tr}, {S: 13, E: 16, C: "#e03131"}, {S: 19, E: 22, Size: 48}, {S: 30, E: 36, I: &tr, U: &tr}}
+	for i := range d.Slides[0].Els {
+		if d.Slides[0].Els[i].ID == "w" {
+			d.Slides[0].Els[i].Runs = runs
+		}
+	}
+	data, err := d.ODP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, _, err := FromODP(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w, tb El
+	for _, e := range back.Slides[0].Els {
+		switch e.T {
+		case "text":
+			w = e
+		case "table":
+			tb = e
+		}
+	}
+	if w.Fit != "shrink" {
+		t.Errorf("shrink to fit came back as %q", w.Fit)
+	}
+	if w.Text != "plain bold & red \u00e9 big\nsecond line ok" {
+		t.Fatalf("text came back as %q", w.Text)
+	}
+	if len(w.Runs) != 4 {
+		t.Fatalf("runs came back as %+v", w.Runs)
+	}
+	for i, r := range runs {
+		g := w.Runs[i]
+		if g.S != r.S || g.E != r.E || g.C != r.C || g.Size != r.Size || (r.B != nil) != (g.B != nil) || (r.I != nil) != (g.I != nil) || (r.U != nil) != (g.U != nil) {
+			t.Errorf("run %d came back as %+v want %+v", i, g, r)
+		}
+	}
+	a, err := ParseTable(tb.Tbl)
+	if err != nil || len(a.MG) != 2 || a.MG[0] != [4]int{0, 1, 1, 2} || a.MG[1] != [4]int{1, 0, 2, 1} {
+		t.Fatalf("merges came back as %+v", tb.Tbl)
+	}
+	// the same table through pptx
+	px, err := d.PPTX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pb, _, err := FromPPTX(px)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range pb.Slides[0].Els {
+		if e.T == "text" && strings.HasPrefix(e.Text, "plain") && e.Fit != "shrink" {
+			t.Errorf("pptx shrink to fit came back as %q", e.Fit)
+		}
+		if e.T == "table" {
+			a, _ := ParseTable(e.Tbl)
+			if len(a.MG) != 2 {
+				t.Fatalf("pptx merges came back as %+v", e.Tbl)
+			}
+		}
+	}
+}
+
+func TestMergedCellsMustFit(t *testing.T) {
+	good := `{"rows":[["a","b"],["c","d"]],"mg":[[0,0,1,2]]}`
+	if !validTable(good) {
+		t.Fatal("a plain merge was refused")
+	}
+	for _, bad := range []string{`{"rows":[["a","b"],["c","d"]],"mg":[[0,0,3,1]]}`, `{"rows":[["a","b"],["c","d"]],"mg":[[0,0,1,2],[0,1,2,1]]}`, `{"rows":[["a","b"]],"mg":[[0,0,1,1]]}`} {
+		if validTable(bad) {
+			t.Errorf("%s was accepted", bad)
+		}
+	}
+}
