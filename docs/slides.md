@@ -9,6 +9,14 @@ people can work on the same deck at once; each sees the others' changes and whic
 * **Text boxes, rectangles, ellipses and pictures.** Drag to move, drag a corner to resize, double click text to type, arrow keys to nudge
   (hold Shift for ten), Delete to remove, Front and Back to stack. Text size, bold, italic, underline, alignment, text, fill and line colours.
   Pictures are sized down to fit before they are kept in the deck.
+* **Diagrams, word art and equations.** Insert > Diagram puts a process, cycle, hierarchy, timeline, grid or relationship (Venn) diagram on the slide as a
+  group of ordinary shapes, lines and text, so it moves, recolours, exports and prints like everything else. Insert > Word art sets a text box in an
+  outline, shadow, glow, gradient, neon or retro look (a file format with no such look keeps the plain words). Insert > Equation takes LaTeX with a live
+  preview and quick buttons for fractions, roots, sums, integrals, Greek letters and matrices; double click an equation to change it. Equations are drawn
+  with KaTeX (MIT, `editor/src/math.js`, loaded the first time a deck holds one) and go into pptx and odp files as their LaTeX text.
+  Insert > Special characters adds arrows, math signs, Greek letters, marks and emoji.
+* **Templates.** File > Templates opens a gallery of our own decks (pitch, project status, training, quarterly report, team intro). A new, empty deck becomes
+  the template; any other deck gets the template's slides after its last slide.
 * **Present.** Full screen, arrow keys, space or a click to move, Esc to end.
 * **Files.** Import `.pptx` (text, shapes, pictures, backgrounds, and the positions that come from the slide layout). Tables, charts
   and diagrams are not read. Download as PowerPoint; speaker notes stay in Hearth.

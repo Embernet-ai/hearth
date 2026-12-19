@@ -1524,6 +1524,24 @@ form[aria-label="Compare two versions"] select { min-width: 13rem; }
 @media (max-width: 640px) { .rd-suggest { width: auto; max-height: 40vh; position: static; } .rd-comments { width: auto; max-height: 40vh; position: static; } }
 
 /* Slides parity (slidesui.js) */
+.dk-wa-outline { -webkit-text-stroke: 3px currentColor; -webkit-text-fill-color: transparent; }
+.dk-wa-shadow { text-shadow: 5px 6px 0 rgba(0,0,0,.35); }
+.dk-wa-glow { text-shadow: 0 0 10px currentColor, 0 0 26px currentColor; }
+.dk-wa-gradient { background-image: linear-gradient(90deg, #fb923c, #c2410c 45%, #7048e8); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.dk-wa-neon { text-shadow: 0 0 4px #fff, 0 0 12px currentColor, 0 0 30px currentColor, 0 0 54px currentColor; }
+.dk-wa-retro { text-shadow: 3px 3px 0 #fff, 7px 7px 0 rgba(0,0,0,.65); }
+.dk-eqbox { width: 100%; height: 100%; display: flex; align-items: center; overflow: hidden; }
+.dk-eqin { white-space: nowrap; }
+.dk-eqdlg textarea { width: min(34rem, 80vw); font-family: ui-monospace, monospace; }
+.dk-eqquick { display: flex; flex-wrap: wrap; gap: .25rem; margin: .4rem 0; max-width: min(34rem, 80vw); }
+.dk-eqprev { min-height: 4rem; padding: .6rem; border: 1px solid #8884; border-radius: 6px; font-size: 1.6rem; overflow: auto; max-width: min(34rem, 80vw); }
+.dk-eqrow { display: flex; gap: .5rem; margin-top: .6rem; }
+.dk-symrow { display: flex; flex-wrap: wrap; gap: .2rem; margin: .2rem 0 .6rem; max-width: min(34rem, 80vw); }
+.dk-symrow button { font-size: 1.3rem; min-width: 2.4rem; padding: .2rem .35rem; border-radius: 8px; }
+.dk-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .8rem; margin: .6rem 0; }
+.dk-galcard { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; padding: .5rem; text-align: left; }
+.dk-gallery { width: min(46rem, 92vw); }
+.dk-galcard { border-radius: 10px !important; }
 .dk-tools { row-gap: .25rem; }
 .dk-pick { max-width: 11rem; font-size: .8rem; padding: .15rem .3rem; }
 .sheet-tools .tb-s { text-decoration: line-through; }

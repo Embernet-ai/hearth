@@ -4,12 +4,13 @@
 // esbuild actually bundled, not from package.json, so it cannot drift.
 // Run: npm run build
 import * as esbuild from 'esbuild'
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const bundles = [
   { entry: 'src/editor.js', out: '../internal/web/static/editor.js', lic: '../internal/web/static/editor-licenses.txt', what: 'rich-text editor' },
   { entry: 'src/richdoc.js', out: '../internal/web/static/richdoc.js', lic: '../internal/web/static/richdoc-licenses.txt', what: 'Documents editor' },
+  { entry: 'src/math.js', out: '../internal/web/static/math.js', lic: '../internal/web/static/math-licenses.txt', what: 'equation renderer' },
 ]
 
 for (const b of bundles) {
@@ -47,3 +48,11 @@ for (const b of bundles) {
   )
   console.log(`${b.out.split('/').pop()} built; ${sections.length} packages, all MIT, listed in ${b.lic.split('/').pop()}`)
 }
+
+// KaTeX draws with its own fonts. Only woff2 is shipped (every browser Hearth supports reads it), served from static/katex/.
+const kdist = 'node_modules/katex/dist'
+mkdirSync('../internal/web/static/katex/fonts', { recursive: true })
+for (const f of readdirSync(join(kdist, 'fonts')).filter((f) => f.endsWith('.woff2'))) copyFileSync(join(kdist, 'fonts', f), join('../internal/web/static/katex/fonts', f))
+const css = readFileSync(join(kdist, 'katex.min.css'), 'utf8').replace(/,url\(fonts\/[^)]+\.woff\) format\("woff"\)/g, '').replace(/,url\(fonts\/[^)]+\.ttf\) format\("truetype"\)/g, '')
+writeFileSync('../internal/web/static/katex/katex.css', css)
+console.log('katex.css and fonts written to static/katex/')

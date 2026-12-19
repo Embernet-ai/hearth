@@ -51,6 +51,7 @@ type El struct {
 	List   string  `json:"list,omitempty"` // ul or ol
 	VA     string  `json:"va,omitempty"`   // t, m or b
 	Fit    string  `json:"fit,omitempty"`  // shrink: the text gets smaller until it fits the box
+	WA     string  `json:"wa,omitempty"`   // word art: the look a text box is drawn in (outline, shadow, glow, gradient, neon, retro)
 	Link   string  `json:"link,omitempty"` // an address, mailto: or #slide:<id>
 	Alt    string  `json:"alt,omitempty"`  // text for a screen reader
 	Dash   string  `json:"dash,omitempty"` // dash or dot
@@ -117,7 +118,10 @@ var animFx = map[string]bool{"appear": true, "fade": true, "fly": true, "zoom": 
 
 // ElTypes are the kinds of item a slide holds.
 var ElTypes = map[string]bool{"text": true, "rect": true, "ellipse": true, "img": true, "round": true, "tri": true, "diamond": true, "star": true,
-	"rarrow": true, "larrow": true, "line": true, "arrow": true, "table": true, "video": true, "audio": true, "chart": true}
+	"rarrow": true, "larrow": true, "line": true, "arrow": true, "table": true, "video": true, "audio": true, "chart": true, "eq": true}
+
+// wordArt are the looks a text box can take on; the page draws them, a file format that has no such look keeps the plain text.
+var wordArt = map[string]bool{"": true, "outline": true, "shadow": true, "glow": true, "gradient": true, "neon": true, "retro": true}
 
 var transitions = map[string]bool{"": true, "none": true, "fade": true, "slide": true, "zoom": true, "flip": true, "cube": true, "gallery": true, "dissolve": true}
 
@@ -521,12 +525,17 @@ func (e *El) set(k string, v any) error {
 		default:
 			e.FY = b
 		}
-	case "list", "va", "dash", "fit":
+	case "list", "va", "dash", "fit", "wa":
 		s, ok := v.(string)
 		if !ok {
 			return ErrBad
 		}
 		switch k {
+		case "wa":
+			if !wordArt[s] {
+				return ErrBad
+			}
+			e.WA = s
 		case "list":
 			if s != "" && s != "ul" && s != "ol" {
 				return ErrBad
@@ -857,6 +866,10 @@ func (d *Deck) Apply(op Op) error {
 func mediaText(e El) El {
 	if e.T == "chart" {
 		return chartTable(e)
+	}
+	if e.T == "eq" {
+		// no file format here has an equation we can write, so the formula travels as its LaTeX text
+		return El{ID: e.ID, T: "text", X: e.X, Y: e.Y, W: e.W, H: e.H, Text: e.Text, Size: e.Size, C: e.C, I: true, Al: e.Al, Alt: e.Alt}
 	}
 	if e.T != "video" && e.T != "audio" {
 		return e

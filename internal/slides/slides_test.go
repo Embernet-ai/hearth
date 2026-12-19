@@ -2,10 +2,12 @@ package slides
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func el(m map[string]any) map[string]any { return m }
@@ -460,6 +462,160 @@ func TestMergedCellsMustFit(t *testing.T) {
 	for _, bad := range []string{`{"rows":[["a","b"],["c","d"]],"mg":[[0,0,3,1]]}`, `{"rows":[["a","b"],["c","d"]],"mg":[[0,0,1,2],[0,1,2,1]]}`, `{"rows":[["a","b"]],"mg":[[0,0,1,1]]}`} {
 		if validTable(bad) {
 			t.Errorf("%s was accepted", bad)
+		}
+	}
+}
+
+func TestEquationAndWordArt(t *testing.T) {
+	d := New("Deck")
+	ops := []Op{
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "wa1", "t": "text", "x": 100.0, "y": 560.0, "w": 600.0, "h": 90.0, "size": 60.0, "b": true, "text": "Big idea", "wa": "gradient"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "eq1", "t": "eq", "x": 700.0, "y": 560.0, "w": 400.0, "h": 90.0, "size": 36.0, "text": `e^{i\pi}+1=0`, "c": "#1c7ed6"})},
+	}
+	for _, op := range ops {
+		if err := d.Apply(op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.Apply(Op{T: "e", SID: "s1", El: el(map[string]any{"id": "wa1", "wa": "sparkle"})}); err == nil {
+		t.Error("an unknown word art look was accepted")
+	}
+	// both travel into a file: word art keeps its words, an equation keeps its LaTeX
+	for _, name := range []string{"pptx", "odp"} {
+		var data []byte
+		var err error
+		var back *Deck
+		if name == "pptx" {
+			data, err = d.PPTX()
+			if err == nil {
+				back, _, err = FromPPTX(data)
+			}
+		} else {
+			data, err = d.ODP()
+			if err == nil {
+				back, _, err = FromODP(data)
+			}
+		}
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		var texts []string
+		for _, e := range back.Slides[0].Els {
+			texts = append(texts, e.Text)
+		}
+		joined := strings.Join(texts, "|")
+		if !strings.Contains(joined, "Big idea") || !strings.Contains(joined, `e^{i\pi}+1=0`) {
+			t.Errorf("%s lost the word art or the equation: %q", name, joined)
+		}
+	}
+}
+
+// TestWriteInteropSamples writes a deck with merged cells, shrink to fit, word art, an equation and a grouped diagram as .pptx and .odp into
+// $INTEROP_OUT, for opening in LibreOffice. It writes nothing unless that variable is set.
+func TestWriteInteropSamples(t *testing.T) {
+	dir := os.Getenv("INTEROP_OUT")
+	if dir == "" {
+		t.Skip("INTEROP_OUT not set")
+	}
+	d := New("Interop sample")
+	ops := []Op{
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "tb", "t": "table", "x": 60.0, "y": 300.0, "w": 700.0, "h": 220.0, "size": 22.0,
+			"tbl": `{"rows":[["Item","Qty","Note"],["Pumps","4","a"],["Valves","12","b"]],"head":true,"mg":[[1,0,2,1],[0,1,1,2]]}`})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "fi", "t": "text", "x": 60.0, "y": 150.0, "w": 420.0, "h": 80.0, "size": 40.0, "fit": "shrink", "text": "This long sentence overflows its small box and spills out"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "wa", "t": "text", "x": 520.0, "y": 150.0, "w": 400.0, "h": 90.0, "size": 54.0, "b": true, "wa": "gradient", "text": "Word art"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "eq", "t": "eq", "x": 800.0, "y": 300.0, "w": 400.0, "h": 90.0, "size": 32.0, "text": `e^{i\pi}+1=0`})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "n1", "t": "round", "x": 60.0, "y": 560.0, "w": 240.0, "h": 100.0, "fill": "#c2410c", "text": "Step 1", "size": 28.0, "c": "#ffffff", "al": "c", "g": "dg"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "ar", "t": "arrow", "x": 310.0, "y": 610.0, "w": 80.0, "h": 1.0, "stroke": "#868e96", "sw": 4.0, "ah": true, "g": "dg"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "n2", "t": "round", "x": 400.0, "y": 560.0, "w": 240.0, "h": 100.0, "fill": "#1c7ed6", "text": "Step 2", "size": 28.0, "c": "#ffffff", "al": "c", "g": "dg"})},
+	}
+	for _, op := range ops {
+		if err := d.Apply(op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	px, err := d.PPTX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	od, err := d.ODP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/interop.pptx", px, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/interop.odp", od, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A twenty slide deck of text, shapes, pictures and a table goes out as pptx and odp and comes back with every text box, shape and picture,
+// and the time to read it is logged (go test -run ImportFidelity -v).
+func TestImportFidelity(t *testing.T) {
+	png := "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+	d := New("Twenty slides")
+	shapes := []string{"rect", "ellipse", "star", "round", "tri", "diamond"}
+	var text, shape, pic int
+	for i := 1; i <= 20; i++ {
+		id := fmt.Sprintf("s%d", i+1)
+		if err := d.Apply(Op{T: "s+", At: i, Slide: &Slide{ID: id, Els: []El{
+			{ID: fmt.Sprintf("t%d", i), T: "text", X: 80, Y: 40, W: 1100, H: 90, Size: 44, B: true, Text: fmt.Sprintf("Slide %d: quarterly plan", i)},
+			{ID: fmt.Sprintf("b%d", i), T: "text", X: 80, Y: 160, W: 640, H: 260, Size: 26, List: "ul", Text: "First point\nSecond point with more words\nThird point"},
+			{ID: fmt.Sprintf("h%d", i), T: shapes[i%6], X: 800, Y: 180, W: 300, H: 200, Fill: "#1c7ed6"},
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+		text += 2
+		shape++
+		if i%3 == 0 && pic < 6 {
+			if err := d.Apply(Op{T: "e", SID: id, El: el(map[string]any{"id": fmt.Sprintf("p%d", i), "t": "img", "x": 80.0, "y": 440.0, "w": 360.0, "h": 240.0, "src": png})}); err != nil {
+				t.Fatal(err)
+			}
+			pic++
+		}
+	}
+	count := func(back *Deck) (tx, sh, pc int) {
+		for _, s := range back.Slides {
+			for _, e := range s.Els {
+				switch e.T {
+				case "text":
+					tx++
+				case "img":
+					pc++
+				case "table":
+				default:
+					sh++
+				}
+			}
+		}
+		return
+	}
+	for _, name := range []string{"pptx", "odp"} {
+		var data []byte
+		var err error
+		if name == "pptx" {
+			data, err = d.PPTX()
+		} else {
+			data, err = d.ODP()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		var back *Deck
+		if name == "pptx" {
+			back, _, err = FromPPTX(data)
+		} else {
+			back, _, err = FromODP(data)
+		}
+		took := time.Since(start)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		tx, sh, pc := count(back)
+		t.Logf("%s: %d bytes, read in %v, slides %d of %d (the empty first slide is kept), text %d of %d, shapes %d of %d, pictures %d of %d", name, len(data), took, len(back.Slides), len(d.Slides), tx, text+2, sh, shape, pc, pic)
+		if tx < text || sh != shape || pc != pic {
+			t.Errorf("%s kept text %d of %d, shapes %d of %d, pictures %d of %d", name, tx, text, sh, shape, pc, pic)
 		}
 	}
 }

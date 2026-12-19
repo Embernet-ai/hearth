@@ -20,7 +20,7 @@
       { id: "e1", t: "text", x: 100, y: 250, w: 1080, h: 130, text: title, size: 64, b: true, al: "c" },
       { id: "e2", t: "text", x: 100, y: 400, w: 1080, h: 70, text: "Click to add a subtitle", size: 28, c: "#666666", al: "c" }] }] };
   }
-  var TYPES = { text: 1, rect: 1, ellipse: 1, img: 1, round: 1, tri: 1, diamond: 1, star: 1, rarrow: 1, larrow: 1, line: 1, arrow: 1, table: 1, video: 1, audio: 1, chart: 1 };
+  var TYPES = { text: 1, rect: 1, ellipse: 1, img: 1, round: 1, tri: 1, diamond: 1, star: 1, rarrow: 1, larrow: 1, line: 1, arrow: 1, table: 1, video: 1, audio: 1, chart: 1, eq: 1 };
   var FX = { appear: 1, fade: 1, fly: 1, zoom: 1, spin: 1 };
   var TRANS = { "": 1, none: 1, fade: 1, slide: 1, zoom: 1, flip: 1, cube: 1, gallery: 1, dissolve: 1 };
   function validLink(s) { return s === "" || (s.length <= 2000 && /^(https:\/\/|http:\/\/|mailto:|#slide:)/.test(s) && !/[\\"<> \n]/.test(s)); }
@@ -89,6 +89,7 @@
       case "list": if (v !== "" && v !== "ul" && v !== "ol") { throw new Error("bad"); } e.list = v; return;
       case "va": if (v !== "" && v !== "t" && v !== "m" && v !== "b") { throw new Error("bad"); } e.va = v; return;
       case "fit": if (v !== "" && v !== "shrink") { throw new Error("bad"); } e.fit = v; return;
+      case "wa": if (v !== "" && v !== "outline" && v !== "shadow" && v !== "glow" && v !== "gradient" && v !== "neon" && v !== "retro") { throw new Error("bad"); } e.wa = v; return;
       case "dash": if (v !== "" && v !== "dash" && v !== "dot") { throw new Error("bad"); } e.dash = v; return;
       case "br": case "ct": if (!num(v, -1, 1)) { throw new Error("bad"); } e[k] = v; return;
       case "gs": case "sh": if (typeof v !== "boolean") { throw new Error("bad"); } e[k] = v; return;
