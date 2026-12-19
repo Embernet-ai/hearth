@@ -382,7 +382,11 @@ func TestARepeatingEventRoundTripsThroughCalDAV(t *testing.T) {
 	}
 	// Changing the series from the app rewrites it under the same name.
 	m.Props.Set(func() *ical.Prop { p := ical.NewProp(ical.PropSummary); p.Value = "Daily standup"; return p }())
-	m.Props.Set(func() *ical.Prop { p := ical.NewProp(ical.PropRecurrenceRule); p.Value = "FREQ=DAILY;COUNT=3"; return p }())
+	m.Props.Set(func() *ical.Prop {
+		p := ical.NewProp(ical.PropRecurrenceRule)
+		p.Value = "FREQ=DAILY;COUNT=3"
+		return p
+	}())
 	file.Children = file.Children[:1]
 	if _, err := c.PutCalendarObject(ctx, mine+"standup.ics", file, nil); err != nil {
 		t.Fatalf("update: %v", err)
