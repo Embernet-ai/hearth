@@ -1512,6 +1512,9 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .rd-ruler-tab { bottom: 0; width: 9px; height: 9px; cursor: ew-resize; }
 .rd-ruler-tab::before { content: ""; position: absolute; left: 4px; top: 0; width: 2px; height: 9px; background: #1a73e8; }
 .rd-ruler-tab::after { content: ""; position: absolute; left: 4px; bottom: 0; width: 5px; height: 2px; background: #1a73e8; }
+.rd-ruler-kind { left: 3px; top: 3px; width: 16px; height: 16px; margin: 0; padding: 0; border: 1px solid #1a73e8; border-radius: 3px; background: var(--panel, #fff); color: #1a73e8; font: 700 10px/14px inherit; cursor: pointer; z-index: 5; }
+.rd-ruler-tab-center::after { left: 1px; width: 9px; }
+.rd-ruler-tab-right::after { left: 0; width: 5px; }
 .rd-ruler-ind:focus-visible { outline: 2px solid #1a73e8; outline-offset: 1px; }
 .rd-doc .rd-tab { white-space: pre; }
 .rd-ruler-h:hover::before, .rd-ruler-h:focus-visible::before { opacity: 1; }
