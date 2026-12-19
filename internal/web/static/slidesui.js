@@ -425,6 +425,34 @@
     });
     return out.join("\n");
   }
+  // a slide drawn to a picture: through its SVG, so what is saved is what the stage shows (a JPEG gets a white sheet under it)
+  function slideBlob(deck, slide, type, cb) {
+    var img = new Image();
+    img.onload = function () {
+      var c = document.createElement("canvas"); c.width = deck.w; c.height = deck.h; var x = c.getContext("2d");
+      if (type === "image/jpeg") { x.fillStyle = "#ffffff"; x.fillRect(0, 0, deck.w, deck.h); }
+      x.drawImage(img, 0, 0); c.toBlob(function (b) { cb(b); }, type, 0.92);
+    };
+    img.onerror = function () { cb(null); };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(slideSVG(deck, slide));
+  }
+  // a zip of files kept as they are (no compression), which is all pictures need
+  function zipStore(files) {
+    var tbl = zipStore.t; if (!tbl) { tbl = zipStore.t = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) { c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; } tbl[n] = c >>> 0; } }
+    function crc(d) { var c = 0xFFFFFFFF; for (var i = 0; i < d.length; i++) { c = tbl[(c ^ d[i]) & 255] ^ (c >>> 8); } return (c ^ 0xFFFFFFFF) >>> 0; }
+    function u16(v) { return [v & 255, (v >>> 8) & 255]; } function u32(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+    var parts = [], central = [], off = 0, enc = new TextEncoder();
+    files.forEach(function (f) {
+      var nm = enc.encode(f.name), cr = crc(f.data);
+      var lh = new Uint8Array([0x50, 0x4b, 3, 4].concat(u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(cr), u32(f.data.length), u32(f.data.length), u16(nm.length), u16(0)));
+      parts.push(lh, nm, f.data);
+      central.push(new Uint8Array([0x50, 0x4b, 1, 2].concat(u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(cr), u32(f.data.length), u32(f.data.length), u16(nm.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(off))), nm);
+      off += lh.length + nm.length + f.data.length;
+    });
+    var csize = 0; central.forEach(function (x) { csize += x.length; });
+    var end = new Uint8Array([0x50, 0x4b, 5, 6].concat(u16(0), u16(0), u16(files.length), u16(files.length), u32(csize), u32(off), u16(0)));
+    return new Blob(parts.concat(central, [end]), { type: "application/zip" });
+  }
   function slideSVG(deck, slide) {
     var html = new XMLSerializer().serializeToString(drawSlide(deck, slide)).replace(/^<div /, '<div xmlns="http://www.w3.org/1999/xhtml" ');
     return '<svg xmlns="http://www.w3.org/2000/svg" width="' + deck.w + '" height="' + deck.h + '" viewBox="0 0 ' + deck.w + " " + deck.h + '"><foreignObject width="100%" height="100%"><style xmlns="http://www.w3.org/1999/xhtml">' + deckCSS().replace(/</g, "&lt;") + "</style>" + html + "</foreignObject></svg>";
@@ -943,7 +971,7 @@
     btn(tools2, "Crop handles", "Drag the edges of the selected picture to crop it", function () { st.crop = !st.crop; draw(); });
     btn(tools2, "Alt text", "Describe the selected item for a screen reader", function () { var e = selEls()[0]; if (!e) { return; } var v = window.prompt("Alt text for a screen reader", e.alt || ""); if (v !== null) { putSel({ alt: v.slice(0, 500) }); } });
     btn(tools2, "Shortcuts", "Keyboard shortcuts", function () { shortcuts(); }, "", true);
-    pick(tools2, "Download", [["pptx", "PowerPoint (.pptx)"], ["odp", "OpenDocument (.odp)"], ["png", "This slide as PNG"], ["svg", "This slide as SVG"], ["pdf", "PDF (print every slide)"], ["notes", "Slides with notes"], ["h2", "Handout, 2 per page"], ["h4", "Handout, 4 per page"], ["h6", "Handout, 6 per page"]], function (v) { exportAs(v); }, true);
+    pick(tools2, "Download", [["pptx", "PowerPoint (.pptx)"], ["odp", "OpenDocument (.odp)"], ["png", "This slide as PNG"], ["jpg", "This slide as JPEG"], ["allpng", "Every slide as PNG (zip)"], ["svg", "This slide as SVG"], ["txt", "Plain text (.txt)"], ["pdf", "PDF (print every slide)"], ["notes", "Slides with notes"], ["h2", "Handout, 2 per page"], ["h4", "Handout, 4 per page"], ["h6", "Handout, 6 per page"]], function (v) { exportAs(v); }, true);
     // ---- the menu bar and the one context toolbar: every control above is moved into one of them, so every action stays reachable ----
     var MENUS = [
       ["File", ["Templates", "Download"]],
@@ -1309,14 +1337,33 @@
       var s = slide(), name = (document.title || "slide").replace(/[^\w .-]/g, "") || "slide";
       if (v === "pptx" || v === "odp") { window.location.href = "/slides/" + docId + "/export/" + v; return; }
       if (v === "svg" && s) { download(name + "-" + (st.cur + 1) + ".svg", new Blob([slideSVG(deck, s)], { type: "image/svg+xml" })); return; }
-      if (v === "png" && s) {
-        var img = new Image();
-        img.onload = function () {
-          var c = document.createElement("canvas"); c.width = deck.w; c.height = deck.h; c.getContext("2d").drawImage(img, 0, 0);
-          c.toBlob(function (b) { download(name + "-" + (st.cur + 1) + ".png", b); }, "image/png");
-        };
-        img.onerror = function () { st.status = "This browser could not draw the slide to a picture. Use the SVG download."; draw(); };
-        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(slideSVG(deck, s));
+      if ((v === "png" || v === "jpg") && s) {
+        slideBlob(deck, s, v === "jpg" ? "image/jpeg" : "image/png", function (b) {
+          if (!b) { st.status = "This browser could not draw the slide to a picture. Use the SVG download."; draw(); return; }
+          download(name + "-" + (st.cur + 1) + (v === "jpg" ? ".jpg" : ".png"), b);
+        });
+        return;
+      }
+      if (v === "allpng") {
+        var files = [], k = 0;
+        (function next() {
+          if (k >= deck.slides.length) { download(name + "-slides.zip", zipStore(files)); return; }
+          slideBlob(deck, deck.slides[k], "image/png", function (b) {
+            if (!b) { st.status = "This browser could not draw every slide to a picture."; draw(); return; }
+            var r = new FileReader(); var n = "slide-" + (k + 1 < 10 ? "0" : "") + (k + 1) + ".png";
+            r.onload = function () { files.push({ name: n, data: new Uint8Array(r.result) }); k++; next(); };
+            r.readAsArrayBuffer(b);
+          });
+        })();
+        return;
+      }
+      if (v === "txt") {
+        var out = deck.slides.map(function (sl, i) {
+          var parts = (sl.els || []).filter(function (e) { return e.text && e.t !== "eq"; }).map(function (e) { return e.text; });
+          (sl.els || []).forEach(function (e) { if (e.t === "table") { try { JSON.parse(e.tbl).rows.forEach(function (r) { parts.push(r.join("\t")); }); } catch (x) { /* not a table */ } } if (e.t === "eq") { parts.push(e.text); } });
+          return "Slide " + (i + 1) + "\n" + parts.join("\n") + (sl.notes ? "\nNotes: " + sl.notes : "");
+        }).join("\n\n");
+        download(name + ".txt", new Blob([out + "\n"], { type: "text/plain;charset=utf-8" }));
         return;
       }
       if (v === "pdf") { printDeck(""); return; }
