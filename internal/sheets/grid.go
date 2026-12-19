@@ -33,6 +33,20 @@ type Format struct {
 	Bg  string `json:"bg,omitempty"`
 	Fg  string `json:"fg,omitempty"`
 	Al  string `json:"al,omitempty"` // l, c, r
+	// Beyond the colors and the number format: strikethrough, wrapping (wrap or clip; empty lets the text run over),
+	// vertical alignment (t, m, b), size in points, font family, indent steps, rotation in degrees, and the four borders,
+	// each written "style color" with style one of thin, medium, thick, dashed, dotted, double.
+	St  bool   `json:"st,omitempty"`
+	Wr  string `json:"wr,omitempty"`
+	Va  string `json:"va,omitempty"`
+	Sz  int    `json:"sz,omitempty"`
+	Ff  string `json:"ff,omitempty"`
+	Ind int    `json:"ind,omitempty"`
+	Rot int    `json:"rot,omitempty"`
+	Bt  string `json:"bt,omitempty"`
+	Br  string `json:"br,omitempty"`
+	Bb  string `json:"bb,omitempty"`
+	Bl  string `json:"bl,omitempty"`
 }
 
 // Cell is one cell: what was typed, and how it looks.
@@ -49,13 +63,26 @@ type Chart struct {
 	Range string `json:"range"` // A1:C6; the first row and first column are labels
 }
 
+// Merge is a block of cells shown as one, zero based and inclusive.
+type Merge struct {
+	R1 int `json:"r1"`
+	C1 int `json:"c1"`
+	R2 int `json:"r2"`
+	C2 int `json:"c2"`
+}
+
 // Grid is the body of a sheet.
 type Grid struct {
-	Rows   int              `json:"rows"`
-	Cols   int              `json:"cols"`
-	Cells  map[string]*Cell `json:"cells"`
-	W      map[string]int   `json:"w,omitempty"`
-	Charts []Chart          `json:"charts,omitempty"`
+	Rows  int              `json:"rows"`
+	Cols  int              `json:"cols"`
+	Cells map[string]*Cell `json:"cells"`
+	W     map[string]int   `json:"w,omitempty"`
+	// Fr and Fc are how many rows and columns stay in view while the rest scrolls; Merges are the merged blocks, each
+	// shown as one cell holding what its top left cell holds.
+	Fr     int     `json:"fr,omitempty"`
+	Fc     int     `json:"fc,omitempty"`
+	Merges []Merge `json:"merges,omitempty"`
+	Charts []Chart `json:"charts,omitempty"`
 
 	// Name and ID belong to a tab. The grid a document holds is its first tab and has no ID; the others are in Tabs,
 	// each a grid of its own. A document with one tab reads exactly as it did before tabs.
@@ -206,6 +233,12 @@ type Op struct {
 	ID    string    `json:"id,omitempty"`
 	Tab   string    `json:"tab,omitempty"`  // which tab a cell, row, column or chart edit is for; empty is the first
 	Name  string    `json:"name,omitempty"` // the name of a tab being added or renamed
+	// Merge is the block a merge or unmerge edit is for; Un makes it an unmerge; Rows and Cols of a freeze edit are how
+	// many to keep in view (a freeze edit sets both, so none is zero to unfreeze).
+	Merge *Merge `json:"merge,omitempty"`
+	Un    bool   `json:"un,omitempty"`
+	Rows  int    `json:"rows,omitempty"`
+	Cols  int    `json:"cols,omitempty"`
 }
 
 // Kind is the editing layer's view of a sheet.
@@ -460,6 +493,14 @@ func mapQualified(f string, fn func(q, ref string) (string, bool)) string {
 
 func (g *Grid) applyIn(op Op) error {
 	switch op.T {
+	case "freeze":
+		if op.Rows < 0 || op.Cols < 0 || op.Rows > g.Rows || op.Cols > g.Cols || op.Rows > 500 || op.Cols > 26 {
+			return ErrBad
+		}
+		g.Fr, g.Fc = op.Rows, op.Cols
+		return nil
+	case "merge":
+		return g.mergeBlock(op)
 	case "set":
 		for _, s := range op.Cells {
 			r, c, ok := ParseAddr(s.C)
@@ -625,6 +666,114 @@ func (g *Grid) structure(op Op) error {
 	for i := range g.Charts {
 		g.Charts[i].Range = RewriteRefs(g.Charts[i].Range, row, op.T == "del", op.At, op.N)
 	}
+	g.moveMerges(row, op)
+	return nil
+}
+
+// shiftSpan moves the span [lo, hi] for a row or column insert or delete; ok is false when a delete takes all of it.
+func shiftSpan(lo, hi int, del bool, at, n int) (int, int, bool) {
+	if !del {
+		if lo >= at {
+			lo += n
+		}
+		if hi >= at {
+			hi += n
+		}
+		return lo, hi, true
+	}
+	if lo >= at && hi < at+n {
+		return 0, 0, false
+	}
+	shift := func(x int, isHi bool) int {
+		switch {
+		case x < at:
+			return x
+		case x < at+n:
+			if isHi {
+				return at - 1
+			}
+			return at
+		}
+		return x - n
+	}
+	return shift(lo, false), shift(hi, true), true
+}
+
+// moveMerges carries the merged blocks and the frozen counts along when rows or columns are inserted or deleted.
+func (g *Grid) moveMerges(row bool, op Op) {
+	var kept []Merge
+	for _, m := range g.Merges {
+		if row {
+			lo, hi, ok := shiftSpan(m.R1, m.R2, op.T == "del", op.At, op.N)
+			if !ok {
+				continue
+			}
+			m.R1, m.R2 = lo, hi
+		} else {
+			lo, hi, ok := shiftSpan(m.C1, m.C2, op.T == "del", op.At, op.N)
+			if !ok {
+				continue
+			}
+			m.C1, m.C2 = lo, hi
+		}
+		if m.R1 == m.R2 && m.C1 == m.C2 {
+			continue
+		}
+		kept = append(kept, m)
+	}
+	g.Merges = kept
+	// the frozen edge: rows or columns before the change stay, an insert inside the frozen part grows it, a delete shrinks it
+	f := &g.Fc
+	if row {
+		f = &g.Fr
+	}
+	if *f > 0 {
+		switch {
+		case op.T == "ins" && op.At < *f:
+			*f += op.N
+		case op.T == "del" && op.At < *f:
+			*f -= min(op.N, *f-op.At)
+		}
+	}
+}
+
+// mergeBlock merges a block, or unmerges every block it touches. Merging keeps the top left cell's content, the way
+// Sheets does, and clears the rest.
+func (g *Grid) mergeBlock(op Op) error {
+	m := op.Merge
+	if m == nil {
+		return ErrBad
+	}
+	b := Merge{min(m.R1, m.R2), min(m.C1, m.C2), max(m.R1, m.R2), max(m.C1, m.C2)}
+	if b.R1 < 0 || b.C1 < 0 || b.R2 >= MaxRows || b.C2 >= MaxCols {
+		return ErrBad
+	}
+	touches := func(x Merge) bool { return x.R1 <= b.R2 && x.R2 >= b.R1 && x.C1 <= b.C2 && x.C2 >= b.C1 }
+	var kept []Merge
+	for _, x := range g.Merges {
+		if !touches(x) {
+			kept = append(kept, x)
+		}
+	}
+	if !op.Un && (b.R1 != b.R2 || b.C1 != b.C2) {
+		for r := b.R1; r <= b.R2; r++ {
+			for c := b.C1; c <= b.C2; c++ {
+				if r == b.R1 && c == b.C1 {
+					continue
+				}
+				if cell := g.Cells[Addr(r, c)]; cell != nil {
+					cell.V = ""
+					if cell.F == nil {
+						delete(g.Cells, Addr(r, c))
+					}
+				}
+			}
+		}
+		kept = append(kept, b)
+		g.Rows = max(g.Rows, b.R2+1)
+		g.Cols = max(g.Cols, b.C2+1)
+	}
+	g.Merges = kept
 	return nil
 }
 
@@ -698,6 +847,25 @@ func TransformOp(a, b Op) Op {
 				return a
 			}
 			a = transformStructure(a, b)
+		case "merge":
+			if a.Merge == nil {
+				return a
+			}
+			m := *a.Merge
+			if b.Axis == "r" {
+				lo, hi, ok := shiftSpan(m.R1, m.R2, b.T == "del", b.At, b.N)
+				if !ok {
+					return Op{T: "noop"}
+				}
+				m.R1, m.R2 = lo, hi
+			} else {
+				lo, hi, ok := shiftSpan(m.C1, m.C2, b.T == "del", b.At, b.N)
+				if !ok {
+					return Op{T: "noop"}
+				}
+				m.C1, m.C2 = lo, hi
+			}
+			a.Merge = &m
 		}
 	}
 	return a

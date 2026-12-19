@@ -48,6 +48,16 @@ func main() {
 		}
 		return sess.GetMany(args[0].String(), args[1].String())
 	}))
+	// hearthSheetsFormat(code, kind, number, text) is how a value shows under a number format: the text, a separator
+	// character, then the color the format asks for.
+	js.Global().Set("hearthSheetsFormat", js.FuncOf(func(this js.Value, args []js.Value) any {
+		v := sheets.Val{K: 's', S: args[3].String()}
+		if args[1].String() == "n" {
+			v = sheets.Val{K: 'n', N: args[2].Float()}
+		}
+		t, c := sheets.DisplayColor(v, &sheets.Format{Fmt: args[0].String()})
+		return t + "\x1f" + c
+	}))
 	js.Global().Set("hearthSheetsFunctions", js.FuncOf(func(this js.Value, args []js.Value) any {
 		b, _ := json.Marshal(sheets.FunctionNames())
 		return string(b)

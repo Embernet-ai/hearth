@@ -1163,26 +1163,22 @@ func matches(v, crit Val) bool {
 
 // Display is the value as the cell shows it, with the cell's number format.
 func Display(v Val, f *Format) string {
-	if v.K != 'n' || f == nil || f.Fmt == "" {
-		return v.Text()
+	t, _ := DisplayColor(v, f)
+	return t
+}
+
+// DisplayColor is Display and the color a format like [Red]0 asks the cell to show it in.
+func DisplayColor(v Val, f *Format) (string, string) {
+	if f == nil || f.Fmt == "" {
+		return v.Text(), ""
 	}
-	switch f.Fmt {
-	case "0":
-		return group(v.N, 0, false, "", "")
-	case "0.00":
-		return group(v.N, 2, false, "", "")
-	case "#,##0":
-		return group(v.N, 0, true, "", "")
-	case "#,##0.00":
-		return group(v.N, 2, true, "", "")
-	case "0%":
-		return group(v.N*100, 0, false, "", "%")
-	case "0.00%":
-		return group(v.N*100, 2, false, "", "%")
-	case "$#,##0.00":
-		return group(v.N, 2, true, "$", "")
+	switch v.K {
+	case 'n':
+		return FormatNumber(f.Fmt, v.N)
+	case 's':
+		return FormatText(f.Fmt, v.S), ""
 	}
-	return v.Text()
+	return v.Text(), ""
 }
 
 func group(x float64, dec int, thousands bool, pre, post string) string {

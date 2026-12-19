@@ -114,10 +114,16 @@ func TestVectors(t *testing.T) {
 		B   Op `json:"b"`
 		Out Op `json:"out"`
 	}
+	type chain struct {
+		Cells map[string]string `json:"cells"`
+		Ops   []Op              `json:"ops"`
+		Out   json.RawMessage   `json:"out"`
+	}
 	type vec struct {
 		Formulas []formulaCase `json:"formulas"`
 		Applies  []apply       `json:"applies"`
 		Over     []over        `json:"over"`
+		Chains   []chain       `json:"chains"`
 	}
 	v := vec{Formulas: nil}
 	for _, c := range formulaCases {
@@ -131,6 +137,8 @@ func TestVectors(t *testing.T) {
 		{T: "w", Col: "B", Px: 200}, {T: "chart", ID: "c1", Chart: &Chart{ID: "c1", Type: "bar", Range: "A1:B2"}},
 		{T: "ins", Axis: "r", At: 0, N: 3}, {T: "del", Axis: "r", At: 0, N: 2}, {T: "del", Axis: "c", At: 1, N: 3}, {T: "ins", Axis: "c", At: 1, N: 1},
 		{T: "set", Cells: []SetCell{{C: "B3", V: ptr("=A1+A2")}}}, {T: "w", Col: "C", Px: 90},
+		{T: "freeze", Rows: 2, Cols: 1}, {T: "merge", Merge: &Merge{R1: 1, C1: 0, R2: 2, C2: 1}},
+		{T: "merge", Un: true, Merge: &Merge{R1: 1, C1: 1, R2: 1, C2: 1}}, {T: "merge", Merge: &Merge{R1: 0, C1: 2, R2: 0, C2: 4}},
 	}
 	for _, a := range all {
 		for _, b := range all {
@@ -141,6 +149,19 @@ func TestVectors(t *testing.T) {
 		g := grid(base)
 		_ = g.Apply(op)
 		v.Applies = append(v.Applies, apply{base, op, json.RawMessage(g.String())})
+	}
+	// edits one after another, so a merged block and the frozen edge are carried along by the rows and columns that move
+	for _, ops := range [][]Op{
+		{{T: "freeze", Rows: 3, Cols: 2}, {T: "ins", Axis: "r", At: 1, N: 2}, {T: "del", Axis: "c", At: 0, N: 1}},
+		{{T: "merge", Merge: &Merge{R1: 1, C1: 0, R2: 2, C2: 1}}, {T: "ins", Axis: "r", At: 0, N: 1}, {T: "ins", Axis: "c", At: 1, N: 2}, {T: "del", Axis: "r", At: 2, N: 1}},
+		{{T: "merge", Merge: &Merge{R1: 0, C1: 0, R2: 1, C2: 1}}, {T: "del", Axis: "r", At: 0, N: 2}},
+		{{T: "merge", Merge: &Merge{R1: 0, C1: 0, R2: 0, C2: 2}}, {T: "merge", Un: true, Merge: &Merge{R1: 0, C1: 1, R2: 0, C2: 1}}},
+	} {
+		g := grid(base)
+		for _, op := range ops {
+			_ = g.Apply(op)
+		}
+		v.Chains = append(v.Chains, chain{base, ops, json.RawMessage(g.String())})
 	}
 	got, _ := json.MarshalIndent(v, "", " ")
 	path := "../collab/testdata/sheet-vectors.json"
