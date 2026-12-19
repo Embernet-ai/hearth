@@ -226,7 +226,11 @@
   function tabList(root) { return [root].concat(root.tabs || []); }
   function shapeOf(root) {
     var t = tabList(root);
-    return JSON.stringify({ rows: root.rows, cols: root.cols, name: root.name, tabs: t.slice(1).map(function (x) { return { id: x.id, name: x.name, rows: x.rows, cols: x.cols }; }) });
+    // the rules ride with the shape: conditional formatting and validation read cells, so the engine needs them
+    function ruled(x) { return { id: x.id, name: x.name, rows: x.rows, cols: x.cols, cond: x.cond, valid: x.valid }; }
+    var top = ruled(root); delete top.id;
+    top.tabs = t.slice(1).map(ruled);
+    return JSON.stringify(top);
   }
   function allCells(root) {
     var out = [];
