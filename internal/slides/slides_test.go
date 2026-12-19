@@ -31,6 +31,7 @@ func sampleOps() []Op {
 		{T: "an", ID: "s1", An: []Anim{{ID: "e1", Fx: "fade", On: "click"}, {ID: "ln", Fx: "fly", On: "with"}}},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "t": "video", "x": 20.0, "y": 20.0, "w": 320.0, "h": 180.0, "url": "https://www.youtube.com/watch?v=abc123", "vs": 5.0, "ve": 20.0, "auto": true, "loop": true})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "au", "t": "audio", "x": 20.0, "y": 220.0, "w": 320.0, "h": 40.0, "url": "/files/theme.mp3"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "ch", "t": "chart", "x": 400.0, "y": 20.0, "w": 400.0, "h": 250.0, "sheet": "sheet1", "cid": "c1", "snap": `{"type":"bar","title":"Sales","labels":["Q1","Q2"],"series":[{"name":"North","v":[3,5.5]},{"name":"South","v":[2,4]}]}`})},
 		{T: "sz", W: 1024, H: 768},
 		{T: "s-", ID: "gone"},
 		{T: "e", SID: "gone", El: el(map[string]any{"id": "x", "t": "text"})},
@@ -52,7 +53,7 @@ func TestOpsApply(t *testing.T) {
 		t.Fatalf("order %v", d.Slides)
 	}
 	s1 := d.Slides[1]
-	if s1.Bg != "#e7f5ff" || s1.Notes == "" || len(s1.Els) != 7 || s1.Els[0].ID != "e1" || s1.Els[1].ID != "ln" || s1.Els[2].ID != "e3" || s1.Els[0].Text != "Quarterly review" || !s1.Els[0].I {
+	if s1.Bg != "#e7f5ff" || s1.Notes == "" || len(s1.Els) != 8 || s1.Els[0].ID != "e1" || s1.Els[1].ID != "ln" || s1.Els[2].ID != "e3" || s1.Els[0].Text != "Quarterly review" || !s1.Els[0].I {
 		t.Fatalf("%+v", s1)
 	}
 }
@@ -70,6 +71,9 @@ func TestBadEditsAreRefused(t *testing.T) {
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "cr": "0.6,0,0.6,0"})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "mask": "bomb"})},
 		{T: "sz", W: 10, H: 10},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "ch", "snap": `{"type":"radar","labels":[],"series":[]}`})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "ch", "snap": `{"type":"bar","labels":["a","b"],"series":[{"name":"x","v":[1]}]}`})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "ch", "sheet": "has space"})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "url": "javascript:alert(1)"})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "url": "//evil.example/x.mp4"})},
 		{T: "e", SID: "s1", El: el(map[string]any{"id": "vd", "url": "https://a.example/x\"onload=1"})},

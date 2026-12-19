@@ -68,7 +68,10 @@ type El struct {
 	VE     float64 `json:"ve,omitempty"`   // seconds into the media to stop; 0 plays to the end
 	Auto   bool    `json:"auto,omitempty"` // starts by itself when the slide shows
 	Loop   bool    `json:"loop,omitempty"`
-	G      string  `json:"g,omitempty"` // the group it belongs to; items with the same g move and select together
+	Sheet  string  `json:"sheet,omitempty"` // a chart's source: the Sheets document it was made from
+	CID    string  `json:"cid,omitempty"`   // and the chart's id inside that sheet
+	Snap   string  `json:"snap,omitempty"`  // the chart's data as last read from the sheet, as JSON
+	G      string  `json:"g,omitempty"`     // the group it belongs to; items with the same g move and select together
 }
 
 // Anim is one object animation: which item, how it arrives, and what starts it.
@@ -82,7 +85,7 @@ var animFx = map[string]bool{"appear": true, "fade": true, "fly": true, "zoom": 
 
 // ElTypes are the kinds of item a slide holds.
 var ElTypes = map[string]bool{"text": true, "rect": true, "ellipse": true, "img": true, "round": true, "tri": true, "diamond": true, "star": true,
-	"rarrow": true, "larrow": true, "line": true, "arrow": true, "table": true, "video": true, "audio": true}
+	"rarrow": true, "larrow": true, "line": true, "arrow": true, "table": true, "video": true, "audio": true, "chart": true}
 
 var transitions = map[string]bool{"": true, "none": true, "fade": true, "slide": true, "zoom": true, "flip": true, "cube": true, "gallery": true, "dissolve": true}
 
@@ -95,6 +98,41 @@ func validMedia(s string) bool {
 		return false
 	}
 	return strings.HasPrefix(s, "https://") || (strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "//"))
+}
+
+// ChartSnap is a chart's data, kept in the deck so it draws without the sheet and goes into files.
+type ChartSnap struct {
+	Type   string   `json:"type"` // bar, line or pie
+	Title  string   `json:"title,omitempty"`
+	Labels []string `json:"labels"`
+	Series []struct {
+		Name string    `json:"name"`
+		V    []float64 `json:"v"`
+	} `json:"series"`
+}
+
+func validSnap(s string) bool {
+	if s == "" {
+		return true
+	}
+	if len(s) > 40000 {
+		return false
+	}
+	var c ChartSnap
+	if json.Unmarshal([]byte(s), &c) != nil || (c.Type != "bar" && c.Type != "line" && c.Type != "pie") || len(c.Labels) > 200 || len(c.Series) < 1 || len(c.Series) > 12 {
+		return false
+	}
+	for _, sr := range c.Series {
+		if len(sr.V) != len(c.Labels) || len(sr.Name) > 200 {
+			return false
+		}
+	}
+	for _, l := range c.Labels {
+		if len(l) > 200 {
+			return false
+		}
+	}
+	return true
 }
 
 var masks = map[string]bool{"": true, "ellipse": true, "round": true, "tri": true, "diamond": true, "star": true}
@@ -489,6 +527,22 @@ func (e *El) set(k string, v any) error {
 		} else {
 			e.Loop = b
 		}
+	case "sheet", "cid":
+		s, ok := v.(string)
+		if !ok || (s != "" && !validID(s)) {
+			return ErrBad
+		}
+		if k == "sheet" {
+			e.Sheet = s
+		} else {
+			e.CID = s
+		}
+	case "snap":
+		s, ok := v.(string)
+		if !ok || !validSnap(s) {
+			return ErrBad
+		}
+		e.Snap = s
 	case "tbl":
 		s, ok := v.(string)
 		if !ok || !validTable(s) {
@@ -692,8 +746,36 @@ func (d *Deck) Apply(op Op) error {
 
 // mediaText is how a video or audio item travels into a file format that has no place for one: a text box holding its address.
 func mediaText(e El) El {
+	if e.T == "chart" {
+		return chartTable(e)
+	}
 	if e.T != "video" && e.T != "audio" {
 		return e
 	}
 	return El{ID: e.ID, T: "text", X: e.X, Y: e.Y, W: e.W, H: e.H, Text: e.URL, Size: 20, C: "#1c7ed6", U: true, Alt: e.Alt}
+}
+
+// chartTable is how a chart travels into a file format that has no place for one: a table of the numbers it shows.
+func chartTable(e El) El {
+	var c ChartSnap
+	if json.Unmarshal([]byte(e.Snap), &c) != nil || len(c.Series) == 0 {
+		return El{ID: e.ID, T: "text", X: e.X, Y: e.Y, W: e.W, H: e.H, Text: "Chart", Size: 20}
+	}
+	head := []string{""}
+	for _, sr := range c.Series {
+		head = append(head, sr.Name)
+	}
+	rows := [][]string{head}
+	for i, l := range c.Labels {
+		row := []string{l}
+		for _, sr := range c.Series {
+			row = append(row, strconv.FormatFloat(sr.V[i], 'f', -1, 64))
+		}
+		rows = append(rows, row)
+		if len(rows) >= maxTblRows {
+			break
+		}
+	}
+	b, _ := json.Marshal(Table{Rows: rows, Head: true})
+	return El{ID: e.ID, T: "table", X: e.X, Y: e.Y, W: e.W, H: e.H, Size: 18, Tbl: string(b), Alt: e.Alt}
 }

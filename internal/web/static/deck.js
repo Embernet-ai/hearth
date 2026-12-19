@@ -20,10 +20,20 @@
       { id: "e1", t: "text", x: 100, y: 250, w: 1080, h: 130, text: title, size: 64, b: true, al: "c" },
       { id: "e2", t: "text", x: 100, y: 400, w: 1080, h: 70, text: "Click to add a subtitle", size: 28, c: "#666666", al: "c" }] }] };
   }
-  var TYPES = { text: 1, rect: 1, ellipse: 1, img: 1, round: 1, tri: 1, diamond: 1, star: 1, rarrow: 1, larrow: 1, line: 1, arrow: 1, table: 1, video: 1, audio: 1 };
+  var TYPES = { text: 1, rect: 1, ellipse: 1, img: 1, round: 1, tri: 1, diamond: 1, star: 1, rarrow: 1, larrow: 1, line: 1, arrow: 1, table: 1, video: 1, audio: 1, chart: 1 };
   var FX = { appear: 1, fade: 1, fly: 1, zoom: 1, spin: 1 };
   var TRANS = { "": 1, none: 1, fade: 1, slide: 1, zoom: 1, flip: 1, cube: 1, gallery: 1, dissolve: 1 };
   function validLink(s) { return s === "" || (s.length <= 2000 && /^(https:\/\/|http:\/\/|mailto:|#slide:)/.test(s) && !/[\\"<> \n]/.test(s)); }
+  function validSnap(s) {
+    if (s === "") { return true; }
+    if (s.length > 40000) { return false; }
+    var c; try { c = JSON.parse(s); } catch (x) { return false; }
+    if (!c || (c.type !== "bar" && c.type !== "line" && c.type !== "pie") || !Array.isArray(c.labels) || c.labels.length > 200 || !Array.isArray(c.series) || c.series.length < 1 || c.series.length > 12) { return false; }
+    var ok = true;
+    c.labels.forEach(function (l) { if (typeof l !== "string" || l.length > 200) { ok = false; } });
+    c.series.forEach(function (sr) { if (!sr || typeof sr.name !== "string" || sr.name.length > 200 || !Array.isArray(sr.v) || sr.v.length !== c.labels.length) { ok = false; return; } sr.v.forEach(function (n) { if (typeof n !== "number") { ok = false; } }); });
+    return ok;
+  }
   function validMedia(s) {
     if (s === "") { return true; }
     if (s.length > 2000 || /[\\"'<> \n\r]/.test(s)) { return false; }
@@ -78,6 +88,8 @@
       case "url": if (typeof v !== "string" || !validMedia(v)) { throw new Error("bad"); } e.url = v; return;
       case "vs": case "ve": if (!num(v, 0, 86400)) { throw new Error("bad"); } e[k] = v; return;
       case "auto": case "loop": if (typeof v !== "boolean") { throw new Error("bad"); } e[k] = v; return;
+      case "sheet": case "cid": if (typeof v !== "string" || (v !== "" && !validID(v))) { throw new Error("bad"); } e[k] = v; return;
+      case "snap": if (typeof v !== "string" || !validSnap(v)) { throw new Error("bad"); } e.snap = v; return;
       case "tbl": if (typeof v !== "string" || !validTable(v)) { throw new Error("bad"); } e.tbl = v; return;
       case "g": if (typeof v !== "string" || (v !== "" && !validID(v))) { throw new Error("bad"); } e.g = v; return;
       case "link": if (typeof v !== "string" || !validLink(v)) { throw new Error("bad"); } e.link = v; return;

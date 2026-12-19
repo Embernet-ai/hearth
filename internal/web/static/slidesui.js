@@ -84,6 +84,49 @@
     v.addEventListener("error", function () { box.textContent = "This address could not be played. Hearth only plays video from YouTube and from this site's own files."; box.classList.add("failed"); });
     box.appendChild(v); return box;
   }
+  // a chart from a sheet: drawn from the numbers kept in the deck, so it shows without the sheet open and goes into files
+  function chartNode(e) {
+    var NS = "http://www.w3.org/2000/svg", box = el("div", "dk-chart"), c = null;
+    try { c = JSON.parse(e.snap || ""); } catch (x) { c = null; }
+    var svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 420 240"); svg.setAttribute("width", "100%"); svg.setAttribute("height", "100%"); svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    svg.setAttribute("role", "img"); svg.setAttribute("aria-label", e.alt || (c && c.title) || "Chart");
+    box.appendChild(svg);
+    function add(tag, attrs, txt) { var n = document.createElementNS(NS, tag); for (var k in attrs) { n.setAttribute(k, attrs[k]); } if (txt) { n.textContent = txt; } svg.appendChild(n); return n; }
+    if (!c || !c.series || !c.labels || !c.labels.length) { add("text", { x: 20, y: 120, "font-size": 14, fill: "#868e96" }, "Chart"); return box; }
+    var colors = ["#1c7ed6", "#d9480f", "#2f9e44", "#ae3ec9", "#e67700", "#0b7285"], top = c.title ? 26 : 8;
+    if (c.title) { add("text", { x: 210, y: 17, "font-size": 14, "font-weight": 700, "text-anchor": "middle", fill: "#212529" }, c.title.slice(0, 60)); }
+    if (c.type === "pie") {
+      var vals = c.series[0].v.map(function (x) { return Math.max(0, x); }), tot = vals.reduce(function (a, b) { return a + b; }, 0) || 1, ang = -Math.PI / 2, cy = top + 100;
+      vals.forEach(function (x, k) {
+        var a2 = ang + (x / tot) * 2 * Math.PI, large = (a2 - ang) > Math.PI ? 1 : 0;
+        if (vals.length === 1) { add("circle", { cx: 110, cy: cy, r: 90, fill: colors[0] }); }
+        else { add("path", { d: "M110 " + cy + " L" + (110 + 90 * Math.cos(ang)) + " " + (cy + 90 * Math.sin(ang)) + " A90 90 0 " + large + " 1 " + (110 + 90 * Math.cos(a2)) + " " + (cy + 90 * Math.sin(a2)) + " Z", fill: colors[k % colors.length] }); }
+        add("rect", { x: 220, y: top + 4 + k * 16, width: 9, height: 9, fill: colors[k % colors.length] });
+        add("text", { x: 234, y: top + 13 + k * 16, "font-size": 11, fill: "#212529" }, c.labels[k].slice(0, 18) + " (" + Math.round(x / tot * 100) + "%)");
+        ang = a2;
+      });
+      return box;
+    }
+    var max = 0, min = 0;
+    c.series.forEach(function (sr) { sr.v.forEach(function (x) { max = Math.max(max, x); min = Math.min(min, x); }); });
+    if (max === min) { max = min + 1; }
+    var X0 = 44, X1 = 412, Y0 = top + 4, Y1 = 196;
+    function y(v) { return Y1 - (v - min) / (max - min) * (Y1 - Y0); }
+    add("line", { x1: X0, y1: Y1, x2: X1, y2: Y1, stroke: "#495057", "stroke-opacity": .5 });
+    add("line", { x1: X0, y1: Y0, x2: X0, y2: Y1, stroke: "#495057", "stroke-opacity": .5 });
+    add("text", { x: 4, y: Y0 + 8, "font-size": 10, fill: "#495057" }, String(Math.round(max * 100) / 100));
+    add("text", { x: 4, y: Y1, "font-size": 10, fill: "#495057" }, String(Math.round(min * 100) / 100));
+    var step = (X1 - X0) / c.labels.length;
+    c.labels.forEach(function (l, k) { add("text", { x: X0 + step * (k + .5), y: 210, "font-size": 10, "text-anchor": "middle", fill: "#495057" }, l.slice(0, 10)); });
+    c.series.forEach(function (sr, si) {
+      if (c.type === "line") { add("polyline", { points: sr.v.map(function (v, k) { return (X0 + step * (k + .5)) + "," + y(v); }).join(" "), fill: "none", stroke: colors[si % colors.length], "stroke-width": 2 }); }
+      else { var bw = step * .8 / c.series.length; sr.v.forEach(function (v, k) { add("rect", { x: X0 + step * k + step * .1 + bw * si, y: Math.min(y(v), y(0)), width: bw, height: Math.abs(y(v) - y(0)), fill: colors[si % colors.length] }); }); }
+      add("rect", { x: X0 + si * 90, y: 222, width: 9, height: 9, fill: colors[si % colors.length] });
+      add("text", { x: X0 + si * 90 + 13, y: 231, "font-size": 10, fill: "#495057" }, sr.name.slice(0, 12));
+    });
+    return box;
+  }
   function drawEl(e, live) {
     var n = el("div", "dk-el dk-" + e.t);
     n.dataset.id = e.id;
@@ -94,6 +137,7 @@
     if (e.sh) { n.style.filter = "drop-shadow(4px 6px 8px rgba(0,0,0,.4))"; }
     var sx = e.fx ? -1 : 1, sy = e.fy ? -1 : 1;
     if (e.t === "video" || e.t === "audio") { n.appendChild(mediaNode(e, live)); return n; }
+    if (e.t === "chart") { n.style.background = "#fff"; n.appendChild(chartNode(e)); return n; }
     if (e.t === "img") {
       var im = el("img"); im.src = e.src || ""; im.alt = e.alt || ""; im.draggable = false;
       var cr = (e.cr || "0,0,0,0").split(",").map(Number), l = cr[0] || 0, tp = cr[1] || 0, r = cr[2] || 0, b = cr[3] || 0;
@@ -413,6 +457,39 @@
     pick(tools2, "Start", [["click", "On click"], ["with", "With previous"], ["after", "After previous"]], function (v) {
       st.animOn = v; var s = slide(), list = (s.an || []).map(function (a) { return st.ids.indexOf(a.id) >= 0 ? { id: a.id, fx: a.fx, on: v } : a; });
       if (list.length) { run([{ t: "an", id: s.id, an: list }]); }
+    });
+    tools2 = grp(bar2, "Chart");
+    var S = window.HearthSheets;
+    // read a chart's numbers out of a sheet: the same rule the sheet uses, first row and column are labels
+    function snapOf(grid, ch) {
+      var m = /^([A-Z]+)([0-9]+):([A-Z]+)([0-9]+)$/.exec(ch.range || ""); if (!m) { return null; }
+      var c1 = S.colIndex(m[1]), r1 = +m[2] - 1, c2 = S.colIndex(m[3]), r2 = +m[4] - 1, ev = new S.Eval(grid), labels = [], series = [], i, j;
+      if (r2 - r1 > 200 || c2 - c1 > 12) { return null; }
+      for (j = c1 + 1; j <= c2; j++) { series.push({ name: S.text(ev.cell(S.addr(r1, j))), v: [] }); }
+      for (i = r1 + 1; i <= r2; i++) { labels.push(S.text(ev.cell(S.addr(i, c1)))); for (j = c1 + 1; j <= c2; j++) { var v = ev.cell(S.addr(i, j)); series[j - c1 - 1].v.push(v.k === "n" ? v.n : 0); } }
+      if (!labels.length || !series.length) { return null; }
+      return JSON.stringify({ type: ch.type === "line" || ch.type === "pie" ? ch.type : "bar", title: ch.title || "", labels: labels, series: series });
+    }
+    function readSheet(id) {
+      return fetch("/collab/" + id + "/open", { credentials: "same-origin", headers: { "Accept": "application/json" } }).then(function (r) { return r.json().then(function (j) { if (r.status !== 200) { throw new Error(j.error || "cannot open that sheet"); } return S.parse(j.body); }); });
+    }
+    btn(tools2, "From Sheets", "Add a chart from a Hearth sheet", function () {
+      var u = window.prompt("The sheet's address, for example /sheets/1234..., or its id"); if (!u) { return; }
+      var m = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(u); if (!m) { st.status = "That is not a sheet address."; draw(); return; }
+      readSheet(m[1]).then(function (g) {
+        var cs = g.charts || [];
+        if (!cs.length) { st.status = "That sheet has no charts yet. Make one in Sheets first."; draw(); return; }
+        var k = 0;
+        if (cs.length > 1) { var a = window.prompt("Which chart? " + cs.map(function (c, i) { return (i + 1) + " " + (c.title || c.range); }).join(", ")); if (a === null) { return; } k = Math.max(0, Math.min(cs.length - 1, (+a || 1) - 1)); }
+        var snap = snapOf(g, cs[k]); if (!snap) { st.status = "That chart could not be read."; draw(); return; }
+        addEl("chart", { sheet: m[1], cid: cs[k].id, snap: snap, w: 640, h: 360, x: 200, y: 140, alt: cs[k].title || "Chart from a sheet" });
+      }).catch(function (x) { st.status = x.message; draw(); });
+    });
+    btn(tools2, "Update charts", "Read every chart on this deck again from its sheet", function () {
+      var jobs = {}, ops = [];
+      deck.slides.forEach(function (sl) { sl.els.forEach(function (e) { if (e.t === "chart" && e.sheet) { (jobs[e.sheet] = jobs[e.sheet] || []).push({ sid: sl.id, e: e }); } }); });
+      var ids = Object.keys(jobs); if (!ids.length) { st.status = "No chart here is linked to a sheet."; draw(); return; }
+      Promise.all(ids.map(function (id) { return readSheet(id).then(function (g) { jobs[id].forEach(function (j) { var ch = (g.charts || []).filter(function (c) { return c.id === j.e.cid; })[0], snap = ch && snapOf(g, ch); if (snap && snap !== j.e.snap) { ops.push({ t: "e", sid: j.sid, el: { id: j.e.id, snap: snap } }); } }); }).catch(function () {}); })).then(function () { run(ops); st.status = ops.length ? ops.length + " chart" + (ops.length === 1 ? "" : "s") + " updated." : "Every chart is up to date."; draw(); });
     });
     tools2 = grp(bar2, "Media");
     function addMedia(kind) {
