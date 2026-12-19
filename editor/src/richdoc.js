@@ -16,7 +16,7 @@ import { SuggestPlugin, suggestKey, suggestions, resolve as resolveSuggestions }
 import { headings, findState, findSet, findStep, replaceOne, replaceAll } from './features.js'
 import { pageOf, PAPER, PAGE_DEFAULT } from './layout-nodes.js'
 import { TYPES as PARA_TYPES, snap, cleanTabs, stopsOf } from './indent.js'
-import { LayoutPlugin, layoutState, geometry, redraw } from './pages.js'
+import { LayoutPlugin, layoutState, geometry, redraw, rectOf, zoomOf } from './pages.js'
 
 const carets = new PluginKey('hearthCarets')
 const Carets = Extension.create({
@@ -126,7 +126,7 @@ class Session {
     const s = this
     const el = document.createElement('div')
     el.className = 'rd-page'
-    s.host.querySelector('.rd-scroll').appendChild(el)
+    s.host.querySelector('.rd-zin').appendChild(el)
     s.pageEl = el
     const editor = new Editor({
       element: el,
@@ -145,6 +145,7 @@ class Session {
               onLayout: () => {
                 s.status()
                 s.applyPage()
+                s.drawLines()
               },
             }),
           ],
@@ -421,8 +422,8 @@ class Session {
         if (!this.canEdit || this.mode === 'view') return
         ev.preventDefault()
         h.setPointerCapture(ev.pointerId)
-        const x0 = r.getBoundingClientRect().left
-        const at = (e) => (side === 'l' ? e.clientX - x0 : g.W - (e.clientX - x0))
+        const x0 = rectOf(r).left
+        const at = (e) => (side === 'l' ? e.clientX / zoomOf(r) - x0 : g.W - (e.clientX / zoomOf(r) - x0))
         const move = (e) => {
           const px = Math.max(0, Math.min(at(e), g.W - 96 - (side === 'l' ? g.MR : g.ML)))
           h.style.left = (side === 'l' ? px : g.W - px) + 'px'
@@ -490,8 +491,8 @@ class Session {
         ev.preventDefault()
         ev.stopPropagation()
         m.setPointerCapture(ev.pointerId)
-        const x0 = r.getBoundingClientRect().left
-        const at = (e) => (e.clientX - x0 - g.ML) / 96
+        const x0 = rectOf(r).left
+        const at = (e) => (e.clientX / zoomOf(r) - x0 - g.ML) / 96
         const mv = (e) => {
           const v = move(at(e), e)
           if (v !== undefined) m.style.left = v + 'px'
@@ -577,9 +578,10 @@ class Session {
       r.addEventListener('pointerdown', (ev) => {
         if (ev.target !== r) return
         const rr = r.getBoundingClientRect()
+        const kz = zoomOf(r)
         if (ev.clientY < rr.top + rr.height / 2) return
         const gg = geometry(layoutState(this.editor.state).page)
-        const v = snap((ev.clientX - rr.left - gg.ML) / 96)
+        const v = snap((ev.clientX - rr.left) / kz / 96 - gg.ML / 96)
         if (v <= 0 || v > (gg.W - gg.ML - gg.MR) / 96) return
         const cur = this.editor.state.selection.$from.parent.attrs.tabs
         this.editor.commands.setParaFormat({ tabs: [...(cleanTabs(cur) || []), { p: v, k: this.tabKind || 'left' }] })
@@ -597,6 +599,210 @@ class Session {
   toggleRuler() {
     this.rulerOff = !this.rulerOff
     this.drawRuler()
+  }
+
+  // ---- zoom, full screen and compact controls: how one person sees the page, kept on this browser, never in the document ----
+  zoomValue() {
+    const v = this.zoomMode
+    if (v === 'fit') {
+      const ls = layoutState(this.editor.state)
+      const natural = ls && ls.paged ? geometry(ls.page).W : 832
+      const room = this.host.querySelector('.rd-scroll').clientWidth - 32
+      return Math.max(0.25, Math.min(3, Math.round((room / natural) * 100) / 100))
+    }
+    return typeof v === 'number' ? v : 1
+  }
+
+  setZoom(v) {
+    this.zoomMode = v === 'fit' ? 'fit' : Math.max(0.25, Math.min(4, Math.round(v * 100) / 100))
+    try {
+      window.localStorage.setItem('hearth.docs.zoom', String(this.zoomMode))
+    } catch (_) {}
+    this.applyZoom()
+  }
+
+  stepZoom(dir) {
+    const steps = [0.25, 0.5, 0.75, 0.9, 1, 1.25, 1.5, 2, 3, 4]
+    const z = this.zoomValue()
+    const next = dir > 0 ? steps.find((x) => x > z + 0.001) : [...steps].reverse().find((x) => x < z - 0.001)
+    if (next) this.setZoom(next)
+  }
+
+  applyZoom() {
+    const zoom = this.host.querySelector('.rd-zoom')
+    const zin = this.host.querySelector('.rd-zin')
+    if (!zoom || !zin || !this.editor) return
+    const z = this.zoomValue()
+    const sel = this.host.querySelector('.rd-zoomsel')
+    if (sel) sel.value = this.zoomMode === 'fit' ? 'fit' : String(Math.round(z * 100))
+    if (this.zoomObs) {
+      this.zoomObs.disconnect()
+      this.zoomObs = null
+    }
+    if (z === 1) {
+      zoom.removeAttribute('style')
+      zin.removeAttribute('style')
+      delete zin.dataset.z
+      delete this.host.dataset.zoom
+    } else {
+      const ls = layoutState(this.editor.state)
+      const natural = ls && ls.paged ? geometry(ls.page).W : 832
+      zin.dataset.z = String(z)
+      this.host.dataset.zoom = String(Math.round(z * 100))
+      zin.style.width = natural + 'px'
+      zin.style.transform = `scale(${z})`
+      zin.style.transformOrigin = '0 0'
+      zoom.style.width = natural * z + 'px'
+      zoom.style.margin = '0 auto'
+      zoom.style.position = 'relative'
+      const fit = () => (zoom.style.height = zin.offsetHeight * z + 'px')
+      fit()
+      this.zoomObs = new ResizeObserver(fit)
+      this.zoomObs.observe(zin)
+    }
+    redraw(this.editor.view)
+    this.drawLines()
+  }
+
+  fullScreen() {
+    const d = document
+    if (d.fullscreenElement) d.exitFullscreen()
+    else if (this.host.requestFullscreen) this.host.requestFullscreen().catch(() => {})
+  }
+
+  compact() {
+    const on = this.host.dataset.compact !== 'on'
+    this.host.dataset.compact = on ? 'on' : 'off'
+    this.host.classList.toggle('rd-compact', on)
+    const b = this.host.querySelector('.rd-compactbtn')
+    if (b) b.setAttribute('aria-pressed', on ? 'true' : 'false')
+  }
+
+  // ---- line numbers: a number beside every line of text, in the margin, drawn from where the lines really fall ----
+  lineNumbersDialog() {
+    const p = this.page()
+    const body = document.createElement('div')
+    body.className = 'rd-fields'
+    const mk = (label, input) => {
+      const l = document.createElement('label')
+      l.className = 'rd-field'
+      const t = document.createElement('span')
+      t.textContent = label
+      l.append(t, input)
+      body.appendChild(l)
+      return input
+    }
+    const on = document.createElement('input')
+    on.type = 'checkbox'
+    on.checked = p.lines.on
+    mk('Show line numbers', on)
+    const restart = document.createElement('select')
+    for (const [v, t] of [['continue', 'Continue throughout the document'], ['page', 'Restart on each page'], ['section', 'Restart on each section']]) {
+      const o = document.createElement('option')
+      o.value = v
+      o.textContent = t
+      restart.appendChild(o)
+    }
+    restart.value = p.lines.restart
+    mk('Numbering', restart)
+    if (p.view === 'pageless') {
+      const n = document.createElement('p')
+      n.className = 'muted small'
+      n.textContent = 'Line numbers show on pages, not in a pageless document.'
+      body.appendChild(n)
+    }
+    on.dataset.f = ''
+    restart.dataset.f = ''
+    this.dialog('Line numbers', body, () => this.setPage({ lines: { on: on.checked, restart: restart.value } }))
+  }
+
+  drawLines() {
+    if (this.linesTimer || !this.editor) return
+    this.linesTimer = setTimeout(() => {
+      this.linesTimer = null
+      if (!this.dead && this.editor && !this.editor.isDestroyed) this.paintLines()
+    }, 120)
+  }
+
+  paintLines() {
+    const pageEl = this.pageEl
+    let layer = pageEl.querySelector(':scope > .rd-lines')
+    const ls = layoutState(this.editor.state)
+    if (!ls || !ls.paged || !ls.page.lines || !ls.page.lines.on) {
+      if (layer) layer.remove()
+      return
+    }
+    const root = this.editor.view.dom
+    if (!layer) {
+      layer = document.createElement('div')
+      layer.className = 'rd-lines'
+      layer.setAttribute('aria-hidden', 'true')
+      pageEl.appendChild(layer)
+    }
+    const restart = ls.page.lines.restart
+    const origin = rectOf(pageEl)
+    // a page ends at each spacer, so a line is on the page after as many spacers as sit above it
+    const ends = [...root.querySelectorAll('.rd-pgw')].filter((w) => !w.classList.contains('rd-pgtop') && !w.classList.contains('rd-pgend')).map((w) => rectOf(w).bottom)
+    const pageAt = (y) => ends.reduce((a, b) => (y >= b - 1 ? a + 1 : a), 0)
+    // a section is a run of top-level blocks that are all columns or all not columns
+    const sections = new Map()
+    let sec = 0
+    let was = null
+    for (const c of root.children) {
+      if (c.classList.contains('rd-pgw')) continue
+      const isCols = c.classList.contains('rd-columns')
+      if (was !== null && (isCols || was)) sec++
+      was = isCols
+      sections.set(c, sec)
+    }
+    const blocks = [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6')].filter((b) => !b.closest('.rd-pgw, table, .rd-fnl'))
+    const rng = document.createRange()
+    const frag = document.createDocumentFragment()
+    let n = 0
+    let lastPage = -1
+    let lastSec = -1
+    const k = zoomOf(root)
+    for (const b of blocks) {
+      const rects = []
+      const tw = document.createTreeWalker(b, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.parentElement.closest('.rd-pgw, [contenteditable="false"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
+      for (let t = tw.nextNode(); t; t = tw.nextNode()) {
+        rng.selectNodeContents(t)
+        for (const r of rng.getClientRects()) if (r.width > 0 && r.height > 0) rects.push({ top: r.top / k, bottom: r.bottom / k })
+      }
+      const lines = []
+      if (!rects.length) {
+        const r = rectOf(b)
+        if (r.height > 0) lines.push({ top: r.top, h: Math.min(r.height, 40) })
+      } else {
+        rects.sort((a, c) => a.top - c.top)
+        for (const r of rects) {
+          const last = lines[lines.length - 1]
+          const mid = (r.top + r.bottom) / 2
+          if (last && mid < last.top + last.h && mid > last.top) {
+            last.h = Math.max(last.h, r.bottom - last.top)
+          } else lines.push({ top: r.top, h: r.bottom - r.top })
+        }
+      }
+      let top = b
+      while (top.parentElement && top.parentElement !== root) top = top.parentElement
+      const sid = sections.get(top) || 0
+      for (const l of lines) {
+        const pg = pageAt(l.top)
+        if ((restart === 'page' && pg !== lastPage) || (restart === 'section' && sid !== lastSec)) n = 0
+        lastPage = pg
+        lastSec = sid
+        n++
+        const d = document.createElement('div')
+        d.className = 'rd-ln'
+        d.textContent = String(n)
+        d.style.top = l.top - origin.top + 'px'
+        d.style.height = l.h + 'px'
+        d.style.lineHeight = l.h + 'px'
+        frag.appendChild(d)
+      }
+    }
+    layer.textContent = ''
+    layer.appendChild(frag)
   }
 
   togglePages() {
@@ -1490,6 +1696,13 @@ function toolbar(s) {
     btn('.txt', 'Download as plain text (.txt)', () => s.download('txt')),
     btn('.pdf', 'Download as PDF (.pdf)', () => s.download('pdf')),
     btn('Pages', 'Switch between pages and pageless', () => s.togglePages()),
+    btn('Zoom in', 'Zoom in', () => s.stepZoom(1)),
+    btn('Zoom out', 'Zoom out', () => s.stepZoom(-1)),
+    btn('Fit', 'Zoom to fit the width', () => s.setZoom('fit')),
+    btn('100%', 'Zoom to 100%', () => s.setZoom(1)),
+    btn('Full', 'Full screen', () => s.fullScreen()),
+    btn('Compact', 'Compact controls (Ctrl+Shift+F)', () => s.compact()),
+    btn('Lines', 'Line numbers', () => s.lineNumbersDialog()),
     btn('Ruler', 'Show or hide the ruler', () => s.toggleRuler()),
     btn('&para;', 'Show or hide non-printing characters', () => s.toggleMarks()),
     btn('Headers', 'Headers, footers and page numbers', () => s.headerFooterDialog()),
@@ -1571,10 +1784,10 @@ function arrange(flat, s) {
   const menus = [
     ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', '|', 'Page setup', 'Print (Ctrl+P)']],
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)']],
-    ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters']],
+    ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
     ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Describe the picture for screen readers']],
     ['Format', ['One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
-    ['Tools', []],
+    ['Tools', ['Line numbers']],
   ]
   const panels = menus.map(([name, keys]) => {
     const wrap = el('div', 'dk-menu')
@@ -1729,7 +1942,7 @@ export function mount(host) {
   const id = host.dataset.richdoc
   const canEdit = host.dataset.edit === '1'
   host.classList.add('rd')
-  host.innerHTML = '<div class="rd-bar"><span class="rd-peers"></span><span class="rd-saved muted small"></span></div><div class="rd-body"><aside class="rd-outline" aria-label="Outline" hidden></aside><div class="rd-scroll"></div><aside class="rd-comments" aria-label="Comments" hidden></aside><aside class="rd-suggest" aria-label="Suggestions" hidden></aside></div><div class="rd-status muted small"><span class="rd-count"></span></div>'
+  host.innerHTML = '<div class="rd-bar"><span class="rd-peers"></span><span class="rd-saved muted small"></span></div><div class="rd-body"><aside class="rd-outline" aria-label="Outline" hidden></aside><div class="rd-scroll"><div class="rd-zoom"><div class="rd-zin"></div></div></div><aside class="rd-comments" aria-label="Comments" hidden></aside><aside class="rd-suggest" aria-label="Suggestions" hidden></aside></div><div class="rd-status muted small"><span class="rd-count"></span><span class="rd-viewctl"><label class="rd-zoomlbl">Zoom <select class="rd-zoomsel" aria-label="Zoom"><option value="fit">Fit width</option><option value="50">50%</option><option value="75">75%</option><option value="90">90%</option><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></label><button type="button" class="ghost small rd-compactbtn" aria-pressed="false" title="Compact controls (Ctrl+Shift+F)">Controls</button></span></div>'
   const s = new Session(host, id, canEdit)
   host.hearthSession = s
   s.start()
@@ -1739,10 +1952,21 @@ export function mount(host) {
       const ruler = document.createElement('div')
       ruler.className = 'rd-ruler'
       ruler.setAttribute('aria-label', 'Ruler')
-      const scroll = host.querySelector('.rd-scroll')
-      scroll.insertBefore(ruler, scroll.firstChild)
+      const zin = host.querySelector('.rd-zin')
+      zin.insertBefore(ruler, zin.firstChild)
       s.pageDone = false
       s.applyPage()
+      try {
+        const z = window.localStorage.getItem('hearth.docs.zoom')
+        s.zoomMode = z === 'fit' ? 'fit' : parseFloat(z) > 0 ? parseFloat(z) : 1
+      } catch (_) {
+        s.zoomMode = 1
+      }
+      host.querySelector('.rd-zoomsel').addEventListener('change', (ev) => s.setZoom(ev.target.value === 'fit' ? 'fit' : +ev.target.value / 100))
+      host.querySelector('.rd-compactbtn').addEventListener('click', () => s.compact())
+      window.addEventListener('resize', () => s.zoomMode === 'fit' && s.applyZoom())
+      s.applyZoom()
+      s.drawLines()
       if (!canEdit) host.insertBefore(viewBar(s), host.querySelector('.rd-body'))
       s.outline()
       s.editor.on('update', () => s.outlineSoon())
@@ -1753,6 +1977,13 @@ export function mount(host) {
         window.history.replaceState(null, '', window.location.pathname)
         setTimeout(() => s.download(ex[1]), 400)
       }
+      // Ctrl+Shift+F works from anywhere on the page, because with the controls put away focus may be on nothing in particular
+      document.addEventListener('keydown', (ev) => {
+        if (s.host.isConnected && (ev.ctrlKey || ev.metaKey) && ev.shiftKey && !ev.altKey && (ev.key === 'f' || ev.key === 'F')) {
+          ev.preventDefault()
+          s.compact()
+        }
+      })
       s.host.addEventListener('keydown', (ev) => {
         if ((ev.ctrlKey || ev.metaKey) && ev.altKey && (ev.key === 'm' || ev.key === 'M')) {
           ev.preventDefault()

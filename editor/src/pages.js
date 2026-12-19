@@ -9,6 +9,16 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { pageOf, sheet } from './layout-nodes.js'
 
+// When the page is zoomed the whole sheet is drawn scaled, so every rectangle the browser reports is the zoom times too big; measuring divides it back out.
+export function zoomOf(n) {
+  const e = n && (n.nodeType === 1 ? n : n.parentElement)
+  const z = e && e.closest && e.closest('[data-z]')
+  const v = z ? parseFloat(z.dataset.z) : 1
+  return v > 0 ? v : 1
+}
+export const box = (r, k) => ({ top: r.top / k, bottom: r.bottom / k, left: r.left / k, right: r.right / k, width: r.width / k, height: r.height / k })
+export const rectOf = (e) => box(e.getBoundingClientRect(), zoomOf(e))
+
 export const layoutKey = new PluginKey('hearthLayout')
 
 const DPI = 96
@@ -165,8 +175,8 @@ function fitX(w, view, g) {
   requestAnimationFrame(() => {
     const host = w.parentElement
     if (!host || !view || view.isDestroyed) return
-    const sheet = view.dom.getBoundingClientRect().left - g.ML
-    const here = host.getBoundingClientRect().left
+    const sheet = rectOf(view.dom).left - g.ML
+    const here = rectOf(host).left
     w.style.marginLeft = sheet - here - 1 + 'px'
     w.style.marginRight = '0px'
   })
@@ -252,7 +262,7 @@ function estimate(text, contentW) {
 function innerOffset(e) {
   const ws = [...e.querySelectorAll('.rd-pgw')]
   return ws.map((w) => {
-    const r = w.getBoundingClientRect()
+    const r = rectOf(w)
     return { top: r.top, bottom: r.bottom, h: r.height }
   })
 }
@@ -286,7 +296,7 @@ function lineUnits(view, e, pos, ws, base) {
       const { n, o } = at(k)
       range.setStart(n, o)
       range.setEnd(n, o + 1)
-      for (const r of range.getClientRects()) if (r.height > 0) return r
+      for (const r of range.getClientRects()) if (r.height > 0) return box(r, zoomOf(n))
     }
     return null
   }
@@ -329,7 +339,7 @@ function childUnits(e, node, pos, sel, ws, base) {
   node.forEach((c, off, i) => {
     const x = els[i]
     if (x) {
-      const r = x.getBoundingClientRect()
+      const r = rectOf(x)
       units.push({ pos: pos + 1 + off, t: r.top - base - shiftOf(ws, r.top), b: r.bottom - base - shiftOf(ws, r.top) })
     }
   })
@@ -380,7 +390,7 @@ function measure(view) {
   if (kids.length !== doc.childCount || !kids.length) return
   const fns = footnotes(doc)
   const contentW = g.W - g.ML - g.MR
-  const origin = view.dom.getBoundingClientRect().top
+  const origin = rectOf(view.dom).top
   const blocks = []
   let shift = 0
   let prev = null
@@ -392,7 +402,7 @@ function measure(view) {
     const mb = parseFloat(cs.marginBottom) || 0
     const w = widgets.get(e)
     if (w && prev) shift += w + Math.min(prev.mb, mt)
-    const r = e.getBoundingClientRect()
+    const r = rectOf(e)
     const ws = innerOffset(e)
     const inner = ws.reduce((a, x) => a + x.h, 0)
     const mine = []
