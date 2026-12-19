@@ -4,6 +4,7 @@ package sheets
 
 import (
 	"bytes"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -189,5 +190,89 @@ func TestODSRoundTrip(t *testing.T) {
 	}
 	if got := keys(back.HiddenAxis("c")); len(got) != 1 || got[0] != 2 {
 		t.Fatalf("hidden cols %v", got)
+	}
+}
+
+func TestXLSXFreeAngleRotation(t *testing.T) {
+	for _, rot := range []int{45, -30, 90, -90, 1, -1} {
+		g := grid(map[string]string{"A1": "x"})
+		g.Cells["A1"].F = &Format{Rot: rot}
+		b, err := g.XLSX()
+		if err != nil {
+			t.Fatal(err)
+		}
+		back, err := FromXLSX(bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f := back.Cells["A1"].F; f == nil || f.Rot != rot {
+			t.Fatalf("angle %d came back %+v", rot, f)
+		}
+	}
+	var k Kind
+	v := "x"
+	bad := Op{T: "set", Cells: []SetCell{{C: "A1", V: &v, F: json.RawMessage(`{"rot":120}`)}}}
+	if _, err := k.Apply(grid(nil).String(), opJSON(t, bad)); err == nil {
+		t.Fatal("an angle past 90 is refused")
+	}
+}
+
+// Conditional formatting and data validation go into the file and come back out of it.
+func TestXLSXRulesRoundTrip(t *testing.T) {
+	g := grid(map[string]string{"A1": "5", "A2": "50", "B1": "x", "C1": "yes"})
+	g.Cond = []CondRule{
+		{ID: "r1", Range: "A1:A9", Kind: "gt", V1: "10", Look: &Format{Bg: "#ffc9c9", Fg: "#c92a2a", B: true}},
+		{ID: "r2", Range: "A1:A9", Kind: "between", V1: "1", V2: "5", Look: &Format{Bg: "#b2f2bb"}},
+		{ID: "r3", Range: "B1:B9", Kind: "contains", V1: "x", Look: &Format{I: true}},
+		{ID: "r4", Range: "A1:A9", Kind: "scale", Scale: []Stop{{K: "min", C: "#ffffff"}, {K: "max", C: "#2f9e44"}}},
+		{ID: "r5", Range: "D1:D9", Kind: "formula", V1: "=$A1>3", Look: &Format{Bg: "#fff3bf"}},
+	}
+	g.Valid = []Valid{
+		{ID: "v1", Range: "C1:C9", Kind: "list", Items: []string{"yes", "no", "maybe"}, Strict: true},
+		{ID: "v2", Range: "A1:A9", Kind: "number", Op: "between", V1: "0", V2: "100", Strict: true},
+		{ID: "v3", Range: "E1:E9", Kind: "listrange", V1: "=A1:A2"},
+	}
+	data, err := g.XLSX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := FromXLSX(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]CondRule{}
+	for _, c := range back.Cond {
+		kinds[c.Kind+"|"+c.Range] = c
+	}
+	if c := kinds["gt|A1:A9"]; c.V1 != "10" || c.Look == nil || c.Look.Bg != "#ffc9c9" || !c.Look.B || c.Look.Fg != "#c92a2a" {
+		t.Fatalf("gt rule: %+v %+v", c, c.Look)
+	}
+	if c := kinds["between|A1:A9"]; c.V1 != "1" || c.V2 != "5" {
+		t.Fatalf("between: %+v", c)
+	}
+	if c := kinds["contains|B1:B9"]; c.V1 != "x" || c.Look == nil || !c.Look.I {
+		t.Fatalf("contains: %+v", c)
+	}
+	if c := kinds["scale|A1:A9"]; len(c.Scale) != 2 || c.Scale[1].C != "#2f9e44" || c.Scale[0].C != "#ffffff" {
+		t.Fatalf("scale: %+v", c)
+	}
+	if c := kinds["formula|D1:D9"]; c.V1 != "=$A1>3" {
+		t.Fatalf("formula: %+v", c)
+	}
+	if len(back.Valid) != 3 {
+		t.Fatalf("validations: %+v", back.Valid)
+	}
+	got := map[string]Valid{}
+	for _, v := range back.Valid {
+		got[v.Kind] = v
+	}
+	if v := got["list"]; len(v.Items) != 3 || v.Items[2] != "maybe" || !v.Strict {
+		t.Fatalf("list: %+v", v)
+	}
+	if v := got["number"]; v.Op != "between" || v.V1 != "0" || v.V2 != "100" {
+		t.Fatalf("number: %+v", v)
+	}
+	if v := got["listrange"]; v.V1 != "=A1:A2" {
+		t.Fatalf("listrange: %+v", v)
 	}
 }

@@ -823,7 +823,7 @@
     movePivots(g, row, op.t === "del", op.at, op.n, true, selfName);
   }
   // apply returns a new grid; the one it is given is left as it was.
-  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0, filter: op.filter, pivot: op.pivot, named: op.named, prot: op.prot, note: op.note }; }
+  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0, filter: op.filter, pivot: op.pivot, named: op.named, prot: op.prot, note: op.note, ps: op.ps }; }
   // ---- merged blocks and the frozen edge ----
   // shiftSpan moves the span lo..hi for a row or column insert or delete; null when a delete takes all of it
   function shiftSpan(lo, hi, del, at, n) {
@@ -1244,6 +1244,9 @@
       case "fview": setView(g, op); break;
       case "pivot": setPivot(g, op); break;
       case "protect": setProtect(g, op); break;
+      case "print":
+        if (op.ps) { var okp = { o: ["l", "p"], p: ["a4", "letter", "legal", "a3"], fit: ["width"], m: ["narrow", "normal", "wide"] }, kk2; for (kk2 in okp) { if (op.ps[kk2] && okp[kk2].indexOf(op.ps[kk2]) < 0) { throw new Error("bad edit"); } } if (op.ps.pct && (op.ps.pct < 25 || op.ps.pct > 200)) { throw new Error("bad edit"); } root.print = clone(op.ps); } else { delete root.print; }
+        break;
       case "note": setNote(g, op); break;
       case "ins": case "del":
         if (!(op.n >= 1) || !(op.at >= 0) || (op.axis !== "r" && op.axis !== "c")) { throw new Error("bad edit"); }

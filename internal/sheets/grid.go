@@ -61,6 +61,39 @@ type Chart struct {
 	Type  string `json:"type"` // bar, line, pie
 	Title string `json:"title,omitempty"`
 	Range string `json:"range"` // A1:C6; the first row and first column are labels
+	// The chart editor's options: a color for each series (#rrggbb, in order), titles for the two axes, a trendline over each
+	// series (linear, exp, poly, log or power), the top of a gauge, and the region a geo chart draws (world, or a continent).
+	Colors []string `json:"colors,omitempty"`
+	XTitle string   `json:"xt,omitempty"`
+	YTitle string   `json:"yt,omitempty"`
+	Trend  string   `json:"trend,omitempty"`
+	Max    *float64 `json:"max,omitempty"`
+	Region string   `json:"region,omitempty"`
+}
+
+var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+// valid says whether a chart's options are ones the page can draw.
+func (c Chart) valid() bool {
+	if len(c.Colors) > 24 || len(c.Title) > 200 || len(c.XTitle) > 80 || len(c.YTitle) > 80 || len(c.Range) > 80 {
+		return false
+	}
+	for _, x := range c.Colors {
+		if x != "" && !hexColor.MatchString(x) {
+			return false
+		}
+	}
+	switch c.Trend {
+	case "", "linear", "exp", "poly", "log", "power":
+	default:
+		return false
+	}
+	switch c.Region {
+	case "", "world", "africa", "asia", "europe", "northamerica", "southamerica", "oceania":
+	default:
+		return false
+	}
+	return true
 }
 
 // Merge is a block of cells shown as one, zero based and inclusive.
@@ -105,6 +138,8 @@ type Grid struct {
 	Tabs []*Grid `json:"tabs,omitempty"`
 	// Names are the sheet's named ranges; the first tab holds them for every tab.
 	Names []Named `json:"names,omitempty"`
+	// Print is how the sheet prints; the first tab holds it for every tab (printsetup.go).
+	Print *PrintSetup `json:"print,omitempty"`
 
 	// feeds are the answers to what IMPORT and AI formulas asked for; the first tab holds them for every tab (feeds.go).
 	feeds *Feeds
@@ -277,6 +312,8 @@ type Op struct {
 	Pivot *Pivot `json:"pivot,omitempty"`
 	// Prot is the protection rule a protect edit sets; absent, the edit lifts the rule named by ID.
 	Prot *Protect `json:"prot,omitempty"`
+	// PrintSetup is the print setup a print edit sets; absent, the edit returns printing to its defaults.
+	PrintSetup *PrintSetup `json:"ps,omitempty"`
 	// Note is the text of a note edit, for the cell named by ID; empty lifts the note.
 	Note string `json:"note,omitempty"`
 }
@@ -315,6 +352,12 @@ func (Kind) Transform(raw, done json.RawMessage) (json.RawMessage, error) {
 // Apply changes the sheet. Edits to one tab go to that tab; adding, renaming, moving and removing tabs change the sheet.
 func (g *Grid) Apply(op Op) error {
 	switch op.T {
+	case "print":
+		if !op.PrintSetup.valid() {
+			return ErrBad
+		}
+		g.Print = op.PrintSetup
+		return nil
 	case "addtab", "duptab":
 		return g.addTab(op)
 	case "rntab":
@@ -613,6 +656,9 @@ func (g *Grid) applyIn(op Op) error {
 					if err := json.Unmarshal(s.F, &f); err != nil {
 						return ErrBad
 					}
+					if f.Rot < -90 || f.Rot > 90 {
+						return ErrBad // a text angle is from 90 degrees down to 90 up
+					}
 					if f == (Format{}) {
 						cell.F = nil
 					} else {
@@ -666,6 +712,9 @@ func (g *Grid) applyIn(op Op) error {
 				continue
 			}
 			out = append(out, c)
+		}
+		if op.Chart != nil && !op.Chart.valid() {
+			return ErrBad
 		}
 		if !replaced && op.Chart != nil {
 			nc := *op.Chart

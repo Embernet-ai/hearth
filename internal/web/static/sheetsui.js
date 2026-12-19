@@ -4,6 +4,7 @@
   "use strict";
   var S = window.HearthSheets, C = window.HearthCollab;
   var ROW_H = 24, HEAD_W = 46, COL_W = 96;
+  var BASE = ""; try { var me0 = document.currentScript; if (me0 && me0.src) { BASE = me0.src.slice(0, me0.src.lastIndexOf("/") + 1); } } catch (_) { /* the geo chart needs the base */ }
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) { e.className = cls; } if (text !== undefined) { e.textContent = text; } return e; }
 
@@ -126,7 +127,8 @@
       if (f.sz) { td.style.fontSize = f.sz + "pt"; }
       if (f.ff) { td.style.fontFamily = f.ff; }
       if (f.ind) { td.style.paddingLeft = (0.3 + f.ind * 1) + "rem"; }
-      if (f.rot) { td.style.writingMode = f.rot > 0 ? "sideways-lr" : "vertical-rl"; }
+      if (f.rot === 90 || f.rot === -90) { td.style.writingMode = f.rot > 0 ? "sideways-lr" : "vertical-rl"; }
+      else if (f.rot) { td.classList.add("angled"); td.style.setProperty("--rot", (-Math.max(-90, Math.min(90, f.rot))) + "deg"); td.dataset.up = f.rot > 0 ? "1" : "0"; }
       if (f.bt) { td.style.borderTop = borderCss(f.bt); }
       if (f.br) { td.style.borderRight = borderCss(f.br); }
       if (f.bb) { td.style.borderBottom = borderCss(f.bb); }
@@ -304,6 +306,7 @@
           var look = (grid.cond && grid.cond.length && evaluator().pre) ? evaluator().pre.look(a) : null;
           if (f) { style(td, f, color); }
           if (look) { style(td, look, color); }
+          if (td.classList.contains("angled") && td.firstChild && td.firstChild.nodeType === 3) { var sp = el("span", "angled-text", td.textContent); td.textContent = ""; td.appendChild(sp); }
           var rule = (grid.valid && grid.valid.length) ? S.ruleAt(grid, ar, ac) : null;
           if (rule) { decorate(td, rule, a, cell, shown); }
           var wide = 0;
@@ -355,6 +358,7 @@
           var ty = el("select", "small"); ty.setAttribute("aria-label", "Chart type");
           CHART_TYPES.forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; ty.appendChild(op); });
           ty.value = ch.type; ty.addEventListener("change", function () { var nc = JSON.parse(JSON.stringify(ch)); nc.type = ty.value; send({ t: "chart", id: ch.id, chart: nc }); });
+          var edc = el("button", "ghost small", "Edit chart"); edc.type = "button"; edc.addEventListener("click", function () { openChartEditor(ch); }); cap.appendChild(document.createTextNode(" ")); cap.appendChild(edc);
           var x = el("button", "ghost small", "Remove"); x.type = "button"; x.addEventListener("click", function () { send({ t: "chart", id: ch.id }); }); cap.appendChild(document.createTextNode(" ")); cap.appendChild(ty); cap.appendChild(document.createTextNode(" ")); cap.appendChild(x);
         }
         box.appendChild(cap);
@@ -367,13 +371,25 @@
       ["bar", "Column chart"], ["stackcol", "Stacked column chart"], ["stackcol100", "100% stacked column chart"], ["hbar", "Bar chart"], ["stackhbar", "Stacked bar chart"],
       ["line", "Line chart"], ["smooth", "Smooth line chart"], ["area", "Area chart"], ["stackarea", "Stacked area chart"], ["stepped", "Stepped area chart"], ["combo", "Combo chart"],
       ["pie", "Pie chart"], ["donut", "Donut chart"], ["scatter", "Scatter chart"], ["bubble", "Bubble chart"], ["hist", "Histogram"], ["candle", "Candlestick chart"],
-      ["radar", "Radar chart"], ["waterfall", "Waterfall chart"], ["tree", "Tree map chart"], ["gauge", "Gauge chart"], ["score", "Scorecard chart"], ["org", "Org chart"], ["timeline", "Timeline chart"], ["table", "Table chart"]
+      ["radar", "Radar chart"], ["waterfall", "Waterfall chart"], ["tree", "Tree map chart"], ["gauge", "Gauge chart"], ["score", "Scorecard chart"], ["org", "Org chart"], ["timeline", "Timeline chart"], ["table", "Table chart"], ["geo", "Geo chart"]
     ];
+    // the map of a geo chart loads the first time one is drawn
+    var geoLoading = false;
+    function loadGeo() {
+      if (window.HearthGeo || geoLoading || !BASE) { return; }
+      geoLoading = true;
+      var tag = document.createElement("script"); tag.src = BASE + "geo-world.js";
+      tag.onload = function () { geoLoading = false; draw(); }; tag.onerror = function () { geoLoading = false; };
+      document.head.appendChild(tag);
+    }
+    var GEO_VIEW = { world: "0 8 360 140", northamerica: "10 6 120 80", southamerica: "96 76 52 72", europe: "150 14 80 46", africa: "158 50 76 78", asia: "200 10 160 92", oceania: "288 88 72 52" };
+    var GEO_ALIAS = { "usa": "us", "u.s.": "us", "united states of america": "us", "uk": "gb", "great britain": "gb", "united kingdom": "gb", "russia": "ru", "south korea": "kr", "korea": "kr", "north korea": "kp", "czechia": "cz", "uae": "ae", "vietnam": "vn", "ivory coast": "ci", "burma": "mm", "laos": "la", "syria": "sy", "iran": "ir", "bolivia": "bo", "venezuela": "ve", "tanzania": "tz", "moldova": "md", "macedonia": "mk", "taiwan": "tw" };
     var CHART_COLORS = ["#1c7ed6", "#d9480f", "#2f9e44", "#ae3ec9", "#e67700", "#0b7285", "#c2255c", "#5c940d"];
     function chartSVG(ch) {
       var m = /^([A-Z]+)([0-9]+):([A-Z]+)([0-9]+)$/.exec(ch.range || "");
       var NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
-      svg.setAttribute("viewBox", "0 0 420 220"); svg.setAttribute("class", "chart"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", ch.title || ch.range);
+      var vbX = ch.yt ? -16 : 0, vbH = ch.xt ? 236 : 220;
+      svg.setAttribute("viewBox", vbX + " 0 " + (420 - vbX) + " " + vbH); svg.setAttribute("class", "chart"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", ch.title || ch.range);
       if (!m) { return svg; }
       var c1 = S.colIndex(m[1]), r1 = +m[2] - 1, c2 = S.colIndex(m[3]), r2 = +m[4] - 1, e = evaluator(), T = ch.type || "bar";
       function add(tag, attrs, txt, parent) { var n = document.createElementNS(NS, tag); for (var k in attrs) { n.setAttribute(k, attrs[k]); } if (txt !== undefined && txt !== null) { n.textContent = txt; } (parent || svg).appendChild(n); return n; }
@@ -381,7 +397,8 @@
       function numAt(r, c) { var v = cellV(r, c); return v.k === "n" ? v.n : (v.k === "s" && v.s !== "" && !isNaN(parseFloat(v.s)) ? parseFloat(v.s) : null); }
       function txtAt(r, c) { return S.text(cellV(r, c)); }
       function fmt(x) { return S.text({ k: "n", n: Math.round(x * 100) / 100 }); }
-      var colors = CHART_COLORS, i, j, k;
+      var colors = CHART_COLORS.map(function (c0, ci) { return (ch.colors && ch.colors[ci]) || c0; }), i, j, k;
+      if (ch.colors && ch.colors.length > colors.length) { colors = colors.concat(ch.colors.slice(colors.length)); }
       // the labels down the first column and the series along the rest, the first row naming them
       var labels = [], series = [];
       for (j = c1 + 1; j <= c2; j++) { series.push({ name: txtAt(r1, j), v: [] }); }
@@ -397,6 +414,33 @@
       }
       var empty = !labels.length || !series.length;
       // ---- charts with no labels and series ----
+      if (T === "geo") {
+        loadGeo();
+        if (!window.HearthGeo) { add("text", { x: 210, y: 110, "font-size": 12, "text-anchor": "middle", fill: "currentColor", "fill-opacity": .6 }, "Loading the map"); return svg; }
+        var geoVal = {}, glo = Infinity, ghi = -Infinity, gi;
+        for (gi = r1 + 1; gi <= r2; gi++) {
+          var gk = txtAt(gi, c1).trim().toLowerCase(), gv2 = numAt(gi, c1 + 1); if (!gk || gv2 === null) { continue; }
+          geoVal[GEO_ALIAS[gk] || gk] = gv2; glo = Math.min(glo, gv2); ghi = Math.max(ghi, gv2);
+        }
+        if (glo === Infinity) { return svg; } if (ghi === glo) { ghi = glo + 1; }
+        var region = ch.region || "world", gbox = GEO_VIEW[region] || GEO_VIEW.world, gp = gbox.split(" ").map(Number);
+        svg.setAttribute("viewBox", gp[0] + " " + gp[1] + " " + gp[2] + " " + (gp[3] + gp[3] * 0.12));
+        var gcol = colors[0], gscale = Math.max(gp[2] / 360, .25);
+        window.HearthGeo.forEach(function (cn) {
+          if (cn[4] === "antarctica") { return; }
+          if (region !== "world" && cn[4] !== region) { return; }
+          var key = [cn[0], cn[1], cn[2], cn[3]].map(function (x) { return String(x).toLowerCase(); }).filter(function (x) { return geoVal[x] !== undefined; })[0];
+          var has = key !== undefined, f4 = has ? (geoVal[key] - glo) / (ghi - glo) : 0;
+          var pth = add("path", { d: cn[5], fill: has ? gcol : "currentColor", "fill-opacity": has ? .15 + .85 * f4 : .08, stroke: "currentColor", "stroke-opacity": .35, "stroke-width": .25 * gscale });
+          add("title", {}, cn[2] + (has ? ": " + fmt(geoVal[key]) : ""), pth);
+        });
+        var by = gp[1] + gp[3] + gp[3] * 0.03, bw0 = gp[2] * .3, bx = gp[0] + gp[2] * .35, grad = add("linearGradient", { id: "geo-" + ch.id }, null), bh = gp[3] * .04;
+        add("stop", { offset: "0", "stop-color": gcol, "stop-opacity": .15 }, null, grad); add("stop", { offset: "1", "stop-color": gcol, "stop-opacity": 1 }, null, grad);
+        add("rect", { x: bx, y: by, width: bw0, height: bh, fill: "url(#geo-" + ch.id + ")" });
+        add("text", { x: bx - 2, y: by + bh, "font-size": bh * 1.6, "text-anchor": "end", fill: "currentColor" }, fmt(glo));
+        add("text", { x: bx + bw0 + 2, y: by + bh, "font-size": bh * 1.6, fill: "currentColor" }, fmt(ghi));
+        return svg;
+      }
       if (T === "table") {
         var fo = add("foreignObject", { x: 0, y: 0, width: 420, height: 220 }), tb = document.createElement("table"); tb.className = "sheet-chart-table";
         for (i = r1; i <= r2 && i < r1 + 12; i++) { var tr = document.createElement("tr"); for (j = c1; j <= c2; j++) { var td = document.createElement(i === r1 ? "th" : "td"); td.textContent = txtAt(i, j); tr.appendChild(td); } tb.appendChild(tr); }
@@ -581,7 +625,80 @@
         });
       });
       legend(series.map(function (sr) { return sr.name; }));
+      if (ch.trend && !pct && !stacked) {
+        series.forEach(function (sr, si) {
+          var tl = trendline(sr.v, ch.trend); if (!tl) { return; }
+          var d3 = tl.map(function (v, ix) { var px = horiz ? lx(v) : X0 + step * (ix + .5), py = horiz ? Y0 + step * (ix + .5) : ly(v); return (ix ? "L" : "M") + px + " " + py; }).join("");
+          add("path", { d: d3, fill: "none", stroke: colors[si % colors.length], "stroke-width": 1.5, "stroke-dasharray": "5 3", "data-trend": ch.trend });
+        });
+      }
+      if (ch.xt) { add("text", { x: (X0 + X1) / 2, y: 232, "font-size": 11, "text-anchor": "middle", fill: "currentColor" }, ch.xt); }
+      if (ch.yt) { add("text", { x: 0, y: 0, "font-size": 11, "text-anchor": "middle", fill: "currentColor", transform: "translate(-6 " + ((Y0 + Y1) / 2) + ") rotate(-90)" }, ch.yt); }
       return svg;
+    }
+    // trendline gives the fitted value at each category 1..n (least squares), or null when the data cannot be fitted
+    function trendline(ys, kind) {
+      var n = ys.length; if (n < 2) { return null; }
+      var xs = ys.map(function (_, i) { return i + 1; });
+      function fit(tx, ty, deg) { // polynomial least squares through the normal equations, Gaussian elimination
+        var m = deg + 1, A = [], b = [], r, c, k2, p2;
+        for (r = 0; r < m; r++) { A.push([]); for (c = 0; c < m; c++) { var sm = 0; for (k2 = 0; k2 < tx.length; k2++) { sm += Math.pow(tx[k2], r + c); } A[r].push(sm); } var sb = 0; for (k2 = 0; k2 < tx.length; k2++) { sb += ty[k2] * Math.pow(tx[k2], r); } b.push(sb); }
+        for (c = 0; c < m; c++) {
+          p2 = c; for (r = c + 1; r < m; r++) { if (Math.abs(A[r][c]) > Math.abs(A[p2][c])) { p2 = r; } }
+          if (Math.abs(A[p2][c]) < 1e-12) { return null; }
+          var t1 = A[c]; A[c] = A[p2]; A[p2] = t1; var t2 = b[c]; b[c] = b[p2]; b[p2] = t2;
+          for (r = c + 1; r < m; r++) { var f3 = A[r][c] / A[c][c]; for (k2 = c; k2 < m; k2++) { A[r][k2] -= f3 * A[c][k2]; } b[r] -= f3 * b[c]; }
+        }
+        var co = new Array(m); for (r = m - 1; r >= 0; r--) { var acc = b[r]; for (k2 = r + 1; k2 < m; k2++) { acc -= A[r][k2] * co[k2]; } co[r] = acc / A[r][r]; }
+        return co;
+      }
+      function poly(co, x) { var v = 0, k3; for (k3 = co.length - 1; k3 >= 0; k3--) { v = v * x + co[k3]; } return v; }
+      var co;
+      if (kind === "linear") { co = fit(xs, ys, 1); return co && xs.map(function (x) { return poly(co, x); }); }
+      if (kind === "poly") { co = fit(xs, ys, Math.min(2, n - 1)); return co && xs.map(function (x) { return poly(co, x); }); }
+      if (kind === "log") { co = fit(xs.map(Math.log), ys, 1); return co && xs.map(function (x) { return poly(co, Math.log(x)); }); }
+      if (ys.some(function (y) { return !(y > 0); })) { return null; }
+      var ly2 = ys.map(Math.log);
+      if (kind === "exp") { co = fit(xs, ly2, 1); return co && xs.map(function (x) { return Math.exp(poly(co, x)); }); }
+      if (kind === "power") { co = fit(xs.map(Math.log), ly2, 1); return co && xs.map(function (x) { return Math.exp(poly(co, Math.log(x))); }); }
+      return null;
+    }
+    // the chart editor: title, type, series colors, axis titles and a trendline, saved as one chart edit
+    function openChartEditor(ch) {
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Edit chart"));
+      var nc = JSON.parse(JSON.stringify(ch)), row = el("div", "sheet-panel-row");
+      var ti = input(nc.title || "", "Chart title"), xt = input(nc.xt || "", "Horizontal axis title"), yt = input(nc.yt || "", "Vertical axis title");
+      var ty = el("select", "small"); CHART_TYPES.forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; ty.appendChild(op); }); ty.value = nc.type;
+      var tr = el("select", "small"); [["", "None"], ["linear", "Linear"], ["exp", "Exponential"], ["poly", "Polynomial"], ["log", "Logarithmic"], ["power", "Power series"]].forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; tr.appendChild(op); }); tr.value = nc.trend || "";
+      var rg = el("select", "small"); [["world", "World"], ["northamerica", "North America"], ["southamerica", "South America"], ["europe", "Europe"], ["africa", "Africa"], ["asia", "Asia"], ["oceania", "Oceania"]].forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; rg.appendChild(op); }); rg.value = nc.region || "world";
+      [field("Title", ti), field("Type", ty), field("Map region (geo chart)", rg), field("Horizontal axis title", xt), field("Vertical axis title", yt), field("Trendline", tr)].forEach(function (n) { row.appendChild(n); });
+      panel.appendChild(row);
+      var m = /^([A-Z]+)([0-9]+):([A-Z]+)([0-9]+)$/.exec(ch.range || ""), cols = [];
+      if (m) {
+        var e = evaluator(), c1 = S.colIndex(m[1]), c2 = S.colIndex(m[3]), r1 = +m[2] - 1, j2;
+        panel.appendChild(el("div", "small muted", "Series colors"));
+        var crow = el("div", "sheet-panel-row");
+        for (j2 = c1 + 1; j2 <= c2; j2++) {
+          (function (idx, name) {
+            var ci = el("input"); ci.type = "color"; ci.value = (nc.colors && nc.colors[idx]) || CHART_COLORS[idx % CHART_COLORS.length]; ci.setAttribute("aria-label", "Color of " + name);
+            cols[idx] = ci; crow.appendChild(field(name || "Series " + (idx + 1), ci));
+          })(j2 - c1 - 1, S.text(e.cell(S.addr(r1, j2))));
+        }
+        panel.appendChild(crow);
+      }
+      var ok = el("button", "ghost small primary", "Save chart"); ok.type = "button";
+      ok.addEventListener("click", function () {
+        nc.title = ti.value.trim(); nc.type = ty.value;
+        if (xt.value.trim()) { nc.xt = xt.value.trim(); } else { delete nc.xt; }
+        if (yt.value.trim()) { nc.yt = yt.value.trim(); } else { delete nc.yt; }
+        if (tr.value) { nc.trend = tr.value; } else { delete nc.trend; }
+        if (ty.value === "geo" && rg.value !== "world") { nc.region = rg.value; } else { delete nc.region; }
+        var picked = cols.map(function (ci, idx) { return ci.value.toLowerCase() === CHART_COLORS[idx % CHART_COLORS.length] && !(ch.colors && ch.colors[idx]) ? "" : ci.value; });
+        if (picked.some(function (x) { return x; })) { nc.colors = picked.map(function (x, idx) { return x || CHART_COLORS[idx % CHART_COLORS.length]; }); } else { delete nc.colors; }
+        if (!nc.title) { delete nc.title; }
+        send({ t: "chart", id: ch.id, chart: nc }); panel.hidden = true;
+      });
+      panel.appendChild(ok);
     }
 
     // ---- the tabs along the bottom ----
@@ -797,7 +914,14 @@
     pick("Text wrapping", [["", "Wrapping"], ["", "Overflow"], ["wrap", "Wrap"], ["clip", "Clip"]], function (v) { formatSel({ wr: v }); });
     btn("Indent +", "Increase indent", function () { var f = cellOf(S.addr(state.sel.r, state.sel.c)).f || {}; formatSel({ ind: Math.min(8, (f.ind || 0) + 1) }); });
     btn("Indent -", "Decrease indent", function () { var f = cellOf(S.addr(state.sel.r, state.sel.c)).f || {}; formatSel({ ind: Math.max(0, (f.ind || 0) - 1) }); });
-    pick("Text rotation", [["", "Rotation"], ["0", "None"], ["-90", "Down"], ["90", "Up"]], function (v) { formatSel({ rot: +v }); });
+    pick("Text rotation", [["", "Rotation"], ["0", "None"], ["-90", "Down"], ["-45", "Tilt down"], ["45", "Tilt up"], ["90", "Up"], ["custom", "Custom angle"]], function (v) {
+      if (v !== "custom") { formatSel({ rot: +v }); return; }
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Text angle"));
+      var deg = input("0", "-90 to 90"); deg.type = "number"; deg.min = "-90"; deg.max = "90"; deg.step = "1"; deg.setAttribute("aria-label", "Angle in degrees");
+      var row = el("div", "sheet-panel-row"), ok = el("button", "ghost small primary", "Apply"); ok.type = "button";
+      ok.addEventListener("click", function () { var d = Math.round(+deg.value); if (!isFinite(d) || d < -90 || d > 90) { state.status = "Use an angle from -90 to 90."; draw(); return; } formatSel({ rot: d }); panel.hidden = true; });
+      row.appendChild(field("Degrees, up is positive", deg)); row.appendChild(ok); panel.appendChild(row); deg.focus();
+    });
     group("Borders");
     var bStyle = el("select", "small"); bStyle.setAttribute("aria-label", "Border style");
     [["thin", "Thin"], ["medium", "Medium"], ["thick", "Thick"], ["dashed", "Dashed"], ["dotted", "Dotted"], ["double", "Double"]].forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; bStyle.appendChild(op); });
@@ -1374,6 +1498,39 @@
       row.appendChild(ok); panel.appendChild(row);
       panel.appendChild(el("div", "small muted", "You can always edit what you protect. Other people cannot, unless they are named here or the rule only warns."));
     }
+    // ---- print setup: how the sheet prints and what its PDF looks like (internal/sheets/printsetup.go) ----
+    function openPrint() {
+      var cur2 = doc.print || {}, ps = JSON.parse(JSON.stringify(cur2));
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Print setup"));
+      function sel(label, key, opts, def) {
+        var s2 = el("select", "small"); opts.forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; s2.appendChild(op); }); s2.value = ps[key] || def; s2.disabled = !canEdit;
+        s2.addEventListener("change", function () { if (s2.value === def) { delete ps[key]; } else { ps[key] = s2.value; } });
+        return field(label, s2);
+      }
+      function chk(label, key) { var c = el("input"); c.type = "checkbox"; c.checked = !!ps[key]; c.disabled = !canEdit; c.addEventListener("change", function () { if (c.checked) { ps[key] = true; } else { delete ps[key]; } }); return field(label, c); }
+      var row = el("div", "sheet-panel-row");
+      row.appendChild(sel("Direction", "o", [["l", "Landscape"], ["p", "Portrait"]], "l"));
+      row.appendChild(sel("Paper", "p", [["a4", "A4"], ["letter", "Letter"], ["legal", "Legal"], ["a3", "A3"]], "a4"));
+      var scale = el("select", "small"); scale.disabled = !canEdit;
+      [["fit", "Fit to width"], ["200", "200%"], ["150", "150%"], ["125", "125%"], ["100", "100%"], ["90", "90%"], ["75", "75%"], ["50", "50%"], ["25", "25%"]].forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; scale.appendChild(op); });
+      scale.value = ps.fit ? "fit" : String(ps.pct || 100);
+      scale.addEventListener("change", function () { delete ps.fit; delete ps.pct; if (scale.value === "fit") { ps.fit = "width"; } else if (scale.value !== "100") { ps.pct = +scale.value; } });
+      row.appendChild(field("Scale", scale));
+      row.appendChild(sel("Margins", "m", [["normal", "Normal"], ["narrow", "Narrow"], ["wide", "Wide"]], "normal"));
+      panel.appendChild(row);
+      var row2 = el("div", "sheet-panel-row");
+      row2.appendChild(chk("Hide gridlines", "ng")); row2.appendChild(chk("Repeat frozen rows on every page", "rf")); row2.appendChild(chk("Page numbers", "pn"));
+      var hd = input(ps.h || "", "{title} - {tab}"), ft = input(ps.f || "", "Page {page} of {pages}"); hd.disabled = ft.disabled = !canEdit;
+      hd.addEventListener("input", function () { if (hd.value) { ps.h = hd.value; } else { delete ps.h; } }); ft.addEventListener("input", function () { if (ft.value) { ps.f = ft.value; } else { delete ps.f; } });
+      row2.appendChild(field("Header", hd)); row2.appendChild(field("Footer", ft));
+      panel.appendChild(row2);
+      var row3 = el("div", "sheet-panel-row");
+      if (canEdit) { var ok = el("button", "ghost small primary", "Save print setup"); ok.type = "button"; ok.addEventListener("click", function () { send({ t: "print", ps: Object.keys(ps).length ? ps : undefined }); state.status = "Print setup saved."; panel.hidden = true; draw(); }); row3.appendChild(ok); }
+      var dl = el("a", "button ghost small", "Download PDF"); dl.href = "/sheets/" + docId + "/export/pdf"; dl.setAttribute("download", ""); row3.appendChild(dl);
+      panel.appendChild(row3);
+      panel.appendChild(el("div", "small muted", "The PDF uses the saved setup. {title}, {tab}, {page} and {pages} work in the header and footer."));
+    }
+    openPrint.readonly = true;
     // ---- history of a range: who changed it and what it held, from the saved versions (GET /sheets/{id}/history) ----
     function openHistory() {
       panel.textContent = ""; panel.hidden = false;
@@ -1571,6 +1728,7 @@
     btn("Protect", "Protect a range or the whole sheet from other people's edits", function () { openProtect(); });
     var cmStart = function () { startComment(); }, cmToggle = function () { cmPanel.hidden = !cmPanel.hidden; if (!cmPanel.hidden) { loadComments(); } };
     cmStart.readonly = cmToggle.readonly = true;
+    btn("Print setup", "Paper, direction, scale, margins, gridlines, header and footer for the PDF", openPrint);
     btn("History", "Who changed the selected cells, and what they held (range history)", openHistory);
     openNote.readonly = true;
     btn("Note", "Add or edit a note on the selected cell", openNote);
