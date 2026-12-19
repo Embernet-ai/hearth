@@ -52,6 +52,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/crmforms"
 	"github.com/Embernet-ai/hearth/internal/crmmarketing"
 	"github.com/Embernet-ai/hearth/internal/crmops"
+	"github.com/Embernet-ai/hearth/internal/deckqa"
 	"github.com/Embernet-ai/hearth/internal/deptreq"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/files"
@@ -206,8 +207,10 @@ type Server struct {
 	hub        *realtime.Hub
 	collab     *collab.Engine
 	comments   *comments.Service
-	oidc       *auth.OIDC
-	oidcName   string
+	// deckqa keeps a presentation's audience questions in the database. Nil keeps them in memory (a server built without one).
+	deckqa   *deckqa.Service
+	oidc     *auth.OIDC
+	oidcName string
 	// hideLocalLogin leaves the email and password form off the sign-in page.
 	hideLocalLogin bool
 	auth           *auth.Service
@@ -297,6 +300,7 @@ type Deps struct {
 	// Collab lets several people edit one document at once. Nil switches it off.
 	Collab    *collab.Engine
 	Comments  *comments.Service
+	DeckQA    *deckqa.Service
 	API       *api.Service
 	Offline   *offline.Service
 	Teams     teams.Store
@@ -402,7 +406,7 @@ func New(d Deps) (*Server, error) {
 		scim:       d.SCIM,
 		inboundKey: d.InboundKey, mailReady: d.MailReady, baseURL: d.BaseURL,
 		version: d.Version,
-		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, comments: d.Comments, oidc: d.OIDC,
+		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, comments: d.Comments, deckqa: d.DeckQA, oidc: d.OIDC,
 		oidcName: d.OIDCName, hideLocalLogin: d.HideLocalLogin,
 		notifyDB: d.NotifyDB, searchDB: d.NotifyDB, workerOn: d.WorkerOn, log: d.Log,
 	}
@@ -1449,7 +1453,6 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /documents/{id}/history", s.getHistory)
 	authed.HandleFunc("POST /documents/{id}/restore/{version}", s.restoreVersion)
 	authed.HandleFunc("POST /documents/{id}/versions/{version}/name", s.nameVersion)
-	authed.HandleFunc("POST /documents/{id}/versions/{version}/copy", s.copyVersion)
 	authed.HandleFunc("POST /documents/{id}/versions", s.saveVersion)
 	authed.HandleFunc("GET /documents/{id}/versions/{version}/json", s.versionJSON)
 	authed.HandleFunc("POST /documents/{id}/checklist", s.addChecklistItem)
@@ -1817,7 +1820,6 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /sheets/{id}", s.getSheet)
 	authed.HandleFunc("GET /sheets/{id}/export/{ext}", s.getSheetExport)
 	authed.HandleFunc("GET /sheets/{id}/image", s.getSheetImage)
-	authed.HandleFunc("GET /sheets/{id}/history", s.getSheetHistory)
 	authed.HandleFunc("POST /sheets/{id}/title", s.postSheetTitle)
 	authed.HandleFunc("GET /slides", s.getDecks)
 	authed.HandleFunc("POST /slides", s.postDeckCreate)
