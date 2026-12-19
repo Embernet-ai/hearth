@@ -1504,6 +1504,16 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .rd-ruler-n { position: absolute; top: 2px; transform: translateX(-50%); }
 .rd-ruler-h { position: absolute; top: 0; bottom: 0; width: 9px; margin-left: -4px; cursor: ew-resize; z-index: 2; touch-action: none; }
 .rd-ruler-h::before { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 3px; background: #1a73e8; border-radius: 1px; opacity: .55; }
+.rd-ruler-ind { position: absolute; width: 11px; height: 9px; margin-left: -5px; cursor: ew-resize; z-index: 3; touch-action: none; }
+.rd-ruler-fl { top: 0; }
+.rd-ruler-li, .rd-ruler-ri { bottom: 0; }
+.rd-ruler-fl::before { content: ""; position: absolute; left: 0; top: 0; border-left: 5.5px solid transparent; border-right: 5.5px solid transparent; border-top: 9px solid #1a73e8; }
+.rd-ruler-li::before, .rd-ruler-ri::before { content: ""; position: absolute; left: 0; bottom: 0; border-left: 5.5px solid transparent; border-right: 5.5px solid transparent; border-bottom: 9px solid #1a73e8; }
+.rd-ruler-tab { bottom: 0; width: 9px; height: 9px; cursor: ew-resize; }
+.rd-ruler-tab::before { content: ""; position: absolute; left: 4px; top: 0; width: 2px; height: 9px; background: #1a73e8; }
+.rd-ruler-tab::after { content: ""; position: absolute; left: 4px; bottom: 0; width: 5px; height: 2px; background: #1a73e8; }
+.rd-ruler-ind:focus-visible { outline: 2px solid #1a73e8; outline-offset: 1px; }
+.rd-doc .rd-tab { white-space: pre; }
 .rd-ruler-h:hover::before, .rd-ruler-h:focus-visible::before { opacity: 1; }
 .rd-author-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .25rem; vertical-align: baseline; }
 .rd-dialog { border: 1px solid var(--line, #d0d4da); border-radius: .6rem; padding: 1rem 1.2rem; max-width: min(30rem, 94vw); background: var(--panel, #fff); color: inherit; }

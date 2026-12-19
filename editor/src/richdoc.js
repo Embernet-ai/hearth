@@ -15,6 +15,7 @@ import { richExtensions } from './rich-ext.js'
 import { SuggestPlugin, suggestKey, suggestions, resolve as resolveSuggestions } from './suggest.js'
 import { headings, findState, findSet, findStep, replaceOne, replaceAll } from './features.js'
 import { pageOf, PAPER, PAGE_DEFAULT } from './layout-nodes.js'
+import { TYPES as PARA_TYPES, snap, cleanTabs } from './indent.js'
 import { LayoutPlugin, layoutState, geometry, redraw } from './pages.js'
 
 const carets = new PluginKey('hearthCarets')
@@ -172,12 +173,16 @@ class Session {
       },
       onTransaction: () => {
         s.applyPage()
+        s.drawMarkers()
         s.status()
         s.toolbarState()
         s.schedule()
         s.suggestSoon()
       },
-      onSelectionUpdate: () => s.caretMoved(),
+      onSelectionUpdate: () => {
+        s.caretMoved()
+        s.drawMarkers()
+      },
     })
     s.editor = editor
     editor.on('selectionUpdate', () => s.toolbarState())
@@ -380,6 +385,7 @@ class Session {
     r.style.setProperty('--rd-ml', g.ML + 'px')
     r.style.setProperty('--rd-mr', g.MR + 'px')
     r.textContent = ''
+    this.markKey = null
     const mk = (cls, left, text) => {
       const n = document.createElement('span')
       n.className = cls
@@ -433,6 +439,129 @@ class Session {
     }
     r.appendChild(handle('l'))
     r.appendChild(handle('r'))
+    this.drawMarkers()
+  }
+
+  // The indent markers and tab stops of the paragraph the caret is in, drawn on the ruler. First line on top, left indent below it, right indent at the right margin;
+  // a click on the lower edge of the ruler adds a tab stop, a stop is dragged to move it and dragged off the ruler (or double clicked) to remove it.
+  drawMarkers() {
+    const r = this.host && this.host.querySelector('.rd-ruler')
+    if (!r || !this.editor || r.hidden) return
+    const ls = layoutState(this.editor.state)
+    const g = geometry(ls.page)
+    const $f = this.editor.state.selection.$from
+    const node = $f.parent
+    if (!PARA_TYPES.includes(node.type.name)) return
+    const edit = this.canEdit && this.mode !== 'view'
+    const a = node.attrs
+    const key = JSON.stringify([a.indent, a.firstLine, a.rightIndent, a.tabs, edit, g.W, g.ML, g.MR])
+    if (key === this.markKey && r.querySelector('.rd-ruler-ind')) return
+    this.markKey = key
+    for (const n of r.querySelectorAll('.rd-ruler-ind')) n.remove()
+    const ind = typeof a.indent === 'number' ? a.indent : 0
+    const first = typeof a.firstLine === 'number' ? a.firstLine : ind
+    const right = typeof a.rightIndent === 'number' ? a.rightIndent : 0
+    const tabs = cleanTabs(a.tabs) || []
+    const cw = (g.W - g.ML - g.MR) / 96
+    const apply = (attrs) => this.editor.commands.setParaFormat(attrs)
+    const X = (inch) => g.ML + inch * 96
+    const make = (cls, inch, title, side) => {
+      const m = document.createElement('span')
+      m.className = 'rd-ruler-ind ' + cls
+      m.style.left = (side === 'r' ? g.W - g.MR - inch * 96 : X(inch)) + 'px'
+      m.title = title
+      m.setAttribute('role', 'slider')
+      m.setAttribute('aria-label', title)
+      m.setAttribute('aria-valuenow', inch.toFixed(2))
+      m.tabIndex = edit ? 0 : -1
+      return m
+    }
+    const drag = (m, move, done, off) => {
+      if (!edit) return
+      m.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault()
+        ev.stopPropagation()
+        m.setPointerCapture(ev.pointerId)
+        const x0 = r.getBoundingClientRect().left
+        const at = (e) => (e.clientX - x0 - g.ML) / 96
+        const mv = (e) => {
+          const v = move(at(e), e)
+          if (v !== undefined) m.style.left = v + 'px'
+        }
+        const up = (e) => {
+          m.removeEventListener('pointermove', mv)
+          m.removeEventListener('pointerup', up)
+          const rr = r.getBoundingClientRect()
+          done(at(e), e.clientY < rr.top - 24 || e.clientY > rr.bottom + 24)
+        }
+        m.addEventListener('pointermove', mv)
+        m.addEventListener('pointerup', up)
+      })
+      m.addEventListener('keydown', (ev) => {
+        if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return
+        ev.preventDefault()
+        off((ev.key === 'ArrowRight' ? 1 : -1) / 16)
+      })
+    }
+    const clampI = (v) => Math.max(0, Math.min(snap(v), cw - right - 0.25))
+    // the left indent moves the whole paragraph and takes the first line with it
+    const li = make('rd-ruler-li', ind, 'Left indent, drag to change')
+    drag(li, (v) => X(clampI(v)), (v) => {
+      const n = clampI(v)
+      apply({ indent: n || null, firstLine: n + (first - ind) < 0 ? 0 : n + (first - ind) || null })
+    }, (d) => {
+      const n = clampI(ind + d)
+      apply({ indent: n || null, firstLine: Math.max(0, n + (first - ind)) || null })
+    })
+    const fl = make('rd-ruler-fl', first, 'First line indent, drag to change')
+    drag(fl, (v) => X(Math.max(0, Math.min(snap(v), cw - right - 0.25))), (v) => {
+      const n = Math.max(0, Math.min(snap(v), cw - right - 0.25))
+      apply({ firstLine: n === ind ? null : n })
+    }, (d) => {
+      const n = Math.max(0, Math.min(snap(first + d), cw - right - 0.25))
+      apply({ firstLine: n === ind ? null : n })
+    })
+    const ri = make('rd-ruler-ri', right, 'Right indent, drag to change', 'r')
+    drag(ri, (v) => {
+      const n = Math.max(0, Math.min(snap(cw - v), cw - Math.max(ind, first) - 0.25))
+      return g.W - g.MR - n * 96
+    }, (v) => {
+      const n = Math.max(0, Math.min(snap(cw - v), cw - Math.max(ind, first) - 0.25))
+      apply({ rightIndent: n || null })
+    }, (d) => {
+      const n = Math.max(0, Math.min(snap(right - d), cw - Math.max(ind, first) - 0.25))
+      apply({ rightIndent: n || null })
+    })
+    r.append(fl, li, ri)
+    for (const t of tabs) {
+      const m = make('rd-ruler-tab', t, 'Tab stop at ' + t.toFixed(2) + ' in, drag to move, drag off the ruler or double click to remove')
+      drag(m, (v) => X(Math.max(0.0625, Math.min(snap(v), cw))), (v, away) => {
+        const rest = tabs.filter((x) => x !== t)
+        apply({ tabs: away ? rest : [...rest, Math.max(0.0625, Math.min(snap(v), cw))] })
+      }, (d) => apply({ tabs: [...tabs.filter((x) => x !== t), Math.max(0.0625, snap(t + d))] }))
+      m.addEventListener('dblclick', () => edit && apply({ tabs: tabs.filter((x) => x !== t) }))
+      m.addEventListener('keydown', (ev) => {
+        if (edit && (ev.key === 'Delete' || ev.key === 'Backspace')) {
+          ev.preventDefault()
+          apply({ tabs: tabs.filter((x) => x !== t) })
+        }
+      })
+      r.appendChild(m)
+    }
+    if (edit && !r.dataset.tabClick) {
+      r.dataset.tabClick = '1'
+      // a click on the lower half of the bare ruler sets a tab stop there
+      r.addEventListener('pointerdown', (ev) => {
+        if (ev.target !== r) return
+        const rr = r.getBoundingClientRect()
+        if (ev.clientY < rr.top + rr.height / 2) return
+        const gg = geometry(layoutState(this.editor.state).page)
+        const v = snap((ev.clientX - rr.left - gg.ML) / 96)
+        if (v <= 0 || v > (gg.W - gg.ML - gg.MR) / 96) return
+        const cur = this.editor.state.selection.$from.parent.attrs.tabs
+        this.editor.commands.setParaFormat({ tabs: [...(cleanTabs(cur) || []), v] })
+      })
+    }
   }
 
   toggleRuler() {
@@ -1286,8 +1415,8 @@ function toolbar(s) {
     btn('&bull;&#8239;&#8801;', 'Bulleted list (Ctrl+Shift+8)', () => e().toggleBulletList().run(), 'bulletList'),
     btn('1.&#8239;&#8801;', 'Numbered list (Ctrl+Shift+7)', () => e().toggleOrderedList().run(), 'orderedList'),
     btn('&#9745;', 'Checklist (Ctrl+Shift+9)', () => e().toggleTaskList().run(), 'taskList'),
-    btn('&rarr;', 'Increase indent (Tab in a list)', () => e().sinkListItem('listItem').run()),
-    btn('&larr;', 'Decrease indent (Shift+Tab in a list)', () => e().liftListItem('listItem').run()),
+    btn('&rarr;', 'Increase indent (Ctrl+], or Tab in a list)', () => (s.editor.isActive('listItem') ? e().sinkListItem('listItem').run() : e().changeIndent(0.5).run())),
+    btn('&larr;', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', () => (s.editor.isActive('listItem') ? e().liftListItem('listItem').run() : e().changeIndent(-0.5).run())),
     sep(),
     btn('Link', 'Insert link (Ctrl+K)', () => {
       const prev = s.editor.getAttributes('link').href || ''

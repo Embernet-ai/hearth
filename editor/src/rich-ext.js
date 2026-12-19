@@ -11,6 +11,7 @@ import { CharacterCount, Placeholder } from '@tiptap/extensions'
 import { Find, TableOfContents, CommentMark } from './features.js'
 import { SuggestInsert, SuggestDelete } from './suggest.js'
 import { RichDocument, PageBreak, ColumnBreak, Columns, Footnote } from './layout-nodes.js'
+import { ParaFormat } from './indent.js'
 import { HearthUnderline, HearthStrike, HearthLink, TextSize } from './hearth-md.js'
 
 // The rich document (internal/collab Rich): everything the Markdown box makes, with the headings down to level 6, and what Markdown
@@ -88,6 +89,7 @@ export function richExtensions(opts = {}) {
     FontSize,
     Highlight.configure({ multicolor: true }),
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
+    ParaFormat,
     Subscript,
     Superscript,
     Table.configure({ resizable: true }),
