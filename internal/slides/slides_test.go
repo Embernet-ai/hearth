@@ -619,3 +619,36 @@ func TestImportFidelity(t *testing.T) {
 		}
 	}
 }
+
+func TestGradientFillTravels(t *testing.T) {
+	d := New("Deck")
+	for _, id := range []string{"g1", "g2"} {
+		kind := map[string]string{"g1": "linear", "g2": "radial"}[id]
+		if err := d.Apply(Op{T: "e", SID: "s1", El: el(map[string]any{"id": id, "t": "rect", "x": 40.0, "y": 40.0, "w": 300.0, "h": 200.0, "fill": "#c2410c", "fill2": "#1c7ed6", "gk": kind, "ga": 45.0})}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.Apply(Op{T: "e", SID: "s1", El: el(map[string]any{"id": "g1", "gk": "conic"})}); err == nil {
+		t.Error("an unknown gradient kind was accepted")
+	}
+	px, err := d.PPTX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, _, err := FromPPTX(px)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]El{}
+	for _, e := range back.Slides[0].Els {
+		if e.Fill2 != "" {
+			got[e.GK] = e
+		}
+	}
+	if l := got["linear"]; l.Fill != "#c2410c" || l.Fill2 != "#1c7ed6" || l.GA != 45 {
+		t.Errorf("a linear gradient came back as %+v", l)
+	}
+	if r := got["radial"]; r.Fill != "#c2410c" || r.Fill2 != "#1c7ed6" {
+		t.Errorf("a radial gradient came back as %+v", r)
+	}
+}
