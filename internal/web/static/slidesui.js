@@ -503,6 +503,7 @@
     btn(tools, "Present", "Present full screen (Ctrl+Enter)", function () { present(st.cur, {}); }, "primary", true);
     btn(tools, "From start", "Present from the first slide", function () { present(0, {}); }, "", true);
     btn(tools, "Presenter view", "Present with a presenter window for notes and a timer", function () { present(st.cur, { presenter: true }); }, "", true);
+    btn(tools, "Questions", "Audience questions: ask one, vote, or see what the audience asked", function () { toggleQA(); }, "", true);
     var peersEl = el("span", "sheet-peers"); bar1.appendChild(peersEl);
 
     // row two: format the selection
@@ -776,6 +777,47 @@
       else { e.preventDefault(); pasteClip(); }
     });
 
+    // audience questions: anyone who can open the deck asks; whoever edits it marks one answered
+    var qaPanel = el("div", "dk-qa-panel"); qaPanel.hidden = true; main.insertBefore(qaPanel, stageBox);
+    var qaTimer = null;
+    function qaCall(path, body) {
+      var opt = { credentials: "same-origin", headers: { "Accept": "application/json" } };
+      if (body) { opt.method = "POST"; opt.body = new URLSearchParams(body); }
+      return fetch("/slides/" + docId + "/qa" + path, opt).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || "failed"); } return j; }); });
+    }
+    function qaRender(into, data, compact) {
+      into.textContent = "";
+      var list = data.questions || [];
+      if (!list.length) { into.appendChild(el("p", "muted small", "No questions yet.")); return; }
+      list.slice(0, compact ? 6 : 200).forEach(function (q) {
+        var row = el("div", "dk-q" + (q.answered ? " done" : ""));
+        row.appendChild(el("span", "dk-qtext", q.text)); row.appendChild(el("span", "muted small", " " + q.asker));
+        var v = el("button", "ghost small", "\u25B2 " + q.votes); v.type = "button"; v.title = "Vote for this question";
+        v.addEventListener("click", function (ev) { ev.stopPropagation(); qaCall("/vote", { q: q.id }).then(refreshQA).catch(function () {}); });
+        row.appendChild(v);
+        if (data.canManage) {
+          var a = el("button", "ghost small", q.answered ? "Reopen" : "Answered"); a.type = "button";
+          a.addEventListener("click", function (ev) { ev.stopPropagation(); qaCall("/answer", { q: q.id }).then(refreshQA).catch(function () {}); });
+          row.appendChild(a);
+        }
+        into.appendChild(row);
+      });
+    }
+    var qaViews = [];
+    function refreshQA() { qaCall("").then(function (d) { qaViews.forEach(function (v) { if (v.isConnected) { qaRender(v, d, v.dataset.compact === "1"); } }); }).catch(function () {}); }
+    function toggleQA() {
+      qaPanel.hidden = !qaPanel.hidden; clearInterval(qaTimer);
+      if (qaPanel.hidden) { return; }
+      qaPanel.textContent = "";
+      var form = el("div", "sheet-tools"), inp = el("input"); inp.placeholder = "Ask a question"; inp.maxLength = 300; inp.setAttribute("aria-label", "Your question");
+      var ask = el("button", "primary small", "Ask"); ask.type = "button";
+      function send() { var v = inp.value.trim(); if (v) { qaCall("", { text: v }).then(function () { inp.value = ""; refreshQA(); }).catch(function (x) { st.status = x.message; draw(); }); } }
+      ask.addEventListener("click", send); inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); send(); } });
+      form.appendChild(inp); form.appendChild(ask);
+      if (canEdit) { var clr = el("button", "ghost small", "Clear all"); clr.type = "button"; clr.addEventListener("click", function () { qaCall("/clear", { x: "1" }).then(refreshQA).catch(function () {}); }); form.appendChild(clr); }
+      var listBox = el("div", "dk-qlist"); qaPanel.appendChild(form); qaPanel.appendChild(listBox); qaViews = [listBox];
+      refreshQA(); qaTimer = setInterval(refreshQA, 4000);
+    }
     // find and replace
     var fq = el("input"); fq.placeholder = "Find"; fq.setAttribute("aria-label", "Find");
     var fr = el("input"); fr.placeholder = "Replace with"; fr.setAttribute("aria-label", "Replace with");
@@ -846,7 +888,7 @@
       box.appendChild(el("h3", "", "Slides keyboard shortcuts"));
       [["Ctrl+Z, Ctrl+Y", "Undo, redo"], ["Double-click a table cell", "Edit it"], ["Ctrl+C, Ctrl+X, Ctrl+V", "Copy, cut, paste items"], ["Ctrl+D", "Duplicate the selected items"], ["Ctrl+A", "Select every item on the slide"], ["Shift+click", "Add an item to the selection"],
         ["Ctrl+G, Ctrl+Shift+G", "Group, ungroup"], ["Ctrl+B, Ctrl+I, Ctrl+U", "Bold, italic, underline"], ["Ctrl+K", "Link"], ["Ctrl+H", "Find and replace"], ["Ctrl+M", "New slide"], ["Ctrl+Up, Ctrl+Down", "Bring forward, send backward"],
-        ["Arrows, Shift+arrows", "Nudge 1 or 10 pixels"], ["Delete", "Remove the selection"], ["Esc", "Clear the selection"], ["Ctrl+Enter", "Present"], ["In present: arrows, space, click", "Move"], ["In present: B, W", "Black screen, white screen"], ["In present: L", "Laser pointer"], ["In present: P", "Presenter window"], ["In present: R", "Record the screen and microphone"], ["In present: a number, then Enter", "Go to that slide"], ["In present: Esc", "End the presentation"]].forEach(function (r) {
+        ["Arrows, Shift+arrows", "Nudge 1 or 10 pixels"], ["Delete", "Remove the selection"], ["Esc", "Clear the selection"], ["Ctrl+Enter", "Present"], ["In present: arrows, space, click", "Move"], ["In present: B, W", "Black screen, white screen"], ["In present: L", "Laser pointer"], ["In present: P", "Presenter window"], ["In present: R", "Record the screen and microphone"], ["In present: Q", "Show the audience questions"], ["In present: a number, then Enter", "Go to that slide"], ["In present: Esc", "End the presentation"]].forEach(function (r) {
         var p = el("p", "small"); p.appendChild(el("b", "", r[0] + "  ")); p.appendChild(document.createTextNode(r[1])); box.appendChild(p);
       });
       var c = el("button", "ghost small", "Close"); c.type = "button"; c.addEventListener("click", function () { o.remove(); }); box.appendChild(c); o.appendChild(box);
@@ -1158,8 +1200,16 @@
         else if (k.toLowerCase() === "w") { cover.style.background = "#fff"; cover.hidden = !cover.hidden; }
         else if (k.toLowerCase() === "p") { openPresenter(); }
         else if (k.toLowerCase() === "r") { toggleRecording(); }
+        else if (k.toLowerCase() === "q") { toggleQ(); }
       }
       // a recording of this screen and the microphone, saved to the computer as a video when it stops
+      var qbox = null, qtimer = null;
+      function toggleQ() {
+        if (qbox) { clearInterval(qtimer); qaViews = qaViews.filter(function (v) { return v !== qbox; }); qbox.remove(); qbox = null; return; }
+        qbox = el("div", "dk-qa dk-qbox"); qbox.dataset.compact = "1"; over.appendChild(qbox); qaViews.push(qbox);
+        qbox.addEventListener("click", function (ev) { ev.stopPropagation(); });
+        refreshQA(); qtimer = setInterval(refreshQA, 3000);
+      }
       var rec = null, recChunks = [], recStreams = [];
       function toggleRecording() {
         if (rec) { rec.stop(); return; }
@@ -1186,6 +1236,7 @@
       function stop() {
         document.removeEventListener("keydown", key, true); window.removeEventListener("resize", onResize); clearInterval(ticker);
         if (rec && rec.state !== "inactive") { rec.stop(); }
+        if (qbox) { toggleQ(); }
         if (pw && !pw.closed) { pw.close(); }
         if (document.fullscreenElement) { document.exitFullscreen().catch(function () {}); }
         over.remove(); draw();
