@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { getSchema } from '@tiptap/core'
 import { richExtensions } from '../src/rich-ext.js'
-import { cleanTabs, snap, tabWidth } from '../src/indent.js'
+import { cleanTabs, snap, stopsOf, tabWidth } from '../src/indent.js'
 
 const schema = getSchema(richExtensions())
 const doc = { type: 'doc', content: [{ type: 'paragraph', attrs: { indent: 0.5, firstLine: 0.25, rightIndent: 1, tabs: [1, 2.5] }, content: [{ type: 'text', text: 'a\tb' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'plain' }] }] }
@@ -22,4 +22,10 @@ assert.equal(tabWidth(48, null), 48)
 // a custom stop wins while it is ahead, and the half-inch grid takes over past the last one
 assert.equal(tabWidth(10, [1]), 86)
 assert.equal(tabWidth(100, [1]), 44)
+// center and right stops: the words after the tab end at, or are centered on, the stop
+assert.deepEqual(cleanTabs([1, { p: 3, k: 'right' }, { p: 2, k: 'center' }, { p: 2, k: 'bogus' }]), [1, 2, { p: 3, k: 'right' }], 'a bad kind is a left stop; stored sorted')
+assert.deepEqual(stopsOf([{ p: 2, k: 'center' }]), [{ p: 2, k: 'center' }])
+assert.equal(tabWidth(10, [{ p: 2, k: 'right' }], 60), 192 - 10 - 60)
+assert.equal(tabWidth(10, [{ p: 2, k: 'center' }], 60), 192 - 10 - 30)
+assert.equal(tabWidth(10, [{ p: 2, k: 'left' }], 60), 182)
 console.log('indent: attributes, snapping and tab widths hold')
