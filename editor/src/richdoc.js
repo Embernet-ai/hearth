@@ -15,7 +15,7 @@ import { richExtensions } from './rich-ext.js'
 import { SuggestPlugin, suggestKey, suggestions, resolve as resolveSuggestions } from './suggest.js'
 import { headings, findState, findSet, findStep, replaceOne, replaceAll } from './features.js'
 import { pageOf, PAPER, PAGE_DEFAULT } from './layout-nodes.js'
-import { TYPES as PARA_TYPES, snap, cleanTabs } from './indent.js'
+import { TYPES as PARA_TYPES, snap, cleanTabs, stopsOf } from './indent.js'
 import { LayoutPlugin, layoutState, geometry, redraw } from './pages.js'
 
 const carets = new PluginKey('hearthCarets')
@@ -454,14 +454,14 @@ class Session {
     if (!PARA_TYPES.includes(node.type.name)) return
     const edit = this.canEdit && this.mode !== 'view'
     const a = node.attrs
-    const key = JSON.stringify([a.indent, a.firstLine, a.rightIndent, a.tabs, edit, g.W, g.ML, g.MR])
+    const key = JSON.stringify([a.indent, a.firstLine, a.rightIndent, a.tabs, this.tabKind, edit, g.W, g.ML, g.MR])
     if (key === this.markKey && r.querySelector('.rd-ruler-ind')) return
     this.markKey = key
     for (const n of r.querySelectorAll('.rd-ruler-ind')) n.remove()
     const ind = typeof a.indent === 'number' ? a.indent : 0
     const first = typeof a.firstLine === 'number' ? a.firstLine : ind
     const right = typeof a.rightIndent === 'number' ? a.rightIndent : 0
-    const tabs = cleanTabs(a.tabs) || []
+    const tabs = stopsOf(a.tabs)
     const cw = (g.W - g.ML - g.MR) / 96
     const apply = (attrs) => this.editor.commands.setParaFormat(attrs)
     const X = (inch) => g.ML + inch * 96
@@ -533,17 +533,32 @@ class Session {
       apply({ rightIndent: n || null })
     })
     r.append(fl, li, ri)
+    // the kind a new tab stop gets, picked at the left end of the ruler
+    const kind = this.tabKind || 'left'
+    const kb = document.createElement('button')
+    kb.type = 'button'
+    kb.className = 'rd-ruler-ind rd-ruler-kind'
+    kb.textContent = kind === 'left' ? 'L' : kind === 'center' ? 'C' : 'R'
+    kb.title = 'New tab stops are ' + kind + ' stops, click to change'
+    kb.setAttribute('aria-label', kb.title)
+    kb.addEventListener('click', () => {
+      this.tabKind = kind === 'left' ? 'center' : kind === 'center' ? 'right' : 'left'
+      this.markKey = null
+      this.drawMarkers()
+    })
+    r.appendChild(kb)
+    const put = (list) => apply({ tabs: list.map((x) => (x.k === 'left' ? x.p : { p: x.p, k: x.k })) })
     for (const t of tabs) {
-      const m = make('rd-ruler-tab', t, 'Tab stop at ' + t.toFixed(2) + ' in, drag to move, drag off the ruler or double click to remove')
+      const m = make('rd-ruler-tab rd-ruler-tab-' + t.k, t.p, t.k[0].toUpperCase() + t.k.slice(1) + ' tab stop at ' + t.p.toFixed(2) + ' in, drag to move, drag off the ruler or double click to remove')
       drag(m, (v) => X(Math.max(0.0625, Math.min(snap(v), cw))), (v, away) => {
         const rest = tabs.filter((x) => x !== t)
-        apply({ tabs: away ? rest : [...rest, Math.max(0.0625, Math.min(snap(v), cw))] })
-      }, (d) => apply({ tabs: [...tabs.filter((x) => x !== t), Math.max(0.0625, snap(t + d))] }))
-      m.addEventListener('dblclick', () => edit && apply({ tabs: tabs.filter((x) => x !== t) }))
+        put(away ? rest : [...rest, { p: Math.max(0.0625, Math.min(snap(v), cw)), k: t.k }])
+      }, (d) => put([...tabs.filter((x) => x !== t), { p: Math.max(0.0625, snap(t.p + d)), k: t.k }]))
+      m.addEventListener('dblclick', () => edit && put(tabs.filter((x) => x !== t)))
       m.addEventListener('keydown', (ev) => {
         if (edit && (ev.key === 'Delete' || ev.key === 'Backspace')) {
           ev.preventDefault()
-          apply({ tabs: tabs.filter((x) => x !== t) })
+          put(tabs.filter((x) => x !== t))
         }
       })
       r.appendChild(m)
@@ -559,7 +574,7 @@ class Session {
         const v = snap((ev.clientX - rr.left - gg.ML) / 96)
         if (v <= 0 || v > (gg.W - gg.ML - gg.MR) / 96) return
         const cur = this.editor.state.selection.$from.parent.attrs.tabs
-        this.editor.commands.setParaFormat({ tabs: [...(cleanTabs(cur) || []), v] })
+        this.editor.commands.setParaFormat({ tabs: [...(cleanTabs(cur) || []), { p: v, k: this.tabKind || 'left' }] })
       })
     }
   }
@@ -916,6 +931,11 @@ class Session {
     }
     const ff = tb.querySelector('[data-font]')
     if (ff) ff.value = e.getAttributes('textStyle').fontFamily || ''
+    const sp = tb.querySelector('[data-spacing]')
+    if (sp) {
+      const lh = e.state.selection.$from.parent.attrs.lineHeight
+      sp.value = lh && [...sp.options].some((o) => o.value === String(lh)) ? String(lh) : ''
+    }
     const fs = tb.querySelector('[data-size]')
     if (fs) fs.value = (e.getAttributes('textStyle').fontSize || '').replace('pt', '')
   }
@@ -1378,6 +1398,15 @@ function toolbar(s) {
     sep(),
     select('data-style', 'Paragraph style', [['p', small ? 'Normal' : 'Normal text'], ...[1, 2, 3, 4, 5, 6].map((n) => ['h' + n, small ? 'H' + n : 'Heading ' + n])], (v) => (v === 'p' ? e().setParagraph().run() : e().toggleHeading({ level: +v[1] }).run())),
     select('data-font', 'Font', [['', small ? 'Font' : 'Default font'], ...FONTS.map((f) => [f, f])], (v) => (v ? e().setFontFamily(v).run() : e().unsetFontFamily().run())),
+    select('data-spacing', 'Line spacing', [['', 'Spacing'], ['1', 'Single'], ['1.15', '1.15'], ['1.5', '1.5'], ['2', 'Double'], ['2.5', '2.5'], ['3', 'Triple']], (v) => e().setParaFormat({ lineHeight: v ? +v : null }).run()),
+    btn('1', 'Line spacing: single', () => e().setParaFormat({ lineHeight: null }).run()),
+    btn('1.15', 'Line spacing: 1.15', () => e().setParaFormat({ lineHeight: 1.15 }).run()),
+    btn('1.5', 'Line spacing: 1.5', () => e().setParaFormat({ lineHeight: 1.5 }).run()),
+    btn('2', 'Line spacing: double', () => e().setParaFormat({ lineHeight: 2 }).run()),
+    btn('+', 'Add space before paragraph', () => e().setParaFormat({ spaceBefore: 12 }).run()),
+    btn('-', 'Remove space before paragraph', () => e().setParaFormat({ spaceBefore: null }).run()),
+    btn('+', 'Add space after paragraph', () => e().setParaFormat({ spaceAfter: 12 }).run()),
+    btn('-', 'Remove space after paragraph', () => e().setParaFormat({ spaceAfter: null }).run()),
     select('data-size', 'Font size', [['', 'Size'], ...SIZES.map((n) => [String(n), String(n)])], (v) => (v ? e().setFontSize(v + 'pt').run() : e().unsetFontSize().run())),
     sep(),
     btn('<b>B</b>', 'Bold (Ctrl+B)', () => e().toggleBold().run(), 'bold'),
@@ -1528,7 +1557,7 @@ function arrange(flat, s) {
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler']],
     ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Describe the picture for screen readers']],
-    ['Format', ['One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Tab in a list)', 'Decrease indent (Shift+Tab in a list)', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
+    ['Format', ['One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
     ['Tools', []],
   ]
   const panels = menus.map(([name, keys]) => {
@@ -1585,7 +1614,7 @@ function arrange(flat, s) {
   const putRow = (...keys) => keys.forEach((k) => { const n = take(k); if (n) row.appendChild(n) })
   putRow('#data-mode-select', 'Undo (Ctrl+Z)', 'Redo (Ctrl+Y)')
   sep()
-  putRow('#data-style', '#data-font', '#data-size')
+  putRow('#data-style', '#data-font', '#data-size', '#data-spacing')
   sep()
   putRow('Bold (Ctrl+B)', 'Italic (Ctrl+I)', 'Underline (Ctrl+U)', '#Text color', '#Highlight color')
   sep()

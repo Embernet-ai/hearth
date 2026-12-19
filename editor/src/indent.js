@@ -2,7 +2,9 @@
 //   indent      inches from the left margin to every line,
 //   firstLine   inches from the left margin to the first line (so a hanging indent is firstLine below indent),
 //   rightIndent inches from the right margin,
-//   tabs        sorted left tab stops, inches from the left margin.
+//   lineHeight  line spacing as a multiple of the type size (1, 1.15, 1.5, 2),
+//   spaceBefore, spaceAfter  points of space above and below the paragraph,
+//   tabs        sorted tab stops, inches from the left margin; a left stop is a number, a center or right stop is { p, k }.
 // Every attribute is optional and a paragraph with none of them is drawn exactly as before. A tab character in the text moves to the next stop, or to the next half inch
 // when the paragraph has no stop past it.
 import { Extension } from '@tiptap/core'
@@ -15,21 +17,42 @@ export const snap = (inch) => Math.round(inch / STEP) * STEP
 const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null)
 const round = (n) => Math.round(n * 10000) / 10000
 
+const KINDS = ['left', 'center', 'right']
+
+// every tab stop as { p, k }: p inches from the left margin, k left, center or right. A stop may be stored as a bare number (a left stop) or as { p, k }.
+export function stopsOf(list) {
+  if (!Array.isArray(list)) return []
+  const by = new Map()
+  for (const t of list) {
+    const p = round(typeof t === 'number' ? t : t && typeof t === 'object' ? Number(t.p) : NaN)
+    if (!isFinite(p) || p <= 0 || p >= 40) continue
+    const k = t && typeof t === 'object' && KINDS.includes(t.k) ? t.k : 'left'
+    by.set(p, { p, k })
+  }
+  return [...by.values()].sort((a, b) => a.p - b.p)
+}
+
+// the stored form: a left stop is a bare number, the others carry their kind
 export function cleanTabs(list) {
-  if (!Array.isArray(list)) return null
-  const out = [...new Set(list.map(Number).filter((n) => isFinite(n) && n > 0 && n < 40).map(round))].sort((a, b) => a - b)
+  const out = stopsOf(list).map((s) => (s.k === 'left' ? s.p : { p: s.p, k: s.k }))
   return out.length ? out : null
 }
 
 export const tabKey = new PluginKey('hearthTabs')
 const DEFAULT_STOP = 48
 
-// the width of a tab that starts x pixels from the left margin
-export function tabWidth(x, stops) {
-  const px = (stops || []).map((s) => s * 96)
-  const next = px.find((s) => s > x + 0.5)
-  if (next !== undefined) return next - x
-  if (px.length) return Math.max(1, DEFAULT_STOP - ((x - px[px.length - 1]) % DEFAULT_STOP))
+// The width of a tab that starts x pixels from the left margin. w is the width of the words after the tab, up to the next tab or the end of the line: a right
+// stop ends them at the stop and a center stop centers them on it.
+export function tabWidth(x, list, w = 0) {
+  const stops = stopsOf(list)
+  const next = stops.find((s) => s.p * 96 > x + 0.5)
+  if (next) {
+    const at = next.p * 96
+    if (next.k === 'center') return Math.max(1, at - x - w / 2)
+    if (next.k === 'right') return Math.max(1, at - x - w)
+    return at - x
+  }
+  if (stops.length) return Math.max(1, DEFAULT_STOP - ((x - stops[stops.length - 1].p * 96) % DEFAULT_STOP))
   return DEFAULT_STOP - (x % DEFAULT_STOP) || DEFAULT_STOP
 }
 
@@ -57,6 +80,21 @@ export const ParaFormat = Extension.create({
             default: null,
             parseHTML: (el) => num(parseFloat(el.getAttribute('data-right'))),
             renderHTML: (a) => (num(a.rightIndent) !== null && a.rightIndent > 0 ? { 'data-right': String(a.rightIndent), style: `margin-right:${a.rightIndent}in` } : {}),
+          },
+          lineHeight: {
+            default: null,
+            parseHTML: (el) => num(parseFloat(el.getAttribute('data-lh'))),
+            renderHTML: (a) => (num(a.lineHeight) !== null && a.lineHeight > 0 ? { 'data-lh': String(a.lineHeight), style: `line-height:${a.lineHeight}` } : {}),
+          },
+          spaceBefore: {
+            default: null,
+            parseHTML: (el) => num(parseFloat(el.getAttribute('data-sb'))),
+            renderHTML: (a) => (num(a.spaceBefore) !== null && a.spaceBefore >= 0 ? { 'data-sb': String(a.spaceBefore), style: `margin-top:${a.spaceBefore}pt` } : {}),
+          },
+          spaceAfter: {
+            default: null,
+            parseHTML: (el) => num(parseFloat(el.getAttribute('data-sa'))),
+            renderHTML: (a) => (num(a.spaceAfter) !== null && a.spaceAfter >= 0 ? { 'data-sa': String(a.spaceAfter), style: `margin-bottom:${a.spaceAfter}pt` } : {}),
           },
           tabs: {
             default: null,
@@ -214,7 +252,28 @@ function widths(view) {
       stops = null
     }
     const x = s.getBoundingClientRect().left - origin
-    out.push(Math.max(1, Math.round(tabWidth(x, stops) * 100) / 100))
+    out.push(Math.max(1, Math.round(tabWidth(x, stops, followWidth(s)) * 100) / 100))
   }
   return out
+}
+
+// the width of the words after a tab, on the line the tab is on, up to the next tab or the end of the paragraph
+function followWidth(span) {
+  const block = span.closest('p,h1,h2,h3,h4,h5,h6')
+  if (!block) return 0
+  const r = document.createRange()
+  r.setStartAfter(span)
+  let next = null
+  for (const t of block.querySelectorAll('span.rd-tab')) {
+    if (span.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) {
+      next = t
+      break
+    }
+  }
+  if (next) r.setEndBefore(next)
+  else r.setEnd(block, block.childNodes.length)
+  const rects = [...r.getClientRects()].filter((q) => q.width > 0)
+  if (!rects.length) return 0
+  const top = rects[0].top
+  return rects.filter((q) => Math.abs(q.top - top) < 4).reduce((a, q) => a + q.width, 0)
 }
