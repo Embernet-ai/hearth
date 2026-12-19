@@ -1291,9 +1291,9 @@ form.quick.sending label{opacity:.6;pointer-events:none}
 .sheet-tools button.ghost { min-height: 2rem; padding: 0 .7rem; font-size: .85rem; border: 1px solid var(--line); border-radius: 8px; background: transparent; }
 .sheet-tools button.ghost:hover { background: var(--hover); border-color: var(--edge); }
 .sheet-tools button.tb-b { font-weight: 700; min-width: 2rem; } .sheet-tools button.tb-i { font-style: italic; min-width: 2rem; } .sheet-tools button.tb-u { text-decoration: underline; min-width: 2rem; }
-.sheet-tools select { width: auto; min-height: 2rem; padding: 0 .5rem; font-size: .85rem; }
+main .sheet-tools select { width: auto; min-height: 2rem; padding: 0 .5rem; font-size: .85rem; }
 .sheet-color { display: inline-flex; align-items: center; gap: .35rem; padding: 0 .4rem; }
-.sheet-color input[type=color] { width: 2rem; height: 2rem; min-width: 2rem; padding: 2px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
+main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; min-width: 2rem; padding: 2px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
 .sheet-bar { display: flex; align-items: center; gap: .5rem; }
 .sheet-addr { width: 5rem; text-align: center; font-weight: 600; }
 .sheet-fxl { font: italic 600 .95rem Georgia, serif; color: var(--muted, #8b949e); padding: 0 .1rem; }
@@ -1308,7 +1308,7 @@ form.quick.sending label{opacity:.6;pointer-events:none}
   .sheet-page .sheet-head .row.small { gap: .35rem; }
 }
 .sheet-scroll { position: relative; overflow: auto; height: min(68vh, 40rem); border: 1px solid var(--line, #8886); border-radius: 6px; outline: none; background: var(--bg, #fff); }
-.sheet-scroll:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.sheet-scroll:focus-visible { outline: none; border-color: #1c7ed6; box-shadow: 0 0 0 1px #1c7ed6; }
 .sheet-spacer { position: absolute; top: 0; left: 0; width: 1px; pointer-events: none; }
 .sheet-grid { border-collapse: collapse; table-layout: fixed; position: relative; font-size: .85rem; }
 .sheet-grid th { background: var(--soft, #8881); font-weight: 500; position: sticky; top: 0; z-index: 2; border: 1px solid var(--line, #8886); height: 24px; padding: 0 .3rem; user-select: none; }
