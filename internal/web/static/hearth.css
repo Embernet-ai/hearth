@@ -1666,3 +1666,6 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .dk-h-ct, .dk-h-cb { left: 50%; margin-left: -11px; } .dk-h-ct { top: 0; } .dk-h-cb { bottom: 0; }
 .dk-h-cl, .dk-h-cr { cursor: ew-resize; } .dk-h-ct, .dk-h-cb { cursor: ns-resize; }
 .sheet-grid td.locked { background-image: repeating-linear-gradient(135deg, #8883 0 2px, transparent 2px 7px); }
+.sheet-grid td.has-comment { background-image: linear-gradient(225deg, #f59f00 0 8px, transparent 8px); }
+.sheet-cm-panel { max-height: 18rem; overflow: auto; } .sheet-cm-thread { border: 1px solid #8884; border-radius: 6px; padding: .4rem; display: flex; flex-direction: column; gap: .3rem; } .sheet-cm-thread.done { opacity: .65; }
+.sheet-cm-new { display: flex; flex-direction: column; gap: .3rem; } .sheet-cm-assigned { color: #1971c2; } .sheet-cm-panel[hidden] { display: none; }
