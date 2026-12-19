@@ -34,7 +34,7 @@ type El struct {
 	B      bool    `json:"b,omitempty"`
 	I      bool    `json:"i,omitempty"`
 	U      bool    `json:"u,omitempty"`
-	C      string  `json:"c,omitempty"` // text colour
+	C      string  `json:"c,omitempty"` // text color
 	Al     string  `json:"al,omitempty"`
 	Fill   string  `json:"fill,omitempty"`
 	Stroke string  `json:"stroke,omitempty"`

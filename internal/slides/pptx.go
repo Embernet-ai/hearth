@@ -151,11 +151,11 @@ func (d *Deck) PPTX() ([]byte, error) {
 						if e.U {
 							attrs += ` u="sng"`
 						}
-						colour := "000000"
+						color := "000000"
 						if e.C != "" {
-							colour = hex6(e.C)
+							color = hex6(e.C)
 						}
-						fmt.Fprintf(&sb, `<a:r><a:rPr%s><a:solidFill><a:srgbClr val="%s"/></a:solidFill></a:rPr><a:t>%s</a:t></a:r>`, attrs, colour, esc(ln))
+						fmt.Fprintf(&sb, `<a:r><a:rPr%s><a:solidFill><a:srgbClr val="%s"/></a:solidFill></a:rPr><a:t>%s</a:t></a:r>`, attrs, color, esc(ln))
 					}
 					sb.WriteString(`</a:p>`)
 				}
