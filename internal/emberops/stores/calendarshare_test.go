@@ -83,7 +83,7 @@ func TestASharedCalendarIsReadAndEditedThroughEmberOPS(t *testing.T) {
 	if err := s.Share(e.as("ann-tok"), org, ann, "person", bob, true); err != nil {
 		t.Fatal(err)
 	}
-	made, err := s.CreateOn(e.as("svc-tok"), org, bob, ann, calendar.Params{Title: "Booked by Bob", StartsAt: d.Add(2 * time.Hour), EndsAt: d.Add(3 * time.Hour)})
+	made, err := s.CreateOn(e.as("bob-tok"), org, bob, ann, calendar.Params{Title: "Booked by Bob", StartsAt: d.Add(2 * time.Hour), EndsAt: d.Add(3 * time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}

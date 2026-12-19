@@ -688,6 +688,10 @@ func (f *Frappe) upsert(doctype, hid string, vals map[string]any, user string) (
 		return nil, err
 	}
 	for k, v := range vals {
+		// Frappe makes the signed-in person the owner of what they create, whatever the document says; only the service account may name one.
+		if k == "owner" && created && !strings.HasPrefix(user, "svc@") {
+			continue
+		}
 		d[k] = v
 	}
 	d["modified"] = stamp()

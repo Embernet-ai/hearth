@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/calendar"
+	"github.com/Embernet-ai/hearth/internal/emberops"
 )
 
 // Calendar sharing with the events in EmberOPS. The grants (who may see whose calendar, and who may edit it) are Hearth's own rows
@@ -120,7 +121,9 @@ func (s *Calendar) CreateOn(ctx context.Context, orgID, actorID, ownerID string,
 		return nil, calendar.ErrNotFound
 	}
 	p.SpaceID = ""
-	return s.Create(ctx, orgID, ownerID, p)
+	// Written as Hearth's service account, not as the colleague: EmberOPS makes the signed-in person the owner of what they write, and
+	// this event is the calendar owner's. Live 2.56.0 filed it under the colleague, so it never showed on the owner's calendar.
+	return s.Create(emberops.WithUser(ctx, nil), orgID, ownerID, p)
 }
 
 // DeleteShared archives an event on a calendar whose owner gave the actor edit rights. An event that is not an EmberOPS one may be
