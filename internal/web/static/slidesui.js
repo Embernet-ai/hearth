@@ -202,13 +202,13 @@
     var st = { cur: 0, ids: [], busy: false, peers: [], me: "", status: "", undo: [], redo: [], sorter: false, snap: true, pasteN: 0, theme: "" };
     var session;
 
-    var tools = el("div", "sheet-tools dk-tools"), tools2 = el("div", "sheet-tools dk-tools"), body = el("div", "dk-body"), strip = el("div", "dk-strip"), main = el("div", "dk-main"), stageBox = el("div", "dk-stage-box");
+    var bar1 = el("div", "sheet-tools dk-tools"), bar2 = el("div", "sheet-tools dk-tools"), tools = bar1, tools2 = bar2, body = el("div", "dk-body"), strip = el("div", "dk-strip"), main = el("div", "dk-main"), stageBox = el("div", "dk-stage-box");
     var sorter = el("div", "dk-sorter"); sorter.hidden = true;
     var findBar = el("div", "dk-find sheet-tools"); findBar.hidden = true;
     var notes = el("textarea", "dk-notes"); notes.placeholder = "Speaker notes"; notes.rows = 3; notes.readOnly = !canEdit; notes.setAttribute("aria-label", "Speaker notes"); notes.spellcheck = true;
     var status = el("span", "muted small"); status.setAttribute("role", "status");
     main.appendChild(findBar); main.appendChild(stageBox); main.appendChild(sorter); main.appendChild(notes); body.appendChild(strip); body.appendChild(main);
-    root.textContent = ""; root.appendChild(tools); root.appendChild(tools2); root.appendChild(body); root.appendChild(status);
+    root.textContent = ""; root.appendChild(bar1); root.appendChild(bar2); root.appendChild(body); root.appendChild(status);
 
     function slide() { return deck.slides[Math.min(st.cur, deck.slides.length - 1)]; }
     function find(id) { var s = slide(); return s && (s.els || []).filter(function (e) { return e.id === id; })[0]; }
@@ -249,7 +249,9 @@
       b.addEventListener("click", function () { if (canEdit || always || fn.always) { fn(); } });
       parent.appendChild(b); return b;
     }
-    function sep(parent) { parent.appendChild(el("span", "sheet-sep")); }
+    function sep() { /* the captioned groups say where one set of controls ends */ }
+    // A captioned group of controls in the toolbar: the caption says what the buttons act on.
+    function grp(host, caption) { var g = el("div", "sheet-group"), row = el("div", "sheet-group-row"); g.appendChild(row); g.appendChild(el("span", "sheet-cap", caption)); host.appendChild(g); return row; }
     function pick(parent, title, options, onPick, always) {
       var s = el("select", "dk-pick"); s.title = title; s.setAttribute("aria-label", title);
       var o0 = el("option", "", title); o0.value = ""; s.appendChild(o0);
@@ -269,6 +271,7 @@
       run([{ t: "s+", at: st.cur + 1, slide: s }]); st.cur += 1;
     }
     // row one: slides, insert, view, present
+    tools = grp(bar1, "Slide");
     btn(tools, "+ Slide", "Add a slide after this one (Ctrl+M)", function () { newSlide("blank"); });
     pick(tools, "New slide with layout", [["title", "Title"], ["body", "Title and body"], ["section", "Section header"], ["two", "Two columns"], ["caption", "Caption"], ["blank", "Blank"]], function (v) { newSlide(v); });
     btn(tools, "Duplicate", "Duplicate this slide", function () { newSlide(null, slide()); });
@@ -278,6 +281,7 @@
     btn(tools, "Skip", "Leave this slide out when presenting, or put it back", function () { var s = slide(); if (s) { run([{ t: "s~", id: s.id, skip: !s.skip }]); } });
     sep(tools);
     function addEl(t, extra) { var e = { id: uid("e"), t: t, x: 140, y: 120, w: 400, h: 120 }; for (var k in extra) { e[k] = extra[k]; } run([{ t: "e", sid: slide().id, el: e }]); st.ids = [e.id]; return e; }
+    tools = grp(bar1, "Add");
     btn(tools, "Text", "Add a text box", function () { addEl("text", { text: "Text", size: 32 }); });
     pick(tools, "Shape", SHAPES, function (v) { addEl(v, { fill: "#1c7ed6", w: 300, h: 180 }); });
     btn(tools, "Line", "Add a line", function () { addEl("line", { w: 400, h: 1, stroke: "#000000", sw: 4, x: 140, y: 300 }); });
@@ -291,19 +295,23 @@
       fetch(u, { mode: "cors" }).then(function (r) { if (!r.ok) { throw new Error("no"); } return r.blob(); }).then(function (b) { pictureFrom(b); }).catch(function () { st.status = "That site does not let the picture be copied. Save it and add it from your computer."; draw(); });
     });
     sep(tools);
+    tools = grp(bar1, "Edit");
     btn(tools, "Undo", "Undo (Ctrl+Z)", undo); btn(tools, "Redo", "Redo (Ctrl+Y)", redo);
     btn(tools, "Find", "Find and replace (Ctrl+H)", function () { toggleFind(); });
     btn(tools, "Sorter", "Show every slide as a grid", function () { st.sorter = !st.sorter; draw(); }, "", true);
+    tools = grp(bar1, "Deck");
     pick(tools, "Theme", Object.keys(THEMES).map(function (k) { return [k, THEMES[k].name]; }), function (v) { applyTheme(v); });
     pick(tools, "Slide size", SIZES, function (v) { var p = v.split("x"); run([{ t: "sz", w: +p[0], h: +p[1] }]); });
     pick(tools, "Transition", TRANS, function (v) { run([{ t: "s~", id: slide().id, tr: v === "none" ? "" : v }]); });
     sep(tools);
+    tools = grp(bar1, "Show");
     btn(tools, "Present", "Present full screen (Ctrl+Enter)", function () { present(st.cur, {}); }, "primary", true);
     btn(tools, "From start", "Present from the first slide", function () { present(0, {}); }, "", true);
     btn(tools, "Presenter view", "Present with a presenter window for notes and a timer", function () { present(st.cur, { presenter: true }); }, "", true);
-    var peersEl = el("span", "sheet-peers"); tools.appendChild(peersEl);
+    var peersEl = el("span", "sheet-peers"); bar1.appendChild(peersEl);
 
     // row two: format the selection
+    tools2 = grp(bar2, "Text");
     var fsel = el("select", "dk-pick dk-font"); fsel.title = "Font"; fsel.setAttribute("aria-label", "Font");
     FONTS.forEach(function (f) { var o = el("option", "", f); o.value = f; fsel.appendChild(o); });
     fsel.addEventListener("change", function () { if (st.ids.length) { putSel({ font: fsel.value }); } });
@@ -313,32 +321,38 @@
     tools2.appendChild(num);
     function tog(k) { return function () { var es = selEls(); if (es.length) { var p = {}; p[k] = !es[0][k]; putSel(p); } }; }
     btn(tools2, "B", "Bold (Ctrl+B)", tog("b"), "tb-b"); btn(tools2, "I", "Italic (Ctrl+I)", tog("i"), "tb-i"); btn(tools2, "U", "Underline (Ctrl+U)", tog("u"), "tb-u"); btn(tools2, "S", "Strikethrough", tog("st"), "tb-s");
+    tools2 = grp(bar2, "Align");
     btn(tools2, "Left", "Align left", function () { putSel({ al: "l" }); });
     btn(tools2, "Center", "Center", function () { putSel({ al: "c" }); });
     btn(tools2, "Right", "Align right", function () { putSel({ al: "r" }); });
     btn(tools2, "Top", "Align text to the top", function () { putSel({ va: "t" }); });
     btn(tools2, "Middle", "Align text to the middle", function () { putSel({ va: "m" }); });
     btn(tools2, "Bottom", "Align text to the bottom", function () { putSel({ va: "b" }); });
+    tools2 = grp(bar2, "Paragraph");
     btn(tools2, "Bullets", "Bulleted list", function () { var e = selEls()[0]; putSel({ list: e && e.list === "ul" ? "" : "ul" }); });
     btn(tools2, "Numbers", "Numbered list", function () { var e = selEls()[0]; putSel({ list: e && e.list === "ol" ? "" : "ol" }); });
     pick(tools2, "Spacing", [["1", "Single"], ["1.15", "1.15"], ["1.5", "1.5"], ["2", "Double"]], function (v) { putSel({ ls: +v }); });
     btn(tools2, "Link", "Link the selected item to a web address or a slide (Ctrl+K)", function () { linkDialog(); });
     sep(tools2);
-    function colour(label, apply, def) {
+    tools2 = grp(bar2, "Color");
+    function color(label, apply, def) {
       var l = el("label", "small sheet-color", label), i = el("input"); i.type = "color"; i.value = def;
       i.addEventListener("change", function () { if (canEdit) { apply(i.value); } }); l.appendChild(i); tools2.appendChild(l);
     }
-    colour("Text ", function (v) { putSel({ c: v }); }, "#000000");
-    colour("Fill ", function (v) { putSel({ fill: v }); }, "#1c7ed6");
-    colour("Line ", function (v) { run(selEls().map(function (e) { return put(e.id, { stroke: v, sw: e.sw || 3 }); })); }, "#000000");
-    colour("Background ", function (v) { run([{ t: "s~", id: slide().id, bg: v }]); }, "#ffffff");
+    color("Text ", function (v) { putSel({ c: v }); }, "#000000");
+    color("Fill ", function (v) { putSel({ fill: v }); }, "#1c7ed6");
+    color("Line ", function (v) { run(selEls().map(function (e) { return put(e.id, { stroke: v, sw: e.sw || 3 }); })); }, "#000000");
+    color("Background ", function (v) { run([{ t: "s~", id: slide().id, bg: v }]); }, "#ffffff");
     btn(tools2, "All slides", "Use this slide's background on every slide", function () { var bg = slide().bg || ""; run(deck.slides.map(function (s) { return { t: "s~", id: s.id, bg: bg }; })); });
+    tools2 = grp(bar2, "Line");
     pick(tools2, "Weight", [["1", "1 px"], ["2", "2 px"], ["4", "4 px"], ["8", "8 px"], ["16", "16 px"]], function (v) { run(selEls().map(function (e) { return put(e.id, { sw: +v, stroke: e.stroke || "#000000" }); })); });
     pick(tools2, "Dash", [["solid", "Solid"], ["dash", "Dashed"], ["dot", "Dotted"]], function (v) { putSel({ dash: v === "solid" ? "" : v }); });
     btn(tools2, "Arrowhead", "Arrowhead at the end of a line", function () { var e = selEls()[0]; putSel({ ah: !(e && e.ah) }); });
+    tools2 = grp(bar2, "Effects");
     pick(tools2, "Transparency", [["0", "None"], ["0.75", "25%"], ["0.5", "50%"], ["0.25", "75%"]], function (v) { putSel({ op: +v }); });
     btn(tools2, "Shadow", "Drop shadow", tog("sh"));
     sep(tools2);
+    tools2 = grp(bar2, "Arrange");
     btn(tools2, "Rotate", "Turn 90 degrees", function () { var e = selEls()[0]; if (e) { var r = ((e.rot || 0) + 90) % 360; putSel({ rot: r > 180 ? r - 360 : r }); } });
     btn(tools2, "Flip", "Flip across", tog("fx"));
     btn(tools2, "Flip down", "Flip down", tog("fy"));
@@ -347,19 +361,23 @@
     btn(tools2, "Backward", "Send backward (Ctrl+Down)", function () { run(st.ids.map(function (id) { return { t: "ez", sid: slide().id, id: id, z: "bwd" }; })); });
     btn(tools2, "Back", "Send to back", function () { run(st.ids.slice().reverse().map(function (id) { return { t: "ez", sid: slide().id, id: id, z: "back" }; })); });
     sep(tools2);
+    tools2 = grp(bar2, "Layout");
     pick(tools2, "Align", [["l", "Left"], ["c", "Center"], ["r", "Right"], ["t", "Top"], ["m", "Middle"], ["b", "Bottom"], ["dh", "Distribute horizontally"], ["dv", "Distribute vertically"]], function (v) { alignSel(v); });
     btn(tools2, "Group", "Group the selected items (Ctrl+G)", function () { group(true); });
     btn(tools2, "Ungroup", "Ungroup (Ctrl+Shift+G)", function () { group(false); });
+    tools2 = grp(bar2, "Clipboard");
     btn(tools2, "Copy", "Copy (Ctrl+C)", function () { copySel(); }, "", true);
     btn(tools2, "Cut", "Cut (Ctrl+X)", function () { copySel(); removeSel(); });
     btn(tools2, "Paste", "Paste (Ctrl+V)", function () { pasteClip(); });
     btn(tools2, "Remove", "Remove the selected items (Delete)", function () { removeSel(); });
     sep(tools2);
+    tools2 = grp(bar2, "Picture");
     pick(tools2, "Image mask", [["none", "None"], ["ellipse", "Ellipse"], ["round", "Rounded"], ["tri", "Triangle"], ["diamond", "Diamond"], ["star", "Star"]], function (v) { putSel({ mask: v === "none" ? "" : v }); });
     pick(tools2, "Crop", [["reset", "Reset"], ["0.1,0.1,0.1,0.1", "10% each side"], ["0.2,0,0.2,0", "Narrow"], ["0,0.2,0,0.2", "Wide"], ["0.25,0.25,0.25,0.25", "Center square"]], function (v) { putSel({ cr: v === "reset" ? "" : v }); });
     pick(tools2, "Brightness", [["-0.3", "Darker"], ["0", "Normal"], ["0.3", "Brighter"]], function (v) { putSel({ br: +v }); });
     pick(tools2, "Contrast", [["-0.3", "Softer"], ["0", "Normal"], ["0.4", "Sharper"]], function (v) { putSel({ ct: +v }); });
-    btn(tools2, "Grey", "Show a picture in grey", tog("gs"));
+    btn(tools2, "Gray", "Show a picture in gray", tog("gs"));
+    tools2 = grp(bar2, "More");
     btn(tools2, "Alt text", "Describe the selected item for a screen reader", function () { var e = selEls()[0]; if (!e) { return; } var v = window.prompt("Alt text for a screen reader", e.alt || ""); if (v !== null) { putSel({ alt: v.slice(0, 500) }); } });
     btn(tools2, "Shortcuts", "Keyboard shortcuts", function () { shortcuts(); }, "", true);
     pick(tools2, "Download", [["pptx", "PowerPoint (.pptx)"], ["odp", "OpenDocument (.odp)"], ["png", "This slide as PNG"], ["svg", "This slide as SVG"], ["pdf", "PDF (print every slide)"], ["notes", "Slides with notes"], ["h2", "Handout, 2 per page"], ["h4", "Handout, 4 per page"], ["h6", "Handout, 6 per page"]], function (v) { exportAs(v); }, true);
@@ -589,7 +607,7 @@
       }
       stageBox.textContent = "";
       if (!s) { stageBox.appendChild(el("p", "muted", canEdit ? "No slides. Add one." : "This deck has no slides.")); notes.value = ""; return; }
-      var avail = Math.max(300, Math.min(stageBox.clientWidth || 880, 1100));
+      var avail = Math.max(240, Math.min(stageBox.clientWidth || 880, 1100));
       stageScale = avail / deck.w;
       var frame = el("div", "dk-frame"); frame.style.width = avail + "px"; frame.style.height = (deck.h * stageScale) + "px";
       var canvas = drawSlide(deck, s); canvas.style.transform = "scale(" + stageScale + ")"; canvas.style.transformOrigin = "0 0";

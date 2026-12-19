@@ -60,7 +60,7 @@ type El struct {
 	Mask   string  `json:"mask,omitempty"` // a picture shown through a shape
 	Br     float64 `json:"br,omitempty"`   // brightness, -1 to 1
 	Ct     float64 `json:"ct,omitempty"`   // contrast, -1 to 1
-	Gs     bool    `json:"gs,omitempty"`   // shown in grey
+	Gs     bool    `json:"gs,omitempty"`   // shown in gray
 	Sh     bool    `json:"sh,omitempty"`   // drop shadow
 	Tbl    string  `json:"tbl,omitempty"`  // a table's rows, as JSON: {"rows":[["a","b"]],"head":true,"cw":[1,2]}
 	G      string  `json:"g,omitempty"`    // the group it belongs to; items with the same g move and select together
