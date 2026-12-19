@@ -988,6 +988,8 @@ type page struct {
 	MX *MXPage
 	// Meet is the data of the meetings pages.
 	Meet *MeetPage
+	// Sharing is the calendar's sharing section: shared calendars to draw, and who this person has shared theirs with.
+	Sharing *CalSharePage
 	// AI is the data of the assistant pages.
 	AI *AIPage
 	// WS is the data of the workspace pages.
@@ -1691,6 +1693,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /calendar", s.postCalendarEvent)
 	authed.HandleFunc("POST /calendar/{id}/delete", s.deleteCalendarEvent)
 	authed.HandleFunc("POST /calendar/feed", s.postCalendarFeed)
+	authed.HandleFunc("POST /calendar/share", s.postCalendarShare)
+	authed.HandleFunc("POST /calendar/share/{id}/remove", s.postCalendarUnshare)
 	authed.HandleFunc("GET /time/approvals", s.getApprovals)
 	authed.HandleFunc("POST /time/approvals/bulk", s.postApprovalsBulk)
 	authed.HandleFunc("POST /time/approvals/{entry}", s.postApproval)

@@ -3,6 +3,7 @@
   import { F, S, A } from '../../lib/gofuncs';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
+  const withQ = $derived((dot?.Sharing?.With ?? []).map((w) => "&with=" + encodeURIComponent(w)).join(""));
 </script>
 
 {#snippet content(dot: any)}
@@ -16,13 +17,42 @@
 
   <div  class="row spread">
     <div  class="row">
-      <a  class="chip"  href={("/calendar?month=" + S(dot?.PrevMonth))}>Previous</a>
+      <a  class="chip"  href={("/calendar?month=" + S(dot?.PrevMonth) + withQ)}>Previous</a>
       <span  class="muted">{F.month(dot?.Month)}</span>
-      <a  class="chip"  href={("/calendar?month=" + S(dot?.NextMonth))}>Next</a>
+      <a  class="chip"  href={("/calendar?month=" + S(dot?.NextMonth) + withQ)}>Next</a>
     </div>
   </div>
 
-  
+  {#if dot?.Sharing}
+  <div  class="card"  data-calendars>
+    <h3>Calendars</h3>
+    <form  method="get"  action="/calendar"  class="row wrap">
+      <span>Mine</span>
+      {#each F.rng(dot?.Sharing?.Others) as [ko, o]}
+        <label  class="row"><input  type="checkbox"  name="with"  value={S(o?.OwnerID)}  checked={(dot?.Sharing?.With ?? []).includes(o?.OwnerID)}> {o?.OwnerName}{#if F.t(o?.CanEdit)} <span  class="tag">can edit</span>{/if}</label>
+      {:else}
+        <span  class="muted small">Nobody has shared a calendar with you yet.</span>
+      {/each}
+      {#if F.len(dot?.Sharing?.Others) > 0}<button  type="submit"  class="ghost small">Show</button>{/if}
+    </form>
+    <h4>Who sees mine</h4>
+    <ul  data-my-shares>
+      {#each F.rng(dot?.Sharing?.Mine) as [km, m]}
+      <li>{m?.GranteeName} <span  class="muted small">{#if F.eq(m?.Kind, "team")}team, {/if}{#if F.t(m?.CanEdit)}can add and remove events{:else}can see it{/if}</span>
+        <form  method="post"  action={"/calendar/share/" + S(m?.ID) + "/remove"}  style="display:inline"><button  type="submit"  class="ghost small">Stop sharing</button></form></li>
+      {:else}
+      <li  class="muted">Only you.</li>
+      {/each}
+    </ul>
+    <form  method="post"  action="/calendar/share"  class="row wrap"  data-share>
+      <select  name="person"  aria-label="Colleague"><option  value="">A colleague</option>{#each F.rng(dot?.Sharing?.People) as [kp, p]}<option  value={S(p?.ID)}>{p?.Name}</option>{/each}</select>
+      <select  name="team"  aria-label="Team"><option  value="">or a team</option>{#each F.rng(dot?.Sharing?.Teams) as [kt, t]}<option  value={S(t?.ID)}>{t?.Name}</option>{/each}</select>
+      <select  name="edit"  aria-label="What they may do"><option  value="">See my events</option><option  value="1">See, add and remove events</option></select>
+      <button  type="submit">Share my calendar</button>
+    </form>
+  </div>
+  {/if}
+
   <table  class="list calendar">
     <thead>
       <tr>
@@ -44,7 +74,7 @@
                   <a  class="tag"  href={(S(d3?.Link))}  title="from Google">{d3?.Title}</a>
                 {:else}
                   <div  class="tag"  title={S(d3?.Notes)}>{d3?.Title}</div>
-                  {#if F.t(d3?.ID) && S(d3?.Kind) === "event" && !S(d3?.Title).startsWith("Out: ")}
+                  {#if F.t(d3?.ID) && S(d3?.Kind) === "event" && !S(d3?.Title).startsWith("Out: ") && (!F.t(d3?.Shared) || F.t(d3?.Editable))}
                     <form  method="post"  action={"/calendar/" + S(d3?.ID) + "/delete"}  data-confirm="Delete this event?"  data-event-delete={S(d3?.ID)}><button  class="ghost small">Delete</button></form>
                     {#if F.t(dot?.Meet?.On)}<form  method="post"  action="/meetings"  data-event-meeting={S(d3?.ID)}><input  type="hidden"  name="event"  value={S(d3?.ID)}><button  class="ghost small">Meeting</button></form>{/if}
                   {/if}
@@ -81,6 +111,9 @@
         <option  value="">Mine</option>
         {#each F.rng(dot?.Departments) as [k4, d4]}<option  value={S(d4?.ID)}>{d4?.Name}</option>{/each}
       </select>
+      {#each [1] as _}{#if (dot?.Sharing?.Others ?? []).some((o) => o?.CanEdit)}
+      <select  name="calendar"  aria-label="On whose calendar"><option  value="">On my calendar</option>{#each F.rng(dot?.Sharing?.Others) as [kc, c]}{#if F.t(c?.CanEdit)}<option  value={S(c?.OwnerID)}>{c?.OwnerName}'s calendar</option>{/if}{/each}</select>
+      {/if}{/each}
       <input  name="notes"  placeholder="Notes"  aria-label="Notes"  style="flex:1">
       <button  type="submit">Add</button>
     </div>
