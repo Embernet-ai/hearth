@@ -1362,7 +1362,7 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 .deck { display: flex; flex-direction: column; gap: .4rem; }
 .dk-body { display: flex; gap: .6rem; align-items: flex-start; }
 .dk-strip { display: flex; flex-direction: column; gap: .4rem; width: 170px; max-height: 70vh; overflow: auto; flex: none; }
-.dk-tile { position: relative; padding: 4px; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; text-align: left; }
+.dk-tile { flex: none; position: relative; padding: 4px; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; text-align: left; }
 .dk-tile.on { border-color: #1c7ed6; }
 .dk-n { position: absolute; left: 8px; bottom: 8px; font-size: .7rem; background: #0008; color: #fff; padding: 0 .3rem; border-radius: 3px; }
 .dk-dot { position: absolute; right: 8px; top: 8px; width: 10px; height: 10px; border-radius: 50%; }
