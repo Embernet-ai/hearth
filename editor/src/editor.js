@@ -14,7 +14,7 @@ import { Markdown } from '@tiptap/markdown'
 import { Placeholder } from '@tiptap/extensions'
 import { Marked } from 'marked'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { Node as PMNode } from '@tiptap/pm/model'
+import { Node as PMNode, Slice } from '@tiptap/pm/model'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { extensions, patchManager, hearthMarked } from './hearth-md.js'
 
@@ -42,6 +42,23 @@ function caretWidget(c) {
   tag.textContent = c.name
   el.appendChild(tag)
   return el
+}
+
+// The whitespace a block ends with, and the block with that whitespace put back on its last text. A space typed at the end of a
+// line is in the editor before it is in the Markdown, so comparing the two blocks without it keeps it from being "undone".
+function trailingSpace(node) {
+  let last = null
+  node.descendants((n) => { if (n.isText) last = n })
+  const m = last && last.text.match(/\s+$/)
+  return m ? m[0] : ''
+}
+function withTrailing(node, ws) {
+  if (!ws) return node
+  const json = node.toJSON()
+  let last = null
+  ;(function walk(j) { if (j.type === 'text') last = j; (j.content || []).forEach(walk) })(json)
+  if (last && !/\s$/.test(last.text)) last.text += ws
+  return PMNode.fromJSON(node.type.schema, json)
 }
 
 function attach(box) {
@@ -162,13 +179,37 @@ function attach(box) {
         const json = editor.markdown.parse(md)
         const next = PMNode.fromJSON(editor.schema, json.type === 'doc' ? json : { type: 'doc', content: json.content || [] })
         const cur = editor.state.doc
-        const start = cur.content.findDiffStart(next.content)
-        if (start === null) return true
-        const end = cur.content.findDiffEnd(next.content)
-        let { a, b } = end
-        const overlap = start - Math.min(a, b)
-        if (overlap > 0) { a += overlap; b += overlap }
-        editor.view.dispatch(editor.state.tr.replace(start, a, next.slice(start, b)).setMeta('preventUpdate', true).setMeta('addToHistory', false))
+        const tr = editor.state.tr
+        if (cur.childCount === next.childCount) {
+          // Same blocks: touch only the blocks that differ. A space typed at the end of a block is not in the Markdown yet, so it is not a difference.
+          let pos = 0, changed = false
+          for (let i = 0; i < cur.childCount; i++) {
+            const c = cur.child(i), n = next.child(i), at = pos
+            pos += c.nodeSize
+            const ws = trailingSpace(c)
+            const cj = JSON.stringify(c.toJSON()), nj = JSON.stringify(withTrailing(n, ws).toJSON())
+            if (cj === nj) continue
+            changed = true
+            const n2 = withTrailing(n, ws)
+            const start = c.content.findDiffStart(n2.content)
+            if (start === null) continue
+            let { a, b } = c.content.findDiffEnd(n2.content)
+            const overlap = start - Math.min(a, b)
+            if (overlap > 0) { a += overlap; b += overlap }
+            // positions inside block i, shifted by the edits already made to the blocks before it
+            const base = tr.mapping.map(at + 1)
+            tr.replace(base + start, base + a, new Slice(n2.content.cut(start, b), 0, 0))
+          }
+          if (!changed) return true
+        } else {
+          const start = cur.content.findDiffStart(next.content)
+          if (start === null) return true
+          let { a, b } = cur.content.findDiffEnd(next.content)
+          const overlap = start - Math.min(a, b)
+          if (overlap > 0) { a += overlap; b += overlap }
+          tr.replace(start, a, next.slice(start, b))
+        }
+        editor.view.dispatch(tr.setMeta('preventUpdate', true).setMeta('addToHistory', false))
         return true
       } catch (e) { return false }
     },
