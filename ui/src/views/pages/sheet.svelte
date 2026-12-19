@@ -17,6 +17,10 @@
       <a  class="chip"  href="/sheets">All sheets</a>
       <a  class="chip"  href={("/sheets/" + S(dot?.Sheets?.Doc?.ID) + "/export/xlsx")}>Download Excel</a>
       <a  class="chip"  href={("/sheets/" + S(dot?.Sheets?.Doc?.ID) + "/export/csv")}>Download CSV</a>
+      <a  class="chip"  href={("/sheets/" + S(dot?.Sheets?.Doc?.ID) + "/export/tsv")}>Download TSV</a>
+      <a  class="chip"  href={("/sheets/" + S(dot?.Sheets?.Doc?.ID) + "/export/ods")}>Download OpenDocument</a>
+      <a  class="chip"  href={("/sheets/" + S(dot?.Sheets?.Doc?.ID) + "/export/pdf")}>Download PDF</a>
+      <a  class="chip"  href={("/sheets/" + S(dot?.Sheets?.Doc?.ID) + "/export/html")}>Download web page</a>
       <a  class="chip"  href={("/documents/" + S(dot?.Sheets?.Doc?.ID) + "/history")}>History</a>
       {#if F.t(dot?.Sheets?.CanEdit)}<form  method="post"  action={"/documents/" + S(dot?.Sheets?.Doc?.ID) + "/delete"}><button  type="submit"  class="ghost small">Archive</button></form>{/if}
     </span>

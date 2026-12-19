@@ -5,6 +5,7 @@ package sheets
 import (
 	"bytes"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -123,5 +124,70 @@ func TestXLSXHiddenGroupsFilter(t *testing.T) {
 	}
 	if !reflect.DeepEqual(rows, []Group{{"r", 2, 4, false}, {"r", 3, 3, false}}) || !reflect.DeepEqual(cols, []Group{{"c", 0, 1, false}}) {
 		t.Fatalf("groups %+v", back.Groups)
+	}
+}
+
+func exportSheet() *Grid {
+	g := grid(map[string]string{"A1": "Item", "B1": "Cost", "A2": "Pump", "B2": "12.5", "B3": "=B2*2", "A4": "a \"quoted\"\ttab", "C1": "TRUE"})
+	g.Cells["A1"].F = &Format{B: true, Bg: "#ffec99", Fg: "#c92a2a"}
+	g.Cells["B2"].F = &Format{Fmt: "$#,##0.00"}
+	g.Merges = []Merge{{R1: 5, C1: 0, R2: 5, C2: 2}}
+	g.Cells["A6"] = &Cell{V: "Merged title"}
+	g.Apply(Op{T: "hide", Axis: "r", At: 1, N: 1})
+	g.Apply(Op{T: "hide", Axis: "c", At: 2, N: 1})
+	return g
+}
+
+func TestExportFormats(t *testing.T) {
+	g := exportSheet()
+	tsv, err := g.TSV()
+	if err != nil || !bytes.Contains(tsv, []byte("Pump\t$12.50")) || bytes.Contains(tsv, []byte("\"")) && !bytes.Contains(tsv, []byte(`a "quoted" tab`)) {
+		t.Fatalf("tsv %q %v", tsv, err)
+	}
+	h, _ := g.HTML("Budget")
+	hs := string(h)
+	if !strings.Contains(hs, "font-weight:bold") || !strings.Contains(hs, "background:#ffec99") || !strings.Contains(hs, `colspan="2"`) || strings.Contains(hs, "Pump") || strings.Contains(hs, ">TRUE<") || !strings.Contains(hs, ">25<") {
+		t.Fatalf("html: %s", hs)
+	}
+	p, err := g.PDF("Budget")
+	if err != nil || !bytes.HasPrefix(p, []byte("%PDF-")) || len(p) < 1500 {
+		t.Fatalf("pdf %d %v", len(p), err)
+	}
+}
+
+func TestODSRoundTrip(t *testing.T) {
+	g := exportSheet()
+	g.Apply(Op{T: "addtab", ID: "t2", Name: "Other"})
+	g.Apply(Op{T: "set", Tab: "t2", Cells: []SetCell{{C: "A1", V: str("=Sheet1!B2+1")}, {C: "A2", V: str(`=IF(A1>1,"big","small")`)}}})
+	data, err := g.ODS()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(data, []byte("PK")) || !bytes.Contains(data[:120], []byte("mimetype")) {
+		t.Fatal("not a zip led by mimetype")
+	}
+	back, err := FromODS(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(back.Tabs) != 1 || back.Tabs[0].Name != "Other" {
+		t.Fatalf("tabs %+v", back.Tabs)
+	}
+	for a, want := range map[string]string{"A1": "Item", "B3": "=B2*2", "A4": "a \"quoted\"\ttab", "C1": "TRUE", "B2": "12.5"} {
+		if c := back.Cells[a]; c == nil || c.V != want {
+			t.Errorf("%s = %+v want %q", a, c, want)
+		}
+	}
+	if back.Tabs[0].Cells["A1"].V != "=Sheet1!B2+1" || back.Tabs[0].Cells["A2"].V != `=IF(A1>1,"big","small")` {
+		t.Fatalf("formulas %+v %+v", back.Tabs[0].Cells["A1"], back.Tabs[0].Cells["A2"])
+	}
+	if len(back.Merges) != 1 || back.Merges[0] != (Merge{R1: 5, C1: 0, R2: 5, C2: 2}) {
+		t.Fatalf("merges %+v", back.Merges)
+	}
+	if got := keys(back.HiddenAxis("r")); len(got) != 1 || got[0] != 1 {
+		t.Fatalf("hidden rows %v", got)
+	}
+	if got := keys(back.HiddenAxis("c")); len(got) != 1 || got[0] != 2 {
+		t.Fatalf("hidden cols %v", got)
 	}
 }

@@ -93,6 +93,8 @@ type Grid struct {
 	Views  []Filter `json:"views,omitempty"`
 	// Pivots are the pivot table definitions of the tab (see pivot.go); each is drawn by a PIVOTTABLE formula.
 	Pivots []Pivot `json:"pivots,omitempty"`
+	// Prot are the protection rules of the tab (see protect.go).
+	Prot []Protect `json:"prot,omitempty"`
 
 	// Name and ID belong to a tab. The grid a document holds is its first tab and has no ID; the others are in Tabs,
 	// each a grid of its own. A document with one tab reads exactly as it did before tabs.
@@ -265,6 +267,8 @@ type Op struct {
 	Filter *Filter `json:"filter,omitempty"`
 	// Pivot is the definition a pivot edit sets; with it absent the edit removes the pivot named by ID.
 	Pivot *Pivot `json:"pivot,omitempty"`
+	// Prot is the protection rule a protect edit sets; absent, the edit lifts the rule named by ID.
+	Prot *Protect `json:"prot,omitempty"`
 }
 
 // Kind is the editing layer's view of a sheet.
@@ -571,6 +575,8 @@ func (g *Grid) applyIn(op Op) error {
 		return g.setView(op)
 	case "pivot":
 		return g.setPivot(op)
+	case "protect":
+		return g.setProtect(op, "")
 	case "set":
 		for _, s := range op.Cells {
 			r, c, ok := ParseAddr(s.C)
@@ -740,6 +746,7 @@ func (g *Grid) structure(op Op) error {
 	g.shiftRules(row, op)
 	g.moveLayout(row, op)
 	g.movePivots(row, op.T == "del", op.At, op.N, true, g.TabName())
+	g.moveProt(row, op)
 	return nil
 }
 
@@ -953,6 +960,14 @@ func TransformOp(a, b Op) Op {
 				return Op{T: "noop"}
 			}
 			a.At, a.N = lo, hi-lo+1
+		case "protect":
+			if a.Prot != nil && strings.TrimSpace(a.Prot.Range) != "" {
+				np := *a.Prot
+				if np.Range = shiftRanges(np.Range, b.Axis == "r", b.T == "del", b.At, b.N); np.Range == "" {
+					return Op{T: "noop"}
+				}
+				a.Prot = &np
+			}
 		case "pivot":
 			if a.Pivot != nil {
 				np := *a.Pivot

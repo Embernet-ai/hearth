@@ -47,6 +47,12 @@ type Kind interface {
 	Transform(op, done json.RawMessage) (json.RawMessage, error)
 }
 
+// Guarded is a Kind that refuses some edits by who makes them (a protected range in a sheet). The engine calls ApplyAs with the
+// acting principal when a Kind has it, and Apply when not, so a Kind with no rules about people is untouched.
+type Guarded interface {
+	ApplyAs(body string, op json.RawMessage, who string) (string, error)
+}
+
 // Strict is a Kind that cannot rebase an edit on the server. It rejects an edit written against an old revision with
 // ErrBehind and the browser rebases it (the model prosemirror-collab uses), so the server never needs the document's schema.
 type Strict interface{ Strict() }
@@ -242,7 +248,12 @@ func (e *Engine) Submit(ctx context.Context, orgID string, actor core.Subjects, 
 			}
 		}
 	}
-	nb, err := k.Apply(body, op)
+	var nb string
+	if gk, ok := k.(Guarded); ok {
+		nb, err = gk.ApplyAs(body, op, principal)
+	} else {
+		nb, err = k.Apply(body, op)
+	}
 	if err != nil {
 		return nil, err
 	}

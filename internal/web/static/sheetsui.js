@@ -243,6 +243,8 @@
       function spanRows(m) { var n = 0; rowList.forEach(function (x) { if (x >= m.r1 && x <= m.r2) { n++; } }); return n; }
       function spanCols(m) { var n = 0; colList.forEach(function (x) { if (x >= m.c1 && x <= m.c2) { n++; } }); return n; }
       var pv = state.fill && state.fill.to ? state.fill.to : null;
+      var protRects = (grid.prot || []).length ? (grid.prot || []).map(function (x) { return (x.range || "").trim() ? S.rangesOf(x.range) : [{ r1: 0, c1: 0, r2: 1e9, c2: 1e9 }]; }) : null;
+      function protAt(r, c) { return protRects.some(function (list) { return list.some(function (b) { return r >= b.r1 && r <= b.r2 && c >= b.c1 && c <= b.c2; }); }); }
       rowList.forEach(function (r, ri) {
         var tr = el("tr"); tr.style.height = ROW_H + "px";
         var rh = el("th", "sheet-row" + (r >= s.r1 && r <= s.r2 ? " on" : "") + (fl && (fl.cols || []).length && r > fl.r1 && r <= fl.r2 ? " filtered" : ""), String(r + 1)); rh.dataset.r = r; tr.appendChild(rh);
@@ -293,6 +295,8 @@
           if (cc === fc - 1 && fc) { td.classList.add("edge-r"); }
           if (cc < fc) { td.style.left = leftAt[cc] + "px"; }
           if (frozenRow) { td.style.top = (ROW_H + fIndex * ROW_H) + "px"; }
+          if (protRects && protAt(ar, ac)) { td.classList.add("locked"); }
+          if (cmMarkOf(a)) { td.classList.add("has-comment"); td.title = (td.title ? td.title + "\n" : "") + cmMarkOf(a) + " open comment" + (cmMarkOf(a) > 1 ? "s" : ""); }
           var inSel = ar >= s.r1 && ar <= s.r2 && ac >= s.c1 && ac <= s.c2;
           if (inSel) { td.classList.add("in"); if (ar === state.sel.r && ac === state.sel.c) { td.classList.add("cur"); } if (ar === s.r2 && ac === s.c2 && canEdit && state.editing === null) { td.classList.add("fillh"); } }
           if (pv && ar >= pv.r1 && ar <= pv.r2 && ac >= pv.c1 && ac <= pv.c2) { td.classList.add("fillpv"); }
@@ -1293,6 +1297,108 @@
         row.appendChild(ok); panel.appendChild(row);
       }
     }
+    // ---- protected ranges and sheets: the server refuses edits by anyone not on a rule's list; a warning rule only asks ----
+    function openProtect() {
+      panel.textContent = ""; panel.hidden = false;
+      panel.appendChild(el("strong", "", "Protected sheets and ranges"));
+      (grid.prot || []).forEach(function (x) {
+        var line = el("div", "small sheet-rule", (x.range || "Whole sheet") + (x.desc ? "  " + x.desc : "") + (x.warn ? "  (warning only)" : "  (only editors)") + "  ");
+        if (canEdit) { var rm = el("button", "ghost small", "Remove"); rm.type = "button"; rm.addEventListener("click", function () { send({ t: "protect", id: x.id }); panel.hidden = true; }); line.appendChild(rm); }
+        panel.appendChild(line);
+      });
+      if (!canEdit) { return; }
+      var rng = input(selRange()), desc = input("", "What it is for"), warn = el("input"); warn.type = "checkbox";
+      var whole = el("input"); whole.type = "checkbox";
+      var row = el("div", "sheet-panel-row");
+      [field("Range", rng), field("Whole sheet", whole), field("Description", desc), field("Show a warning instead of refusing", warn)].forEach(function (n) { row.appendChild(n); });
+      var ok = el("button", "ghost small primary", "Protect"); ok.type = "button";
+      ok.addEventListener("click", function () {
+        var id = ruleId(), r = whole.checked ? "" : rng.value.trim().toUpperCase();
+        if (r && !S.rangesOf(r).length) { state.status = "Write the range like A1:B9."; draw(); return; }
+        var rule = { id: id, desc: desc.value }; if (r) { rule.range = r; } if (warn.checked) { rule.warn = true; }
+        send({ t: "protect", id: id, prot: rule }); panel.hidden = true;
+      });
+      row.appendChild(ok); panel.appendChild(row);
+      panel.appendChild(el("div", "small muted", "You can always edit what you protect. Other people cannot, unless the rule only warns."));
+    }
+    // ---- comments on cells: the shared document_comments table, anchor {"cell": "B3", "tab": id} ----
+    var cmPanel = el("div", "sheet-panel card sheet-cm-panel"); cmPanel.hidden = true; cmPanel.setAttribute("aria-label", "Comments"); root.insertBefore(cmPanel, bar);
+    var cm = { threads: [], people: [], pending: null };
+    function cmJSON(url, body) {
+      var opt = { credentials: "same-origin", headers: { "Accept": "application/json" } };
+      if (body !== undefined) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+      return fetch(url, opt).then(function (r) { return r.json().then(function (j) { return { status: r.status, json: j }; }); });
+    }
+    function loadComments() {
+      return cmJSON("/comments/" + docId).then(function (r) {
+        if (r.status !== 200) { return; }
+        cm.threads = r.json.comments || []; cm.people = r.json.people || []; cmMarks = null; drawComments(); draw();
+      }).catch(function () {});
+    }
+    var cmMarks = null;
+    function cmRoots() { return cm.threads.filter(function (c) { return !c.parent_id && c.anchor_kind === "sheet"; }); }
+    // the open threads by "tab|cell", for the mark in a cell's corner
+    function cmMarkOf(a) {
+      if (!cmMarks) { cmMarks = {}; cmRoots().forEach(function (c) { if (!c.resolved_at && c.anchor && c.anchor.cell) { cmMarks[(c.anchor.tab || "") + "|" + c.anchor.cell] = (cmMarks[(c.anchor.tab || "") + "|" + c.anchor.cell] || 0) + 1; } }); }
+      return cmMarks[active + "|" + a] || 0;
+    }
+    function startComment() {
+      cm.pending = { cell: S.addr(state.sel.r, state.sel.c), tab: active };
+      cmPanel.hidden = false; drawComments();
+      var t = cmPanel.querySelector("textarea"); if (t) { t.focus(); }
+    }
+    function cmAct(cid, body) { return cmJSON("/comments/" + docId + "/" + cid, body).then(function (r) { if (r.status !== 200) { state.status = r.json.error || "Not saved"; draw(); } return loadComments(); }); }
+    function drawComments() {
+      cmPanel.textContent = "";
+      cmPanel.appendChild(el("strong", "", "Comments"));
+      if (cm.pending) {
+        var f = el("div", "sheet-cm-new"); f.appendChild(el("div", "muted small", "On cell " + cm.pending.cell));
+        var ta = el("textarea"); ta.rows = 3; ta.placeholder = "Comment"; ta.setAttribute("aria-label", "Comment"); f.appendChild(ta);
+        var row = el("div", "sheet-panel-row"), ok = el("button", "ghost small primary", "Comment"), no = el("button", "ghost small", "Cancel"); ok.type = "button"; no.type = "button";
+        ok.addEventListener("click", function () {
+          var p = cm.pending; if (!p || !ta.value.trim()) { return; }
+          cmJSON("/comments/" + docId, { anchor_kind: "sheet", anchor: { cell: p.cell, tab: p.tab }, body: ta.value }).then(function (r) {
+            if (r.status !== 200) { state.status = r.json.error || "The comment was not saved"; draw(); return; }
+            cm.pending = null; loadComments();
+          });
+        });
+        no.addEventListener("click", function () { cm.pending = null; drawComments(); });
+        row.appendChild(ok); row.appendChild(no); f.appendChild(row); cmPanel.appendChild(f);
+      }
+      var roots = cmRoots();
+      if (!roots.length && !cm.pending) { cmPanel.appendChild(el("p", "muted small", "Select a cell and press Comment.")); }
+      function thread(c, done) {
+        var t = el("div", "sheet-cm-thread" + (done ? " done" : "")); t.dataset.thread = c.id;
+        var head = el("button", "ghost small", "Cell " + ((c.anchor && c.anchor.cell) || "")); head.type = "button";
+        head.addEventListener("click", function () {
+          var a = c.anchor || {}, p = S.parseAddr(a.cell || ""); if (!p) { return; }
+          if ((a.tab || "") !== active && S.tabOf(doc, a.tab || "")) { switchTo(a.tab || ""); }
+          state.sel = { r: p.r, c: p.c, r2: p.r, c2: p.c }; scroller.scrollTop = Math.max(0, topOf(p.r) - 60); state.scrollTop = scroller.scrollTop; draw();
+        });
+        t.appendChild(head);
+        [c].concat(cm.threads.filter(function (x) { return x.parent_id === c.id; })).forEach(function (x) {
+          var m = el("div", "sheet-cm-msg"); m.appendChild(el("b", "", x.author_name || "Someone")); m.appendChild(el("span", "muted small", " " + new Date(x.created_at).toLocaleString([], { hour12: false }))); m.appendChild(el("div", "", x.body)); t.appendChild(m);
+        });
+        if (c.assignee_name) { t.appendChild(el("div", "small sheet-cm-assigned", "Assigned to " + c.assignee_name)); }
+        var rep = el("input"); rep.type = "text"; rep.placeholder = "Reply"; rep.setAttribute("aria-label", "Reply");
+        rep.addEventListener("keydown", function (e) { if (e.key === "Enter" && rep.value.trim()) { cmJSON("/comments/" + docId, { parent_id: c.id, body: rep.value }).then(loadComments); } });
+        t.appendChild(rep);
+        var row = el("div", "sheet-panel-row"), rs = el("button", "ghost small", done ? "Reopen" : "Resolve"); rs.type = "button";
+        rs.addEventListener("click", function () { cmAct(c.id, { "do": done ? "reopen" : "resolve" }); });
+        var sel = el("select", "small"); sel.setAttribute("aria-label", "Assign to"); sel.appendChild(new Option("Assign to", ""));
+        cm.people.forEach(function (p) { var o = new Option(p.name, p.id); if (p.id === c.assignee_id) { o.selected = true; } sel.appendChild(o); });
+        sel.addEventListener("change", function () { cmAct(c.id, { "do": "assign", assignee_id: sel.value }); });
+        var del = el("button", "ghost small", "Delete"); del.type = "button"; del.addEventListener("click", function () { cmAct(c.id, { "do": "delete" }); });
+        row.appendChild(rs); row.appendChild(sel); row.appendChild(del); t.appendChild(row);
+        return t;
+      }
+      roots.filter(function (c) { return !c.resolved_at; }).forEach(function (c) { cmPanel.appendChild(thread(c, false)); });
+      var closed = roots.filter(function (c) { return c.resolved_at; });
+      if (closed.length) { cmPanel.appendChild(el("strong", "", "Resolved")); closed.forEach(function (c) { cmPanel.appendChild(thread(c, true)); }); }
+    }
+    window.addEventListener("hearth:collab", function (ev) { var d = ev.detail || {}; if (d.name === "collab" && d.comments) { loadComments(); } });
+    document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.altKey && (e.key === "m" || e.key === "M") && root.isConnected) { e.preventDefault(); startComment(); } });
+    loadComments();
     // ---- find and replace ----
     var findBox = null;
     function openFind() {
@@ -1352,6 +1458,11 @@
     btn("Filter", "Turn the filter on or off for the selected block", toggleFilter);
     btn("Pivot table", "Summarize the data in a pivot table", openPivot);
     btn("Named ranges", "Name a block of cells so formulas can use the name", openNames);
+    btn("Protect", "Protect a range or the whole sheet from other people's edits", openProtect);
+    var cmStart = function () { startComment(); }, cmToggle = function () { cmPanel.hidden = !cmPanel.hidden; if (!cmPanel.hidden) { loadComments(); } };
+    cmStart.readonly = cmToggle.readonly = true;
+    btn("Comment", "Comment on the selected cell (Ctrl+Alt+M)", cmStart);
+    btn("Comments", "Show or hide the comments", cmToggle);
     btn("Filter views", "Saved filters that change only your own screen", openViews, "");
     group("Hide and group");
     function rowsSel() { var q = norm(state.sel); return { at: q.r1, n: q.r2 - q.r1 + 1 }; }
