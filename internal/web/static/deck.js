@@ -167,6 +167,28 @@
         if (op.tr !== undefined && op.tr !== null) { if (!TRANS[op.tr]) { throw new Error("bad"); } d.slides[i].tr = op.tr; }
         if (op.skip !== undefined && op.skip !== null) { d.slides[i].skip = !!op.skip; }
         break;
+      case "sg+": {
+        i = slideAt(d, op.sid);
+        if (i < 0) { break; }
+        var g = op.sg, sl = d.slides[i];
+        if (!g || !validID(g.id) || !validID(g.el) || (g.name || "").length > 100 || (g.by || "").length > 80 || (sl.sg || []).length >= 200) { throw new Error("bad"); }
+        if ((sl.sg || []).some(function (x) { return x.id === g.id; })) { break; }
+        var tg = null; sl.els.forEach(function (e) { if (e.id === g.el) { tg = e; } });
+        if (!tg) { break; }
+        if (!g.del) {
+          var probe = clone(tg);
+          if (!g.patch || !Object.keys(g.patch).length) { throw new Error("bad"); }
+          Object.keys(g.patch).forEach(function (k) { setField(probe, k, g.patch[k]); });
+        }
+        sl.sg = (sl.sg || []).concat([clone(g)]);
+        break;
+      }
+      case "sg-": {
+        i = slideAt(d, op.sid);
+        if (i < 0) { break; }
+        if (d.slides[i].sg) { d.slides[i].sg = d.slides[i].sg.filter(function (x) { return x.id !== op.id; }); if (!d.slides[i].sg.length) { delete d.slides[i].sg; } }
+        break;
+      }
       case "e": case "e-": case "ez": {
         if (op.sid === "master") { d.master = d.master || { id: "master", els: [] }; s = d.master; } else {
           i = slideAt(d, op.sid);

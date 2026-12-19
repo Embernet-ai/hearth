@@ -652,3 +652,32 @@ func TestGradientFillTravels(t *testing.T) {
 		t.Errorf("a radial gradient came back as %+v", r)
 	}
 }
+
+func TestSuggestionsAreProposalsUntilAccepted(t *testing.T) {
+	d := New("Deck")
+	if err := d.Apply(Op{T: "sg+", SID: "s1", Sg: &Sugg{ID: "g1", El: "e1", Patch: map[string]any{"text": "A better title"}, By: "p1", Name: "Alice"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Apply(Op{T: "sg+", SID: "s1", Sg: &Sugg{ID: "g2", El: "e2", Del: true, By: "p1", Name: "Alice"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Slides[0].Els[0].Text; got == "A better title" {
+		t.Fatal("a suggestion changed the item")
+	}
+	if len(d.Slides[0].Sg) != 2 {
+		t.Fatalf("want 2 suggestions, have %d", len(d.Slides[0].Sg))
+	}
+	if err := d.Apply(Op{T: "sg+", SID: "s1", Sg: &Sugg{ID: "g3", El: "e1", Patch: map[string]any{"size": 5000.0}}}); err == nil {
+		t.Error("a suggestion no item would accept was kept")
+	}
+	// accepting is the edit itself and dropping the proposal
+	if err := d.Apply(Op{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "text": "A better title"})}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Apply(Op{T: "sg-", SID: "s1", ID: "g1"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Slides[0].Sg) != 1 || d.Slides[0].Sg[0].ID != "g2" {
+		t.Fatalf("rejecting or accepting left %+v", d.Slides[0].Sg)
+	}
+}
