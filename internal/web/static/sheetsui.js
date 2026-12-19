@@ -425,6 +425,9 @@
         case "Tab": e.preventDefault(); go(0, e.shiftKey ? -1 : 1); return;
         case "Enter": e.preventDefault(); if (canEdit) { beginEdit("", false); } else { go(1, 0); } return;
         case "F2": e.preventDefault(); beginEdit("", false); return;
+        case "d": case "D": if (mod) { e.preventDefault(); fill("down"); return; } break;
+        case "r": case "R": if (mod) { e.preventDefault(); fill("right"); return; } break;
+        case "h": case "H": case "f": case "F": if (mod) { e.preventDefault(); openFind(); return; } break;
         case "Delete": case "Backspace": e.preventDefault(); setCells(selCells().filter(function (a) { return cellOf(a).v; }).map(function (a) { return { c: a, v: "" }; })); return;
         case "Home": e.preventDefault(); go(0, -state.sel.c); return;
       }
@@ -597,6 +600,109 @@
     btn("Format rules", "Conditional formatting rules for the selected cells", openCondPanel);
     btn("Validation", "Data validation: dropdowns, checkboxes and limits on what a cell takes", openValidPanel);
     btn("Close panel", "Close the rules panel", function () { panel.hidden = true; });
+    group("Data");
+    function usedBlock() {
+      var r2 = 0, c2 = 0, k, p;
+      for (k in grid.cells) { if (grid.cells[k].v) { p = S.parseAddr(k); if (p) { r2 = Math.max(r2, p.r); c2 = Math.max(c2, p.c); } } }
+      return { r1: 0, c1: 0, r2: r2, c2: c2 };
+    }
+    function sortBy(desc, header) {
+      var s = norm(state.sel), b = (s.r1 === s.r2 && s.c1 === s.c2) ? usedBlock() : s, col = state.sel.c;
+      if (col < b.c1 || col > b.c2) { col = b.c1; }
+      send({ t: "sort", merge: { r1: b.r1, c1: b.c1, r2: b.r2, c2: b.c2 }, keys: [{ col: col, desc: desc || undefined }], header: header || undefined });
+    }
+    pick("Sort", [["", "Sort"], ["az", "A to Z"], ["azh", "A to Z, first row is a header"], ["za", "Z to A"], ["zah", "Z to A, first row is a header"]], function (v) { sortBy(v[0] === "z" && v[1] === "a", /h$/.test(v)); });
+    btn("Fill down", "Fill the selection down from its first row (Ctrl+D)", function () { fill("down"); });
+    btn("Fill right", "Fill the selection right from its first column (Ctrl+R)", function () { fill("right"); });
+    btn("Find", "Find and replace (Ctrl+H)", function () { openFind(); });
+    function fillCells(src, dir, count) {
+      // src is the block being carried on; count rows or columns follow it
+      var out = [], r, c, k;
+      if (dir === "down") {
+        for (c = src.c1; c <= src.c2; c++) {
+          var col = []; for (r = src.r1; r <= src.r2; r++) { col.push(cellOf(S.addr(r, c)).v || ""); }
+          var plain = col.every(function (v) { return v[0] !== "="; }), vals = plain ? S.fillSeries(col, count) : null;
+          for (k = 0; k < count; k++) {
+            var from = src.r1 + (k % col.length) , to = src.r2 + 1 + k, a = S.addr(to, c), srcCell = cellOf(S.addr(from, c)), item = { c: a };
+            item.v = plain ? vals[k] : (col[k % col.length][0] === "=" ? "=" + S.shiftFormula(col[k % col.length].slice(1), to - from, 0) : col[k % col.length]);
+            if (srcCell.f) { item.f = srcCell.f; }
+            if (to < S.MAX_ROWS) { out.push(item); }
+          }
+        }
+      } else {
+        for (r = src.r1; r <= src.r2; r++) {
+          var row = []; for (c = src.c1; c <= src.c2; c++) { row.push(cellOf(S.addr(r, c)).v || ""); }
+          var plainR = row.every(function (v) { return v[0] !== "="; }), valsR = plainR ? S.fillSeries(row, count) : null;
+          for (k = 0; k < count; k++) {
+            var fromC = src.c1 + (k % row.length), toC = src.c2 + 1 + k, aa = S.addr(r, toC), sc = cellOf(S.addr(r, fromC)), it = { c: aa };
+            it.v = plainR ? valsR[k] : (row[k % row.length][0] === "=" ? "=" + S.shiftFormula(row[k % row.length].slice(1), 0, toC - fromC) : row[k % row.length]);
+            if (sc.f) { it.f = sc.f; }
+            if (toC < S.MAX_COLS) { out.push(it); }
+          }
+        }
+      }
+      setCells(out);
+    }
+    // fill carries the first row (or column) of a selection over the rest of it, formulas moving the way a copy does
+    function fill(dir) {
+      var s = norm(state.sel);
+      if (dir === "down") { if (s.r2 === s.r1) { return; } var first = { r1: s.r1, r2: s.r1, c1: s.c1, c2: s.c2 }; fillCells(first, "down", s.r2 - s.r1); }
+      else { if (s.c2 === s.c1) { return; } fillCells({ r1: s.r1, r2: s.r2, c1: s.c1, c2: s.c1 }, "right", s.c2 - s.c1); }
+    }
+    // ---- find and replace ----
+    var findBox = null;
+    function openFind() {
+      panel.textContent = ""; panel.hidden = false;
+      var q = input("", "Find"), rep = input("", "Replace with"), cs = el("input"), whole = el("input"), formulas = el("input"), allTabs = el("input"), info = el("span", "small muted");
+      [cs, whole, formulas, allTabs].forEach(function (c) { c.type = "checkbox"; });
+      var row = el("div", "sheet-panel-row");
+      [field("Find", q), field("Replace with", rep), field("Match case", cs), field("Match whole cell", whole), field("Search formulas", formulas), field("All sheets", allTabs)].forEach(function (n) { row.appendChild(n); });
+      panel.appendChild(el("strong", "", "Find and replace")); panel.appendChild(row);
+      function hits() {
+        var out = [], needle = cs.checked ? q.value : q.value.toLowerCase();
+        if (!needle) { return out; }
+        (allTabs.checked ? S.allTabs(doc) : [grid]).forEach(function (t) {
+          var id = t.id || "", e = (t === grid) ? evaluator() : new S.Eval(t, doc, id), keys = Object.keys(t.cells);
+          keys.sort(function (x, y) { var p = S.parseAddr(x), z = S.parseAddr(y); return p.r - z.r || p.c - z.c; });
+          keys.forEach(function (k) {
+            var raw = t.cells[k].v || "", text = formulas.checked || raw[0] !== "=" ? raw : S.text(e.cell(k)), hay = cs.checked ? text : text.toLowerCase();
+            if (whole.checked ? hay === needle : hay.indexOf(needle) >= 0) { out.push({ tab: id, a: k, raw: raw, text: text }); }
+          });
+        });
+        return out;
+      }
+      var at = -1;
+      function show() { var h = hits(); info.textContent = h.length + " found"; return h; }
+      function go1(step) {
+        var h = show(); if (!h.length) { return; }
+        at = (at + step + h.length) % h.length; var x = h[at];
+        if (x.tab !== active) { switchTo(x.tab); }
+        var p = S.parseAddr(x.a); state.sel = { r: p.r, c: p.c, r2: p.r, c2: p.c }; scroller.scrollTop = Math.max(0, p.r * ROW_H - 100); state.scrollTop = scroller.scrollTop; draw();
+      }
+      function replaceIn(x) {
+        var raw = x.raw, re = new RegExp(q.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), cs.checked ? "g" : "gi");
+        return whole.checked ? rep.value : raw.replace(re, function () { return rep.value; });
+      }
+      var b1 = el("button", "ghost small", "Next"), b2 = el("button", "ghost small", "Previous"), b3 = el("button", "ghost small", "Replace"), b4 = el("button", "ghost small", "Replace all");
+      [b1, b2, b3, b4].forEach(function (b) { b.type = "button"; });
+      b1.addEventListener("click", function () { go1(1); }); b2.addEventListener("click", function () { go1(-1); });
+      b3.addEventListener("click", function () {
+        var h = show(), cur = h.filter(function (x) { return x.tab === active && x.a === S.addr(state.sel.r, state.sel.c); })[0];
+        if (!cur) { go1(1); return; }
+        if (canEdit) { send({ t: "set", tab: cur.tab, cells: [{ c: cur.a, v: replaceIn(cur) }] }); }
+        setTimeout(function () { go1(0); }, 150);
+      });
+      b4.addEventListener("click", function () {
+        if (!canEdit) { return; }
+        var h = hits(), by = {};
+        h.forEach(function (x) { (by[x.tab] = by[x.tab] || []).push({ c: x.a, v: replaceIn(x) }); });
+        Object.keys(by).forEach(function (t) { send({ t: "set", tab: t, cells: by[t] }); });
+        info.textContent = h.length + " replaced";
+      });
+      q.addEventListener("input", show); q.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); go1(e.shiftKey ? -1 : 1); } });
+      var bar2 = el("div", "sheet-panel-row"); [b1, b2, b3, b4, info].forEach(function (n) { bar2.appendChild(n); }); panel.appendChild(bar2);
+      q.focus(); findBox = q;
+    }
     group("Rows");
     btn("Insert above", "Insert a row above", function () { structure({ t: "ins", axis: "r", at: norm(state.sel).r1, n: 1 }); });
     btn("Insert below", "Insert a row below", function () { structure({ t: "ins", axis: "r", at: norm(state.sel).r2 + 1, n: 1 }); });

@@ -243,8 +243,12 @@ type Op struct {
 	Cols  int    `json:"cols,omitempty"`
 	// Cond and Rule are the conditional formatting rule and the validation rule an edit sets, keyed by ID; with ID set and
 	// the rule absent, the edit removes it.
-	Cond *CondRule `json:"cond,omitempty"`
-	Rule *Valid    `json:"rule,omitempty"`
+	// Keys and Header belong to a sort edit: the block is Merge, each key a column and a direction, and Header leaves the
+	// block's first row where it is.
+	Keys   []SortKey `json:"keys,omitempty"`
+	Header bool      `json:"header,omitempty"`
+	Cond   *CondRule `json:"cond,omitempty"`
+	Rule   *Valid    `json:"rule,omitempty"`
 }
 
 // Kind is the editing layer's view of a sheet.
@@ -507,6 +511,8 @@ func (g *Grid) applyIn(op Op) error {
 		return nil
 	case "merge":
 		return g.mergeBlock(op)
+	case "sort":
+		return g.sortBlock(op)
 	case "cf":
 		return g.setCond(op)
 	case "dv":
@@ -858,6 +864,8 @@ func TransformOp(a, b Op) Op {
 				return a
 			}
 			a = transformStructure(a, b)
+		case "sort":
+			return Op{T: "noop"} // rows moved under it: the sort is dropped rather than applied to the wrong block
 		case "cf", "dv":
 			rng := ""
 			if a.Cond != nil {
@@ -1202,5 +1210,100 @@ func (g *Grid) setValid(op Op) error {
 		out = append(out, *op.Rule)
 	}
 	g.Valid = out
+	return nil
+}
+
+// SortKey is a column to sort by, as its absolute zero based index, and whether it runs high to low.
+type SortKey struct {
+	Col  int  `json:"col"`
+	Desc bool `json:"desc,omitempty"`
+}
+
+// sortBlock sorts the rows of a block by its keys. Numbers sort before text, empty cells go last whichever way it runs,
+// equal rows keep their order, and a formula that points at its own row follows it, as when it is copied.
+func (g *Grid) sortBlock(op Op) error {
+	m := op.Merge
+	if m == nil || len(op.Keys) == 0 || len(op.Keys) > 8 {
+		return ErrBad
+	}
+	b := Merge{min(m.R1, m.R2), min(m.C1, m.C2), max(m.R1, m.R2), max(m.C1, m.C2)}
+	if b.R1 < 0 || b.C1 < 0 || b.R2 >= MaxRows || b.C2 >= MaxCols || b.R2-b.R1 > 20000 {
+		return ErrBad
+	}
+	for _, k := range op.Keys {
+		if k.Col < b.C1 || k.Col > b.C2 {
+			return ErrBad
+		}
+	}
+	for _, x := range g.Merges {
+		if x.R1 <= b.R2 && x.R2 >= b.R1 && x.C1 <= b.C2 && x.C2 >= b.C1 {
+			return ErrBad // a merged block cannot be sorted
+		}
+	}
+	first := b.R1
+	if op.Header {
+		first++
+	}
+	if first >= b.R2 {
+		return nil
+	}
+	e := NewEval(g)
+	type row struct {
+		from int
+		keys []Val
+	}
+	rows := make([]row, 0, b.R2-first+1)
+	for r := first; r <= b.R2; r++ {
+		ks := make([]Val, len(op.Keys))
+		for i, k := range op.Keys {
+			ks[i] = e.Cell(Addr(r, k.Col))
+		}
+		rows = append(rows, row{r, ks})
+	}
+	blank := func(v Val) bool { return v.K == 0 || (v.K == 's' && v.S == "") }
+	sort.SliceStable(rows, func(i, j int) bool {
+		for n, k := range op.Keys {
+			x, y := rows[i].keys[n], rows[j].keys[n]
+			bx, by := blank(x), blank(y)
+			if bx || by {
+				if bx && by {
+					continue
+				}
+				return by
+			}
+			c := compare(x, y)
+			if c == 0 {
+				continue
+			}
+			if k.Desc {
+				return c > 0
+			}
+			return c < 0
+		}
+		return false
+	})
+	old := map[string]*Cell{}
+	for r := first; r <= b.R2; r++ {
+		for c := b.C1; c <= b.C2; c++ {
+			a := Addr(r, c)
+			if cell := g.Cells[a]; cell != nil {
+				old[a] = cell
+				delete(g.Cells, a)
+			}
+		}
+	}
+	for i, rw := range rows {
+		to := first + i
+		for c := b.C1; c <= b.C2; c++ {
+			cell := old[Addr(rw.from, c)]
+			if cell == nil {
+				continue
+			}
+			if strings.HasPrefix(cell.V, "=") && to != rw.from {
+				cell.V = "=" + shiftFormula(cell.V[1:], to-rw.from, 0)
+			}
+			g.Cells[Addr(to, c)] = cell
+		}
+	}
 	return nil
 }

@@ -142,6 +142,8 @@ func TestVectors(t *testing.T) {
 		{T: "cf", Cond: &CondRule{ID: "k1", Range: "A1:A3", Kind: "gt", V1: "1", Look: &Format{Bg: "#ffc9c9"}}},
 		{T: "dv", Rule: &Valid{ID: "d1", Range: "B2:B4", Kind: "list", Items: []string{"a", "b"}, Strict: true}},
 		{T: "cf", ID: "k1"},
+		{T: "sort", Merge: &Merge{R1: 0, C1: 0, R2: 2, C2: 2}, Keys: []SortKey{{Col: 0, Desc: true}}},
+		{T: "sort", Header: true, Merge: &Merge{R1: 0, C1: 0, R2: 2, C2: 2}, Keys: []SortKey{{Col: 1}}},
 	}
 	for _, a := range all {
 		for _, b := range all {
@@ -161,6 +163,7 @@ func TestVectors(t *testing.T) {
 		{{T: "merge", Merge: &Merge{R1: 0, C1: 0, R2: 0, C2: 2}}, {T: "merge", Un: true, Merge: &Merge{R1: 0, C1: 1, R2: 0, C2: 1}}},
 		{{T: "cf", Cond: &CondRule{ID: "k1", Range: "A1:A3,C2", Kind: "gt", V1: "1", Look: &Format{Bg: "#ffc9c9"}}}, {T: "ins", Axis: "r", At: 1, N: 2}, {T: "del", Axis: "c", At: 0, N: 1}},
 		{{T: "dv", Rule: &Valid{ID: "d1", Range: "B2:B4", Kind: "list", Items: []string{"a", "b"}}}, {T: "del", Axis: "r", At: 1, N: 3}},
+		{{T: "sort", Merge: &Merge{R1: 0, C1: 0, R2: 2, C2: 2}, Keys: []SortKey{{Col: 0, Desc: true}}}, {T: "ins", Axis: "r", At: 1, N: 1}},
 		{{T: "cf", Cond: &CondRule{ID: "k1", Range: "A1:A3", Kind: "empty", Look: &Format{B: true}}}, {T: "cf", Cond: &CondRule{ID: "k1", Range: "A1:A3", Kind: "nempty", Look: &Format{B: true}}}, {T: "cf", ID: "k1"}},
 	} {
 		g := grid(base)
