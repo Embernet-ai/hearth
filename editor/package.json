@@ -5,7 +5,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test/roundtrip.mjs"
+    "test": "node test/roundtrip.mjs && node test/collab.mjs"
   },
   "dependencies": {
     "@tiptap/core": "3.31.4",

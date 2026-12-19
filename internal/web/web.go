@@ -42,6 +42,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/calls"
 	"github.com/Embernet-ai/hearth/internal/canvas"
 	"github.com/Embernet-ai/hearth/internal/channels"
+	"github.com/Embernet-ai/hearth/internal/collab"
 	"github.com/Embernet-ai/hearth/internal/connect"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
@@ -194,6 +195,7 @@ type Server struct {
 	queue      *jobs.Queue
 	relay      *jobs.Relay
 	hub        *realtime.Hub
+	collab     *collab.Engine
 	oidc       *auth.OIDC
 	oidcName   string
 	// hideLocalLogin leaves the email and password form off the sign-in page.
@@ -280,18 +282,20 @@ type Deps struct {
 	Agents       *agents.Service
 	Connector    *agents.Connector
 	Canvas       canvas.Store
-	API          *api.Service
-	Offline      *offline.Service
-	Teams        teams.Store
-	Audit        *audit.Service
-	Authz        *authz.Service
-	Calendar     cal.Store
-	Google       *google.Service
-	Microsoft    *m365.Service
-	Connect      *connect.Service
-	Marketing    *mautic.Client
-	Remote       *remotearchive.Service
-	Forms        *forms.Client
+	// Collab lets several people edit one document at once. Nil switches it off.
+	Collab    *collab.Engine
+	API       *api.Service
+	Offline   *offline.Service
+	Teams     teams.Store
+	Audit     *audit.Service
+	Authz     *authz.Service
+	Calendar  cal.Store
+	Google    *google.Service
+	Microsoft *m365.Service
+	Connect   *connect.Service
+	Marketing *mautic.Client
+	Remote    *remotearchive.Service
+	Forms     *forms.Client
 	// Ops is the EmberOps client, nil when the installation does not run on EmberOps. The CRM reads quotes and call logs from it.
 	Ops crmops.Lister
 	// Audience keeps the named lists a press release or mailing goes to.
@@ -379,7 +383,7 @@ func New(d Deps) (*Server, error) {
 		scim:       d.SCIM,
 		inboundKey: d.InboundKey, mailReady: d.MailReady, baseURL: d.BaseURL,
 		version: d.Version,
-		queue:   d.Queue, relay: d.Relay, hub: d.Hub, oidc: d.OIDC,
+		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, oidc: d.OIDC,
 		oidcName: d.OIDCName, hideLocalLogin: d.HideLocalLogin,
 		notifyDB: d.NotifyDB, searchDB: d.NotifyDB, workerOn: d.WorkerOn, log: d.Log,
 	}
@@ -1749,6 +1753,10 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /chat/api/search", s.chatSearch)
 	authed.HandleFunc("POST /dm", s.chatOpenDM)
 	authed.HandleFunc("POST /spaces/{id}/department", s.setDepartment)
+	authed.HandleFunc("GET /collab/{id}/open", s.collabOpen)
+	authed.HandleFunc("GET /collab/{id}/ops", s.collabOps)
+	authed.HandleFunc("POST /collab/{id}/ops", s.collabSubmit)
+	authed.HandleFunc("POST /collab/{id}/presence", s.collabPresence)
 	authed.HandleFunc("GET /chat/api/areas", s.chatAreas)
 	authed.HandleFunc("GET /search/unified", s.getUnifiedSearch)
 	authed.HandleFunc("GET /chat/api/channels", s.chatChannels)
