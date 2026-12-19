@@ -1486,6 +1486,25 @@ form[aria-label="Compare two versions"] select { min-width: 13rem; }
 .rd-toolbar [data-mode-select] { min-width: 8.5rem; }
 .rd-suggest { width: 18rem; flex: none; padding: .75rem; border: 1px solid var(--line, #d0d4da); border-radius: .5rem; background: var(--panel, #fff); max-height: 75vh; overflow: auto; position: sticky; top: 3.5rem; align-self: flex-start; display: flex; flex-direction: column; gap: .6rem; }
 .rd-suggest[hidden] { display: none; }
+form[aria-label="Compare two versions"] { align-items: center; flex-wrap: wrap; gap: .5rem; }
+form[aria-label="Compare two versions"] select { min-width: 13rem; }
+.rd-toolbar [data-mode-select] { min-width: 8.5rem; }
+.rd-tools { display: block; padding: .2rem .35rem; }
+.rd-tools .rd-row { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem; padding: .15rem 0; }
+.rd-tools .rd-row[hidden] { display: none; }
+.rd-tools .rd-ctx { border-top: 1px solid var(--line, #d0d4da); }
+.rd-tools .dk-menubar { padding-bottom: .1rem; }
+.rd-tools .dk-mi > button { min-width: 0; }
+@media (max-width: 640px) { .rd-tools .rd-row { flex-wrap: nowrap; overflow-x: auto; } .rd-tools .dk-menubar { flex-wrap: nowrap; overflow-x: auto; } .rd-tools .dk-menubar > * { flex: none; } }
+.rd-tools .rd-row > button { min-width: 1.7rem; padding: .15rem .3rem; }
+.rd-tools .rd-row > select { padding: .15rem .25rem; font-size: .85rem; }
+.rd-tools .rd-row > .rd-select { max-width: 8.5rem; }
+.rd-tools .rd-row > .rd-color { width: 1.6rem; height: 1.5rem; }
+.rd-tools .rd-sep { margin: 0 .15rem; }
+.rd-tools .rd-row > [data-mode-select] { min-width: 0; width: 6.6rem; }
+.rd-tools .rd-row > [data-style] { width: 7.2rem; }
+.rd-tools .rd-row > [data-font] { width: 7.4rem; }
+.rd-tools .rd-row > [data-size] { width: 4.4rem; min-width: 0; }
 .rd-sug { text-decoration-thickness: 2px; }
 .rd-sug-ins { color: var(--sug, #2563eb); text-decoration: underline; background: color-mix(in srgb, var(--sug, #2563eb) 12%, transparent); }
 .rd-sug-del { color: var(--sug, #2563eb); text-decoration: line-through; background: color-mix(in srgb, var(--sug, #2563eb) 8%, transparent); }
