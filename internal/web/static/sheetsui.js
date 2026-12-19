@@ -82,6 +82,34 @@
       if (f.bb) { td.style.borderBottom = borderCss(f.bb); }
       if (f.bl) { td.style.borderLeft = borderCss(f.bl); }
     }
+    // a SPARKLINE or an IMAGE drawn in its cell
+    function drawCell(d, h) {
+      var NS = "http://www.w3.org/2000/svg";
+      if (d.t === "image") {
+        var im = el("img", "sheet-img"); im.alt = d.alt || ""; im.loading = "lazy"; im.referrerPolicy = "no-referrer";
+        im.src = d.u;
+        if (d.m === 4 && d.h) { im.style.height = d.h + "px"; if (d.x) { im.style.width = d.x + "px"; } } else if (d.m === 2) { im.style.width = "100%"; im.style.height = "100%"; } else if (d.m !== 3) { im.style.maxWidth = "100%"; im.style.maxHeight = (h - 2) + "px"; }
+        return im;
+      }
+      var W = 100, H = h - 4, svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("width", "100%"); svg.setAttribute("height", H); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Sparkline");
+      var v = d.v || [], lo = d.lo !== undefined ? d.lo : Math.min.apply(null, v.concat([0])), hi = d.hi !== undefined ? d.hi : Math.max.apply(null, v.concat([0]));
+      if (d.t === "line") { lo = d.lo !== undefined ? d.lo : Math.min.apply(null, v); hi = d.hi !== undefined ? d.hi : Math.max.apply(null, v); }
+      if (hi === lo) { hi = lo + 1; }
+      function y(x) { return H - 2 - (x - lo) / (hi - lo) * (H - 4); }
+      function add(tag, attrs) { var n = document.createElementNS(NS, tag); for (var k in attrs) { n.setAttribute(k, attrs[k]); } svg.appendChild(n); return n; }
+      if (!v.length) { return svg; }
+      var step = W / v.length;
+      if (d.t === "line") {
+        add("polyline", { points: v.map(function (x, i) { return (step * (i + .5)) + "," + y(x); }).join(" "), fill: "none", stroke: d.c || "#1c7ed6", "stroke-width": d.w || 1, "vector-effect": "non-scaling-stroke" });
+      } else {
+        v.forEach(function (x, i) {
+          var col = x < 0 ? (d.n || "#d9480f") : (d.c || "#1c7ed6");
+          if (d.t === "winloss") { if (x !== 0) { add("rect", { x: step * i + step * .1, y: x > 0 ? 1 : H / 2, width: step * .8, height: H / 2 - 1, fill: col }); } }
+          else { var zero = y(Math.max(lo, Math.min(0, hi))); add("rect", { x: step * i + step * .1, y: Math.min(y(x), zero), width: step * .8, height: Math.max(1, Math.abs(y(x) - zero)), fill: col }); }
+        });
+      }
+      return svg;
+    }
     // a cell under a validation rule: a checkbox, a dropdown arrow, or a mark when what it holds breaks the rule
     function decorate(td, rule, a, cell, shown) {
       var val = (cell && cell.v) || "";
@@ -183,6 +211,8 @@
             var fm = S.formatted(v, f);
             shown = fm.t; color = fm.c;
             td.textContent = shown;
+            var dr = v.k === "s" ? S.drawnOf(v.s) : null;
+            if (dr) { td.textContent = ""; td.appendChild(drawCell(dr, ROW_H)); td.classList.add("drawn"); }
             if (v.k === "n") { td.classList.add("num"); }
             if (v.k === "e") { td.classList.add("err"); }
           }

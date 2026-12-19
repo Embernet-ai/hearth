@@ -37,11 +37,15 @@
   function text(v) {
     switch (v.k) {
       case "n": return formatNum(v.n);
-      case "s": case "e": return v.s;
+      case "s": return v.s.charAt(0) === "\uE000" ? shown(v.s) : v.s;
+      case "e": return v.s;
       case "b": return v.n ? "TRUE" : "FALSE";
     }
     return "";
   }
+  // a SPARKLINE or IMAGE answer is text that starts with a private marker and holds the drawing as JSON
+  function drawnOf(s) { if (typeof s !== "string" || s.charAt(0) !== "\uE000") { return null; } try { return JSON.parse(s.slice(1)); } catch (_) { return null; } }
+  function shown(s) { var d = drawnOf(s); return d && d.t === "image" ? d.u : ""; }
   function number(v) {
     switch (v.k) {
       case "": return [0, ""];
@@ -1101,7 +1105,7 @@
 
   window.HearthSheets = {
     colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
-    Eval: Eval, loadEngine: loadEngine, fromTyped: fromTyped, text: text, display: display, formatted: formatted, rangesOf: rangesOf, ruleAt: ruleAt, shiftFormula: shiftFormula, fillSeries: fillSeries,
+    Eval: Eval, loadEngine: loadEngine, fromTyped: fromTyped, text: text, display: display, formatted: formatted, drawnOf: drawnOf, rangesOf: rangesOf, ruleAt: ruleAt, shiftFormula: shiftFormula, fillSeries: fillSeries,
     rewriteRefs: rewriteRefs, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, emptyGrid: emptyGrid,
     MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
   };
