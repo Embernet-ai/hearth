@@ -1262,6 +1262,37 @@
       }
       render();
     }
+    // ---- named ranges: a name for a block, usable in any formula on any sheet ----
+    function openNames() {
+      panel.textContent = ""; panel.hidden = false;
+      panel.appendChild(el("strong", "", "Named ranges"));
+      var list = doc.names || [];
+      list.forEach(function (x) {
+        var line = el("div", "small sheet-rule", x.name + "  " + x.range + "  ");
+        var go2 = el("button", "ghost small", "Go to"); go2.type = "button";
+        go2.addEventListener("click", function () {
+          var tabn = x.range.indexOf("!") >= 0 ? x.range.slice(0, x.range.lastIndexOf("!")).replace(/^'|'$/g, "").replace(/''/g, "'") : "", t = S.allTabs(doc).filter(function (y) { return S.tabName(y).toLowerCase() === tabn.toLowerCase(); })[0];
+          if (t && (t.id || "") !== active) { switchTo(t.id || ""); }
+          var b = S.rangesOf(x.range.slice(x.range.lastIndexOf("!") + 1))[0]; if (!b) { return; }
+          state.sel = { r: b.r1, c: b.c1, r2: b.r2, c2: b.c2 }; scroller.scrollTop = Math.max(0, topOf(b.r1) - 60); state.scrollTop = scroller.scrollTop; draw();
+        });
+        line.appendChild(go2);
+        if (canEdit) { var rm = el("button", "ghost small", "Remove"); rm.type = "button"; rm.addEventListener("click", function () { send({ t: "name", id: x.id }); panel.hidden = true; }); line.appendChild(rm); }
+        panel.appendChild(line);
+      });
+      if (canEdit) {
+        var nm = input("", "Name, like Sales"), rg = input((/^[A-Za-z_][A-Za-z0-9_.]*$/.test(S.tabName(grid)) ? S.tabName(grid) : "'" + S.tabName(grid).replace(/'/g, "''") + "'") + "!" + selRange(), "Sheet1!A1:B9");
+        var row = el("div", "sheet-panel-row"); row.appendChild(field("Name", nm)); row.appendChild(field("Range", rg));
+        var ok = el("button", "ghost small primary", "Save"); ok.type = "button";
+        ok.addEventListener("click", function () {
+          if (!S.validName(nm.value)) { state.status = "A name uses letters, digits, underscores and dots, starts with a letter, and is not a cell address."; draw(); return; }
+          var id = ruleId();
+          (doc.names || []).forEach(function (x) { if (x.name.toLowerCase() === nm.value.toLowerCase()) { id = x.id; } });
+          send({ t: "name", tab: "", id: id, named: { id: id, name: nm.value, range: rg.value.trim() } }); panel.hidden = true;
+        });
+        row.appendChild(ok); panel.appendChild(row);
+      }
+    }
     // ---- find and replace ----
     var findBox = null;
     function openFind() {
@@ -1320,6 +1351,7 @@
     group("Filter");
     btn("Filter", "Turn the filter on or off for the selected block", toggleFilter);
     btn("Pivot table", "Summarize the data in a pivot table", openPivot);
+    btn("Named ranges", "Name a block of cells so formulas can use the name", openNames);
     btn("Filter views", "Saved filters that change only your own screen", openViews, "");
     group("Hide and group");
     function rowsSel() { var q = norm(state.sel); return { at: q.r1, n: q.r2 - q.r1 + 1 }; }
