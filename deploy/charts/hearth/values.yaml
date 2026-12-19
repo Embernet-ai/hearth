@@ -173,6 +173,19 @@ assistant:
   # An optional Secret holding the server's API key, under apiKeySecretKey.
   apiKeySecret: ""
   apiKeySecretKey: key
+  # The embedding model the Notebook uses on the same server.
+  embedModel: nomic-embed-text
+  # The model server is on ANOTHER cluster and is reached as a Flux service. The Secret holds the enrolled Flux identity JSON (key identityKey) for an
+  # identity that may dial the service. A Flux tunneler runs beside Hearth in proxy mode and listens on 127.0.0.1:port; set baseUrl to
+  # http://127.0.0.1:<port>/v1. Nothing is opened on either cluster: it is Flux on TLS 443. Empty identitySecret means the plain network, as before.
+  flux:
+    identitySecret: ""
+    identityKey: identity.json
+    # The Flux service name to dial.
+    service: ""
+    port: 11434
+    image: ghcr.io/embernet-ai/flux-edge-tunnel
+    tag: "2.3.9"
   privateAi:
     # Hearth with Private AI: wire the assistant to the EmberNet Private AI model app (embernet-private-model, a GPU model server)
     # installed in this namespace. The chart finds its Service by the label embernet.ai/app-name=embernet-private-model and uses the
