@@ -1738,7 +1738,7 @@
 
     var lastPing = 0;
     function ping() { var n = Date.now(); if (n - lastPing > 700 && session) { lastPing = n; session.ping(); } }
-    session = new C.Session(docId, { replay: true, parse: D.parse, apply: D.apply, transform: D.transform, empty: function () { return false; }, diff: function () { return {}; } }, {
+    session = new C.Session(docId, { replay: true, keep: true, parse: D.parse, apply: D.apply, transform: D.transform, empty: function () { return false; }, diff: function () { return {}; } }, {
       opened: function (m) { deck = m; keepCopy(); draw(); },
       remote: function (m) { deck = m; keepCopy(); draw(); },
       peers: function (peers, me) {
@@ -1748,7 +1748,17 @@
       },
       presence: function () { return { cell: (slide() ? slide().id : "") + "|" + (st.ids[0] || "") }; },
       error: function (m) { st.status = m || "That change was not accepted."; draw(); },
-      lost: function () { window.location.reload(); }
+      lost: function () { window.location.reload(); },
+      // offline: edits are kept on this device (collab.js) and go to the server when the connection is back
+      net: function (state, n) {
+        // st.netOff is only the connection; st.offline stays the read-only copy of a deck that could not be opened at all
+        var was = st.netOff; st.netOff = state === "offline";
+        if (state === "offline") { st.offlineSeen = true; st.status = "Offline. " + (n ? n + " edit" + (n === 1 ? " is" : "s are") + " kept on this device and sync when you are back." : "Edits you make are kept on this device and sync when you are back."); }
+        else if (st.offlineSeen && state === "syncing") { st.status = "Back online. Syncing " + n + " edit" + (n === 1 ? "" : "s") + "."; }
+        else if (st.offlineSeen && state === "online") { st.offlineSeen = false; st.status = "Back online. Everything is synced."; }
+        else if (was) { st.status = ""; }
+        draw();
+      }
     });
     // the last copy seen is kept in the browser, so a deck still opens to read and present when the connection is gone
     var copyKey = "hearth.deck.copy." + docId, copyTimer;

@@ -71,6 +71,33 @@
     empty: function (op) { return !op.s || op.s.length === 0; }
   };
 
+  // ---- edits kept through a lost connection ----
+  // A kind that sets keep (the slide deck) stores, in this browser, the document as the server last settled it and the edits not yet
+  // confirmed. A tab closed or reloaded while offline gets its edits back, and a deck opens with no signal and can be edited.
+  // The edits are replayed over what the server did meanwhile by the ordinary path: fetch the edits since the stored revision, rebase
+  // ours over them, send.
+  var Keep = {
+    db: function () {
+      return new Promise(function (res, rej) {
+        if (!window.indexedDB) { rej(new Error("no storage")); return; }
+        var r = window.indexedDB.open("hearth-collab", 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore("docs"); };
+        r.onsuccess = function () { res(r.result); };
+        r.onerror = function () { rej(r.error); };
+      });
+    },
+    get: function (id) {
+      return Keep.db().then(function (db) {
+        return new Promise(function (res) { var q = db.transaction("docs").objectStore("docs").get(id); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; });
+      }).catch(function () { return null; });
+    },
+    put: function (id, v) {
+      return Keep.db().then(function (db) {
+        return new Promise(function (res) { var t = db.transaction("docs", "readwrite"); t.objectStore("docs").put(v, id); t.oncomplete = function () { res(true); }; t.onerror = function () { res(false); }; });
+      }).catch(function () { return false; });
+    }
+  };
+
   // ---- a session over one document ----
   function Session(docId, adapter, hooks) {
     this.id = docId;
@@ -90,7 +117,11 @@
     this.me = "";
     this.dead = false;
     this.timer = null;
+    this.keepOn = !!adapter.keep;
+    this.net = "online";
+    this.lastN = 0;
     this.onEvent = this.onEvent.bind(this);
+    this.onNet = this.onNet.bind(this);
   }
   Session.prototype.fetchJSON = function (url, body) {
     var opt = { credentials: "same-origin", headers: { "Accept": "application/json" } };
@@ -99,22 +130,71 @@
   };
   Session.prototype.start = function () {
     var s = this;
+    function begin() {
+      window.addEventListener("hearth:collab", s.onEvent);
+      window.addEventListener("online", s.onNet); window.addEventListener("offline", s.onNet);
+      s.presenceTimer = setInterval(function () { s.ping(); }, 4000);
+    }
     return s.fetchJSON("/collab/" + s.id + "/open").then(function (r) {
       if (r.status !== 200) { throw new Error(r.json.error || "cannot open"); }
       s.rev = r.json.rev;
       s.model = s.a.parse(r.json.body);
       s.confirmed = s.model;
       s.version = r.json.version;
-      window.addEventListener("hearth:collab", s.onEvent);
-      s.h.opened && s.h.opened(s.model, r.json);
-      s.presenceTimer = setInterval(function () { s.ping(); }, 4000);
-      s.ping();
-      return s;
+      var got = s.keepOn ? Keep.get(s.id) : Promise.resolve(null);
+      return got.then(function (saved) {
+        // edits an earlier visit never got to the server: put the document back as that visit last saw it, replay them, and catch up
+        var again = saved && saved.ops && saved.ops.length && saved.rev <= s.rev;
+        if (again) {
+          try { s.confirmed = s.a.parse(saved.confirmed); s.pending = saved.ops.slice(); s.rev = saved.rev; s.restoring = true; s.quiet = s.pending.length; s.recompute(); } catch (e) { again = false; }
+        }
+        begin();
+        s.h.opened && s.h.opened(s.model, r.json);
+        if (again) { s.setNet("syncing"); s.pull(); } else { s.remember(); }
+        s.ping();
+        return s;
+      });
+    }, function (err) {
+      // no connection: a deck seen before opens from what this browser kept
+      // the service worker answers a lost connection with its own page, which is not JSON: that is no signal too
+      if (!s.keepOn || !(err && (err.name === "TypeError" || err.name === "SyntaxError"))) { throw err; }
+      return Keep.get(s.id).then(function (saved) {
+        if (!saved || !saved.confirmed) { throw err; }
+        s.rev = saved.rev; s.confirmed = s.a.parse(saved.confirmed); s.pending = (saved.ops || []).slice(); s.recompute();
+        s.restoring = true; s.quiet = s.pending.length;
+        begin();
+        s.setNet("offline");
+        s.h.opened && s.h.opened(s.model, { offline: true });
+        if (s.pending.length) { s.schedule(); }
+        return s;
+      });
     });
+  };
+  Session.prototype.setNet = function (state) {
+    var n = this.pending.length;
+    if (state === this.net && n === this.lastN) { return; }
+    this.net = state; this.lastN = n;
+    this.h.net && this.h.net(state, n);
+  };
+  Session.prototype.onNet = function () {
+    if (this.dead) { return; }
+    if (navigator.onLine === false) { this.setNet("offline"); return; }
+    this.pull(); this.ping();
+  };
+  // Keep this browser's copy current: the settled document and the unconfirmed edits, soon after either changes.
+  Session.prototype.remember = function () {
+    var s = this;
+    if (!s.keepOn || s.dead || !s.confirmed) { return; }
+    clearTimeout(s.kt);
+    s.kt = setTimeout(function () {
+      var ops = s.pending.filter(function (p) { return p !== s.syncOp; });
+      Keep.put(s.id, { at: Date.now(), rev: s.rev, confirmed: JSON.stringify(s.confirmed), ops: ops });
+    }, s.pending.length ? 250 : 1500);
   };
   Session.prototype.stop = function () {
     this.dead = true;
     window.removeEventListener("hearth:collab", this.onEvent);
+    window.removeEventListener("online", this.onNet); window.removeEventListener("offline", this.onNet);
     clearInterval(this.presenceTimer);
     clearTimeout(this.timer);
   };
@@ -130,11 +210,18 @@
     s.busy = true;
     s.fetchJSON("/collab/" + s.id + "/ops?since=" + s.rev).then(function (r) {
       s.busy = false;
-      if (r.status !== 200) { s.h.lost && s.h.lost(r.json); return; }
+      if (r.status !== 200) {
+        // the history this browser's copy was written against is gone: let go of the copy rather than reload into the same wall
+        if (s.restoring) { s.restoring = false; s.pending = []; Keep.put(s.id, { at: Date.now(), rev: 0, confirmed: "", ops: [] }); }
+        s.h.lost && s.h.lost(r.json); return;
+      }
+      s.restoring = false;
       s.me = r.json.me || s.me;
       (r.json.ops || []).forEach(function (o) { if (o.rev === s.rev + 1) { s.remote(o.op); s.rev = o.rev; } });
+      s.setNet(s.pending.length ? "syncing" : "online");
+      s.remember();
       if (s.again) { s.again = false; s.pull(); } else { s.flush(); }
-    }).catch(function () { s.busy = false; });
+    }).catch(function () { s.busy = false; s.setNet("offline"); });
   };
   // Take an edit somebody else committed: rebase ours over it, then apply it to the model and show it.
   Session.prototype.remote = function (op) {
@@ -169,6 +256,8 @@
     this.pending.push(op);
     this.recompute();
     this.h.remote && this.h.remote(this.model, null);
+    if (this.net === "offline") { this.setNet("offline"); }
+    this.remember();
     this.schedule();
   };
   // An edit that moves things under the others (rows, columns): wait for the rest to settle, send it alone, and show it
@@ -208,7 +297,8 @@
       s.busy = false; s.sent = false;
       if (r.status !== 200) {
         if (r.json && r.json.reload) { s.h.lost && s.h.lost(r.json); return; }
-        s.h.error && s.h.error(r.json && r.json.error);
+        // an edit replayed from an earlier visit may already be on the server: refusing it again is no news to the person
+        if (s.quiet > 0) { s.quiet--; } else { s.h.error && s.h.error(r.json && r.json.error); }
         var bad = s.pending.shift();
         if (bad === s.syncOp) { s.syncOp = null; }
         if (s.replay) { s.recompute(); s.h.remote && s.h.remote(s.model, null); }
@@ -217,13 +307,16 @@
       // Edits that landed between our revision and this one come first, then ours settles.
       (r.json.missed || []).forEach(function (o) { s.remote(o.op); });
       var done = s.pending.shift();
+      if (s.quiet > 0) { s.quiet--; }
       if (done === s.syncOp) { s.syncOp = null; }
       if (s.replay) { s.confirmed = s.a.apply(s.confirmed, r.json.op); s.recompute(); s.h.remote && s.h.remote(s.model, r.json.op); }
       s.rev = r.json.rev;
       s.version = r.json.version;
+      s.setNet(s.pending.length ? "syncing" : "online");
+      s.remember();
       s.h.settled && s.h.settled(s);
       if (s.again) { s.again = false; s.pull(); } else if (s.pending.length) { s.flush(); }
-    }).catch(function () { s.busy = false; s.sent = false; setTimeout(function () { s.flush(); }, 1500); });
+    }).catch(function () { s.busy = false; s.sent = false; s.setNet("offline"); setTimeout(function () { s.flush(); }, 1500); });
   };
   // Resolves when everything typed is confirmed, for a form about to be sent.
   Session.prototype.drain = function () {
@@ -242,6 +335,7 @@
     var body = s.h.presence ? s.h.presence() : {};
     s.fetchJSON("/collab/" + s.id + "/presence", body).then(function (r) {
       if (r.status === 200) {
+        if (s.net === "offline") { s.pull(); }
         s.me = r.json.me || s.me; s.h.peers && s.h.peers(r.json.peers || [], s.me);
         // The live signal can be missed (a dropped stream, a sleeping tab); the heartbeat says where the document is, so the next beat catches up.
         if (r.json.rev > s.rev) { s.pull(); }

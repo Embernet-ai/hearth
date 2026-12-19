@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/agents"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Embernet-ai/hearth/internal/api"
@@ -46,6 +45,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/crmforms"
 	"github.com/Embernet-ai/hearth/internal/crmmarketing"
 	"github.com/Embernet-ai/hearth/internal/crmops"
+	"github.com/Embernet-ai/hearth/internal/deckqa"
 	"github.com/Embernet-ai/hearth/internal/deptreq"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/emberops"
@@ -276,10 +276,7 @@ func run() error {
 	collabEngine.Register(docs.KindSheet, sheets.Kind{})
 	collabEngine.Register(docs.KindDeck, slides.Kind{})
 	commentSvc := comments.New(pools.Web, azSvc, hub)
-	// a comment pinned to a cell follows the cell when rows or columns move
-	collabEngine.OnMove(func(ctx context.Context, tx pgx.Tx, docID string, m collab.Move) error {
-		return commentSvc.Follow(ctx, tx, docID, m.Tab, m.Row, m.Del, m.At, m.N, sheets.ShiftCell)
-	})
+	deckQASvc := deckqa.New(pools.Web)
 
 	// Single sign-on is optional. Discovery happens HERE, at startup, so a
 	// wrong issuer fails loudly now rather than on somebody's first login.
@@ -765,7 +762,7 @@ func run() error {
 		Teams:        set.Teams, Audit: auditSvc, SCIM: scimSvc, Authz: azSvc,
 		CRMForms: crmFormsFor(formsClient), CRMMarketing: crmMarketingFor(pools, marketingClient), Audience: audSvc, MailTools: mailToolsSvc, Marketing: marketingClient, Remote: remoteArchive, Forms: formsClient, Social: socialClient, GitHub: github.NewService(pools.Web, githubSealer(box), nil), Tools: toolCards, PhoneURL: tools.PhoneBase(cfg.PhoneURL),
 		Calendar: set.Calendar, Google: googleSvc, Microsoft: msSvc, Connect: connectSvc, Box: sealerOf(box),
-		Queue: queue, Relay: relay, Hub: hub, Collab: collabEngine, Comments: commentSvc, OIDC: oidcRP,
+		Queue: queue, Relay: relay, Hub: hub, Collab: collabEngine, Comments: commentSvc, DeckQA: deckQASvc, OIDC: oidcRP,
 		OIDCName: cfg.OIDCName, HideLocalLogin: !cfg.LocalLoginForm,
 		NotifyDB: pools.Web, WorkerOn: cfg.WorkerEnabled,
 		Version:    cfg.Version,
