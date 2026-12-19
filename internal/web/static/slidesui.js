@@ -995,6 +995,8 @@
       t.addEventListener("drop", function (e) { if (dragFrom >= 0 && dragFrom !== i) { e.preventDefault(); e.stopPropagation(); run([{ t: "s>", id: deck.slides[dragFrom].id, to: i }]); st.cur = i; } dragFrom = -1; draw(); });
     }
     function paint() {
+      // a repaint queued by the press that began typing must not replace the box being typed in
+      if (st.edit && st.edit.node.isConnected) { return; }
       if (st.cur >= deck.slides.length) { st.cur = Math.max(0, deck.slides.length - 1); }
       var s = slide();
       strip.textContent = "";
@@ -1155,10 +1157,10 @@
       var cellNode = e.target.closest && e.target.closest("td,th");
       if (item && item.t === "table" && cellNode) {
         st.busy = true; st.ids = [item.id]; st.cell = { id: item.id, r: +cellNode.dataset.r, c: +cellNode.dataset.c };
-        cellNode.contentEditable = "true"; cellNode.spellcheck = true; cellNode.focus();
+        cellNode.contentEditable = "true"; cellNode.spellcheck = true; cellNode.focus(); st.edit = { node: cellNode };
         var rg = document.createRange(); rg.selectNodeContents(cellNode); var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(rg);
         var finish = function () {
-          cellNode.removeEventListener("blur", finish); st.busy = false;
+          cellNode.removeEventListener("blur", finish); st.busy = false; st.edit = null;
           var v = cellNode.innerText.replace(/\n$/, ""), tb; cellNode.removeAttribute("contenteditable");
           try { tb = JSON.parse(item.tbl); } catch (x) { draw(); return; }
           if (v !== tb.rows[st.cell.r][st.cell.c]) { tb.rows[st.cell.r][st.cell.c] = v.slice(0, 2000); run([put(item.id, { tbl: JSON.stringify(tb) })]); } else { draw(); }
