@@ -410,7 +410,8 @@ class Session {
 
   drawComments() {
     const el = this.host.querySelector('.rd-comments')
-    if (!el || !this.threads) return
+    if (!el) return
+    if (!this.threads) this.threads = []
     el.textContent = ''
     const h = document.createElement('div')
     h.className = 'rd-outline-title'
