@@ -97,7 +97,7 @@ var arrayMakers = map[string]bool{
 	"CHOOSEROWS": true, "WRAPCOLS": true, "WRAPROWS": true, "ARRAY_CONSTRAIN": true, "MMULT": true, "MINVERSE": true,
 	"MUNIT": true, "FREQUENCY": true, "TREND": true, "GROWTH": true, "LINEST": true, "LOGEST": true, "MAP": true,
 	"SCAN": true, "MAKEARRAY": true, "BYROW": true, "BYCOL": true, "ARRAYFORMULA": true, "QUERY": true, "MODE.MULT": true,
-	"LET": true, "LAMBDA": true, "OFFSET": true, "INDEX": true, "XLOOKUP": true, "IMPORTRANGE": true,
+	"LET": true, "LAMBDA": true, "OFFSET": true, "INDEX": true, "XLOOKUP": true, "IMPORTRANGE": true, "IMPORTDATA": true, "IMPORTHTML": true, "IMPORTXML": true, "IMPORTFEED": true,
 }
 
 // makesArray says whether a formula can fill cells beside its own: an array written in braces, a function that makes

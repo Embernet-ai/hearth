@@ -164,6 +164,9 @@ func (s *Server) getSheetExport(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusInternalServerError, "that sheet could not be read")
 		return
 	}
+	if sheets.UsesFeeds(g) {
+		sheets.ResolveFeeds(r.Context(), g, s.sheetResolver(r)) // the file shows what the page shows
+	}
 	name := strings.NewReplacer(`"`, "", "/", "-", "\\", "-", "\r", "", "\n", "").Replace(strings.TrimSpace(d.Title))
 	if name == "" {
 		name = "sheet"
