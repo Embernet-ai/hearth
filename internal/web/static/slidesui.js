@@ -62,21 +62,28 @@
       var b = el("button", "ghost small " + (cls || ""), label); b.type = "button"; b.title = title; b.setAttribute("aria-label", title);
       b.addEventListener("mousedown", function (e) { e.preventDefault(); });
       b.addEventListener("click", function () { if (canEdit || fn.always) { fn(); } });
-      tools.appendChild(b); return b;
+      cur.appendChild(b); return b;
     }
-    function sep() { tools.appendChild(el("span", "sheet-sep")); }
+    // A captioned group of controls in the toolbar: the caption says what the buttons act on.
+    var cur = tools;
+    function group(caption) {
+      var g = el("div", "sheet-group"), row = el("div", "sheet-group-row");
+      g.appendChild(row); g.appendChild(el("span", "sheet-cap", caption));
+      tools.appendChild(g); cur = row;
+    }
     function addSlide(from) {
       var s = { id: uid("s"), bg: from ? from.bg : "", els: [] };
       if (from) { s.els = JSON.parse(JSON.stringify(from.els)); s.notes = from.notes || ""; }
       send({ t: "s+", at: st.cur + 1, slide: s }); st.cur += 1; st.sel = "";
     }
+    group("Slide");
     btn("+ Slide", "Add a slide after this one", function () { addSlide(null); });
     btn("Duplicate", "Duplicate this slide", function () { addSlide(slide()); });
     btn("Delete slide", "Delete this slide", function () { var s = slide(); if (s && deck.slides.length > 1) { send({ t: "s-", id: s.id }); st.cur = Math.max(0, st.cur - 1); st.sel = ""; } });
     btn("Move up", "Move this slide earlier", function () { var s = slide(); if (s && st.cur > 0) { send({ t: "s>", id: s.id, to: st.cur - 1 }); st.cur -= 1; } });
     btn("Move down", "Move this slide later", function () { var s = slide(); if (s && st.cur < deck.slides.length - 1) { send({ t: "s>", id: s.id, to: st.cur + 1 }); st.cur += 1; } });
-    sep();
     function addEl(t, extra) { var e = { id: uid("e"), t: t, x: 140, y: 120, w: 400, h: 120 }; for (var k in extra) { e[k] = extra[k]; } send({ t: "e", sid: slide().id, el: e }); st.sel = e.id; }
+    group("Add");
     btn("Text", "Add a text box", function () { addEl("text", { text: "Text", size: 32 }); });
     btn("Rectangle", "Add a rectangle", function () { addEl("rect", { fill: "#1c7ed6", w: 300, h: 180 }); });
     btn("Ellipse", "Add an ellipse", function () { addEl("ellipse", { fill: "#d9480f", w: 240, h: 240 }); });
@@ -84,27 +91,30 @@
     file.addEventListener("change", function () { if (file.files[0]) { pictureFrom(file.files[0]); file.value = ""; } });
     root.appendChild(file);
     btn("Picture", "Add a picture", function () { file.click(); });
-    sep();
+    group("Text");
     var num = el("input", "dk-size"); num.type = "number"; num.min = 6; num.max = 400; num.title = "Text size"; num.setAttribute("aria-label", "Text size");
     num.addEventListener("change", function () { if (st.sel) { put(st.sel, { size: Math.max(6, Math.min(400, +num.value || 24)) }); } });
-    tools.appendChild(num);
+    cur.appendChild(num);
     function tog(k) { return function () { var e = find(st.sel); if (e) { var p = {}; p[k] = !e[k]; put(e.id, p); } }; }
     btn("B", "Bold", tog("b"), "tb-b"); btn("I", "Italic", tog("i"), "tb-i"); btn("U", "Underline", tog("u"), "tb-u");
+    group("Align");
     btn("Left", "Align left", function () { if (st.sel) { put(st.sel, { al: "l" }); } });
     btn("Centre", "Centre", function () { if (st.sel) { put(st.sel, { al: "c" }); } });
     btn("Right", "Align right", function () { if (st.sel) { put(st.sel, { al: "r" }); } });
     function colour(label, apply, def) {
       var l = el("label", "small sheet-color", label), i = el("input"); i.type = "color"; i.value = def;
-      i.addEventListener("change", function () { if (canEdit) { apply(i.value); } }); l.appendChild(i); tools.appendChild(l);
+      i.addEventListener("change", function () { if (canEdit) { apply(i.value); } }); l.appendChild(i); cur.appendChild(l);
     }
-    colour("Text ", function (v) { if (st.sel) { put(st.sel, { c: v }); } }, "#000000");
-    colour("Fill ", function (v) { if (st.sel) { put(st.sel, { fill: v }); } }, "#1c7ed6");
-    colour("Line ", function (v) { if (st.sel) { put(st.sel, { stroke: v, sw: (find(st.sel) || {}).sw || 3 }); } }, "#000000");
-    colour("Background ", function (v) { send({ t: "s~", id: slide().id, bg: v }); }, "#ffffff");
+    group("Colour");
+    colour("Text", function (v) { if (st.sel) { put(st.sel, { c: v }); } }, "#000000");
+    colour("Fill", function (v) { if (st.sel) { put(st.sel, { fill: v }); } }, "#1c7ed6");
+    colour("Line", function (v) { if (st.sel) { put(st.sel, { stroke: v, sw: (find(st.sel) || {}).sw || 3 }); } }, "#000000");
+    colour("Background", function (v) { send({ t: "s~", id: slide().id, bg: v }); }, "#ffffff");
+    group("Arrange");
     btn("Front", "Bring to front", function () { if (st.sel) { send({ t: "ez", sid: slide().id, id: st.sel, z: "front" }); } });
     btn("Back", "Send to back", function () { if (st.sel) { send({ t: "ez", sid: slide().id, id: st.sel, z: "back" }); } });
     btn("Remove", "Remove the selected item", function () { if (st.sel) { send({ t: "e-", sid: slide().id, id: st.sel }); st.sel = ""; } });
-    sep();
+    group("Show");
     var presentFn = function () { present(st.cur); }; presentFn.always = true;
     btn("Present", "Present full screen (Esc ends)", presentFn, "primary");
     var peersEl = el("span", "sheet-peers"); tools.appendChild(peersEl);

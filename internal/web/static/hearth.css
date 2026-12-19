@@ -1288,6 +1288,8 @@ form.quick.sending label{opacity:.6;pointer-events:none}
 .sheet-cap { font-size: .68rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #8b949e); }
 .sheet-tools button.ghost { min-height: 2rem; padding: 0 .7rem; font-size: .85rem; border: 1px solid var(--line); border-radius: 8px; background: transparent; }
 .sheet-tools button.ghost:hover { background: var(--hover); border-color: var(--edge); }
+.sheet-tools button.primary { background: var(--accent-dim); border-color: transparent; color: #fff; }
+.sheet-tools button.primary:hover { background: var(--accent); color: #111; }
 .sheet-tools button.tb-b { font-weight: 700; min-width: 2rem; } .sheet-tools button.tb-i { font-style: italic; min-width: 2rem; } .sheet-tools button.tb-u { text-decoration: underline; min-width: 2rem; }
 main .sheet-tools select { width: auto; min-height: 2rem; padding: 0 .5rem; font-size: .85rem; }
 .sheet-color { display: inline-flex; align-items: center; gap: .35rem; padding: 0 .4rem; }
@@ -1363,7 +1365,7 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 .dk-h { position: absolute; width: 22px; height: 22px; background: #fff; border: 3px solid #1c7ed6; box-sizing: border-box; }
 .dk-h-nw { left: -11px; top: -11px; cursor: nwse-resize; } .dk-h-ne { right: -11px; top: -11px; cursor: nesw-resize; }
 .dk-h-sw { left: -11px; bottom: -11px; cursor: nesw-resize; } .dk-h-se { right: -11px; bottom: -11px; cursor: nwse-resize; }
-.dk-size { width: 4rem; }
+main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .dk-present { position: fixed; inset: 0; background: #000; z-index: 10000; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .dk-pstage { display: flex; align-items: center; justify-content: center; }
 .dk-pframe { position: relative; overflow: hidden; background: #fff; }
