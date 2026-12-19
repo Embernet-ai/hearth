@@ -1,6 +1,9 @@
 package sheets
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestConditionalFormatting(t *testing.T) {
 	g := grid(map[string]string{"A1": "5", "A2": "50", "A3": "500", "B1": "late", "B2": "ok", "C1": "1", "C2": "2", "C3": "3"})
@@ -86,5 +89,51 @@ func TestValidation(t *testing.T) {
 	}
 	if items := e.Items(*g.RuleAt("E1")); len(items) != 2 || items[0] != "red" {
 		t.Errorf("items %v", items)
+	}
+}
+
+func TestSortBlock(t *testing.T) {
+	g := grid(map[string]string{"A1": "Name", "B1": "Qty", "A2": "pear", "B2": "3", "A3": "apple", "B3": "10", "A4": "fig", "A5": "kiwi", "B5": "7", "C2": "=B2*2", "C3": "=B3*2", "C5": "=B5*2"})
+	if err := g.Apply(Op{T: "sort", Header: true, Merge: &Merge{R1: 0, C1: 0, R2: 4, C2: 2}, Keys: []SortKey{{Col: 1, Desc: true}}}); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for r := 0; r <= 4; r++ {
+		c := g.Cells[Addr(r, 0)]
+		names = append(names, c.V)
+	}
+	if got := strings.Join(names, ","); got != "Name,apple,kiwi,pear,fig" { // the empty Qty goes last even high to low
+		t.Fatalf("order %s", got)
+	}
+	if g.Cells["C2"].V != "=B2*2" || g.Cells["C3"].V != "=B3*2" || g.Cells["C4"].V != "=B4*2" {
+		t.Fatalf("formulas follow their rows: %q %q %q", g.Cells["C2"].V, g.Cells["C3"].V, g.Cells["C4"].V)
+	}
+	if err := g.Apply(Op{T: "sort", Merge: &Merge{R1: 0, C1: 0, R2: 4, C2: 2}, Keys: []SortKey{{Col: 9}}}); err == nil {
+		t.Fatal("a key outside the block was accepted")
+	}
+}
+
+func TestSparklineAndImage(t *testing.T) {
+	g := grid(map[string]string{"A1": "1", "A2": "3", "A3": "2", "B1": `=SPARKLINE(A1:A3,{"charttype","column";"color","red";"ymax",5})`, "B2": "=SPARKLINE(A1:A3)",
+		"C1": `=IMAGE("https://example.com/a.png",4,20,30)`, "C2": `=IMAGE("javascript:alert(1)")`, "C3": "=LEN(B2)"})
+	e := NewEval(g)
+	d, ok := DrawnOf(e.Cell("B1").S)
+	if !ok || d.T != "column" || len(d.V) != 3 || d.C != "red" || d.Hi == nil || *d.Hi != 5 {
+		t.Fatalf("B1 %+v %v", d, ok)
+	}
+	if d, ok := DrawnOf(e.Cell("B2").S); !ok || d.T != "line" || d.V[1] != 3 {
+		t.Fatalf("B2 %+v", d)
+	}
+	if d, ok := DrawnOf(e.Cell("C1").S); !ok || d.T != "image" || d.U != "https://example.com/a.png" || d.M != 4 || d.H != 20 || d.X != 30 {
+		t.Fatalf("C1 %+v", d)
+	}
+	if v := e.Cell("C2"); v.K != 'e' {
+		t.Fatalf("a script address was accepted: %+v", v)
+	}
+	if got := e.Cell("B2").Text(); got != "" {
+		t.Fatalf("a sparkline reads as %q", got)
+	}
+	if got := e.Cell("C1").Text(); got != "https://example.com/a.png" {
+		t.Fatalf("an image reads as %q", got)
 	}
 }

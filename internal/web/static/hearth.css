@@ -1337,6 +1337,7 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 .sheet-grid td.in { background: #1c7ed61f; }
 .sheet-grid td.cur { outline: 2px solid #1c7ed6; outline-offset: -2px; background: transparent; }
 .sheet-charts { display: flex; flex-wrap: wrap; gap: .6rem; }
+.sheet-grid td.drawn { padding: 0 .2rem; } .sheet-grid td.drawn svg { display: block; } .sheet-img { display: block; }
 .sheet-panel { padding: .6rem .8rem; display: flex; flex-direction: column; gap: .5rem; }
 .sheet-panel[hidden] { display: none; }
 .sheet-panel-row { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; }

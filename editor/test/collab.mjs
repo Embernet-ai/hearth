@@ -38,6 +38,13 @@ for (const f of sv.formulas) {
 for (const a of sv.applies) {
   assert.deepEqual(plainJSON(S.apply(gridOf(a.cells), a.op)), plainJSON(a.out), JSON.stringify(a.op))
 }
+assert.equal(JSON.stringify(S.fillSeries(['1', '2', '3'], 3)), JSON.stringify(['4', '5', '6']))
+assert.equal(JSON.stringify(S.fillSeries(['Mon'], 3)), JSON.stringify(['Tue', 'Wed', 'Thu']))
+assert.equal(JSON.stringify(S.fillSeries(['Item 1'], 2)), JSON.stringify(['Item 2', 'Item 3']))
+assert.equal(JSON.stringify(S.fillSeries(['2023-01-30', '2023-01-31'], 2)), JSON.stringify(['2023-02-01', '2023-02-02']))
+assert.equal(JSON.stringify(S.fillSeries(['a', 'b'], 5)), JSON.stringify(['a', 'b', 'a', 'b', 'a']))
+assert.equal(JSON.stringify(S.fillSeries(['December'], 2)), JSON.stringify(['January', 'February']))
+assert.equal(S.shiftFormula('A1+$B$2+C3:D4', 2, 1), 'B3+$B$2+D5:E6')
 for (const ch of sv.chains || []) {
   let g = gridOf(ch.cells)
   for (const op of ch.ops) g = S.apply(g, op)

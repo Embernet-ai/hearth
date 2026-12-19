@@ -37,11 +37,15 @@
   function text(v) {
     switch (v.k) {
       case "n": return formatNum(v.n);
-      case "s": case "e": return v.s;
+      case "s": return v.s.charAt(0) === "\uE000" ? shown(v.s) : v.s;
+      case "e": return v.s;
       case "b": return v.n ? "TRUE" : "FALSE";
     }
     return "";
   }
+  // a SPARKLINE or IMAGE answer is text that starts with a private marker and holds the drawing as JSON
+  function drawnOf(s) { if (typeof s !== "string" || s.charAt(0) !== "\uE000") { return null; } try { return JSON.parse(s.slice(1)); } catch (_) { return null; } }
+  function shown(s) { var d = drawnOf(s); return d && d.t === "image" ? d.u : ""; }
   function number(v) {
     switch (v.k) {
       case "": return [0, ""];
@@ -795,7 +799,7 @@
     moveRules(g, row, op);
   }
   // apply returns a new grid; the one it is given is left as it was.
-  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, rows: op.rows || 0, cols: op.cols || 0 }; }
+  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0 }; }
   // ---- merged blocks and the frozen edge ----
   // shiftSpan moves the span lo..hi for a row or column insert or delete; null when a delete takes all of it
   function shiftSpan(lo, hi, del, at, n) {
@@ -843,6 +847,57 @@
       out.push(clone(rule));
     }
     if (out.length) { g[key] = out; } else { delete g[key]; }
+  }
+  // shiftFormula moves every relative reference of a formula by dr rows and dc columns, as when it is copied; $ holds one
+  function shiftFormula(f, dr, dc) {
+    return f.replace(refRE, function (m, ca, col, ra, row, ca2, col2, ra2, row2) {
+      function mv(ca, col, ra, row) {
+        var r = parseInt(row, 10), ci = colIndex(col.toUpperCase());
+        if (!ca) { ci += dc; } if (!ra) { r += dr; }
+        if (ci < 0 || r < 1) { return "#REF!"; }
+        return ca + colName(ci) + ra + r;
+      }
+      var out = mv(ca, col, ra, row);
+      if (col2) { out += ":" + mv(ca2, col2, ra2, row2); }
+      return out;
+    });
+  }
+  // sortBlock sorts the rows of a block by its keys: numbers before text, empty cells last, equal rows in their order
+  function sortBlock(root, g, op) {
+    var m = op.merge;
+    if (!m || !op.keys || !op.keys.length || op.keys.length > 8) { throw new Error("bad edit"); }
+    var b = { r1: Math.min(m.r1, m.r2), c1: Math.min(m.c1, m.c2), r2: Math.max(m.r1, m.r2), c2: Math.max(m.c1, m.c2) };
+    if (b.r1 < 0 || b.c1 < 0 || b.r2 >= MAX_ROWS || b.c2 >= MAX_COLS || b.r2 - b.r1 > 20000) { throw new Error("bad edit"); }
+    op.keys.forEach(function (k) { if (k.col < b.c1 || k.col > b.c2) { throw new Error("bad edit"); } });
+    (g.merges || []).forEach(function (x) { if (x.r1 <= b.r2 && x.r2 >= b.r1 && x.c1 <= b.c2 && x.c2 >= b.c1) { throw new Error("bad edit"); } });
+    var first = op.header ? b.r1 + 1 : b.r1;
+    if (first >= b.r2) { return; }
+    var e = new Eval(g, root, op.tab || ""), rows = [], r, c, i;
+    function blank(v) { return v.k === "" || (v.k === "s" && v.s === ""); }
+    for (r = first; r <= b.r2; r++) { rows.push({ from: r, keys: op.keys.map(function (k) { return e.cell(addr(r, k.col)); }) }); }
+    // a stable sort: the position breaks a tie
+    rows.forEach(function (x, ix) { x.ix = ix; });
+    rows.sort(function (x, y) {
+      for (var n = 0; n < op.keys.length; n++) {
+        var vx = x.keys[n], vy = y.keys[n], bx = blank(vx), by = blank(vy);
+        if (bx || by) { if (bx && by) { continue; } return bx ? 1 : -1; }
+        var cmp = compare(vx, vy);
+        if (cmp === 0) { continue; }
+        return op.keys[n].desc ? -cmp : cmp;
+      }
+      return x.ix - y.ix;
+    });
+    var old = {};
+    for (r = first; r <= b.r2; r++) { for (c = b.c1; c <= b.c2; c++) { var a = addr(r, c); if (g.cells[a]) { old[a] = g.cells[a]; delete g.cells[a]; } } }
+    rows.forEach(function (rw, k) {
+      var to = first + k;
+      for (c = b.c1; c <= b.c2; c++) {
+        var cell = old[addr(rw.from, c)];
+        if (!cell) { continue; }
+        if (cell.v && cell.v[0] === "=" && to !== rw.from) { cell.v = "=" + shiftFormula(cell.v.slice(1), to - rw.from, 0); }
+        g.cells[addr(to, c)] = cell;
+      }
+    });
   }
   // mergeBlock merges a block, keeping the top left cell's content, or unmerges every block it touches
   function mergeBlock(g, op) {
@@ -900,6 +955,7 @@
         if (op.cols) { g.fc = op.cols; } else { delete g.fc; }
         break;
       case "merge": mergeBlock(g, op); break;
+      case "sort": sortBlock(root, g, op); break;
       case "cf": setRule(g, "cond", op.id, op.cond); break;
       case "dv": setRule(g, "valid", op.id, op.rule); break;
       case "ins": case "del":
@@ -970,6 +1026,7 @@
       }
       return a;
     }
+    if (a.t === "sort") { return { t: "noop" }; }
     if ((a.t === "cf" && a.cond) || (a.t === "dv" && a.rule)) {
       var rl = clone(a.cond || a.rule), rg = shiftRanges(rl.range, b.axis === "r", b.t === "del", b.at, b.n);
       if (!rg) { return { t: "noop" }; }
@@ -1003,11 +1060,52 @@
     for (var i = 0; i < v.length; i++) { if (rangesOf(v[i].range).some(function (x) { return r >= x.r1 && r <= x.r2 && c >= x.c1 && c <= x.c2; })) { return v[i]; } }
     return null;
   }
+  // ---- autofill: what a run of cells carries on with ----
+  var DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+  var MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+  function listOf(v) {
+    var l = v.toLowerCase(), names = [[DAYS, 3], [MONTHS, 3]], k;
+    for (k = 0; k < names.length; k++) {
+      var full = names[k][0].indexOf(l), abbr = names[k][0].map(function (x) { return x.slice(0, names[k][1]); }).indexOf(l);
+      if (full >= 0) { return { list: names[k][0], at: full, abbr: false }; }
+      if (abbr >= 0) { return { list: names[k][0], at: abbr, abbr: true }; }
+    }
+    return null;
+  }
+  function matchCase(from, to) { return from === from.toUpperCase() && from.length > 1 ? to.toUpperCase() : from[0] === from[0].toUpperCase() ? to[0].toUpperCase() + to.slice(1) : to; }
+  var isoRE = /^(\d{4})-(\d{2})-(\d{2})$/, tailNumRE = /^(.*?)(-?\d+)$/;
+  function isoOf(ms) { var d = new Date(ms); return d.getUTCFullYear() + "-" + ("0" + (d.getUTCMonth() + 1)).slice(-2) + "-" + ("0" + d.getUTCDate()).slice(-2); }
+  // fillSeries gives the n values that continue src, a list of what was typed: a number series by its step, dates by
+  // their day step, day and month names around their list, text ending in a number by counting, anything else by repeating
+  function fillSeries(src, n) {
+    var out = [], i, nums = src.map(function (s) { return /^\s*-?\d+(\.\d+)?\s*$/.test(s) ? parseFloat(s) : NaN; });
+    if (src.length >= 2 && nums.every(function (x) { return !isNaN(x); })) {
+      var step = nums[1] - nums[0], ok = true;
+      for (i = 2; i < nums.length; i++) { if (Math.abs(nums[i] - nums[i - 1] - step) > 1e-9) { ok = false; } }
+      if (ok) { for (i = 1; i <= n; i++) { out.push(String(Math.round((nums[nums.length - 1] + step * i) * 1e9) / 1e9)); } return out; }
+    }
+    var dates = src.map(function (s) { var m = isoRE.exec(s); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN; });
+    if (src.length >= 2 && dates.every(function (x) { return !isNaN(x); })) {
+      var ds = dates[1] - dates[0];
+      for (i = 1; i <= n; i++) { out.push(isoOf(dates[dates.length - 1] + ds * i)); }
+      return out;
+    }
+    if (src.length === 1) {
+      var li = listOf(src[0]);
+      if (li) { for (i = 1; i <= n; i++) { var w = li.list[(li.at + i) % li.list.length]; out.push(matchCase(src[0], li.abbr ? w.slice(0, 3) : w)); } return out; }
+      var t = tailNumRE.exec(src[0]);
+      if (t && t[1] !== "" && src[0][0] !== "=") { for (i = 1; i <= n; i++) { out.push(t[1] + (parseInt(t[2], 10) + i)); } return out; }
+      var d1 = isoRE.exec(src[0]);
+      if (d1) { for (i = 1; i <= n; i++) { out.push(isoOf(Date.UTC(+d1[1], +d1[2] - 1, +d1[3]) + 86400000 * i)); } return out; }
+    }
+    for (i = 0; i < n; i++) { out.push(src[i % src.length]); }
+    return out;
+  }
   function isStructure(op) { return op.t === "ins" || op.t === "del"; }
 
   window.HearthSheets = {
     colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
-    Eval: Eval, loadEngine: loadEngine, fromTyped: fromTyped, text: text, display: display, formatted: formatted, rangesOf: rangesOf, ruleAt: ruleAt,
+    Eval: Eval, loadEngine: loadEngine, fromTyped: fromTyped, text: text, display: display, formatted: formatted, drawnOf: drawnOf, rangesOf: rangesOf, ruleAt: ruleAt, shiftFormula: shiftFormula, fillSeries: fillSeries,
     rewriteRefs: rewriteRefs, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, emptyGrid: emptyGrid,
     MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
   };

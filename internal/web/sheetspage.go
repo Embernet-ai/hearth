@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/plant"
+	"github.com/Embernet-ai/hearth/internal/safefetch"
 	"github.com/Embernet-ai/hearth/internal/sheets"
 )
 
@@ -207,4 +209,26 @@ func (s *Server) postSheetTitle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/sheets/"+d.ID, http.StatusSeeOther)
+}
+
+// pictures is the one fetcher IMAGE uses: pictures only, 8 MB at most, kept for an hour, and never anything inside our network.
+var pictures = safefetch.New(safefetch.Options{Types: []string{"image/"}, MaxBytes: 8 << 20, Timeout: 12 * time.Second, CacheFor: time.Hour, CacheMax: 256})
+
+// getSheetImage serves a picture a sheet's IMAGE function names, fetched here so the page never loads from another site
+// and the person who typed the address never reaches an internal one through us. Only people who can open the sheet ask.
+func (s *Server) getSheetImage(w http.ResponseWriter, r *http.Request) {
+	if _, _, ok := s.openSheet(w, r); !ok {
+		return
+	}
+	res, err := pictures.Get(r.Context(), r.URL.Query().Get("u"))
+	if err != nil {
+		s.fail(w, r, http.StatusBadGateway, "that picture could not be fetched")
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", res.Type)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	h.Set("Cache-Control", "private, max-age=3600")
+	_, _ = w.Write(res.Body)
 }
