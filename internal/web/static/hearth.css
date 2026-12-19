@@ -1541,3 +1541,8 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .dk-ctxbar .dk-size { width: 3.5rem; }
 .dk-ctxbar .dk-glyph { min-width: 1.9rem; padding-left: .45rem; padding-right: .45rem; }
 .dk-ctxright { margin-left: auto; display: flex; align-items: center; gap: .4rem; }
+@media (max-width: 700px) {
+  .dk-menubar, .dk-ctxbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .dk-menubar > *, .dk-ctxbar > * { flex: none; }
+  .dk-ctxright { margin-left: .5rem; }
+}

@@ -694,6 +694,11 @@
       });
     });
     var menubar = el("div", "dk-menubar"), ctxbar = el("div", "dk-ctxbar sheet-tools"), openMenu = null;
+    // on a phone the bar scrolls sideways, so a panel opens fixed under its button, across the screen
+    function placePanel(panel, b) {
+      if (window.innerWidth >= 700) { panel.style.position = ""; panel.style.top = ""; panel.style.left = ""; panel.style.width = ""; return; }
+      var r = b.getBoundingClientRect(); panel.style.position = "fixed"; panel.style.top = r.bottom + "px"; panel.style.left = "8px"; panel.style.width = (window.innerWidth - 16) + "px"; panel.style.maxHeight = (window.innerHeight - r.bottom - 12) + "px";
+    }
     function closeMenus() { if (openMenu) { openMenu.panel.hidden = true; openMenu.btn.classList.remove("on"); openMenu = null; } }
     MENUS.forEach(function (m) {
       var wrap = el("div", "dk-menu"), b = el("button", "ghost small dk-menubtn", m[0]); b.type = "button"; b.setAttribute("aria-haspopup", "true");
@@ -709,9 +714,9 @@
       b.addEventListener("click", function (e) {
         e.stopPropagation();
         var was = openMenu && openMenu.panel === panel; closeMenus();
-        if (!was) { panel.hidden = false; b.classList.add("on"); openMenu = { panel: panel, btn: b }; }
+        if (!was) { panel.hidden = false; b.classList.add("on"); openMenu = { panel: panel, btn: b }; placePanel(panel, b); }
       });
-      b.addEventListener("mouseenter", function () { if (openMenu && openMenu.panel !== panel) { closeMenus(); panel.hidden = false; b.classList.add("on"); openMenu = { panel: panel, btn: b }; } });
+      b.addEventListener("mouseenter", function () { if (openMenu && openMenu.panel !== panel) { closeMenus(); panel.hidden = false; b.classList.add("on"); openMenu = { panel: panel, btn: b }; placePanel(panel, b); } });
       wrap.appendChild(b); wrap.appendChild(panel); menubar.appendChild(wrap);
     });
     document.addEventListener("click", function (e) { if (openMenu && !menubar.contains(e.target)) { closeMenus(); } });
