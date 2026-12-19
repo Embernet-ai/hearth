@@ -14,10 +14,9 @@ import (
 // fn is one worksheet function that works on already evaluated pieces.
 type fn func(e *Eval, n *node) Val
 
-var registry map[string]fn
+var registry = map[string]fn{}
 
 func init() {
-	registry = map[string]fn{}
 	registerMath()
 	registerStats()
 	registerText()
@@ -82,7 +81,13 @@ func (e *Eval) rng(n *node, i int) ([]Val, int, int) {
 	if n.args[i].k == 'g' {
 		return e.cells(n.args[i])
 	}
-	return []Val{e.eval(n.args[i])}, 1, 1
+	e.arr++
+	v := e.eval(n.args[i])
+	e.arr--
+	if v.K == 'a' {
+		return v.A.V, v.A.R, v.A.C
+	}
+	return []Val{v}, 1, 1
 }
 
 // nums gathers every number in the arguments from index from on, the way SUM does.
@@ -1922,10 +1927,19 @@ func registerLookup() {
 			return errv(er)
 		}
 		s = strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), "$", ""))
+		ev := e
+		if i := strings.LastIndexByte(s, '!'); i > 0 { // Tab!A1
+			name := strings.Trim(s[:i], "'")
+			t := e.tabs.root.ByName(name)
+			if t == nil {
+				return errv(ErrRef)
+			}
+			ev, s = e.tabs.eval(t), s[i+1:]
+		}
 		if _, _, ok := ParseAddr(s); !ok {
 			return errv(ErrRef)
 		}
-		return e.Cell(s)
+		return ev.Cell(s)
 	}
 }
 

@@ -12,7 +12,7 @@
     root.hearthSheet = true;
     var docId = root.dataset.sheet, canEdit = root.dataset.edit === "1";
     var state = { sel: { r: 0, c: 0, r2: 0, c2: 0 }, peers: [], me: "", editing: null, scrollTop: 0, dragging: false, ev: null, status: "" };
-    var grid = S.emptyGrid();
+    var doc = S.emptyGrid(), grid = doc, active = ""; // the whole sheet, the tab on show, and its ID (empty for the first)
     var session;
 
     // ---- layout ----
@@ -26,9 +26,10 @@
     var table = el("table", "sheet-grid");
     scroller.appendChild(spacer); scroller.appendChild(table);
     var charts = el("div", "sheet-charts");
+    var tabsEl = el("div", "sheet-tabs"); tabsEl.setAttribute("role", "tablist"); tabsEl.setAttribute("aria-label", "Sheets");
     bar.appendChild(cellBox); bar.appendChild(el("span", "sheet-fxl", "fx")); bar.appendChild(fx);
     root.textContent = "";
-    root.appendChild(tools); root.appendChild(bar); root.appendChild(scroller); root.appendChild(charts); root.appendChild(statusEl);
+    root.appendChild(tools); root.appendChild(bar); root.appendChild(scroller); root.appendChild(tabsEl); root.appendChild(charts); root.appendChild(statusEl);
     if (!canEdit) { fx.readOnly = true; }
 
     function btn(label, title, fn, cls) {
@@ -47,7 +48,8 @@
 
     // ---- reading the sheet ----
     var ev = null;
-    function evaluator() { if (!ev) { ev = new S.Eval(grid); } return ev; }
+    function evaluator() { if (!ev) { ev = new S.Eval(grid, doc, active); } return ev; }
+    function show(m) { doc = m; grid = S.tabOf(doc, active) || (active = "", doc); }
     function cellOf(a) { return grid.cells[a] || {}; }
     function rowsN() { return grid.rows; }
     function colsN() { return grid.cols; }
@@ -59,6 +61,7 @@
     function draw() { if (pending) { return; } pending = true; requestAnimationFrame(function () { pending = false; paint(); }); }
     function paint() {
       ev = null;
+      drawTabs();
       var h = scroller.clientHeight || 480;
       var first = Math.max(0, Math.floor(state.scrollTop / ROW_H) - 6), last = Math.min(rowsN() - 1, first + Math.ceil(h / ROW_H) + 12);
       spacer.style.height = (rowsN() * ROW_H + ROW_H) + "px";
@@ -83,8 +86,10 @@
           var a = S.addr(r, cc), cell = grid.cells[a], td = el("td", "sheet-cell");
           td.dataset.r = r; td.dataset.c = cc;
           var f = cell && cell.f;
-          if (cell && cell.v) {
-            var v = evaluator().cell(a);
+          var sv = null; // a cell an array formula filled
+          if (!(cell && cell.v) && evaluator().pre && evaluator().pre[a]) { sv = evaluator().cell(a); }
+          if ((cell && cell.v) || sv) {
+            var v = sv || evaluator().cell(a);
             td.textContent = S.display(v, f);
             if (v.k === "n") { td.classList.add("num"); }
             if (v.k === "e") { td.classList.add("err"); }
@@ -179,12 +184,50 @@
       return svg;
     }
 
+    // ---- the tabs along the bottom ----
+    function tabId() { return "t" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); }
+    function switchTo(id) {
+      if (id === active) { return; }
+      active = id; show(doc); ev = null;
+      state.sel = { r: 0, c: 0, r2: 0, c2: 0 }; state.editing = null; scroller.scrollTop = 0; scroller.scrollLeft = 0; state.scrollTop = 0;
+      draw();
+    }
+    function ask(label, def) { var v = window.prompt(label, def || ""); return v === null ? null : v.trim(); }
+    function drawTabs() {
+      tabsEl.textContent = "";
+      S.allTabs(doc).forEach(function (t) {
+        var id = t.id || "", on = id === active;
+        var b = el("button", "sheet-tab" + (on ? " on" : ""), S.tabName(t)); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", on ? "true" : "false");
+        b.addEventListener("click", function () { switchTo(id); });
+        if (canEdit) { b.addEventListener("dblclick", function () { var n = ask("Rename the sheet", S.tabName(t)); if (n) { send({ t: "rntab", tab: id, name: n }); } }); }
+        tabsEl.appendChild(b);
+      });
+      if (!canEdit) { return; }
+      var add = el("button", "ghost small sheet-tab-add", "+"); add.type = "button"; add.title = "Add a sheet"; add.setAttribute("aria-label", "Add a sheet");
+      add.addEventListener("click", function () { var id = tabId(); active = id; send({ t: "addtab", id: id }); });
+      tabsEl.appendChild(add);
+      var more = el("span", "sheet-tab-tools");
+      function mini(label, title, fn) { var x = el("button", "ghost small", label); x.type = "button"; x.title = title; x.setAttribute("aria-label", title); x.addEventListener("click", fn); more.appendChild(x); }
+      mini("Rename", "Rename this sheet", function () { var n = ask("Rename the sheet", S.tabName(grid)); if (n) { send({ t: "rntab", tab: active, name: n }); } });
+      mini("Duplicate", "Duplicate this sheet", function () { var id = tabId(), src = active; active = id; send({ t: "duptab", tab: src, id: id }); });
+      if (doc.tabs && doc.tabs.length) {
+        mini("Move left", "Move this sheet left", function () { var i = (doc.tabs || []).findIndex(function (x) { return x.id === active; }); if (i > 0) { send({ t: "mvtab", tab: active, at: i - 1 }); } });
+        mini("Move right", "Move this sheet right", function () { var i = (doc.tabs || []).findIndex(function (x) { return x.id === active; }); if (i >= 0) { send({ t: "mvtab", tab: active, at: i + 1 }); } });
+        mini("Delete", "Delete this sheet", function () {
+          if (!window.confirm("Delete the sheet " + S.tabName(grid) + "?")) { return; }
+          var gone = active; active = ""; send({ t: "deltab", tab: gone });
+        });
+      }
+      tabsEl.appendChild(more);
+    }
+
     // ---- sending edits ----
-    function send(op) { if (!canEdit || !session) { return; } session.edit(op); }
+    function send(op) { if (!canEdit || !session) { return; } if (active && !op.tab && !/tab$/.test(op.t)) { op.tab = active; } session.edit(op); }
     function setCells(list) { if (list.length) { send({ t: "set", cells: list }); } }
     function structure(op) {
       if (!canEdit || !session) { return; }
       state.status = "Saving the change..."; draw();
+      if (active && !op.tab) { op.tab = active; }
       session.editSync(op).then(function () { state.status = ""; draw(); });
     }
     function selCells() { var s = norm(state.sel), out = []; for (var r = s.r1; r <= s.r2; r++) { for (var c = s.c1; c <= s.c2; c++) { out.push(S.addr(r, c)); } } return out; }
@@ -353,8 +396,8 @@
       parse: S.parse, apply: S.apply, transform: S.transform, empty: function () { return false; }, diff: function () { return {}; }
     };
     session = new C.Session(docId, adapter, {
-      opened: function (m) { grid = m; draw(); },
-      remote: function (m) { grid = m; draw(); },
+      opened: function (m) { show(m); draw(); },
+      remote: function (m) { show(m); draw(); },
       peers: function (peers, me) {
         state.peers = peers; state.me = me; peersEl.textContent = "";
         peers.filter(function (p) { return p.id !== me; }).forEach(function (p) { var c = el("span", "collab-chip", p.name); c.style.borderColor = p.color; peersEl.appendChild(c); });

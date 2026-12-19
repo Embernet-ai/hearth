@@ -230,11 +230,16 @@
     return out;
   }
 
-  function Eval(g) { this.g = g; this.memo = {}; this.stack = {}; this.asts = {}; this.pre = engineValues(g); }
+  // Eval works out one tab: g is that tab's grid; root and tab say where it sits when the sheet has several, so the
+// Go engine's answers for that tab are the ones used.
+  function Eval(g, root, tab) { this.g = g; this.memo = {}; this.stack = {}; this.asts = {}; var all = engineValues(root || g); this.pre = all ? all[tab || ""] || null : null; }
   Eval.prototype.cell = function (a) {
     if (Object.prototype.hasOwnProperty.call(this.memo, a)) { return this.memo[a]; }
     var c = this.g.cells[a];
-    if (!c || !c.v) { return EMPTY; }
+    if (!c || !c.v) { // an empty cell may still hold what an array formula above or beside it spilled
+      if (this.pre && this.pre[a]) { var sp = this.pre[a]; return { k: sp.k, n: sp.n || 0, s: sp.s || "" }; }
+      return EMPTY;
+    }
     if (c.v[0] !== "=") { var t = fromTyped(c.v); this.memo[a] = t; return t; }
     if (this.pre && this.pre[a]) { var p = this.pre[a]; var w = p.k === "" ? num(0) : { k: p.k, n: p.n || 0, s: p.s || "" }; this.memo[a] = w; return w; }
     if (this.stack[a]) { return err(E.CIRC); }
@@ -520,7 +525,21 @@
     }
     return wr(set(a, lo)) + ":" + wr(set(b, hi));
   }
-  function rewriteRefs(f, row, del, at, n) {
+  // the tab name written just before a reference, "" when there is none
+  function qualifierBefore(f, s) {
+    if (s < 2 || f[s - 1] !== "!") { return ""; }
+    var j;
+    if (f[s - 2] === "'") {
+      j = s - 3;
+      while (j >= 0) { if (f[j] === "'") { if (j > 0 && f[j - 1] === "'") { j -= 2; continue; } break; } j--; }
+      return j < 0 ? "" : f.slice(j + 1, s - 2).replace(/''/g, "'");
+    }
+    j = s - 2;
+    while (j >= 0 && identChar(f[j])) { j--; }
+    return f.slice(j + 1, s - 1);
+  }
+  function rewriteRefs(f, row, del, at, n, selfIsTarget, target) {
+    if (selfIsTarget === undefined) { selfIsTarget = true; }
     var out = "", i = 0;
     while (i < f.length) {
       if (f[i] === '"') {
@@ -537,7 +556,8 @@
       var s = i + m.index, e = s + m[0].length;
       var ok = (s === 0 || !identChar(f[s - 1])) && (e >= f.length || (!identChar(f[e]) && f[e] !== "("));
       if (!ok) { out += f.slice(i, e); i = e; continue; }
-      out += f.slice(i, s) + moveRef(m, row, del, at, n);
+      var qn = qualifierBefore(f, s);
+      if ((qn === "" && selfIsTarget) || (qn !== "" && target && qn.toLowerCase() === target.toLowerCase())) { out += f.slice(i, s) + moveRef(m, row, del, at, n); } else { out += f.slice(i, e); }
       i = e;
     }
     return out;
@@ -555,7 +575,107 @@
   }
   function clone(g) { return JSON.parse(JSON.stringify(g)); }
   function sameFormat(f) { for (var k in f) { if (f[k]) { return false; } } return true; }
-  function structure(g, op) {
+  var MAX_TABS = 50;
+  function tabName(g) { return g.name || "Sheet1"; }
+  function allTabs(root) { return [root].concat(root.tabs || []); }
+  function tabOf(root, id) {
+    if (!id) { return root; }
+    var t = (root.tabs || []).filter(function (x) { return x.id === id; });
+    return t.length ? t[0] : null;
+  }
+  function byName(root, name) {
+    var f = allTabs(root).filter(function (x) { return tabName(x).toLowerCase() === String(name).toLowerCase(); });
+    return f.length ? f[0] : null;
+  }
+  var qualRE = /(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(\$?[A-Za-z]{1,3}\$?[0-9]{1,5}(?::\$?[A-Za-z]{1,3}\$?[0-9]{1,5})?)/g;
+  function quoteTab(name) { return /^[A-Za-z_][A-Za-z0-9_.]*$/.test(name) && !/^[A-Za-z]{1,3}[0-9]{1,5}$/.test(name) ? name : "'" + name.replace(/'/g, "''") + "'"; }
+  // rewrite the Tab!A1 references of a formula, leaving string literals alone
+  function mapQualified(f, fn) {
+    var out = "", i = 0;
+    while (i < f.length) {
+      if (f[i] === '"') {
+        var j = i + 1;
+        while (j < f.length) { if (f[j] === '"') { if (f[j + 1] === '"') { j += 2; continue; } break; } j++; }
+        if (j >= f.length) { j = f.length - 1; }
+        out += f.slice(i, j + 1); i = j + 1; continue;
+      }
+      var nx = f.indexOf('"', i), seg = nx >= 0 ? f.slice(i, nx) : f.slice(i);
+      out += seg.replace(qualRE, function (m, q1, q2, ref) { var r = fn(q1 !== undefined ? q1.replace(/''/g, "'") : q2, ref); return r === null ? m : r; });
+      i += seg.length;
+    }
+    return out;
+  }
+  function eachFormula(root, fn) {
+    allTabs(root).forEach(function (t) { var k; for (k in t.cells) { var c = t.cells[k]; if (c.v && c.v[0] === "=") { c.v = fn(c.v); } } });
+  }
+  function checkName(root, name, self) {
+    if (typeof name !== "string" || !name.trim() || name.length > 100) { throw new Error("bad name"); }
+    allTabs(root).forEach(function (o) { if (o !== self && tabName(o).toLowerCase() === name.toLowerCase()) { throw new Error("name taken"); } });
+  }
+  function tabOp(root, op) {
+    var t, i, k;
+    switch (op.t) {
+      case "addtab": case "duptab": {
+        if ((root.tabs || []).length + 1 >= MAX_TABS || !op.id || tabOf(root, op.id) || op.id.length > 40) { throw new Error("bad tab"); }
+        var name = op.name;
+        if (!name) { for (i = (root.tabs || []).length + 2; ; i++) { name = "Sheet" + i; if (!byName(root, name)) { break; } } }
+        checkName(root, name, null);
+        var nt;
+        if (op.t === "duptab") {
+          var src = tabOf(root, op.tab);
+          if (!src) { throw new Error("no such tab"); }
+          nt = clone(src); delete nt.tabs;
+          nt.cells = nt.cells || {};
+        } else { nt = emptyGrid(); }
+        nt.id = op.id; nt.name = name;
+        root.tabs = (root.tabs || []).concat([nt]);
+        return true;
+      }
+      case "rntab": {
+        t = tabOf(root, op.tab);
+        if (!t) { return true; }
+        checkName(root, op.name, t);
+        var old = tabName(t);
+        t.name = op.name;
+        eachFormula(root, function (f) { return mapQualified(f, function (q, ref) { return q.toLowerCase() === old.toLowerCase() ? quoteTab(op.name) + "!" + ref : null; }); });
+        return true;
+      }
+      case "deltab": {
+        if (!(root.tabs || []).length) { throw new Error("last tab"); }
+        t = tabOf(root, op.tab);
+        if (!t) { return true; }
+        var gone = tabName(t);
+        if (!op.tab) {
+          var next = root.tabs[0], rest = root.tabs.slice(1);
+          for (k in root) { delete root[k]; }
+          root.rows = next.rows; root.cols = next.cols; root.cells = next.cells;
+          if (next.w) { root.w = next.w; }
+          if (next.charts) { root.charts = next.charts; }
+          if (next.name) { root.name = next.name; }
+          if (rest.length) { root.tabs = rest; }
+        } else {
+          root.tabs = root.tabs.filter(function (x) { return x.id !== op.tab; });
+          if (!root.tabs.length) { delete root.tabs; }
+        }
+        eachFormula(root, function (f) { return mapQualified(f, function (q) { return q.toLowerCase() === gone.toLowerCase() ? "#REF!" : null; }); });
+        return true;
+      }
+      case "mvtab": {
+        var list = root.tabs || [];
+        for (i = 0; i < list.length; i++) {
+          if (list[i].id === op.tab) {
+            var mv = list.splice(i, 1)[0], to = Math.min(Math.max(op.at || 0, 0), list.length);
+            list.splice(to, 0, mv);
+            return true;
+          }
+        }
+        return true;
+      }
+      case "noop": return true;
+    }
+    return false;
+  }
+  function structure(g, op, selfName) {
     var row = op.axis === "r", limit = row ? MAX_ROWS : MAX_COLS, size = row ? g.rows : g.cols;
     if (op.t === "ins" && size + op.n > limit) { throw new Error("too big"); }
     var moved = {}, k;
@@ -577,13 +697,16 @@
       }
       g.w = w;
     }
-    for (k in g.cells) { var cell = g.cells[k]; if (cell.v && cell.v[0] === "=") { cell.v = rewriteRefs(cell.v, row, op.t === "del", op.at, op.n); } }
+    for (k in g.cells) { var cell = g.cells[k]; if (cell.v && cell.v[0] === "=") { cell.v = rewriteRefs(cell.v, row, op.t === "del", op.at, op.n, true, selfName); } }
     (g.charts || []).forEach(function (ch) { ch.range = rewriteRefs(ch.range, row, op.t === "del", op.at, op.n); });
   }
   // apply returns a new grid; the one it is given is left as it was.
-  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id }; }
+  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name }; }
   function apply(g0, op0) {
-    var g = clone(g0), op = norm(op0);
+    var root = clone(g0), op = norm(op0);
+    if (tabOp(root, op)) { return root; }
+    var g = tabOf(root, op.tab);
+    if (!g) { return root; } // an edit for a tab that has since gone is dropped
     switch (op.t) {
       case "set":
         (op.cells || []).forEach(function (s) {
@@ -599,7 +722,12 @@
         break;
       case "ins": case "del":
         if (!(op.n >= 1) || !(op.at >= 0) || (op.axis !== "r" && op.axis !== "c")) { throw new Error("bad edit"); }
-        structure(g, op);
+        structure(g, op, tabName(g));
+        allTabs(root).forEach(function (o) {
+          if (o === g) { return; }
+          var k2;
+          for (k2 in o.cells) { var c2 = o.cells[k2]; if (c2.v && c2.v[0] === "=") { c2.v = rewriteRefs(c2.v, op.axis === "r", op.t === "del", op.at, op.n, false, tabName(g)); } }
+        });
         break;
       case "w":
         if (colIndex(op.col) < 0 || op.px < 0 || op.px > 2000) { throw new Error("bad edit"); }
@@ -617,7 +745,7 @@
       }
       default: throw new Error("bad edit");
     }
-    return g;
+    return root;
   }
   function transformStructure(a, b) {
     if (a.t === "ins" && b.t === "ins") { if (b.at <= a.at) { a.at += b.n; } }
@@ -636,7 +764,8 @@
   }
   function transform(a0, b0) {
     var a = norm(clone(a0)), b = norm(b0);
-    if (b.t !== "ins" && b.t !== "del") { return a; }
+    if (b.t === "deltab") { return (a.tab === b.tab && a.t !== "addtab" && a.t !== "duptab") ? { t: "noop" } : a; }
+    if (a.tab !== b.tab || (b.t !== "ins" && b.t !== "del")) { return a; }
     if (a.t === "set") {
       var kept = [];
       (a.cells || []).forEach(function (s) {
@@ -667,7 +796,7 @@
   window.HearthSheets = {
     colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
     Eval: Eval, loadEngine: loadEngine, fromTyped: fromTyped, text: text, display: display,
-    rewriteRefs: rewriteRefs, parse: parse, apply: apply, transform: transform, isStructure: isStructure, emptyGrid: emptyGrid,
+    rewriteRefs: rewriteRefs, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, emptyGrid: emptyGrid,
     MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
   };
 })();

@@ -579,7 +579,6 @@ func registerMore() {
 		}
 	}
 	r["MAXA"], r["MINA"] = ext(true), ext(false)
-	r["MODE.MULT"] = r["MODE"]
 	pr := func(e *Eval, n *node, mode string) Val {
 		a, er := xs(e, n, 0)
 		if er != "" {
@@ -1198,14 +1197,22 @@ func registerMore() {
 		if len(n.args) == 0 || n.args[0].k != 'r' {
 			return errv(ErrValue)
 		}
-		c := e.g.Cells[n.args[0].r1]
+		ev := e.forNode(n.args[0])
+		if ev == nil {
+			return errv(ErrRef)
+		}
+		c := ev.g.Cells[n.args[0].r1]
 		return boolean(c != nil && strings.HasPrefix(c.V, "="))
 	}
 	r["FORMULATEXT"] = func(e *Eval, n *node) Val {
 		if len(n.args) == 0 || n.args[0].k != 'r' {
 			return errv(ErrValue)
 		}
-		c := e.g.Cells[n.args[0].r1]
+		ev := e.forNode(n.args[0])
+		if ev == nil {
+			return errv(ErrRef)
+		}
+		c := ev.g.Cells[n.args[0].r1]
 		if c == nil || !strings.HasPrefix(c.V, "=") {
 			return errv(ErrNA)
 		}
