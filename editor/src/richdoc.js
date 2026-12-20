@@ -61,12 +61,50 @@ const Carets = Extension.create({
 const FONTS = ['Arial', 'Georgia', 'Times New Roman', 'Courier New', 'Verdana', 'Trebuchet MS', 'Comic Sans MS', 'Impact', 'Inter', 'Roboto', 'Lato', 'Open Sans', 'Merriweather']
 const SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 30, 36, 48, 60, 72, 96]
 
-function json(url, body) {
+// The JSON of a document, written once per block. A save sends the whole document, and on a long one turning every block back into JSON and text
+// was a few milliseconds of every few keystrokes; a block that has not changed is the same object it was, so its text is kept and reused.
+const blockJSON = new WeakMap()
+function docJSONString(doc) {
+  const parts = []
+  doc.forEach((c) => {
+    let t = blockJSON.get(c)
+    if (t === undefined) {
+      t = JSON.stringify(c.toJSON())
+      blockJSON.set(c, t)
+    }
+    parts.push(t)
+  })
+  let head = '{"type":"doc"'
+  for (const _ in doc.attrs) {
+    head += ',"attrs":' + JSON.stringify(doc.attrs)
+    break
+  }
+  return head + (parts.length ? ',"content":[' + parts.join(',') + ']' : '') + '}'
+}
+
+// after a long document opens, its blocks are turned into text a few at a time while nobody is typing, so the first save does not have to do all of them at once
+function warmJSON(doc, alive) {
+  const kids = []
+  doc.forEach((c) => kids.push(c))
+  let i = 0
+  const step = () => {
+    if (!alive()) return
+    const t0 = performance.now()
+    while (i < kids.length && performance.now() - t0 < 6) {
+      if (!blockJSON.has(kids[i])) blockJSON.set(kids[i], JSON.stringify(kids[i].toJSON()))
+      i++
+    }
+    if (i < kids.length) setTimeout(step, 20)
+  }
+  setTimeout(step, 200)
+}
+
+function json(url, body, raw) {
   const opt = { credentials: 'same-origin', headers: { Accept: 'application/json' } }
   if (body !== undefined) {
     opt.method = 'POST'
     opt.headers['Content-Type'] = 'application/json'
-    opt.body = JSON.stringify(body)
+    opt.body = raw ? body : JSON.stringify(body)
   }
   return fetch(url, opt).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 }
@@ -195,11 +233,17 @@ class Session {
   }
 
   schedule() {
-    if (this.timer || this.dead || !this.editor) return
+    if (this.dead || !this.editor) return
+    // a save goes up 120 ms after the last key, and at the latest two and a half seconds after the first one nobody has sent yet: a person typing is not
+    // interrupted every few keys by the whole document being turned into text and posted
+    const now = performance.now()
+    if (!this.dirtySince) this.dirtySince = now
+    clearTimeout(this.timer)
     this.timer = setTimeout(() => {
       this.timer = null
+      this.dirtySince = 0
       this.flush()
-    }, 120)
+    }, now - this.dirtySince > 2500 ? 0 : 120)
   }
 
   async flush() {
@@ -211,10 +255,11 @@ class Session {
     s.setSaved('Saving')
     let r
     try {
-      r = await json(`/collab/${s.id}/ops`, {
-        base: s.rev,
-        op: { client: s.client, steps: sendable.steps.map((x) => x.toJSON()), doc: s.editor.state.doc.toJSON() },
-      })
+      r = await json(
+        `/collab/${s.id}/ops`,
+        `{"base":${JSON.stringify(s.rev)},"op":{"client":${JSON.stringify(s.client)},"steps":${JSON.stringify(sendable.steps.map((x) => x.toJSON()))},"doc":${docJSONString(s.editor.state.doc)}}}`,
+        true,
+      )
     } catch (e) {
       s.sending = false
       setTimeout(() => s.flush(), 1500)
@@ -323,11 +368,40 @@ class Session {
     if (el) el.textContent = t
   }
 
+  // The status line counts every word of the document, which reads the whole text. On a long document that is most of what a keystroke cost
+  // (DOCSPEED 2026-12-19: 15 of 33 ms of script per key on a 60,000 word file), so a long document counts when typing pauses and a short one counts at once.
   status() {
     if (!this.editor) return
+    // the page count shows as soon as it changes; the words are counted when typing pauses
+    const ls = layoutState(this.editor.state)
+    const pages = ls && ls.paged ? ls.total : 0
+    if (!this.statusShown || pages !== this.statusPages || this.editor.state.doc.content.size <= 20000) {
+      this.statusPages = pages
+      this.statusNow()
+      return
+    }
+    const now = performance.now()
+    if (!this.statusSince) this.statusSince = now
+    clearTimeout(this.statusTimer)
+    if (now - this.statusSince > 1500) {
+      this.statusNow()
+      return
+    }
+    this.statusTimer = setTimeout(() => this.statusNow(), 250)
+  }
+
+  statusNow() {
+    clearTimeout(this.statusTimer)
+    this.statusSince = 0
+    this.statusShown = true
+    if (!this.editor || this.dead || this.editor.isDestroyed) return
     const el = this.host.querySelector('.rd-count')
     if (!el) return
-    const cc = this.editor.storage.characterCount
+    const doc = this.editor.state.doc
+    const cc = {
+      words: () => (this.counted && this.counted.doc === doc ? this.counted.w : this.count(doc).w),
+      characters: () => (this.counted && this.counted.doc === doc ? this.counted.c : this.count(doc).c),
+    }
     const ls = layoutState(this.editor.state)
     const pages = ls && ls.paged ? `, ${ls.total} ${ls.total === 1 ? 'page' : 'pages'}` : ''
     const { from, to, empty } = this.editor.state.selection
@@ -339,6 +413,12 @@ class Session {
     const picked = this.editor.state.doc.textBetween(from, to, ' ', ' ')
     const w = (picked.match(/\S+/g) || []).length
     el.textContent = `${w} of ${cc.words()} words, ${picked.length} of ${cc.characters()} characters${pages}`
+  }
+
+  count(doc) {
+    const cc = this.editor.storage.characterCount
+    this.counted = { doc, w: cc.words(), c: cc.characters() }
+    return this.counted
   }
 
   // ---- page setup: the document carries it, so everybody editing sees a change at once ----
@@ -662,16 +742,22 @@ class Session {
     }
     const g = geometry(ls.page)
     const edit = this.canEdit && this.mode !== 'view'
-    const key = JSON.stringify([ls.total, g.H, g.MT, g.MB, edit])
-    if (layer && layer.dataset.key === key) return
+    // the strips depend on the page setup, not on how many pages there are: a page more or less adds or drops a strip at the end instead of drawing them all again
+    const key = JSON.stringify([g.H, g.MT, g.MB, edit])
+    const same = layer && layer.dataset.key === key
+    if (same && layer.children.length === ls.total) return
     if (!layer) {
       layer = document.createElement('div')
       layer.className = 'rd-vr'
       layer.setAttribute('aria-label', 'Vertical ruler')
       pageEl.appendChild(layer)
     }
-    layer.dataset.key = key
-    layer.textContent = ''
+    if (same) {
+      while (layer.children.length > ls.total) layer.lastElementChild.remove()
+    } else {
+      layer.dataset.key = key
+      layer.textContent = ''
+    }
     const mk = (cls, top, h, text) => {
       const n = document.createElement('span')
       n.className = cls
@@ -681,7 +767,7 @@ class Session {
       return n
     }
     const inner = g.H - g.MT - g.MB
-    for (let k = 0; k < ls.total; k++) {
+    for (let k = layer.children.length; k < ls.total; k++) {
       const strip = document.createElement('div')
       strip.className = 'rd-vr-page'
       strip.style.top = k * (g.H + GAP) + 'px'
@@ -2421,6 +2507,7 @@ export function mount(host) {
       )
       s.status()
       s.toolbarState()
+      if (s.canEdit) warmJSON(s.editor.state.doc, () => !s.dead && s.editor && !s.editor.isDestroyed)
     })
     .catch((err) => {
       host.querySelector('.rd-scroll').textContent = 'This document could not be opened: ' + err.message
