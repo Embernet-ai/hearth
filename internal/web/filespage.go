@@ -19,7 +19,7 @@ import (
 type FileRow struct {
 	ID        string
 	Title     string
-	Kind      string // doc, sheet or deck
+	Kind      string // doc, sheet, deck or pdf
 	KindLabel string
 	Href      string
 	UpdatedAt string
@@ -28,7 +28,7 @@ type FileRow struct {
 // FilesPage is the data of the Files page.
 type FilesPage struct {
 	List   []FileRow
-	Filter string // "", doc, sheet or deck
+	Filter string // "", doc, sheet, deck or pdf
 	Spaces []*plant.Space
 	Error  string
 }
@@ -45,6 +45,11 @@ func fileRow(d *docs.Document) FileRow {
 		r.KindLabel, r.Href = "Slides", "/slides/"+d.ID
 		if r.Title == "" {
 			r.Title = "Untitled presentation"
+		}
+	case docs.KindPDF:
+		r.KindLabel, r.Href = "PDF", "/pdf/"+d.ID
+		if r.Title == "" {
+			r.Title = "Untitled PDF"
 		}
 	default:
 		r.KindLabel, r.Href = "Document", "/documents/"+d.ID
@@ -64,6 +69,8 @@ func filesKind(v string) string {
 		return docs.KindSheet
 	case "deck", "slides":
 		return docs.KindDeck
+	case "pdf", "pdfs":
+		return docs.KindPDF
 	}
 	return ""
 }
@@ -73,7 +80,7 @@ func (s *Server) filesList(w http.ResponseWriter, r *http.Request, problem strin
 	want := filesKind(r.URL.Query().Get("kind"))
 	var rows []FileRow
 	var stamps []int64
-	for _, k := range []string{docs.KindDoc, docs.KindSheet, docs.KindDeck} {
+	for _, k := range []string{docs.KindDoc, docs.KindSheet, docs.KindDeck, docs.KindPDF} {
 		if want != "" && want != k {
 			continue
 		}
@@ -156,6 +163,13 @@ func (s *Server) postFileImport(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = f.Close()
 	switch strings.ToLower(path.Ext(hdr.Filename)) {
+	case ".pdf":
+		// A PDF opens in the viewer. The old way, its text as an editable Document, is one box away.
+		if r.FormValue("convert") == "1" {
+			s.postImport(w, r)
+		} else {
+			s.postPDFImport(w, r)
+		}
 	case ".xlsx", ".xlsm", ".xls", ".ods", ".csv", ".tsv":
 		s.postSheetImport(w, r)
 	case ".pptx", ".odp":

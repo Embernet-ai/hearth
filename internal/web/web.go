@@ -1501,6 +1501,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /documents/import", s.postImport)
 	authed.HandleFunc("GET /files", s.getFiles)
 	authed.HandleFunc("GET /admin", s.getAdmin)
+	authed.HandleFunc("GET /pdf/{id}", s.getPDF)
 	authed.HandleFunc("POST /files/new", s.postFileNew)
 	authed.HandleFunc("POST /files/import", s.postFileImport)
 	authed.HandleFunc("GET /documents/import", func(w http.ResponseWriter, r *http.Request) {
@@ -2361,6 +2362,9 @@ func (s *Server) getDocument(w http.ResponseWriter, r *http.Request) {
 			return
 		} else if err == nil && d.Kind == docs.KindDeck {
 			http.Redirect(w, r, "/slides/"+d.ID, http.StatusSeeOther)
+			return
+		} else if err == nil && d.Kind == docs.KindPDF {
+			http.Redirect(w, r, "/pdf/"+d.ID, http.StatusSeeOther)
 			return
 		}
 	}

@@ -9,6 +9,7 @@
     { key: 'doc', label: 'Documents' },
     { key: 'sheet', label: 'Sheets' },
     { key: 'deck', label: 'Slides' },
+    { key: 'pdf', label: 'PDFs' },
   ];
   let kind = $state('doc');
   const namePh = $derived(kind === 'sheet' ? 'Untitled sheet' : kind === 'deck' ? 'Untitled presentation' : 'Untitled document');
@@ -33,12 +34,13 @@
     </form>
     <form method="post" action="/files/import" enctype="multipart/form-data" class="card stack" data-file-import>
       <h2>Import a file</h2>
-      <p class="muted small">Word, OpenDocument, Rich Text, EPUB, PDF, web page, Markdown and text files open as a Document. Excel, OpenDocument and CSV files open as a Sheet. PowerPoint and OpenDocument presentations open as Slides.</p>
+      <p class="muted small">A PDF opens in the viewer, as it is. Word, OpenDocument, Rich Text, EPUB, web page, Markdown and text files open as a Document. Excel, OpenDocument and CSV files open as a Sheet. PowerPoint and OpenDocument presentations open as Slides.</p>
       <label for="file-file">File</label><input id="file-file" name="file" type="file" required
         accept=".docx,.odt,.rtf,.epub,.pdf,.html,.htm,.md,.markdown,.txt,.xlsx,.xlsm,.xls,.ods,.csv,.tsv,.pptx,.odp">
       <label for="file-ititle">Name</label><input id="file-ititle" name="title" placeholder="The file's name">
       <label for="file-ispace">Folder</label>
       <select id="file-ispace" name="space"><option value="">Not filed</option>{#each F.rng(f?.Spaces) as [k2, d2]}<option value={S(d2?.ID)}>{d2?.Path}</option>{/each}</select>
+      <label class="check small"><input type="checkbox" name="convert" value="1"> A PDF becomes an editable Document (its text) instead of opening in the viewer</label>
       <div class="row"><button type="submit" class="primary">Import and open</button></div>
     </form>
   </div>

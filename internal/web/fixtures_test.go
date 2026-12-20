@@ -321,6 +321,9 @@ func fixtures() map[string]page {
 			ImportedManual: []timelog.ImportedEntry{{ID: "e9", DocumentID: "d9", DocTitle: "Shared job",
 				PersonName: "Pat", Minutes: 120, StartedAt: end, Assignees: []string{"Aria", "Gabriel"}}},
 			People: []docs.People{{ID: "p1", Name: "Gabriel"}}},
+		"pdf": {Title: "Safety manual", Doc: &docs.Document{ID: "d1", Kind: docs.KindPDF, Title: "Safety manual"},
+			Attachments: []docs.Attachment{{FileID: "f1", Filename: "safety-manual.pdf", ContentType: "application/pdf", Size: 120000}}},
+
 		"admindepartments": {Title: "Departments", CanManageSpaces: true, CanAdminSpaces: true,
 			Spaces: []*plant.Space{
 				{ID: "mine", Name: "White Team", Kind: "folder", Depth: 0, Path: "White Team", Documents: 2},
