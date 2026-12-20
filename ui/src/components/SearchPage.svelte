@@ -4,7 +4,7 @@
   // in the address. The top field's dropdown sends Enter here.
   import { untrack } from 'svelte';
   import { router } from '../lib/router.svelte';
-  import { fromApi, apiURL, defaultFetcher, parseSearchURL, searchURL, activeCount, emptyFilters, SINGLE, APP_LABELS, PAGE_SIZE, MIN_CHARS, type ApiResponse, type ApiFacet, type Filters } from '../lib/usearch';
+  import { fromApi, apiURL, askSettled, parseSearchURL, searchURL, activeCount, emptyFilters, SINGLE, APP_LABELS, PAGE_SIZE, MIN_CHARS, type ApiResponse, type ApiFacet, type Filters } from '../lib/usearch';
   import AskCard from './AskCard.svelte';
   import ResultRow from './ResultRow.svelte';
 
@@ -53,8 +53,7 @@
     const ctl = new AbortController();
     loading = true;
     failed = false;
-    defaultFetcher(apiURL(text, f, n, PAGE_SIZE), ctl.signal)
-      .then((r) => { if (!ctl.signal.aborted) { res = r; loading = false; } })
+    askSettled(apiURL(text, f, n, PAGE_SIZE), ctl.signal, (r, final) => { res = r; if (final) loading = false; })
       .catch(() => { if (!ctl.signal.aborted) { failed = true; loading = false; } });
     return () => ctl.abort();
   });
