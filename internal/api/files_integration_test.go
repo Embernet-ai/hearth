@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -156,6 +157,11 @@ func TestFilesOverTheAPIBrowseOpenSaveAndMove(t *testing.T) {
 	}
 	if code, _, _ := rawCall(t, f, readTok, "PUT", "/v1/documents/"+id+"/file", "application/pdf", pdf2); code != http.StatusForbidden {
 		t.Errorf("a read token saved a file: %d", code)
+	}
+
+	// The list weighs the file that is there now, not the one it replaced.
+	if _, _, raw := f.call(t, adminTok, "GET", "/v1/documents?kind=pdf&space_id="+ops, nil); !bytes.Contains([]byte(raw), []byte(fmt.Sprintf(`"size":%d`, len(pdf2)))) {
+		t.Errorf("the list still weighs the old file: %s", raw)
 	}
 
 	// Move it to another folder.

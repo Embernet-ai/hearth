@@ -72,8 +72,8 @@ func (s *Service) authorsAndSizes(ctx context.Context, orgID string, list []*doc
 	if rows, err := s.db.Query(ctx, `
 		SELECT d.id::text,
 		       CASE WHEN d.kind = 'pdf' THEN COALESCE((SELECT f.size_bytes FROM entity_links l JOIN files f ON f.id = l.to_id
-		            WHERE l.from_type = 'document' AND l.from_id = d.id AND l.to_type = 'file' AND l.kind = 'attachment'
-		            ORDER BY l.created_at LIMIT 1), 0)
+		            WHERE l.from_type = 'document' AND l.from_id = d.id AND l.to_type = 'file' AND l.kind = 'attachment' AND f.deleted_at IS NULL
+		            ORDER BY f.created_at LIMIT 1), 0)
 		            ELSE octet_length(d.body) END
 		  FROM documents d WHERE d.org_id = $1 AND d.id = ANY($2::uuid[])`, orgID, ids); err == nil {
 		for rows.Next() {
