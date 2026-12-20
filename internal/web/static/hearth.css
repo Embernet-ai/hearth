@@ -1315,17 +1315,17 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 .sheet-tab-add { flex: none; min-width: 2rem; }
 .sheet-tab-tools { display: inline-flex; gap: .2rem; margin-left: auto; flex: none; }
 .sheet-tab-tools button.ghost { min-height: 1.8rem; font-size: .78rem; padding: 0 .55rem; border: 1px solid var(--line, #8886); border-radius: 8px; background: transparent; }
-.sheet-scroll { position: relative; overflow: auto; height: min(68vh, 40rem); border: 1px solid var(--line, #8886); border-radius: 6px; outline: none; background: var(--bg, #fff); }
+.sheet-scroll { position: relative; overflow: auto; height: max(22rem, calc(100vh - 12.5rem)); height: max(22rem, calc(100dvh - 12.5rem)); border: 1px solid var(--line, #8886); border-radius: 6px; outline: none; background: var(--bg, #fff); }
 .sheet-scroll:focus-visible { outline: none; border-color: #1c7ed6; box-shadow: 0 0 0 1px #1c7ed6; }
 .sheet-spacer { position: absolute; top: 0; left: 0; width: 1px; pointer-events: none; }
-.sheet-grid { border-collapse: collapse; table-layout: fixed; position: relative; font-size: .85rem; }
-.sheet-grid th { background: var(--soft, #8881); font-weight: 500; position: sticky; top: 0; z-index: 2; border: 1px solid var(--line, #8886); height: 24px; padding: 0 .3rem; user-select: none; }
-.sheet-grid th.sheet-row { position: sticky; left: 0; z-index: 1; top: auto; width: 46px; min-width: 46px; text-align: center; }
-.sheet-grid th.sheet-corner { left: 0; z-index: 3; width: 46px; min-width: 46px; }
+.sheet-grid { border-collapse: collapse; table-layout: fixed; position: relative; font-size: var(--zfont, .85rem); }
+.sheet-grid th { background: var(--soft, #8881); font-weight: 500; position: sticky; top: 0; z-index: 2; border: 1px solid var(--line, #8886); height: var(--zrow, 24px); padding: 0 .3rem; user-select: none; }
+.sheet-grid th.sheet-row { position: sticky; left: 0; z-index: 1; top: auto; width: var(--zhead, 46px); min-width: var(--zhead, 46px); text-align: center; }
+.sheet-grid th.sheet-corner { left: 0; z-index: 3; width: var(--zhead, 46px); min-width: var(--zhead, 46px); }
 .sheet-grid th.on { background: #1c7ed633; }
 .sheet-grid th.sheet-col { position: sticky; }
 .sheet-grip { position: absolute; right: 0; top: 0; bottom: 0; width: 5px; cursor: col-resize; }
-.sheet-grid td { border: 1px solid var(--line, #8883); padding: 0 .3rem; height: 24px; max-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: cell; }
+.sheet-grid td { border: 1px solid var(--line, #8883); padding: 0 .3rem; height: var(--zrow, 24px); max-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: cell; }
 .sheet-grid td.num { text-align: right; }
 .sheet-grid td.frozen { position: sticky; background: var(--bg, #fff); }
 .sheet-grid th.sheet-col.frozen { position: sticky; }
@@ -1923,3 +1923,60 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .rd-note, .rd-event { border: 1px solid var(--line, #d0d4da); border-radius: .4rem; padding: .4rem .5rem; display: flex; flex-direction: column; gap: .25rem; }
 .rd-spell-row { align-items: center; gap: .5rem; flex-wrap: wrap; }
 @media (max-width: 640px) { .rd-side { width: auto; max-height: 40vh; position: static; } }
+
+
+/* Sheets chrome: the same menu bar and one icon toolbar Docs and Slides have; the grid takes the rest of the screen */
+.sheet-page { gap: .35rem; }
+.sheet-head-slim { align-items: center; }
+.sheet-head-slim .sheet-title { font-size: 1.05rem; min-width: 12rem; padding: .15rem .4rem; border-color: transparent; background: transparent; }
+.sheet-head-slim .sheet-title:hover, .sheet-head-slim .sheet-title:focus { border-color: var(--line, #8886); }
+.sheet-head-slim h1 { font-size: 1.05rem; margin: 0; }
+.sheet { gap: .3rem; }
+.sheet-chrome { display: flex; flex-direction: column; gap: .2rem; }
+.sheet-chrome .dk-ctxbar { padding: .15rem .35rem; gap: .1rem; min-height: 2.1rem; border-radius: 8px; }
+.sheet-ico { display: inline-flex; align-items: center; justify-content: center; pointer-events: none; }
+.sheet-chrome .dk-glyph { min-height: 1.9rem; min-width: 1.9rem; padding: 0 .35rem; }
+.sheet-chrome .dk-glyph.sheet-txt { font-size: .72rem; padding: 0 .25rem; }
+.sheet-chrome .dk-ctxbar select { min-height: 1.9rem; padding: 0 .3rem; font-size: .8rem; }
+.sheet-chrome .sheet-zoom { width: 4.4rem; } .sheet-chrome .sheet-fmtsel { width: 6.6rem; } .sheet-chrome .sheet-fontsel { width: 6.6rem; } .sheet-chrome .sheet-sizesel { width: 3.6rem; }
+.sheet-icosel { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 2.3rem; height: 1.9rem; border-radius: 8px; border: 1px solid transparent; }
+.sheet-icosel:hover { background: var(--hover, #8881); border-color: var(--line, #8886); }
+.sheet-icosel select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.sheet-icosel .sheet-ico::after { content: ""; border: 3px solid transparent; border-top-color: currentColor; margin: 4px 0 0 2px; }
+.sheet-colorico { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 2.1rem; height: 1.9rem; border-radius: 8px; padding: 0; }
+.sheet-colorico:hover { background: var(--hover, #8881); }
+.sheet-colorico .sheet-cico { position: relative; display: inline-flex; flex-direction: column; align-items: center; }
+.sheet-colorico .sheet-sw { display: block; width: 16px; height: 3px; margin-top: -3px; border-radius: 1px; }
+main .sheet-colorico input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.sheet-chrome .sheet-sep { width: 1px; height: 1.3rem; background: #8886; margin: 0 .25rem; flex: none; }
+.sheet-chrome .tb-b { font-weight: 700; } .sheet-chrome .tb-i { font-style: italic; } .sheet-chrome .tb-u { text-decoration: underline; } .sheet-chrome .tb-s { text-decoration: line-through; }
+.dk-subpanel { position: fixed; z-index: 40; min-width: 12rem; }
+.dk-sub > button .dk-mi-key { font-size: .7rem; }
+.sheet-ctx { z-index: 60; min-width: 14rem; }
+.dk-mi.lbl > label { gap: 1rem; }
+.sheet-panel-wrap { position: relative; }
+.sheet-panel-wrap .sheet-panel { padding-right: 2.2rem; }
+.sheet-panel-x { position: absolute; top: .3rem; right: .4rem; min-width: 1.7rem; min-height: 1.7rem; padding: 0; }
+.sheet-panel[hidden] + .sheet-panel-x { display: none; }
+.sheet-bar[hidden] { display: none; }
+.sheet.no-grid .sheet-grid td { border-color: transparent; }
+.sheet-keys { border-collapse: collapse; font-size: .85rem; } .sheet-keys td { padding: .15rem 1rem .15rem 0; } .sheet-keycap { color: var(--muted, #8b949e); font-family: ui-monospace, monospace; }
+.sheet-tabs { padding-top: .1rem; padding-bottom: .1rem; }
+@media (max-width: 700px) {
+  .sheet-chrome .dk-menubar, .sheet-chrome .dk-ctxbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .sheet-chrome .dk-menubar > *, .sheet-chrome .dk-ctxbar > * { flex: none; }
+  .dk-subpanel { position: static; box-shadow: none; border: 0; padding-left: .8rem; }
+  .sheet-scroll { height: max(20rem, calc(100dvh - 15rem)); }
+}
+.sheet-chrome .dk-ctxbar { min-height: 2.1rem; }
+.sheet-chrome .dk-ctxbar .dk-glyph { min-width: 1.75rem; min-height: 1.75rem; padding: 0 .2rem; border-color: transparent; }
+.sheet-chrome .dk-ctxbar .dk-glyph:hover { border-color: var(--line, #8886); }
+.sheet-chrome .dk-ctxbar select { min-height: 1.75rem; }
+.sheet-chrome .sheet-zoom { width: 3.9rem; } .sheet-chrome .sheet-fmtsel { width: 5.6rem; } .sheet-chrome .sheet-fontsel { width: 5.4rem; } .sheet-chrome .sheet-sizesel { width: 3.5rem; }
+.sheet-icosel { min-width: 2.1rem; height: 1.75rem; } .sheet-colorico { min-width: 1.9rem; height: 1.75rem; }
+.sheet-chrome .sheet-sep { margin: 0 .1rem; }
+.sheet-chrome .dk-menupanel .dk-mi > button, .sheet-ctx .dk-mi > button { padding: .2rem .6rem; min-height: 0; }
+.sheet-chrome .dk-menupanel .dk-mi.lbl > label { padding: .15rem .6rem; }
+.sheet-ctx .dk-mi > button { padding: .2rem .6rem; min-height: 0; }
+.sheet-chrome .dk-menupanel, .sheet-ctx { padding: .2rem; }
+.sheet-icosel { min-width: 1.9rem; } .sheet-chrome .sheet-sep { margin: 0; }
