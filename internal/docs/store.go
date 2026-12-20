@@ -2,6 +2,7 @@ package docs
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/core"
@@ -12,6 +13,9 @@ import (
 // HEARTH_BACKEND=emberops the same calls are served from EmberOPS
 // (internal/emberops/stores). Callers hold a Store, never a *Service.
 type Store interface {
+	Blocks(ctx context.Context, orgID string) ([]Block, error)
+	SaveBlock(ctx context.Context, orgID, principalID, name string, content json.RawMessage) (string, error)
+	ArchiveBlock(ctx context.Context, orgID, id string) error
 	ApplyExternal(ctx context.Context, orgID, id string, c ExternalChange) error
 	ChecklistItemDoc(ctx context.Context, orgID, itemID string) (string, error)
 	ExternalMarks(ctx context.Context, ids []string) (map[string]string, error)
