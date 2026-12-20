@@ -138,9 +138,11 @@ type Spine interface {
 }
 
 type Service struct {
-	db       *pgxpool.Pool
-	subjects Subjects
-	docs     Spine
+	db *pgxpool.Pool
+	// pictureBase and pictureIssuer are WithPictures: where pictures are served and whose subjects name them. Empty leaves that route 404.
+	pictureBase, pictureIssuer string
+	subjects                   Subjects
+	docs                       Spine
 	// rich is the editing layer for rich documents (WithRich): their text read, added to and replaced the way the editor edits them. Nil leaves those routes 404.
 	rich RichEditor
 	// crmStore and sales are the CRM endpoints' services (WithCRM). Nil leaves
@@ -371,6 +373,7 @@ func (s *Service) Routes() http.Handler {
 	s.scheduleRoutes(mux)
 	s.machineRoutes(mux)
 	s.spaceRoutes(mux)
+	s.pictureRoutes(mux)
 	return s.authenticated(mux)
 }
 

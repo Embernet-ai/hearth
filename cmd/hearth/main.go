@@ -533,7 +533,7 @@ func run() error {
 	// The public API, and the webhooks that go out of it. Both hang off the
 	// same services the pages use, so neither can answer a question the
 	// interface would refuse.
-	apiSvc := api.New(pools.Web, azSvc, docsSvc).WithCRM(crmSvc, salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc))
+	apiSvc := api.New(pools.Web, azSvc, docsSvc).WithPictures(cfg.PublicBaseURL.String(), cfg.OIDCIssuer).WithCRM(crmSvc, salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc))
 	// The CRM API's routes, as connector tools, on the same condition.
 	mcpSrv.Add(apiSvc.CRMTools())
 	api.NewDispatcher(pools.Jobs, queue, log).Register(worker)
