@@ -31,6 +31,12 @@ func (s *Server) getCalendar(w http.ResponseWriter, r *http.Request) { s.calenda
 func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAVNew) {
 	id := auth.From(r.Context())
 
+	// A tap on an invitation, change, cancel or answer (push, inbox or mail) lands on the event's own day, with its box open.
+	if to := s.eventLanding(r); to != "" {
+		http.Redirect(w, r, to, http.StatusSeeOther)
+		return
+	}
+
 	now := time.Now()
 	vw, focus := calView(r, now)
 	from, to := calWindow(vw, focus)
@@ -810,4 +816,42 @@ func (s *Server) postCalendarDAVRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/calendar", http.StatusSeeOther)
+}
+
+// eventLanding is the address of the day an event is on, with the event's id after the hash so the page opens its box, for a request of
+// /calendar?event=<id> that names no date. It answers only for an event that is the viewer's own or that names the viewer as a guest, or
+// for a super admin; any other request is drawn as the plain calendar. "" means draw the page.
+func (s *Server) eventLanding(r *http.Request) string {
+	ev := strings.TrimSpace(r.URL.Query().Get("event"))
+	if ev == "" || r.URL.Query().Get("date") != "" {
+		return ""
+	}
+	gs, ok := s.calendar.(cal.GuestStore)
+	if !ok || gs.Guests() == nil {
+		return ""
+	}
+	id := auth.From(r.Context())
+	key := cal.KeyOf(ev)
+	e, found := gs.Guests().Info(r.Context(), id.OrgID, key)
+	if !found {
+		return ""
+	}
+	mine := e.OwnerID == id.PrincipalID
+	if !mine {
+		if list, err := gs.Guests().List(r.Context(), id.OrgID, key); err == nil {
+			for _, a := range list {
+				mine = mine || a.ID == id.PrincipalID
+			}
+		}
+	}
+	if acc, _ := s.execAccess(r); !mine && !acc.All {
+		return ""
+	}
+	day := e.StartsAt
+	if _, was, occ := cal.ParseOccurrenceID(ev); occ {
+		day = was
+	} else if today := startOfDay(time.Now()); e.SeriesID != "" && day.Before(today) {
+		day = today
+	}
+	return "/calendar?v=day&date=" + day.In(time.Local).Format("2006-01-02") + "#ev-" + ev
 }

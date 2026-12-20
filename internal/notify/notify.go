@@ -92,7 +92,7 @@ func hrefOf(entityType, entityID string) string {
 		// The swap, give-away or claim, on the screen that lists them; a manager sees the whole team there.
 		return "/schedule/requests?person=all#q-" + entityID
 	case core.EntityCalendarEvent:
-		return "/calendar#ev-" + entityID
+		return "/calendar?event=" + entityID + "#ev-" + entityID
 	case core.EntityDeal:
 		return "/deals/" + entityID
 	case core.EntityCompany:

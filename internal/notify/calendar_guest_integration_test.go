@@ -72,7 +72,7 @@ func TestCalendarInvitationsReachTheInboxPushAndMail(t *testing.T) {
 	if r := reasons(f.bob); len(r) != 1 || !strings.HasPrefix(r[0], "invited: Alice invited you to Plant walk") {
 		t.Fatalf("Bob's inbox: %v", r)
 	}
-	if m := f.mail.sent[0]; m.to == "" || !strings.Contains(m.body, "Plant walk") || !strings.Contains(m.body, "/calendar#ev-"+made.ID) {
+	if m := f.mail.sent[0]; m.to == "" || !strings.Contains(m.body, "Plant walk") || !strings.Contains(m.body, "/calendar?event="+made.ID) {
 		t.Errorf("the invitation email: %+v", m)
 	}
 	if pusher.sent[0].PrincipalID != f.bob || !strings.Contains(pusher.sent[0].Body, "invited you to Plant walk") {

@@ -377,3 +377,42 @@ func TestFreeBusyShowsBusyOrFreeAndNothingElse(t *testing.T) {
 		t.Errorf("an unknown person was read: %+v", fb2.People)
 	}
 }
+
+// A tap on an invitation lands on the event's own day with its box named after the hash; only the organizer, a guest or a super admin is told
+// the day, anybody else gets the plain calendar (Patrick 2026-12-20, a push tap opens the event).
+func TestAnEventLinkLandsOnTheEventsOwnDay(t *testing.T) {
+	f := newDeskFx(t)
+	ctx := context.Background()
+	ser := cal.NewSeries(f.pool, nil)
+	f.srv.calendar = cal.WithGuests(cal.WithSeries(cal.New(f.pool), ser), cal.NewAttendees(f.pool, ser))
+	f.mux.HandleFunc("GET /calendar", f.srv.getCalendar)
+	f.mux.HandleFunc("POST /calendar", f.srv.postCalendarEvent)
+	t.Cleanup(func() {
+		for _, q := range []string{`DELETE FROM calendar_attendees WHERE org_id=$1`, `DELETE FROM calendar_series WHERE org_id=$1`, `DELETE FROM calendar_events WHERE org_id=$1`} {
+			_, _ = f.pool.Exec(context.Background(), q, f.org)
+		}
+	})
+	start := time.Now().AddDate(0, 0, 9).Truncate(time.Hour)
+	form := url.Values{"title": {"Site visit"}, "starts": {start.Format("2006-01-02T15:04")}, "guests": {f.other}}
+	if w := f.do(f.member, "POST", "/calendar", form); w.Code != http.StatusSeeOther {
+		t.Fatalf("add: %d %s", w.Code, w.Body.String())
+	}
+	es, err := f.srv.calendar.Between(ctx, f.org, f.member, start.Add(-time.Hour), start.Add(2*time.Hour))
+	if err != nil || len(es) != 1 {
+		t.Fatalf("the event: %v %+v", err, es)
+	}
+	id := es[0].ID
+	want := "/calendar?v=day&date=" + start.In(time.Local).Format("2006-01-02") + "#ev-" + id
+	for _, who := range []string{f.member, f.other} {
+		w := f.do(who, "GET", "/calendar?event="+id, nil)
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != want {
+			t.Errorf("%s: %d to %q, want %q", who, w.Code, w.Header().Get("Location"), want)
+		}
+	}
+	if w := f.do(f.out, "GET", "/calendar?event="+id, nil); w.Code != http.StatusOK {
+		t.Errorf("a stranger was sent to %q (%d): the day of an event is for the people on it", w.Header().Get("Location"), w.Code)
+	}
+	if w := f.do(f.member, "GET", "/calendar?event="+id+"&date=2026-01-05", nil); w.Code != http.StatusOK {
+		t.Errorf("a request that names a day is drawn as asked: %d", w.Code)
+	}
+}
