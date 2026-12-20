@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "astro dev",
+    "prebuild": "node scripts/pdfjs-assets.mjs",
     "build": "astro check && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && astro build",
     "check": "astro check && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "node --test src/lib/*.test.mjs && vitest run",
@@ -22,6 +23,7 @@
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "astro": "7.3.5",
     "livekit-client": "2.26.3",
+    "pdfjs-dist": "6.5.438",
     "svelte": "5.57.1",
     "typescript": "6.0.3"
   },

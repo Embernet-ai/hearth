@@ -75,12 +75,14 @@ const (
 	// edited together through internal/collab. They are documents so folder access, history, archive and search are free.
 	KindSheet = "sheet"
 	KindDeck  = "deck"
+	// KindPDF is a PDF kept in Files: no body, the file is its one attachment, and the viewer opens it.
+	KindPDF = "pdf"
 )
 
 var validKinds = map[string]bool{
 	KindDoc: true, KindTask: true, KindWiki: true, KindWorkOrder: true,
 	KindAsset: true, KindTemplate: true, KindNote: true, KindPurchaseOrder: true,
-	KindDailyReport: true, KindSheet: true, KindDeck: true,
+	KindDailyReport: true, KindSheet: true, KindDeck: true, KindPDF: true,
 }
 
 // Body formats, matching the CHECK constraint in the substrate.

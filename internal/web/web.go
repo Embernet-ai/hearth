@@ -1400,6 +1400,8 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /theme-next.js", builtFiles())
 	// The emoji pictures and the bundled emoji font, served from Hearth itself so chat works offline on a customer's box.
 	mux.Handle("GET /emoji/", builtFiles())
+	// The PDF viewer's own data (image decoders, character maps, standard fonts, its stylesheet), copied from pdf.js at build time, so a PDF opens with nothing fetched from outside.
+	mux.Handle("GET /pdfjs/", builtFiles())
 	// The first release put the interface under /next/. Those addresses still work.
 	mux.HandleFunc("GET /next", movedFromNext)
 	mux.HandleFunc("GET /next/", movedFromNext)
@@ -1501,6 +1503,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /documents/import", s.postImport)
 	authed.HandleFunc("GET /files", s.getFiles)
 	authed.HandleFunc("GET /admin", s.getAdmin)
+	authed.HandleFunc("GET /pdf/{id}", s.getPDF)
 	authed.HandleFunc("POST /files/new", s.postFileNew)
 	authed.HandleFunc("POST /files/import", s.postFileImport)
 	authed.HandleFunc("GET /documents/import", func(w http.ResponseWriter, r *http.Request) {
@@ -2361,6 +2364,9 @@ func (s *Server) getDocument(w http.ResponseWriter, r *http.Request) {
 			return
 		} else if err == nil && d.Kind == docs.KindDeck {
 			http.Redirect(w, r, "/slides/"+d.ID, http.StatusSeeOther)
+			return
+		} else if err == nil && d.Kind == docs.KindPDF {
+			http.Redirect(w, r, "/pdf/"+d.ID, http.StatusSeeOther)
 			return
 		}
 	}

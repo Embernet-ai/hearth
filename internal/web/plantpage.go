@@ -89,7 +89,7 @@ func (s *Server) moveDocumentToSpace(w http.ResponseWriter, r *http.Request) {
 		s.plantFail(w, r, err, "you cannot file this there")
 		return
 	}
-	http.Redirect(w, r, "/documents/"+docID, http.StatusSeeOther)
+	http.Redirect(w, r, backTo(r, "/documents/"+docID), http.StatusSeeOther)
 }
 
 // setAssetFields writes an asset's place in the plant tree and its code.

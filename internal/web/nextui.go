@@ -80,7 +80,7 @@ func serveBuilt(dist fs.FS) http.Handler {
 		if fi, err := fs.Stat(dist, rel); err == nil && !fi.IsDir() && rel != "index.html" {
 			if strings.HasPrefix(rel, "_astro/") {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-			} else if strings.HasPrefix(rel, "emoji/") {
+			} else if strings.HasPrefix(rel, "emoji/") || strings.HasPrefix(rel, "pdfjs/") {
 				w.Header().Set("Cache-Control", "public, max-age=86400")
 			} else {
 				w.Header().Set("Cache-Control", "no-cache")

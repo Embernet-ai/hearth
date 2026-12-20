@@ -362,7 +362,7 @@ func hearthGroup(key string) (string, string) {
 
 // kindNames is what a document kind is called where a person reads it.
 var kindNames = map[string]string{
-	"doc": "Document", "wiki": "Wiki page", "note": "Note", "template": "Template", "daily_report": "Daily report", "sheet": "Sheet", "deck": "Slides",
+	"doc": "Documents", "wiki": "Wiki page", "note": "Note", "template": "Template", "daily_report": "Daily report", "sheet": "Sheets", "deck": "Slides", "pdf": "PDF",
 	"work_order": "Work order", "asset": "Asset", "purchase_order": "Purchase order",
 }
 
