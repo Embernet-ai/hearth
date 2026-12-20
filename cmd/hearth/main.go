@@ -935,8 +935,10 @@ func run() error {
 		}
 		return proxies.ByIP(r)
 	}
+	// The desktop client opens the editors with the person's API token instead of a cookie; these are the paths that take it.
+	editorPaths := []string{"/write/", "/sheets/", "/slides/", "/collab/", "/documents/", "/events", "/search/", "/files/"}
 	mux.Handle("/", httpx.Limited(browsing, browsingKey,
-		guard.SameOrigin(authSvc.AssertionLogin(assertionV, authSvc.Middleware(siteHandler)))))
+		guard.SameOrigin(authSvc.BearerLogin(apiSvc, editorPaths, authSvc.AssertionLogin(assertionV, authSvc.Middleware(siteHandler))))))
 
 	srv := &http.Server{
 		Addr: cfg.Addr,

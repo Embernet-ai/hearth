@@ -50,7 +50,9 @@ func TestTeammatesSeeEachOthersCalendarsAndAStrangerIsRefused(t *testing.T) {
 		}
 	})
 	// Mia (member) and Omar (other) are on the same team in the fixture; Outside (out) is on none.
-	start := time.Now().Add(time.Hour)
+	// Mid-morning today, so the later private event is still the same day whatever hour the suite runs (an hour from now crossed midnight after 21:00 UTC).
+	now := time.Now().UTC()
+	start := time.Date(now.Year(), now.Month(), now.Day(), 9, 0, 0, 0, time.UTC)
 	if _, err := f.srv.calendar.Create(ctx, f.org, f.member, cal.Params{Title: "Dentist", StartsAt: start, EndsAt: start.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}

@@ -27,7 +27,19 @@
   $effect(() => { framed = typeof window !== 'undefined' && window.self !== window.top; });
   const pg = $derived(env.page);
   const View = $derived(view(env.template));
-  const embed = $derived(framed && (env.template === 'channel' || env.template === 'channels' || env.template === 'calendar'));
+  // The desktop client shows an editor on its own, with Hearth's menu and top bar left out: the address carries ?embed=1.
+  let editorOnly = $state(false);
+  $effect(() => { editorOnly = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('embed') === '1' && (env.template === 'write' || env.template === 'sheet' || env.template === 'slide'); });
+  // Inside Halyard the editor holds the keyboard, so Ctrl+1 to 6 (the window's tool keys) go up to the window.
+  $effect(() => {
+    if (!editorOnly || window.self === window.top) return;
+    const up = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[1-6]$/.test(e.key)) { e.preventDefault(); window.parent.postMessage({ halyard: 'tool', key: e.key }, '*'); }
+    };
+    window.addEventListener('keydown', up, true);
+    return () => window.removeEventListener('keydown', up, true);
+  });
+  const embed = $derived(editorOnly || (framed && (env.template === 'channel' || env.template === 'channels' || env.template === 'calendar')));
   const fill = $derived(fills(env.template));
 
   let mainEl = $state<HTMLElement | null>(null);
@@ -129,7 +141,7 @@
       </div>
     {/if}
     <main class:wide={pg.Wide || fill} class:fill class:chat={env.template === 'channel' || env.template === 'channels'} data-screen={env.template === 'channels' && pg.ChatPane ? 'channels-pane' : env.template} bind:this={mainEl}>
-      {#if pg.NeedsDepartment}
+      {#if pg.NeedsDepartment && !editorOnly}
         <p class="notice">Which department are you in? Tell us, and a manager or an admin will confirm it.
           <a class="chip" href={'/departments/request'}>Choose my department</a></p>
       {/if}
