@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var S = window.HearthSheets, C = window.HearthCollab;
-  var ROW_H = 24, HEAD_W = 46, COL_W = 96;
+  var ROW_H = 24, HEAD_W = 46, COL_W = 96, ZOOM = 1;
   var BASE = ""; try { var me0 = document.currentScript; if (me0 && me0.src) { BASE = me0.src.slice(0, me0.src.lastIndexOf("/") + 1); } } catch (_) { /* the geo chart needs the base */ }
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) { e.className = cls; } if (text !== undefined) { e.textContent = text; } return e; }
@@ -42,7 +42,7 @@
     // A captioned group of controls in the toolbar: the caption says what the buttons act on.
     var cur = tools;
     function group(caption) {
-      var g = el("div", "sheet-group"), row = el("div", "sheet-group-row");
+      var g = el("div", "sheet-group"), row = el("div", "sheet-group-row"); row.dataset.cap = caption;
       g.appendChild(row); g.appendChild(el("span", "sheet-cap", caption));
       tools.appendChild(g); cur = row;
     }
@@ -54,7 +54,7 @@
     function cellOf(a) { return grid.cells[a] || {}; }
     function rowsN() { return grid.rows; }
     function colsN() { return grid.cols; }
-    function colW(c) { return (grid.w && grid.w[S.colName(c)]) || COL_W; }
+    function colW(c) { return Math.round(((grid.w && grid.w[S.colName(c)]) || COL_W) * ZOOM); }
     function norm(sel) { return { r1: Math.min(sel.r, sel.r2), r2: Math.max(sel.r, sel.r2), c1: Math.min(sel.c, sel.c2), c2: Math.max(sel.c, sel.c2) }; }
 
     // ---- what is on show: hidden runs, folded groups, and the filter ----
@@ -93,7 +93,7 @@
 
     // ---- drawing ----
     var pending = false;
-    function draw() { if (pending) { return; } pending = true; requestAnimationFrame(function () { pending = false; paint(); fetchImports(); }); }
+    function draw() { if (pending) { return; } pending = true; requestAnimationFrame(function () { pending = false; paint(); syncTools(); fetchImports(); }); }
     // IMPORT and AI formulas ask for something from outside the sheet; the server fetches it, and the cells fill in when it arrives
     var importsOut = {};
     function fetchImports() {
@@ -739,10 +739,11 @@
     }
 
     // ---- sending edits ----
-    function send(op) { if (!canEdit || !session) { return; } if (active && !op.tab && !/tab$/.test(op.t)) { op.tab = active; } session.edit(op); }
+    function send(op) { if (!canEdit || !session) { return; } remember(op); if (active && !op.tab && !/tab$/.test(op.t)) { op.tab = active; } session.edit(op); }
     function setCells(list) { if (list.length) { send({ t: "set", cells: list }); } }
     function structure(op) {
       if (!canEdit || !session) { return; }
+      remember(op);
       state.status = "Saving the change..."; draw();
       if (active && !op.tab) { op.tab = active; }
       session.editSync(op).then(function () { state.status = ""; draw(); });
@@ -844,20 +845,71 @@
     });
     function resizeCol(c, e) {
       e.preventDefault(); e.stopPropagation();
-      var x0 = e.clientX, w0 = colW(c);
-      function move(ev2) { var w = Math.max(30, w0 + ev2.clientX - x0); grid.w = grid.w || {}; grid.w[S.colName(c)] = w; draw(); }
+      var x0 = e.clientX, w0 = colW(c) / ZOOM;
+      function move(ev2) { var w = Math.max(30, w0 + (ev2.clientX - x0) / ZOOM); grid.w = grid.w || {}; grid.w[S.colName(c)] = w; draw(); }
       function up(ev2) {
         document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
-        send({ t: "w", col: S.colName(c), px: Math.max(30, Math.round(w0 + ev2.clientX - x0)) });
+        send({ t: "w", col: S.colName(c), px: Math.max(30, Math.round(w0 + (ev2.clientX - x0) / ZOOM)) });
       }
       document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
     }
     scroller.addEventListener("scroll", function () { state.scrollTop = scroller.scrollTop; draw(); });
 
-    // ---- keyboard ----
+    // ---- keyboard: the shortcuts Google Sheets has ----
+    var pasteNext = "";
+    function wholeRows(q) { return q.c1 === 0 && q.c2 === colsN() - 1; }
+    function wholeCols(q) { return q.r1 === 0 && q.r2 === rowsN() - 1; }
     scroller.addEventListener("keydown", function (e) {
       if (state.editing !== null) { return; }
-      var mod = e.ctrlKey || e.metaKey;
+      var mod = e.ctrlKey || e.metaKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key, q = norm(state.sel), cd = e.code;
+      if (e.altKey && !mod) {
+        if (e.shiftKey && cd === "Digit5") { e.preventDefault(); formatSel({ st: "toggle" }); return; }
+        if (e.shiftKey && /^Arrow/.test(e.key)) {
+          e.preventDefault(); var ax = wholeCols(q) ? "c" : "r", at = ax === "r" ? q.r1 : q.c1, n = ax === "r" ? q.r2 - q.r1 + 1 : q.c2 - q.c1 + 1;
+          if (e.key === "ArrowRight") { send({ t: "group", axis: ax, at: at, n: n }); } else if (e.key === "ArrowLeft") { send({ t: "group", un: true, axis: ax, at: at, n: n }); }
+          else { (grid.groups || []).forEach(function (x) { if (x.ax === ax && x.a <= at + n - 1 && x.b >= at) { send({ t: "fold", axis: x.ax, at: x.a, n: x.b - x.a + 1, un: e.key === "ArrowDown" }); } }); }
+          return;
+        }
+      }
+      if (mod && !e.altKey) {
+        if (k === "z") { e.preventDefault(); if (e.shiftKey) { doRedo(); } else { doUndo(); } return; }
+        if (k === "y") { e.preventDefault(); doRedo(); return; }
+        if (k === "a") { e.preventDefault(); selectAll(); return; }
+        if (k === " " || e.key === " ") { e.preventDefault(); if (e.shiftKey) { selectAll(); } else { state.sel = { r: 0, c: q.c1, r2: rowsN() - 1, c2: q.c2 }; draw(); } return; }
+        if (k === "k") { e.preventDefault(); insertLink(); return; }
+        if (e.key === "\\") { e.preventDefault(); clearFormats(); return; }
+        if (e.key === ";" ) { e.preventDefault(); insertStamp("date"); return; }
+        if (e.key === ":" ) { e.preventDefault(); insertStamp("time"); return; }
+        if (k === "p") { e.preventDefault(); printPdf(); return; }
+        if (e.key === "/") { e.preventDefault(); openShortcuts(); return; }
+        if (e.shiftKey && k === "v") { pasteNext = "values"; return; }
+        if (e.shiftKey && (k === "l" || k === "e" || k === "r")) { e.preventDefault(); formatSel({ al: k === "l" ? "l" : k === "e" ? "c" : "r" }); return; }
+        if (e.shiftKey && /^Digit[1-6]$/.test(cd)) {
+          e.preventDefault(); formatSel({ fmt: ["#,##0.00", "h:mm:ss AM/PM", "m/d/yyyy", "$#,##0.00", "0.00%", "0.00E+00"][+cd.slice(5) - 1] }); return;
+        }
+        if (e.shiftKey && cd === "Digit9") { e.preventDefault(); P("Hide and group/Show rows"); return; }
+        if (e.shiftKey && cd === "Digit0") { e.preventDefault(); P("Hide and group/Show columns"); return; }
+        if (e.key === "ArrowDown") { e.preventDefault(); jumpEdge(1, 0, e.shiftKey); return; }
+        if (e.key === "ArrowUp") { e.preventDefault(); jumpEdge(-1, 0, e.shiftKey); return; }
+        if (e.key === "ArrowLeft") { e.preventDefault(); jumpEdge(0, -1, e.shiftKey); return; }
+        if (e.key === "ArrowRight") { e.preventDefault(); jumpEdge(0, 1, e.shiftKey); return; }
+        if (e.key === "Home") { e.preventDefault(); state.sel = { r: 0, c: 0, r2: 0, c2: 0 }; scroller.scrollTop = 0; draw(); return; }
+        if (e.key === "End") { e.preventDefault(); var ub = usedBlock(); state.sel = { r: ub.r2, c: ub.c2, r2: ub.r2, c2: ub.c2 }; scroller.scrollTop = topOf(ub.r2); draw(); return; }
+      }
+      if (mod && e.altKey) {
+        if (cd === "Digit9") { e.preventDefault(); P("Hide and group/Hide rows"); return; }
+        if (cd === "Digit0") { e.preventDefault(); P("Hide and group/Hide columns"); return; }
+        if (cd === "Equal" || cd === "Minus") {
+          e.preventDefault(); var ins = cd === "Equal";
+          if (wholeCols(q) && !wholeRows(q)) { P(ins ? "Columns/Insert left" : "Columns/Delete"); } else if (wholeRows(q) && !wholeCols(q)) { P(ins ? "Rows/Insert above" : "Rows/Delete"); }
+          else { state.status = "Select whole rows or whole columns first (click a row number or a column letter)."; draw(); }
+          return;
+        }
+      }
+      if (e.shiftKey && !mod && e.key === " ") { e.preventDefault(); state.sel = { r: q.r1, c: 0, r2: q.r2, c2: colsN() - 1 }; draw(); return; }
+      if (e.key === "F2" && e.shiftKey) { e.preventDefault(); openNote(); return; }
+      if (e.key === "F11" && e.shiftKey) { e.preventDefault(); addSheetTab(); return; }
+      if (e.key === "F4") { e.preventDefault(); doRedo(); return; }
       switch (e.key) {
         case "ArrowDown": e.preventDefault(); go(1, 0, e.shiftKey); return;
         case "ArrowUp": e.preventDefault(); go(-1, 0, e.shiftKey); return;
@@ -870,29 +922,26 @@
         case "r": case "R": if (mod) { e.preventDefault(); fill("right"); return; } break;
         case "e": case "E": if (mod) { e.preventDefault(); smartFillSel(); return; } break;
         case "h": case "H": case "f": case "F": if (mod) { e.preventDefault(); openFind(); return; } break;
-        case "Delete": case "Backspace": e.preventDefault(); setCells(selCells().filter(function (a) { return cellOf(a).v; }).map(function (a) { return { c: a, v: "" }; })); return;
+        case "Delete": case "Backspace": e.preventDefault(); clearValues(); return;
         case "Home": e.preventDefault(); go(0, -state.sel.c); return;
       }
       if (mod && (e.key === "b" || e.key === "i" || e.key === "u")) { e.preventDefault(); formatSel(e.key === "b" ? { b: "toggle" } : e.key === "i" ? { i: "toggle" } : { u: "toggle" }); return; }
       if (!mod && !e.altKey && e.key.length === 1 && canEdit) { e.preventDefault(); beginEdit(e.key, true); }
     });
-    scroller.addEventListener("copy", function (e) {
-      var s = norm(state.sel), lines = [];
-      for (var r = s.r1; r <= s.r2; r++) { if (!rowShown(r)) { continue; } var row = []; for (var c = s.c1; c <= s.c2; c++) { if (!colShown(c)) { continue; } row.push(S.display(evaluator().cell(S.addr(r, c)), cellOf(S.addr(r, c)).f)); } lines.push(row.join("\t")); }
-      e.clipboardData.setData("text/plain", lines.join("\n")); e.preventDefault();
-    });
-    scroller.addEventListener("cut", function (e) { if (!canEdit) { return; } scroller.dispatchEvent(new ClipboardEvent("copy", { clipboardData: e.clipboardData })); e.preventDefault(); setCells(selCells().filter(function (a) { return cellOf(a).v; }).map(function (a) { return { c: a, v: "" }; })); });
+    scroller.addEventListener("copy", function (e) { e.clipboardData.setData("text/plain", copyOut(false)); e.preventDefault(); });
+    scroller.addEventListener("cut", function (e) { if (!canEdit) { return; } e.clipboardData.setData("text/plain", copyOut(true)); e.preventDefault(); state.status = "Cut: select where it goes and paste."; draw(); });
     scroller.addEventListener("paste", function (e) {
       if (!canEdit) { return; }
       var t = e.clipboardData.getData("text/plain");
       if (!t) { return; }
       e.preventDefault();
-      var rows = t.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n"), out = [], r0 = Math.min(state.sel.r, state.sel.r2), c0 = Math.min(state.sel.c, state.sel.c2);
-      rows.forEach(function (line, i) { line.split("\t").forEach(function (v, j) { if (r0 + i < S.MAX_ROWS && c0 + j < S.MAX_COLS) { out.push({ c: S.addr(r0 + i, c0 + j), v: v }); } }); });
-      setCells(out);
+      var mode = pasteNext || "all"; pasteNext = "";
+      if (clip && t === clip.t) { pasteMode(mode); return; }
+      pastePlain(t);
     });
 
     // ---- toolbar ----
+    openFind.readonly = openPrint.readonly = openHistory.readonly = true;
     group("Text");
     btn("B", "Bold (Ctrl+B)", function () { formatSel({ b: "toggle" }); }, "tb-b");
     btn("I", "Italic (Ctrl+I)", function () { formatSel({ i: "toggle" }); }, "tb-i");
@@ -969,14 +1018,15 @@
     });
     cur.appendChild(fmtSel);
     function colorPick(label, key) {
-      var l = el("label", "small sheet-color", label), i = el("input"); i.type = "color"; i.value = key === "bg" ? "#fff3bf" : "#c92a2a";
+      var l = el("label", "small sheet-color"), i = el("input"); l.title = label; l.appendChild(el("span", "sheet-cico", label)); i.setAttribute("aria-label", label + " color"); i.type = "color"; i.value = key === "bg" ? "#fff3bf" : "#c92a2a";
       i.addEventListener("change", function () { var o = {}; o[key] = i.value; formatSel(o); });
       l.appendChild(i); cur.appendChild(l);
     }
     group("Color");
     colorPick("Fill", "bg"); colorPick("Text", "fg");
     group("Rules");
-    var panel = el("div", "sheet-panel card"); panel.hidden = true; root.insertBefore(panel, bar);
+    var panel = el("div", "sheet-panel card"), panelX = el("button", "ghost small sheet-panel-x", "\u00d7"); panel.hidden = true; panelX.type = "button"; panelX.title = "Close this panel (Esc)"; panelX.setAttribute("aria-label", "Close this panel"); panelX.addEventListener("click", function () { panel.hidden = true; scroller.focus(); });
+    var panelWrap = el("div", "sheet-panel-wrap"); panelWrap.appendChild(panel); panelWrap.appendChild(panelX); root.insertBefore(panelWrap, bar);
     function ruleId() { return "r" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); }
     function selRange() { var s = norm(state.sel), a = S.addr(s.r1, s.c1), b = S.addr(s.r2, s.c2); return a === b ? a : a + ":" + b; }
     function field(label, node) { var l = el("label", "small sheet-field", label + " "); l.appendChild(node); return l; }
@@ -1771,11 +1821,531 @@
       });
     });
 
+    var peersEl = el("span", "sheet-peers");
+    // ---- undo and redo: what you did to cell values, formats, rows and columns, kept for this visit ----
+    var undoS = [], redoS = [], inUndo = false;
+    function copyF(f) { var o = {}, q; for (q in (f || {})) { o[q] = f[q]; } return o; }
+    // invert says how to put things back, worked out from the sheet as it is now (before the change goes in)
+    function invert(ops) {
+      var out = [];
+      ops.forEach(function (op) {
+        if (op.tab && op.tab !== active) { return; }
+        if (op.t === "set" && op.cells) { out.unshift({ t: "set", cells: op.cells.map(function (c) { var o = cellOf(c.c); return { c: c.c, v: o.v || "", f: copyF(o.f) }; }) }); }
+        else if (op.t === "ins") { out.unshift({ t: "del", axis: op.axis, at: op.at, n: op.n }); }
+        else if (op.t === "del") {
+          var keep = [], k, p;
+          for (k in grid.cells) { p = S.parseAddr(k); if (p && (op.axis === "r" ? p.r : p.c) >= op.at && (op.axis === "r" ? p.r : p.c) < op.at + op.n) { keep.push({ c: k, v: grid.cells[k].v || "", f: copyF(grid.cells[k].f) }); } }
+          out.unshift([{ t: "ins", axis: op.axis, at: op.at, n: op.n }].concat(keep.length ? [{ t: "set", cells: keep }] : []));
+        }
+        else if (op.t === "freeze") { out.unshift({ t: "freeze", rows: grid.fr || 0, cols: grid.fc || 0 }); }
+        else if ((op.t === "merge" || op.t === "hide" || op.t === "group") && !op.un) { var u = {}; for (var q in op) { u[q] = op[q]; } u.un = true; out.unshift(u); }
+      });
+      var flat = []; out.forEach(function (x) { flat = flat.concat(x); });
+      return flat;
+    }
+    function remember(op) {
+      if (inUndo) { return; }
+      var inv = invert([op]);
+      if (inv.length) { undoS.push(inv); if (undoS.length > 100) { undoS.shift(); } redoS.length = 0; }
+    }
+    function runOps(ops, done) {
+      var i = 0;
+      (function next() {
+        if (i >= ops.length) { inUndo = false; if (done) { done(); } return; }
+        var op = ops[i++], x = {}, q; for (q in op) { x[q] = op[q]; }
+        if (x.t === "set") { send(x); next(); } else { if (active && !x.tab) { x.tab = active; } session.editSync(x).then(next); }
+      })();
+    }
+    function undo(from, to, label) {
+      if (!canEdit || !session) { return; }
+      var ops = from.pop();
+      if (!ops) { state.status = "Nothing to " + label + "."; draw(); return; }
+      to.push(invert(ops)); inUndo = true;
+      runOps(ops, function () { state.status = ""; draw(); });
+    }
+    function doUndo() { undo(undoS, redoS, "undo"); }
+    function doRedo() { undo(redoS, undoS, "redo"); }
+
+    // ---- copy, cut and paste that keep formulas and formats, and paste special ----
+    var clip = null;
+    function visRows(s) { var a = []; for (var r = s.r1; r <= s.r2; r++) { if (rowShown(r)) { a.push(r); } } return a; }
+    function visCols(s) { var a = []; for (var c = s.c1; c <= s.c2; c++) { if (colShown(c)) { a.push(c); } } return a; }
+    function copyOut(cutting) {
+      var s = norm(state.sel), rs = visRows(s), cs = visCols(s), lines = [], cells = [];
+      rs.forEach(function (r) {
+        var row = [], cr = [];
+        cs.forEach(function (c) { var a = S.addr(r, c), o = cellOf(a); row.push(S.display(evaluator().cell(a), o.f)); cr.push({ v: o.v || "", f: copyF(o.f), val: S.text(evaluator().cell(a)), r: r, c: c }); });
+        lines.push(row.join("\t")); cells.push(cr);
+      });
+      clip = { t: lines.join("\n"), cells: cells, rows: rs.length, cols: cs.length, r1: s.r1, c1: s.c1, cut: !!cutting, tab: active };
+      return clip.t;
+    }
+    function pasteMode(mode) {
+      if (!canEdit || !clip) { return false; }
+      var s = norm(state.sel), r0 = s.r1, c0 = s.c1, h = clip.rows, w = clip.cols, tr = mode === "transposed", out = [], i, j;
+      if (tr) { var t = h; h = w; w = t; }
+      var tileR = 1, tileC = 1;
+      if (clip.rows === 1 && clip.cols === 1) { tileR = s.r2 - s.r1 + 1; tileC = s.c2 - s.c1 + 1; }
+      for (var a = 0; a < tileR; a++) {
+        for (var b = 0; b < tileC; b++) {
+          for (i = 0; i < h; i++) {
+            for (j = 0; j < w; j++) {
+              var src = tr ? clip.cells[j][i] : clip.cells[i][j], R = r0 + a * h + i, C = c0 + b * w + j;
+              if (R >= S.MAX_ROWS || C >= S.MAX_COLS) { continue; }
+              var dr = R - src.r, dc = C - src.c, v = src.v[0] === "=" ? "=" + S.shiftFormula(src.v.slice(1), dr, dc) : src.v, it = { c: S.addr(R, C) };
+              if (mode === "values") { it.v = src.val; }
+              else if (mode === "format") { it.f = copyF(src.f); }
+              else if (mode === "formulas") { it.v = v; }
+              else if (mode === "noborders") { it.v = v; var nf = copyF(src.f); delete nf.bt; delete nf.bb; delete nf.bl; delete nf.br; it.f = nf; }
+              else { it.v = v; it.f = copyF(src.f); }
+              out.push(it);
+            }
+          }
+        }
+      }
+      setCells(out);
+      if (clip.cut && mode === "all" && clip.tab === active) {
+        var gone = {}; out.forEach(function (x) { gone[x.c] = 1; });
+        var clr = []; clip.cells.forEach(function (row) { row.forEach(function (x) { var ad = S.addr(x.r, x.c); if (!gone[ad]) { clr.push({ c: ad, v: "", f: {} }); } }); });
+        setCells(clr); clip = null;
+      }
+      return true;
+    }
+    function pasteFromSystem(mode) {
+      if (!canEdit) { return; }
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        navigator.clipboard.readText().then(function (t) {
+          if (clip && t === clip.t) { pasteMode(mode); } else if (t) { pastePlain(t); }
+        }).catch(function () { if (clip) { pasteMode(mode); } else { state.status = "Press Ctrl+V to paste: the browser asks before a page may read the clipboard."; draw(); } });
+      } else if (clip) { pasteMode(mode); }
+    }
+    function pastePlain(t) {
+      var rows = t.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n"), out = [], r0 = Math.min(state.sel.r, state.sel.r2), c0 = Math.min(state.sel.c, state.sel.c2);
+      rows.forEach(function (line, i) { line.split("\t").forEach(function (v, j) { if (r0 + i < S.MAX_ROWS && c0 + j < S.MAX_COLS) { out.push({ c: S.addr(r0 + i, c0 + j), v: v }); } }); });
+      setCells(out);
+    }
+    function clearFormats() { setCells(selCells().filter(function (a) { return cellOf(a).f && Object.keys(cellOf(a).f).length; }).map(function (a) { return { c: a, f: {} }; })); }
+    function clearValues() { setCells(selCells().filter(function (a) { return cellOf(a).v; }).map(function (a) { return { c: a, v: "" }; })); }
+    function selectAll() { state.sel = { r: 0, c: 0, r2: rowsN() - 1, c2: colsN() - 1 }; draw(); }
+
+    // ---- small commands the toolbar and menus share ----
+    function setZoom(z) {
+      ZOOM = z; ROW_H = Math.round(24 * z); HEAD_W = Math.round(46 * z); lay = { g: null, view: null };
+      root.style.setProperty("--zrow", ROW_H + "px"); root.style.setProperty("--zhead", HEAD_W + "px"); root.style.setProperty("--zfont", (0.85 * z) + "rem");
+      draw();
+    }
+    function decimals(delta) {
+      var a = S.addr(state.sel.r, state.sel.c), o = cellOf(a), code = (o.f && o.f.fmt) || "", n;
+      if (!code) { var raw = o.v || ""; if (!/^-?\d+(\.\d+)?$/.test(raw)) { return; } n = (raw.split(".")[1] || "").length; code = n ? "0." + new Array(n + 1).join("0") : "0"; }
+      var m = /0(\.(0+))?/.exec(code); if (!m) { return; }
+      n = m[2] ? m[2].length : 0; n = Math.max(0, Math.min(10, n + delta));
+      formatSel({ fmt: code.replace(/0(\.0+)?/, "0" + (n ? "." + new Array(n + 1).join("0") : "")) });
+    }
+    function insertFunction(name) {
+      var s = norm(state.sel);
+      if (s.r1 === s.r2 && s.c1 === s.c2) { beginEdit("=" + name + "(", true); return; }
+      var rng = S.addr(s.r1, s.c1) + ":" + S.addr(s.r2, s.c2), to = S.addr(Math.min(s.r2 + 1, S.MAX_ROWS - 1), s.c1);
+      setCells([{ c: to, v: "=" + name + "(" + rng + ")" }]); state.sel = { r: Math.min(s.r2 + 1, S.MAX_ROWS - 1), c: s.c1, r2: Math.min(s.r2 + 1, S.MAX_ROWS - 1), c2: s.c1 }; draw();
+    }
+    function insertLink() {
+      if (!canEdit) { return; }
+      var a = S.addr(state.sel.r, state.sel.c), o = cellOf(a), m = /^=HYPERLINK\("([^"]*)"(?:,\s*"([^"]*)")?\)$/i.exec(o.v || "");
+      var url = window.prompt("Link: a web address", m ? m[1] : ""); if (url === null) { return; }
+      url = url.trim(); if (!url) { if (m) { setCells([{ c: a, v: m[2] || "" }]); } return; }
+      if (!/^(https?:\/\/|mailto:|#)/.test(url)) { url = "https://" + url; }
+      var label = m ? (m[2] || "") : (o.v && o.v[0] !== "=" ? o.v : ""); label = window.prompt("Text to show", label || url); if (label === null) { return; }
+      setCells([{ c: a, v: '=HYPERLINK("' + url.replace(/"/g, "%22") + '","' + (label || url).replace(/"/g, "'") + '")' }]);
+    }
+    function insertImage() {
+      if (!canEdit) { return; }
+      var url = window.prompt("Picture address (https://...)", ""); if (!url || !url.trim()) { return; }
+      setCells([{ c: S.addr(state.sel.r, state.sel.c), v: '=IMAGE("' + url.trim().replace(/"/g, "%22") + '")' }]);
+    }
+    function insertCheckbox() { var s = selRange(); send({ t: "dv", rule: { id: ruleId(), range: s, kind: "checkbox" } }); }
+    function insertStamp(kind) {
+      var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; }, v = kind === "date" ? (d.getMonth() + 1) + "/" + d.getDate() + "/" + d.getFullYear() : d.getHours() + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+      setCells([{ c: S.addr(state.sel.r, state.sel.c), v: v }]);
+    }
+    function addSheetTab() { if (!canEdit) { return; } var id = tabId(); active = id; send({ t: "addtab", id: id }); }
+    function fullScreen() { if (document.fullscreenElement) { document.exitFullscreen(); } else if (root.requestFullscreen) { root.requestFullscreen(); } }
+    function jumpEdge(dr, dc, extend) {
+      var r = extend ? state.sel.r2 : state.sel.r, c = extend ? state.sel.c2 : state.sel.c;
+      function has(rr, cc) { return !!(cellOf(S.addr(rr, cc)).v); }
+      var nr = r + dr, nc = c + dc;
+      if (nr < 0 || nc < 0 || nr >= rowsN() || nc >= colsN()) { return; }
+      if (has(r, c) && has(nr, nc)) { while (nr + dr >= 0 && nc + dc >= 0 && nr + dr < rowsN() && nc + dc < colsN() && has(nr + dr, nc + dc)) { nr += dr; nc += dc; } }
+      else { while (nr + dr >= 0 && nc + dc >= 0 && nr + dr < rowsN() && nc + dc < colsN() && !has(nr, nc)) { nr += dr; nc += dc; } }
+      go(nr - r, nc - c, extend);
+    }
+
+    // ---- the menu bar, the one icon toolbar, and the right-click menus ----
+    // Every control the old button rows made is kept as a node in `pool` and reached by name; the menus and the toolbar only decide where it sits.
+    var pool = {}, TIPS = {};
+    function keyOf(n) {
+      if (n.tagName === "BUTTON") { return n.textContent; }
+      if (n.tagName === "SELECT" || n.tagName === "INPUT") { return n.getAttribute("aria-label") || ""; }
+      if (n.tagName === "LABEL") { return "L:" + n.title; }
+      return "";
+    }
+    Array.prototype.forEach.call(tools.querySelectorAll(".sheet-group-row"), function (row) {
+      Array.prototype.slice.call(row.children).forEach(function (n) { var k = row.dataset.cap + "/" + keyOf(n); if (k && !pool[k]) { pool[k] = n; } });
+    });
+    function P(k) { var n = pool[k]; if (n && n.tagName === "BUTTON") { n.click(); } }
+    function PS(k, v) { var n = pool[k]; if (n && n.tagName === "SELECT") { n.value = v; n.dispatchEvent(new Event("change")); } }
+    var SVG = {
+      undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
+      print: '<path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/>', paint: '<rect x="4" y="3" width="13" height="6" rx="1"/><path d="M17 6h3v5H11v3"/><rect x="9" y="14" width="4" height="7" rx="1"/>',
+      fill: '<path d="m5 11 7-7 7 7-7 7z"/><path d="M19 15s2 2.2 2 3.5a2 2 0 0 1-4 0c0-1.300 2-3.500 2-3.500z"/>', text: '<path d="m6 17 6-13 6 13"/><path d="M8.500 13h7"/>',
+      borders: '<rect x="4" y="4" width="16" height="16"/><path d="M12 4v16M4 12h16"/>', merge: '<rect x="3" y="6" width="18" height="12" rx="1"/><path d="m8 12h8m-6-3-3 3 3 3m4-6 3 3-3 3"/>',
+      alignl: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>', alignc: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>', alignr: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
+      valign: '<path d="M4 4h16M4 20h16"/><path d="M12 8v8m-3-3 3 3 3-3"/>', wrap: '<path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4"/><path d="m15 15-2 3 2 3M4 18h5"/>', rotate: '<path d="M5 19 15 9"/><path d="M12 9h3v3"/><path d="M4 12a8 8 0 0 1 8-8"/>',
+      link: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1"/><path d="M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>', comment: '<path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v5M9.500 10.500h5"/>',
+      chart: '<path d="M4 20V4"/><path d="M4 20h16"/><rect x="8" y="11" width="3" height="6"/><rect x="14" y="7" width="3" height="10"/>', filter: '<path d="M4 5h16l-6 8v6l-4-2v-4z"/>', sigma: '<path d="M18 5H6l6 7-6 7h12"/>',
+      zoom: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.500-4.500"/>', cur: '<path d="M16 7c-1-1.500-2.500-2-4-2-2.500 0-4 1.300-4 3 0 4.500 8 2 8 6.500 0 1.700-1.500 3-4 3-1.500 0-3-.5-4-2M12 3v18"/>',
+      pct: '<path d="M18 5 6 19"/><circle cx="7.500" cy="7.500" r="2.500"/><circle cx="16.500" cy="16.500" r="2.500"/>'
+    };
+    function ico(n) { var s = document.createElement("span"); s.className = "sheet-ico"; s.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + SVG[n] + '</svg>'; return s; }
+    var menubar = el("div", "dk-menubar"), ctxbar = el("div", "dk-ctxbar sheet-tools"), openMenu = null, finder = [];
+    ctxbar.setAttribute("role", "toolbar"); ctxbar.setAttribute("aria-label", "Formatting");
+    menubar.setAttribute("role", "menubar");
+    function placePanel(p, b) {
+      if (window.innerWidth >= 700) { p.style.position = ""; p.style.top = ""; p.style.left = ""; p.style.width = ""; return; }
+      var r = b.getBoundingClientRect(); p.style.position = "fixed"; p.style.top = r.bottom + "px"; p.style.left = "8px"; p.style.width = (window.innerWidth - 16) + "px"; p.style.maxHeight = (window.innerHeight - r.bottom - 12) + "px";
+    }
+    function closeMenus() { if (openMenu) { openMenu.panel.hidden = true; openMenu.btn.classList.remove("on"); openMenu = null; } closeCtx(); }
+    var RO = { "Data/Find": 1, "Filter/Comments": 1, "Filter/Comment": 1, "Filter/Note": 1, "Filter/History": 1, "Filter/Print setup": 1 };
+    // one menu row: a label, the shortcut Google Sheets uses for it, and what it does
+    function row(parent, label, key, run, ro, path) {
+      var r = el("div", "dk-mi"), b = el("button", "", ""); b.type = "button"; b.setAttribute("role", "menuitem");
+      b.appendChild(el("span", "dk-mi-label", label)); if (key) { b.appendChild(el("span", "dk-mi-key", key)); }
+      if (!canEdit && !ro) { b.disabled = true; }
+      b.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      b.addEventListener("click", function () { closeMenus(); run(); });
+      r.appendChild(b); parent.appendChild(r);
+      if (path) { finder.push({ path: path + " > " + label, run: run, off: b.disabled }); }
+      return b;
+    }
+    function sep(parent) { parent.appendChild(el("div", "dk-msep")); }
+    function submenu(parent, label, build, path) {
+      var r = el("div", "dk-mi dk-sub"), b = el("button", "", ""), sp = el("div", "dk-menupanel dk-subpanel"); b.type = "button"; b.setAttribute("aria-haspopup", "true");
+      b.appendChild(el("span", "dk-mi-label", label)); b.appendChild(el("span", "dk-mi-key", "\u25B8")); sp.hidden = true;
+      build(sp, (path ? path + " > " : "") + label);
+      function show() {
+        Array.prototype.forEach.call(parent.querySelectorAll(":scope > .dk-sub > .dk-subpanel"), function (x) { if (x !== sp) { x.hidden = true; } });
+        sp.hidden = false;
+        if (window.innerWidth >= 700) { var q = b.getBoundingClientRect(); sp.style.position = "fixed"; sp.style.left = (q.right - 2) + "px"; sp.style.top = q.top + "px"; var h = sp.getBoundingClientRect(); if (h.right > window.innerWidth) { sp.style.left = Math.max(4, q.left - h.width + 2) + "px"; } if (h.bottom > window.innerHeight) { sp.style.top = Math.max(4, window.innerHeight - h.height - 4) + "px"; } }
+      }
+      b.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      b.addEventListener("mouseenter", function () { if (window.innerWidth >= 700) { show(); } });
+      b.addEventListener("click", function (e) { e.stopPropagation(); if (sp.hidden) { show(); } else { sp.hidden = true; } });
+      r.addEventListener("mouseleave", function (e) { if (window.innerWidth >= 700 && !sp.contains(e.relatedTarget)) { sp.hidden = true; } });
+      r.appendChild(b); r.appendChild(sp); parent.appendChild(r);
+    }
+    // a menu that lists what a select offers; choosing one sets the select and lets it act
+    function selSub(parent, label, k, path) {
+      var n = pool[k]; if (!n) { return; } MAP[k] = path + " > " + label;
+      submenu(parent, label, function (sp, pth) {
+        Array.prototype.forEach.call(n.options, function (o, i) { if (i === 0 && /^(Font|Size|Vertical|Wrapping|Rotation|Borders|Freeze|Sort|Groups|More charts)$/.test(o.textContent)) { return; } row(sp, o.textContent, "", function () { n.value = o.value; n.dispatchEvent(new Event("change")); }, false, pth); });
+      }, path);
+    }
+    var MAP = {};
+    function K(parent, k, label, key, path) { var n = pool[k]; if (!n) { return; } MAP[k] = (MAP[k] ? MAP[k] + " | " : "") + path + " > " + (label || n.textContent) + (key ? " (" + key + ")" : ""); row(parent, label || n.textContent, key, function () { n.click(); }, RO[k], path); }
+    function colorRow(parent, k, label, path) { var n = pool[k]; if (!n) { return; } MAP[k] = path + " > " + label; row(parent, label, "", function () { n.querySelector("input").click(); }, false, path); }
+    // a control that has to stay a live control inside the menu (a color well, a list that keeps its choice)
+    function ctl(parent, k, label) { var n = pool[k]; if (!n) { return; } MAP[k] = "Format > " + label; var r = el("div", "dk-mi lbl"), l = el("label", "small"); l.appendChild(el("span", "", label)); l.appendChild(n); r.appendChild(l); parent.appendChild(r); }
+    function link(parent, label, href, path) { row(parent, label, "", function () { var a = document.createElement("a"); a.href = href; document.body.appendChild(a); a.click(); a.remove(); }, true, path); }
+    var head = root.parentNode && root.parentNode.querySelector(".sheet-head"), dl = [], histHref = "", archive = null, titleForm = null;
+    if (head) {
+      Array.prototype.forEach.call(head.querySelectorAll("a.chip"), function (a) { var t = a.textContent.trim(); if (/^Download/.test(t)) { dl.push([t.replace(/^Download /, ""), a.getAttribute("href")]); } else if (t === "History") { histHref = a.getAttribute("href"); } });
+      archive = head.querySelector('form[action$="/delete"]'); titleForm = head.querySelector("form.row");
+    }
+    var titleIn = titleForm && titleForm.querySelector("input[name=title]");
+    function fileName(label) { return label; }
+    var MENUS = [
+      ["File", function (p, pth) {
+        link(p, "All sheets and import", "/files?kind=sheet", pth);
+        if (titleIn) { row(p, "Rename", "", function () { titleIn.focus(); titleIn.select(); }, false, pth); }
+        sep(p);
+        submenu(p, "Download", function (sp, q) { dl.forEach(function (d) { link(sp, d[0], d[1], q); }); }, pth);
+        row(p, "Print (PDF)", "Ctrl+P", printPdf, true, pth);
+        K(p, "Filter/Print setup", "Print setup", "", pth);
+        sep(p);
+        if (histHref) { link(p, "Version history", histHref, pth); }
+        row(p, "Move to archive", "", function () { if (archive && window.confirm("Archive this sheet? It can be restored from the archive.")) { archive.requestSubmit(); } }, false, pth);
+      }],
+      ["Edit", function (p, pth) {
+        row(p, "Undo", "Ctrl+Z", doUndo, false, pth); row(p, "Redo", "Ctrl+Y", doRedo, false, pth); sep(p);
+        row(p, "Cut", "Ctrl+X", function () { scroller.focus(); document.execCommand("cut"); }, false, pth);
+        row(p, "Copy", "Ctrl+C", function () { scroller.focus(); document.execCommand("copy"); }, true, pth);
+        row(p, "Paste", "Ctrl+V", function () { pasteFromSystem("all"); }, false, pth);
+        submenu(p, "Paste special", function (sp, q) {
+          row(sp, "Values only", "Ctrl+Shift+V", function () { pasteFromSystem("values"); }, false, q); row(sp, "Format only", "", function () { pasteFromSystem("format"); }, false, q);
+          row(sp, "Formulas only", "", function () { pasteFromSystem("formulas"); }, false, q); row(sp, "Everything except borders", "", function () { pasteFromSystem("noborders"); }, false, q);
+          row(sp, "Transposed", "", function () { pasteFromSystem("transposed"); }, false, q);
+        }, pth);
+        sep(p);
+        row(p, "Select all", "Ctrl+A", selectAll, true, pth);
+        row(p, "Delete values", "Delete", clearValues, false, pth);
+        K(p, "Rows/Delete", "Delete row", "", pth); K(p, "Columns/Delete", "Delete column", "", pth); sep(p);
+        K(p, "Data/Find", "Find and replace", "Ctrl+H", pth); K(p, "Data/Fill down", "Fill down", "Ctrl+D", pth); K(p, "Data/Fill right", "Fill right", "Ctrl+R", pth); K(p, "Data/Smart fill", "Smart fill", "Ctrl+E", pth);
+      }],
+      ["View", function (p, pth) {
+        selSub(p, "Freeze", "Cells/Freeze", pth); sep(p);
+        K(p, "Hide and group/Hide rows", "Hide rows", "Ctrl+Alt+9", pth); K(p, "Hide and group/Show rows", "Show rows", "Ctrl+Shift+9", pth);
+        K(p, "Hide and group/Hide columns", "Hide columns", "Ctrl+Alt+0", pth); K(p, "Hide and group/Show columns", "Show columns", "Ctrl+Shift+0", pth); sep(p);
+        K(p, "Hide and group/Group rows", "Group rows", "", pth); K(p, "Hide and group/Ungroup rows", "Ungroup rows", "", pth);
+        K(p, "Hide and group/Group columns", "Group columns", "", pth); K(p, "Hide and group/Ungroup columns", "Ungroup columns", "", pth);
+        selSub(p, "Groups", "Hide and group/Groups", pth); sep(p);
+        row(p, "Gridlines", "", function () { root.classList.toggle("no-grid"); }, true, pth);
+        row(p, "Formula bar", "", function () { bar.hidden = !bar.hidden; }, true, pth);
+        K(p, "Filter/Comments", "Comments", "", pth); sep(p);
+        submenu(p, "Zoom", function (sp, q) { [50, 75, 90, 100, 125, 150, 200].forEach(function (z) { row(sp, z + "%", "", function () { setZoom(z / 100); zoomSel.value = String(z); }, true, q); }); }, pth);
+        row(p, "Full screen", "", fullScreen, true, pth);
+      }],
+      ["Insert", function (p, pth) {
+        K(p, "Rows/Insert above", "Row above", "", pth); K(p, "Rows/Insert below", "Row below", "", pth);
+        K(p, "Columns/Insert left", "Column left", "", pth); K(p, "Columns/Insert right", "Column right", "", pth);
+        row(p, "Sheet", "Shift+F11", addSheetTab, false, pth); sep(p);
+        submenu(p, "Chart", function (sp, q) { K(sp, "Chart the selection/Bar", "Bar chart", "", q); K(sp, "Chart the selection/Line", "Line chart", "", q); K(sp, "Chart the selection/Pie", "Pie chart", "", q); selSub(sp, "More charts", "Chart the selection/More charts", q); }, pth);
+        K(p, "Filter/Pivot table", "Pivot table", "", pth);
+        submenu(p, "Function", function (sp, q) { ["SUM", "AVERAGE", "COUNT", "MAX", "MIN"].forEach(function (f) { row(sp, f, "", function () { insertFunction(f); }, false, q); }); row(sp, "More: type = in a cell", "", function () { beginEdit("=", true); }, false, q); }, pth);
+        row(p, "Link", "Ctrl+K", insertLink, false, pth); row(p, "Picture in cell", "", insertImage, false, pth);
+        row(p, "Checkbox", "", insertCheckbox, false, pth); K(p, "Rules/Validation", "Dropdown and other rules", "", pth); sep(p);
+        K(p, "Filter/Comment", "Comment", "Ctrl+Alt+M", pth); K(p, "Filter/Note", "Note", "Shift+F2", pth); sep(p);
+        row(p, "Date", "Ctrl+;", function () { insertStamp("date"); }, false, pth); row(p, "Time", "Ctrl+Shift+;", function () { insertStamp("time"); }, false, pth);
+      }],
+      ["Format", function (p, pth) {
+        selSub(p, "Number", "Number/Number format", pth); selSub(p, "Font", "Text/Font", pth); selSub(p, "Font size", "Text/Font size", pth); sep(p);
+        K(p, "Text/B", "Bold", "Ctrl+B", pth); K(p, "Text/I", "Italic", "Ctrl+I", pth); K(p, "Text/U", "Underline", "Ctrl+U", pth); K(p, "Text/S", "Strikethrough", "Alt+Shift+5", pth); sep(p);
+        colorRow(p, "Color/L:Text", "Text color", pth); colorRow(p, "Color/L:Fill", "Fill color", pth); sep(p);
+        submenu(p, "Align", function (sp, q) { K(sp, "Align/Left", "Left", "Ctrl+Shift+L", q); K(sp, "Align/Center", "Center", "Ctrl+Shift+E", q); K(sp, "Align/Right", "Right", "Ctrl+Shift+R", q); }, pth);
+        selSub(p, "Vertical align", "Align/Vertical alignment", pth); selSub(p, "Wrapping", "Align/Text wrapping", pth); selSub(p, "Rotation", "Align/Text rotation", pth);
+        K(p, "Align/Indent +", "Increase indent", "", pth); K(p, "Align/Indent -", "Decrease indent", "", pth); sep(p);
+        K(p, "Cells/Merge", "Merge cells", "", pth); K(p, "Cells/Unmerge", "Unmerge cells", "", pth); sep(p);
+        selSub(p, "Borders", "Borders/Borders", pth); ctl(p, "Borders/Border style", "Border style"); ctl(p, "Borders/Border color", "Border color"); sep(p);
+        K(p, "Rules/Format rules", "Conditional formatting", "", pth); sep(p);
+        row(p, "Clear formatting", "Ctrl+\\", clearFormats, false, pth);
+      }],
+      ["Data", function (p, pth) {
+        selSub(p, "Sort range", "Data/Sort", pth); sep(p);
+        K(p, "Filter/Filter", "Create a filter", "", pth); K(p, "Filter/Filter views", "Filter views", "", pth); sep(p);
+        K(p, "Filter/Pivot table", "Pivot table", "", pth); K(p, "Filter/Named ranges", "Named ranges", "", pth); K(p, "Filter/Protect", "Protect sheets and ranges", "", pth); sep(p);
+        K(p, "Rules/Validation", "Data validation", "", pth);
+      }],
+      ["Tools", function (p, pth) {
+        K(p, "Filter/Comment", "Comment", "Ctrl+Alt+M", pth); K(p, "Filter/Note", "Note", "Shift+F2", pth); K(p, "Filter/Comments", "Show or hide the comments", "", pth);
+        K(p, "Filter/History", "History of the selected cells", "", pth); sep(p);
+        row(p, "Close the open panel", "Esc", function () { panel.hidden = true; scroller.focus(); }, true, pth);
+      }],
+      ["Extensions", function (p, pth) {
+        row(p, "Ask Hearth's assistant (=AI formula)", "", function () { beginEdit('=AI("', true); }, false, pth);
+        row(p, "Refresh imported data", "", function () { importsOut = {}; ev = null; draw(); }, true, pth);
+      }],
+      ["Help", function (p, pth) {
+        row(p, "Keyboard shortcuts", "Ctrl+/", openShortcuts, true, pth);
+        row(p, "Search the menus", "Alt+/", openFinder, true, pth);
+      }]
+    ];
+    var MENUKEYS = { f: 0, e: 1, v: 2, i: 3, o: 4, d: 5, t: 6, n: 7, h: 8 };
+    var menuBtns = [];
+    MENUS.forEach(function (m, mi) {
+      var wrap = el("div", "dk-menu"), b = el("button", "ghost small dk-menubtn", m[0]); b.type = "button"; b.setAttribute("aria-haspopup", "true"); b.setAttribute("role", "menuitem");
+      var panelM = el("div", "dk-menupanel"); panelM.hidden = true; panelM.setAttribute("role", "menu");
+      m[1](panelM, m[0]); menuBtns.push(b);
+      function openIt() { closeMenus(); panelM.hidden = false; b.classList.add("on"); openMenu = { panel: panelM, btn: b }; placePanel(panelM, b); }
+      b.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      b.addEventListener("click", function (e) { e.stopPropagation(); var was = openMenu && openMenu.panel === panelM; closeMenus(); if (!was) { openIt(); } });
+      b.addEventListener("mouseenter", function () { if (openMenu && openMenu.panel !== panelM) { openIt(); } });
+      b.openIt = openIt;
+      wrap.appendChild(b); wrap.appendChild(panelM); menubar.appendChild(wrap);
+    });
+    menubar.addEventListener("keydown", function (e) {
+      var btns = Array.prototype.slice.call(menubar.querySelectorAll(".dk-menubtn")), at = btns.indexOf(document.activeElement);
+      if (at >= 0) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); var nb = btns[(at + (e.key === "ArrowRight" ? 1 : btns.length - 1)) % btns.length]; nb.focus(); if (openMenu) { nb.click(); } }
+        else if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") { e.preventDefault(); if (!openMenu || openMenu.btn !== document.activeElement) { document.activeElement.click(); } var f = openMenu && openMenu.panel.querySelector("button:not([disabled])"); if (f) { f.focus(); } }
+        return;
+      }
+      if (!openMenu || !openMenu.panel.contains(document.activeElement)) { return; }
+      var scope = document.activeElement.closest(".dk-subpanel") || openMenu.panel;
+      var items = Array.prototype.slice.call(scope.querySelectorAll(":scope > .dk-mi > button")).filter(function (x) { return !x.disabled; }), k = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); items[(k + 1) % items.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); items[(k + items.length - 1) % items.length].focus(); }
+      else if (e.key === "ArrowRight" && document.activeElement.parentNode.classList.contains("dk-sub")) { e.preventDefault(); document.activeElement.click(); var sf = document.activeElement.parentNode.querySelector(".dk-subpanel button:not([disabled])"); if (sf) { sf.focus(); } }
+      else if (e.key === "ArrowLeft" && scope.classList.contains("dk-subpanel")) { e.preventDefault(); scope.hidden = true; scope.parentNode.querySelector(":scope > button").focus(); }
+      else if (e.key === "Escape") { var b0 = openMenu.btn; closeMenus(); b0.focus(); }
+    });
+    document.addEventListener("click", function (e) { if (openMenu && !menubar.contains(e.target)) { closeMenus(); } });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") { if (openMenu || ctxMenu) { closeMenus(); } else if (!panel.hidden && root.isConnected && state.editing === null) { panel.hidden = true; scroller.focus(); } }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && root.isConnected && !e.shiftKey) {
+        var mi = MENUKEYS[e.key.toLowerCase()];
+        if (mi !== undefined && menuBtns[mi] && e.key.length === 1) { e.preventDefault(); menuBtns[mi].openIt(); var f1 = openMenu && openMenu.panel.querySelector("button:not([disabled])"); if (f1) { f1.focus(); } }
+        else if (e.key === "/") { e.preventDefault(); openFinder(); }
+      }
+    });
+
+    // ---- the compact icon toolbar ----
+    function tbBtn(inner, title, run, cls, ro) {
+      var b = el("button", "ghost small dk-ctl dk-compact dk-glyph " + (cls || "")); b.type = "button"; b.title = title; b.setAttribute("aria-label", title);
+      if (typeof inner === "string") { b.textContent = inner; } else { b.appendChild(inner); }
+      b.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      b.addEventListener("click", function () { if (canEdit || ro) { run(); } });
+      ctxbar.appendChild(b); return b;
+    }
+    function tsep() { ctxbar.appendChild(el("span", "sheet-sep")); }
+    // a select that shows as one icon: the real select sits over the icon, clear, so a click opens the list
+    function icoSel(icon, title, sel, opts) {
+      var w = el("span", "sheet-icosel dk-compact"); w.title = title; w.appendChild(ico(icon));
+      if (!sel) { sel = el("select", "small"); sel.setAttribute("aria-label", title); var ph = el("option", "", title); ph.value = "-1"; sel.appendChild(ph); (opts || []).forEach(function (o, i) { var op = el("option", "", o[0]); op.value = String(i); sel.appendChild(op); }); sel.addEventListener("change", function () { var i = +sel.value; sel.selectedIndex = 0; if (canEdit && i >= 0) { opts[i][1](); } scroller.focus(); }); }
+      sel.setAttribute("aria-label", title); w.appendChild(sel); ctxbar.appendChild(w); return sel;
+    }
+    var zoomSel = el("select", "small dk-compact sheet-zoom"); zoomSel.setAttribute("aria-label", "Zoom"); zoomSel.title = "Zoom";
+    [50, 75, 90, 100, 125, 150, 200].forEach(function (z) { var o = el("option", "", z + "%"); o.value = String(z); zoomSel.appendChild(o); }); zoomSel.value = "100";
+    zoomSel.addEventListener("change", function () { setZoom(+zoomSel.value / 100); scroller.focus(); });
+    tbBtn(ico("undo"), "Undo (Ctrl+Z)", doUndo); tbBtn(ico("redo"), "Redo (Ctrl+Y)", doRedo); tbBtn(ico("print"), "Print (Ctrl+P)", printPdf, "", true);
+    tbBtn(ico("paint"), "Paint format: copy the look of the selected cell, then click where it goes", paintFormat);
+    tsep(); ctxbar.appendChild(zoomSel); tsep();
+    tbBtn(ico("cur"), "Format as currency", function () { formatSel({ fmt: "$#,##0.00" }); }); tbBtn(ico("pct"), "Format as percent", function () { formatSel({ fmt: "0.00%" }); });
+    tbBtn(".0\u2190", "Decrease decimal places", function () { decimals(-1); }, "sheet-txt"); tbBtn(".00\u2192", "Increase decimal places", function () { decimals(1); }, "sheet-txt");
+    var fmtN = pool["Number/Number format"]; if (fmtN) { fmtN.classList.add("dk-compact", "sheet-fmtsel"); ctxbar.appendChild(fmtN); }
+    tsep();
+    var fontN = pool["Text/Font"], sizeN = pool["Text/Font size"];
+    if (fontN) { fontN.classList.add("dk-compact", "sheet-fontsel"); ctxbar.appendChild(fontN); } if (sizeN) { sizeN.classList.add("dk-compact", "sheet-sizesel"); ctxbar.appendChild(sizeN); }
+    tsep();
+    tbBtn("B", "Bold (Ctrl+B)", function () { formatSel({ b: "toggle" }); }, "tb-b"); tbBtn("I", "Italic (Ctrl+I)", function () { formatSel({ i: "toggle" }); }, "tb-i");
+    tbBtn("U", "Underline (Ctrl+U)", function () { formatSel({ u: "toggle" }); }, "tb-u"); tbBtn("S", "Strikethrough (Alt+Shift+5)", function () { formatSel({ st: "toggle" }); }, "tb-s");
+    ["L:Text", "L:Fill"].forEach(function (k) {
+      var l = pool["Color/" + k]; if (!l) { return; }
+      var inp = l.querySelector("input"), ic = l.querySelector(".sheet-cico"), isFill = k === "L:Fill"; ic.textContent = ""; ic.appendChild(ico(isFill ? "fill" : "text"));
+      var sw = el("span", "sheet-sw"); sw.style.background = inp.value; ic.appendChild(sw); inp.addEventListener("input", function () { sw.style.background = inp.value; });
+      l.title = isFill ? "Fill color" : "Text color"; l.classList.add("dk-compact", "sheet-colorico"); ctxbar.appendChild(l);
+    });
+    tsep();
+    icoSel("borders", "Borders", pool["Borders/Borders"]);
+    icoSel("merge", "Merge cells", null, [["Merge cells", function () { P("Cells/Merge"); }], ["Unmerge cells", function () { P("Cells/Unmerge"); }]]);
+    icoSel("alignl", "Horizontal align", null, [["Left", function () { P("Align/Left"); }], ["Center", function () { P("Align/Center"); }], ["Right", function () { P("Align/Right"); }]]);
+    icoSel("valign", "Vertical align", pool["Align/Vertical alignment"]); icoSel("wrap", "Text wrapping", pool["Align/Text wrapping"]); icoSel("rotate", "Text rotation", pool["Align/Text rotation"]);
+    tsep();
+    tbBtn(ico("link"), "Insert link (Ctrl+K)", insertLink); tbBtn(ico("comment"), "Insert comment (Ctrl+Alt+M)", function () { P("Filter/Comment"); }, "", true);
+    icoSel("chart", "Insert chart", null, [["Bar chart", function () { P("Chart the selection/Bar"); }], ["Line chart", function () { P("Chart the selection/Line"); }], ["Pie chart", function () { P("Chart the selection/Pie"); }]].concat(Array.prototype.slice.call((pool["Chart the selection/More charts"] || { options: [] }).options, 1).map(function (o) { return [o.textContent, function () { PS("Chart the selection/More charts", o.value); }]; })));
+    tbBtn(ico("filter"), "Create a filter", function () { P("Filter/Filter"); });
+    icoSel("sigma", "Functions", null, ["SUM", "AVERAGE", "COUNT", "MAX", "MIN"].map(function (f) { return [f, function () { insertFunction(f); }]; }));
+    ["Text/B", "Text/I", "Text/U", "Text/S", "Text/Font", "Text/Font size", "Number/Number format", "Color/L:Text", "Color/L:Fill", "Borders/Borders", "Align/Vertical alignment", "Align/Text wrapping", "Align/Text rotation"].forEach(function (k) { MAP[k] = (MAP[k] ? MAP[k] + " | " : "") + "toolbar"; });
+    MAP["Rules/Close panel"] = "Tools > Close the open panel (Esc, and the x on every panel)";
+    root.hearthPool = pool; root.hearthMap = MAP;
+    var peersSlot = el("span", "dk-ctxright"); peersSlot.appendChild(peersEl); ctxbar.appendChild(peersSlot);
+    // font, size and number format show what the selected cell has
+    function syncTools() {
+      var f = cellOf(S.addr(state.sel.r, state.sel.c)).f || {};
+      if (fontN && document.activeElement !== fontN) { fontN.value = f.ff || ""; if (fontN.selectedIndex < 0) { fontN.selectedIndex = 0; } }
+      if (sizeN && document.activeElement !== sizeN) { sizeN.value = f.sz ? String(f.sz) : ""; if (sizeN.selectedIndex < 0) { sizeN.selectedIndex = 0; } }
+      if (fmtN && document.activeElement !== fmtN) { fmtN.value = f.fmt || ""; if (fmtN.selectedIndex < 0) { fmtN.selectedIndex = 0; } }
+    }
+    var paintSrc = null;
+    function paintFormat() { paintSrc = copyF(cellOf(S.addr(state.sel.r, state.sel.c)).f); state.status = "Paint format: select the cells to give this look to."; draw(); }
+    function printPdf() { var a = document.createElement("a"); a.href = "/sheets/" + docId + "/export/pdf"; document.body.appendChild(a); a.click(); a.remove(); }
+
+    // ---- right-click menus on cells, rows and columns ----
+    var ctxMenu = null;
+    function closeCtx() { if (ctxMenu) { ctxMenu.remove(); ctxMenu = null; } }
+    function showCtx(e, build) {
+      e.preventDefault(); closeMenus(); closeCtx();
+      var m = el("div", "dk-menupanel sheet-ctx"); m.setAttribute("role", "menu"); build(m, "Context");
+      document.body.appendChild(m); ctxMenu = m;
+      var w = m.getBoundingClientRect();
+      m.style.position = "fixed"; m.style.left = Math.max(4, Math.min(e.clientX, window.innerWidth - w.width - 4)) + "px"; m.style.top = Math.max(4, Math.min(e.clientY, window.innerHeight - w.height - 4)) + "px";
+    }
+    function clipRows(p, path) {
+      row(p, "Cut", "Ctrl+X", function () { scroller.focus(); document.execCommand("cut"); }, false, path); row(p, "Copy", "Ctrl+C", function () { scroller.focus(); document.execCommand("copy"); }, true, path);
+      row(p, "Paste", "Ctrl+V", function () { pasteFromSystem("all"); }, false, path);
+      submenu(p, "Paste special", function (sp, q) { row(sp, "Values only", "Ctrl+Shift+V", function () { pasteFromSystem("values"); }, false, q); row(sp, "Format only", "", function () { pasteFromSystem("format"); }, false, q); row(sp, "Formulas only", "", function () { pasteFromSystem("formulas"); }, false, q); row(sp, "Transposed", "", function () { pasteFromSystem("transposed"); }, false, q); }, path);
+      sep(p);
+    }
+    table.addEventListener("contextmenu", function (e) {
+      var th = e.target.closest && e.target.closest("th.sheet-col"), rh = e.target.closest && e.target.closest("th.sheet-row"), td = cellOf2(e.target);
+      if (th) {
+        var c = +th.dataset.c, s0 = norm(state.sel); if (!(s0.c1 <= c && c <= s0.c2 && s0.r1 === 0 && s0.r2 === rowsN() - 1)) { state.sel = { r: 0, c: c, r2: rowsN() - 1, c2: c }; draw(); }
+        showCtx(e, function (p, pth) {
+          clipRows(p, pth);
+          K(p, "Columns/Insert left", "Insert column left", "", pth); K(p, "Columns/Insert right", "Insert column right", "", pth); K(p, "Columns/Delete", "Delete column", "", pth);
+          row(p, "Clear column", "", clearValues, false, pth); sep(p);
+          K(p, "Hide and group/Hide columns", "Hide column", "Ctrl+Alt+0", pth); K(p, "Hide and group/Show columns", "Show hidden columns", "", pth);
+          K(p, "Hide and group/Group columns", "Group columns", "", pth); K(p, "Hide and group/Ungroup columns", "Ungroup columns", "", pth); sep(p);
+          row(p, "Sort sheet A to Z", "", function () { PS("Data/Sort", "az"); }, false, pth); row(p, "Sort sheet Z to A", "", function () { PS("Data/Sort", "za"); }, false, pth);
+        });
+      } else if (rh) {
+        var r = +rh.dataset.r, s1 = norm(state.sel); if (!(s1.r1 <= r && r <= s1.r2 && s1.c1 === 0 && s1.c2 === colsN() - 1)) { state.sel = { r: r, c: 0, r2: r, c2: colsN() - 1 }; draw(); }
+        showCtx(e, function (p, pth) {
+          clipRows(p, pth);
+          K(p, "Rows/Insert above", "Insert row above", "", pth); K(p, "Rows/Insert below", "Insert row below", "", pth); K(p, "Rows/Delete", "Delete row", "", pth);
+          row(p, "Clear row", "", clearValues, false, pth); sep(p);
+          K(p, "Hide and group/Hide rows", "Hide row", "Ctrl+Alt+9", pth); K(p, "Hide and group/Show rows", "Show hidden rows", "", pth);
+          K(p, "Hide and group/Group rows", "Group rows", "", pth); K(p, "Hide and group/Ungroup rows", "Ungroup rows", "", pth);
+        });
+      } else if (td) {
+        var s2 = norm(state.sel); if (!(s2.r1 <= td.r && td.r <= s2.r2 && s2.c1 <= td.c && td.c <= s2.c2)) { state.sel = { r: td.r, c: td.c, r2: td.r, c2: td.c }; draw(); }
+        showCtx(e, function (p, pth) {
+          clipRows(p, pth);
+          K(p, "Rows/Insert above", "Insert row above", "", pth); K(p, "Rows/Insert below", "Insert row below", "", pth);
+          K(p, "Columns/Insert left", "Insert column left", "", pth); K(p, "Columns/Insert right", "Insert column right", "", pth);
+          K(p, "Rows/Delete", "Delete row", "", pth); K(p, "Columns/Delete", "Delete column", "", pth); sep(p);
+          K(p, "Filter/Comment", "Insert comment", "Ctrl+Alt+M", pth); K(p, "Filter/Note", "Insert note", "Shift+F2", pth); sep(p);
+          row(p, "Insert link", "Ctrl+K", insertLink, false, pth); K(p, "Filter/Filter", "Create a filter", "", pth);
+          submenu(p, "Sort range", function (sp, q) { row(sp, "A to Z", "", function () { PS("Data/Sort", "az"); }, false, q); row(sp, "Z to A", "", function () { PS("Data/Sort", "za"); }, false, q); }, pth);
+          sep(p); K(p, "Rules/Validation", "Data validation", "", pth); K(p, "Rules/Format rules", "Conditional formatting", "", pth); K(p, "Filter/Protect", "Protect range", "", pth); sep(p);
+          row(p, "Delete values", "Delete", clearValues, false, pth); row(p, "Clear formatting", "Ctrl+\\", clearFormats, false, pth);
+        });
+      }
+    });
+    function cellOf2(t) { return cellAt(t); }
+    document.addEventListener("mousedown", function (e) { if (ctxMenu && !ctxMenu.contains(e.target)) { closeCtx(); } });
+    window.addEventListener("scroll", closeCtx, true);
+
+    // ---- search the menus (Alt+/) and the shortcut list (Ctrl+/) ----
+    function openFinder() {
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Search the menus"));
+      var q = input("", "Type a command, like freeze or pivot"), list = el("div", "sheet-hist");
+      function show() {
+        list.textContent = ""; var t = q.value.trim().toLowerCase(), n = 0;
+        finder.forEach(function (f) { if (n >= 12 || f.off || (t && f.path.toLowerCase().indexOf(t) < 0)) { return; } n++; var b = el("button", "ghost small", f.path); b.type = "button"; b.addEventListener("click", function () { panel.hidden = true; f.run(); }); list.appendChild(b); });
+      }
+      q.addEventListener("input", show); q.addEventListener("keydown", function (e) { if (e.key === "Enter") { var f = list.querySelector("button"); if (f) { e.preventDefault(); f.click(); } } });
+      panel.appendChild(q); panel.appendChild(list); show(); q.focus();
+    }
+    var SHORTCUTS = [["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Y or Ctrl+Shift+Z"], ["Cut, copy, paste", "Ctrl+X, Ctrl+C, Ctrl+V"], ["Paste values only", "Ctrl+Shift+V"], ["Select all", "Ctrl+A"], ["Select column, row", "Ctrl+Space, Shift+Space"],
+      ["Find and replace", "Ctrl+H or Ctrl+F"], ["Fill down, right", "Ctrl+D, Ctrl+R"], ["Smart fill", "Ctrl+E"], ["Bold, italic, underline", "Ctrl+B, Ctrl+I, Ctrl+U"], ["Strikethrough", "Alt+Shift+5"],
+      ["Align left, center, right", "Ctrl+Shift+L, E, R"], ["Clear formatting", "Ctrl+\\"], ["Insert link", "Ctrl+K"], ["Insert date, time", "Ctrl+;, Ctrl+Shift+;"],
+      ["Format as decimal, time, date, currency, percent, exponent", "Ctrl+Shift+1 to 6"], ["Hide row, column", "Ctrl+Alt+9, Ctrl+Alt+0"], ["Show row, column", "Ctrl+Shift+9, Ctrl+Shift+0"],
+      ["Insert row or column (whole row or column selected)", "Ctrl+Alt+="], ["Delete row or column (whole row or column selected)", "Ctrl+Alt+-"],
+      ["Comment, note", "Ctrl+Alt+M, Shift+F2"], ["Print (PDF)", "Ctrl+P"], ["New sheet", "Shift+F11"], ["To the edge of the data", "Ctrl+arrow"], ["Start, end of the sheet", "Ctrl+Home, Ctrl+End"],
+      ["Open a menu", "Alt+F, E, V, I, O, D, T, N, H"], ["Search the menus", "Alt+/"], ["This list", "Ctrl+/"]];
+    function openShortcuts() {
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Keyboard shortcuts"));
+      var t = el("table", "sheet-keys"); SHORTCUTS.forEach(function (s) { var tr = el("tr"); tr.appendChild(el("td", "", s[0])); tr.appendChild(el("td", "sheet-keycap", s[1])); t.appendChild(tr); }); panel.appendChild(t);
+    }
+
+    // ---- put the pieces on the page ----
+    if (head) {
+      var chips = head.querySelector(".row.small"); if (chips) { chips.hidden = true; }
+      if (titleForm) {
+        var rn = titleForm.querySelector("button"); if (rn) { rn.hidden = true; }
+        titleIn.addEventListener("change", function () { if (titleIn.value.trim()) { titleForm.requestSubmit(); } });
+        titleIn.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); if (titleIn.value.trim()) { titleForm.requestSubmit(); } } });
+      }
+      head.classList.add("sheet-head-slim");
+    }
+    var holder = el("div", "sheet-chrome"); holder.appendChild(menubar); holder.appendChild(ctxbar);
+    root.insertBefore(holder, tools); root.removeChild(tools);
+    document.addEventListener("mouseup", function (e) {
+      if (!paintSrc || !root.isConnected || !(e.target.closest && e.target.closest(".sheet-grid"))) { return; }
+      var f = paintSrc; paintSrc = null; setCells(selCells().map(function (a) { return { c: a, f: copyF(f) }; })); state.status = ""; draw();
+    });
+    if (!canEdit) { Array.prototype.forEach.call(ctxbar.querySelectorAll("select, input"), function (n) { if (n.getAttribute("data-always") === null) { n.disabled = true; } }); }
+
     // ---- the other people ----
     var lastPing = 0;
     function ping() { var n = Date.now(); if (n - lastPing > 700 && session) { lastPing = n; session.ping(); } }
-    var peersEl = el("span", "sheet-peers");
-    tools.appendChild(peersEl);
 
     // ---- the session ----
     S.loadEngine(draw); // the Go formula engine, in the page; the sheet answers with the built in one until it arrives
