@@ -89,6 +89,9 @@ func TestAssist(t *testing.T) {
 	if err != nil || out != "Short." {
 		t.Fatalf("%q %v", out, err)
 	}
+	if !strings.Contains(gotUser, "at most 2 words") {
+		t.Errorf("no word limit for shorten: %s", gotUser)
+	}
 	if !strings.Contains(gotSys, "shorter") || !strings.Contains(gotSys, "stays one paragraph") || !strings.Contains(gotUser, "A long sentence here.") {
 		t.Errorf("prompt: %s | %s", gotSys, gotUser)
 	}

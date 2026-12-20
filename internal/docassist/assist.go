@@ -86,6 +86,11 @@ func Assist(ctx context.Context, c Complete, r Request) (string, error) {
 		u.WriteString("How to change it: " + r.Prompt + "\n\nThe text:\n<<<\n" + r.Text + "\n>>>")
 	default:
 		u.WriteString("The text:\n<<<\n" + r.Text + "\n>>>")
+		if r.Action == "shorten" {
+			// a model asked only to "shorten" often reflows the text instead, so the limit is a number it can count
+			w := len(strings.Fields(r.Text))
+			u.WriteString(fmt.Sprintf("\n\nThe text has %d words. Your answer must have at most %d words.", w, max(1, w*6/10)))
+		}
 	}
 	out, err := c(ctx, "assist."+r.Action, sys, u.String())
 	if err != nil {
