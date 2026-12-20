@@ -35,6 +35,10 @@ const (
 	ReasonDueSoon   = "due_soon"
 	// ReasonMessaged is a direct message: somebody wrote to you, in a conversation only its people can see.
 	ReasonMessaged = "messaged"
+	// ReasonInvited, ReasonCancelled and ReasonAnswered are a calendar invitation, its cancel, and a guest's answer to the organizer.
+	ReasonInvited   = "invited"
+	ReasonCancelled = "cancelled"
+	ReasonAnswered  = "answered"
 )
 
 // Watch reasons.
@@ -126,6 +130,8 @@ func DefaultPrefs() Prefs {
 type Service struct {
 	db     *pgxpool.Pool
 	pusher Pusher
+	// emailer queues the immediate email a person asked for, when a delivery wants one (DeliverAndMail).
+	emailer func(ctx context.Context, orgID, principalID string)
 }
 
 func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
@@ -134,6 +140,20 @@ func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 // exactly as before when no push service is configured.
 type Pusher interface {
 	Notify(ctx context.Context, m push.Message)
+}
+
+// SetEmailer says how to queue the email somebody asked for after a delivery. It is the fan-out's own rule: nothing is sent to a person who
+// chose a digest or off, or is in quiet hours, and several rows a moment apart go in one message.
+func (s *Service) SetEmailer(f func(ctx context.Context, orgID, principalID string)) { s.emailer = f }
+
+// DeliverAndMail is Deliver, and a new row also queues the person's immediate email under their own settings. Calendar invitations,
+// changes, cancels and answers use it, as an assignment does; deliveries that never mailed keep using Deliver.
+func (s *Service) DeliverAndMail(ctx context.Context, d Delivery) (bool, error) {
+	created, err := s.Deliver(ctx, d)
+	if created && s.emailer != nil {
+		s.emailer(ctx, d.OrgID, d.PrincipalID)
+	}
+	return created, err
 }
 
 // SetPusher makes every notification that reaches an inbox also ring the person's devices. Called once at
@@ -149,7 +169,7 @@ func pushKind(reason string, entityType core.EntityType) string {
 		return push.KindApprovals
 	}
 	switch reason {
-	case ReasonAssigned:
+	case ReasonAssigned, ReasonInvited:
 		return push.KindAssigned
 	case ReasonMentioned, ReasonMessaged:
 		return push.KindMentioned
@@ -641,6 +661,12 @@ func (n *Notification) Sentence() string {
 		return who + " mentioned you in " + title
 	case ReasonMessaged:
 		return who + " messaged you"
+	case ReasonInvited:
+		return who + " invited you to " + title
+	case ReasonCancelled:
+		return who + " cancelled " + title
+	case ReasonAnswered:
+		return who + " answered " + title
 	case ReasonCommented:
 		return who + " commented on " + title
 	case ReasonDueSoon:

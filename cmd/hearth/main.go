@@ -444,6 +444,7 @@ func run() error {
 	fanout := notify.NewFanout(pools.Jobs, notifySvc, queue, orgMailer,
 		cfg.PublicBaseURL.String(), log)
 	fanout.Register(worker)
+	notifySvc.SetEmailer(fanout.EmailNow)
 	relay.Route(notify.Routes()...)
 	search.NewPipeline(pools.Jobs, target, store, queue, log).Register(worker)
 	relay.Route(search.Routes()...)
@@ -605,7 +606,10 @@ func run() error {
 	}
 	// Repeating events sit over whichever store keeps single events, so the page, the feed, the assistant and the calendar apps all
 	// read the same occurrences.
-	set.Calendar = calendar.WithSeries(set.Calendar, calendar.NewSeries(pools.Web, nil))
+	calSeries := calendar.NewSeries(pools.Web, nil)
+	set.Calendar = calendar.WithSeries(set.Calendar, calSeries)
+	// A guest's event is the organizer's: invitations, answers and what reaches a guest when it changes (internal/calendar/attendees.go).
+	set.Calendar = calendar.WithGuests(set.Calendar, calendar.NewAttendees(pools.Web, calSeries).WithNotifier(web.NewCalendarNotifier(notifySvc)))
 	// Scheduling and the time clock: shifts, swaps, availability, wages, and the geofenced punch. A punch starts a time entry
 	// in whichever back end holds time, so the timer is the Set's. With EmberOPS each change is also copied there.
 	schedSvc := schedule.New(pools.Web, set.Time, web.NewScheduleNotifier(notifySvc))

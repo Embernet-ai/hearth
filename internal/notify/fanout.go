@@ -403,6 +403,13 @@ func (f *Fanout) maybeEmail(ctx context.Context, orgID, principalID string) erro
 	return err
 }
 
+// EmailNow queues the immediate email a person asked for, if they did. A failure is logged: the row is in their inbox and the digest finds it.
+func (f *Fanout) EmailNow(ctx context.Context, orgID, principalID string) {
+	if err := f.maybeEmail(ctx, orgID, principalID); err != nil {
+		f.log.WarnContext(ctx, "could not queue a notification email", "person", principalID, "error", err)
+	}
+}
+
 // handleEmail sends whatever is pending for one person, as one message.
 //
 // Batched even in immediate mode, because two events a second apart should not

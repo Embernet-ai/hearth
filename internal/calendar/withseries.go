@@ -20,7 +20,40 @@ type Repeater interface {
 type Recurring struct {
 	Store
 	S *SeriesService
+	// A keeps who is invited to what (attendees.go). Nil when a deployment has none.
+	A *Attendees
 }
+
+// Updater is what the page calls to change a single event in place: its words, its place and its time. A repeating event is changed
+// with ChangeScoped.
+type Updater interface {
+	Update(ctx context.Context, orgID, actorID, id string, p Params) error
+}
+
+// WithGuests gives a calendar store invited guests: an event's guests read the organizer's event, and the organizer's changes and cancels
+// reach them. The store is the one WithSeries returned.
+func WithGuests(st Store, a *Attendees) Store {
+	var r *Recurring
+	switch v := st.(type) {
+	case *Recurring:
+		r = v
+	case recurringShared:
+		r = v.Recurring
+	default:
+		return st
+	}
+	r.A = a
+	if src, ok := r.Store.(GuestSource); ok {
+		a.src = src
+	}
+	return st
+}
+
+// Guests is the attendee list, for the page.
+func (r *Recurring) Guests() *Attendees { return r.A }
+
+// GuestStore is what the page asks of a calendar store to invite people and read their answers.
+type GuestStore interface{ Guests() *Attendees }
 
 var _ Store = (*Recurring)(nil)
 var _ Repeater = (*Recurring)(nil)
@@ -52,12 +85,32 @@ func (r *Recurring) Between(ctx context.Context, orgID, principalID string, from
 	if err != nil {
 		return nil, err
 	}
-	if len(rep) == 0 {
-		return es, nil
+	out := r.withGuests(ctx, orgID, principalID, from, to, append(es, rep...))
+	if len(rep) == 0 && len(out) == len(es) {
+		return out, nil
 	}
-	out := append(es, rep...)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].StartsAt.Before(out[j].StartsAt) })
 	return out, nil
+}
+
+// withGuests adds the events somebody else organized that this person was invited to, and puts every event's guest list on it.
+func (r *Recurring) withGuests(ctx context.Context, orgID, principalID string, from, to time.Time, out []Entry) []Entry {
+	if r.A == nil {
+		return out
+	}
+	if inv, err := r.A.ForGuest(ctx, orgID, principalID, from, to); err == nil && len(inv) > 0 {
+		have := map[string]bool{}
+		for _, e := range out {
+			have[e.ID] = true
+		}
+		for _, e := range inv {
+			if !have[e.ID] {
+				out = append(out, e)
+			}
+		}
+	}
+	r.A.Decorate(ctx, orgID, principalID, out)
+	return out
 }
 
 func (r *Recurring) Create(ctx context.Context, orgID, actorID string, p Params) (*Entry, error) {
@@ -73,18 +126,74 @@ func (r *Recurring) Delete(ctx context.Context, orgID, actorID, id string) error
 }
 
 func (r *Recurring) RemoveScoped(ctx context.Context, orgID, actorID, id string, scope Scope) error {
-	if IsOccurrence(id) {
-		return r.S.Remove(ctx, orgID, actorID, id, scope)
+	// The guests and what the event was are read before it goes, so the cancel can say what was cancelled.
+	var guests []Attendee
+	var info Entry
+	key := KeyOf(id)
+	if r.A != nil {
+		if g, _ := r.A.List(ctx, orgID, key); len(g) > 0 {
+			guests = g
+			info, _ = r.A.Info(ctx, orgID, key)
+		}
 	}
-	return r.Store.Delete(ctx, orgID, actorID, id)
+	var err error
+	detail := ""
+	if IsOccurrence(id) {
+		_, orig, _ := ParseOccurrenceID(id)
+		err = r.S.Remove(ctx, orgID, actorID, id, scope)
+		switch scope {
+		case ScopeThis:
+			info.StartsAt, detail = orig, "just this one"
+		case ScopeFollowing:
+			info.StartsAt, detail = orig, "this and the ones after it"
+		}
+	} else {
+		err = r.Store.Delete(ctx, orgID, actorID, id)
+	}
+	if err == nil && len(guests) > 0 {
+		r.A.Cancelled(ctx, orgID, actorID, key, guests, info, detail)
+	}
+	return err
 }
 
-// ChangeScoped edits a repeating event. A single event is changed by removing it and adding the new one, which is what the page does.
+// ChangeScoped edits a repeating event. A single event is changed with Update.
 func (r *Recurring) ChangeScoped(ctx context.Context, orgID, actorID, id string, scope Scope, p Params) error {
 	if !IsOccurrence(id) {
 		return ErrNotARepeat
 	}
-	return r.S.Change(ctx, orgID, actorID, id, scope, p)
+	if err := r.S.Change(ctx, orgID, actorID, id, scope, p); err != nil {
+		return err
+	}
+	if r.A != nil {
+		now := Entry{Title: p.Title, StartsAt: p.StartsAt, Place: p.Place}
+		r.A.Changed(ctx, orgID, actorID, KeyOf(id), now, scopeWords(scope))
+	}
+	return nil
+}
+
+func scopeWords(s Scope) string {
+	switch s {
+	case ScopeAll:
+		return "every one"
+	case ScopeFollowing:
+		return "this and the ones after it"
+	}
+	return "just this one"
+}
+
+// Update changes a single event in place, and tells its guests.
+func (r *Recurring) Update(ctx context.Context, orgID, actorID, id string, p Params) error {
+	u, ok := r.Store.(Updater)
+	if !ok {
+		return errors.New("calendar: events cannot be changed in place here")
+	}
+	if err := u.Update(ctx, orgID, actorID, id, p); err != nil {
+		return err
+	}
+	if r.A != nil {
+		r.A.Changed(ctx, orgID, actorID, id, Entry{Title: p.Title, StartsAt: p.StartsAt, Place: p.Place}, "")
+	}
+	return nil
 }
 
 func (r *Recurring) Restore(ctx context.Context, orgID, actorID, id string) error {
@@ -126,7 +235,7 @@ func (r *Recurring) Feed(ctx context.Context, token string, now time.Time) (stri
 	if err != nil {
 		return "", nil, err
 	}
-	out := append(es, rep...)
+	out := r.withGuests(ctx, org, principal, now.AddDate(0, -1, 0), now.AddDate(1, 0, 0), append(es, rep...))
 	sort.SliceStable(out, func(i, j int) bool { return out[i].StartsAt.Before(out[j].StartsAt) })
 	return name, out, nil
 }
@@ -156,6 +265,9 @@ func (r recurringShared) SharedBetween(ctx context.Context, orgID, viewerID stri
 		return nil, err
 	}
 	out := append(es, rep...)
+	if r.A != nil {
+		r.A.Decorate(ctx, orgID, viewerID, out)
+	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].StartsAt.Before(out[j].StartsAt) })
 	return out, nil
 }
@@ -181,7 +293,19 @@ func (r recurringShared) DeleteShared(ctx context.Context, orgID, actorID, id st
 	if IsOccurrence(id) {
 		return r.S.Remove(ctx, orgID, actorID, id, ScopeThis)
 	}
-	return r.sharing().DeleteShared(ctx, orgID, actorID, id)
+	var guests []Attendee
+	var info Entry
+	if r.A != nil {
+		if g, _ := r.A.List(ctx, orgID, id); len(g) > 0 {
+			guests = g
+			info, _ = r.A.Info(ctx, orgID, id)
+		}
+	}
+	err := r.sharing().DeleteShared(ctx, orgID, actorID, id)
+	if err == nil && len(guests) > 0 {
+		r.A.Cancelled(ctx, orgID, actorID, id, guests, info, "")
+	}
+	return err
 }
 
 // DeleteSharedScoped is DeleteShared with a scope, for the page.

@@ -91,6 +91,13 @@ type Entry struct {
 	SeriesID string
 	Repeats  string
 	Changed  bool
+
+	// Attendees are the people invited to the event, each with the answer they gave. MyResponse is the viewer's own answer when they are one
+	// of them, and GuestOf says the event is somebody else's, one the viewer was invited to; Organizer names whose it is.
+	Attendees  []Attendee
+	MyResponse string
+	GuestOf    bool
+	Organizer  string
 }
 
 // Service reads and writes the calendar.
@@ -168,6 +175,45 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, p Params) (
 	}
 	return e, nil
 }
+
+// Update changes an event in place: its title, notes, place and time. The person it belongs to may, a manager of its department, a super
+// admin, and a colleague whose calendar it is on with edit rights. Its guests read the same event, so they see the change.
+func (s *Service) Update(ctx context.Context, orgID, actorID, id string, p Params) error {
+	if err := p.validate(); err != nil {
+		return err
+	}
+	end := p.EndsAt
+	if end.IsZero() {
+		end = p.StartsAt.Add(time.Hour)
+	}
+	exec := s.execSpace(ctx, orgID, actorID)
+	const set = `UPDATE calendar_events e SET title = $5, notes = $6, location = $7, starts_at = $8, ends_at = $9, all_day = $10, updated_at = now() WHERE e.id::text = $3 AND e.org_id = $1 AND e.deleted_at IS NULL`
+	args := []any{orgID, actorID, id, exec, strings.TrimSpace(p.Title), strings.TrimSpace(p.Notes), strings.TrimSpace(p.Place), p.StartsAt, end, p.AllDay}
+	tag, err := s.db.Exec(ctx, set+` AND (
+		     e.principal_id = $2
+		     OR EXISTS (SELECT 1 FROM space_managers m WHERE m.space_id = e.space_id AND m.principal_id = $2)
+		     OR e.space_id = NULLIF($4,'')::uuid
+		     OR EXISTS (SELECT 1 FROM capability_grants g WHERE g.org_id = $1 AND g.principal_id = $2 AND g.capability = 'super_admin'))`, args...)
+	if err != nil {
+		return fmt.Errorf("calendar: update: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		// Not theirs: it may be on a calendar whose owner gave them edit rights.
+		var owner *string
+		if err := s.db.QueryRow(ctx, `SELECT principal_id::text FROM calendar_events WHERE id::text = $1 AND org_id = $2 AND deleted_at IS NULL`, id, orgID).Scan(&owner); err != nil || owner == nil {
+			return ErrNotFound
+		}
+		if _, edit, err := s.canSee(ctx, orgID, actorID, *owner); err != nil || !edit {
+			return ErrNotFound
+		}
+		if _, err := s.db.Exec(ctx, set, args...); err != nil {
+			return fmt.Errorf("calendar: update: %w", err)
+		}
+	}
+	return audit.Record(ctx, s.db, audit.Entry{OrgID: orgID, ActorID: actorID, Action: "calendar.event.update", EntityType: "calendar_event", EntityID: id})
+}
+
+var _ Updater = (*Service)(nil)
 
 // Delete archives an event the actor owns, or one on a department they manage. The
 // row stays, off the calendar, and Restore brings it back.

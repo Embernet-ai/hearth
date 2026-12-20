@@ -7,6 +7,7 @@ package web
 // on the right, and the built-in holiday calendars (https://support.google.com/calendar/answer/13748).
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"sort"
@@ -356,41 +357,88 @@ func (s *Server) eventGuests(r *http.Request, me string, asked []string) []docsP
 	return out
 }
 
-func guestNames(gs []docsPerson) string {
-	var n []string
-	for _, g := range gs {
-		n = append(n, g.Name)
+// guestStore is the attendee list of the calendar store, or nil when this deployment keeps none.
+func (s *Server) guestStore() *cal.Attendees {
+	if gs, ok := s.calendar.(cal.GuestStore); ok {
+		return gs.Guests()
 	}
-	return strings.Join(n, ", ")
+	return nil
 }
 
-// inviteGuests puts the event on each guest's own calendar, where it repeats the way the organizer's does, and tells them the way Hearth
-// tells people about anything else: in their inbox, by push and by email according to how they asked to be told.
-func (s *Server) inviteGuests(r *http.Request, made *cal.Entry, p cal.Params, guests []docsPerson) {
-	id := auth.From(r.Context())
-	who := id.DisplayName
-	for _, g := range guests {
-		gp := p
-		gp.SpaceID, gp.UID, gp.Notes = "", "", strings.TrimSpace(p.Notes+"\nInvited by "+who)
-		if _, err := s.calendar.Create(r.Context(), id.OrgID, g.ID, gp); err != nil {
-			s.log.WarnContext(r.Context(), "invite guest", "guest", g.ID, "error", err)
-			continue
-		}
-		if s.inbox == nil {
-			continue
-		}
-		ref := ""
-		if made != nil {
-			ref = made.ID
-		}
-		if ref == "" {
-			ref = g.ID
-		}
-		_, _ = s.inbox.Deliver(r.Context(), notify.Delivery{
-			OrgID: id.OrgID, PrincipalID: g.ID, Reason: notify.ReasonAssigned,
-			Ref:   core.Ref{Type: core.EntityCalendarEvent, ID: ref},
-			Title: who + " invited you to " + p.Title + " on " + p.StartsAt.Format("Mon Jan 2 at 15:04"), ActorID: id.PrincipalID,
-			DedupeKey: "cal-invite:" + ref + ":" + g.ID,
-		})
+func guestIDs(gs []docsPerson) []string {
+	var ids []string
+	for _, g := range gs {
+		ids = append(ids, g.ID)
 	}
+	return ids
+}
+
+// inviteGuests makes the people named guests of the event the organizer just made. The event stays one record: nothing is copied onto
+// the guests' calendars. They read the organizer's event, so a change or a cancel reaches them, and each is told by the inbox, by push, and by
+// mail as they asked to be told.
+func (s *Server) inviteGuests(r *http.Request, owner string, made *cal.Entry, p cal.Params, guests []docsPerson) {
+	att := s.guestStore()
+	if att == nil || made == nil {
+		return
+	}
+	id := auth.From(r.Context())
+	info := cal.Entry{Title: strings.TrimSpace(p.Title), StartsAt: p.StartsAt, Place: strings.TrimSpace(p.Place)}
+	if _, err := att.Invite(r.Context(), id.OrgID, owner, id.PrincipalID, cal.KeyOf(made.ID), info, guestIDs(guests)); err != nil {
+		s.log.WarnContext(r.Context(), "invite guests", "event", made.ID, "error", err)
+	}
+}
+
+// setGuests makes this the event's guest list: people added are invited, people left off are taken off and told.
+func (s *Server) setGuests(r *http.Request, evID string, p cal.Params, guests []docsPerson) {
+	att := s.guestStore()
+	if att == nil {
+		return
+	}
+	id := auth.From(r.Context())
+	key := cal.KeyOf(evID)
+	owner := att.OwnerOf(r.Context(), id.OrgID, key)
+	if owner == "" {
+		owner = id.PrincipalID
+	}
+	info := cal.Entry{Title: strings.TrimSpace(p.Title), StartsAt: p.StartsAt, Place: strings.TrimSpace(p.Place)}
+	if err := att.SetGuests(r.Context(), id.OrgID, owner, id.PrincipalID, key, info, guestIDs(guests)); err != nil {
+		s.log.WarnContext(r.Context(), "set guests", "event", evID, "error", err)
+	}
+}
+
+// NewCalendarNotifier tells people what happens to an event they were invited to, and the organizer what each guest answered: in the
+// inbox, on their devices, and by mail the way they chose.
+func NewCalendarNotifier(n *notify.Service) cal.Notifier { return calendarNotifier{n} }
+
+type calendarNotifier struct{ n *notify.Service }
+
+func (c calendarNotifier) Tell(ctx context.Context, note cal.Note) {
+	when := note.At.Format("Mon Jan 2 at 15:04")
+	if note.At.IsZero() {
+		when = ""
+	}
+	title, reason, excerpt := note.Title, notify.ReasonChanged, ""
+	switch note.Kind {
+	case cal.NoteInvite:
+		reason, title = notify.ReasonInvited, note.Title+", "+when
+		excerpt = note.Place
+	case cal.NoteChanged:
+		title = note.Title + " (now " + when + ")"
+		excerpt = strings.TrimSpace(note.Place + " " + note.Detail)
+	case cal.NoteCancelled:
+		reason, title = notify.ReasonCancelled, note.Title+" ("+when+")"
+		excerpt = note.Detail
+	case cal.NoteAnswer:
+		reason, title = notify.ReasonAnswered, note.Title+": "+note.Answer
+		excerpt = when
+	}
+	stamp := note.Stamp
+	if stamp == "" {
+		stamp = time.Now().UTC().Format(time.RFC3339Nano)
+	}
+	_, _ = c.n.DeliverAndMail(ctx, notify.Delivery{
+		OrgID: note.OrgID, PrincipalID: note.To, Reason: reason, Title: title, Excerpt: excerpt, ActorID: note.Actor,
+		Ref:       core.Ref{Type: core.EntityCalendarEvent, ID: note.EventKey},
+		DedupeKey: "cal-" + note.Kind + ":" + note.EventKey + ":" + note.To + ":" + stamp,
+	})
 }

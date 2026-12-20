@@ -202,14 +202,18 @@ func TestViewsReadTheirOwnWindow(t *testing.T) {
 	}
 }
 
-func TestGuestsGetTheEventOnTheirOwnCalendar(t *testing.T) {
+func TestGuestsReadTheOrganizersEvent(t *testing.T) {
 	f := newDeskFx(t)
 	ctx := context.Background()
-	f.srv.calendar = cal.WithSeries(cal.New(f.pool), cal.NewSeries(f.pool, nil))
+	ser := cal.NewSeries(f.pool, nil)
+	f.srv.calendar = cal.WithGuests(cal.WithSeries(cal.New(f.pool), ser), cal.NewAttendees(f.pool, ser))
 	f.mux.HandleFunc("GET /calendar", f.srv.getCalendar)
 	f.mux.HandleFunc("POST /calendar", f.srv.postCalendarEvent)
+	f.mux.HandleFunc("POST /calendar/{id}/edit", f.srv.postCalendarEdit)
+	f.mux.HandleFunc("POST /calendar/{id}/respond", f.srv.postCalendarRespond)
+	f.mux.HandleFunc("POST /calendar/{id}/delete", f.srv.deleteCalendarEvent)
 	t.Cleanup(func() {
-		for _, q := range []string{`DELETE FROM calendar_series WHERE org_id=$1`, `DELETE FROM calendar_events WHERE org_id=$1`} {
+		for _, q := range []string{`DELETE FROM calendar_attendees WHERE org_id=$1`, `DELETE FROM calendar_series WHERE org_id=$1`, `DELETE FROM calendar_events WHERE org_id=$1`} {
 			_, _ = f.pool.Exec(context.Background(), q, f.org)
 		}
 	})
@@ -220,23 +224,55 @@ func TestGuestsGetTheEventOnTheirOwnCalendar(t *testing.T) {
 		t.Fatalf("add with guests: %d %s", w.Code, w.Body.String())
 	}
 	win := func(who string) []cal.Entry {
-		es, err := f.srv.calendar.Between(ctx, f.org, who, start.Add(-time.Hour), start.Add(3*time.Hour))
+		es, err := f.srv.calendar.Between(ctx, f.org, who, start.Add(-time.Hour), start.Add(8*time.Hour))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return es
 	}
 	mine, theirs := win(f.member), win(f.other)
-	if len(mine) != 1 || !strings.Contains(mine[0].Notes, "Guests: Omar") {
+	if len(mine) != 1 || len(mine[0].Attendees) != 1 || mine[0].Attendees[0].Name != "Omar" || strings.Contains(mine[0].Notes, "Guests") {
 		t.Fatalf("the organizer's event: %+v", mine)
 	}
-	if len(theirs) != 1 || theirs[0].Title != "Kickoff" || !strings.Contains(theirs[0].Notes, "Invited by") {
+	if len(theirs) != 1 || theirs[0].Title != "Kickoff" || !theirs[0].GuestOf || theirs[0].Organizer != "Mia" {
 		t.Fatalf("the guest's calendar: %+v", theirs)
 	}
 	if len(win(f.out)) != 0 {
 		t.Error("an event reached somebody who was not invited")
 	}
-	// a repeating event repeats on the guest's calendar too
+	id := mine[0].ID
+	// the organizer changes the time and place through the page: the guest sees it, with nothing to do
+	later := start.Add(2 * time.Hour)
+	edit := url.Values{"title": {"Kickoff v2"}, "location": {"Room 4"}, "starts": {later.Format("2006-01-02T15:04")}, "guests_set": {"1"}, "guests": {f.other}}
+	if w := f.do(f.member, "POST", "/calendar/"+id+"/edit", edit); w.Code != http.StatusSeeOther {
+		t.Fatalf("change: %d %s", w.Code, w.Body.String())
+	}
+	if theirs = win(f.other); len(theirs) != 1 || theirs[0].Title != "Kickoff v2" || theirs[0].Place != "Room 4" || theirs[0].StartsAt.Format("15:04") != later.Format("15:04") {
+		t.Fatalf("the guest after the organizer's change: %+v", theirs)
+	}
+	// a guest cannot change it, and a stranger cannot answer it
+	if w := f.do(f.other, "POST", "/calendar/"+id+"/edit", edit); w.Code != http.StatusForbidden {
+		t.Errorf("a guest changed the event: %d", w.Code)
+	}
+	if w := f.do(f.out, "POST", "/calendar/"+id+"/respond", url.Values{"answer": {"yes"}}); w.Code != http.StatusForbidden {
+		t.Errorf("a stranger answered: %d", w.Code)
+	}
+	// the guest answers; the organizer reads it
+	if w := f.do(f.other, "POST", "/calendar/"+id+"/respond", url.Values{"answer": {"maybe"}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("answer: %d %s", w.Code, w.Body.String())
+	}
+	if mine = win(f.member); mine[0].Attendees[0].Response != "maybe" {
+		t.Errorf("the organizer reads %+v", mine[0].Attendees)
+	}
+	// the organizer cancels: it is gone from the guest
+	if w := f.do(f.member, "POST", "/calendar/"+id+"/delete", url.Values{}); w.Code != http.StatusSeeOther {
+		t.Fatalf("cancel: %d", w.Code)
+	}
+	if len(win(f.other)) != 0 {
+		t.Error("a cancelled event is still on the guest's calendar")
+	}
+
+	// a repeating event is one series for its guests
 	form = url.Values{"title": {"Standup"}, "starts": {start.Format("2006-01-02T15:04")}, "guests": {f.other}, "repeat": {"daily"}, "interval": {"1"}, "end": {"after"}, "count": {"3"}}
 	if w := f.do(f.member, "POST", "/calendar", form); w.Code != http.StatusSeeOther {
 		t.Fatalf("repeat with guests: %d %s", w.Code, w.Body.String())
@@ -244,11 +280,98 @@ func TestGuestsGetTheEventOnTheirOwnCalendar(t *testing.T) {
 	es, _ := f.srv.calendar.Between(ctx, f.org, f.other, start.Add(-time.Hour), start.AddDate(0, 0, 4))
 	n := 0
 	for _, e := range es {
-		if e.Title == "Standup" {
+		if e.Title == "Standup" && e.GuestOf {
 			n++
 		}
 	}
 	if n != 3 {
 		t.Errorf("the guest sees %d of 3 standups", n)
+	}
+}
+
+// Free or busy for the people being invited: a private event and an invitation count as busy and say nothing more, whatever the team and
+// company visibility rules say about reading the calendar.
+func TestFreeBusyShowsBusyOrFreeAndNothingElse(t *testing.T) {
+	f := newDeskFx(t)
+	ctx := context.Background()
+	ser := cal.NewSeries(f.pool, nil)
+	f.srv.calendar = cal.WithGuests(cal.WithSeries(cal.New(f.pool), ser), cal.NewAttendees(f.pool, ser))
+	f.mux.HandleFunc("GET /calendar/freebusy", f.srv.getFreeBusy)
+	t.Cleanup(func() {
+		for _, q := range []string{`DELETE FROM calendar_attendees WHERE org_id=$1`, `DELETE FROM calendar_series WHERE org_id=$1`, `DELETE FROM calendar_events WHERE org_id=$1`} {
+			_, _ = f.pool.Exec(context.Background(), q, f.org)
+		}
+	})
+	day := startOfDay(time.Now().AddDate(0, 0, 3))
+	for day.Weekday() == time.Saturday || day.Weekday() == time.Sunday {
+		day = day.AddDate(0, 0, 1)
+	}
+	at := func(h int) time.Time { return day.Add(time.Duration(h) * time.Hour) }
+	// Mia has a private event 10:00 to 11:00; Omar was invited by Ada to 13:00 to 14:00 and has not answered
+	if _, err := f.srv.calendar.Create(ctx, f.org, f.member, cal.Params{Title: "Job hunt", Notes: "quiet", StartsAt: at(10), EndsAt: at(11), Private: true}); err != nil {
+		t.Fatal(err)
+	}
+	made, err := f.srv.calendar.Create(ctx, f.org, f.admin, cal.Params{Title: "Board prep", StartsAt: at(13), EndsAt: at(14)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.srv.calendar.(cal.GuestStore).Guests().Invite(ctx, f.org, f.admin, f.admin, made.ID, cal.Entry{Title: "Board prep", StartsAt: at(13)}, []string{f.other}); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(starts, ends string) FreeBusy {
+		w := f.do(f.admin, "GET", "/calendar/freebusy?people="+f.member+","+f.other+"&starts="+starts+"&ends="+ends, nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("freebusy: %d %s", w.Code, w.Body.String())
+		}
+		if strings.Contains(w.Body.String(), "Job hunt") || strings.Contains(w.Body.String(), "quiet") || strings.Contains(w.Body.String(), "Board prep") {
+			t.Fatalf("free/busy leaked what the events are: %s", w.Body.String())
+		}
+		var fb FreeBusy
+		if err := json.Unmarshal(w.Body.Bytes(), &fb); err != nil {
+			t.Fatal(err)
+		}
+		return fb
+	}
+	state := func(fb FreeBusy) map[string]bool {
+		m := map[string]bool{}
+		for _, p := range fb.People {
+			m[p.Name] = p.Free
+		}
+		return m
+	}
+	d := day.Format("2006-01-02")
+	got := state(ask(d+"T10:30", d+"T11:30"))
+	if got["Mia"] || !got["Omar"] || !got["You"] {
+		t.Errorf("at 10:30 Mia has a private event, so: %v", got)
+	}
+	if got = state(ask(d+"T13:00", d+"T13:30")); got["Omar"] || !got["Mia"] {
+		t.Errorf("at 13:00 Omar has an invitation, so: %v", got)
+	}
+	fb := ask(d+"T09:00", d+"T10:00")
+	if got = state(fb); !got["Mia"] || !got["Omar"] || !got["You"] {
+		t.Errorf("at 09:00 everybody is free: %v", got)
+	}
+	if len(fb.Slots) == 0 {
+		t.Fatal("no suggested time")
+	}
+	for _, sl := range fb.Slots {
+		st, _ := parseWhen(sl.Starts, false)
+		if (st.Hour() >= 10 && st.Hour() < 11 && st.Format("2006-01-02") == d) || (st.Hour() == 13 && st.Format("2006-01-02") == d) {
+			t.Errorf("a suggested time lands on a busy block: %+v", sl)
+		}
+	}
+	// somebody who says no to an invitation is free for it
+	if err := f.srv.calendar.(cal.GuestStore).Guests().Respond(ctx, f.org, f.other, made.ID, "no"); err != nil {
+		t.Fatal(err)
+	}
+	if got = state(ask(d+"T13:00", d+"T13:30")); !got["Omar"] {
+		t.Errorf("Omar declined, so he is free: %v", got)
+	}
+	// a stranger to the people list is not read at all
+	w := f.do(f.admin, "GET", "/calendar/freebusy?people="+uuid.NewString()+"&starts="+d+"T10:00", nil)
+	var fb2 FreeBusy
+	_ = json.Unmarshal(w.Body.Bytes(), &fb2)
+	if len(fb2.People) != 1 {
+		t.Errorf("an unknown person was read: %+v", fb2.People)
 	}
 }

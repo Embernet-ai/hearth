@@ -714,6 +714,12 @@ func (s *SeriesService) split(ctx context.Context, x *Series, cut time.Time, tit
 		x.ID, nid, title, notes, place, start, start.Add(dur), allDay, rule, actorID, archived); err != nil {
 		return err
 	}
+	// The people invited to the series are invited to the part that starts here, with the answers they gave.
+	if _, err := tx.Exec(ctx, `INSERT INTO calendar_attendees (event_id, org_id, principal_id, organizer_id, response, invited_at, responded_at)
+		SELECT $2, org_id, principal_id, organizer_id, response, invited_at, responded_at FROM calendar_attendees WHERE event_id = $1
+		ON CONFLICT (event_id, principal_id) DO NOTHING`, x.ID, nid); err != nil {
+		return err
+	}
 	if carry {
 		if _, err := tx.Exec(ctx, `UPDATE calendar_series_exceptions SET series_id = $2 WHERE series_id = $1 AND original_start > $3`, x.ID, nid, cut); err != nil {
 			return err
