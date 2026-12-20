@@ -106,7 +106,8 @@ class StreamService : Service() {
             "ready" -> if (store.lastEvent < 0) store.lastEvent = j.optLong("after", 0)
             "notify" -> {
                 val lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hearth:notify").apply { acquire(10_000) }
-                try { Notifier.show(this, j); if (id >= 0) store.lastEvent = id } finally { lock.release() }
+                // An event that cannot be shown is still passed over, so one bad event never makes the same one come back on every reconnect.
+                try { runCatching { Notifier.show(this, j) }; if (id >= 0) store.lastEvent = id } finally { runCatching { lock.release() } }
             }
         }
         return true

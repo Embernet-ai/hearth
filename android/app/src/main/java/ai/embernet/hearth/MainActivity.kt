@@ -31,7 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +53,14 @@ import java.time.format.DateTimeFormatter
 class MainActivity : ComponentActivity() {
     private lateinit var store: Store
     private lateinit var api: Api
+    /** Whether this phone has a token. Read again whenever the app comes back to the front, because the browser's sign-in ends in SignInActivity, not here. */
+    private val signed = mutableStateOf(false)
+
+    override fun onResume() {
+        super.onResume()
+        signed.value = store.signedIn
+        if (store.signedIn) StreamService.start(this)
+    }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -80,9 +88,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Root() {
-        var signedIn by remember { mutableStateOf(store.signedIn) }
-        LaunchedEffect(Unit) { signedIn = store.signedIn }
-        if (!signedIn) Connect { signedIn = store.signedIn } else Home(onOut = { signedIn = false })
+        if (!signed.value) Connect { signed.value = store.signedIn } else Home(onOut = { signed.value = false })
     }
 
     /** The same step as the web app's /connect: type the address, the phone asks it whether it is a Hearth, and only then is it remembered. */
@@ -117,7 +123,7 @@ class MainActivity : ComponentActivity() {
         var tab by remember { mutableStateOf(0) }
         val titles = listOf("Today", "Time", "Calendar", "Chat", "Settings")
         Column(Modifier.fillMaxSize()) {
-            TabRow(selectedTabIndex = tab) { titles.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) } }
+            ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) { titles.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) } }
             when (tab) {
                 0 -> Today()
                 1 -> TimeTab()
@@ -177,11 +183,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** A fresh fix when the phone can give one within six seconds, otherwise the newest one it remembers; null with no permission or no fix at all. */
     @Suppress("MissingPermission")
     private fun lastFix(): Location? {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
         val lm = getSystemService(LocationManager::class.java)
-        return lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
+        val fresh = java.util.concurrent.atomic.AtomicReference<Location?>(null)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val provider = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.FUSED_PROVIDER).firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
+        if (provider != null) {
+            runCatching {
+                val listener = object : android.location.LocationListener {
+                    override fun onLocationChanged(l: Location) { fresh.set(l); gate.countDown() }
+                    @Deprecated("Deprecated in API 29") override fun onStatusChanged(p: String?, st: Int, e: Bundle?) {}
+                    override fun onProviderEnabled(p: String) {}
+                    override fun onProviderDisabled(p: String) {}
+                }
+                lm.requestLocationUpdates(provider, 0L, 0f, listener, android.os.Looper.getMainLooper())
+                gate.await(6, java.util.concurrent.TimeUnit.SECONDS)
+                lm.removeUpdates(listener)
+            }
+        }
+        return fresh.get() ?: lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
     }
 
     @Composable

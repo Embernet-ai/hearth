@@ -51,3 +51,15 @@ Right after the tag, write the release on this repository, from the tag's own no
 4. The CronJobs (`hearth-backup`, `hearth-crm-sync` when `crmSync.enabled`, and `hearth-groups-sync` when `groupsSync.enabled`) are listed with the new image on their next run.
 5. The auto-upgrade CronJob's ConfigMap matches the tag: `kubectl -n hearth get cm hearth-autoupgrade -o jsonpath='{.data.upgrade\.sh}' | diff - deploy/charts/hearth/files/autoupgrade.sh` prints nothing. It ships in the chart, so a `helm upgrade` carries it; nothing is applied by hand.
 Anything a one-off Job left behind is deleted, with its cause named if it failed.
+
+## 6. The phone app (`android/`, package `ai.embernet.hearth`)
+
+The phone app rides Hearth's own release line. A server release that changes anything the app calls (`/app/*`, `/calendar.json`, the chat, time, approvals, search or CRM routes it uses) ships with the matching app change in the same tag, never one without the other (the web-parity rule). A bundle is built and handed over signed; it goes to Play, the Galaxy Store and Amazon only when Patrick says so.
+
+1. `android/app/build.gradle.kts` `hearthVersionName` is this tag's version and `hearthVersionCode` is above the code the last bundle used (Play refuses a bundle whose code is not higher).
+2. `gradle -p android clean assembleDebug testDebugUnitTest lintDebug` is green on `main`, run on a house node.
+3. Parity with the web app: every feature the web app has that this release touches has its phone side in the same release, or this step names the bead that carries it. Check the web rail (Dashboard, Calendar, Chat, Tasks, Forms, Schedule and Time, Files, Meetings, People, Search, CRM) against the app's tabs. No Documents, Sheets or Slides editors on the phone (Patrick 2026-12-19).
+4. The proof ran on a real emulator against a lab Hearth built from this commit (`secrets/access/hearth-branch-lab.sh`, `hearth-app-rig.sh`) with proof users: sign-in through the browser returns to the app, clock in and out with a location, the calendar, chat both ways, hours submitted and decided, a notification arrives from the own stream with the app closed, and Sign out in Hearth's notification settings ends the phone. Screens at phone, 7 inch and 10 inch tablet sizes go under `work/out/hearth/evidence/<date>/mobile-native/` in the codex.
+5. The release bundle (`bundleRelease`, R8) is signed with the upload key held in the codex (`secrets/hearth-android/`) and the Actions secrets; the certificate fingerprint read back from the bundle equals the one in that folder.
+6. Store text, privacy and Data safety answers are current in `android/store/`, and the browser prompts for Play, the Galaxy Store and Amazon in the codex (`work/out/apps/BROWSER-TODO-PROMPT-*.md`) name this version.
+7. The lead posts "ready to tag" with the commit, the run link, the bundle's sha256 and the fingerprint.
