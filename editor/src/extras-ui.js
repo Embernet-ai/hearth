@@ -1,7 +1,9 @@
 // The controls for the features in extras.js: the link card and link dialog, bookmarks, the tab strip, list styles, document styles and the
 // autocorrect preferences. installExtras(Session) puts them on the editor session, which owns the editor, the dialog helper and the page setup.
 import { suggestKey } from './suggest.js'
+const json = (url) => fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 import { WRAPS, cropOf } from './extras2.js'
+import { drawingSvg, captionsOf, sourcesOf, CITE_STYLES, youtubeId } from './extras3.js'
 import { headings } from './features.js'
 import {
   BULLETS, NUMBERS, uid, bookmarks, targetPos, slug, tabsOf, tabsKey, MAIN_TAB, STYLE_KEYS, STYLE_NAMES, stylesCss, AUTO_DEFAULT, autoPrefs,
@@ -619,7 +621,597 @@ export function installExtras(Session) {
 
   P.extrasStart2 = function () {}
 
+  // ---- chips, the @ menu and building blocks -----------------------------------------------------------------------------------
+  const today = () => {
+    const d = new Date()
+    const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+    return { iso, text: d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) }
+  }
+  const dateText = (iso) => {
+    const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(iso)
+    return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : iso
+  }
+  const BLOCKS = {
+    'Meeting notes': () => {
+      const t = today()
+      return [
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Meeting notes' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Date: ' }, { type: 'chip', attrs: { kind: 'date', label: t.text, value: t.iso } }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Attendees: ' }] },
+        { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'Agenda' }] },
+        { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] },
+        { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'Notes' }] },
+        { type: 'paragraph' },
+        { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'Action items' }] },
+        { type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: false }, content: [{ type: 'paragraph' }] }] },
+      ]
+    },
+    'Project plan': () => [
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Project plan' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Owner: ' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Status: ' }, { type: 'chip', attrs: { kind: 'dropdown', value: 'In progress', options: ['Not started', 'In progress', 'Blocked', 'Done'] } }] },
+      { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'Goals' }] },
+      { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] },
+      { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'Milestones' }] },
+      { type: 'orderedList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] },
+      { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'Risks' }] },
+      { type: 'paragraph' },
+    ],
+    'Email draft': () => [
+      { type: 'paragraph', content: [{ type: 'text', text: 'To: ' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Subject: ' }] },
+      { type: 'paragraph' },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Hi ' }, { type: 'chip', attrs: { kind: 'variable', label: 'name', value: '' } }, { type: 'text', text: ',' }] },
+      { type: 'paragraph' },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Thanks,' }] },
+    ],
+    'Product roadmap': () => {
+      const cell = (t, h) => ({ type: h ? 'tableHeader' : 'tableCell', content: [{ type: 'paragraph', content: t ? [{ type: 'text', text: t }] : [] }] })
+      const row = (a, h) => ({ type: 'tableRow', content: a.map((t) => cell(t, h)) })
+      return [
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Product roadmap' }] },
+        { type: 'table', content: [row(['Quarter', 'Theme', 'Items', 'Status'], true), row(['Q1', '', '', '']), row(['Q2', '', '', '']), row(['Q3', '', '', '']), row(['Q4', '', '', ''])] },
+        { type: 'paragraph' },
+      ]
+    },
+  }
+  const customBlocks = () => {
+    try {
+      const v = JSON.parse(window.localStorage.getItem('hearth.docs.blocks') || '[]')
+      return Array.isArray(v) ? v.filter((b) => b && typeof b.name === 'string' && Array.isArray(b.content)) : []
+    } catch (_) {
+      return []
+    }
+  }
+  P.insertBlock = function (name) {
+    const b = BLOCKS[name] ? BLOCKS[name]() : (customBlocks().find((x) => x.name === name) || {}).content
+    if (b) this.editor.chain().focus().insertContent(b).run()
+  }
+  P.saveBlock = function () {
+    const sel = this.editor.state.selection
+    if (sel.empty) return window.alert('Select what you want to keep as a building block first.')
+    const name = window.prompt('Name this building block')
+    if (!name) return
+    const slice = sel.content()
+    const content = slice.content.toJSON()
+    const list = customBlocks().filter((b) => b.name !== name)
+    list.push({ name: name.slice(0, 60), content })
+    try {
+      window.localStorage.setItem('hearth.docs.blocks', JSON.stringify(list.slice(-40)))
+    } catch (_) {
+      this.setSaved('The browser would not keep the block')
+    }
+  }
+  P.blocksDialog = function () {
+    const body = el('div', 'rd-fields')
+    for (const n of [...Object.keys(BLOCKS), ...customBlocks().map((b) => b.name)]) {
+      const b = el('button', 'ghost', n)
+      b.type = 'button'
+      b.dataset.block = n
+      b.addEventListener('click', () => {
+        this.insertBlock(n)
+        body.closest('dialog').close()
+      })
+      body.appendChild(b)
+    }
+    const save = el('button', 'ghost small', 'Save the selection as a building block')
+    save.type = 'button'
+    save.addEventListener('click', () => this.saveBlock())
+    body.appendChild(save)
+    this.dialog('Building blocks', body, () => {})
+  }
+
+  P.insertDateChip = function () {
+    const t = today()
+    this.editor.chain().focus().insertChip({ kind: 'date', label: t.text, value: t.iso }).run()
+  }
+  P.insertDropdownChip = function () {
+    const opts = el('input')
+    opts.type = 'text'
+    opts.value = 'Option 1, Option 2, Option 3'
+    opts.dataset.f = 'options'
+    const body = el('div', 'rd-fields')
+    body.append(field('Choices, separated by commas', opts))
+    this.dialog('Dropdown', body, () => {
+      const options = opts.value.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 30)
+      if (options.length) this.editor.chain().focus().insertChip({ kind: 'dropdown', value: options[0], options }).run()
+    })
+  }
+  P.insertVariableChip = function () {
+    const nm = el('input')
+    nm.type = 'text'
+    nm.dataset.f = 'name'
+    nm.placeholder = 'client'
+    const body = el('div', 'rd-fields')
+    body.append(field('Variable name', nm))
+    this.dialog('Variable', body, () => {
+      const label = nm.value.trim().slice(0, 40)
+      if (label) this.editor.chain().focus().insertChip({ kind: 'variable', label, value: '' }).run()
+    })
+  }
+  P.insertPlaceChip = function () {
+    const nm = el('input')
+    nm.type = 'text'
+    nm.dataset.f = 'place'
+    nm.placeholder = 'Address or place'
+    const body = el('div', 'rd-fields')
+    body.append(field('Place', nm))
+    this.dialog('Place', body, () => {
+      const q = nm.value.trim().slice(0, 120)
+      if (q) this.editor.chain().focus().insertChip({ kind: 'place', label: q, value: q, href: 'https://www.openstreetmap.org/search?query=' + encodeURIComponent(q) }).run()
+    })
+  }
+
+  // a chip is clicked: change what it says
+  P.chipEdit = function (pos, node) {
+    const a = node.attrs
+    const set = (patch) => this.editor.view.dispatch(this.editor.state.tr.setNodeMarkup(pos, undefined, { ...a, ...patch }))
+    // clicking a chip selects it; the caret goes after it so the next thing typed or inserted does not replace it
+    this.editor.commands.setTextSelection(pos + 1)
+    if (a.kind === 'date') {
+      const d = el('input')
+      d.type = 'date'
+      d.value = a.value
+      d.dataset.f = 'date'
+      const body = el('div', 'rd-fields')
+      body.append(field('Date', d))
+      this.dialog('Date', body, () => d.value && set({ value: d.value, label: dateText(d.value) }))
+    } else if (a.kind === 'dropdown') {
+      const sel = selectOf((a.options || []).map((o) => [o, o]), a.value)
+      sel.dataset.f = 'choice'
+      const body = el('div', 'rd-fields')
+      body.append(field('Choice', sel))
+      this.dialog('Dropdown', body, () => set({ value: sel.value }))
+    } else if (a.kind === 'variable') {
+      const v = el('input')
+      v.type = 'text'
+      v.value = a.value
+      v.dataset.f = 'value'
+      const all = el('input')
+      all.type = 'checkbox'
+      all.checked = true
+      all.dataset.f = 'all'
+      const body = el('div', 'rd-fields')
+      body.append(field(`Value for ${a.label}`, v), field('Fill every chip with this name', all))
+      this.dialog('Variable', body, () => {
+        const tr = this.editor.state.tr
+        this.editor.state.doc.descendants((n, p) => {
+          if (n.type.name === 'chip' && n.attrs.kind === 'variable' && (p === pos || (all.checked && n.attrs.label === a.label))) tr.setNodeMarkup(p, undefined, { ...n.attrs, value: v.value.slice(0, 200) })
+          return !n.isLeaf
+        })
+        this.editor.view.dispatch(tr)
+      })
+    } else if (a.kind === 'ref') this.crossRefDialog(pos)
+  }
+
+  // ---- captions and cross-references -------------------------------------------------------------------------------------------
+  P.captionDialog = function () {
+    const kind = selectOf([['Figure', 'Figure'], ['Table', 'Table'], ['', 'No caption (remove)']], 'Figure')
+    kind.dataset.f = 'ckind'
+    const body = el('div', 'rd-fields')
+    body.append(field('Caption kind', kind))
+    this.dialog('Caption', body, () => {
+      const $f = this.editor.state.selection.$from
+      if ($f.parent.type.name !== 'paragraph') return
+      const pos = $f.before()
+      const at = $f.parent.attrs
+      this.editor.view.dispatch(this.editor.state.tr.setNodeMarkup(pos, undefined, { ...at, caption: kind.value || null, cid: kind.value ? at.cid || 'c' + uid() : null }))
+    })
+  }
+  P.crossRefDialog = function (replacePos) {
+    const caps = captionsOf(this.editor.state.doc)
+    const body = el('div', 'rd-fields')
+    if (!caps.length) body.appendChild(el('p', 'muted small', 'Add a caption first: put the caret in a line and choose Insert > Caption.'))
+    const sel = selectOf(caps.map((c) => [c.id, `${c.kind} ${c.n}${c.text ? ': ' + c.text.slice(0, 40) : ''}`]), (caps[0] || {}).id)
+    sel.dataset.f = 'ref'
+    if (caps.length) body.append(field('Refer to', sel))
+    this.dialog('Cross-reference', body, () => {
+      if (!caps.length) return
+      if (typeof replacePos === 'number') {
+        const n = this.editor.state.doc.nodeAt(replacePos)
+        if (n) this.editor.view.dispatch(this.editor.state.tr.setNodeMarkup(replacePos, undefined, { ...n.attrs, value: sel.value }))
+      } else this.editor.chain().focus().insertChip({ kind: 'ref', value: sel.value }).run()
+    })
+  }
+
+  // ---- citations ---------------------------------------------------------------------------------------------------------------
+  P.sourcesDialog = function () {
+    const doc = this.editor.state.doc
+    let list = sourcesOf(doc).map((x) => ({ ...x }))
+    const style = selectOf(CITE_STYLES, doc.attrs.citeStyle || 'apa')
+    style.dataset.f = 'citestyle'
+    const body = el('div', 'rd-fields')
+    body.append(field('Citation style', style))
+    const holder = el('div', 'rd-src-list')
+    const draw = () => {
+      holder.textContent = ''
+      for (const s of list) {
+        const row = el('div', 'rd-bm-row')
+        row.appendChild(el('span', '', `${s.author || 'Unknown'} (${s.year || 'n.d.'}) ${s.title}`))
+        const cite = el('button', 'ghost small', 'Cite')
+        cite.type = 'button'
+        cite.dataset.cite = s.id
+        cite.addEventListener('click', () => {
+          this.commitSources(list, style.value)
+          this.editor.chain().focus().insertChip({ kind: 'cite', value: s.id }).run()
+          holder.closest('dialog').close()
+        })
+        const rm = el('button', 'ghost small', 'x')
+        rm.type = 'button'
+        rm.setAttribute('aria-label', 'Remove source ' + s.title)
+        rm.addEventListener('click', () => {
+          list = list.filter((x) => x.id !== s.id)
+          draw()
+        })
+        row.append(cite, rm)
+        holder.appendChild(row)
+      }
+    }
+    draw()
+    body.appendChild(holder)
+    const f = {}
+    for (const [k, t] of [['author', 'Author (Last, First)'], ['title', 'Title'], ['year', 'Year'], ['publisher', 'Publisher'], ['url', 'Web address'], ['page', 'Page']]) {
+      f[k] = el('input')
+      f[k].type = 'text'
+      f[k].dataset.f = 'src-' + k
+      body.appendChild(field(t, f[k]))
+    }
+    const add = el('button', 'ghost', 'Add the source')
+    add.type = 'button'
+    add.dataset.f = 'src-add'
+    add.addEventListener('click', () => {
+      if (!f.title.value.trim()) return
+      list.push({ id: 's' + uid(), author: f.author.value.trim().slice(0, 200), title: f.title.value.trim().slice(0, 300), year: f.year.value.trim().slice(0, 10), publisher: f.publisher.value.trim().slice(0, 200), url: f.url.value.trim().slice(0, 500), page: f.page.value.trim().slice(0, 20) })
+      for (const k of Object.keys(f)) f[k].value = ''
+      draw()
+    })
+    body.appendChild(add)
+    this.dialog('Sources and citations', body, () => this.commitSources(list, style.value))
+  }
+  P.commitSources = function (list, style) {
+    const tr = this.editor.state.tr.setDocAttribute('sources', list).setDocAttribute('citeStyle', style).setMeta(suggestKey, { skip: true })
+    this.editor.view.dispatch(tr)
+  }
+
+  // ---- drawings ----------------------------------------------------------------------------------------------------------------
+  P.drawingDialog = function (pos) {
+    const old = typeof pos === 'number' ? this.editor.state.doc.nodeAt(pos) : null
+    const attrs = old ? { ...old.attrs } : { w: 480, h: 280, shapes: [], alt: '' }
+    const shapes = JSON.parse(JSON.stringify(attrs.shapes || []))
+    const body = el('div', 'rd-fields')
+    const tools = selectOf([['path', 'Pen'], ['line', 'Line'], ['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['text', 'Text']], 'path')
+    tools.dataset.f = 'tool'
+    const color = el('input')
+    color.type = 'color'
+    color.value = '#1a1a1a'
+    color.dataset.f = 'color'
+    const fillc = el('input')
+    fillc.type = 'color'
+    fillc.value = '#fff2cc'
+    const fillOn = el('input')
+    fillOn.type = 'checkbox'
+    fillOn.dataset.f = 'fillon'
+    const wid = el('input')
+    wid.type = 'number'
+    wid.min = '1'
+    wid.max = '30'
+    wid.value = '3'
+    wid.dataset.f = 'width'
+    const alt = el('input')
+    alt.type = 'text'
+    alt.value = attrs.alt || ''
+    alt.dataset.f = 'alt'
+    body.append(field('Tool', tools), field('Line color', color), field('Line width', wid), field('Fill shapes', fillOn), field('Fill color', fillc), field('Alt text', alt))
+    const stage = el('div', 'rd-draw-stage')
+    stage.style.width = attrs.w + 'px'
+    stage.style.height = attrs.h + 'px'
+    stage.dataset.f = 'stage'
+    const show = (live) => {
+      stage.textContent = ''
+      stage.appendChild(drawingSvg({ ...attrs, shapes: live ? [...shapes, live] : shapes }))
+    }
+    show()
+    let cur = null
+    const pt = (ev) => {
+      const r = stage.getBoundingClientRect()
+      return [Math.round(((ev.clientX - r.left) / r.width) * attrs.w), Math.round(((ev.clientY - r.top) / r.height) * attrs.h)]
+    }
+    stage.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault()
+      const [x, y] = pt(ev)
+      const t = tools.value
+      if (t === 'text') {
+        const text = window.prompt('Text')
+        if (text) {
+          shapes.push({ t: 'text', x, y, text, c: color.value, size: 12 + (+wid.value || 3) * 2 })
+          show()
+        }
+        return
+      }
+      cur = { t, c: color.value, w: +wid.value || 3, f: fillOn.checked && (t === 'rect' || t === 'ellipse') ? fillc.value : '', ...(t === 'path' ? { p: [[x, y]] } : { x, y, x2: x, y2: y }) }
+      stage.setPointerCapture(ev.pointerId)
+      show(cur)
+    })
+    stage.addEventListener('pointermove', (ev) => {
+      if (!cur) return
+      const [x, y] = pt(ev)
+      if (cur.t === 'path') cur.p.push([x, y])
+      else (cur.x2 = x), (cur.y2 = y)
+      show(cur)
+    })
+    const end = () => {
+      if (!cur) return
+      shapes.push(cur)
+      cur = null
+      show()
+    }
+    stage.addEventListener('pointerup', end)
+    stage.addEventListener('pointercancel', end)
+    const row = el('div', 'rd-bm-row')
+    const undo = el('button', 'ghost small', 'Undo')
+    undo.type = 'button'
+    undo.addEventListener('click', () => (shapes.pop(), show()))
+    const clear = el('button', 'ghost small', 'Clear')
+    clear.type = 'button'
+    clear.addEventListener('click', () => (shapes.length = 0, show()))
+    row.append(undo, clear)
+    body.append(stage, row)
+    this.dialog(old ? 'Edit drawing' : 'Drawing', body, () => {
+      const next = { ...attrs, shapes, alt: alt.value.slice(0, 200) }
+      if (old) this.editor.view.dispatch(this.editor.state.tr.setNodeMarkup(pos, undefined, next))
+      else this.editor.chain().focus().insertContent({ type: 'drawing', attrs: next }).run()
+    })
+  }
+
+  // ---- video: a YouTube address, a file, or a recording ----------------------------------------------------------------------------
+  P.uploadMedia = async function (file) {
+    const fd = new FormData()
+    fd.append('file', file, file.name || 'video.webm')
+    const r = await fetch(`/documents/${this.id}/files?json=1`, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } })
+    if (!r.ok) throw new Error('The video could not be saved')
+    return r.json()
+  }
+  P.videoDialog = function () {
+    const url = el('input')
+    url.type = 'text'
+    url.placeholder = 'https://www.youtube.com/watch?v=...'
+    url.dataset.f = 'vurl'
+    const file = el('input')
+    file.type = 'file'
+    file.accept = 'video/mp4,video/webm,video/ogg'
+    file.dataset.f = 'vfile'
+    const msg = el('p', 'muted small', '')
+    const body = el('div', 'rd-fields')
+    body.append(field('YouTube address', url), field('Or a video file', file), msg)
+    this.dialog('Video', body, async () => {
+      const yt = youtubeId(url.value)
+      if (yt) return this.editor.chain().focus().insertContent({ type: 'video', attrs: { yt } }).run()
+      if (file.files[0]) {
+        try {
+          const up = await this.uploadMedia(file.files[0])
+          this.editor.chain().focus().insertContent({ type: 'video', attrs: { src: up.src } }).run()
+        } catch (e) {
+          this.setSaved(e.message)
+        }
+      }
+    })
+  }
+  P.recordDialog = function () {
+    const vid = el('video')
+    vid.muted = true
+    vid.autoplay = true
+    vid.playsInline = true
+    vid.dataset.f = 'preview'
+    const msg = el('p', 'muted small', 'Allow the camera and microphone to record.')
+    const start = el('button', 'ghost', 'Start recording')
+    start.type = 'button'
+    start.dataset.f = 'rec'
+    const stop = el('button', 'ghost', 'Stop')
+    stop.type = 'button'
+    stop.disabled = true
+    stop.dataset.f = 'stop'
+    const body = el('div', 'rd-fields')
+    body.append(vid, msg, start, stop)
+    let stream = null
+    let rec = null
+    let blob = null
+    const chunks = []
+    const release = () => stream && stream.getTracks().forEach((t) => t.stop())
+    start.addEventListener('click', async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+      } catch (_) {
+        msg.textContent = 'The camera or microphone is not available.'
+        return
+      }
+      vid.srcObject = stream
+      rec = new MediaRecorder(stream)
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
+      rec.onstop = () => {
+        blob = new Blob(chunks, { type: rec.mimeType || 'video/webm' })
+        release()
+        vid.srcObject = null
+        vid.muted = false
+        vid.controls = true
+        vid.src = URL.createObjectURL(blob)
+        msg.textContent = 'Recorded. Apply puts it in the document.'
+      }
+      rec.start()
+      start.disabled = true
+      stop.disabled = false
+      msg.textContent = 'Recording'
+    })
+    stop.addEventListener('click', () => {
+      if (rec && rec.state !== 'inactive') rec.stop()
+      stop.disabled = true
+    })
+    const d = this.dialog('Record a video', body, async () => {
+      if (rec && rec.state !== 'inactive') rec.stop()
+      await new Promise((r) => setTimeout(r, 400))
+      if (!blob) return
+      try {
+        const up = await this.uploadMedia(new File([blob], 'recording.webm', { type: 'video/webm' }))
+        this.editor.chain().focus().insertContent({ type: 'video', attrs: { src: up.src } }).run()
+      } catch (e) {
+        this.setSaved(e.message)
+      }
+    })
+    d.addEventListener('close', release)
+  }
+
+  // ---- the @ menu --------------------------------------------------------------------------------------------------------------
+  P.atMenuStart = function () {
+    const s = this
+    const menu = el('div', 'rd-atmenu')
+    menu.hidden = true
+    menu.setAttribute('role', 'listbox')
+    s.host.appendChild(menu)
+    let open = false
+    let from = 0
+    let items = []
+    let at = 0
+    let seq = 0
+    const close = () => {
+      open = false
+      menu.hidden = true
+    }
+    const draw = () => {
+      menu.textContent = ''
+      items.forEach((it, i) => {
+        const b = el('div', 'rd-atitem' + (i === at ? ' on' : ''), it.label)
+        b.setAttribute('role', 'option')
+        b.dataset.at = it.label
+        b.addEventListener('mousedown', (ev) => {
+          ev.preventDefault()
+          choose(it)
+        })
+        menu.appendChild(b)
+      })
+      menu.hidden = !items.length
+    }
+    const choose = (it) => {
+      const to = s.editor.state.selection.from
+      s.editor.chain().focus().deleteRange({ from, to }).run()
+      close()
+      it.run()
+    }
+    const base = (q) => {
+      const t = today()
+      const out = []
+      for (const p of s.people || []) out.push({ label: p.name, kind: 'p', run: () => s.editor.chain().focus().insertChip({ kind: 'person', label: p.name, value: p.id }).run() })
+      out.push({ label: 'Today (' + t.text + ')', kind: 'd', run: () => s.insertDateChip() })
+      out.push({ label: 'Date', kind: 'd', run: () => s.insertDateChip() })
+      out.push({ label: 'Dropdown', kind: 'd', run: () => s.insertDropdownChip() })
+      out.push({ label: 'Variable', kind: 'd', run: () => s.insertVariableChip() })
+      out.push({ label: 'Place', kind: 'd', run: () => s.insertPlaceChip() })
+      out.push({ label: 'Meeting notes', kind: 'b', run: () => s.insertBlock('Meeting notes') })
+      for (const n of [...Object.keys(BLOCKS).filter((x) => x !== 'Meeting notes'), ...customBlocks().map((b) => b.name)]) out.push({ label: n, kind: 'b', run: () => s.insertBlock(n) })
+      out.push({ label: 'Drawing', kind: 'd', run: () => s.drawingDialog() })
+      out.push({ label: 'Video', kind: 'd', run: () => s.videoDialog() })
+      out.push({ label: 'Table of contents', kind: 'd', run: () => s.editor.chain().focus().insertTableOfContents().run() })
+      return out.filter((x) => !q || x.label.toLowerCase().includes(q.toLowerCase()))
+    }
+    let timer = 0
+    const refresh = (q) => {
+      items = base(q).slice(0, 10)
+      at = Math.min(at, Math.max(0, items.length - 1))
+      draw()
+      if (q.length >= 2) {
+        clearTimeout(timer)
+        const mine = ++seq
+        timer = setTimeout(async () => {
+          try {
+            const r = await json(`/search/unified?source=docs&q=${encodeURIComponent(q)}`)
+            if (mine !== seq || !open) return
+            const found = []
+            for (const ev of r.json.events || []) for (const g of ev.groups || []) for (const it of g.items || []) found.push(it)
+            for (const f of found.slice(0, 5)) {
+              const label = String(f.title || '').replace(/<[^>]+>/g, '')
+              items.push({ label: 'File: ' + label, run: () => s.editor.chain().focus().insertChip({ kind: 'file', label, value: f.id, href: f.href }).run() })
+            }
+            draw()
+          } catch (_) {
+            /* the menu simply has no files */
+          }
+        }, 250)
+      }
+    }
+    // looked at only when what was typed holds an "@", or while the menu is open
+    s.editor.on('transaction', ({ transaction: tr }) => {
+      if (!s.canEdit || s.mode === 'view') return
+      if (!open) {
+        let typed = false
+        for (const st of tr.steps) if (st.slice && st.slice.content.textBetween(0, st.slice.content.size).includes('@')) typed = true
+        if (!typed) return
+      }
+      const sel = s.editor.state.selection
+      if (!sel.empty) return close()
+      const $f = sel.$from
+      if (!$f.parent.isTextblock) return close()
+      const before = $f.parent.textBetween(Math.max(0, $f.parentOffset - 30), $f.parentOffset, '\0', '\0')
+      const m = /(^|\s)@([\w .'-]{0,24})$/.exec(before)
+      if (!m) return close()
+      from = sel.from - m[2].length - 1
+      if (!open) {
+        open = true
+        at = 0
+        const c = s.editor.view.coordsAtPos(sel.from)
+        const h = s.host.getBoundingClientRect()
+        menu.style.left = Math.max(4, Math.min(c.left - h.left, h.width - 240)) + 'px'
+        menu.style.top = c.bottom - h.top + 4 + 'px'
+      }
+      refresh(m[2])
+    })
+    s.pageEl.addEventListener(
+      'keydown',
+      (ev) => {
+        if (!open || menu.hidden) return
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+          ev.preventDefault()
+          ev.stopPropagation()
+          at = (at + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+          draw()
+        } else if (ev.key === 'Enter' || ev.key === 'Tab') {
+          ev.preventDefault()
+          ev.stopPropagation()
+          if (items[at]) choose(items[at])
+        } else if (ev.key === 'Escape') {
+          ev.stopPropagation()
+          close()
+        }
+      },
+      true,
+    )
+    s.pageEl.addEventListener('chip-edit', (ev) => s.canEdit && s.mode !== 'view' && s.chipEdit(ev.detail.pos, ev.detail.node))
+    s.pageEl.addEventListener('drawing-edit', (ev) => {
+      if (!s.canEdit || s.mode === 'view') return
+      const pos = s.editor.view.posAtDOM(ev.target.closest('.rd-drawing'), 0)
+      s.drawingDialog(pos)
+    })
+  }
+
   P.extrasStart = function () {
+    this.atMenuStart()
     this.tabsStart()
     this.linkCard()
     this.drawStyles()
