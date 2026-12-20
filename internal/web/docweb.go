@@ -14,6 +14,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/docexport"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/mail"
 )
 
 // canEditDoc says whether the person can edit the document, and that it is one they can open.
@@ -140,4 +141,94 @@ func (s *Server) getPublicDoc(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	fmt.Fprint(w, page)
+}
+
+// postDocEmail sends the document to people as an attachment, from the sender's own mailbox.
+func (s *Server) postDocEmail(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	d, _, ok := s.canEditDoc(r, id, r.PathValue("id"))
+	if !ok {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such document"})
+		return
+	}
+	if s.mbx == nil {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "this deployment does not have mail"})
+		return
+	}
+	if s.refuseViewerDownload(w, r, id, d) {
+		return
+	}
+	var b struct {
+		To, Cc, Subject, Message, Format string
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&b); err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
+		return
+	}
+	if b.Format == "" {
+		b.Format = "pdf"
+	}
+	if d.BodyFormat != docs.BodyRich {
+		s.writeJSON(w, http.StatusConflict, map[string]string{"error": "open the document in the editor once before emailing it"})
+		return
+	}
+	doc, err := docexport.Parse(d.Body)
+	if err != nil {
+		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "this document could not be read"})
+		return
+	}
+	out, t, known, err := s.exportBytes(r, d, doc, b.Format)
+	if !known || err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "that file could not be made"})
+		return
+	}
+	subject := strings.TrimSpace(b.Subject)
+	if subject == "" {
+		subject = d.Title
+	}
+	err = s.mbx.Send(r.Context(), id.OrgID, id.PrincipalID, mail.Outgoing{To: addrList(b.To), Cc: addrList(b.Cc), Subject: subject, Body: b.Message,
+		Attachments: []mail.Attachment{{Name: fileName(d.Title, t.ext), ContentType: strings.SplitN(t.mime, ";", 2)[0], Data: out}}})
+	if err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": s.mxText(r, err)})
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]bool{"sent": true})
+}
+
+// getDocLastEdit says who changed the document last and when, for the editor's status line.
+func (s *Server) getDocLastEdit(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	d, _, ok := s.canEditDoc(r, id, r.PathValue("id"))
+	if !ok {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such document"})
+		return
+	}
+	name, at, err := s.docs.LastEdit(r.Context(), id.OrgID, d.ID)
+	if err != nil {
+		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "that could not be read"})
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	s.writeJSON(w, http.StatusOK, map[string]any{"by": name, "at": at})
+}
+
+// getTemplatesJSON lists the templates the person may use, for the editor's gallery.
+func (s *Server) getTemplatesJSON(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	list, err := s.docs.Templates(r.Context(), id.OrgID, id.Subjects)
+	if err != nil {
+		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not load the templates"})
+		return
+	}
+	type t struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+	}
+	out := []t{}
+	for _, x := range list {
+		if x.Produces == "" || x.Produces == docs.KindDoc {
+			out = append(out, t{x.ID, x.Title})
+		}
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"templates": out})
 }

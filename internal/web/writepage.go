@@ -22,6 +22,9 @@ func (s *Server) openWrite(w http.ResponseWriter, r *http.Request) (*docs.Docume
 	id := auth.From(r.Context())
 	d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"))
 	if err != nil || d.Kind != docs.KindDoc {
+		if r.Method == http.MethodGet && !id.Guest && s.askForAccess(w, r, id) {
+			return nil, false, false
+		}
 		s.fail(w, r, http.StatusNotFound, "no such document")
 		return nil, false, false
 	}
