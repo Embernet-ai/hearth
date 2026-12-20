@@ -57,6 +57,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/deckqa"
 	"github.com/Embernet-ai/hearth/internal/deptreq"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/esign"
 	"github.com/Embernet-ai/hearth/internal/files"
 	"github.com/Embernet-ai/hearth/internal/forms"
 	"github.com/Embernet-ai/hearth/internal/github"
@@ -217,6 +218,7 @@ type Server struct {
 	deckqa *deckqa.Service
 	// deckpub keeps the public links of published presentations. Nil leaves publishing off the server.
 	deckpub  *deckpub.Service
+	esign    *esign.Service
 	oidc     *auth.OIDC
 	oidcName string
 	// hideLocalLogin leaves the email and password form off the sign-in page.
@@ -310,6 +312,7 @@ type Deps struct {
 	Comments *comments.Service
 	DeckQA   *deckqa.Service
 	DeckPub  *deckpub.Service
+	ESign    *esign.Service
 	API      *api.Service
 	Offline  *offline.Service
 	Teams    teams.Store
@@ -427,7 +430,7 @@ func New(d Deps) (*Server, error) {
 		scim:       d.SCIM,
 		inboundKey: d.InboundKey, mailReady: d.MailReady, baseURL: d.BaseURL,
 		version: d.Version,
-		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, comments: d.Comments, deckqa: d.DeckQA, deckpub: d.DeckPub, oidc: d.OIDC,
+		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, comments: d.Comments, deckqa: d.DeckQA, deckpub: d.DeckPub, esign: d.ESign, oidc: d.OIDC,
 		oidcName: d.OIDCName, hideLocalLogin: d.HideLocalLogin,
 		notifyDB: d.NotifyDB, searchDB: d.NotifyDB, workerOn: d.WorkerOn, log: d.Log,
 	}
@@ -1431,6 +1434,12 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /p/docs/{token}", s.getPublicDoc)
 	mux.HandleFunc("GET /p/slides/{token}", s.getPublicDeck)
 	mux.HandleFunc("GET /p/slides/{token}/deck.json", s.getPublicDeckJSON)
+	// eSignature: a signer needs no account. The one-time link in the path is the credential; verification is open to anyone with a request's id.
+	mux.HandleFunc("GET /sign/{token}", s.getSign)
+	mux.HandleFunc("POST /sign/{token}/sign", s.postSign)
+	mux.HandleFunc("POST /sign/{token}/decline", s.postSignDecline)
+	mux.HandleFunc("GET /sign/{token}/pdf", s.getSignPDF)
+	mux.HandleFunc("GET /sign-verify/{id}", s.getSignVerify)
 
 	mux.HandleFunc("GET /login/sso", s.startSSO)
 	mux.HandleFunc("GET /chat/embed", s.chatEmbed)
@@ -1506,6 +1515,11 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /documents/{id}/web", s.getDocWeb)
 	authed.HandleFunc("POST /documents/{id}/web", s.postDocWeb)
 	authed.HandleFunc("POST /documents/{id}/email", s.postDocEmail)
+	authed.HandleFunc("GET /documents/{id}/esign.json", s.getDocESign)
+	authed.HandleFunc("POST /documents/{id}/esign", s.postDocESign)
+	authed.HandleFunc("POST /documents/{id}/esign/{req}/cancel", s.postDocESignCancel)
+	authed.HandleFunc("POST /documents/{id}/esign/{req}/remind", s.postDocESignRemind)
+	authed.HandleFunc("GET /documents/{id}/esign/{req}/signed.pdf", s.getDocESignPDF)
 	authed.HandleFunc("GET /documents/{id}/last-edit", s.getDocLastEdit)
 	authed.HandleFunc("GET /dictionary.json", s.getDictionary)
 	authed.HandleFunc("POST /dictionary", s.postDictionary)

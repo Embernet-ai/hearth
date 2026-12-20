@@ -144,6 +144,7 @@ func playgroundBlocks(method, path string) bool {
 	if path == "/people" || // a new person is a real login
 		strings.HasSuffix(path, "/capability") || strings.HasSuffix(path, "/reply") || strings.HasSuffix(path, "/email") || // emailing a document sends real mail
 
+		strings.Contains(path, "/esign") || // asking for signatures, reminding and cancelling all send real email to people outside
 		strings.HasSuffix(path, "/password-link") || // it can send a real email
 		(strings.HasPrefix(path, "/sheets/") && strings.HasSuffix(path, "/imports")) { // a sheet's IMPORT and AI formulas fetch from the web
 		return true

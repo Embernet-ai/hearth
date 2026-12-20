@@ -32,6 +32,8 @@ var (
 	ErrNotFound = errors.New("document not found")
 	// ErrTooOld means the browser is further behind than the log reaches; it reloads the document.
 	ErrTooOld = errors.New("this copy is too far behind, reload the document")
+	// ErrLocked is an edit to a document held for eSignature: a request is waiting for signatures, or the document is signed.
+	ErrLocked = errors.New("this document is locked for signatures; cancel the request to edit it")
 	ErrAhead  = errors.New("that edit is from a revision the server has not reached")
 	ErrKind   = errors.New("this kind of document cannot be edited together")
 	// ErrBehind is the answer a strict Kind gives when an edit was written against an older revision: the browser fetches the
@@ -237,8 +239,10 @@ func (e *Engine) Submit(ctx context.Context, orgID string, actor core.Subjects, 
 
 	var kind, format, body, title string
 	var rev, version int64
-	err = tx.QueryRow(ctx, `SELECT kind, body_format, body, collab_rev, version, title FROM documents WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL FOR UPDATE`, docID, orgID).
-		Scan(&kind, &format, &body, &rev, &version, &title)
+	var held bool // held for eSignature: a request waits for signatures, or the document is signed
+	err = tx.QueryRow(ctx, `SELECT kind, body_format, body, collab_rev, version, title, EXISTS (SELECT 1 FROM esign_requests e WHERE e.document_id = documents.id AND e.status IN ('pending','completed'))
+		FROM documents WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL FOR UPDATE`, docID, orgID).
+		Scan(&kind, &format, &body, &rev, &version, &title, &held)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -248,6 +252,9 @@ func (e *Engine) Submit(ctx context.Context, orgID string, actor core.Subjects, 
 	k := e.kindFor(kind, format)
 	if k == nil {
 		return nil, ErrKind
+	}
+	if held {
+		return nil, ErrLocked
 	}
 	if base > rev || base < 0 {
 		return nil, ErrAhead

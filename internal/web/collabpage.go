@@ -22,6 +22,8 @@ func (s *Server) collabErr(w http.ResponseWriter, err error) {
 		s.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "behind": "1"})
 	case errors.Is(err, collab.ErrConverted):
 		s.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "reload": "1"})
+	case errors.Is(err, collab.ErrLocked):
+		s.writeJSON(w, http.StatusLocked, map[string]string{"error": err.Error(), "locked": "1"})
 	case errors.Is(err, collab.ErrTooOld):
 		s.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "reload": "1"})
 	case errors.Is(err, sheets.ErrProtected):

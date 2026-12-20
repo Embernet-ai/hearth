@@ -41,6 +41,13 @@ func Parse(body string) (*Node, error) {
 // where each tab began.
 func tabsAsHeadings(n *Node) {
 	for _, c := range n.Content {
+		if c.Type == "signField" {
+			// a signature field not yet filled reads as its own label, so a plain export still shows where it sits
+			c.Type = "text"
+			c.Text = "[" + SignLabel(c) + "]"
+			c.Attrs = nil
+			continue
+		}
 		if c.Type == "docTab" {
 			level := float64(1)
 			if c.str("parent") != "" {
@@ -266,4 +273,36 @@ func plain(n *Node) string {
 	}
 	walk(n)
 	return b.String()
+}
+
+// SignLabel is how a signature field reads in a file that cannot draw it: "Signature: Ada" or "Date signed: Ada".
+func SignLabel(n *Node) string {
+	kind := map[string]string{"signature": "Signature", "initials": "Initials", "name": "Name", "text": "Text", "date": "Date signed"}[n.str("kind")]
+	if kind == "" {
+		kind = "Signature"
+	}
+	if n.str("kind") == "text" && n.str("hint") != "" {
+		kind = n.str("hint")
+	}
+	if w := n.str("signer"); w != "" {
+		return kind + ": signer " + w
+	}
+	return kind
+}
+
+// ParseWith reads a stored rich body and lets the caller change the tree before tabs and fields are turned into plain nodes. The eSignature code uses
+// it to put each signer's values where their fields were.
+func ParseWith(body string, change func(*Node)) (*Node, error) {
+	var d Node
+	if err := json.Unmarshal([]byte(body), &d); err != nil {
+		return nil, fmt.Errorf("docexport: not a document: %w", err)
+	}
+	if d.Type != "doc" {
+		return nil, fmt.Errorf("docexport: not a document")
+	}
+	if change != nil {
+		change(&d)
+	}
+	tabsAsHeadings(&d)
+	return &d, nil
 }
