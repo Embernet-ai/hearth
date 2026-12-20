@@ -63,6 +63,7 @@
       pdfViewer.setDocument(pdf);
       linkService.setDocument(pdf, null);
     } catch (e: any) {
+      console.error('pdf viewer', e?.name, e?.message);
       state = 'error';
       problem = e?.name === 'PasswordException' ? 'This PDF is protected by a password.' : 'This PDF could not be opened.';
     }
@@ -178,7 +179,7 @@
       {:else if state === 'error'}
         <div class="pdfstatus" role="alert" data-pdf-error>{problem} <a href={src}>Download it</a> to open it elsewhere.</div>
       {/if}
-      <div class="pdfscroll" bind:this={host} hidden={state !== 'ready'}><div class="pdfViewer" bind:this={viewerEl}></div></div>
+      <div class="pdfscroll" bind:this={host} class:veiled={state !== 'ready'}><div class="pdfViewer" bind:this={viewerEl}></div></div>
     </div>
   </div>
 </section>
@@ -201,8 +202,8 @@
   .pdf-thumb canvas { background: #fff; box-shadow: 0 0 0 1px var(--line); min-width: 110px; min-height: 140px; }
   .pdfstage { position: relative; flex: 1 1 0; min-width: 0; }
   .pdfscroll { position: absolute; inset: 0; overflow: auto; background: var(--bg-deep, rgba(127, 127, 127, 0.12)); }
-  .pdfscroll[hidden] { display: none; }
-  .pdfstatus { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: var(--s-2); color: var(--muted); padding: var(--s-4); text-align: center; }
+  .pdfscroll.veiled { visibility: hidden; }
+  .pdfstatus { position: absolute; inset: 0; z-index: 2; background: var(--panel, var(--bg)); display: flex; align-items: center; justify-content: center; gap: var(--s-2); color: var(--muted); padding: var(--s-4); text-align: center; }
   .spin { width: 1rem; height: 1rem; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: pdfspin 0.8s linear infinite; }
   @keyframes pdfspin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
