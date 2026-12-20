@@ -1841,6 +1841,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /integrations/google/sync", s.syncGoogle)
 	authed.HandleFunc("GET /projects", s.getProjects)
 	authed.HandleFunc("GET /calendar", s.getCalendar)
+	authed.HandleFunc("GET /calendar.json", s.getCalendarJSON)
 	authed.HandleFunc("POST /calendar", s.postCalendarEvent)
 	authed.HandleFunc("POST /calendar/{id}/delete", s.deleteCalendarEvent)
 	authed.HandleFunc("POST /calendar/{id}/edit", s.postCalendarEdit)
