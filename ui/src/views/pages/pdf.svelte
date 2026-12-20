@@ -29,6 +29,7 @@
   let lib: any = null;
   let task: any = null;
   let thumbObserver: IntersectionObserver | null = null;
+  let sheet: HTMLLinkElement | null = null;
   const thumbDone = new Set<number>();
 
   onMount(async () => {
@@ -40,7 +41,13 @@
         import('pdfjs-dist/web/pdf_viewer.mjs'),
         import('pdfjs-dist/build/pdf.worker.min.mjs?url').then((m) => m.default),
       ]);
-      await import('pdfjs-dist/web/pdf_viewer.css');
+      // The viewer's stylesheet is global, so it is attached while this page is open and taken off when it closes. Left on, it would restyle
+      // every page opened afterwards.
+      const cssUrl = (await import('pdfjs-dist/web/pdf_viewer.css?url')).default;
+      sheet = document.createElement('link');
+      sheet.rel = 'stylesheet';
+      sheet.href = cssUrl;
+      await new Promise<void>((done) => { sheet.onload = () => done(); sheet.onerror = () => done(); document.head.appendChild(sheet); });
       lib = core;
       core.GlobalWorkerOptions.workerSrc = workerUrl;
       bus = new web.EventBus();
@@ -71,7 +78,7 @@
       problem = e?.name === 'PasswordException' ? 'This PDF is protected by a password.' : 'This PDF could not be opened.';
     }
   });
-  onDestroy(() => { if (typeof document === 'undefined') return; thumbObserver?.disconnect(); task?.destroy?.(); pdf?.destroy?.(); document.body.classList.remove('pdf-printing'); document.querySelector('.pdf-printarea')?.remove(); });
+  onDestroy(() => { if (typeof document === 'undefined') return; sheet?.remove(); thumbObserver?.disconnect(); task?.destroy?.(); pdf?.destroy?.(); document.body.classList.remove('pdf-printing'); document.querySelector('.pdf-printarea')?.remove(); });
 
   function go(n: number) { if (pdfViewer && n >= 1 && n <= pages) pdfViewer.currentPageNumber = n; }
   function jump(e: Event) { e.preventDefault(); const n = parseInt(pageInput, 10); if (Number.isFinite(n)) go(Math.min(Math.max(n, 1), pages)); pageInput = String(page); }
