@@ -9,6 +9,25 @@
     { url: string; token: string; name: string; host?: boolean; recording?: boolean; title?: string; dialIn?: string; pin?: string; meetingId?: string; seed?: Tile[] | null } = $props();
 
   let room: Room | null = null;
+  // The recording state is held here so the button and the badge change the moment the server says yes, whatever the page does with its own data.
+  // svelte-ignore state_referenced_locally
+  let rec = $state(recording);
+  $effect(() => { rec = recording; });
+  async function record(ev: SubmitEvent, verb: 'record' | 'record-stop') {
+    ev.preventDefault();
+    ev.stopPropagation();
+    try {
+      const res = await fetch('/meetings/' + meetingId + '/' + verb, { method: 'POST', headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+      if (!res.ok && res.status !== 303) {
+        const why = res.headers.get('X-Hearth-Reason');
+        alert(why || 'The recording did not change.');
+        return;
+      }
+      rec = verb === 'record';
+    } catch (e) {
+      alert(String((e as Error)?.message ?? e));
+    }
+  }
   // svelte-ignore state_referenced_locally
   let phase = $state<'joining' | 'live' | 'left' | 'failed'>(seed ? 'live' : 'joining');
   let err = $state('');
@@ -127,10 +146,10 @@
           <div id="mr-info" popover="auto" class="mr-info"><strong>Join by phone</strong><p>Call {dialIn}{#if pin} and enter <b>{pin}</b>{/if}.</p></div>
         {/if}
         {#if host}
-          {#if recording}
-            <form method="post" action={'/meetings/' + meetingId + '/record-stop'}><button type="submit" class="mr-cb rec" title="Recording. Stop recording" aria-label="Stop recording"><span class="mr-recdot"></span></button></form>
+          {#if rec}
+            <form method="post" action={'/meetings/' + meetingId + '/record-stop'} onsubmit={(e) => record(e, 'record-stop')}><button type="submit" class="mr-cb rec" title="Recording. Stop recording" aria-label="Stop recording"><span class="mr-recdot"></span></button></form>
           {:else}
-            <form method="post" action={'/meetings/' + meetingId + '/record'}><button type="submit" class="mr-cb" title="Record the meeting" aria-label="Record the meeting"><span class="mr-recdot idle"></span></button></form>
+            <form method="post" action={'/meetings/' + meetingId + '/record'} onsubmit={(e) => record(e, 'record')}><button type="submit" class="mr-cb" title="Record the meeting" aria-label="Record the meeting"><span class="mr-recdot idle"></span></button></form>
           {/if}
         {/if}
         <button type="button" class="mr-cb leave" title="Leave" aria-label="Leave the meeting" onclick={leave}>
@@ -139,7 +158,7 @@
           <form method="post" action={'/meetings/' + meetingId + '/end'} data-confirm="End the meeting for everybody?"><button type="submit" class="mr-cb endall" title="End for everybody">End</button></form>
         {/if}
       </div>
-      {#if recording}<span class="mr-recbadge" data-recording><span class="mr-recdot"></span>Recording</span>{/if}
+      {#if rec}<span class="mr-recbadge" data-recording><span class="mr-recdot"></span>Recording</span>{/if}
     </div>
   {/if}
 </div>
