@@ -263,10 +263,15 @@ export function installAssist(Session) {
           img.src = src
           img.alt = p
           fig.appendChild(img)
+          // the picture is turned into a file from its own bytes: the page may not fetch a data address
+          const bytes = Uint8Array.from(atob(r.json.data), (c) => c.charCodeAt(0))
           fig.addEventListener('click', async () => {
-            const blob = await (await fetch(src)).blob()
-            const ext = blob.type.split('/')[1] || 'png'
-            await this.addImages([new File([blob], `${p.slice(0, 80)}.${ext}`, { type: blob.type })])
+            const ext = (r.json.type.split('/')[1] || 'png').replace('jpeg', 'jpg')
+            try {
+              await this.addImages([new File([bytes], `${p.slice(0, 80)}.${ext}`, { type: r.json.type })])
+            } catch (e) {
+              say.textContent = 'The picture could not be added to the document.'
+            }
           })
           grid.appendChild(fig)
         }
