@@ -13,6 +13,14 @@ import (
 // HEARTH_BACKEND=emberops the same calls are served from EmberOPS
 // (internal/emberops/stores). Callers hold a Store, never a *Service.
 type Store interface {
+	MarkOpened(ctx context.Context, personID, docID string) error
+	OpenedAt(ctx context.Context, personID string, docIDs []string) (map[string]time.Time, error)
+	Words(ctx context.Context, personID string) ([]string, error)
+	AddWord(ctx context.Context, orgID, personID, word string) error
+	RemoveWord(ctx context.Context, personID, word string) error
+	LinkEvent(ctx context.Context, orgID, docID, eventID, by string) error
+	EventNotes(ctx context.Context, orgID string, eventIDs []string) (map[string]string, error)
+	EventOf(ctx context.Context, orgID, docID string) (string, error)
 	LastEdit(ctx context.Context, orgID, docID string) (string, time.Time, error)
 	AccessRequestInfo(ctx context.Context, orgID, docID string) (*AccessInfo, error)
 	Web(ctx context.Context, orgID, docID string) (WebSettings, error)

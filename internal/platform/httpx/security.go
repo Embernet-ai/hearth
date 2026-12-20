@@ -96,7 +96,11 @@ func (s Security) Headers(next http.Handler) http.Handler {
 		// honour now. X-Frame-Options stays for the older ones, and the two
 		// agree.
 		framed := len(s.EmbedOrigins) > 0 && Embeddable(r.URL.Path)
-		if !framed {
+		// a meeting room is shown beside a document by this same site, and by nothing else
+		sideRoom := strings.HasPrefix(r.URL.Path, "/meetings/") && r.URL.Query().Get("frame") == "1"
+		if sideRoom {
+			h.Set("X-Frame-Options", "SAMEORIGIN")
+		} else if !framed {
 			h.Set("X-Frame-Options", "DENY")
 		}
 
@@ -119,7 +123,9 @@ func (s Security) Headers(next http.Handler) http.Handler {
 			"camera=(self), microphone=(self), geolocation=(self), "+
 				"payment=(), usb=(), magnetometer=(), gyroscope=()")
 
-		if framed {
+		if sideRoom {
+			h.Set("Content-Security-Policy", strings.Replace(csp, "frame-ancestors 'none'", "frame-ancestors 'self'", 1))
+		} else if framed {
 			h.Set("Content-Security-Policy", chatCSP)
 		} else {
 			h.Set("Content-Security-Policy", csp)
@@ -168,7 +174,7 @@ func (s Security) policy() string {
 		// One frame source: YouTube's no-cookie player, which is what a
 		// YouTube link on its own line renders as (markdown.go). Nothing else
 		// may be framed.
-		"frame-src https://www.youtube-nocookie.com",
+		"frame-src 'self' https://www.youtube-nocookie.com",
 		// A form posts to this site only, with one exception: Connect my Google Workspace account and its Microsoft twin post here and
 		// are answered with a redirect to the provider's consent page. The browser checks every hop of that redirect against this
 		// directive, so the two sign-in hosts are named, and nothing else is.

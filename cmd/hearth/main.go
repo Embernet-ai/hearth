@@ -717,6 +717,7 @@ func run() error {
 	// The public API and the agent tools write documents through the same store
 	// as the pages, so on the EmberOps back end their writes reach EmberOps.
 	apiSvc.WithDocs(set.Docs)
+	apiSvc.WithRich(collabEngine)
 	mcpSrv.WithDocs(set.Docs)
 	engine.UseDocs(set.Docs)
 	if rs, ok := set.Rules.(rules.RunStore); ok && ops != nil {

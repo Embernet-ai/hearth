@@ -31,7 +31,7 @@
       <a  class="chip"  href={("/documents/" + S(dot?.Write?.Doc?.ID) + "/history")}>History</a>
     </span>
   </div>
-  <div  class="rd"  data-richdoc={S(dot?.Write?.Doc?.ID)}  data-edit={F.t(dot?.Write?.CanEdit) ? "1" : "0"}  aria-label="Document"></div>
+  <div  class="rd"  data-richdoc={S(dot?.Write?.Doc?.ID)}  data-edit={F.t(dot?.Write?.CanEdit) ? "1" : "0"}  data-comment={F.t(dot?.Write?.CanComment) ? "1" : "0"}  aria-label="Document"></div>
 </section>
 {/snippet}
 {@render content(dot)}

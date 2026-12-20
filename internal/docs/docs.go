@@ -134,11 +134,13 @@ var ClosedStatuses = []string{StatusDone, StatusCancelled}
 
 // Document is one row of the spine.
 type Document struct {
-	ID    string
-	OrgID string
-	Kind  string
-	Title string
-	Body  string
+	// LastOpened is when the viewer last opened it. It is not a column: the list fills it in for the person looking.
+	LastOpened *time.Time
+	ID         string
+	OrgID      string
+	Kind       string
+	Title      string
+	Body       string
 	// BodyFormat has said markdown since the substrate landed while the page
 	// rendered a <pre>. It is read now.
 	BodyFormat string

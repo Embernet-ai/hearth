@@ -389,6 +389,7 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 	for _, p := range people {
 		nameOf[p.ID] = p.Name
 	}
+	s.fillOpened(ctx, id.PrincipalID, rows)
 
 	// Custom fields that apply here, for the filter and group controls and for
 	// any property columns the table is showing.
@@ -678,6 +679,11 @@ func renderCell(d *docs.Document, f docs.Field, props map[string]string, nameOf 
 		return Cell{Text: humanAgo(d.CreatedAt), Muted: true}
 	case "updated":
 		return Cell{Text: humanAgo(d.UpdatedAt), Muted: true}
+	case "opened":
+		if d.LastOpened == nil {
+			return Cell{Text: "Never", Muted: true}
+		}
+		return Cell{Text: humanAgo(*d.LastOpened), Muted: true}
 	}
 
 	if d.Task == nil {

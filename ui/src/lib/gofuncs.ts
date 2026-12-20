@@ -64,7 +64,7 @@ const sameField = (a: Field, b: Field) => (a?.Column ?? '') === (b?.Column ?? ''
 
 const COLUMN_LABELS: Record<string, string> = {
   title: 'Title', kind: 'Kind', owner: 'Owner', space: 'Space', created: 'Created', updated: 'Updated', status: 'Status',
-  priority: 'Priority', assignee: 'Assignee', due: 'Due', started: 'Started', completed: 'Completed',
+  priority: 'Priority', assignee: 'Assignee', due: 'Due', started: 'Started', completed: 'Completed', opened: 'Last opened by me',
 };
 
 /** url.QueryEscape: unreserved are A-Z a-z 0-9 - _ . ~ ; a space is "+"; everything else is %XX, upper case. */

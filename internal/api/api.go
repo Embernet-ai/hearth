@@ -141,6 +141,8 @@ type Service struct {
 	db       *pgxpool.Pool
 	subjects Subjects
 	docs     Spine
+	// rich is the editing layer for rich documents (WithRich): their text read, added to and replaced the way the editor edits them. Nil leaves those routes 404.
+	rich RichEditor
 	// crmStore and sales are the CRM endpoints' services (WithCRM). Nil leaves
 	// those routes answering 404.
 	crmStore crm.Store
@@ -337,6 +339,19 @@ func (s *Service) WithDocs(d Spine) *Service {
 	return s
 }
 
+// RichEditor reads and edits the text of a rich document through the collaborative editing layer, so people with it open see the change arrive.
+type RichEditor interface {
+	APIText(ctx context.Context, orgID string, actor core.Subjects, docID string) (string, error)
+	APIAppend(ctx context.Context, orgID string, actor core.Subjects, docID, text string) (int64, error)
+	APIReplace(ctx context.Context, orgID string, actor core.Subjects, docID, find, with string, all bool) (int64, int, error)
+}
+
+// WithRich turns on the document text routes.
+func (s *Service) WithRich(r RichEditor) *Service {
+	s.rich = r
+	return s
+}
+
 // Routes returns the API handler, already authenticated.
 func (s *Service) Routes() http.Handler {
 	mux := http.NewServeMux()
@@ -345,6 +360,9 @@ func (s *Service) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/documents/{id}", s.get)
 	mux.HandleFunc("PATCH /v1/documents/{id}", s.update)
 	mux.HandleFunc("DELETE /v1/documents/{id}", s.remove)
+	mux.HandleFunc("GET /v1/documents/{id}/text", s.docText)
+	mux.HandleFunc("POST /v1/documents/{id}/append", s.docAppend)
+	mux.HandleFunc("POST /v1/documents/{id}/replace", s.docReplace)
 	mux.HandleFunc("GET /v1/export", s.export)
 	mux.HandleFunc("GET /v1/whoami", s.whoami)
 	s.crmRoutes(mux)

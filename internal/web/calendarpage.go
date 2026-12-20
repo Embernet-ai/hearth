@@ -51,6 +51,8 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 		return
 	}
 
+	s.linkEventNotes(r, id.OrgID, entries)
+
 	// Colleagues' calendars shared with this person, drawn over their own when ticked. Sharing is the Postgres calendar's; a
 	// deployment whose calendar is kept elsewhere simply has no sharing section.
 	sharing := s.calendarSharing(r, from, to, &entries)
