@@ -51,7 +51,7 @@ func (s *Server) contractorGate(next http.Handler) http.Handler {
 		}
 		// Where the company's own front page would have been.
 		if r.URL.Path == "/" && r.Method == http.MethodGet {
-			http.Redirect(w, r, "/spaces", http.StatusSeeOther)
+			http.Redirect(w, r, "/documents", http.StatusSeeOther)
 			return
 		}
 		if !contractorMayReach(r) {

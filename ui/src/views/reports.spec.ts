@@ -2,14 +2,32 @@ import { describe, expect, test } from 'vitest';
 import { draw, page, text } from './testing/draw';
 import { fixture } from './testing/fixture';
 
-describe('spaces', () => {
-  // The Spaces page shows edit controls and the "+" only for spaces the reader may manage.
-  test('gates edit to manageable spaces', () => {
-    const d = draw('spaces', fixture('spaces'));
+describe('admin departments', () => {
+  // Admin > Departments shows edit controls only for the departments and folders the reader may manage, as one flat list (no tree).
+  test('gates edit to manageable ones and draws no tree', () => {
+    const d = draw('admindepartments', fixture('admindepartments'));
     expect(d.querySelector('form[action="/spaces/mine/rename"]')).not.toBeNull();
-    expect(d.querySelector('a[href="/spaces?parent=mine"]')).not.toBeNull();
+    expect(d.querySelector('form[action="/spaces/mine-sub/rename"]')).not.toBeNull();
     expect(d.querySelector('form[action="/spaces/theirs/rename"]')).toBeNull();
-    expect(d.querySelector('a[href="/spaces?parent=theirs"]')).toBeNull();
+    expect(d.querySelector('form[action="/spaces/mine/delete"]')).not.toBeNull();
+    expect(d.querySelectorAll('[data-dept-list] > li').length).toBe(3);
+    expect(d.querySelector('.treetoggle, details.orgnode, [data-dept-list] ul')).toBeNull();
+    expect(text(d)).toContain('in White Team');
+  });
+
+  test('a manager who is not an admin cannot make a department or archive', () => {
+    const d = draw('admindepartments', fixture('admindepartments', { CanAdminSpaces: false }));
+    const where = d.querySelector('form[data-add-department] select[name=parent]')!;
+    expect([...where.querySelectorAll('option')].map((o) => o.getAttribute('value'))).toEqual(['mine', 'mine-sub']);
+    expect(d.querySelector('form[action="/spaces/mine/delete"]')).toBeNull();
+    expect(d.querySelector('[data-members]')).toBeNull();
+  });
+
+  test('an admin adds a department at the top level and a folder anywhere', () => {
+    const d = draw('admindepartments', fixture('admindepartments'));
+    const where = d.querySelector('form[data-add-department] select[name=parent]')!;
+    expect(where.querySelector('option[value=""]')?.textContent).toContain('new department');
+    expect(d.querySelector('form[data-add-department]')?.getAttribute('action')).toBe('/spaces');
   });
 });
 

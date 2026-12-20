@@ -21,7 +21,7 @@ func (s *Server) restoreSpace(w http.ResponseWriter, r *http.Request) {
 		s.plantFail(w, r, err, "you cannot restore that space")
 		return
 	}
-	http.Redirect(w, r, "/spaces", http.StatusSeeOther)
+	http.Redirect(w, r, adminDepartmentsPath, http.StatusSeeOther)
 }
 
 func (s *Server) restoreDowntime(w http.ResponseWriter, r *http.Request) {

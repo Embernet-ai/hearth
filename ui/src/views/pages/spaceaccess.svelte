@@ -7,7 +7,7 @@
 
 {#snippet content(dot: any)}
 <section>
-  <p  class="small"><a  href="/spaces">&larr; Spaces</a></p>
+  <p  class="small"><a  href="/admin/departments">&larr; Departments</a></p>
   <h1>Access to {dot?.AccessSpace?.Name}</h1>
   <p  class="muted small">{dot?.AccessSpace?.Path}</p>
   <p  class="muted small">

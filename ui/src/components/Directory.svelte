@@ -31,6 +31,7 @@
       <span class="sep" aria-hidden="true">/</span>
       {#if i === crumbs.length - 1}<strong aria-current="page">{c.Name}</strong>{:else}<a href={`/documents?space=${c.ID}`}>{c.Name}</a>{/if}
     {/each}
+    {#if pg.CanManageSpaces && id}<a class="dirnew" href={`/admin/departments?under=${id}`} data-dir-new>New folder here</a>{/if}
   </nav>
 
   {#if entries.length}
@@ -81,20 +82,24 @@
 {/if}
 
 <style>
+  /* A department's folders as one dense list: a row each, a hairline between, the sub-folders written inline on their row. */
   .directory { margin: 0 0 var(--s-4); }
-  .dirpath { font-size: var(--t-sm); margin: 0 0 var(--s-3); display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-2); align-items: baseline; }
+  .dirpath { font-size: var(--t-sm); margin: 0 0 var(--s-2); display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-2); align-items: baseline; }
   .dirpath .sep { color: var(--muted); }
-  .dirgrid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); align-items: start; }
-  .direntry { border: 1px solid var(--line); border-radius: 8px; padding: var(--s-2) var(--s-3); min-width: 0; }
-  .dirlink { display: flex; align-items: center; gap: var(--s-2); text-decoration: none; color: var(--fg); font-weight: 600; min-width: 0; }
+  .dirgrid { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  .direntry { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-3); padding: var(--s-1) var(--s-1); border-bottom: 1px solid var(--line); min-width: 0; }
+  .dirlink { display: flex; align-items: center; gap: var(--s-2); text-decoration: none; color: var(--fg); font-weight: 600; min-width: 0; flex: 0 1 16rem; }
   .dirname { overflow-wrap: anywhere; min-width: 0; }
   .dircount { margin-left: auto; color: var(--muted); font-size: var(--t-xs); font-weight: 400; font-variant-numeric: tabular-nums; flex: none; }
   .dirglyph { flex: none; width: 1.1rem; height: 0.85rem; border: 1.5px solid currentColor; border-radius: 2px 2px 3px 3px; position: relative; opacity: 0.7; }
   .dirglyph::before { content: ''; position: absolute; left: -1.5px; top: -4px; width: 0.55rem; height: 3px; border: 1.5px solid currentColor; border-bottom: 0; border-radius: 2px 2px 0 0; }
   .dirglyph.list { border-radius: 2px; }
   .dirglyph.list::before { display: none; }
-  .dirsub { list-style: none; margin: var(--s-2) 0 0; padding: 0 0 0 var(--s-3); border-left: 1px solid var(--line); display: grid; gap: var(--s-1); }
-  .dirsub a { display: flex; gap: var(--s-2); text-decoration: none; color: var(--fg); font-size: var(--t-sm); }
-  .dirhead { margin: var(--s-4) 0 var(--s-2); font-size: var(--t-sm); color: var(--muted); font-weight: 600; }
-  .dirscope { margin: var(--s-3) 0 0; color: var(--muted); }
+  .dirsub { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--s-3); flex: 1 1 12rem; min-width: 0; }
+  .dirsub a { display: inline-flex; gap: var(--s-1); text-decoration: none; color: var(--muted); font-size: var(--t-sm); }
+  .dirsub a:hover { color: var(--fg); }
+  .dirhead { margin: var(--s-3) 0 var(--s-1); font-size: var(--t-sm); color: var(--muted); font-weight: 600; }
+  .dirscope { margin: var(--s-2) 0 0; color: var(--muted); }
+  .dirnew { font-size: var(--t-sm); margin-left: auto; }
+  @media (max-width: 40rem) { .dirlink { flex-basis: 100%; } }
 </style>

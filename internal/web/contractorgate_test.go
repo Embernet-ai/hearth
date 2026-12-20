@@ -69,8 +69,8 @@ func TestAContractorReachesOnlyTheWork(t *testing.T) {
 		}
 	}
 	// Where the company's front page would be.
-	if w, reached := contractorRequest(t, http.MethodGet, "/", id); reached || w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/spaces" {
-		t.Errorf("GET / = %d to %q, want 303 to /spaces", w.Code, w.Header().Get("Location"))
+	if w, reached := contractorRequest(t, http.MethodGet, "/", id); reached || w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/documents" {
+		t.Errorf("GET / = %d to %q, want 303 to /documents", w.Code, w.Header().Get("Location"))
 	}
 	// A path that only starts like an open one is not open.
 	for _, p := range []string{"/documentsx", "/spacesfoo", "/inboxes"} {

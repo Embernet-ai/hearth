@@ -166,6 +166,7 @@ func fixtures() map[string]page {
 
 	released := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	owners := []auth.Person{{PrincipalID: "u1", DisplayName: "Ada Lovelace"}, {PrincipalID: "u2", DisplayName: "Alan Turing"}}
+	mineID := "mine"
 	all := map[string]page{
 		"timeoff-decide": {Title: "Time off", TimeOffKinds: timeoff.Kinds,
 			TimeOffToDecide: []*timeoff.Request{leave("t1", "pending", false), leave("t2", "approved", true), cancelled}},
@@ -320,12 +321,14 @@ func fixtures() map[string]page {
 			ImportedManual: []timelog.ImportedEntry{{ID: "e9", DocumentID: "d9", DocTitle: "Shared job",
 				PersonName: "Pat", Minutes: 120, StartedAt: end, Assignees: []string{"Aria", "Gabriel"}}},
 			People: []docs.People{{ID: "p1", Name: "Gabriel"}}},
-		"spaces": {Title: "Spaces",
+		"admindepartments": {Title: "Departments", CanManageSpaces: true, CanAdminSpaces: true,
 			Spaces: []*plant.Space{
-				{ID: "mine", Name: "White Team", Kind: "folder", Documents: 2},
-				{ID: "theirs", Name: "Sales", Kind: "folder", Documents: 1},
+				{ID: "mine", Name: "White Team", Kind: "folder", Depth: 0, Path: "White Team", Documents: 2},
+				{ID: "mine-sub", Name: "Standard Products", Kind: "folder", Depth: 1, ParentID: &mineID, Path: "White Team / Standard Products", Documents: 5},
+				{ID: "theirs", Name: "Sales", Kind: "folder", Depth: 0, Path: "Sales", Documents: 1},
 			},
-			ManageableSpaces: map[string]bool{"mine": true}},
+			SpaceHasChildren: map[string]bool{"mine": true},
+			ManageableSpaces: map[string]bool{"mine": true, "mine-sub": true}},
 
 		"spaceaccess": {Title: "Access to Alpha",
 			AccessSpace: &plant.Space{ID: "alpha", Name: "Alpha", Path: "Dept / Projects / Alpha"},

@@ -424,3 +424,73 @@ func (s *Service) SetTimeAutoApproveFrom(ctx context.Context, orgID, actorID, pr
 	}
 	return tx.Commit(ctx)
 }
+
+// DeptMember is one person in a department, for the Admin departments page.
+type DeptMember struct {
+	PersonID string
+	Name     string
+}
+
+// DepartmentMembers lists who belongs to each live department, keyed by department id, by name. Membership is exact:
+// being in a folder's department does not list a person in every folder under it.
+func (s *Service) DepartmentMembers(ctx context.Context, orgID string) (map[string][]DeptMember, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT pd.space_id::text, p.id::text, p.display_name
+		  FROM principal_departments pd
+		  JOIN spaces sp ON sp.id = pd.space_id AND sp.deleted_at IS NULL
+		  JOIN principals p ON p.id = pd.principal_id AND p.org_id = $1 AND p.status = 'active'
+		 WHERE pd.org_id = $1
+		 ORDER BY lower(p.display_name)`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("authz: department members: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]DeptMember{}
+	for rows.Next() {
+		var space string
+		var m DeptMember
+		if err := rows.Scan(&space, &m.PersonID, &m.Name); err != nil {
+			return nil, err
+		}
+		out[space] = append(out[space], m)
+	}
+	return out, rows.Err()
+}
+
+// AddDepartmentMember puts one person in one department and leaves every other membership as it was.
+func (s *Service) AddDepartmentMember(ctx context.Context, orgID, actorID, spaceID, principalID string) error {
+	if err := s.mayAdminister(ctx, orgID, actorID); err != nil {
+		return err
+	}
+	tag, err := s.db.Exec(ctx, `
+		INSERT INTO principal_departments (org_id, principal_id, space_id)
+		SELECT $1, p.id, sp.id FROM principals p, spaces sp
+		 WHERE p.id = $3::uuid AND p.org_id = $1 AND sp.id = $2::uuid AND sp.org_id = $1 AND sp.deleted_at IS NULL
+		ON CONFLICT (principal_id, space_id) DO NOTHING`, orgID, spaceID, principalID)
+	if err != nil {
+		return fmt.Errorf("authz: add department member: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		var there bool
+		if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM principal_departments WHERE principal_id = $1::uuid AND space_id = $2::uuid AND org_id = $3)`,
+			principalID, spaceID, orgID).Scan(&there); err != nil {
+			return fmt.Errorf("authz: check member: %w", err)
+		}
+		if !there {
+			return errors.New("authz: no such person or department")
+		}
+	}
+	return nil
+}
+
+// RemoveDepartmentMember takes one person out of one department and leaves every other membership as it was.
+func (s *Service) RemoveDepartmentMember(ctx context.Context, orgID, actorID, spaceID, principalID string) error {
+	if err := s.mayAdminister(ctx, orgID, actorID); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(ctx, `DELETE FROM principal_departments WHERE org_id = $1 AND space_id = $2::uuid AND principal_id = $3::uuid`,
+		orgID, spaceID, principalID); err != nil {
+		return fmt.Errorf("authz: remove department member: %w", err)
+	}
+	return nil
+}

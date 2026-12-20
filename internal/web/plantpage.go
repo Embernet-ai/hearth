@@ -13,32 +13,6 @@ import (
 	"github.com/Embernet-ai/hearth/internal/plant"
 )
 
-// getSpaces is the other tree: the one work is filed in rather than the one it
-// happens to.
-func (s *Server) getSpaces(w http.ResponseWriter, r *http.Request) {
-	id := auth.From(r.Context())
-
-	tree, err := s.plant.SpaceTree(r.Context(), id.OrgID, id.Subjects)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "space tree", "error", err)
-		s.fail(w, r, http.StatusInternalServerError, "could not load the spaces")
-		return
-	}
-	manageable, err := s.plant.ManageableSpaces(r.Context(), id.OrgID, id.Subjects, tree)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "manageable spaces", "error", err)
-	}
-	canAdmin, _ := s.plant.MayAdminSpaces(r.Context(), id.OrgID, id.Subjects)
-	hasKids := map[string]bool{}
-	for _, sp := range tree {
-		if sp.ParentID != nil {
-			hasKids[*sp.ParentID] = true
-		}
-	}
-	s.render(w, r, "spaces", page{Title: "Spaces", Spaces: tree,
-		SpaceParent: r.URL.Query().Get("parent"), ManageableSpaces: manageable, CanAdminSpaces: canAdmin, SpaceHasChildren: hasKids})
-}
-
 func (s *Server) createSpace(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	if err := r.ParseForm(); err != nil {
@@ -54,7 +28,7 @@ func (s *Server) createSpace(w http.ResponseWriter, r *http.Request) {
 		s.plantFail(w, r, err, "you cannot add a space there")
 		return
 	}
-	http.Redirect(w, r, "/spaces", http.StatusSeeOther)
+	http.Redirect(w, r, adminDepartmentsPath, http.StatusSeeOther)
 }
 
 func (s *Server) renameSpace(w http.ResponseWriter, r *http.Request) {
@@ -68,7 +42,7 @@ func (s *Server) renameSpace(w http.ResponseWriter, r *http.Request) {
 		s.plantFail(w, r, err, "you cannot rename that space")
 		return
 	}
-	http.Redirect(w, r, "/spaces", http.StatusSeeOther)
+	http.Redirect(w, r, adminDepartmentsPath, http.StatusSeeOther)
 }
 
 func (s *Server) moveSpace(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +60,7 @@ func (s *Server) moveSpace(w http.ResponseWriter, r *http.Request) {
 		s.plantFail(w, r, err, "you cannot move that space")
 		return
 	}
-	http.Redirect(w, r, "/spaces", http.StatusSeeOther)
+	http.Redirect(w, r, adminDepartmentsPath, http.StatusSeeOther)
 }
 
 func (s *Server) deleteSpace(w http.ResponseWriter, r *http.Request) {
@@ -95,7 +69,7 @@ func (s *Server) deleteSpace(w http.ResponseWriter, r *http.Request) {
 		s.plantFail(w, r, err, "you cannot remove that space")
 		return
 	}
-	http.Redirect(w, r, "/spaces", http.StatusSeeOther)
+	http.Redirect(w, r, adminDepartmentsPath, http.StatusSeeOther)
 }
 
 // moveDocument files a document in a space, which is the write that finally
@@ -336,7 +310,7 @@ func (s *Server) reorderSpaces(w http.ResponseWriter, r *http.Request) {
 		s.plantFail(w, r, err, "you cannot reorder those")
 		return
 	}
-	http.Redirect(w, r, "/spaces", http.StatusSeeOther)
+	http.Redirect(w, r, adminDepartmentsPath, http.StatusSeeOther)
 }
 
 // saveSpaceOrder persists a whole rearrangement from the Spaces page. Returns

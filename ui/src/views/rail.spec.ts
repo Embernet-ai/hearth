@@ -10,7 +10,7 @@ describe('the rail', () => {
   // Notifications are the bell in the top bar for everybody, a contractor included, so the rail no longer lists the Inbox.
   test('offers a contractor account only the work', () => {
     const pg: any = page({ Identity: { PrincipalID: 'c1', DisplayName: 'Carol', Contractor: true }, SalesNav: true, Can: { super_admin: false } });
-    expect(hrefs(pg).sort()).toEqual(['/files', '/projects', '/spaces', '/tasks', '/views']);
+    expect(hrefs(pg).sort()).toEqual(['/files', '/projects', '/tasks', '/views']);
     for (const gone of ['/contacts', '/deals', '/crm/unassigned', '/channels', '/calendar', '/reports/daily', '/reports/service', '/time', '/time-off', '/assets', '/settings', '/import']) {
       expect(hrefs(pg), `${gone} is offered to a contractor`).not.toContain(gone);
     }
@@ -33,7 +33,7 @@ describe('the rail', () => {
       for (const gone of ['/assets', '/maintenance', '/plant', '/parts', '/canvas', '/work-orders', '/reports/service', '/scan']) {
         expect(hrefs(pg), `${gone} is still offered`).not.toContain(gone);
       }
-      for (const kept of ['/tasks', '/files', '/projects', '/spaces', '/views', '/calendar', '/chat', '/contacts', '/admin', '/settings']) {
+      for (const kept of ['/tasks', '/files', '/projects', '/views', '/calendar', '/chat', '/contacts', '/admin', '/settings']) {
         expect(hrefs(pg), `${kept} went missing`).toContain(kept);
       }
     }
@@ -51,7 +51,7 @@ describe('the reshaped rail (Patrick 2026-12-20)', () => {
 
   test('has no entry of its own for what moved: documents, sheets, slides, import, rooms, meetings, wiki, mail, my time', () => {
     const all = [...mine.items, ...groups.flatMap((g) => g.items), ...tail].filter((i) => !i.show || i.show({ ...ordinary, KBURL: 'https://ops.example' })).map((i) => i.href);
-    for (const gone of ['/documents', '/sheets', '/slides', '/import', '/rooms', '/meetings', '/wiki', '/mail', '/time', '/time-off', '/templates', '/tags', '/github', '/workload', '/reports/daily', '/reports/time', '/time/approvals', '/crm/reports', '/crm/properties']) {
+    for (const gone of ['/documents', '/sheets', '/slides', '/import', '/rooms', '/meetings', '/wiki', '/mail', '/time', '/time-off', '/spaces', '/templates', '/tags', '/github', '/workload', '/reports/daily', '/reports/time', '/time/approvals', '/crm/reports', '/crm/properties']) {
       expect(all, `${gone} is still a rail entry`).not.toContain(gone);
     }
     expect(all).toContain('/files');
@@ -72,5 +72,16 @@ describe('the reshaped rail (Patrick 2026-12-20)', () => {
     expect(at(ordinary)).toEqual(['/reports/daily', '/reports/time', '/crm/reports', '/time/approvals', '/workload', '/templates', '/tags', '/crm/properties', '/github', '/import']);
     const plain: any = page({ Identity: { PrincipalID: 'p2', DisplayName: 'Sam' }, SalesNav: false });
     expect(at(plain)).toEqual(['/reports/daily', '/templates', '/tags', '/github', '/import']);
+  });
+});
+
+describe('Spaces & folders are gone from the rail (Patrick 2026-12-20)', () => {
+  test('no entry, and Admin offers Departments to whoever manages one', () => {
+    const mgr: any = page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' }, CanManageSpaces: true });
+    const none: any = page({ Identity: { PrincipalID: 'p2', DisplayName: 'Al' }, CanManageSpaces: false });
+    expect(hrefs(mgr)).not.toContain('/spaces');
+    expect([...mine.items, ...groups.flatMap((g) => g.items), ...tail].map((i) => i.label)).not.toContain('Spaces & folders');
+    expect(adminItems.find((i) => i.href === '/admin/departments')?.show?.(mgr)).toBe(true);
+    expect(adminItems.find((i) => i.href === '/admin/departments')?.show?.(none)).toBe(false);
   });
 });

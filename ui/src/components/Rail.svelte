@@ -2,7 +2,6 @@
   import type { Page } from '../lib/types';
   import { groups, mine, tail, isOn, visibleItems, type RailItem, type RailGroup } from '../lib/rail';
     import { navOpen, setNavOpen, currentTheme, toggleTheme } from '../lib/store';
-  import OrgNode from './OrgNode.svelte';
 
   let { pg, open = $bindable(false), onSignOut }: { pg: Page; open: boolean; onSignOut: () => void } = $props();
 
@@ -32,10 +31,16 @@
   {#each visible(mine.items) as i (i.href)}{@render item(i)}{/each}
 
   {#if pg.Org && pg.Org.length}
-    <details class="orgnode" class:can-manage={pg.CanManageSpaces} open={navOpen('g-departments', true)}
+    <!-- One flat list: the departments. Folders and sub-departments are on a department's own page, never a tree here. -->
+    <details class="orgnode" open={navOpen('g-departments', true)}
       ontoggle={(e) => setNavOpen('g-departments', (e.currentTarget as HTMLDetailsElement).open)}>
       <summary><p class="navgroup" data-dot="plan">Departments</p></summary>
-      {#each pg.Org as node (node.ID)}<OrgNode {node} canManage={pg.CanManageSpaces} level={0} />{/each}
+      {#each pg.Org as node (node.ID)}
+        <a class="navitem dept" class:on={node.Selected || node.Open} href={`/documents?space=${node.ID}`} title={node.Name}
+          aria-label={node.Documents ? `${node.Name}, ${node.Documents}` : node.Name} data-dept={node.ID}>
+          <span class="dname">{node.Name}</span>{#if node.Documents}<span class="ncount">{node.Documents}</span>{/if}
+        </a>
+      {/each}
     </details>
   {/if}
 

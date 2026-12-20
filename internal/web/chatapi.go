@@ -868,7 +868,7 @@ func (s *Server) setDepartment(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 		return
 	}
-	http.Redirect(w, r, "/spaces", http.StatusSeeOther)
+	http.Redirect(w, r, adminDepartmentsPath, http.StatusSeeOther)
 }
 
 // chatAreas lists the top-level areas and whether each is a department, for the admin's form in Chat settings.
