@@ -332,6 +332,7 @@ func (s *Service) Notify(ctx context.Context, m Message) {
 		if !contains(on, m.Kind) {
 			return
 		}
+		s.publishApp(ctx, m)
 		devs, err := s.targets(ctx, m.PrincipalID, "")
 		if err != nil {
 			s.log.Error("push: read devices", "error", err)

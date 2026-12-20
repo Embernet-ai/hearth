@@ -1633,6 +1633,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /integrations", s.getIntegrations)
 	authed.HandleFunc("GET /app/finish", s.getAppFinish)
 	authed.HandleFunc("POST /app/signout", s.postAppSignOut)
+	authed.HandleFunc("GET /app/stream", s.getAppStream)
 	authed.HandleFunc("GET /app/devices", s.getAppDevices)
 	authed.HandleFunc("POST /app/devices/{id}/revoke", s.postAppDeviceRevoke)
 	authed.HandleFunc("POST /integrations/tokens", s.mintAPIToken)

@@ -364,3 +364,40 @@ func TestKindsListIsTheInboxsOwn(t *testing.T) {
 		t.Fatalf("kinds %s, want %s", b1, b2)
 	}
 }
+
+// The phone app's own stream: a person with the app signed in is told through it, from where they left off; a person without the app
+// has nothing written, a kind turned off is not told, and nobody reads somebody else's.
+func TestTheAppStreamCarriesWhatARingWouldAndResumesFromAnId(t *testing.T) {
+	e := setup(t)
+	s := realService(t, e)
+	ctx := context.Background()
+	if _, err := e.pools.Web.Exec(ctx, `INSERT INTO api_tokens (id, org_id, principal_id, name, hash, scopes, kind) VALUES ($1,$2,$3,'Phone: t',$4,'{write}','device')`,
+		uuid.NewString(), e.org, e.alice, []byte(uuid.NewString())); err != nil {
+		t.Fatal(err)
+	}
+	send := func(who, kind, body string) {
+		s.Notify(ctx, push.Message{PrincipalID: who, Kind: kind, Body: body, URL: "/inbox"})
+		s.Flush()
+	}
+	send(e.alice, push.KindAssigned, "one")
+	send(e.bob, push.KindAssigned, "bob has no phone app")
+	send(e.alice, push.KindMentioned, "two")
+	if err := s.SetKinds(ctx, e.alice, []string{push.KindMentioned}); err != nil {
+		t.Fatal(err)
+	}
+	send(e.alice, push.KindAssigned, "turned off")
+
+	evs, err := s.StreamSince(ctx, e.alice, 0)
+	if err != nil || len(evs) != 2 || evs[0].Body != "one" || evs[1].Body != "two" {
+		t.Fatalf("alice's stream = %+v, %v", evs, err)
+	}
+	if more, _ := s.StreamSince(ctx, e.alice, evs[0].ID); len(more) != 1 || more[0].Body != "two" {
+		t.Fatalf("from the first id = %+v", more)
+	}
+	if bob, _ := s.StreamSince(ctx, e.bob, 0); len(bob) != 0 {
+		t.Fatalf("bob has no phone app but the stream holds %+v", bob)
+	}
+	if head, _ := s.StreamHead(ctx, e.alice); head != evs[1].ID {
+		t.Fatalf("head = %d, want %d", head, evs[1].ID)
+	}
+}

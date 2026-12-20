@@ -8,9 +8,12 @@ package web
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Embernet-ai/hearth/internal/api"
 	"github.com/Embernet-ai/hearth/internal/auth"
@@ -149,4 +152,68 @@ func (s *Server) postAppDeviceRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// getAppStream is the phone app's own notification stream (server-sent events). The app holds it in a foreground service. It starts
+// from the id the app last saw (after=, or Last-Event-ID), or from now for a new phone, so nothing is delivered twice and a sleeping
+// phone reads what it missed. Quiet hours and the person's chosen kinds were applied before an event was written.
+func (s *Server) getAppStream(w http.ResponseWriter, r *http.Request) {
+	if s.pushOff(w) {
+		return
+	}
+	id := auth.From(r.Context())
+	after, haveAfter := int64(0), false
+	for _, v := range []string{r.URL.Query().Get("after"), r.Header.Get("Last-Event-ID")} {
+		if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil && n >= 0 {
+			after, haveAfter = n, true
+			break
+		}
+	}
+	if !haveAfter {
+		head, err := s.push.StreamHead(r.Context(), id.PrincipalID)
+		if err != nil {
+			s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not open the stream"})
+			return
+		}
+		after = head
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-cache")
+	h.Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Time{})
+	fmt.Fprintf(w, "retry: 5000\nevent: ready\ndata: {\"after\":%d}\n\n", after)
+	if rc.Flush() != nil {
+		return
+	}
+	poll := time.NewTicker(2 * time.Second)
+	defer poll.Stop()
+	quiet := time.NewTicker(20 * time.Second)
+	defer quiet.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-quiet.C:
+			fmt.Fprint(w, ": keep-alive\n\n")
+			if rc.Flush() != nil {
+				return
+			}
+		case <-poll.C:
+			evs, err := s.push.StreamSince(r.Context(), id.PrincipalID, after)
+			if err != nil {
+				continue
+			}
+			for _, e := range evs {
+				b, _ := json.Marshal(e)
+				fmt.Fprintf(w, "id: %d\nevent: notify\ndata: %s\n\n", e.ID, b)
+				after = e.ID
+			}
+			if len(evs) > 0 && rc.Flush() != nil {
+				return
+			}
+		}
+	}
 }
