@@ -79,6 +79,7 @@ type Series struct {
 	TZ           string
 	Rule         string
 	UID          string
+	Private      bool
 	Archived     bool
 	Skips        []time.Time
 	Changes      []Change
@@ -122,7 +123,7 @@ func (s *Series) Expand(from, to time.Time) ([]Entry, error) {
 	var out []Entry
 	mk := func(orig time.Time, title, notes, place string, st, en time.Time, all, ch bool) Entry {
 		return Entry{ID: OccurrenceID(s.ID, orig), Kind: KindEvent, Title: title, Notes: notes, Place: place,
-			StartsAt: st, EndsAt: en, AllDay: all, SeriesID: s.ID, Repeats: words, Changed: ch}
+			StartsAt: st, EndsAt: en, AllDay: all, SeriesID: s.ID, Repeats: words, Changed: ch, Private: s.Private, OwnerID: s.PrincipalID, SpaceID: s.SpaceID}
 	}
 	for _, t := range r.Between(from.Add(-dur).Add(-time.Second), to, true) {
 		if len(out) > 5000 {
@@ -230,14 +231,14 @@ func (s *SeriesService) createFor(ctx context.Context, orgID, actorID, ownerID s
 		uid = id + "@hearth"
 	}
 	_, err = s.db.Exec(ctx, `
-		INSERT INTO calendar_series (id, org_id, principal_id, space_id, title, notes, location, starts_at, ends_at, all_day, tzid, rrule, uid, created_by)
+		INSERT INTO calendar_series (id, org_id, principal_id, space_id, title, notes, location, starts_at, ends_at, all_day, tzid, rrule, uid, created_by, private)
 		SELECT $1, $2,
 		       CASE WHEN $3 = '' THEN $4::uuid ELSE NULL END,
 		       (SELECT id FROM spaces WHERE org_id = $2 AND id = NULLIF($3,'')::uuid AND deleted_at IS NULL),
-		       $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::uuid
+		       $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::uuid, $15 AND $3 = ''
 		WHERE $3 = '' OR EXISTS (SELECT 1 FROM spaces WHERE org_id = $2 AND id = NULLIF($3,'')::uuid AND deleted_at IS NULL)`,
 		id, orgID, p.SpaceID, owner, strings.TrimSpace(p.Title), strings.TrimSpace(p.Notes), strings.TrimSpace(p.Place),
-		p.StartsAt, end, p.AllDay, tz, strings.TrimPrefix(p.Rule, "RRULE:"), uid, actorID)
+		p.StartsAt, end, p.AllDay, tz, strings.TrimPrefix(p.Rule, "RRULE:"), uid, actorID, p.Private)
 	if err != nil {
 		return nil, fmt.Errorf("calendar: create series: %w", err)
 	}
@@ -250,11 +251,11 @@ func (s *SeriesService) createFor(ctx context.Context, orgID, actorID, ownerID s
 }
 
 const seriesCols = `s.id::text, s.org_id::text, COALESCE(s.principal_id::text,''), COALESCE(s.space_id::text,''), s.title, s.notes, s.location,
-	s.starts_at, s.ends_at, s.all_day, s.tzid, s.rrule, s.uid, s.deleted_at IS NOT NULL`
+	s.starts_at, s.ends_at, s.all_day, s.tzid, s.rrule, s.uid, s.deleted_at IS NOT NULL, s.private`
 
 func scanSeries(row pgx.Row) (*Series, error) {
 	var x Series
-	if err := row.Scan(&x.ID, &x.OrgID, &x.PrincipalID, &x.SpaceID, &x.Title, &x.Notes, &x.Place, &x.StartsAt, &x.EndsAt, &x.AllDay, &x.TZ, &x.Rule, &x.UID, &x.Archived); err != nil {
+	if err := row.Scan(&x.ID, &x.OrgID, &x.PrincipalID, &x.SpaceID, &x.Title, &x.Notes, &x.Place, &x.StartsAt, &x.EndsAt, &x.AllDay, &x.TZ, &x.Rule, &x.UID, &x.Archived, &x.Private); err != nil {
 		return nil, err
 	}
 	return &x, nil
@@ -324,11 +325,16 @@ func (s *SeriesService) loadExceptions(ctx context.Context, all []*Series) error
 const visibleSQL = `s.org_id = $1 AND s.deleted_at IS NULL AND (
 	s.principal_id = $2
 	OR EXISTS (SELECT 1 FROM principal_departments pd WHERE pd.principal_id = $2 AND pd.space_id = s.space_id)
-	OR EXISTS (SELECT 1 FROM space_managers m WHERE m.principal_id = $2 AND m.space_id = s.space_id))`
+	OR EXISTS (SELECT 1 FROM space_managers m WHERE m.principal_id = $2 AND m.space_id = s.space_id)
+	OR s.space_id = NULLIF($3,'')::uuid)`
 
 // ListFor is every repeating event a person sees on their own calendar.
 func (s *SeriesService) ListFor(ctx context.Context, orgID, principalID string) ([]*Series, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+seriesCols+` FROM calendar_series s WHERE `+visibleSQL+` ORDER BY s.starts_at`, orgID, principalID)
+	acc, err := execAccess(ctx, s.db, orgID, principalID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(ctx, `SELECT `+seriesCols+` FROM calendar_series s WHERE `+visibleSQL+` ORDER BY s.starts_at`, orgID, principalID, acc.SpaceID)
 	if err != nil {
 		return nil, fmt.Errorf("calendar: series: %w", err)
 	}
@@ -387,8 +393,14 @@ func (s *SeriesService) SharedBetween(ctx context.Context, orgID, viewerID strin
 		return nil, err
 	}
 	edit := map[string]bool{}
+	names := map[string]string{}
 	for _, sh := range shared {
 		edit[sh.OwnerID] = sh.CanEdit
+		names[sh.OwnerID] = sh.OwnerName
+	}
+	acc, err := execAccess(ctx, s.db, orgID, viewerID)
+	if err != nil {
+		return nil, err
 	}
 	var out []Entry
 	for _, o := range owners {
@@ -401,8 +413,8 @@ func (s *SeriesService) SharedBetween(ctx context.Context, orgID, viewerID strin
 			return nil, err
 		}
 		for _, e := range expandAll(list, from, to, true) {
-			e.Editable = can
-			out = append(out, e)
+			e.Editable, e.OwnerName, e.OwnerID = can, names[o], o
+			out = append(out, Mask(e, viewerID, acc.Super))
 		}
 	}
 	return out, nil
@@ -431,6 +443,9 @@ func (s *SeriesService) canWrite(ctx context.Context, orgID, actorID string, x *
 	}
 	var ok bool
 	if x.SpaceID != "" {
+		if acc, err := execAccess(ctx, s.db, orgID, actorID); err == nil && acc.SpaceID == x.SpaceID {
+			return true, nil
+		}
 		if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM space_managers WHERE space_id = $1 AND principal_id = $2)
 			OR EXISTS (SELECT 1 FROM capability_grants g WHERE g.org_id = $3 AND g.principal_id = $2 AND g.capability = 'super_admin')`, x.SpaceID, actorID, orgID).Scan(&ok); err != nil {
 			return false, err
@@ -637,10 +652,13 @@ func (s *SeriesService) Replace(ctx context.Context, orgID, actorID, id string, 
 
 // Archived is the series a person removed, and the single occurrences they skipped, newest first.
 func (s *SeriesService) Archived(ctx context.Context, orgID, actorID string, limit int) ([]Entry, error) {
+	acc, _ := execAccess(ctx, s.db, orgID, actorID)
+	exec := acc.SpaceID
 	rows, err := s.db.Query(ctx, `SELECT s.id::text, s.title, s.notes, s.location, s.starts_at, s.ends_at, s.all_day
 		FROM calendar_series s WHERE s.org_id = $1 AND s.deleted_at IS NOT NULL AND (s.principal_id = $2
-		   OR EXISTS (SELECT 1 FROM space_managers m WHERE m.space_id = s.space_id AND m.principal_id = $2))
-		ORDER BY s.deleted_at DESC LIMIT $3`, orgID, actorID, limit)
+		   OR EXISTS (SELECT 1 FROM space_managers m WHERE m.space_id = s.space_id AND m.principal_id = $2)
+		   OR s.space_id = NULLIF($4,'')::uuid)
+		ORDER BY s.deleted_at DESC LIMIT $3`, orgID, actorID, limit, exec)
 	if err != nil {
 		return nil, err
 	}
@@ -690,8 +708,8 @@ func (s *SeriesService) split(ctx context.Context, x *Series, cut time.Time, tit
 		return err
 	}
 	nid := uuid.NewString()
-	if _, err := tx.Exec(ctx, `INSERT INTO calendar_series (id, org_id, principal_id, space_id, title, notes, location, starts_at, ends_at, all_day, tzid, rrule, uid, created_by, deleted_at)
-		SELECT $2::uuid, org_id, principal_id, space_id, $3, $4, $5, $6, $7, $8, tzid, $9, ($2::uuid)::text || '@hearth', $10::uuid, CASE WHEN $11::boolean THEN now() END
+	if _, err := tx.Exec(ctx, `INSERT INTO calendar_series (id, org_id, principal_id, space_id, title, notes, location, starts_at, ends_at, all_day, tzid, rrule, uid, created_by, deleted_at, private)
+		SELECT $2::uuid, org_id, principal_id, space_id, $3, $4, $5, $6, $7, $8, tzid, $9, ($2::uuid)::text || '@hearth', $10::uuid, CASE WHEN $11::boolean THEN now() END, private
 		FROM calendar_series WHERE id = $1`,
 		x.ID, nid, title, notes, place, start, start.Add(dur), allDay, rule, actorID, archived); err != nil {
 		return err

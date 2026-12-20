@@ -74,8 +74,8 @@ export const groups: RailGroup[] = [
       { label: 'Projects', href: '/projects' },
       { label: 'Views', href: '/views' },
       // The wiki and the knowledge base are one thing, and it lives in EmberOps. An install with no EmberOps keeps its own wiki here.
+      // Hearth's own wiki, only where there is no EmberOps. With EmberOps, the Knowledge base entry sits above Settings (tail).
       { label: 'Wiki', href: '/wiki', on: pre('/wiki'), show: (pg) => !pg.KBURL },
-      { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/app/help-article' : ''), show: (pg) => !!pg.KBURL },
     ],
   },
   {
@@ -120,6 +120,8 @@ export const adminItems: AdminItem[] = [
 
 export const tail: RailItem[] = [
   { label: 'Admin', href: '/admin', on: (p) => p === '/admin' || adminItems.some((i) => isOn(i, p)), badge: (pg) => pg.ApprovalsWaiting, show: (pg) => adminItems.some((i) => !i.show || i.show(pg)) },
+  // The wiki and the knowledge base are one thing and it lives in EmberOps: this opens it, directly above Settings (Patrick 2026-12-20).
+  { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/app/help-article' : ''), show: (pg) => !!pg.KBURL },
   { label: 'Settings', href: '/settings', on: (p) => settingsPaths.includes(p) },
 ];
 

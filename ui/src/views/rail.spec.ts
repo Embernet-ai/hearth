@@ -67,6 +67,16 @@ describe('the reshaped rail (Patrick 2026-12-20)', () => {
     expect(hrefs(without)).not.toContain('/kb');
   });
 
+  test('the Knowledge base entry opens EmberOps and sits directly above Settings, at the foot of the rail', () => {
+    const withOps: any = page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' }, SalesNav: true, KBURL: 'https://ops.example' });
+    const foot = visibleItems(tail, withOps);
+    const labels = foot.map((i) => i.label);
+    expect(labels.slice(-2)).toEqual(['Knowledge base', 'Settings']);
+    expect(foot.find((i) => i.label === 'Knowledge base')?.external?.(withOps)).toBe('https://ops.example/app/help-article');
+    expect(groups.flatMap((g) => g.items).map((i) => i.label)).not.toContain('Knowledge base');
+    expect(visibleItems(tail, page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' } }) as any).map((i) => i.label)).not.toContain('Knowledge base');
+  });
+
   test('Admin holds every page that left, behind the gate it had', () => {
     const at = (pg: any) => adminItems.filter((i) => !i.show || i.show(pg)).map((i) => i.href);
     expect(at(ordinary)).toEqual(['/reports/daily', '/reports/time', '/crm/reports', '/time/approvals', '/workload', '/templates', '/tags', '/crm/properties', '/github', '/import']);

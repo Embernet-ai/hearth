@@ -44,6 +44,15 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 	from := monthOf(r)
 	to := from.AddDate(0, 1, 0)
 
+	// The Executive Calendar, the company view and one employee's calendar are for the Executive team and super admins. A person
+	// who asks for one and is not is refused here, on the server, whatever the page showed them.
+	view, person := strings.TrimSpace(r.URL.Query().Get("view")), strings.TrimSpace(r.URL.Query().Get("person"))
+	acc, ex := s.execAccess(r)
+	if (view == "exec" || view == "all" || person != "") && (!acc.All || (view == "exec" && acc.SpaceID == "")) {
+		s.fail(w, r, http.StatusForbidden, "that calendar is for the Executive team")
+		return
+	}
+
 	entries, err := s.calendar.Between(r.Context(), id.OrgID, id.PrincipalID, from, to)
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "calendar", "error", err)
@@ -51,11 +60,22 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 		return
 	}
 
-	s.linkEventNotes(r, id.OrgID, entries)
-
 	// Colleagues' calendars shared with this person, drawn over their own when ticked. Sharing is the Postgres calendar's; a
 	// deployment whose calendar is kept elsewhere simply has no sharing section.
-	sharing := s.calendarSharing(r, from, to, &entries)
+	sharing := s.calendarSharing(r, from, to, &entries, view == "" && person == "")
+	var execPage *ExecPage
+	if ex != nil {
+		execPage = &ExecPage{On: acc.All, View: view, Person: person, SpaceID: acc.SpaceID, SpaceName: acc.SpaceName, PrivateOn: ex.PrivateEvents()}
+		if acc.All {
+			var perr error
+			if entries, perr = s.execEntries(r, ex, acc, execPage, entries, from, to); perr != nil {
+				s.log.ErrorContext(r.Context(), "calendar executive", "error", perr)
+				s.fail(w, r, http.StatusInternalServerError, "could not read the calendar")
+				return
+			}
+		}
+	}
+	s.linkEventNotes(r, id.OrgID, entries)
 
 	// Whether they already have a feed. The token itself is never shown again,
 	// because only its hash is stored, so the page offers to replace rather
@@ -79,6 +99,16 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 				}
 			}
 		}
+		// The Executive Calendar is always one of the places an Executive event can go.
+		if acc.SpaceID != "" {
+			has := false
+			for _, d := range departments {
+				has = has || d.ID == acc.SpaceID
+			}
+			if !has {
+				departments = append([]*plant.Space{{ID: acc.SpaceID, Name: acc.SpaceName}}, departments...)
+			}
+		}
 	}
 
 	s.render(w, r, "calendar", page{
@@ -97,6 +127,7 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 		BaseURL:   s.baseURL,
 		Meet:      &MeetPage{On: s.meetOn()},
 		Sharing:   sharing,
+		Exec:      execPage,
 		DAV:       s.davPage(r, fresh),
 	})
 }
@@ -196,6 +227,20 @@ func (s *Server) postCalendarEvent(w http.ResponseWriter, r *http.Request) {
 		Place:    r.FormValue("location"),
 		StartsAt: start, EndsAt: end, AllDay: allDay,
 		SpaceID: strings.TrimSpace(r.FormValue("department")),
+		Private: r.FormValue("private") != "",
+	}
+	// The Executive Calendar takes events from the Executive team and super admins only.
+	back := "/calendar?month=" + start.Format("2006-01")
+	if params.SpaceID != "" {
+		if ex, ok := s.calendar.(cal.Executive); ok {
+			if space, _ := ex.ExecutiveSpace(r.Context(), id.OrgID); space != "" && space == params.SpaceID {
+				if acc, _ := ex.ExecutiveAccess(r.Context(), id.OrgID, id.PrincipalID); !acc.All {
+					s.fail(w, r, http.StatusForbidden, "that calendar is for the Executive team")
+					return
+				}
+				back += "&view=exec"
+			}
+		}
 	}
 	rule, rerr := repeatRule(r, start)
 	if rerr != nil {
@@ -220,7 +265,7 @@ func (s *Server) postCalendarEvent(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "calendar: "))
 		return
 	}
-	http.Redirect(w, r, "/calendar?month="+start.Format("2006-01"), http.StatusSeeOther)
+	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
 // parseWhen accepts the two shapes the form produces: a date for an all-day
@@ -393,7 +438,7 @@ type docsPerson struct{ ID, Name string }
 type calTeam struct{ ID, Name string }
 
 // calendarSharing reads the sharing section and adds the ticked colleagues' events to the entries.
-func (s *Server) calendarSharing(r *http.Request, from, to time.Time, entries *[]cal.Entry) *CalSharePage {
+func (s *Server) calendarSharing(r *http.Request, from, to time.Time, entries *[]cal.Entry, draw bool) *CalSharePage {
 	sh, ok := s.calendar.(cal.Sharing)
 	if !ok {
 		return nil
@@ -406,6 +451,9 @@ func (s *Server) calendarSharing(r *http.Request, from, to time.Time, entries *[
 		return nil
 	}
 	pg.Mine, _ = sh.MyShares(r.Context(), id.OrgID, id.PrincipalID)
+	if !draw {
+		pg.With = nil
+	}
 	if len(pg.With) > 0 {
 		if extra, err := sh.SharedBetween(r.Context(), id.OrgID, id.PrincipalID, pg.With, from, to); err == nil {
 			*entries = append(*entries, extra...)

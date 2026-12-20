@@ -168,3 +168,32 @@ func (s *Calendar) DeleteShared(ctx context.Context, orgID, actorID, id string) 
 	}
 	return s.recordArchive(ctx, orgID, actorID, id, true)
 }
+
+// The Executive Calendar and the company view are Hearth's own rules about people and departments, so the Postgres service answers
+// them for this store too. Events kept in EmberOPS carry no private flag, so private events are not offered here.
+var _ calendar.Executive = (*Calendar)(nil)
+
+func (s *Calendar) exec() calendar.Executive { e, _ := s.Store.(calendar.Executive); return e }
+
+func (s *Calendar) ExecutiveAccess(ctx context.Context, orgID, principalID string) (calendar.Access, error) {
+	if e := s.exec(); e != nil {
+		return e.ExecutiveAccess(ctx, orgID, principalID)
+	}
+	return calendar.Access{}, nil
+}
+
+func (s *Calendar) Employees(ctx context.Context, orgID string) ([]calendar.Person, error) {
+	if e := s.exec(); e != nil {
+		return e.Employees(ctx, orgID)
+	}
+	return nil, nil
+}
+
+func (s *Calendar) ExecutiveSpace(ctx context.Context, orgID string) (string, error) {
+	if e := s.exec(); e != nil {
+		return e.ExecutiveSpace(ctx, orgID)
+	}
+	return "", nil
+}
+
+func (s *Calendar) PrivateEvents() bool { return false }
