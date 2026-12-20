@@ -392,7 +392,7 @@
         <input  type="search"  placeholder="Find a person"  aria-label="Find a person"  bind:value={guestQ}>
         <ul  class="guestlist"  onchange={(e) => countGuests(e.currentTarget)}>
           {#each cp.Guests as g}
-          <li  hidden={guestQ && !S(g.Name).toLowerCase().includes(guestQ.toLowerCase())}><label  class="key"><input  type="checkbox"  name="guests"  value={g.ID}> {g.Name}</label></li>
+          <li  hidden={!!(guestQ && !S(g.Name).toLowerCase().includes(guestQ.toLowerCase()))}><label  class="key"><input  type="checkbox"  name="guests"  value={g.ID}> {g.Name}</label></li>
           {/each}
         </ul>
       </details>
@@ -562,7 +562,9 @@
   .tgrid { display: grid; grid-template-columns: 3.2rem repeat(var(--n), minmax(0, 1fr)); min-width: calc(3.2rem + var(--n) * 4.6rem); }
   .thead { text-align: center; padding: 0.35rem 0; text-decoration: none; color: var(--fg); position: sticky; top: 0; background: var(--panel); z-index: 2; border-bottom: 1px solid var(--line-strong); }
   .thead.on b { background: var(--accent); color: var(--accent-fg, #fff); border-radius: 50%; padding: 0.1rem 0.45rem; }
-  .tcorner, .tlabel { background: var(--panel); }
+  .tcorner, .tlabel { background: var(--panel); position: sticky; top: 0; z-index: 3; }
+  .tlabel { top: 2.35rem; }
+  .tallday { position: sticky; top: 2.35rem; z-index: 2; background: var(--panel); }
   .tlabel { font-size: 0.7rem; color: var(--muted); padding: 0.2rem; text-align: right; }
   .tallday { padding: 0.15rem; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line-strong); min-height: 1.4rem; min-width: 0; }
   .thours { display: grid; }
