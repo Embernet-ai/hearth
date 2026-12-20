@@ -12,23 +12,22 @@
   <div class="row spread"><h1>Admin</h1></div>
   {#each groups as g}
     <h2 class="adminhead">{g}</h2>
-    <table class="list adminlist" data-admin-group={g}>
-      <tbody>
+    <ul class="adminlist" data-admin-group={g}>
         {#each shown.filter((i) => i.group === g) as i (i.href)}
           {@const n = i.badge?.(pg)}
-          <tr data-admin-row={i.href}>
-            <td class="adminname"><a href={i.href} data-admin-item={i.href}>{i.label}</a>{#if n}<span class="unread">{n}</span>{/if}</td>
-            <td class="muted small">{i.about}</td>
-          </tr>
+          <li data-admin-row={i.href}>
+            <span class="adminname"><a href={i.href} data-admin-item={i.href}>{i.label}</a>{#if n}<span class="unread">{n}</span>{/if}</span>
+            <span class="muted small">{i.about}</span>
+          </li>
         {/each}
-      </tbody>
-    </table>
+    </ul>
   {/each}
 </section>
 
 <style>
   .adminhead { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 1.1rem 0 0.25rem; }
-  .adminlist td { padding: 0.45rem 0.6rem; }
-  .adminname { white-space: nowrap; width: 11rem; font-weight: 600; }
-  @media (max-width: 800px) { .adminname { width: auto; } .adminlist tr { display: grid; } .adminlist td { padding: 0.3rem 0.6rem; } }
+  .adminlist { list-style: none; margin: 0; padding: 0; }
+  .adminlist li { display: flex; gap: 0.25rem 1rem; align-items: baseline; flex-wrap: wrap; padding: 0.45rem 0.25rem; border-bottom: 1px solid var(--line); }
+  .adminname { flex: 0 0 11rem; font-weight: 600; }
+  @media (max-width: 800px) { .adminname { flex-basis: 100%; } }
 </style>
