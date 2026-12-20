@@ -149,6 +149,7 @@ class Session {
                 s.applyPage()
                 s.drawLines()
                 s.drawVRuler()
+                s.drawWatermark()
               },
             }),
           ],
@@ -817,6 +818,162 @@ class Session {
     if (b) b.setAttribute('aria-pressed', on ? 'true' : 'false')
   }
 
+  // ---- Make a copy: a new document with the same words and page setup, opened in the editor ----
+  async makeCopy() {
+    this.setSaved('Making a copy')
+    try {
+      const doc = this.editor.state.doc.toJSON()
+      const r = await fetch('/documents', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ kind: 'doc', title: 'Copy of ' + (this.title || 'Untitled'), body: 'x' }) })
+      const nid = (/\/(?:documents|write)\/([0-9a-f-]{36})/.exec(r.url) || [])[1]
+      if (!nid) throw new Error('no copy')
+      const o = await fetch(`/collab/${nid}/open`, { credentials: 'same-origin' }).then((x) => x.json())
+      const c = await json(`/collab/${nid}/convert`, { body: doc, version: o.version })
+      if (c.status !== 200) throw new Error('not saved')
+      window.location.href = '/write/' + nid
+    } catch (e) {
+      this.setSaved('The copy could not be made')
+    }
+  }
+
+  // ---- special characters and emoji ----
+  specialCharsDialog() {
+    const sets = [
+      ['Symbols', '© ® ™ § ¶ † ‡ • ◦ ‣ … ‰ ′ ″ ° ¡ ¿ « » ‹ › “ ” ‘ ’ „ ‚ № ℗ ℠ ☎ ✓ ✔ ✗ ✘ ★ ☆ ♠ ♣ ♥ ♦ ♪ ♫ ☀ ☁ ☂ ☃ ✉ ✂ ✈ ⚠ ⚡ ⚙'],
+      ['Arrows', '← ↑ → ↓ ↔ ↕ ↖ ↗ ↘ ↙ ⇐ ⇑ ⇒ ⇓ ⇔ ⇕ ↩ ↪ ↺ ↻ ⟵ ⟶ ⟷ ➔ ➜ ➤ ▲ ▶ ▼ ◀ △ ▷ ▽ ◁'],
+      ['Math', '± × ÷ = ≠ ≈ ≡ ≤ ≥ < > ∞ √ ∑ ∏ ∫ ∂ ∆ ∇ ∈ ∉ ∩ ∪ ⊂ ⊃ ⊆ ⊇ ∧ ∨ ¬ ∀ ∃ ∅ ∝ ∠ ⊥ ‖ ½ ⅓ ⅔ ¼ ¾ ⅛ ⅜ ⅝ ⅞ ² ³ ¹ ⁰ ⁿ ₀ ₁ ₂ ₃'],
+      ['Currency', '$ € £ ¥ ¢ ₹ ₽ ₩ ₪ ₫ ₺ ₴ ₦ ₱ ฿ ₿ ¤'],
+      ['Greek', 'Α Β Γ Δ Ε Ζ Η Θ Ι Κ Λ Μ Ν Ξ Ο Π Ρ Σ Τ Υ Φ Χ Ψ Ω α β γ δ ε ζ η θ ι κ λ μ ν ξ ο π ρ σ τ υ φ χ ψ ω'],
+      ['Latin', 'À Á Â Ã Ä Å Æ Ç È É Ê Ë Ì Í Î Ï Ð Ñ Ò Ó Ô Õ Ö Ø Ù Ú Û Ü Ý Þ ß à á â ã ä å æ ç è é ê ë ì í î ï ð ñ ò ó ô õ ö ø ù ú û ü ý þ ÿ Œ œ Š š Ž ž'],
+      ['Emoji', '😀 😃 😄 😁 😆 😅 😂 🙂 😉 😊 😍 😘 😎 🤔 😐 😴 😢 😭 😡 👍 👎 👏 🙌 🙏 💪 👀 🎉 🎂 🔥 ✨ 💡 ⭐ ❤ 💔 ✅ ❌ ❓ ❗ 📌 📎 📅 📈 📉 🔧 🔨 ⚙ 🏭 🚚 ✈ 🌎 ☕ 🍕'],
+    ]
+    const body = document.createElement('div')
+    body.className = 'rd-chars'
+    const q = document.createElement('input')
+    q.type = 'search'
+    q.placeholder = 'Search a group: arrows, math, emoji'
+    q.setAttribute('aria-label', 'Search the groups of characters')
+    body.appendChild(q)
+    const grid = document.createElement('div')
+    grid.className = 'rd-chars-grid'
+    body.appendChild(grid)
+    const dlg = this.dialog('Insert special characters', body, () => {})
+    const hasApply = dlg.querySelector('.rd-dialog-row button')
+    if (hasApply) hasApply.textContent = 'Done'
+    const draw = () => {
+      grid.textContent = ''
+      const term = q.value.trim().toLowerCase()
+      for (const [name, chars] of sets) {
+        if (term && !name.toLowerCase().includes(term)) continue
+        const h = document.createElement('div')
+        h.className = 'rd-chars-h muted small'
+        h.textContent = name
+        grid.appendChild(h)
+        const row = document.createElement('div')
+        row.className = 'rd-chars-row'
+        for (const ch of chars.split(' ')) {
+          const b = document.createElement('button')
+          b.type = 'button'
+          b.className = 'ghost rd-char'
+          b.textContent = ch
+          b.title = 'Insert ' + ch + ' (U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0') + ')'
+          b.addEventListener('click', () => this.editor.chain().insertContent(ch).run())
+          row.appendChild(b)
+        }
+        grid.appendChild(row)
+      }
+    }
+    q.addEventListener('input', draw)
+    draw()
+    q.focus()
+  }
+
+  // ---- paint format: copy how the words look and put it on the next words selected ----
+  paintFormat() {
+    if (this.paint) {
+      this.paint = null
+      this.host.dataset.paint = 'off'
+      return
+    }
+    const st = this.editor.state
+    const $f = st.selection.$from
+    const marks = (st.storedMarks || $f.marks()).map((m) => m.toJSON())
+    const keep = ['textAlign', 'lineHeight', 'indent', 'firstLine', 'rightIndent', 'spaceBefore', 'spaceAfter', 'dir']
+    const attrs = {}
+    for (const k of keep) if ($f.parent.attrs[k] !== undefined) attrs[k] = $f.parent.attrs[k]
+    this.paint = { marks, attrs }
+    this.host.dataset.paint = 'on'
+    this.setSaved('Paint format: select the words to format')
+    const done = () => {
+      if (!this.paint || this.editor.state.selection.empty) return
+      const { from, to } = this.editor.state.selection
+      const p = this.paint
+      this.paint = null
+      this.host.dataset.paint = 'off'
+      const ch = this.editor.chain().focus().setTextSelection({ from, to }).unsetAllMarks()
+      for (const m of p.marks) if (m.type !== 'comment' && !String(m.type).startsWith('suggest')) ch.setMark(m.type, m.attrs || {})
+      ch.setParaFormat(p.attrs).run()
+      this.editor.off('selectionUpdate', done)
+    }
+    this.editor.on('selectionUpdate', done)
+  }
+
+  setDirection(d) {
+    this.editor.chain().focus().setParaFormat({ dir: d }).run()
+  }
+
+  // ---- watermark: a word across every sheet, saved in the page setup ----
+  watermarkDialog() {
+    const body = document.createElement('div')
+    body.className = 'rd-fields'
+    const l = document.createElement('label')
+    l.className = 'rd-field'
+    const t = document.createElement('span')
+    t.textContent = 'Watermark text (empty takes it away)'
+    const inp = document.createElement('input')
+    inp.type = 'text'
+    inp.maxLength = 60
+    inp.value = this.page().watermark || ''
+    inp.dataset.f = ''
+    l.append(t, inp)
+    body.appendChild(l)
+    this.dialog('Watermark', body, () => this.setPage({ watermark: inp.value.trim() }))
+  }
+
+  drawWatermark() {
+    const pageEl = this.pageEl
+    if (!pageEl || !this.editor) return
+    let layer = pageEl.querySelector(':scope > .rd-wm')
+    const ls = layoutState(this.editor.state)
+    const text = ls && ls.paged && ls.page.watermark
+    if (!text) {
+      if (layer) layer.remove()
+      return
+    }
+    const g = geometry(ls.page)
+    const key = JSON.stringify([text, ls.total, g.W, g.H])
+    if (layer && layer.dataset.key === key) return
+    if (!layer) {
+      layer = document.createElement('div')
+      layer.className = 'rd-wm'
+      layer.setAttribute('aria-hidden', 'true')
+      pageEl.insertBefore(layer, pageEl.firstChild)
+    }
+    layer.dataset.key = key
+    layer.textContent = ''
+    for (let k = 0; k < ls.total; k++) {
+      const s = document.createElement('div')
+      s.className = 'rd-wm-page'
+      s.style.top = k * (g.H + GAP) + 'px'
+      s.style.height = g.H + 'px'
+      s.style.width = g.W + 'px'
+      const w = document.createElement('span')
+      w.textContent = text
+      w.style.fontSize = Math.max(40, Math.min(160, Math.floor((g.W * 0.9) / Math.max(4, text.length) / 0.62))) + 'px'
+      s.appendChild(w)
+      layer.appendChild(s)
+    }
+  }
+
   // ---- line numbers: a number beside every line of text, in the margin, drawn from where the lines really fall ----
   lineNumbersDialog() {
     const p = this.page()
@@ -1287,6 +1444,8 @@ class Session {
     if (head) {
       let v = 'p'
       for (let i = 1; i <= 6; i++) if (e.isActive('heading', { level: i })) v = 'h' + i
+      const ps = e.getAttributes('paragraph').pstyle
+      if (ps && v === 'p') v = ps
       head.value = v
     }
     const ff = tb.querySelector('[data-font]')
@@ -1756,7 +1915,7 @@ function toolbar(s) {
     btn('&#8630;', 'Undo (Ctrl+Z)', () => e().undo().run()),
     btn('&#8631;', 'Redo (Ctrl+Y)', () => e().redo().run()),
     sep(),
-    select('data-style', 'Paragraph style', [['p', small ? 'Normal' : 'Normal text'], ...[1, 2, 3, 4, 5, 6].map((n) => ['h' + n, small ? 'H' + n : 'Heading ' + n])], (v) => (v === 'p' ? e().setParagraph().run() : e().toggleHeading({ level: +v[1] }).run())),
+    select('data-style', 'Paragraph style', [['p', small ? 'Normal' : 'Normal text'], ['title', 'Title'], ['subtitle', 'Subtitle'], ...[1, 2, 3, 4, 5, 6].map((n) => ['h' + n, small ? 'H' + n : 'Heading ' + n])], (v) => (v === 'p' ? e().setParagraph().setParaFormat({ pstyle: null }).run() : v === 'title' || v === 'subtitle' ? e().setParagraph().setParaFormat({ pstyle: v }).run() : e().setParaFormat({ pstyle: null }).toggleHeading({ level: +v[1] }).run())),
     select('data-font', 'Font', [['', small ? 'Font' : 'Default font'], ...FONTS.map((f) => [f, f])], (v) => (v ? e().setFontFamily(v).run() : e().unsetFontFamily().run())),
     select('data-spacing', 'Line spacing', [['', 'Spacing'], ['1', 'Single'], ['1.15', '1.15'], ['1.5', '1.5'], ['2', 'Double'], ['2.5', '2.5'], ['3', 'Triple']], (v) => e().setParaFormat({ lineHeight: v ? +v : null }).run()),
     btn('1', 'Line spacing: single', () => e().setParaFormat({ lineHeight: null }).run()),
@@ -1840,6 +1999,13 @@ function toolbar(s) {
     btn('Fit', 'Zoom to fit the width', () => s.setZoom('fit')),
     btn('100%', 'Zoom to 100%', () => s.setZoom(1)),
     btn('Full', 'Full screen', () => s.fullScreen()),
+    btn('Finder', 'Search the menus (Alt+/)', () => s.finder && s.finder()),
+    btn('Make a copy', 'Make a copy', () => s.makeCopy()),
+    btn('Special', 'Special characters and emoji', () => s.specialCharsDialog()),
+    btn('Paint', 'Paint format', () => s.paintFormat()),
+    btn('LTR', 'Text direction: left to right', () => s.setDirection('ltr')),
+    btn('RTL', 'Text direction: right to left', () => s.setDirection('rtl')),
+    btn('Watermark', 'Watermark', () => s.watermarkDialog()),
     btn('Leader none', 'Tab leader: none', () => e().setTabLeader('none').run()),
     btn('Leader dots', 'Tab leader: dots', () => e().setTabLeader('dots').run()),
     btn('Leader dashes', 'Tab leader: dashes', () => e().setTabLeader('dashes').run()),
@@ -1925,12 +2091,12 @@ function arrange(flat, s) {
     Object.assign(panel.style, { position: 'fixed', top: r.bottom + 'px', left: '8px', width: window.innerWidth - 16 + 'px', maxHeight: window.innerHeight - r.bottom - 12 + 'px' })
   }
   const menus = [
-    ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', '|', 'Page setup', 'Print (Ctrl+P)']],
-    ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)']],
+    ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', '|', 'Make a copy', '|', 'Page setup', 'Print (Ctrl+P)']],
+    ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)', 'Paint format']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
-    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Describe the picture for screen readers']],
-    ['Format', ['One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
-    ['Tools', ['Line numbers']],
+    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers']],
+    ['Format', ['One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
+    ['Tools', ['Line numbers', 'Search the menus (Alt+/)']],
   ]
   const panels = menus.map(([name, keys]) => {
     const wrap = el('div', 'dk-menu')
@@ -2007,6 +2173,70 @@ function arrange(flat, s) {
   for (const n of pool.values()) tools.add(n)
   s.editor.on('selectionUpdate', () => { ctx.hidden = !s.editor.isActive('table') })
   s.editor.on('transaction', () => { ctx.hidden = !s.editor.isActive('table') })
+  // Alt+/ searches every menu command by name, the way Docs' menu search does
+  s.finder = () => {
+    const items = []
+    panels.forEach((pn, i) => {
+      for (const b of pn.panel.querySelectorAll('button')) items.push({ menu: menus[i][0], label: ((b.querySelector('.dk-mi-label') || b).textContent || '').trim(), b })
+    })
+    const d = el('dialog', 'rd-dialog rd-finder')
+    d.setAttribute('aria-label', 'Search the menus')
+    const inp = el('input')
+    inp.type = 'search'
+    inp.placeholder = 'Search the menus'
+    inp.setAttribute('aria-label', 'Search the menus')
+    const list = el('ul', 'rd-finder-list')
+    list.setAttribute('role', 'listbox')
+    d.append(inp, list)
+    let at = 0
+    let shown = []
+    const draw = () => {
+      const t = inp.value.trim().toLowerCase()
+      shown = items.filter((x) => !t || (x.label + ' ' + x.menu).toLowerCase().includes(t)).slice(0, 14)
+      at = Math.min(at, Math.max(0, shown.length - 1))
+      list.textContent = ''
+      shown.forEach((x, k) => {
+        const li = el('li', k === at ? 'on' : '', x.label)
+        li.setAttribute('role', 'option')
+        li.appendChild(el('span', 'muted small', ' ' + x.menu))
+        li.addEventListener('click', () => run(x))
+        list.appendChild(li)
+      })
+    }
+    const run = (x) => {
+      d.close()
+      x.b.click()
+    }
+    inp.addEventListener('input', () => {
+      at = 0
+      draw()
+    })
+    inp.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault()
+        at = Math.max(0, Math.min(shown.length - 1, at + (ev.key === 'ArrowDown' ? 1 : -1)))
+        draw()
+      }
+      if (ev.key === 'Enter' && shown[at]) {
+        ev.preventDefault()
+        run(shown[at])
+      }
+    })
+    d.addEventListener('close', () => {
+      d.remove()
+      s.editor.commands.focus()
+    })
+    s.host.appendChild(d)
+    draw()
+    d.showModal()
+    inp.focus()
+  }
+  document.addEventListener('keydown', (ev) => {
+    if (s.host.isConnected && ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.key === '/') {
+      ev.preventDefault()
+      s.finder()
+    }
+  })
   root.appendChild(menubar)
   root.appendChild(row)
   root.appendChild(ctx)
