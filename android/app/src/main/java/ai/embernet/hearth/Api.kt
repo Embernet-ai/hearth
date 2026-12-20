@@ -49,6 +49,16 @@ class Api(private val store: Store) {
     fun calendar(fromIso: String, toIso: String): JSONArray =
         get("/calendar.json?from=${Uri.encode(fromIso)}&to=${Uri.encode(toIso)}").optJSONArray("events") ?: JSONArray()
 
+    /** The one unified chat: the same channels and direct messages the web chat shows, newest activity first. */
+    fun channels(): JSONArray = get("/chat/api/channels").optJSONArray("channels") ?: JSONArray()
+    fun messages(channelId: String): JSONArray = get("/chat/api/channels/$channelId/messages?limit=60").optJSONArray("messages") ?: JSONArray()
+    fun postMessage(channelId: String, body: String): JSONObject = post("/chat/api/channels/$channelId/messages", JSONObject().put("body", body))
+
+    fun myTime(): JSONObject = get("/app/time")
+    fun logTime(minutes: Int, note: String): JSONObject = post("/app/time", JSONObject().put("minutes", minutes).put("note", note))
+    fun approvals(): JSONArray = get("/app/approvals").optJSONArray("time") ?: JSONArray()
+    fun decide(entry: String, decision: String, note: String = ""): JSONObject = post("/app/approvals/$entry", JSONObject().put("decision", decision).put("note", note))
+
     fun signOut() { runCatching { post("/app/signout") }; store.signOutLocal() }
 
     companion object {

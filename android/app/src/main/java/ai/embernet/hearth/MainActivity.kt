@@ -14,6 +14,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,7 +60,22 @@ class MainActivity : ComponentActivity() {
         api = Api(store)
         Notifier.channels(this)
         if (store.signedIn) StreamService.start(this)
+        openItem(intent)
         setContent { MaterialTheme { Column(Modifier.fillMaxSize().safeDrawingPadding()) { Root() } } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openItem(intent)
+    }
+
+    /** A tapped notification arrives as ai.embernet.hearth://item?path=/documents/x. The item opens on this phone's own Hearth, never on an address the notification supplied. */
+    private fun openItem(i: Intent?) {
+        val d = i?.data ?: return
+        if (d.scheme != "ai.embernet.hearth" || d.host != "item" || !store.signedIn) return
+        val path = d.getQueryParameter("path").orEmpty()
+        if (!path.startsWith("/") || path.startsWith("//") || path.contains("\\")) return
+        androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(store.server + path))
     }
 
     @Composable
@@ -98,12 +115,14 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Home(onOut: () -> Unit) {
         var tab by remember { mutableStateOf(0) }
-        val titles = listOf("Today", "Calendar", "Settings")
+        val titles = listOf("Today", "Time", "Calendar", "Chat", "Settings")
         Column(Modifier.fillMaxSize()) {
             TabRow(selectedTabIndex = tab) { titles.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) } }
             when (tab) {
                 0 -> Today()
-                1 -> CalendarTab()
+                1 -> TimeTab()
+                2 -> CalendarTab()
+                3 -> ChatTab()
                 else -> SettingsTab(onOut)
             }
         }
@@ -189,6 +208,148 @@ class MainActivity : ComponentActivity() {
                         Text(e.optString("starts").take(16).replace('T', ' ') + if (e.optString("place").isNotEmpty()) "  " + e.optString("place") else "")
                     }
                 }
+            }
+        }
+    }
+
+    private fun hm(min: Int) = "${min / 60}h ${min % 60}m"
+
+    /** Hours for the week: what the person recorded and whether it waits, a form to record more, and the hours that wait on their own decision. */
+    @Composable
+    private fun TimeTab() {
+        val scope = rememberCoroutineScope()
+        var entries by remember { mutableStateOf(listOf<JSONObject>()) }
+        var total by remember { mutableStateOf(0) }
+        var waiting by remember { mutableStateOf(listOf<JSONObject>()) }
+        var hours by remember { mutableStateOf("") }
+        var mins by remember { mutableStateOf("") }
+        var note by remember { mutableStateOf("") }
+        var msg by remember { mutableStateOf("") }
+        fun load() = scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val t = api.myTime()
+                    val a = t.optJSONArray("entries")
+                    val ap = runCatching { api.approvals() }.getOrNull()
+                    Triple(t.optInt("minutes"), (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it) }, (0 until (ap?.length() ?: 0)).map { ap!!.getJSONObject(it) })
+                }
+            }.onSuccess { (m, e, w) -> total = m; entries = e; waiting = w }.onFailure { msg = it.message ?: "Could not read your hours" }
+        }
+        LaunchedEffect(Unit) { load() }
+        LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Text("This week: ${hm(total)}", style = MaterialTheme.typography.titleLarge) }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(hours, { hours = it.filter(Char::isDigit) }, label = { Text("Hours") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(mins, { mins = it.filter(Char::isDigit) }, label = { Text("Minutes") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+            }
+            item { OutlinedTextField(note, { note = it }, label = { Text("What was it") }, modifier = Modifier.fillMaxWidth()) }
+            item {
+                Button(onClick = {
+                    val m = (hours.toIntOrNull() ?: 0) * 60 + (mins.toIntOrNull() ?: 0)
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { api.logTime(m, note) } }
+                            .onSuccess { hours = ""; mins = ""; note = ""; msg = "Saved."; load() }.onFailure { msg = it.message ?: "Could not save" }
+                    }
+                }) { Text("Submit time") }
+            }
+            if (msg.isNotEmpty()) item { Text(msg) }
+            items(entries) { e ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("${e.optString("started").take(10)}  ${hm(e.optInt("minutes"))}  ${e.optString("status").replace('_', ' ')}", style = MaterialTheme.typography.titleSmall)
+                        if (e.optString("note").isNotEmpty()) Text(e.optString("note"))
+                        if (e.optString("decided_note").isNotEmpty()) Text(e.optString("decided_note"))
+                    }
+                }
+            }
+            if (waiting.isNotEmpty()) item { Text("Waiting on you", style = MaterialTheme.typography.titleMedium) }
+            items(waiting) { e ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("${e.optString("person")}  ${e.optString("started").take(10)}  ${hm(e.optInt("minutes"))}")
+                        if (e.optString("note").isNotEmpty()) Text(e.optString("note"))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { scope.launch { runCatching { withContext(Dispatchers.IO) { api.decide(e.optString("id"), "approve") } }.onSuccess { load() }.onFailure { msg = it.message ?: "No" } } }) { Text("Approve") }
+                            OutlinedButton(onClick = { scope.launch { runCatching { withContext(Dispatchers.IO) { api.decide(e.optString("id"), "back", "Please check these hours") } }.onSuccess { load() }.onFailure { msg = it.message ?: "No" } } }) { Text("Send back") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ChatTab() {
+        var open by remember { mutableStateOf<Pair<String, String>?>(null) }
+        val o = open
+        if (o == null) ChannelList { id, name -> open = id to name } else ChatRoom(o.first, o.second) { open = null }
+    }
+
+    @Composable
+    private fun ChannelList(onOpen: (String, String) -> Unit) {
+        var list by remember { mutableStateOf(listOf<JSONObject>()) }
+        var err by remember { mutableStateOf("") }
+        LaunchedEffect(Unit) {
+            while (true) {
+                runCatching { withContext(Dispatchers.IO) { api.channels().let { a -> (0 until a.length()).map { a.getJSONObject(it) } } } }
+                    .onSuccess { l -> list = l.filter { it.optBoolean("member") }.sortedByDescending { it.optString("lastAt") }; err = "" }
+                    .onFailure { err = it.message ?: "Could not read chat" }
+                kotlinx.coroutines.delay(10_000)
+            }
+        }
+        LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (err.isNotEmpty()) item { Text(err) }
+            items(list) { c ->
+                val name = c.optString("name").ifEmpty { "Direct message" }
+                Card(Modifier.fillMaxWidth().clickable { onOpen(c.optString("id"), name) }) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(name, style = MaterialTheme.typography.titleMedium)
+                            if (c.optInt("unread") > 0) Text("${c.optInt("unread")} new", color = MaterialTheme.colorScheme.primary)
+                        }
+                        if (c.optString("lastLine").isNotEmpty()) Text(c.optString("lastLine"), maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ChatRoom(id: String, name: String, onBack: () -> Unit) {
+        val scope = rememberCoroutineScope()
+        var msgs by remember { mutableStateOf(listOf<JSONObject>()) }
+        var draft by remember { mutableStateOf("") }
+        var err by remember { mutableStateOf("") }
+        LaunchedEffect(id) {
+            while (true) {
+                runCatching { withContext(Dispatchers.IO) { api.messages(id).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } } }
+                    .onSuccess { l -> msgs = l.sortedBy { it.optString("createdAt") }; err = "" }
+                    .onFailure { err = it.message ?: "Could not read the channel" }
+                kotlinx.coroutines.delay(4_000)
+            }
+        }
+        Column(Modifier.fillMaxSize().padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { OutlinedButton(onClick = onBack) { Text("Back") }; Text("  $name", style = MaterialTheme.typography.titleMedium) }
+            if (err.isNotEmpty()) Text(err)
+            LazyColumn(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(msgs) { m ->
+                    Column {
+                        Text(m.optString("author") + "  " + m.optString("createdAt").take(16).replace('T', ' '), style = MaterialTheme.typography.labelSmall)
+                        Text(m.optString("body").replace("\u200b", ""))
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), label = { Text("Message") })
+                Button(enabled = draft.isNotBlank(), onClick = {
+                    val text = draft
+                    draft = ""
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { api.postMessage(id, text) } }.onFailure { err = it.message ?: "Could not send"; draft = text }
+                    }
+                }) { Text("Send") }
             }
         }
     }

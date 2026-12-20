@@ -15,6 +15,8 @@
   let blocked = $state('');
   let thisEndpoint = $state('');
   let denied = $state(false);
+  type Phone = { id: string; name: string; signed_in: string; last_used?: string; this: boolean };
+  let phones = $state<Phone[]>([]);
 
   const here = $derived((info?.devices ?? []).find((d) => d.endpoint === thisEndpoint));
   const others = $derived((info?.devices ?? []).filter((d) => d.endpoint !== thisEndpoint));
@@ -36,6 +38,7 @@
   async function load() {
     try {
       info = (await call('/push/state')) as Info;
+      phones = await call('/app/devices').then((d: { devices?: Phone[] }) => d.devices ?? [], () => []);
       const reg = await navigator.serviceWorker?.ready;
       const sub = await reg?.pushManager?.getSubscription();
       thisEndpoint = sub?.endpoint ?? '';
@@ -55,6 +58,20 @@
     denied = 'Notification' in window && Notification.permission === 'denied';
     load();
   });
+
+  async function signOutPhone(p: Phone) {
+    problem = notice = '';
+    busy = true;
+    try {
+      await call(`/app/devices/${p.id}/revoke`, {});
+      phones = phones.filter((x) => x.id !== p.id);
+      notice = 'That phone is signed out.';
+    } catch (e: any) {
+      problem = e.message;
+    } finally {
+      busy = false;
+    }
+  }
 
   async function turnOn() {
     problem = notice = '';
@@ -184,6 +201,19 @@
       {/each}
     </ul>
     <p class="muted small">Quiet hours above hold these too. The notification is still in your inbox.</p>
+
+    {#if phones.length}
+      <h4>Your phones with the Hearth app</h4>
+      <ul class="plain" data-app-phones>
+        {#each phones as p (p.id)}
+          <li>
+            {p.name.replace(/^Phone: /, '')}
+            <span class="muted small">signed in {p.signed_in.slice(0, 10)}</span>
+            <button type="button" class="ghost small" disabled={busy} onclick={() => signOutPhone(p)}>Sign out</button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
 
     {#if others.length}
       <h4>Your other devices</h4>
