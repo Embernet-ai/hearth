@@ -68,6 +68,7 @@ func newUnifiedSearch(s *Server, d Deps) *usearch.Service {
 		u.Forms = formFinder{d.Forms}
 	}
 	u.Thoth = d.ThothSearch
+	u.Labels = d.SearchLabels
 	return u
 }
 

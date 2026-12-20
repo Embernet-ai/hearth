@@ -332,3 +332,23 @@ func TestDeskURLRefusesOtherPaths(t *testing.T) {
 		t.Fatalf("%q %v", u, ok)
 	}
 }
+
+type labelsFake struct{ m map[string]search.DocMeta }
+
+func (l labelsFake) DocMeta(ctx context.Context, org string, ids []string) (map[string]search.DocMeta, error) {
+	return l.m, nil
+}
+
+func TestDocumentsCarryTheirOwnerAndSpaceAndAFileTakesItsDocuments(t *testing.T) {
+	s := &Service{Docs: docsFake{hits: []search.Hit{
+		{EntityType: "document", EntityID: "d1", Kind: "doc", Title: "Bolt torque"},
+		{EntityType: "file", EntityID: "f1", ParentID: "d1", Title: "bolts.pdf"},
+	}}, Labels: labelsFake{m: map[string]search.DocMeta{"d1": {OwnerID: "p1", OwnerName: "Ann", SpaceID: "s1", SpaceName: "Operations"}}}}
+	got, _ := collect(s, alice, "bolt")
+	for _, g := range got[SourceDocs].Groups {
+		it := g.Items[0]
+		if it.OwnerID != "p1" || it.Owner != "Ann" || it.PlaceID != "s1" || it.Place != "Operations" {
+			t.Fatalf("%s: %+v", g.Key, it)
+		}
+	}
+}

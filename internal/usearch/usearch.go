@@ -72,6 +72,9 @@ type Item struct {
 	Updated string `json:"updated,omitempty"`
 	Status  string `json:"status,omitempty"`
 	Place   string `json:"place,omitempty"`
+	// OwnerID and PlaceID are the stable ids behind Owner and Place, for the filters; empty when the source has only the name.
+	OwnerID string `json:"ownerId,omitempty"`
+	PlaceID string `json:"placeId,omitempty"`
 }
 
 // Group is the results of one kind.
@@ -120,6 +123,11 @@ func (w Who) per() int {
 // DocFinder is Hearth's own search over documents, files and the CRM.
 type DocFinder interface {
 	Search(ctx context.Context, orgID string, subjects core.Subjects, q search.Query) (*search.Results, error)
+}
+
+// DocLabels is the owner and space of documents, by id.
+type DocLabels interface {
+	DocMeta(ctx context.Context, orgID string, ids []string) (map[string]search.DocMeta, error)
 }
 
 // ChatHit is one chat message found.
@@ -186,6 +194,8 @@ type ThothFinder interface {
 
 // Service runs searches.
 type Service struct {
+	// Labels names the owner and space of document hits. Optional: without it those hits carry neither.
+	Labels   DocLabels
 	Channels ChannelFinder
 	Calendar CalendarFinder
 	Forms    FormFinder
@@ -386,6 +396,18 @@ func (s *Service) docs(ctx context.Context, who Who, q string) (Event, error) {
 	}
 	terms := Terms(q)
 	by := map[string][]Item{}
+	var labels map[string]search.DocMeta
+	if s.Labels != nil {
+		var ids []string
+		for _, h := range res.Hits {
+			if h.EntityType == string(core.EntityDocument) {
+				ids = append(ids, h.EntityID)
+			} else if h.EntityType == string(core.EntityFile) && h.ParentID != "" {
+				ids = append(ids, h.ParentID)
+			}
+		}
+		labels, _ = s.Labels.DocMeta(ctx, who.OrgID, ids) // a label that cannot be read is a result without one, never a failed search
+	}
 	for _, h := range res.Hits {
 		key := "document"
 		meta := kindNames[h.Kind]
@@ -404,10 +426,18 @@ func (s *Service) docs(ctx context.Context, who Who, q string) (Event, error) {
 			key, meta = "task", ""
 		}
 		_, icon := hearthGroup(key)
-		by[key] = append(by[key], Item{
+		it := Item{
 			ID: h.EntityType + ":" + h.EntityID, Title: Highlight(orUntitled(h.Title), terms), Snippet: fromEngine(h.Snippet, terms),
 			Meta: meta, Href: HitHref(h), Icon: icon, Updated: rfc(h.UpdatedAt),
-		})
+		}
+		lid := h.EntityID
+		if h.EntityType == string(core.EntityFile) {
+			lid = h.ParentID
+		}
+		if m, ok := labels[lid]; ok {
+			it.OwnerID, it.Owner, it.PlaceID, it.Place = m.OwnerID, m.OwnerName, m.SpaceID, m.SpaceName
+		}
+		by[key] = append(by[key], it)
 	}
 	return Event{Groups: ordered(by, "hearth", who.per()), Engine: res.Engine}, nil
 }
