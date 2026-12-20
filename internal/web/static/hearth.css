@@ -1426,8 +1426,19 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .rd-scroll { flex: 1; overflow: auto; padding: 1rem 0; background: var(--bg-soft, #f1f3f4); }
 .rd-page { max-width: 52rem; min-height: 60vh; margin: 0 auto; padding: 2.5rem 3rem; position: relative; background: var(--rd-color, var(--panel, #fff)); border: 1px solid var(--line, #d0d4da); box-shadow: 0 1px 3px #0002; }
 .rd-doc { outline: none; min-height: 55vh; line-height: 1.5; overflow-wrap: anywhere; }
-.rd-doc table { border-collapse: collapse; table-layout: fixed; width: 100%; margin: .75rem 0; overflow: hidden; }
-.rd-doc td, .rd-doc th { border: 1px solid #9aa0a6; padding: .35rem .5rem; vertical-align: top; position: relative; min-width: 2rem; }
+/* The page reads the way Docs lays out a new document and the way our own .docx export writes one (docexport/docx.go, docDefaults and the heading styles): Arial 11 pt, single spacing times 1.15 (Arial's own line is 1.15 em, so 1.15 times that is 1.32 em), 8 pt after a paragraph, and the same sizes and spacing on the headings. The same words fall on the same number of pages in Docs, in the exported file and here. */
+.rd-page .rd-doc { font-family: Arial, "Liberation Sans", Helvetica, sans-serif; font-size: 11pt; line-height: 1.32; }
+.rd-page .rd-doc p { margin: 0 0 8pt; }
+.rd-page .rd-doc h1, .rd-page .rd-doc h2, .rd-page .rd-doc h3, .rd-page .rd-doc h4, .rd-page .rd-doc h5, .rd-page .rd-doc h6 { line-height: 1.32; margin: 0 0 8pt; font-weight: 700; }
+.rd-page .rd-doc li > p { margin: 0 0 3pt; }
+.rd-page .rd-doc h1 { font-size: 20pt; margin: 18pt 0 6pt; }
+.rd-page .rd-doc h2 { font-size: 16pt; margin: 16pt 0 5pt; }
+.rd-page .rd-doc h3 { font-size: 14pt; margin: 14pt 0 4pt; }
+.rd-page .rd-doc h4 { font-size: 12pt; }
+.rd-page .rd-doc h5 { font-size: 11pt; }
+.rd-page .rd-doc h6 { font-size: 10pt; }
+.rd-doc table { border-collapse: collapse; table-layout: fixed; width: 100%; margin: 0; overflow: hidden; }
+.rd-doc td, .rd-doc th { border: 1px solid #9aa0a6; padding: 0 .075in; vertical-align: top; position: relative; min-width: 2rem; }
 .rd-doc th { background: #f1f3f4; font-weight: 600; text-align: left; }
 .rd-doc .selectedCell { background: #d3e3fd; }
 .rd-doc .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: 0; width: 4px; background: #1a73e8; pointer-events: none; }
@@ -1521,8 +1532,9 @@ main .sheet-tools .dk-size { width: 4.5rem; min-height: 2rem; }
 .rd-np .rd-doc .rd-nbsp::before { content: "\00b0"; }
 .rd-brmark { color: #8ab4f8; user-select: none; pointer-events: none; }
 /* the vertical ruler, one strip beside each sheet */
-.rd-vr { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; }
-.rd-vr-page { position: absolute; left: -24px; width: 20px; background: var(--panel, #fff); border: 1px solid var(--line, #d0d4da); box-sizing: border-box; font-size: 10px; color: #5f6368; user-select: none; }
+/* the layer is as tall as the page and contained: a zero-height layer with strips hanging far below it made the browser re-layer the whole document on every key */
+.rd-vr { position: absolute; left: -30px; top: 0; width: 30px; height: 100%; z-index: 2; contain: strict; overflow: hidden; }
+.rd-vr-page { position: absolute; left: 6px; width: 20px; background: var(--panel, #fff); border: 1px solid var(--line, #d0d4da); box-sizing: border-box; font-size: 10px; color: #5f6368; user-select: none; }
 .rd-vr-shade { position: absolute; left: 0; right: 0; background: #0000000d; }
 .rd-vr-n { position: absolute; left: 0; right: 0; text-align: center; }
 .rd-vr-h { position: absolute; left: 0; right: 0; height: 9px; margin-top: -4px; cursor: ns-resize; touch-action: none; z-index: 2; }

@@ -501,7 +501,7 @@ function measure(view) {
   let list = []
   const room = (extra) => g.C - ((used + extra) > 0 ? used + extra + SEP : 0)
   const spanned = (endY) => Math.max(1, Math.ceil((endY - top - 1) / g.C))
-  const splittable = (bl) => (bl.b - bl.t <= g.C ? null : splitOf(bl))
+  const splittable = (bl) => (bl.nf && bl.b - bl.t <= g.C ? null : splitOf(bl))
   for (let i = 0; i < blocks.length; i++) {
     const bl = blocks[i]
     let fits = bl.b + bl.mb <= top + room(bl.fnH)
@@ -520,8 +520,8 @@ function measure(view) {
         let k = i
         if (!forced) while (k - 1 > start && blocks[k - 1].heading) k--
         const p = blocks[k - 1]
-        const span = spanned(p.b + p.mb)
-        const rem = Math.max(0, top + span * g.C - (p.b + p.mb))
+        const span = spanned(p.b)
+        const rem = top + span * g.C - (p.b + p.mb)
         const ending = pageNo + span - 1
         breaks.push({ pos: blocks[k].pos, S: Math.round(rem + g.MB + GAP + g.MT), page: ending, fns: list.filter((x) => blocks.slice(start, k).some((b) => b.fns.includes(x))) })
         pageNo = ending + 1
