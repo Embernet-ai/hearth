@@ -1,0 +1,127 @@
+package docassist
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/Embernet-ai/hearth/internal/docexport"
+)
+
+// fake model: upper-cases every string in the list, as a stand-in for "translated"
+func upper(_ context.Context, purpose, system, user string) (string, error) {
+	var in []string
+	if err := json.Unmarshal([]byte(user), &in); err != nil {
+		return strings.ToUpper(user), nil
+	}
+	for i := range in {
+		in[i] = strings.ToUpper(in[i])
+	}
+	b, _ := json.Marshal(in)
+	return "```json\n" + string(b) + "\n```", nil
+}
+
+const body = `{"type":"doc","content":[
+{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Plan"}]},
+{"type":"paragraph","content":[{"type":"text","text":"Hello "},{"type":"text","text":"world","marks":[{"type":"bold"}]},{"type":"text","text":" now"}]},
+{"type":"codeBlock","content":[{"type":"text","text":"keep()"}]},
+{"type":"paragraph","content":[{"type":"footnote","attrs":{"text":"a note"}}]}]}`
+
+func TestTranslateKeepsStructureAndMarks(t *testing.T) {
+	doc, err := docexport.Parse(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	title, err := Translate(context.Background(), upper, doc, "My plan", "French")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(doc)
+	s := string(b)
+	for _, want := range []string{`"text":"PLAN"`, `"text":"HELLO "`, `"text":"WORLD"`, `"marks":[{"type":"bold"}]`, `"text":" NOW"`, `"text":"keep()"`, `"text":"A NOTE"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %s in %s", want, s)
+		}
+	}
+	if title != "MY PLAN" {
+		t.Errorf("title %q", title)
+	}
+}
+
+func TestTranslateSplitsAListThatComesBackShort(t *testing.T) {
+	calls := 0
+	short := func(ctx context.Context, p, sys, user string) (string, error) {
+		calls++
+		var in []string
+		_ = json.Unmarshal([]byte(user), &in)
+		if len(in) > 2 {
+			return `["only one"]`, nil
+		}
+		return upper(ctx, p, sys, user)
+	}
+	doc, _ := docexport.Parse(body)
+	if _, err := Translate(context.Background(), short, doc, "T", "German"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(doc)
+	if !strings.Contains(string(b), `"text":"WORLD"`) || calls < 3 {
+		t.Errorf("not split: calls=%d %s", calls, b)
+	}
+}
+
+func TestTranslateModelDown(t *testing.T) {
+	down := func(context.Context, string, string, string) (string, error) { return "", errors.New("offline") }
+	doc, _ := docexport.Parse(body)
+	if _, err := Translate(context.Background(), down, doc, "T", "German"); err == nil {
+		t.Fatal("a model that is down must be an error")
+	}
+}
+
+func TestAssist(t *testing.T) {
+	var gotSys, gotUser string
+	c := func(_ context.Context, p, sys, user string) (string, error) {
+		gotSys, gotUser = sys, user
+		return "\"Short.\"", nil
+	}
+	out, err := Assist(context.Background(), c, Request{Action: "shorten", Text: "A long sentence here."})
+	if err != nil || out != "Short." {
+		t.Fatalf("%q %v", out, err)
+	}
+	if !strings.Contains(gotUser, "at most 2 words") {
+		t.Errorf("no word limit for shorten: %s", gotUser)
+	}
+	if !strings.Contains(gotSys, "shorter") || !strings.Contains(gotSys, "stays one paragraph") || !strings.Contains(gotUser, "A long sentence here.") {
+		t.Errorf("prompt: %s | %s", gotSys, gotUser)
+	}
+	for _, r := range []Request{{Action: "write"}, {Action: "refine", Prompt: "x"}, {Action: "shorten"}, {Action: "nope", Text: "x"}} {
+		if _, err := Assist(context.Background(), c, r); err == nil {
+			t.Errorf("%+v should be refused", r)
+		}
+	}
+}
+
+func TestReply(t *testing.T) {
+	var gotUser string
+	c := func(_ context.Context, p, sys, user string) (string, error) {
+		gotUser = user
+		return "Sure, I will add the figure.", nil
+	}
+	out, err := Reply(context.Background(), c, "Ann", "the budget", []Message{{"Liam", "Can you add the Q3 figure?"}}, "", "doc text")
+	if err != nil || out == "" || !strings.Contains(gotUser, "Liam: Can you add the Q3 figure?") || !strings.Contains(gotUser, "the budget") {
+		t.Fatalf("%q %v %s", out, err, gotUser)
+	}
+	if _, err := Reply(context.Background(), c, "Ann", "", nil, "", ""); err == nil {
+		t.Error("an empty thread must be refused")
+	}
+}
+
+func TestLanguages(t *testing.T) {
+	if n, ok := LanguageName("fr"); !ok || n != "French" {
+		t.Error("fr")
+	}
+	if _, ok := LanguageName("xx"); ok {
+		t.Error("xx")
+	}
+}
