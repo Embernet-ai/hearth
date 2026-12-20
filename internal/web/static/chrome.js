@@ -376,7 +376,7 @@
     kit.mount = function (bar, menus, keys) {
       kit.bar = bar; bar.classList.add("hc-menubar"); bar.setAttribute("role", "menubar");
       menus.forEach(function (mn) {
-        var wrap = el("div", "hc-menu"), b = el("button", "hc-menubtn", mn[0]); b.type = "button"; b.setAttribute("aria-haspopup", "true"); b.setAttribute("aria-expanded", "false"); b.setAttribute("role", "menuitem");
+        var wrap = el("div", "hc-menu"), b = el("button", "hc-menubtn", mn[0]); b.type = "button"; b.setAttribute("aria-haspopup", "true"); b.setAttribute("aria-expanded", "false"); b.setAttribute("role", "menuitem"); wrap.setAttribute("role", "none");
         var p = el("div", "hc-pop hc-menupanel"); p.hidden = true; p.setAttribute("role", "menu");
         mn[1](p, mn[0]); while (p.lastChild && p.lastChild.classList.contains("hc-msep")) { p.removeChild(p.lastChild); }
         var m = { panel: p, btn: b, name: mn[0] }; kit.btns.push(b); kit.panels.push(m);
@@ -386,7 +386,7 @@
         b.openIt = function () { openAt(m); };
         wrap.appendChild(b); wrap.appendChild(p); bar.appendChild(wrap);
       });
-      var sf = el("button", "hc-find"); sf.type = "button"; sf.appendChild(HC.icon("search", 15)); sf.appendChild(el("span", "hc-find-t", "Search the menus")); sf.appendChild(el("kbd", "hc-find-k", "Alt+/"));
+      var sf = el("button", "hc-find"); sf.type = "button"; sf.setAttribute("role", "menuitem"); sf.appendChild(HC.icon("search", 15)); sf.appendChild(el("span", "hc-find-t", "Search the menus")); sf.appendChild(el("kbd", "hc-find-k", "Alt+/"));
       HC.tip(sf, "Search the menus", "Alt+/"); sf.addEventListener("click", function () { kit.openFinder(sf); }); bar.appendChild(sf); kit.findBtn = sf;
       bar.addEventListener("keydown", function (e) {
         var at = kit.btns.indexOf(document.activeElement);
@@ -396,6 +396,10 @@
           return;
         }
         if (!openMenu || !openMenu.panel.contains(document.activeElement)) { return; }
+        // Left and Right from inside a menu go to the neighbouring menu, as in Docs
+        if ((e.key === "ArrowRight" && !document.activeElement.parentNode.classList.contains("hc-sub")) || (e.key === "ArrowLeft" && !document.activeElement.closest(".hc-subpanel"))) {
+          e.preventDefault(); var cur = kit.btns.indexOf(openMenu.btn), nb2 = kit.btns[(cur + (e.key === "ArrowRight" ? 1 : kit.btns.length - 1)) % kit.btns.length]; nb2.focus(); nb2.click(); return;
+        }
         var scope = document.activeElement.closest(".hc-subpanel") || openMenu.panel;
         var items = Array.prototype.slice.call(scope.querySelectorAll(":scope > .hc-mi > button")).filter(function (x) { return !x.disabled; }), k = items.indexOf(document.activeElement);
         if (e.key === "ArrowDown") { e.preventDefault(); items[(k + 1) % items.length].focus(); }

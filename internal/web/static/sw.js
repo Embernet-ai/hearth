@@ -41,6 +41,10 @@ const PAGE_KEY = new Request("/__page");
 // How long a page is offered when there is no signal. One shift's worth of a
 // job somebody opened before they walked in.
 const PAGE_TTL_MS = 60 * 60 * 1000;
+// A document somebody opened to write is offered for a month with no signal: the words themselves are kept on the
+// device by the editor, with the edits not yet sent, and this is only the page around them.
+const WRITE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const WRITE_PATH = /^\/write\/[0-9a-f-]{36}$/i;
 
 // How many operations go in one batch, and how many photographs. Both smaller
 // than the server's limits: a phone on one bar loses a large request more
@@ -167,9 +171,13 @@ async function handleGet(req, url, event) {
     }
     return res;
   } catch (err) {
+    if (url.pathname.startsWith("/collab/")) {
+      // the editor reads this as data and opens the copy it kept on the device
+      return new Response('{"error":"offline"}', { status: 503, headers: { "Content-Type": "application/json" } });
+    }
     if (data) {
       const hit = await caches.match(dataKey(req), { ignoreVary: true });
-      if (hit && fresh(hit)) return hit;
+      if (hit && fresh(hit, url)) return hit;
     } else if (url.pathname === "/theme-next.js") {
       const hit = await caches.match(req);
       if (hit) return hit;
@@ -229,9 +237,10 @@ function dataKey(req) {
   return new Request(u.toString());
 }
 
-function fresh(res) {
+function fresh(res, url) {
   const at = Number(res.headers.get("X-Hearth-Cached-At") || 0);
-  return at > 0 && Date.now() - at < PAGE_TTL_MS;
+  const ttl = url && WRITE_PATH.test(url.pathname) ? WRITE_TTL_MS : PAGE_TTL_MS;
+  return at > 0 && Date.now() - at < ttl;
 }
 
 // ---------------------------------------------------------------------------
