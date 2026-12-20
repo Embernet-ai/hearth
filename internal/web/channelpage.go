@@ -10,6 +10,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
@@ -386,14 +387,22 @@ func (s *Server) oldChannelURL(w http.ResponseWriter, r *http.Request) {
 // person who already has a Hearth session goes to the chat, and one who does not goes through the single sign-in, which answers
 // from their Vord session and sends them back to the chat with no page in between. A frame cannot show a login page (the
 // identity provider refuses to be framed), so the sign-in page is never the answer here.
-func (s *Server) chatEmbed(w http.ResponseWriter, r *http.Request) {
+func (s *Server) chatEmbed(w http.ResponseWriter, r *http.Request) { s.embedTo(w, r, "/chat") }
+
+// calendarEmbed is the same chain for the calendar. EmberOps and Thoth frame Hearth's one calendar, so an event made in any of the
+// three is in all three.
+func (s *Server) calendarEmbed(w http.ResponseWriter, r *http.Request) { s.embedTo(w, r, "/calendar") }
+
+// embedTo sends a frame to a page that may be framed, through the single sign-in when the person has no session yet.
+func (s *Server) embedTo(w http.ResponseWriter, r *http.Request, to string) {
 	if auth.From(r.Context()) != nil {
-		http.Redirect(w, r, "/chat", http.StatusSeeOther)
+		http.Redirect(w, r, to, http.StatusSeeOther)
 		return
 	}
+	next := url.QueryEscape(to)
 	if s.oidc != nil {
-		http.Redirect(w, r, "/login/sso?next=%2Fchat", http.StatusSeeOther)
+		http.Redirect(w, r, "/login/sso?next="+next, http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/login?next=%2Fchat", http.StatusSeeOther)
+	http.Redirect(w, r, "/login?next="+next, http.StatusSeeOther)
 }

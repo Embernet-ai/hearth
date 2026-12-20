@@ -46,17 +46,17 @@ type Security struct {
 	// blocked. Empty leaves it out.
 	BlobOrigin string
 
-	// EmbedOrigins are the sites that may show the chat in a frame. EmberOps and Thoth carry Hearth's one chat this way. Only the
-	// chat routes (see Embeddable) are framed by them; every other page keeps frame-ancestors 'none'. Empty frames nothing.
+	// EmbedOrigins are the sites that may show the chat and the calendar in a frame. EmberOps and Thoth carry Hearth's one chat and one
+	// calendar this way. Only those routes (see Embeddable) are framed by them; every other page keeps frame-ancestors 'none'. Empty frames nothing.
 	EmbedOrigins []string
 
 	// ConnectOrigins are other servers a page may open a connection to: the video meetings server a browser joins over a websocket.
 	ConnectOrigins []string
 }
 
-// Embeddable reports whether a path is part of the chat, the one part of Hearth another site may frame.
+// Embeddable reports whether a path is part of the chat or the calendar, the two parts of Hearth another site may frame.
 func Embeddable(path string) bool {
-	return path == "/chat" || strings.HasPrefix(path, "/chat/")
+	return path == "/chat" || strings.HasPrefix(path, "/chat/") || path == "/calendar" || strings.HasPrefix(path, "/calendar/")
 }
 
 // Headers sets the response headers on everything it wraps.

@@ -27,7 +27,7 @@
   $effect(() => { framed = typeof window !== 'undefined' && window.self !== window.top; });
   const pg = $derived(env.page);
   const View = $derived(view(env.template));
-  const embed = $derived(framed && (env.template === 'channel' || env.template === 'channels'));
+  const embed = $derived(framed && (env.template === 'channel' || env.template === 'channels' || env.template === 'calendar'));
   const fill = $derived(fills(env.template));
 
   let mainEl = $state<HTMLElement | null>(null);

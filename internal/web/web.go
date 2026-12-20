@@ -1449,6 +1449,7 @@ func (s *Server) Routes() http.Handler {
 
 	mux.HandleFunc("GET /login/sso", s.startSSO)
 	mux.HandleFunc("GET /chat/embed", s.chatEmbed)
+	mux.HandleFunc("GET /calendar/embed", s.calendarEmbed)
 	mux.HandleFunc("GET /auth/callback", s.ssoCallback)
 	mux.HandleFunc("GET /empty", func(w http.ResponseWriter, r *http.Request) {})
 

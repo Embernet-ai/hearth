@@ -14,3 +14,12 @@ func TestChatEmbedRedirectsAndDrawsNothing(t *testing.T) {
 		t.Fatalf("got %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
+
+// The calendar frame takes the same road, and lands on the calendar.
+func TestCalendarEmbedRedirectsAndDrawsNothing(t *testing.T) {
+	rec := httptest.NewRecorder()
+	(&Server{}).calendarEmbed(rec, httptest.NewRequest(http.MethodGet, "/calendar/embed", nil))
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login?next=%2Fcalendar" {
+		t.Fatalf("got %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
