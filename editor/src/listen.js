@@ -58,6 +58,8 @@ export const Listen = Node.create({
       }
       let reader = null
       const label = async () => {
+        // a node view is made before it is in the page, so the document is found on the next turn
+        if (!docId()) return setTimeout(label, 50)
         const info = await narrationInfo(docId())
         const id = cur.attrs.narrator || savedNarrator()
         const nn = info.narrators.find((x) => x.id === id) || info.narrators[0]
@@ -98,7 +100,8 @@ export const Listen = Node.create({
           if (reader) reader.stop()
         },
         stopEvent: (e) => e.target === btn,
-        ignoreMutation: (m) => m.target === btn || btn.contains(m.target) || m.target === who || who.contains(m.target),
+        // only changes to the words are the editor's business; the button, the narrator's name and this wrapper's own state are drawn here
+        ignoreMutation: (m) => m.type !== 'selection' && !contentDOM.contains(m.target),
       }
     }
   },
