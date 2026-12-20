@@ -27,7 +27,10 @@
   $effect(() => { framed = typeof window !== 'undefined' && window.self !== window.top; });
   const pg = $derived(env.page);
   const View = $derived(view(env.template));
-  const embed = $derived(framed && (env.template === 'channel' || env.template === 'channels' || env.template === 'calendar'));
+  // The desktop client shows an editor on its own, with Hearth's menu and top bar left out: the address carries ?embed=1.
+  let editorOnly = $state(false);
+  $effect(() => { editorOnly = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('embed') === '1' && (env.template === 'write' || env.template === 'sheet' || env.template === 'slide'); });
+  const embed = $derived(editorOnly || (framed && (env.template === 'channel' || env.template === 'channels' || env.template === 'calendar')));
   const fill = $derived(fills(env.template));
 
   let mainEl = $state<HTMLElement | null>(null);

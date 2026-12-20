@@ -293,6 +293,8 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .app.embed { display: block; }
 .app.embed .chatapp { --topbar: 0px; }
 .app.embed .workspace > footer { display: none; }
+.app.embed { background-image: none; }
+.app.embed .sheet-scroll { height: max(20rem, calc(100dvh - 8rem)); }
 
 /* Emoji. Each one is a picture from the bundled set (public/emoji/img), scaled to the text around it, so it is never cut off by a line or a
    button whatever the device's own emoji font does. The few the set has no picture for (flags, families, keycaps) come from the bundled

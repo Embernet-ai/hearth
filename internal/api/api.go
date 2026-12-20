@@ -40,6 +40,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/calendar"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
@@ -661,4 +662,17 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]any{"error": msg})
+}
+
+// Resolve is Authenticate in the shape the editors' sign-in wants (auth.BearerResolver): who the token acts as, and whether
+// it may write. The same check, on every call.
+func (s *Service) Resolve(ctx context.Context, header string) (orgID, principalID string, canWrite bool, err error) {
+	c, err := s.Authenticate(ctx, header)
+	if errors.Is(err, ErrNoToken) {
+		return "", "", false, auth.ErrNoBearer
+	}
+	if err != nil {
+		return "", "", false, err
+	}
+	return c.OrgID, c.PrincipalID, c.Can(ScopeWrite), nil
 }
