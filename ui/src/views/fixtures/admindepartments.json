@@ -70,11 +70,11 @@
  "CallOutcomes": null,
  "Calls": null,
  "Can": null,
- "CanAdminSpaces": false,
+ "CanAdminSpaces": true,
  "CanAssign": false,
  "CanGrant": false,
  "CanManageBlocklist": false,
- "CanManageSpaces": false,
+ "CanManageSpaces": true,
  "CanManageTags": false,
  "CanManageTypes": false,
  "CanMovePeople": false,
@@ -210,7 +210,8 @@
  "MailThread": null,
  "Mailbox": null,
  "ManageableSpaces": {
-  "mine": true
+  "mine": true,
+  "mine-sub": true
  },
  "Marketing": null,
  "Me": "",
@@ -367,7 +368,9 @@
  "Space": null,
  "SpaceChildren": null,
  "SpaceGrants": null,
- "SpaceHasChildren": null,
+ "SpaceHasChildren": {
+  "mine": true
+ },
  "SpaceID": "",
  "SpaceName": "",
  "SpaceParent": "",
@@ -380,7 +383,17 @@
    "Name": "White Team",
    "OrgID": "",
    "ParentID": null,
-   "Path": ""
+   "Path": "White Team"
+  },
+  {
+   "Depth": 1,
+   "Documents": 5,
+   "ID": "mine-sub",
+   "Kind": "folder",
+   "Name": "Standard Products",
+   "OrgID": "",
+   "ParentID": "mine",
+   "Path": "White Team / Standard Products"
   },
   {
    "Depth": 0,
@@ -390,7 +403,7 @@
    "Name": "Sales",
    "OrgID": "",
    "ParentID": null,
-   "Path": ""
+   "Path": "Sales"
   }
  ],
  "Stats": null,
@@ -425,7 +438,7 @@
  "TimelineFrom": "0001-01-01T00:00:00Z",
  "TimelineTo": "0001-01-01T00:00:00Z",
  "Timer": null,
- "Title": "Spaces",
+ "Title": "Departments",
  "ToApprove": 0,
  "Today": "",
  "Token": "",

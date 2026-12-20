@@ -98,8 +98,6 @@ details.orgnode > summary .navgroup { flex: 1; }
 details.orgnode details.orgnode, details.orgnode .navrow { margin-left: 0.6rem; }
 .navrow { display: flex; align-items: center; }
 .navrow .navitem, details.orgnode > summary .navitem { flex: 1; }
-.addfolder { display: none; padding: 0 0.5em; color: var(--muted); }
-.can-manage .addfolder { display: inline; }
 .drawerfoot { display: none; gap: 0.5rem; padding: 1rem 0.75rem; flex-wrap: wrap; }
 .navbackdrop { display: none; }
 

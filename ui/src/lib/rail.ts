@@ -72,7 +72,6 @@ export const groups: RailGroup[] = [
       // One Files list for Documents, Sheets and Slides, with the New / import launcher on it.
       { label: 'Files', href: '/files', on: (p) => p.startsWith('/files') || p.startsWith('/sheets') || p.startsWith('/slides') || p.startsWith('/write') },
       { label: 'Projects', href: '/projects' },
-      { label: 'Spaces & folders', href: '/spaces' },
       { label: 'Views', href: '/views' },
       // The wiki and the knowledge base are one thing, and it lives in EmberOps. An install with no EmberOps keeps its own wiki here.
       { label: 'Wiki', href: '/wiki', on: pre('/wiki'), show: (pg) => !pg.KBURL },
@@ -111,6 +110,7 @@ export const adminItems: AdminItem[] = [
   { group: 'Reports', label: 'Sales reports', href: '/crm/reports', show: (pg) => !!pg.SalesNav, about: 'Pipeline, wins and activity.', was: 'CRM > Sales reports' },
   { group: 'Approvals and load', label: 'Approvals', href: '/time/approvals', show: (pg) => !!pg.ApprovalsWaiting || pg.Path === '/time/approvals', badge: (pg) => pg.ApprovalsWaiting, about: 'Timesheets waiting for a decision.', was: 'Work > Approvals' },
   { group: 'Approvals and load', label: 'Workload', href: '/workload', show: can('time_all'), about: 'Who has how much on their plate.', was: 'Work > Workload' },
+  { group: 'Setup', label: 'Departments', href: '/admin/departments', show: (pg) => !!pg.CanManageSpaces, about: 'Make, rename, move and archive departments and their folders, and say who belongs to each.', was: 'Work > Spaces & folders' },
   { group: 'Setup', label: 'Templates', href: '/templates', about: 'Starting points for documents and tasks.', was: 'Work > Templates' },
   { group: 'Setup', label: 'Tags', href: '/tags', about: 'The labels items carry.', was: 'Work > Tags' },
   { group: 'Setup', label: 'Custom fields', href: '/crm/properties', show: (pg) => !!pg.SalesNav, about: 'Extra fields on contacts, companies and deals.', was: 'CRM > Custom fields' },
@@ -132,7 +132,7 @@ export function isOn(item: RailItem, path: string): boolean {
  * refuses every other address to such an account (internal/web/contractorgate.go), so this is only the rail not offering
  * what would answer "no such page".
  */
-export const contractorHrefs = new Set(['/inbox', '/tasks', '/files', '/documents', '/write', '/sheets', '/slides', '/projects', '/spaces', '/views']);
+export const contractorHrefs = new Set(['/inbox', '/tasks', '/files', '/documents', '/write', '/sheets', '/slides', '/projects', '/views']);
 
 /** The items of a group this page's reader is offered: a contractor account only the work, everybody else by their capabilities. */
 export function visibleItems(items: RailItem[], pg: Page): RailItem[] {

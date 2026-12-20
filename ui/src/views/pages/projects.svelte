@@ -34,8 +34,8 @@
   {:else}
     <div  class="empty">
       <strong>No projects</strong>
-      A project is a space filed under a department. The space tree is on
-      <a  href={("/spaces")}>the spaces page</a>.
+      A project is a space filed under a department. Departments and their folders
+      are on the left, and an admin manages them in <a  href={("/admin/departments")}>Admin</a>.
     </div>
   {/if}
 </section>

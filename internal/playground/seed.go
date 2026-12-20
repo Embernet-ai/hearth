@@ -201,8 +201,8 @@ var seedLessons = []seedLesson{
 			{Do: "Move Al O'Vera into Engineering", Where: "Settings → People → Al O'Vera → Works in"},
 			{Do: "Let Aquiles Bailo see Sales' work", Where: "Settings → People → Aquiles Bailo → Can see work in"},
 			{Do: "Make Elsa Pato a manager of Operations", Where: "Settings → People → Elsa Pato"},
-			{Do: "Add a folder inside a department", Where: "Spaces & folders → the + on a department"},
-			{Do: "Drag a department to reorder it", Where: "Spaces & folders → drag a row by the ⠿ handle"},
-			{Do: "Try to remove a folder that still has work (Hearth won't let you)", Where: "Spaces & folders → Edit → Remove"},
+			{Do: "Add a folder inside a department", Where: "Admin → Departments → Add"},
+			{Do: "Drag a department to reorder it", Where: "Admin → Departments → drag a row by the ⠿ handle"},
+			{Do: "Try to remove a folder that still has work (Hearth won't let you)", Where: "Admin → Departments → Edit → Archive"},
 		}},
 }

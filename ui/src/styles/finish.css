@@ -80,25 +80,7 @@ form[action$='/messages'] textarea { width: 100%; max-width: 100%; }
 /* ---- a form's Save sits right under its last field, with room above it ----------------------------------------------------- */
 .savebar { margin-top: var(--s-3); display: flex; gap: var(--s-2); }
 
-/* ---- the Departments tree in the side panel: one line a name, a fixed chevron column, a smaller and lighter step down for each level ---- */
-.sidenav .orgrow { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr) auto; align-items: center; column-gap: 0; padding-left: calc(var(--lvl, 0) * 0.5rem); margin: 0; list-style: none; }
-.sidenav .orgrow:has(.addfolder) { grid-template-columns: 1.1rem minmax(0, 1fr) auto auto; }
-.sidenav details.orgnode > summary.orgrow { cursor: pointer; }
-.sidenav details.orgnode details.orgnode, .sidenav .orgnode .orgnode { margin-left: 0; padding-left: 0; }
-.sidenav details.orgnode .navrow.orgrow { margin-left: 0; }
-.sidenav .orgrow .chev { width: 1.1rem; height: 1.1rem; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.7rem; }
-.sidenav summary.orgrow .chev::before { content: "\25B8"; transition: transform .12s ease; }
-.sidenav details[open] > summary.orgrow .chev::before { transform: rotate(90deg); }
-.sidenav .orgrow .navitem.dept { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; min-width: 0; padding: 0.3rem 0.5rem 0.3rem 0.25rem; min-height: 1.9rem; border-radius: 6px; font-size: 0.8rem; font-weight: 450; line-height: 1.25; overflow-wrap: normal; }
-.sidenav .orgrow .dname { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sidenav .orgrow .navitem.dept:focus-visible .dname { white-space: normal; overflow: visible; }
-.sidenav .orgrow.lvl0 .navitem.dept, .sidenav .lvl0 > summary .navitem.dept { font-size: 0.92rem; font-weight: 700; }
-.sidenav .lvl1 > summary .navitem.dept, .sidenav .orgrow.lvl1 .navitem.dept { font-size: 0.84rem; font-weight: 550; }
-.sidenav .lvl2 > summary .navitem.dept, .sidenav .orgrow.lvl2 .navitem.dept, .sidenav .lvl3 > summary .navitem.dept, .sidenav .orgrow.lvl3 .navitem.dept { font-size: 0.78rem; font-weight: 450; color: var(--muted); }
-.sidenav .orgrow .navitem.dept.on { color: var(--fg); font-weight: 650; }
-.sidenav .orgrow .ncount { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 1.5em; padding: 0 0.45em; font-size: 0.68rem; line-height: 1.5; }
-.sidenav .orgrow .addfolder { padding: 0 0.4rem; }
-@media (max-width: 860px) { .sidenav .orgrow .navitem.dept { min-height: 2.4rem; } .sidenav .orgrow .addfolder { min-height: 2.4rem; display: none; } .can-manage .orgrow .addfolder { display: inline-flex; align-items: center; } }
-/* hearth.css draws a chevron before every summary; the tree has its own fixed chevron column, so that one is off here */
-.sidenav summary.orgrow { list-style: none; }
-.sidenav .orgnode > summary.orgrow::before { content: none; display: none; }
+/* ---- the Departments in the side panel: one flat list of ordinary rail rows, the count at the end. Folders live on the department's own page. ---- */
+.sidenav .navitem.dept .dname { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidenav .navitem.dept:focus-visible .dname { white-space: normal; overflow: visible; }
+.sidenav .navitem.dept .ncount { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 1.5em; padding: 0 0.45em; font-size: 0.68rem; line-height: 1.5; }

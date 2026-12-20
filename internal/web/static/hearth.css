@@ -1040,29 +1040,11 @@ tr.depth3>td:first-child,tr.depth4>td:first-child,tr.depth5>td:first-child{paddi
 .assignrow[hidden]{display:none}
 .assignrow .aprimary{margin-left:auto;display:flex;align-items:center;gap:.3rem;cursor:pointer;color:var(--muted,inherit);font-size:.85em;white-space:nowrap}
 
-/* "+ folder" in the department rail. Hidden unless the Departments section
-   carries can-manage (managers/admins), and only on row hover, so it stays
-   quiet. The row is a flex so the + sits at the end. */
-.orgnode summary{display:flex;align-items:center}
-.navrow{display:flex;align-items:center}
-.navrow .navitem{flex:1}
-.addfolder{display:none;margin-left:auto;padding:0 .45rem;border-radius:.3rem;color:var(--muted,inherit);text-decoration:none;font-weight:600}
-.can-manage .addfolder{display:inline-block;opacity:0}
-.can-manage .orgnode summary:hover .addfolder,
-.can-manage .navrow:hover .addfolder,
-.addfolder:focus{opacity:.65}
-.addfolder:hover{opacity:1;background:var(--hover,rgba(127,127,127,.12))}
-
-/* Spaces & folders page: a clean tree, edit controls tucked behind a per-row
-   "Edit" disclosure so the default view is just the hierarchy. */
+/* Admin > Departments: edit controls tucked behind a per-row "Edit" disclosure so the default view is one flat, dense list. */
 .spacetree{list-style:none;margin:.5rem 0;padding:0}
-.spacetree li{padding:.1rem 0}
-.spacerow{display:flex;align-items:center;gap:.6rem}
-.spacerow .sname{font-weight:500}
-.spacerow .addfolder.shown{display:inline-block;opacity:.7;margin-left:0}
-.spacerow .rowedit{margin-left:auto}
-.spacerow .rowedit>summary{list-style:none;cursor:pointer;color:var(--muted,inherit)}
-.spacerow .rowedit>summary::-webkit-details-marker{display:none}
+.rowedit>summary{list-style:none;cursor:pointer;color:var(--muted,inherit)}
+.rowedit>summary::-webkit-details-marker{display:none}
+.rowedit[open]{flex:1 0 100%}
 .rowedit .editbody{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.3rem 0 .6rem;padding:.4rem .5rem;border-left:2px solid var(--line,rgba(127,127,127,.3))}
 .ghost.small.danger{color:#c0564a}
 
@@ -1080,32 +1062,6 @@ tr.depth3>td:first-child,tr.depth4>td:first-child,tr.depth5>td:first-child{paddi
 /* hidden until something is dragged. Without this the display:flex above beat
    the hidden attribute and the bar sat at the foot of the page all along. */
 .orderbar[hidden]{display:none}
-
-/* + New department link on the Spaces page. */
-.newdept{display:inline-block;padding:.25rem .6rem;border-radius:.3rem;font-weight:600;
-  text-decoration:none;color:var(--muted,inherit);border:1px solid var(--line,rgba(127,127,127,.3))}
-.newdept:hover{color:inherit;background:var(--hover,rgba(127,127,127,.12))}
-
-/* Spaces tree: collapse caret, department colour, nesting guide lines. */
-.treetoggle{display:inline-flex;align-items:center;justify-content:center;
-  width:1.5rem;height:1.5rem;padding:0;line-height:1;font-size:1.1em;cursor:pointer;
-  color:var(--fg);background:var(--hover);border:1px solid var(--line-strong,#6b757e);border-radius:50%}
-.treetoggle:hover{background:var(--surface);border-color:var(--edge)}
-.treespacer{display:inline-block;width:1.5rem}
-.sname.dept{color:var(--accent,#e0794a);font-weight:700}
-.spacetree li:not([data-depth="0"]) .sname{color:var(--muted,inherit);font-weight:500}
-.spacetree li[data-depth="0"]{margin-top:.3rem}
-/* Faint vertical guides at each nesting level; consecutive rows stack into a line. */
-.spacetree li{position:relative}
-.spacetree li[data-depth="1"]::before,
-.spacetree li[data-depth="2"]::before,
-.spacetree li[data-depth="3"]::before,
-.spacetree li[data-depth="4"]::before{content:"";position:absolute;top:0;bottom:0;
-  border-left:1px solid var(--line-strong,#6b757e)}
-.spacetree li[data-depth="1"]::before{left:.55rem}
-.spacetree li[data-depth="2"]::before{left:1.65rem}
-.spacetree li[data-depth="3"]::before{left:2.75rem}
-.spacetree li[data-depth="4"]::before{left:3.85rem}
 
 /* Phones: every list table becomes a stack of cards. Across a 390px screen a
    six-column table either scrolls sideways or squeezes a task title into a

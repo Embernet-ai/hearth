@@ -15,27 +15,8 @@
     const p = (n) => String(n).padStart(2, '0');
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
-  export { fieldfilter, fieldspanel, formspanel, mauticpanel, emberopspanel, bulkbar, followupspanel, mailpanel, orgnode, timeline, addactivity, ownerselect, pager, typechecked, groupselect, grouprow, crmviewsbar, favstar, hoursmins, typechips, typebadges, crmmore, crmsearch };
+  export { fieldfilter, fieldspanel, formspanel, mauticpanel, emberopspanel, bulkbar, followupspanel, mailpanel, timeline, addactivity, ownerselect, pager, typechecked, groupselect, grouprow, crmviewsbar, favstar, hoursmins, typechips, typebadges, crmmore, crmsearch };
 </script>
-{#snippet orgnode(dot)}
-{#if F.t(dot?.Children)}
-<details  class="orgnode" {...(F.t(dot?.Open) ? {"open": true} : {})}  data-nav-key={"s-" + S(dot?.ID)}>
-  <summary>
-    <a  class={"navitem dept" + S((F.t(dot?.Selected) ? (" on") : ""))}  href={("/documents?space=" + S(dot?.ID))}>{dot?.Name}
-      {#if F.t(dot?.Documents)}<span  class="ncount">{dot?.Documents}</span>{/if}</a>
-    
-    <a  class="addfolder"  href={("/spaces?parent=" + S(dot?.ID))}  title={"Add a folder in " + S(dot?.Name)}  aria-label="Add a folder">+</a>
-  </summary>
-  {#each F.rng(dot?.Children) as [k1, d1]}{@render orgnode(d1)}{/each}
-</details>
-{:else}
-<span  class="navrow">
-  <a  class={"navitem dept" + S((F.t(dot?.Selected) ? (" on") : ""))}  href={("/documents?space=" + S(dot?.ID))}>{dot?.Name}
-    {#if F.t(dot?.Documents)}<span  class="ncount">{dot?.Documents}</span>{/if}</a>
-  <a  class="addfolder"  href={("/spaces?parent=" + S(dot?.ID))}  title={"Add a folder in " + S(dot?.Name)}  aria-label="Add a folder">+</a>
-</span>
-{/if}
-{/snippet}
 {#snippet timeline(dot)}
 <h3  id="timeline">Timeline</h3>
 <div  data-timeline-box>
