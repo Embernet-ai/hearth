@@ -38,6 +38,10 @@ type Config struct {
 	// CacheTTL bounds the shared cache for reference reads (see
 	// ListQuery.Reference). Zero disables it.
 	CacheTTL time.Duration
+	// ReadRetryWait is the first wait between the three tries of a read that failed in transit (the connection broke, the answer
+	// was cut short, or EmberOPS said 429, 500, 502, 503 or 504); each wait doubles. Zero is 100 ms, which suits a person
+	// waiting on a page. A background job that can wait out an EmberOPS restart sets seconds.
+	ReadRetryWait time.Duration
 }
 
 // Client talks to one EmberOPS site.
@@ -46,6 +50,7 @@ type Client struct {
 	service TokenSource
 	hc      *http.Client
 	ttl     time.Duration
+	retry   time.Duration
 
 	mu    sync.Mutex
 	cache map[string]cacheEntry
@@ -62,7 +67,11 @@ func New(cfg Config) *Client {
 	if hc == nil {
 		hc = &http.Client{Timeout: 30 * time.Second}
 	}
-	return &Client{base: cfg.BaseURL, service: cfg.Service, hc: hc, ttl: cfg.CacheTTL, cache: map[string]cacheEntry{}}
+	retry := cfg.ReadRetryWait
+	if retry <= 0 {
+		retry = 100 * time.Millisecond
+	}
+	return &Client{base: cfg.BaseURL, service: cfg.Service, hc: hc, ttl: cfg.CacheTTL, retry: retry, cache: map[string]cacheEntry{}}
 }
 
 // BaseURL is the site this client talks to.
@@ -222,7 +231,7 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 			if write || ctx.Err() != nil {
 				return nil, lastErr
 			}
-			if sleep(ctx, attempt) != nil {
+			if c.sleep(ctx, attempt) != nil {
 				return nil, lastErr
 			}
 			continue
@@ -230,7 +239,14 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 		b, rerr := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 		resp.Body.Close()
 		if rerr != nil {
-			return nil, fmt.Errorf("emberops: read %s: %w", path, rerr)
+			lastErr = fmt.Errorf("emberops: read %s: %w", path, rerr)
+			if write || ctx.Err() != nil {
+				return nil, lastErr
+			}
+			if c.sleep(ctx, attempt) != nil {
+				return nil, lastErr
+			}
+			continue
 		}
 
 		switch {
@@ -242,9 +258,9 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 				continue
 			}
 			return nil, parseError(resp.StatusCode, path, b)
-		case !write && (resp.StatusCode == 429 || resp.StatusCode == 502 || resp.StatusCode == 503 || resp.StatusCode == 504):
+		case !write && (resp.StatusCode == 429 || resp.StatusCode == 500 || resp.StatusCode == 502 || resp.StatusCode == 503 || resp.StatusCode == 504):
 			lastErr = parseError(resp.StatusCode, path, b)
-			if sleep(ctx, attempt) != nil {
+			if c.sleep(ctx, attempt) != nil {
 				return nil, lastErr
 			}
 			continue
@@ -267,8 +283,8 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 	return nil, lastErr
 }
 
-func sleep(ctx context.Context, attempt int) error {
-	t := time.NewTimer(time.Duration(100<<attempt) * time.Millisecond)
+func (c *Client) sleep(ctx context.Context, attempt int) error {
+	t := time.NewTimer(c.retry << attempt)
 	defer t.Stop()
 	select {
 	case <-ctx.Done():
