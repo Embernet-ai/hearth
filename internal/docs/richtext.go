@@ -16,6 +16,7 @@ type richNode struct {
 type richAttrs struct {
 	Level int    `json:"level"`
 	Text  string `json:"text"`
+	Title string `json:"title"`
 }
 
 // RichText reads a rich document (ProseMirror JSON) as the words in it, one block to a line, so a history comparison, a
@@ -39,6 +40,10 @@ func RichText(body string) string {
 			return
 		case "horizontalRule":
 			lines = append(lines, "---")
+			return
+		case "docTab":
+			// a tab's name is part of what the document says, so a search and a comparison see where each tab begins
+			lines = append(lines, "# "+n.Attrs.Title)
 			return
 		case "tableOfContents":
 			lines = append(lines, "[table of contents]")

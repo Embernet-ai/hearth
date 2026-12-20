@@ -2,6 +2,7 @@
 import { Extension, Node, Mark } from '@tiptap/core'
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { layoutKey, layoutState, pageOfPos } from './pages.js'
 
 // ---- the headings of a document, in order, with where each one is ----
 export function headings(doc) {
@@ -142,11 +143,25 @@ export const TableOfContents = Node.create({
           dom.appendChild(p)
           return
         }
+        const ls = layoutState(editor.state)
+        const start = ls && ls.page ? ls.page.start : 1
         for (const h of hs) {
           const a = document.createElement('a')
           a.href = '#'
           a.className = 'rd-toc-' + h.level
-          a.textContent = h.text
+          const label = document.createElement('span')
+          label.className = 'rd-toc-text'
+          label.textContent = h.text
+          a.appendChild(label)
+          // the page the heading is on, from the last layout, with a dotted leader between; a pageless document has no pages to number
+          if (ls && ls.paged) {
+            const lead = document.createElement('span')
+            lead.className = 'rd-toc-leader'
+            const num = document.createElement('span')
+            num.className = 'rd-toc-page'
+            num.textContent = String(pageOfPos(editor.state, h.pos) - 1 + start)
+            a.append(lead, num)
+          }
           a.addEventListener('click', (ev) => {
             ev.preventDefault()
             const dd = editor.view.nodeDOM(h.pos)
@@ -156,8 +171,12 @@ export const TableOfContents = Node.create({
         }
       }
       draw()
+      const redo = ({ transaction }) => {
+        if (transaction.getMeta(layoutKey)) draw()
+      }
       editor.on('update', draw)
-      return { dom, destroy: () => editor.off('update', draw), ignoreMutation: () => true }
+      editor.on('transaction', redo)
+      return { dom, destroy: () => (editor.off('update', draw), editor.off('transaction', redo)), ignoreMutation: () => true }
     }
   },
   addCommands() {

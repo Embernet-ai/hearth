@@ -79,7 +79,7 @@ export function sheet(p) {
 // see each other's page setup arrive like any other edit.
 export const RichDocument = Document.extend({
   addAttributes() {
-    return { page: { default: null, rendered: false } }
+    return { page: { default: null, rendered: false }, styles: { default: null, rendered: false } }
   },
 })
 
