@@ -512,6 +512,8 @@ garage:
 
   buckets:
     - name: hearth
+    # Meeting recordings: the Video meetings app (livekit) records into this bucket with its own key.
+    - name: meetings
 
   # The Secret is hearth-garage-key-hearth. Read and write on the one bucket,
   # not owner: Hearth uploads and deletes objects and never manages buckets.
@@ -519,6 +521,13 @@ garage:
     - name: hearth
       buckets:
         - name: hearth
+          read: true
+          write: true
+          owner: false
+    # The recorder's key, Secret hearth-garage-key-meetings. The livekit app reads it with recording.s3.secret.
+    - name: meetings
+      buckets:
+        - name: meetings
           read: true
           write: true
           owner: false
