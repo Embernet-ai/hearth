@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -111,6 +112,8 @@ type Who struct {
 	CanPeople bool
 	// PerGroup is how many results a group keeps; zero means the dropdown's few.
 	PerGroup int
+	// Quick is the dropdown: each source gets QuickWait and a slower one is left out with a note, its answer kept for the next ask.
+	Quick bool
 }
 
 func (w Who) per() int {
@@ -209,6 +212,68 @@ type Service struct {
 	OpsBase string
 	// DocTimeout and OpsTimeout bound a source. Zero means the defaults.
 	DocTimeout, OpsTimeout time.Duration
+	// QuickWait is how long a quick (dropdown) answer waits for any one source before it goes without it and says so. Zero means 280 ms.
+	QuickWait time.Duration
+
+	mu      sync.Mutex
+	flights map[string]*flightCall
+}
+
+const (
+	defaultQuickWait = 280 * time.Millisecond
+	// answerTTL is how long a finished answer is reused for the same person and the same words. Short, so a change in what they may see
+	// shows within seconds, long enough that the keystroke after a slow source gave up finds it ready.
+	answerTTL = 20 * time.Second
+)
+
+// flightCall is one source's search for one person and one query, shared by everyone asking the same thing while it runs and for a
+// moment after.
+type flightCall struct {
+	done chan struct{}
+	e    Event
+	err  error
+	at   time.Time
+}
+
+// flight starts fn once for a key and lets every asker wait on it; a finished answer younger than answerTTL is handed back as it is.
+// A failed call is not kept.
+func (s *Service) flight(key string, fn func() (Event, error)) *flightCall {
+	s.mu.Lock()
+	if s.flights == nil {
+		s.flights = map[string]*flightCall{}
+	}
+	if c, ok := s.flights[key]; ok {
+		select {
+		case <-c.done:
+			if c.err == nil && time.Since(c.at) < answerTTL {
+				s.mu.Unlock()
+				return c
+			}
+		default:
+			s.mu.Unlock()
+			return c
+		}
+	}
+	if len(s.flights) > 2000 {
+		for k, c := range s.flights {
+			select {
+			case <-c.done:
+				if time.Since(c.at) >= answerTTL {
+					delete(s.flights, k)
+				}
+			default:
+			}
+		}
+	}
+	c := &flightCall{done: make(chan struct{})}
+	s.flights[key] = c
+	s.mu.Unlock()
+	go func() {
+		c.e, c.err = fn()
+		c.at = time.Now()
+		close(c.done)
+	}()
+	return c
 }
 
 const (
@@ -254,9 +319,32 @@ func (s *Service) Run(ctx context.Context, who Who, q string, only []string, emi
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			c, cancel := context.WithTimeout(ctx, timeout)
-			defer cancel()
-			e, err := fn(c)
+			key := source + "\x00" + who.OrgID + "\x00" + who.PrincipalID + "\x00" + strings.ToLower(q) + "\x00" + strconv.Itoa(who.per())
+			call := s.flight(key, func() (Event, error) {
+				// The call outlives a request that gave up on it, so the next keystroke or the results page finds its answer ready.
+				c, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+				defer cancel()
+				return fn(c)
+			})
+			var e Event
+			var err error
+			if who.Quick {
+				select {
+				case <-call.done:
+					e, err = call.e, call.err
+				case <-time.After(orDefault(s.QuickWait, defaultQuickWait)):
+					e, err = Event{}, context.DeadlineExceeded
+				case <-ctx.Done():
+					return
+				}
+			} else {
+				select {
+				case <-call.done:
+					e, err = call.e, call.err
+				case <-ctx.Done():
+					return
+				}
+			}
 			e.Source = source
 			if err != nil {
 				e = Event{Source: source}

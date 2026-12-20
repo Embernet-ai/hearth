@@ -43,12 +43,12 @@ func (f channelListFinder) Channels(ctx context.Context, orgID, principalID, q s
 	return out, nil
 }
 
-// calendarFinder finds events within a year either side of today on the person's own calendar and the ones shared with them.
+// calendarFinder finds events from two months back to six ahead on the person's own calendar and the ones shared with them.
 type calendarFinder struct{ c calpkg.Store }
 
 func (f calendarFinder) Events(ctx context.Context, orgID, principalID, q string, limit int) ([]usearch.EntryHit, error) {
 	now := time.Now()
-	entries, err := f.c.Between(ctx, orgID, principalID, now.AddDate(-1, 0, 0), now.AddDate(1, 0, 0))
+	entries, err := f.c.Between(ctx, orgID, principalID, now.AddDate(0, -2, 0), now.AddDate(0, 6, 0))
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +274,7 @@ func (s *Server) getSearchAPI(w http.ResponseWriter, r *http.Request) {
 	// The page asks each source for enough to fill several pages and the facets; the dropdown asks for as many as it shows.
 	who.PerGroup = 40
 	if quick {
-		who.PerGroup = max(size, 3)
+		who.PerGroup, who.Quick = max(size, 3), true
 	}
 	if !who.Restricted && s.az != nil {
 		if held, err := s.az.Capabilities(r.Context(), id.OrgID, id.PrincipalID); err == nil {

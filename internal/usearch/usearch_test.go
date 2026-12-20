@@ -352,3 +352,36 @@ func TestDocumentsCarryTheirOwnerAndSpaceAndAFileTakesItsDocuments(t *testing.T)
 		}
 	}
 }
+
+func TestQuickLeavesASlowSourceOutAndTheNextAskFindsItsAnswerReady(t *testing.T) {
+	ops := &opsFake{delay: 120 * time.Millisecond, hits: []emberops.SearchHit{{Doctype: "Asset", Name: "A1", Title: "Press", Route: "/app/asset/A1"}}}
+	s := &Service{Docs: docsFake{}, OpsBase: "https://ops.example.com", Ops: ops, QuickWait: 30 * time.Millisecond}
+	quick := Who{OrgID: "o", PrincipalID: "a", Quick: true}
+	got, _ := collect(s, quick, "press", SourceOps)
+	if got[SourceOps].Error == "" || len(got[SourceOps].Groups) != 0 {
+		t.Fatalf("the slow source should be a note, not results: %+v", got[SourceOps])
+	}
+	time.Sleep(200 * time.Millisecond)
+	got, _ = collect(s, quick, "press", SourceOps)
+	if got[SourceOps].Error != "" || len(got[SourceOps].Groups) != 1 {
+		t.Fatalf("the finished answer should be waiting: %+v", got[SourceOps])
+	}
+	ops.mu.Lock()
+	calls := ops.calls
+	ops.mu.Unlock()
+	if calls != 1 {
+		t.Fatalf("EmberOps was asked %d times for one query", calls)
+	}
+}
+
+func TestOnePersonsAnswerIsNeverHandedToAnother(t *testing.T) {
+	ops := &opsFake{hits: []emberops.SearchHit{{Doctype: "Asset", Name: "A1", Title: "Press", Route: "/app/asset/A1"}}}
+	s := &Service{Docs: docsFake{}, OpsBase: "https://ops.example.com", Ops: ops}
+	collect(s, Who{OrgID: "o", PrincipalID: "a"}, "press", SourceOps)
+	collect(s, Who{OrgID: "o", PrincipalID: "b"}, "press", SourceOps)
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	if ops.calls != 2 {
+		t.Fatalf("two people shared one answer: %d calls", ops.calls)
+	}
+}
