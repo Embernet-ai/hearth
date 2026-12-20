@@ -355,3 +355,36 @@ func (p *Postgres) Verify(ctx context.Context, subjects core.Subjects, hits []Hi
 	}
 	return kept, nil
 }
+
+// DocMeta is who owns a document and which space it sits in, for the filters on a result page.
+type DocMeta struct {
+	OwnerID, OwnerName, SpaceID, SpaceName string
+}
+
+// DocMeta reads the owner and the space of documents already found. It adds nothing to what a person may see: the ids come from a
+// search that was already filtered by their grants, and this only labels them.
+func (p *Postgres) DocMeta(ctx context.Context, orgID string, ids []string) (map[string]DocMeta, error) {
+	out := map[string]DocMeta{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := p.db.Query(ctx, `
+		SELECT d.id::text, d.owner_id::text, COALESCE(pr.display_name, ''), COALESCE(d.space_id::text, ''), COALESCE(sp.name, '')
+		  FROM documents d
+		  LEFT JOIN principals pr ON pr.id = d.owner_id
+		  LEFT JOIN spaces sp ON sp.id = d.space_id
+		 WHERE d.org_id = $1 AND d.id = ANY($2::uuid[])`, orgID, ids)
+	if err != nil {
+		return nil, fmt.Errorf("search: document labels: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var m DocMeta
+		if err := rows.Scan(&id, &m.OwnerID, &m.OwnerName, &m.SpaceID, &m.SpaceName); err != nil {
+			return nil, err
+		}
+		out[id] = m
+	}
+	return out, rows.Err()
+}

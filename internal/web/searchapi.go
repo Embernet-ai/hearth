@@ -330,6 +330,13 @@ func (s *Server) getSearchAPI(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, resp)
 }
 
+func firstOf(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
 func setKeys(m map[string]bool) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -350,10 +357,10 @@ func hitOut(g usearch.Group, it usearch.Item) searchHitOut {
 	h := searchHitOut{App: app, Type: typ, ID: it.ID, Title: it.Title, Breadcrumb: []string{}, Snippet: it.Snippet, URL: it.Href, External: it.External,
 		Updated: it.Updated, Status: it.Status, Tags: []string{}}
 	if it.Owner != "" {
-		h.Owner = &searchPerson{ID: it.Owner, Name: it.Owner}
+		h.Owner = &searchPerson{ID: firstOf(it.OwnerID, it.Owner), Name: it.Owner}
 	}
 	if it.Place != "" {
-		h.Place = &searchPerson{ID: it.Place, Name: it.Place}
+		h.Place = &searchPerson{ID: firstOf(it.PlaceID, it.Place), Name: it.Place}
 		h.Breadcrumb = []string{it.Place}
 	}
 	return h

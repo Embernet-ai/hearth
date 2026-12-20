@@ -350,6 +350,8 @@ type Deps struct {
 	OpsSearch usearch.OpsFinder
 	// ThothSearch searches Thoth as the signed-in person for the top bar. Nil when this install has no Thoth.
 	ThothSearch usearch.ThothFinder
+	// SearchLabels names the owner and space of document hits. Nil leaves those hits unlabelled.
+	SearchLabels usearch.DocLabels
 	// SearchOrigins are the sites whose own search bars may call GET /api/search with the person's Hearth session (the same sites that
 	// may frame the chat).
 	SearchOrigins []string

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"github.com/Embernet-ai/hearth/internal/usearch"
 	"net/http/httptest"
 	"testing"
 )
@@ -80,5 +81,20 @@ func TestSourcesForTheAppFilter(t *testing.T) {
 	}
 	if got := sourcesFor([]string{"university"}); len(got) != 1 || got[0] != "ops" {
 		t.Fatalf("%v", got)
+	}
+}
+
+func TestFacetKeysAreIdsAndLabelsAreNames(t *testing.T) {
+	h := hitOut(usearch.Group{Key: "document", System: "hearth"}, usearch.Item{Owner: "Ann", OwnerID: "p1", Place: "Ops", PlaceID: "s1"})
+	if h.Owner.ID != "p1" || h.Owner.Name != "Ann" || h.Place.ID != "s1" || h.Place.Name != "Ops" {
+		t.Fatalf("%+v %+v", h.Owner, h.Place)
+	}
+	fc := facets([]searchHitOut{h}, searchFilter{})
+	if fc["person"][0].Key != "p1" || fc["person"][0].Label != "Ann" || fc["place"][0].Key != "s1" {
+		t.Fatalf("%+v", fc)
+	}
+	// A filter by id matches, and by the older name too.
+	if !(searchFilter{person: "p1"}).match(h, "") || !(searchFilter{place: "Ops"}).match(h, "") {
+		t.Fatal("filters")
 	}
 }
