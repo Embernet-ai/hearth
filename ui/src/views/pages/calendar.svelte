@@ -22,11 +22,24 @@
   $effect(() => {
     try {
       const saved = localStorage.getItem('hearth.cal.side');
-      side = saved === null ? window.innerWidth >= 900 : saved === '1';
+      side = saved === null ? window.innerWidth >= 1300 : saved === '1';
     } catch { /* storage may be off */ }
   });
+  // below 1700 px the day panel floats over the right of the month instead of taking a column from it, and starts folded, so the month
+  // keeps the width its titles need (Google Calendar keeps its side panel narrow for the same reason)
+  let overlay = $state(false);
   let agendaOpen = $state(true);
-  $effect(() => { try { const a = localStorage.getItem('hearth.cal.agenda'); if (a !== null) agendaOpen = a === '1'; } catch { /* storage may be off */ } });
+  $effect(() => {
+    const fit = () => { overlay = window.innerWidth > 1100 && window.innerWidth < 1700; };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  });
+  $effect(() => {
+    let saved: string | null = null;
+    try { saved = localStorage.getItem('hearth.cal.agenda'); } catch { /* storage may be off */ }
+    agendaOpen = saved !== null ? saved === '1' : !overlay;
+  });
   const toggleAgenda = () => {
     agendaOpen = !agendaOpen;
     try { localStorage.setItem('hearth.cal.agenda', agendaOpen ? '1' : '0'); } catch { /* storage may be off */ }
@@ -79,7 +92,38 @@
   // guests: a filter over the people from the office
   let guestQ = $state('');
   let guestN = $state(0);
-  const countGuests = (f: HTMLElement) => { guestN = f.querySelectorAll('input[name=guests]:checked').length; };
+  let picked: string[] = $state([]);
+  const countGuests = (f: HTMLElement) => {
+    picked = Array.from(f.querySelectorAll('input[name=guests]:checked')).map((i) => (i as HTMLInputElement).value);
+    guestN = picked.length;
+  };
+  // free or busy for the guests at the chosen time, and the find-a-time view (Google Calendar: support.google.com/calendar/answer/37085)
+  let addStart = $state('');
+  let addEnd = $state('');
+  let fb: any = $state(null);
+  let fbTimer: any;
+  $effect(() => {
+    const s = addStart, e = addEnd, ids = picked.slice();
+    clearTimeout(fbTimer);
+    if (!ids.length || !s) { fb = null; return; }
+    fbTimer = setTimeout(async () => {
+      try {
+        const r = await fetch('/calendar/freebusy?people=' + ids.join(',') + '&starts=' + encodeURIComponent(s) + '&ends=' + encodeURIComponent(e), { credentials: 'same-origin' });
+        if (r.ok) fb = await r.json();
+      } catch { /* offline: the guests simply show no status */ }
+    }, 250);
+  });
+  const fbOf = (id: string) => (fb?.people ?? []).find((p: any) => p.id === id);
+  const useSlot = (sl: any) => { addStart = sl.starts; addEnd = sl.ends; };
+  const shiftDay = (n: number) => {
+    const mv = (v: string) => { const d = new Date(v); d.setDate(d.getDate() + n); const z = (x: number) => String(x).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()); };
+    addStart = mv(addStart); if (addEnd) addEnd = mv(addEnd);
+  };
+  const FB_FROM = 8, FB_H = 28;
+  const mins = (v: string) => { const t = (v || '').split('T')[1]; if (!t) return 0; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const fbTop = (m: number) => Math.max(0, (m - FB_FROM * 60) / 60 * FB_H);
+  const fbHeight = (a: number, b: number) => Math.max(2, (Math.min(b, 20 * 60) - Math.max(a, FB_FROM * 60)) / 60 * FB_H);
+  const fbSameDay = $derived(!!fb && (addStart || '').startsWith(fb.date));
 
   // colours: a swatch changes one calendar's colour and saves it
   let colorForm: HTMLFormElement | undefined = $state();
@@ -91,6 +135,7 @@
     colorValue.value = (ev.currentTarget as HTMLInputElement).value;
     colorForm.requestSubmit();
   };
+  $effect(() => { addStart = startDefault; addEnd = endDefault; });
   const startDefault = $derived((cp?.Date ?? F.dateonly(dot?.Month)) + "T09:00");
   const endDefault = $derived((cp?.Date ?? F.dateonly(dot?.Month)) + "T10:00");
   const dayHref = (d: string) => "/calendar?v=day&date=" + F.dateonly(d) + keep;
@@ -100,24 +145,38 @@
 {#snippet actions(e)}
                     <div  class="row">
                       {#if F.t(dot?.Meet?.On)}<form  method="post"  action="/meetings"  data-event-meeting={S(e?.ID)}><input  type="hidden"  name="event"  value={S(e?.ID)}><button  class="small"  title="Start or join the video meeting for this event">Join meeting</button></form>{/if}
-                      {#if !F.t(e?.Shared) || F.t(e?.Editable)}
-                        {#if F.t(e?.SeriesID)}
-                          <details  data-series-edit={S(e?.ID)}>
+                      {#if (!F.t(e?.Shared) || F.t(e?.Editable)) && !F.t(e?.GuestOf)}
+                          <details  data-event-edit={S(e?.ID)}  data-series-edit={F.t(e?.SeriesID) ? S(e?.ID) : undefined}>
                             <summary  class="ghost small">Change</summary>
                             <form  method="post"  action={"/calendar/" + S(e?.ID) + "/edit"}  class="stack">
+                              <input  type="hidden"  name="back"  value={hereQ}>
                               <input  name="title"  required value={S(e?.Title)}  aria-label="Title">
                               <input  name="location"  value={S(e?.Place)}  placeholder="Where"  aria-label="Where">
                               <input  name="starts"  type="datetime-local"  required value={F.dateonly(e?.StartsAt) + "T" + F.timeofday(e?.StartsAt)}  aria-label="From">
                               <input  name="ends"  type="datetime-local"  value={F.dateonly(e?.EndsAt) + "T" + F.timeofday(e?.EndsAt)}  aria-label="To">
                               <input  name="notes"  value={S(e?.Notes)}  placeholder="Notes"  aria-label="Notes">
+                              {#if (cp?.Guests ?? []).length}
+                              <details  class="guests"  data-event-guests>
+                                <summary>Guests</summary>
+                                <input  type="hidden"  name="guests_set"  value="1">
+                                <ul  class="guestlist">
+                                  {#each cp.Guests as g}
+                                  <li><label  class="key"><input  type="checkbox"  name="guests"  value={g.ID}  checked={(e?.Attendees ?? []).some((a) => a.ID === g.ID)}> {g.Name}</label></li>
+                                  {/each}
+                                </ul>
+                              </details>
+                              {/if}
+                              {#if F.t(e?.SeriesID)}
                               <fieldset  class="scope"><legend  class="muted small">Change</legend>
                                 <label><input  type="radio"  name="scope"  value="this"  checked> This event</label>
                                 <label><input  type="radio"  name="scope"  value="following"> This and following events</label>
                                 <label><input  type="radio"  name="scope"  value="all"> All events</label>
                               </fieldset>
+                              {/if}
                               <button  class="small">Save</button>
                             </form>
                           </details>
+                        {#if F.t(e?.SeriesID)}
                           <details  data-series-delete={S(e?.ID)}>
                             <summary  class="ghost small">Delete</summary>
                             <form  method="post"  action={"/calendar/" + S(e?.ID) + "/delete"}  class="stack"  data-event-delete={S(e?.ID)}>
@@ -130,11 +189,31 @@
                             </form>
                           </details>
                         {:else}
-                          <form  method="post"  action={"/calendar/" + S(e?.ID) + "/delete"}  data-confirm="Delete this event?"  data-event-delete={S(e?.ID)}><button  class="ghost small">Delete</button></form>
+                          <form  method="post"  action={"/calendar/" + S(e?.ID) + "/delete"}  data-confirm={(e?.Attendees ?? []).length ? "Cancel this event? Its guests are told." : "Delete this event?"}  data-event-delete={S(e?.ID)}><button  class="ghost small">Delete</button></form>
                         {/if}
                       {/if}
                     </div>
 
+{/snippet}
+
+{#snippet guestbox(e)}
+  {#if F.t(e?.GuestOf)}
+    <p  class="small"  data-invited-by>Invited by {e?.Organizer}</p>
+    <form  method="post"  action={"/calendar/" + S(e?.ID) + "/respond"}  class="row rsvp"  data-rsvp={S(e?.ID)}>
+      <input  type="hidden"  name="back"  value={hereQ}>
+      <span  class="muted small">Going?</span>
+      {#each [["yes", "Yes"], ["no", "No"], ["maybe", "Maybe"]] as [v, l]}
+      <button  type="submit"  name="answer"  value={v}  class={"small" + (S(e?.MyResponse) === v ? " on" : " ghost")}  aria-pressed={S(e?.MyResponse) === v}>{l}</button>
+      {/each}
+    </form>
+  {/if}
+  {#if (e?.Attendees ?? []).length}
+    <ul  class="attendees small"  data-attendees>
+      {#each e.Attendees as a}
+      <li  class={"ans " + S(a.Response)}  data-answer={S(a.Response)}><span  class="dotans"  aria-hidden="true"></span>{a.Name} <span  class="muted">{S(a.Response) === "needs" ? "has not answered" : S(a.Response) === "yes" ? "is going" : S(a.Response) === "no" ? "is not going" : "may go"}</span></li>
+      {/each}
+    </ul>
+  {/if}
 {/snippet}
 
 {#snippet evpop(e, ctx)}
@@ -142,6 +221,7 @@
     <h4>{e?.Title}</h4>
     <p  class="muted small">{F.date(e?.StartsAt)}{#if !F.t(e?.AllDay) && S(e?.Kind) !== "holiday"}, {F.timeofday(e?.StartsAt)} to {F.timeofday(e?.EndsAt)}{/if}{#if F.t(e?.OwnerName)}<br>{e?.OwnerName}{/if}{#if F.t(e?.Place)}<br>{e?.Place}{/if}</p>
     {#if F.t(e?.Notes)}<p  class="small notes">{e?.Notes}</p>{/if}
+    {@render guestbox(e)}
     {#if F.t(e?.Repeats)}<p  class="muted small"  data-repeats>{e?.Repeats}{#if F.t(e?.Changed)} &middot; this one was changed{/if}</p>{/if}
     {#if F.t(e?.ID) && S(e?.Kind) === "event" && !S(e?.Title).startsWith("Out: ") && !e?.Masked}
     {@render actions(e)}
@@ -211,7 +291,7 @@
   </div>
   {/if}
 
-  <div  class={"calgrid" + (side ? "" : " noside") + (agendaOpen ? "" : " noagenda")}>
+  <div  class={"calgrid" + (side ? "" : " noside") + (agendaOpen ? "" : " noagenda") + (overlay ? " over" : "")}  data-cal-grid>
     <aside  class="calside"  data-cal-side  aria-label="Calendars"  hidden={!side}>
       {#if cp}
       <div  class="mini"  data-mini>
@@ -341,7 +421,7 @@
 
     {#if cp}
     <aside  class="calagenda"  data-agenda  aria-label="The day"  hidden={!agendaOpen}>
-      <h2>{#if cp.AgendaOf}{cp.AgendaOf}: {/if}{F.date(cp.Date)}</h2>
+      <h2>{#if cp.AgendaOf}{cp.AgendaOf}: {/if}{F.date(cp.Date)}{#if overlay}<button  type="button"  class="ghost iconbtn closeday"  aria-label="Close the day list"  data-agenda-close  onclick={toggleAgenda}>&times;</button>{/if}</h2>
       <ul  class="agenda">
         {#each cp.Agenda ?? [] as a}
         <li  style={"--c:" + colorFor(a)}>
@@ -362,9 +442,9 @@
       <h3>Add event</h3>
       <input  name="title"  required placeholder="Add title"  aria-label="Title"  class="bigtitle">
       <div  class="row wrap">
-        <input  id="starts"  name="starts"  type="datetime-local"  required aria-label="From"  value={startDefault}>
+        <input  id="starts"  name="starts"  type="datetime-local"  required aria-label="From"  bind:value={addStart}>
         <span  class="muted">to</span>
-        <input  id="ends"  name="ends"  type="datetime-local"  aria-label="To"  value={endDefault}>
+        <input  id="ends"  name="ends"  type="datetime-local"  aria-label="To"  bind:value={addEnd}>
         <label  class="key"  for="all_day"><input  id="all_day"  name="all_day"  type="checkbox"  value="1"> All day</label>
       </div>
       <div  class="row wrap"  data-repeat>
@@ -407,9 +487,31 @@
         <input  type="search"  placeholder="Find a person"  aria-label="Find a person"  bind:value={guestQ}>
         <ul  class="guestlist"  onchange={(e) => countGuests(e.currentTarget)}>
           {#each cp.Guests as g}
-          <li  hidden={!!(guestQ && !S(g.Name).toLowerCase().includes(guestQ.toLowerCase()))}><label  class="key"><input  type="checkbox"  name="guests"  value={g.ID}> {g.Name}</label></li>
+          <li  hidden={!!(guestQ && !S(g.Name).toLowerCase().includes(guestQ.toLowerCase()))}><label  class="key"><input  type="checkbox"  name="guests"  value={g.ID}> {g.Name}</label>{#if picked.includes(g.ID) && fbOf(g.ID)}<span  class={"fbstat " + (fbOf(g.ID).free ? "free" : "busy")}  data-freebusy={fbOf(g.ID).free ? "free" : "busy"}>{fbOf(g.ID).free ? "Free" : "Busy then"}</span>{/if}</li>
           {/each}
         </ul>
+      </details>
+      <details  class="findtime"  data-find-time>
+        <summary>Find a time</summary>
+        {#if fb}
+        <div  class="row spread fbnav"><button  type="button"  class="ghost small"  onclick={() => shiftDay(-1)}>&lsaquo; Day</button><b>{F.date(fb.date)}</b><button  type="button"  class="ghost small"  onclick={() => shiftDay(1)}>Day &rsaquo;</button></div>
+        <div  class="fbgrid"  style={"--n:" + fb.people.length}  data-fb-grid>
+          <div  class="fbhours">{#each Array.from({ length: 12 }, (_, i) => FB_FROM + i) as h}<span  style={"height:" + FB_H + "px"}>{h}:00</span>{/each}</div>
+          {#each fb.people as p}
+          <div  class="fbcol"  style={"height:" + (12 * FB_H) + "px"}  title={p.name}>
+            <span  class="fbname">{p.name}</span>
+            {#each p.busy as b}<i  class="fbbusy"  style={"top:" + fbTop(b[0]) + "px;height:" + fbHeight(b[0], b[1]) + "px"}></i>{/each}
+            {#if fbSameDay}<i  class="fbpick"  style={"top:" + fbTop(mins(addStart)) + "px;height:" + fbHeight(mins(addStart), mins(addEnd) || mins(addStart) + 60) + "px"}></i>{/if}
+          </div>
+          {/each}
+        </div>
+        <p  class="muted small">Hatched blocks are busy. Private events show as busy with nothing else.</p>
+        {#if (fb.slots ?? []).length}
+        <div  class="row wrap fbslots"  data-fb-slots><span  class="muted small">Everybody is free:</span>{#each fb.slots as sl}<button  type="button"  class="ghost small"  onclick={() => useSlot(sl)}>{sl.label}</button>{/each}</div>
+        {:else}<p  class="muted small">No time this week in working hours when everybody is free.</p>{/if}
+        {:else}
+        <p  class="muted small">Add guests to see when they are free.</p>
+        {/if}
       </details>
       {/if}
       <input  name="location"  placeholder="Add location"  aria-label="Where">
@@ -515,10 +617,23 @@
   .plusmenu { position: absolute; right: 0; top: 3rem; z-index: 20; min-width: 17rem; padding: 0.35rem; display: grid; gap: 0.1rem; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
   .plusmenu button { text-align: left; background: transparent; border: 0; color: var(--fg); padding: 0.55rem 0.7rem; border-radius: 6px; cursor: pointer; font: inherit; }
   .plusmenu button:hover { background: var(--hover); }
-  .calgrid { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr) 15rem; gap: 1rem; align-items: start; }
+  .calgrid { display: grid; grid-template-columns: 12.5rem minmax(0, 1fr) 15rem; gap: 0.9rem; align-items: start; }
   .calgrid.noside { grid-template-columns: minmax(0, 1fr) 15rem; }
-  .calgrid.noagenda { grid-template-columns: 13.5rem minmax(0, 1fr); }
+  .calgrid.noagenda { grid-template-columns: 12.5rem minmax(0, 1fr); }
   .calgrid.noside.noagenda { grid-template-columns: minmax(0, 1fr); }
+  /* a middle width: the day panel floats over the month's right edge, so the month keeps its columns */
+  .calgrid.over, .calgrid.over.noagenda { grid-template-columns: 12.5rem minmax(0, 1fr); }
+  .calgrid.over.noside, .calgrid.over.noside.noagenda { grid-template-columns: minmax(0, 1fr); }
+  .calgrid.over { position: relative; }
+  .calgrid.over .calagenda { position: absolute; right: 0; top: 0; width: 17rem; max-height: calc(100vh - 12rem); overflow: auto; z-index: 30; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
+  .closeday { float: right; min-width: 1.8rem; min-height: 1.8rem; font-size: 1.1rem; }
+  .rsvp { gap: 0.4rem; align-items: center; }
+  .rsvp button.on { background: var(--accent) !important; color: var(--accent-fg, #fff) !important; border-color: var(--accent) !important; font-weight: 700; }
+  .attendees { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.15rem; }
+  .attendees .dotans { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; margin-right: 0.4rem; border: 2px solid var(--muted); box-sizing: border-box; }
+  .attendees .yes .dotans { background: #2e9e5b; border-color: #2e9e5b; }
+  .attendees .no .dotans { background: #d1433f; border-color: #d1433f; }
+  .attendees .maybe .dotans { border-color: #d19a1f; background: color-mix(in srgb, #d19a1f 40%, transparent); }
   .calagenda[hidden] { display: none; }
   .more { display: block; padding: 0 0.45rem; color: var(--muted); text-decoration: none; }
   .more:hover { color: var(--fg); }
@@ -576,6 +691,20 @@
   .dialogpop h3 { margin: 0 0 0.5rem; }
   .addform { gap: 0.6rem; }
   .addform .bigtitle { font-size: 1.2rem; padding: 0.4rem 0.2rem; background: transparent; border: 0; border-bottom: 2px solid var(--line-strong); border-radius: 0; }
+  .guestlist li { display: flex; justify-content: space-between; gap: 0.5rem; }
+  .fbstat { font-size: 0.72rem; padding: 0 0.4rem; border-radius: 999px; border: 1px solid currentColor; }
+  .fbstat.free { color: #2e9e5b; }
+  .fbstat.busy { color: #d1433f; }
+  .findtime { margin: 0.2rem 0; }
+  .fbnav { justify-content: space-between; margin: 0.3rem 0; }
+  .fbgrid { display: grid; grid-template-columns: 3rem repeat(var(--n), minmax(0, 1fr)); border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; margin-top: 0.3rem; }
+  .fbhours { padding-top: 1.4rem; }
+  .fbhours span { display: block; font-size: 0.68rem; color: var(--muted); text-align: right; padding-right: 0.3rem; box-sizing: border-box; }
+  .fbcol { position: relative; margin-top: 1.4rem; border-left: 1px solid var(--line); background-image: repeating-linear-gradient(to bottom, transparent 0 27px, var(--line) 27px 28px); }
+  .fbname { position: absolute; top: -1.4rem; left: 0; right: 0; text-align: center; font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fbbusy { position: absolute; left: 2px; right: 2px; border-radius: 3px; background: repeating-linear-gradient(135deg, color-mix(in srgb, #d1433f 55%, transparent) 0 5px, color-mix(in srgb, #d1433f 25%, transparent) 5px 10px); }
+  .fbpick { position: absolute; left: 0; right: 0; border: 2px solid var(--accent); border-radius: 3px; pointer-events: none; }
+  .fbslots { gap: 0.3rem; align-items: center; }
   .guestlist { list-style: none; margin: 0.4rem 0 0; padding: 0; max-height: 9rem; overflow: auto; display: grid; gap: 0.15rem; }
   .row.end { justify-content: flex-end; gap: 0.5rem; }
   /* the hours: a column of hour labels and one column a day, an hour being 48px */
@@ -602,6 +731,10 @@
     .calside { order: 3; }
     .calagenda { order: 2; }
     .calmain { order: 1; }
+  }
+  /* a title in the month reads on up to two lines before it is cut, as a narrow day cell has little room for one */
+  @media (min-width: 701px) {
+    :global(table.calendar .evchip.hc-ev) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
   }
   @media (max-width: 700px) {
     .calbar h1 { font-size: 1.1rem; }

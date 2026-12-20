@@ -1837,6 +1837,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /calendar", s.postCalendarEvent)
 	authed.HandleFunc("POST /calendar/{id}/delete", s.deleteCalendarEvent)
 	authed.HandleFunc("POST /calendar/{id}/edit", s.postCalendarEdit)
+	authed.HandleFunc("POST /calendar/{id}/respond", s.postCalendarRespond)
+	authed.HandleFunc("GET /calendar/freebusy", s.getFreeBusy)
 	authed.HandleFunc("POST /calendar/feed", s.postCalendarFeed)
 	authed.HandleFunc("POST /calendar/dav", s.postCalendarDAV)
 	authed.HandleFunc("POST /calendar/dav/{id}/remove", s.postCalendarDAVRemove)

@@ -356,3 +356,72 @@ func (s *Calendar) Feed(ctx context.Context, token string, now time.Time) (strin
 	}
 	return name, entries, nil
 }
+
+// GuestEvent reads one event by its Hearth id as its organizer, for a guest who was invited to it. Frappe hides a Private event from
+// everybody but its owner, so it is read through the addon, for the organizer alone. nil means the organizer has no such event, or it was archived.
+func (s *Calendar) GuestEvent(ctx context.Context, organizerID, id string) (*calendar.Entry, error) {
+	emails, err := s.Dir.Emails(ctx)
+	if err != nil || emails[organizerID] == "" {
+		return nil, err
+	}
+	r, err := s.C.PersonEvent(ctx, emails[organizerID], id)
+	if err != nil || r == nil || r.S("hearth_deleted_at") != "" {
+		return nil, err
+	}
+	return &calendar.Entry{ID: id, Kind: calendar.KindEvent, Title: r.S("subject"), Notes: r.S("description"), Place: r.S("hearth_location"),
+		StartsAt: r.T("starts_on", s.loc()), EndsAt: r.T("ends_on", s.loc()), AllDay: r.B("all_day")}, nil
+}
+
+var _ calendar.GuestSource = (*Calendar)(nil)
+var _ calendar.Updater = (*Calendar)(nil)
+
+// Update changes an event in place. A person's own event goes through the addon, which answers for that person alone; a department's
+// is Public and is written as the service account when the person may manage it, the rule Delete already follows.
+func (s *Calendar) Update(ctx context.Context, orgID, actorID, id string, p calendar.Params) error {
+	if strings.TrimSpace(p.Title) == "" {
+		return errors.New("calendar: an event needs a title")
+	}
+	if p.StartsAt.IsZero() {
+		return errors.New("calendar: an event needs a start")
+	}
+	end := p.EndsAt
+	if !end.After(p.StartsAt) {
+		if p.AllDay {
+			y, m, d := p.StartsAt.Date()
+			end = time.Date(y, m, d, 23, 59, 59, 0, p.StartsAt.Location())
+		} else {
+			end = p.StartsAt.Add(time.Hour)
+		}
+	}
+	allDay := 0
+	if p.AllDay {
+		allDay = 1
+	}
+	vals := map[string]any{"subject": strings.TrimSpace(p.Title), "description": strings.TrimSpace(p.Notes), "hearth_location": strings.TrimSpace(p.Place),
+		"starts_on": s.tsv(p.StartsAt), "ends_on": s.tsv(end), "all_day": allDay}
+	if emails, err := s.Dir.Emails(ctx); err == nil && emails[actorID] != "" {
+		found, err := s.C.PersonEventUpdate(ctx, emails[actorID], id, vals)
+		if err != nil {
+			return err
+		}
+		if found {
+			return nil
+		}
+	}
+	if r, found, err := s.findEvent(ctx, id); err != nil {
+		return err
+	} else if found && r.S("hearth_deleted_at") == "" {
+		if _, err := s.C.Upsert(ctx, "Event", id, vals); err != nil {
+			if isForbidden(err) {
+				return calendar.ErrNotFound
+			}
+			return err
+		}
+		return nil
+	}
+	// One a connector brought into Hearth's own table.
+	if u, ok := s.Store.(calendar.Updater); ok {
+		return u.Update(ctx, orgID, actorID, id, p)
+	}
+	return calendar.ErrNotFound
+}

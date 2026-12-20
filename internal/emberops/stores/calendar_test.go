@@ -322,3 +322,37 @@ func TestAnEventThatEndsWhenItStartsStillHasAnEnd(t *testing.T) {
 		}
 	}
 }
+
+// With EmberOPS holding the events, a guest still reads the organizer's event (GuestEvent, as the organizer) and the organizer's change
+// reaches the Event in place (Update), so one record is what every guest sees.
+func TestAGuestReadsAnEmberOPSEventAndTheOrganizerChangesIt(t *testing.T) {
+	e := newEnv(t)
+	s := &stores.Calendar{Base: e.base, Dir: e.dir, PG: calPeople{}}
+	ctx := e.as("ann-tok")
+	d := time.Date(2026, 3, 3, 9, 0, 0, 0, time.UTC)
+	ev, err := s.Create(ctx, org, ann, calendar.Params{Title: "Walkdown", Place: "Dock 2", StartsAt: d, EndsAt: d.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GuestEvent(ctx, ann, ev.ID)
+	if err != nil || got == nil || got.Title != "Walkdown" || got.Place != "Dock 2" || !got.StartsAt.Equal(d) {
+		t.Fatalf("the guest's read of the organizer's event: %+v, %v", got, err)
+	}
+	if none, err := s.GuestEvent(ctx, ann, "no-such-event"); err != nil || none != nil {
+		t.Fatalf("an event that is not there: %+v, %v", none, err)
+	}
+	later := d.Add(3 * time.Hour)
+	if err := s.Update(ctx, org, ann, ev.ID, calendar.Params{Title: "Walkdown, moved", Place: "Dock 5", StartsAt: later, EndsAt: later.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.GuestEvent(ctx, ann, ev.ID)
+	if err != nil || got == nil || got.Title != "Walkdown, moved" || got.Place != "Dock 5" || !got.StartsAt.Equal(later) {
+		t.Fatalf("the guest after the organizer's change: %+v, %v", got, err)
+	}
+	if n := len(e.f.All("Event")); n != 1 {
+		t.Fatalf("%d Events, want the one record changed in place", n)
+	}
+	if err := s.Update(ctx, org, ann, "no-such-event", calendar.Params{Title: "x", StartsAt: later}); !errors.Is(err, calendar.ErrNotFound) {
+		t.Fatalf("changing an event that is not there: %v", err)
+	}
+}

@@ -315,6 +315,8 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 		Exec:      execPage,
 		DAV:       s.davPage(r, fresh),
 		Cal:       cp,
+		// A calendar uses the whole width of the window: the month needs it for titles to read.
+		Wide: true,
 	}
 	if vw == "month" {
 		pgd.Days = monthGrid(time.Date(focus.Year(), focus.Month(), 1, 0, 0, 0, 0, time.Local), entries)
@@ -441,9 +443,6 @@ func (s *Server) postCalendarEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	params.Rule, params.TZ = rule, start.Location().String()
 	guests := s.eventGuests(r, id.PrincipalID, r.Form["guests"])
-	if len(guests) > 0 {
-		params.Notes = strings.TrimSpace(params.Notes + "\nGuests: " + guestNames(guests))
-	}
 	var err2 error
 	var made *cal.Entry
 	// An event for a colleague whose calendar was shared with edit rights goes on their calendar.
@@ -463,7 +462,11 @@ func (s *Server) postCalendarEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err2 == nil && len(guests) > 0 {
-		s.inviteGuests(r, made, params, guests)
+		owner := id.PrincipalID
+		if o := strings.TrimSpace(r.FormValue("calendar")); o != "" {
+			owner = o
+		}
+		s.inviteGuests(r, owner, made, params, guests)
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
@@ -496,18 +499,16 @@ func repeatRule(r *http.Request, start time.Time) (string, error) {
 	return cal.BuildRule(f)
 }
 
-// postCalendarEdit changes a repeating event: this occurrence, this and the following ones, or all of them.
+// postCalendarEdit changes an event. A repeating one is changed for this occurrence, this and the following ones, or all of them; a single
+// one in place. Either way its guests read the organizer's event, so they see the change, and each is told. The guest list on the form,
+// when it carries one (guests_set), becomes the event's guest list.
 func (s *Server) postCalendarEdit(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	if err := r.ParseForm(); err != nil {
 		s.fail(w, r, http.StatusBadRequest, "malformed form")
 		return
 	}
-	rep, ok := s.calendar.(cal.Repeater)
-	if !ok {
-		s.fail(w, r, http.StatusNotFound, "repeating events are not on in this deployment")
-		return
-	}
+	evID := r.PathValue("id")
 	allDay := r.FormValue("all_day") != ""
 	start, err := parseWhen(r.FormValue("starts"), allDay)
 	if err != nil {
@@ -523,7 +524,19 @@ func (s *Server) postCalendarEdit(w http.ResponseWriter, r *http.Request) {
 		end = start
 	}
 	params := cal.Params{Title: r.FormValue("title"), Notes: r.FormValue("notes"), Place: r.FormValue("location"), StartsAt: start, EndsAt: end, AllDay: allDay}
-	err = rep.ChangeScoped(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), cal.ParseScope(r.FormValue("scope")), params)
+	if cal.IsOccurrence(evID) {
+		rep, ok := s.calendar.(cal.Repeater)
+		if !ok {
+			s.fail(w, r, http.StatusNotFound, "repeating events are not on in this deployment")
+			return
+		}
+		err = rep.ChangeScoped(r.Context(), id.OrgID, id.PrincipalID, evID, cal.ParseScope(r.FormValue("scope")), params)
+	} else if up, ok := s.calendar.(cal.Updater); ok {
+		err = up.Update(r.Context(), id.OrgID, id.PrincipalID, evID, params)
+	} else {
+		s.fail(w, r, http.StatusNotFound, "events cannot be changed on this deployment")
+		return
+	}
 	switch {
 	case errors.Is(err, cal.ErrNotFound), errors.Is(err, cal.ErrNotARepeat):
 		s.fail(w, r, http.StatusForbidden, "that is not yours to change")
@@ -532,7 +545,35 @@ func (s *Server) postCalendarEdit(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "calendar: "))
 		return
 	}
-	http.Redirect(w, r, "/calendar?month="+start.Format("2006-01"), http.StatusSeeOther)
+	if r.FormValue("guests_set") != "" {
+		s.setGuests(r, evID, params, s.eventGuests(r, id.PrincipalID, r.Form["guests"]))
+	}
+	http.Redirect(w, r, backToCalendar(r.FormValue("back")), http.StatusSeeOther)
+}
+
+// postCalendarRespond is a guest's answer to an invitation: yes, no or maybe. The organizer is told.
+func (s *Server) postCalendarRespond(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	_ = r.ParseForm()
+	gs, ok := s.calendar.(cal.GuestStore)
+	if !ok || gs.Guests() == nil {
+		s.fail(w, r, http.StatusNotFound, "invitations are not on in this deployment")
+		return
+	}
+	if _, ok := cal.ParseAnswer(r.FormValue("answer")); !ok {
+		s.fail(w, r, http.StatusBadRequest, "answer yes, no or maybe")
+		return
+	}
+	switch err := gs.Guests().Respond(r.Context(), id.OrgID, id.PrincipalID, cal.KeyOf(r.PathValue("id")), r.FormValue("answer")); {
+	case errors.Is(err, cal.ErrNotFound):
+		s.fail(w, r, http.StatusForbidden, "you were not invited to that")
+		return
+	case err != nil:
+		s.log.ErrorContext(r.Context(), "answer an invitation", "error", err)
+		s.fail(w, r, http.StatusInternalServerError, "could not save your answer")
+		return
+	}
+	http.Redirect(w, r, backToCalendar(r.FormValue("back")), http.StatusSeeOther)
 }
 
 func (s *Server) deleteCalendarEvent(w http.ResponseWriter, r *http.Request) {
