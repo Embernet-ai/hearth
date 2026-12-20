@@ -25,6 +25,8 @@ type MeetPage struct {
 	Error   string
 	// Me is the signed-in person, so the page can tell which meetings are theirs to end.
 	Me string
+	// Admin is an admin or super admin, who may end any meeting going on.
+	Admin bool
 }
 
 func (s *Server) meetOn() bool { return s.meet != nil && s.meet.On() }
@@ -49,6 +51,7 @@ func (s *Server) meetErr(w http.ResponseWriter, r *http.Request, err error) {
 func (s *Server) meetData(w http.ResponseWriter, r *http.Request) (*MeetPage, bool) {
 	id := auth.From(r.Context())
 	pg := MeetPage{On: s.meetOn(), Me: id.PrincipalID, Notice: r.URL.Query().Get("notice")}
+	pg.Admin, _ = s.auth.IsAdmin(r.Context(), id.OrgID, id.PrincipalID)
 	if pg.On {
 		pg.DialIn = s.meet.DialInNumber()
 		var err error
@@ -121,7 +124,12 @@ func (s *Server) postMeetingVerb(w http.ResponseWriter, r *http.Request) {
 	notice := ""
 	switch r.PathValue("verb") {
 	case "end":
-		err, notice = s.meet.End(r.Context(), id.OrgID, id.PrincipalID, mid), "The meeting has ended."
+		if admin, _ := s.auth.IsAdmin(r.Context(), id.OrgID, id.PrincipalID); admin {
+			err = s.meet.EndAsAdmin(r.Context(), id.OrgID, id.PrincipalID, mid)
+		} else {
+			err = s.meet.End(r.Context(), id.OrgID, id.PrincipalID, mid)
+		}
+		notice = "The meeting has ended."
 	case "record":
 		err, notice = s.meet.StartRecording(r.Context(), id.OrgID, id.PrincipalID, mid), "Recording."
 	case "record-stop":

@@ -984,6 +984,8 @@ func run() error {
 	if cfg.WorkerEnabled {
 		go keepClockTidy(ctx, schedSvc, log)
 		go machineSvc.Run(ctx)
+		// A meeting whose room has sat empty for three minutes ends by itself, whoever started it and whatever became of them.
+		go meetSvc.RunSweeper(ctx, time.Minute, 3*time.Minute)
 		if uniSvc != nil {
 			go keepUniversity(ctx, uniSvc, machineSvc, vordSyncSvc, cfg.UniversityAssigners, cfg.UniversityPoll, log)
 		}

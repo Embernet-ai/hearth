@@ -37,7 +37,7 @@
       <thead><tr><th>Meeting</th><th>Started by</th><th>Started</th><th></th></tr></thead>
       <tbody>
         {#each F.rng(dot?.Meet?.Open) as [k1, m]}
-        <tr data-meeting={S(m?.ID)}><td>{m?.Title}{#if F.t(m?.Recording)} <span class="rec"><i></i>Recording</span>{/if}</td><td>{m?.StartedByName}</td><td>{F.timeofday(m?.StartedAt)}</td><td><a class="chip" href={"/meetings/" + S(m?.ID)}>Join</a></td></tr>
+        <tr data-meeting={S(m?.ID)}><td>{m?.Title}{#if F.t(m?.Recording)} <span class="rec"><i></i>Recording</span>{/if}</td><td>{m?.StartedByName}</td><td>{F.timeofday(m?.StartedAt)}</td><td class="row"><a class="chip" href={"/meetings/" + S(m?.ID)}>Join</a>{#if F.t(dot?.Meet?.Admin) || S(m?.StartedBy) === S(dot?.Meet?.Me)}<form method="post" action={"/meetings/" + S(m?.ID) + "/end"} data-confirm="End this meeting for everybody?"><button type="submit" class="ghost small" data-end-meeting>End</button></form>{/if}</td></tr>
         {/each}
       </tbody>
     </table>
