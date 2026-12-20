@@ -72,7 +72,7 @@ describe('the reshaped rail (Patrick 2026-12-20)', () => {
     const foot = visibleItems(tail, withOps);
     const labels = foot.map((i) => i.label);
     expect(labels.slice(-2)).toEqual(['Knowledge base', 'Settings']);
-    expect(foot.find((i) => i.label === 'Knowledge base')?.external?.(withOps)).toBe('https://ops.example/app/help-article');
+    expect(foot.find((i) => i.label === 'Knowledge base')?.external?.(withOps)).toBe('https://ops.example/desk/help-article');
     expect(groups.flatMap((g) => g.items).map((i) => i.label)).not.toContain('Knowledge base');
     expect(visibleItems(tail, page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' } }) as any).map((i) => i.label)).not.toContain('Knowledge base');
   });
