@@ -1,6 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
-  // Admin: the management pages in one place, each behind the same gate it always had. The list is the rail's own (lib/rail.ts).
+  // Admin: the management pages in one dense, grouped list: a row per page with its one-line purpose, each behind the same gate it always
+  // had. The list is the rail's own (lib/rail.ts), so the rail and this page cannot disagree.
   import { adminItems } from '../../lib/rail';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const shown = $derived(adminItems.filter((i) => !i.show || i.show(pg)));
@@ -9,23 +10,25 @@
 
 <section class="admin">
   <div class="row spread"><h1>Admin</h1></div>
-  <p class="muted small">Reports, approvals, templates, tags and the other pages that run the place. Settings has its own entry.</p>
   {#each groups as g}
-    <h2>{g}</h2>
-    <div class="adminlist" data-admin-group={g}>
-      {#each shown.filter((i) => i.group === g) as i (i.href)}
-        {@const n = i.badge?.(pg)}
-        <a class="card admincard" href={i.href} data-admin-item={i.href}>
-          <strong>{i.label}</strong>{#if n}<span class="unread">{n}</span>{/if}
-          <span class="muted small">{i.about}</span>
-        </a>
-      {/each}
-    </div>
+    <h2 class="adminhead">{g}</h2>
+    <table class="list adminlist" data-admin-group={g}>
+      <tbody>
+        {#each shown.filter((i) => i.group === g) as i (i.href)}
+          {@const n = i.badge?.(pg)}
+          <tr data-admin-row={i.href}>
+            <td class="adminname"><a href={i.href} data-admin-item={i.href}>{i.label}</a>{#if n}<span class="unread">{n}</span>{/if}</td>
+            <td class="muted small">{i.about}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
   {/each}
 </section>
 
 <style>
-  .adminlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
-  .admincard { display: grid; gap: 0.25rem; text-decoration: none; color: inherit; }
-  .admincard:hover { background: var(--hover); }
+  .adminhead { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 1.1rem 0 0.25rem; }
+  .adminlist td { padding: 0.45rem 0.6rem; }
+  .adminname { white-space: nowrap; width: 11rem; font-weight: 600; }
+  @media (max-width: 800px) { .adminname { width: auto; } .adminlist tr { display: grid; } .adminlist td { padding: 0.3rem 0.6rem; } }
 </style>
