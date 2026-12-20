@@ -191,6 +191,7 @@ export function installPanels(Session) {
       t = setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(() => s.spellPass(), { timeout: 2000 }) : s.spellPass()), 800)
     }
     s.editor.on('update', later)
+    s.host.querySelector('.rd-scroll').addEventListener('scroll', later, { passive: true })
     later()
     s.editor.view.dom.addEventListener('contextmenu', (ev) => s.spellMenu(ev))
   }
@@ -207,10 +208,26 @@ export function installPanels(Session) {
   }
 
   // every misspelled word in the page as a DOM range, for the highlight and for the check dialog
-  P.misspellings = async function () {
+  // near=true looks only at the blocks on screen and a screen either side of them, which is all the underlines need and keeps a very long document quick to type in;
+  // the dialog looks at everything
+  P.misspellings = async function (near) {
     const sp = await loadSpeller()
     const out = []
     const root = this.editor.view.dom
+    const scopes = []
+    if (near) {
+      const h = window.innerHeight
+      for (const c of root.children) {
+        const r = c.getBoundingClientRect()
+        if (r.bottom > -h && r.top < 2 * h) scopes.push(c)
+        else if (r.top >= 2 * h) break
+      }
+    } else scopes.push(root)
+    for (const scope of scopes) this.scanSpelling(sp, scope, out)
+    return out
+  }
+
+  P.scanSpelling = function (sp, root, out) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (n.parentElement && n.parentElement.closest('code, pre, .rd-nospell')) continue
@@ -218,6 +235,7 @@ export function installPanels(Session) {
       WORD.lastIndex = 0
       for (let m = WORD.exec(text); m; m = WORD.exec(text)) {
         if (this.isWrong(sp, m[0])) out.push({ word: m[0], node: n, at: m.index })
+        if (out.length >= 5000) return out
       }
     }
     return out
@@ -225,7 +243,7 @@ export function installPanels(Session) {
 
   P.spellPass = async function () {
     if (!window.CSS || !CSS.highlights || typeof Highlight === 'undefined' || !this.host.isConnected) return
-    const bad = await this.misspellings()
+    const bad = (await this.misspellings(true)).slice(0, 300)
     const hl = new Highlight()
     for (const b of bad) {
       const r = document.createRange()
