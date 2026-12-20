@@ -284,6 +284,7 @@ func (s *Server) getSearchAPI(w http.ResponseWriter, r *http.Request) {
 
 	var all []searchHitOut
 	partial := []partialOut{}
+	pending := []string{}
 	var evs []usearch.Event
 	s.usearch.Run(r.Context(), who, qv.Get("q"), sourcesFor(setKeys(f.apps)), func(e usearch.Event) {
 		if !e.Done {
@@ -294,6 +295,10 @@ func (s *Server) getSearchAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, e := range evs {
+		if e.Pending {
+			pending = append(pending, sourceApp(e.Source))
+			continue
+		}
 		if e.Error != "" {
 			partial = append(partial, partialOut{App: sourceApp(e.Source), Note: e.Error})
 		}
@@ -321,7 +326,7 @@ func (s *Server) getSearchAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	hi := min(lo+size, total)
 	resp := map[string]any{"q": strings.TrimSpace(qv.Get("q")), "total": total, "page": page, "size": size,
-		"hits": append([]searchHitOut{}, matched[lo:hi]...), "partial": partial}
+		"hits": append([]searchHitOut{}, matched[lo:hi]...), "partial": partial, "pending": dedup(pending)}
 	if !quick {
 		resp["facets"] = facets(all, f)
 	}
@@ -335,6 +340,18 @@ func firstOf(a, b string) string {
 		return a
 	}
 	return b
+}
+
+func dedup(in []string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, v := range in {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func setKeys(m map[string]bool) []string {

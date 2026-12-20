@@ -355,10 +355,10 @@ func TestDocumentsCarryTheirOwnerAndSpaceAndAFileTakesItsDocuments(t *testing.T)
 
 func TestQuickLeavesASlowSourceOutAndTheNextAskFindsItsAnswerReady(t *testing.T) {
 	ops := &opsFake{delay: 120 * time.Millisecond, hits: []emberops.SearchHit{{Doctype: "Asset", Name: "A1", Title: "Press", Route: "/app/asset/A1"}}}
-	s := &Service{Docs: docsFake{}, OpsBase: "https://ops.example.com", Ops: ops, QuickWait: 30 * time.Millisecond}
+	s := &Service{Docs: docsFake{}, OpsBase: "https://ops.example.com", Ops: ops, QuickWait: 75 * time.Millisecond}
 	quick := Who{OrgID: "o", PrincipalID: "a", Quick: true}
 	got, _ := collect(s, quick, "press", SourceOps)
-	if got[SourceOps].Error == "" || len(got[SourceOps].Groups) != 0 {
+	if got[SourceOps].Pending == false || len(got[SourceOps].Groups) != 0 || got[SourceOps].Error != "" {
 		t.Fatalf("the slow source should be a note, not results: %+v", got[SourceOps])
 	}
 	time.Sleep(200 * time.Millisecond)
