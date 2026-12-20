@@ -76,6 +76,9 @@ const (
 	ActionExport       = "export.download"
 	ActionPersonAdd    = "person.add"
 	ActionPersonStatus = "person.status"
+	// ActionPersonAvatar is a picture set or removed on somebody's profile. The actor is who did it, the entity is whose picture it is, and
+	// the two differ when an admin changes somebody else's.
+	ActionPersonAvatar = "person.avatar"
 	// ActionPersonContractor marks an account as a contractor's, or clears it.
 	ActionPersonContractor = "person.contractor"
 	// ActionPersonReportsExempt sets or clears a person's exemption from owing daily reports.

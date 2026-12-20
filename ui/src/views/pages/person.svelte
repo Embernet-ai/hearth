@@ -1,6 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import Avatar from '../../components/Avatar.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 </script>
@@ -14,10 +15,18 @@
 
 <section>
   <p  class="small"><a  href={("/people")}>&larr; All people</a></p>
-  <h1>{v_p?.DisplayName}
+  <h1><Avatar id={S(v_p?.PrincipalID)} name={S(v_p?.DisplayName)} cls="lg" /> {v_p?.DisplayName}
     {#if F.t(v_p?.IsOwner)}<span  class="tag">owner</span>{/if}
     {#if F.t(F.ne(v_p?.Status, "active"))}<span  class="tag over">{v_p?.Status}</span>{/if}
   </h1>
+  <form  method="post"  action={"/people/" + S(v_p?.PrincipalID) + "/avatar"}  enctype="multipart/form-data"  class="row avatarset">
+    <input  type="hidden"  name="back"  value={S(v_back)}>
+    <label  for="pavatar"  class="muted">Their picture</label>
+    <input  id="pavatar"  type="file"  name="avatar"  accept="image/png,image/jpeg,image/gif,image/webp"  required>
+    <button  type="submit"  class="ghost small">Set it</button>
+    <button  type="submit"  class="ghost small"  formaction={"/people/" + S(v_p?.PrincipalID) + "/avatar/remove"}  formnovalidate>Remove it</button>
+    <span  class="muted small">They are told you changed it.</span>
+  </form>
   <p  class="muted small">
     {#if F.t(v_p?.Email)}{v_p?.Email}{:else}Signs in with single sign-on{/if} &middot;
     last seen {#if F.t(v_p?.LastLoginAt)}{F.ago(v_p?.LastLoginAt)}{:else}never{/if}
