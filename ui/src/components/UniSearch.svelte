@@ -5,6 +5,7 @@
   import { iconPaths } from '../lib/usearchicons';
   import { searchHook } from '../lib/searchhook';
   import { layer } from '../lib/kbd';
+  import AskCard from './AskCard.svelte';
 
   let query = $state('');
   let st = $state<USearchState | null>(null);
@@ -12,6 +13,8 @@
   let input = $state<HTMLInputElement | null>(null);
   let list = $state<HTMLDivElement | null>(null);
   let opener: HTMLElement | null = null;
+  // Ctrl or Cmd with Enter asks the Notebook whatever is typed; the answer card counts these.
+  let askNow = $state(0);
 
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
   let scope = $state<'all' | 'hearth' | 'ops'>('all');
@@ -36,6 +39,18 @@
       openSearch();
     };
     return () => { searchHook.open = undefined; };
+  });
+
+  // The old Notebook address lands here as /?search=<question>: the search bar opens with the question in it.
+  $effect(() => {
+    const u = new URL(router.current, location.origin);
+    if (!u.searchParams.has('search')) return;
+    const text = u.searchParams.get('search') ?? '';
+    u.searchParams.delete('search');
+    router.go(u.pathname + u.search, true);
+    opener = document.activeElement as HTMLElement | null;
+    openSearch();
+    query = text;
   });
 
   function openFromButton(e: MouseEvent) {
@@ -119,6 +134,7 @@
     if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
     else if (e.key === 'Home' && items.length && e.ctrlKey) { e.preventDefault(); activeId = items[0].id; }
+    else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); askNow += 1; }
     else if (e.key === 'Enter') {
       const it = items.find((x) => x.id === activeId);
       if (it) { e.preventDefault(); openItem(it); }
@@ -185,13 +201,16 @@
       </div>
     {/if}
 
-    <div class="us-body" id="us-list" role="listbox" aria-label="Results" bind:this={list}>
+    <div class="us-body" bind:this={list}>
+      <AskCard query={query} {ready} {askNow} onUse={(t) => { query = t; input?.focus(); }} />
+      <div id="us-list" role="listbox" aria-label="Results">
       {#if !ready}
         <div class="us-hint">
           <p>Find anything you can open, in one place.</p>
           <ul>
             <li><span>Hearth</span> tasks, documents, contacts, companies, deals, chat, mail and people</li>
             <li><span class="ops">EmberOps</span> work orders, assets, purchase orders, suppliers, customers, items and the knowledge base</li>
+            <li><span>Notebook</span> ask a question and get an answer that names its sources</li>
           </ul>
         </div>
       {:else}
@@ -236,6 +255,7 @@
           <div class="us-none"><strong>Nothing found for “{query.trim()}”</strong><span>Try fewer words, or check the spelling.</span></div>
         {/if}
       {/if}
+      </div>
     </div>
 
     <div class="us-foot" class:quiet={!line}>

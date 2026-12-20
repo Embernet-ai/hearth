@@ -136,3 +136,28 @@
   .us-keys { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .us-panel, .us-backdrop, .us-bar::after { animation: none; } }
+
+/* ---- the Notebook's answer, in the panel ---- */
+.us-ask { display: grid; gap: var(--s-2); padding: 0 var(--s-1) var(--s-2); }
+.us-ask-card { margin: 0 var(--s-1); padding: 0 var(--s-3) var(--s-3); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); display: grid; gap: var(--s-2); }
+.us-ask-card .us-ask-gh { position: static; padding: var(--s-3) 0 0; background: transparent; }
+.us-ask-q { margin: 0; font-size: 0.875rem; color: var(--muted); }
+.us-ask-text { margin: 0; white-space: pre-wrap; font-size: 1rem; line-height: 1.55; }
+.us-ask-h { margin: var(--s-1) 0 0; font-size: 0.875rem; }
+.us-ask-sources { margin: 0; padding-left: 1.4rem; display: grid; gap: var(--s-2); font-size: 0.875rem; }
+.us-ask-sources p { margin: 0.15rem 0 0; }
+.us-ask-quiet { margin: 0; font-size: var(--t-xs); color: var(--muted); line-height: 1.45; }
+.us-ask-tag { font-size: var(--t-2xs); padding: 0.05rem 0.4rem; border-radius: var(--en-r-pill); border: 1px solid var(--line); color: var(--muted); }
+.us-ask-error { margin: 0; color: var(--bad, #b42318); font-size: 0.875rem; }
+.us-ask-btn { justify-self: start; min-height: 2.25rem; max-width: 100%; padding: 0 var(--s-3); border-radius: var(--en-r-pill); font-weight: 650; background: var(--tint); border: 1px solid var(--accent-dim); color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.us-ask-btn.small { min-height: 1.875rem; margin-top: var(--s-2); }
+.us-ask-wait { display: inline-flex; gap: 0.35rem; align-items: center; }
+.us-ask-old .us-gh { position: static; }
+.us-ask-fold { margin: 0 var(--s-1); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: 10px; }
+.us-ask-fold + .us-ask-fold { margin-top: var(--s-1); }
+.us-ask-fold summary { cursor: pointer; font-size: 0.875rem; font-weight: 600; }
+.us-ask-fold .us-ask-text { margin-top: var(--s-2); }
+.us-ask kbd { font-family: var(--en-font); font-size: var(--t-2xs); padding: 0.1rem 0.3rem; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); }
+.notebook-dots::after { content: ""; animation: notebook-dots 1.2s steps(4, end) infinite; }
+@keyframes notebook-dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+@media (prefers-reduced-motion: reduce) { .notebook-dots::after { animation: none; content: "…"; } }
