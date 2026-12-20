@@ -12,7 +12,7 @@ const shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : nul
 const css = [fs.readFileSync(path.join(root, '..', 'internal/web/static/hearth.css'), 'utf8')];
 for (const f of fs.readdirSync(path.join(root, 'dist/_astro')).filter((f) => f.endsWith('.css')).sort()) css.push(fs.readFileSync(path.join(root, 'dist/_astro', f), 'utf8'));
 const style = css.join('\n').replace(/url\(\/_astro\/[^)]*\)/g, 'url()');
-const base = { Title: '', Path: '/', Version: '2.56.6', Message: '', Today: '2026-12-19', Identity: { PrincipalID: 'me', OrgID: 'o', DisplayName: 'Pat Ryan', Subjects: [], MustChangePassword: false }, Build: { Revision: '8e5aa24c1f0b', Profile: 'release' }, Can: {}, IsAdmin: true, SalesNav: true, MeetingsOn: true };
+const base = { Title: '', Path: '/', Version: '2.56.7', Message: '', Today: '2026-12-19', Identity: { PrincipalID: 'me', OrgID: 'o', DisplayName: 'Pat Ryan', Subjects: [], MustChangePassword: false }, Build: { Revision: '8e5aa24c1f0b', Profile: 'release' }, Can: {}, IsAdmin: true, SalesNav: true, MeetingsOn: true };
 const mx = { Admin: true, Configured: true, Connected: true, Address: 'pat@fireballz.ai', Domain: 'fireballz.ai', ListsOn: true, Folder: 'Inbox' };
 const day = (d, entries) => ({ Date: `2026-12-${String(d).padStart(2, '0')}T00:00:00Z`, InMonth: true, Today: d === 19, Entries: entries });
 const week = (n, f) => Array.from({ length: 7 }, (_, i) => day(n + i, f(n + i)));
