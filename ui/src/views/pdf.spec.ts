@@ -16,6 +16,6 @@ describe('the PDF viewer page', () => {
 
   test('reads the file through the permission-checked attachment route, never from outside', () => {
     expect(d.querySelector('a[data-pdf-download]')?.getAttribute('href')).toBe('/documents/d1/files/f1');
-    expect(d.innerHTML).not.toMatch(/https?:\/\//);
+    expect(d.documentElement.innerHTML).not.toMatch(/https?:\/\//);
   });
 });

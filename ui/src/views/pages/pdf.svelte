@@ -67,7 +67,7 @@
       problem = e?.name === 'PasswordException' ? 'This PDF is protected by a password.' : 'This PDF could not be opened.';
     }
   });
-  onDestroy(() => { thumbObserver?.disconnect(); task?.destroy?.(); pdf?.destroy?.(); document.body.classList.remove('pdf-printing'); document.querySelector('.pdf-printarea')?.remove(); });
+  onDestroy(() => { if (typeof document === 'undefined') return; thumbObserver?.disconnect(); task?.destroy?.(); pdf?.destroy?.(); document.body.classList.remove('pdf-printing'); document.querySelector('.pdf-printarea')?.remove(); });
 
   function go(n: number) { if (pdfViewer && n >= 1 && n <= pages) pdfViewer.currentPageNumber = n; }
   function jump(e: Event) { e.preventDefault(); const n = parseInt(pageInput, 10); if (Number.isFinite(n)) go(Math.min(Math.max(n, 1), pages)); pageInput = String(page); }

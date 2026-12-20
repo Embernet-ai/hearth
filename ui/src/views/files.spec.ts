@@ -31,6 +31,43 @@ describe('the Files page', () => {
   });
 });
 
+describe('Files in folders, with an Author', () => {
+  const org = {
+    ...Files, Space: 'eng', Sort: 'updated', Desc: true, CanMove: true, Here: '/files?space=eng', Author: '',
+    Crumbs: [{ ID: 'eng', Name: 'Engineering' }],
+    Folders: [{ ID: 'wt', Name: 'White Team', Files: 4, Sub: 2 }],
+    Authors: [{ ID: 'u1', Name: 'Ada Lovelace', Files: 2 }, { ID: 'u2', Name: 'Alan Turing', Files: 1 }],
+    List: [
+      { ID: 'm1', Title: 'Safety manual', Kind: 'pdf', KindLabel: 'PDF', Href: '/pdf/m1', UpdatedAt: '2026-12-19T10:00:00Z', Author: 'Ada Lovelace', AuthorID: 'u1', FolderID: 'eng', Folder: 'Engineering', SizeLabel: '42 KB' },
+    ],
+  };
+  it('shows folders as rows to open, a breadcrumb back up, and the departments as the top', () => {
+    const d = draw('files', page({ Files: org }));
+    expect(d.querySelector('[data-folder-list] a[href="/files?space=wt"]')?.textContent).toContain('White Team');
+    const path = d.querySelector('[data-files-path]')!;
+    expect(path.querySelector('a[href="/files"]')?.textContent).toBe('Files');
+    expect(path.querySelector('strong')?.textContent).toBe('Engineering');
+    expect(d.querySelector('[data-folder-list] [data-folder="wt"]')?.textContent).toContain('2 folders');
+  });
+  it('gives every file its Author, type, folder, updated and size, and a PDF its own row', () => {
+    const d = draw('files', page({ Files: org }));
+    const tds = [...d.querySelectorAll('tr[data-file="m1"] td')].map((t) => t.textContent?.replace(/\s+/g, ' ').trim());
+    expect(tds.slice(0, 3)).toEqual(['Safety manual', 'Ada Lovelace', 'PDF']);
+    expect(tds[3]).toBe('Engineering');
+    expect(tds[5]).toBe('42 KB');
+    expect(d.querySelector('tr[data-file="m1"] a')!.getAttribute('href')).toBe('/pdf/m1');
+  });
+  it('sorts by any column and filters by Author, and an admin can move a file', () => {
+    const d = draw('files', page({ Files: org }));
+    expect([...d.querySelectorAll('th a[data-sort]')].map((a) => a.getAttribute('data-sort'))).toEqual(['name', 'author', 'kind', 'folder', 'updated', 'size']);
+    expect(d.querySelector('th a[data-sort="author"]')!.getAttribute('href')).toBe('/files?space=eng&sort=author&dir=asc');
+    expect([...d.querySelectorAll('#file-author option')].map((o) => o.textContent)).toEqual(['Everyone', 'Ada Lovelace (2)', 'Alan Turing (1)']);
+    expect(d.querySelector('tr[data-file="m1"] form[action="/documents/m1/space"] input[name=back]')!.getAttribute('value')).toBe('/files?space=eng');
+    const plain = draw('files', page({ Files: { ...org, CanMove: false } }));
+    expect(plain.querySelector('form[action="/documents/m1/space"]')).toBeNull();
+  });
+});
+
 describe('the Admin page', () => {
   it('lists the management pages the reader is allowed, each linking to its address', () => {
     const d = draw('admin', page({ SalesNav: true, Can: { finance: true, time_all: true }, ApprovalsWaiting: 1 }));
