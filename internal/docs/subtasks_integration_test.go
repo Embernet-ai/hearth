@@ -460,3 +460,27 @@ func TestClosePermissionIsTheParents(t *testing.T) {
 		t.Fatalf("Dave's close left a subtask open: %+v", s)
 	}
 }
+
+// A change that says KeepBody copies the title but never replaces the body the editor wrote: EmberOps' copy of a body lags the editor's.
+func TestAnExternalChangeThatKeepsTheBodyLeavesTheEditorsBody(t *testing.T) {
+	f := setup(t)
+	alice := f.subj(t, f.alice)
+	c := f.closeTree(t, alice)
+	p, err := f.svc.Get(context.Background(), f.org, alice, c.parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.ApplyExternal(context.Background(), f.org, c.parent, docs.ExternalChange{
+		Title: p.Title + " renamed in EmberOps", Body: "a stale copy of the body", KeepBody: true, Modified: "2026-12-20 10:00:00", By: f.alice,
+		Task: &docs.ExternalTask{Status: p.Task.Status, Priority: p.Task.Priority},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.svc.Get(context.Background(), f.org, alice, c.parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Body != p.Body || got.Title != p.Title+" renamed in EmberOps" {
+		t.Fatalf("body %q (was %q), title %q", got.Body, p.Body, got.Title)
+	}
+}

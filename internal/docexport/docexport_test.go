@@ -397,3 +397,25 @@ func TestPdfReadsBack(t *testing.T) {
 		t.Error("a file that is not a PDF must be refused")
 	}
 }
+
+func TestFromMarkdownReadsWhatTheEditorWritesBack(t *testing.T) {
+	md := "# Agreement\n\nI agree to **the terms** and *the rest*, see [the site](https://example.com).\n\n- one\n- two\n\n1. first\n2. second\n\n> quoted\n\n---\n\n```\ncode here\n```\n"
+	res := FromMarkdown([]byte(md))
+	kinds := []string{}
+	for _, n := range res.Doc.Content {
+		kinds = append(kinds, n.Type)
+	}
+	want := []string{"heading", "paragraph", "bulletList", "orderedList", "blockquote", "horizontalRule", "codeBlock"}
+	if strings.Join(kinds, ",") != strings.Join(want, ",") {
+		t.Fatalf("blocks %v, want %v", kinds, want)
+	}
+	back := Markdown(res.Doc)
+	for _, s := range []string{"# Agreement", "**the terms**", "*the rest*", "[the site](https://example.com)", "- one", "1. first", "code here"} {
+		if !strings.Contains(back, s) {
+			t.Errorf("the Markdown written back lacks %q:\n%s", s, back)
+		}
+	}
+	if e := FromMarkdown(nil); len(e.Doc.Content) != 1 || e.Doc.Content[0].Type != "paragraph" {
+		t.Errorf("an empty document is one empty paragraph: %+v", e.Doc)
+	}
+}

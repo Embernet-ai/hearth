@@ -77,8 +77,12 @@ func (s *Server) postDocESign(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "only someone who can edit the document asks for signatures"})
 		return
 	}
-	if d.BodyFormat != docs.BodyRich {
-		s.writeJSON(w, http.StatusConflict, map[string]string{"error": "open the document in the editor once before asking for signatures"})
+	// The body is read from the document itself and made rich on the spot when it is Markdown: with EmberOps behind Documents, the body that
+	// s.docs reads is EmberOps' copy, which lags the editor, and a Markdown import must not need the editor opened before it can be signed.
+	st, err := s.collab.RichBody(r.Context(), id.OrgID, id.Subjects, d.ID)
+	if err != nil || st.Format != docs.BodyRich {
+		s.log.ErrorContext(r.Context(), "esign body", "error", err)
+		s.writeJSON(w, http.StatusConflict, map[string]string{"error": "that document could not be prepared for signatures"})
 		return
 	}
 	var b struct {
@@ -95,7 +99,7 @@ func (s *Server) postDocESign(w http.ResponseWriter, r *http.Request) {
 	for _, g := range b.Signers {
 		in.Signers = append(in.Signers, esign.SignerIn{Name: g.Name, Email: g.Email})
 	}
-	req, err := s.esign.Create(r.Context(), id.OrgID, id.PrincipalID, d.ID, d.Title, d.Body, in)
+	req, err := s.esign.Create(r.Context(), id.OrgID, id.PrincipalID, d.ID, d.Title, st.Body, in)
 	if err != nil {
 		s.esignErr(w, r, err)
 		return

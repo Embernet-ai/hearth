@@ -16,6 +16,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/authz"
 	"github.com/Embernet-ai/hearth/internal/collab"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/esign"
 	"github.com/Embernet-ai/hearth/internal/platform/pg"
 	"github.com/Embernet-ai/hearth/internal/realtime"
 )
@@ -189,5 +190,76 @@ func TestRichDocumentRejectsStaleEditsAndTakesTheRetry(t *testing.T) {
 	var f string
 	if err := pools.Web.QueryRow(ctx, `SELECT body_format FROM document_versions WHERE document_id=$1 AND version=99`, d.ID).Scan(&f); err != nil || f != "rich" {
 		t.Fatalf("a version of a rich document must say rich: %q %v", f, err)
+	}
+}
+
+// A Markdown document that was imported and never opened in the editor is turned into a rich one on the server, and the rich body is the kind
+// a signature request accepts: nobody has to open the editor first.
+func TestAMarkdownImportBecomesARichBodyWithoutTheEditor(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pools, err := pg.Open(ctx, pg.DefaultOptions(dsn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pools.Close)
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
+	if err := pg.Migrate(ctx, pools, log); err != nil {
+		t.Fatal(err)
+	}
+	az := authz.New(pools.Web)
+	org, alice := uuid.NewString(), uuid.NewString()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pools.Web.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO orgs (id, slug, name) VALUES ($1,$2,'Rich Body Test')`, org, "rb-"+org[:8])
+	exec(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user','Alice')`, alice, org)
+	t.Cleanup(func() {
+		for _, q := range []string{`SELECT audit_purge_org($1)`, `DELETE FROM outbox WHERE org_id=$1`, `DELETE FROM grants WHERE org_id=$1`,
+			`DELETE FROM document_versions WHERE document_id IN (SELECT id FROM documents WHERE org_id=$1)`,
+			`DELETE FROM documents WHERE org_id=$1`, `DELETE FROM principals WHERE org_id=$1`, `DELETE FROM orgs WHERE id=$1`} {
+			_, _ = pools.Web.Exec(context.Background(), q, org)
+		}
+	})
+	as, err := az.SubjectsFor(ctx, org, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := docs.New(pools.Web, az).Create(ctx, org, as, docs.CreateParams{Kind: docs.KindDoc, Title: "Agreement", Body: "# Agreement\n\nI agree to **the terms**.\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.BodyFormat == docs.BodyRich {
+		t.Fatal("the imported Markdown document should start as Markdown")
+	}
+	e := collab.New(pools.Web, az, realtime.NewHub(log), log)
+	st, err := e.RichBody(ctx, org, as, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Format != "rich" {
+		t.Fatalf("format %q, want rich", st.Format)
+	}
+	fields, err := esign.Fields(st.Body)
+	if err != nil {
+		t.Fatalf("a signature request cannot read the converted body: %v\n%s", err, st.Body)
+	}
+	if len(fields) != 0 || !strings.Contains(st.Body, `"heading"`) || !strings.Contains(st.Body, `"bold"`) {
+		t.Errorf("converted body: %d fields, %s", len(fields), st.Body)
+	}
+	// Asking again returns the same rich body, and the history keeps what the document said before.
+	again, err := e.RichBody(ctx, org, as, d.ID)
+	if err != nil || again.Body != st.Body || again.Version != st.Version {
+		t.Errorf("second read: %v %+v", err, again)
+	}
+	var before int
+	if err := pools.Web.QueryRow(ctx, `SELECT count(*) FROM document_versions WHERE document_id=$1 AND body LIKE '# Agreement%'`, d.ID).Scan(&before); err != nil || before != 1 {
+		t.Errorf("the Markdown it was is kept in history: %d %v", before, err)
 	}
 }

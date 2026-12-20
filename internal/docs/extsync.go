@@ -33,7 +33,10 @@ type ExternalTask struct {
 // ExternalChange is one document as EmberOPS now holds it.
 type ExternalChange struct {
 	Title, Body string
-	Task        *ExternalTask
+	// KeepBody says the spine's body is the one to keep: the document was last edited in Hearth, or its body is a rich one that EmberOps
+	// never edits. The title and the task fields are still copied; Body is ignored.
+	KeepBody bool
+	Task     *ExternalTask
 	// AssigneeIDs, when non-nil, replaces the set of assignees; the primary is
 	// Task.AssigneeID.
 	AssigneeIDs []string
@@ -132,6 +135,9 @@ func (s *Service) ApplyExternal(ctx context.Context, orgID, id string, c Externa
 	// shows, and must not mint a version.
 	var recorded string
 	_ = tx.QueryRow(ctx, `SELECT modified FROM emberops_doc_sync WHERE document_id=$1 FOR UPDATE`, id).Scan(&recorded)
+	if c.KeepBody {
+		c.Body = curBody
+	}
 	same := c.Title == curTitle && c.Body == curBody
 	if t := c.Task; same && t != nil {
 		same = curStatus != nil && *curStatus == t.Status && curPrio != nil && *curPrio == t.Priority &&
