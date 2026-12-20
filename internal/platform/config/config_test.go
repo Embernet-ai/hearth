@@ -507,3 +507,17 @@ func TestEmbedOriginsAreTheNamedSitesPlusEmberOpsAndTheUniversity(t *testing.T) 
 		t.Errorf("embedOrigins = %q, want %q", got, want)
 	}
 }
+
+// Load must give the University's address its place in the origins: it was read after the list was made, so the University site could
+// neither frame the chat nor call the search.
+func TestLoadPutsTheUniversityAmongTheEmbedOrigins(t *testing.T) {
+	validEnv(t)
+	t.Setenv("HEARTH_UNIVERSITY_PUBLIC_URL", "https://university.example.com/")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(cfg.EmbedOrigins, " "), "https://university.example.com") {
+		t.Fatalf("origins %v", cfg.EmbedOrigins)
+	}
+}
