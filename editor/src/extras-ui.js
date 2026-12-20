@@ -1210,6 +1210,70 @@ export function installExtras(Session) {
     })
   }
 
+  // ---- accessibility checker ---------------------------------------------------------------------------------------------------
+  const lum = (hex) => {
+    let h = hex.replace('#', '')
+    if (h.length === 3) h = [...h].map((c) => c + c).join('')
+    const v = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+  }
+  // what the checker finds: { pos, what } in document order
+  P.a11yFindings = function () {
+    const out = []
+    const doc = this.editor.state.doc
+    let last = 0
+    doc.descendants((n, pos) => {
+      if (n.type.name === 'image' && !(n.attrs.alt || '').trim()) out.push({ pos, what: 'A picture has no alt text' })
+      if (n.type.name === 'drawing' && !(n.attrs.alt || '').trim()) out.push({ pos, what: 'A drawing has no alt text' })
+      if (n.type.name === 'heading') {
+        if (!n.textContent.trim()) out.push({ pos, what: 'A heading is empty' })
+        else if (last && n.attrs.level > last + 1) out.push({ pos, what: `Heading "${n.textContent.slice(0, 40)}" skips from level ${last} to ${n.attrs.level}` })
+        last = n.attrs.level
+      }
+      if (n.type.name === 'table') {
+        const first = n.firstChild && n.firstChild.firstChild
+        if (!first || first.type.name !== 'tableHeader') out.push({ pos, what: 'A table has no header row' })
+      }
+      if (n.isText) {
+        for (const m of n.marks) {
+          if (m.type.name === 'link' && /^(click here|here|link|read more|more)$/i.test(n.text.trim())) out.push({ pos, what: `The link "${n.text.trim()}" does not say where it goes` })
+          if (m.type.name === 'link' && /^https?:\/\//i.test(n.text.trim()) && n.text.length > 60) out.push({ pos, what: 'A very long web address is used as link text' })
+          if (m.type.name === 'textStyle' && m.attrs.color && /^#[0-9a-f]{3,6}$/i.test(m.attrs.color)) {
+            const l = lum(m.attrs.color)
+            const ratio = 1.05 / (l + 0.05)
+            if (ratio < 4.5) out.push({ pos, what: `Text "${n.text.slice(0, 30)}" has low contrast on white (${ratio.toFixed(1)} to 1, 4.5 is needed)` })
+          }
+        }
+      }
+      return true
+    })
+    return out
+  }
+  P.a11yDialog = function () {
+    const found = this.a11yFindings()
+    const body = el('div', 'rd-fields')
+    if (!found.length) body.appendChild(el('p', '', 'No problems found: every picture has alt text, headings go in order, tables have header rows, links say where they go, and colors have enough contrast.'))
+    for (const f of found.slice(0, 100)) {
+      const b = el('button', 'ghost small rd-a11y-item', f.what)
+      b.type = 'button'
+      b.addEventListener('click', () => {
+        const at = Math.min(f.pos, this.editor.state.doc.content.size)
+        const dlg = body.closest('dialog')
+        // the dialog puts the caret back where it was when it closes, so the jump happens after that
+        dlg.addEventListener('close', () => {
+          const d = this.editor.view.nodeDOM(at)
+          if (d && d.scrollIntoView) d.scrollIntoView({ block: 'center' })
+          const n = this.editor.state.doc.nodeAt(at)
+          if (n && n.isAtom && !n.isText) this.editor.chain().focus().setNodeSelection(at).run()
+          else this.editor.chain().focus().setTextSelection(Math.min(at + 1, this.editor.state.doc.content.size)).run()
+        }, { once: true })
+        dlg.close()
+      })
+      body.appendChild(b)
+    }
+    this.dialog(`Accessibility check: ${found.length} ${found.length === 1 ? 'issue' : 'issues'}`, body, () => {})
+  }
+
   P.extrasStart = function () {
     this.atMenuStart()
     this.tabsStart()

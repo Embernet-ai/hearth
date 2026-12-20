@@ -1993,6 +1993,7 @@ function toolbar(s) {
     btn('Drawing', 'Insert a drawing', () => s.drawingDialog()),
     btn('Video', 'Insert a video', () => s.videoDialog()),
     btn('Record', 'Record a video into the document', () => s.recordDialog()),
+    btn('Accessibility', 'Accessibility checker', () => s.a11yDialog()),
     btn('Bookmark', 'Insert a bookmark', () => s.bookmarkDialog()),
     btn('Tab', 'Add a document tab', () => s.addTab('')),
     btn('List style', 'List style and start at', () => s.listStyleDialog()),
@@ -2129,7 +2130,7 @@ function arrange(flat, s) {
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
     ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Insert a video', 'Record a video into the document', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
     ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
-    ['Tools', ['Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
+    ['Tools', ['Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
   ]
   const panels = menus.map(([name, keys]) => {
     const wrap = el('div', 'dk-menu')
