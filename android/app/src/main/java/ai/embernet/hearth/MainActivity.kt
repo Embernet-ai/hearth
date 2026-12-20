@@ -14,6 +14,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,7 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,21 +53,44 @@ import java.time.format.DateTimeFormatter
 class MainActivity : ComponentActivity() {
     private lateinit var store: Store
     private lateinit var api: Api
+    private lateinit var queue: OfflineQueue
+    /** Whether this phone has a token. Read again whenever the app comes back to the front, because the browser's sign-in ends in SignInActivity, not here. */
+    private val signed = mutableStateOf(false)
+
+    override fun onResume() {
+        super.onResume()
+        signed.value = store.signedIn
+        if (store.signedIn) StreamService.start(this)
+    }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         store = Store(this)
         api = Api(store)
+        queue = OfflineQueue(this, api)
         Notifier.channels(this)
         if (store.signedIn) StreamService.start(this)
+        openItem(intent)
         setContent { MaterialTheme { Column(Modifier.fillMaxSize().safeDrawingPadding()) { Root() } } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openItem(intent)
+    }
+
+    /** A tapped notification arrives as ai.embernet.hearth://item?path=/documents/x. The item opens on this phone's own Hearth, never on an address the notification supplied. */
+    private fun openItem(i: Intent?) {
+        val d = i?.data ?: return
+        if (d.scheme != "ai.embernet.hearth" || d.host != "item" || !store.signedIn) return
+        val path = d.getQueryParameter("path").orEmpty()
+        if (!path.startsWith("/") || path.startsWith("//") || path.contains("\\")) return
+        androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(store.server + path))
     }
 
     @Composable
     private fun Root() {
-        var signedIn by remember { mutableStateOf(store.signedIn) }
-        LaunchedEffect(Unit) { signedIn = store.signedIn }
-        if (!signedIn) Connect { signedIn = store.signedIn } else Home(onOut = { signedIn = false })
+        if (!signed.value) Connect { signed.value = store.signedIn } else Home(onOut = { signed.value = false })
     }
 
     /** The same step as the web app's /connect: type the address, the phone asks it whether it is a Hearth, and only then is it remembered. */
@@ -98,12 +123,15 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Home(onOut: () -> Unit) {
         var tab by remember { mutableStateOf(0) }
-        val titles = listOf("Today", "Calendar", "Settings")
+        val titles = listOf("Today", "Tasks", "Time", "Calendar", "Chat", "Settings")
         Column(Modifier.fillMaxSize()) {
-            TabRow(selectedTabIndex = tab) { titles.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) } }
+            ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) { titles.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) } }
             when (tab) {
                 0 -> Today()
-                1 -> CalendarTab()
+                1 -> TasksTab()
+                2 -> TimeTab()
+                3 -> CalendarTab()
+                4 -> ChatTab()
                 else -> SettingsTab(onOut)
             }
         }
@@ -158,11 +186,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** A fresh fix when the phone can give one within six seconds, otherwise the newest one it remembers; null with no permission or no fix at all. */
     @Suppress("MissingPermission")
     private fun lastFix(): Location? {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
         val lm = getSystemService(LocationManager::class.java)
-        return lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
+        val fresh = java.util.concurrent.atomic.AtomicReference<Location?>(null)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val provider = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.FUSED_PROVIDER).firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
+        if (provider != null) {
+            runCatching {
+                val listener = object : android.location.LocationListener {
+                    override fun onLocationChanged(l: Location) { fresh.set(l); gate.countDown() }
+                    @Deprecated("Deprecated in API 29") override fun onStatusChanged(p: String?, st: Int, e: Bundle?) {}
+                    override fun onProviderEnabled(p: String) {}
+                    override fun onProviderDisabled(p: String) {}
+                }
+                lm.requestLocationUpdates(provider, 0L, 0f, listener, android.os.Looper.getMainLooper())
+                gate.await(6, java.util.concurrent.TimeUnit.SECONDS)
+                lm.removeUpdates(listener)
+            }
+        }
+        return fresh.get() ?: lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
     }
 
     @Composable
@@ -189,6 +234,224 @@ class MainActivity : ComponentActivity() {
                         Text(e.optString("starts").take(16).replace('T', ' ') + if (e.optString("place").isNotEmpty()) "  " + e.optString("place") else "")
                     }
                 }
+            }
+        }
+    }
+
+    /** The person's assigned tasks and work orders; opening one shows its status, notes and photographs, all of which work with no signal and send when it returns. */
+    @Composable
+    private fun TasksTab() {
+        val scope = rememberCoroutineScope()
+        var open by remember { mutableStateOf<JSONObject?>(null) }
+        var list by remember { mutableStateOf(listOf<JSONObject>()) }
+        var err by remember { mutableStateOf("") }
+        var waiting by remember { mutableStateOf(queue.size) }
+        fun load() = scope.launch {
+            runCatching { withContext(Dispatchers.IO) { runCatching { queue.flush() }; api.myTasks().let { a -> (0 until a.length()).map { a.getJSONObject(it) } } } }
+                .onSuccess { list = it; err = "" }.onFailure { err = (it.message ?: "Could not read your tasks") + if (list.isNotEmpty()) " Showing what was loaded." else "" }
+            waiting = queue.size
+        }
+        LaunchedEffect(Unit) { while (true) { load().join(); kotlinx.coroutines.delay(20_000) } }
+        val o = open
+        if (o != null) {
+            TaskDetail(o, onBack = { open = null; load() }) { waiting = queue.size }
+            return
+        }
+        LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (waiting > 0) item { Text("$waiting waiting to send", color = MaterialTheme.colorScheme.primary) }
+            if (err.isNotEmpty()) item { Text(err) }
+            if (err.isEmpty() && list.isEmpty()) item { Text("Nothing is assigned to you.") }
+            items(list) { t ->
+                val st = t.optJSONObject("task")?.optString("status").orEmpty()
+                Card(Modifier.fillMaxWidth().clickable { open = t }) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(t.optString("title"), style = MaterialTheme.typography.titleMedium)
+                        Text(st.replace('_', ' '))
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun TaskDetail(t: JSONObject, onBack: () -> Unit, onQueued: () -> Unit) {
+        val scope = rememberCoroutineScope()
+        val id = t.optString("id")
+        var status by remember { mutableStateOf(t.optJSONObject("task")?.optString("status").orEmpty()) }
+        var note by remember { mutableStateOf("") }
+        var msg by remember { mutableStateOf("") }
+        val version = t.optLong("version")
+        fun send() = scope.launch { withContext(Dispatchers.IO) { runCatching { queue.flush() } }; onQueued() }
+        val shot = remember { java.io.File(cacheDir, "photos").apply { mkdirs() }.let { java.io.File(it, "next.jpg") } }
+        val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+            if (ok) { queue.add("/documents/$id/files", mapOf("caption" to "From the phone"), photo = shot); msg = "Photo kept. It sends when there is a signal."; onQueued(); send() }
+        }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onBack) { Text("Back") }
+            Text(t.optString("title"), style = MaterialTheme.typography.titleLarge)
+            if (t.optString("body").isNotBlank()) Text(t.optString("body").take(600))
+            Text("Status: ${status.replace('_', ' ')}")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("todo" to "To do", "in_progress" to "Doing", "blocked" to "Blocked", "done" to "Done").forEach { (k, label) ->
+                    if (status == k) Button(onClick = {}, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) { Text(label) }
+                    else OutlinedButton(onClick = {
+                        queue.add("/documents/$id/status", mapOf("status" to k, "version" to version.toString()))
+                        status = k; msg = "Saved. It sends when there is a signal."; onQueued(); send()
+                    }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) { Text(label) }
+                }
+            }
+            OutlinedTextField(note, { note = it }, label = { Text("Add a note") }, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = note.isNotBlank(), onClick = {
+                    queue.add("/documents/$id/comments", mapOf("body" to note)); note = ""; msg = "Note kept. It sends when there is a signal."; onQueued(); send()
+                }) { Text("Save note") }
+                OutlinedButton(onClick = {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.photos", shot)
+                    take.launch(uri)
+                }) { Text("Take photo") }
+            }
+            if (msg.isNotEmpty()) Text(msg)
+        }
+    }
+
+    private fun hm(min: Int) = "${min / 60}h ${min % 60}m"
+
+    /** Hours for the week: what the person recorded and whether it waits, a form to record more, and the hours that wait on their own decision. */
+    @Composable
+    private fun TimeTab() {
+        val scope = rememberCoroutineScope()
+        var entries by remember { mutableStateOf(listOf<JSONObject>()) }
+        var total by remember { mutableStateOf(0) }
+        var waiting by remember { mutableStateOf(listOf<JSONObject>()) }
+        var hours by remember { mutableStateOf("") }
+        var mins by remember { mutableStateOf("") }
+        var note by remember { mutableStateOf("") }
+        var msg by remember { mutableStateOf("") }
+        fun load() = scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val t = api.myTime()
+                    val a = t.optJSONArray("entries")
+                    val ap = runCatching { api.approvals() }.getOrNull()
+                    Triple(t.optInt("minutes"), (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it) }, (0 until (ap?.length() ?: 0)).map { ap!!.getJSONObject(it) })
+                }
+            }.onSuccess { (m, e, w) -> total = m; entries = e; waiting = w }.onFailure { msg = it.message ?: "Could not read your hours" }
+        }
+        LaunchedEffect(Unit) { load() }
+        LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Text("This week: ${hm(total)}", style = MaterialTheme.typography.titleLarge) }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(hours, { hours = it.filter(Char::isDigit) }, label = { Text("Hours") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(mins, { mins = it.filter(Char::isDigit) }, label = { Text("Minutes") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+            }
+            item { OutlinedTextField(note, { note = it }, label = { Text("What was it") }, modifier = Modifier.fillMaxWidth()) }
+            item {
+                Button(onClick = {
+                    val m = (hours.toIntOrNull() ?: 0) * 60 + (mins.toIntOrNull() ?: 0)
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { api.logTime(m, note) } }
+                            .onSuccess { hours = ""; mins = ""; note = ""; msg = "Saved."; load() }.onFailure { msg = it.message ?: "Could not save" }
+                    }
+                }) { Text("Submit time") }
+            }
+            if (msg.isNotEmpty()) item { Text(msg) }
+            items(entries) { e ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("${e.optString("started").take(10)}  ${hm(e.optInt("minutes"))}  ${e.optString("status").replace('_', ' ')}", style = MaterialTheme.typography.titleSmall)
+                        if (e.optString("note").isNotEmpty()) Text(e.optString("note"))
+                        if (e.optString("decided_note").isNotEmpty()) Text(e.optString("decided_note"))
+                    }
+                }
+            }
+            if (waiting.isNotEmpty()) item { Text("Waiting on you", style = MaterialTheme.typography.titleMedium) }
+            items(waiting) { e ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("${e.optString("person")}  ${e.optString("started").take(10)}  ${hm(e.optInt("minutes"))}")
+                        if (e.optString("note").isNotEmpty()) Text(e.optString("note"))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { scope.launch { runCatching { withContext(Dispatchers.IO) { api.decide(e.optString("id"), "approve") } }.onSuccess { load() }.onFailure { msg = it.message ?: "No" } } }) { Text("Approve") }
+                            OutlinedButton(onClick = { scope.launch { runCatching { withContext(Dispatchers.IO) { api.decide(e.optString("id"), "back", "Please check these hours") } }.onSuccess { load() }.onFailure { msg = it.message ?: "No" } } }) { Text("Send back") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ChatTab() {
+        var open by remember { mutableStateOf<Pair<String, String>?>(null) }
+        val o = open
+        if (o == null) ChannelList { id, name -> open = id to name } else ChatRoom(o.first, o.second) { open = null }
+    }
+
+    @Composable
+    private fun ChannelList(onOpen: (String, String) -> Unit) {
+        var list by remember { mutableStateOf(listOf<JSONObject>()) }
+        var err by remember { mutableStateOf("") }
+        LaunchedEffect(Unit) {
+            while (true) {
+                runCatching { withContext(Dispatchers.IO) { api.channels().let { a -> (0 until a.length()).map { a.getJSONObject(it) } } } }
+                    .onSuccess { l -> list = l.filter { it.optBoolean("member") }.sortedByDescending { it.optString("lastAt") }; err = "" }
+                    .onFailure { err = it.message ?: "Could not read chat" }
+                kotlinx.coroutines.delay(10_000)
+            }
+        }
+        LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (err.isNotEmpty()) item { Text(err) }
+            items(list) { c ->
+                val name = c.optString("name").ifEmpty { "Direct message" }
+                Card(Modifier.fillMaxWidth().clickable { onOpen(c.optString("id"), name) }) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(name, style = MaterialTheme.typography.titleMedium)
+                            if (c.optInt("unread") > 0) Text("${c.optInt("unread")} new", color = MaterialTheme.colorScheme.primary)
+                        }
+                        if (c.optString("lastLine").isNotEmpty()) Text(c.optString("lastLine"), maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ChatRoom(id: String, name: String, onBack: () -> Unit) {
+        val scope = rememberCoroutineScope()
+        var msgs by remember { mutableStateOf(listOf<JSONObject>()) }
+        var draft by remember { mutableStateOf("") }
+        var err by remember { mutableStateOf("") }
+        LaunchedEffect(id) {
+            while (true) {
+                runCatching { withContext(Dispatchers.IO) { api.messages(id).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } } }
+                    .onSuccess { l -> msgs = l.sortedBy { it.optString("createdAt") }; err = "" }
+                    .onFailure { err = it.message ?: "Could not read the channel" }
+                kotlinx.coroutines.delay(4_000)
+            }
+        }
+        Column(Modifier.fillMaxSize().padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { OutlinedButton(onClick = onBack) { Text("Back") }; Text("  $name", style = MaterialTheme.typography.titleMedium) }
+            if (err.isNotEmpty()) Text(err)
+            LazyColumn(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(msgs) { m ->
+                    Column {
+                        Text(m.optString("author") + "  " + m.optString("createdAt").take(16).replace('T', ' '), style = MaterialTheme.typography.labelSmall)
+                        Text(m.optString("body").replace("\u200b", ""))
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), label = { Text("Message") })
+                Button(enabled = draft.isNotBlank(), onClick = {
+                    val text = draft
+                    draft = ""
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { api.postMessage(id, text) } }.onFailure { err = it.message ?: "Could not send"; draft = text }
+                    }
+                }) { Text("Send") }
             }
         }
     }

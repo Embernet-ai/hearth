@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Embernet-ai/hearth/internal/api"
+	"github.com/Embernet-ai/hearth/internal/docs"
 )
 
 func pkce() (verifier, challenge string) {
@@ -63,5 +64,28 @@ func TestAppSignInCodeBecomesARevocableDeviceToken(t *testing.T) {
 	}
 	if _, err := f.svc.Authenticate(ctx, "Bearer "+tok.Secret); !errors.Is(err, api.ErrNoToken) {
 		t.Fatalf("a revoked phone still signs in: %v", err)
+	}
+}
+
+// assignee=me is the caller's own work, and only theirs: the phone's first screen.
+func TestDocumentListCanBeNarrowedToMyAssignedTasks(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	mk := func(title string) string {
+		d, err := f.docs.Create(ctx, f.org, f.subj(t, f.alice), docs.CreateParams{Kind: docs.KindTask, Title: title, Task: &docs.TaskFields{Status: docs.StatusTodo}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.ID
+	}
+	mine, other := mk("Replace the outboard bearing"), mk("Not bob's")
+	if err := f.docs.Assign(ctx, f.org, f.subj(t, f.alice), mine, []string{f.bob}, f.bob); err != nil {
+		t.Fatal(err)
+	}
+	_ = other
+	code, out, _ := f.call(t, f.token(t, f.bob, api.ScopeRead), "GET", "/v1/documents?assignee=me", nil)
+	list, _ := out["documents"].([]any)
+	if code != 200 || len(list) != 1 || list[0].(map[string]any)["id"] != mine {
+		t.Fatalf("assignee=me = %d %v, want just the assigned task", code, out)
 	}
 }
