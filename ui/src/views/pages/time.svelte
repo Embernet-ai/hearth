@@ -2,6 +2,7 @@
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
   import { hoursmins } from './shared.svelte';
+  import Tabs from '../schedule/Tabs.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
   // Whose hours these are: yours, or a colleague's read only (the dashboard's numbers link here).
@@ -11,6 +12,7 @@
 
 {#snippet content(dot: any)}
 <section>
+  <Tabs path="/time" {pg} />
   <h1>{own ? 'My time' : `${dot?.TimeOf?.Name}'s time`}</h1>
   {#if own}
   <p  class="muted small">

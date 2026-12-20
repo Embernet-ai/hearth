@@ -47,14 +47,16 @@ describe('the CRM tools bar', () => {
     expect(salesDepartment(null)).toBeUndefined();
   });
 
-  // The bar and the rail's CRM group are one list: whatever the rail offers a person, the bar offers, and the bar never offers more.
-  test('is the rail CRM group item for item, with this page lit', () => {
+  // The bar is the rail's CRM group plus Sales reports and Custom fields, which moved to Admin in the rail and stay one click away here.
+  test('is the rail CRM group item for item, with those two, and this page lit', () => {
     for (const sales of [true, false]) {
       const here = sales ? '/crm/forecast' : '/contacts';
       const pg: any = page({ Path: here, SalesNav: sales });
       const rail = visibleItems(groups.find((g) => g.key === 'g-crm')!.items, pg).map((i) => i.href);
       const bar = crmBarItems(pg);
-      expect(bar.map((i) => i.href)).toEqual(rail);
+      const withAdmin = [...rail];
+      if (sales) { withAdmin.splice(5, 0, '/crm/reports'); withAdmin.push('/crm/properties'); }
+      expect(bar.map((i) => i.href)).toEqual(withAdmin);
       expect(bar.filter((i) => i.on).map((i) => i.href)).toEqual([here]);
     }
     expect(crmBarItems(page({ Path: '/deals/d9', SalesNav: true }) as any).filter((i) => i.on).map((i) => i.label)).toEqual(['Deals']);

@@ -7,7 +7,7 @@
 
 {#snippet content(dot: any)}
 <section>
-  <div  class="row spread"><h1>Booking pages</h1><a  class="chip"  href={("/rooms")}>Rooms</a></div>
+  <div  class="row spread"><h1>Booking pages</h1><a  class="chip"  href={("/chat/booking")}>Room booking</a></div>
   <p  class="muted small">A booking page is a public link where anybody picks a time with you, without an account. The times come from your hours and your calendar, a taken time disappears, and the guest gets a link to cancel.</p>
   <table  class="list"  data-pages>
     <thead><tr><th>Title</th><th>Link</th><th>Length</th><th>State</th><th></th></tr></thead>

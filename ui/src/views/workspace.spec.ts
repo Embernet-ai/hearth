@@ -85,7 +85,7 @@ describe('the workspace suite pages', () => {
   });
 
   it('rooms list the week, book a room, and let an admin add one', () => {
-    const d = draw('rooms', fixture('rooms-full'));
+    const d = draw('channels', { ...fixture('rooms-full'), ChatPane: 'booking', Channels: [] });
     expect(cells(d.querySelector('tr[data-booking="b1"]')!)).toContain('Board room Planning Ada Lovelace');
     expect(d.querySelector('div[data-room="r1"] form[action="/rooms/r1/book"] input[name=starts]')).not.toBeNull();
     expect(d.querySelector('form[data-new-room]')).not.toBeNull();

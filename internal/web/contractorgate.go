@@ -24,7 +24,7 @@ import (
 // contractorPrefixes are the paths a contractor account may use, with the
 // handlers behind them left to decide what its grants cover.
 var contractorPrefixes = []string{
-	"/documents", "/write", "/comments", "/sheets", "/slides", "/collab", "/tasks", "/work-orders", "/projects", "/spaces", "/views",
+	"/documents", "/files", "/write", "/comments", "/sheets", "/slides", "/collab", "/tasks", "/work-orders", "/projects", "/spaces", "/views",
 	"/search", "/inbox", "/account", "/events", "/push/", "/preview",
 	"/offline/",
 }

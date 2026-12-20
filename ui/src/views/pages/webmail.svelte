@@ -26,7 +26,7 @@
     <label  for="mxc">Cc</label><input  id="mxc"  name="cc"  value={S(dot?.MX?.Cc)}>
     <label  for="mxs">Subject</label><input  id="mxs"  name="subject"  value={S(dot?.MX?.Subject)}>
     <label  for="mxb">Message</label><textarea  id="mxb"  name="body"  rows="12">{dot?.MX?.Body}</textarea>
-    <div  class="row"><button  type="submit">Send</button><a  class="chip"  href={("/mail")}>Cancel</a></div>
+    <div  class="row"><button  type="submit">Send</button><a  class="chip"  href={("/mail/box")}>Cancel</a></div>
   </form>
   {:else if F.t(dot?.MX?.Message)}
   <div  class="card"  data-mail-message>
@@ -37,14 +37,14 @@
     <div  class="row">
       <a  class="chip"  href={"/mail/write?to=" + S(dot?.MX?.Message?.From) + "&subject=Re: " + S(dot?.MX?.Message?.Subject)}>Reply</a>
       <form  method="post"  action="/mail/archive"><input  type="hidden"  name="folder"  value={S(dot?.MX?.Folder)}><input  type="hidden"  name="uid"  value={S(dot?.MX?.Message?.UID)}><button  type="submit"  class="ghost small">Archive</button></form>
-      <a  class="chip"  href={"/mail?folder=" + S(dot?.MX?.Folder)}>Back</a>
+      <a  class="chip"  href={"/mail/box?folder=" + S(dot?.MX?.Folder)}>Back</a>
     </div>
   </div>
   {:else}
   <p  class="muted small">{dot?.MX?.Address}</p>
   <div  class="row wrap"  data-mail-folders>
     {#each F.rng(dot?.MX?.Folders) as [k3, d3]}
-    <a  class="chip"  href={"/mail?folder=" + S(d3?.Name)}>{d3?.Name}{#if F.t(d3?.Unseen)} ({d3?.Unseen}){/if}</a>
+    <a  class="chip"  href={"/mail/box?folder=" + S(d3?.Name)}>{d3?.Name}{#if F.t(d3?.Unseen)} ({d3?.Unseen}){/if}</a>
     {/each}
     <a  class="chip"  href="/outbox"  class:on={F.t(F.eq(dot?.Path, "/outbox"))}>Outbox{#if F.t(dot?.Undecided)} ({dot?.Undecided}){/if}</a>
   </div>
@@ -58,7 +58,7 @@
       {/each}
     </tbody>
   </table>
-  <div  class="row">{#if F.t(dot?.MX?.HasPrev)}<a  class="chip"  href={"/mail?folder=" + S(dot?.MX?.Folder) + "&offset=" + S(dot?.MX?.Prev)}>Newer</a>{/if}{#if F.t(dot?.MX?.HasNext)}<a  class="chip"  href={"/mail?folder=" + S(dot?.MX?.Folder) + "&offset=" + S(dot?.MX?.Next)}>Older</a>{/if}</div>
+  <div  class="row">{#if F.t(dot?.MX?.HasPrev)}<a  class="chip"  href={"/mail/box?folder=" + S(dot?.MX?.Folder) + "&offset=" + S(dot?.MX?.Prev)}>Newer</a>{/if}{#if F.t(dot?.MX?.HasNext)}<a  class="chip"  href={"/mail/box?folder=" + S(dot?.MX?.Folder) + "&offset=" + S(dot?.MX?.Next)}>Older</a>{/if}</div>
   {/if}
 </section>
 {/snippet}

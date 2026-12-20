@@ -1,16 +1,15 @@
 <script lang="ts">
   // @ts-nocheck
-  import { F, S, A } from '../../lib/gofuncs';
-  let { pg }: { pg: any; onEnv?: any } = $props();
-  const dot: any = $derived(pg);
+  import { F, S, A } from '../lib/gofuncs';
+  // Room booking, inside Chat: rooms and equipment, who has them this week, and a form to book one.
+  let { dot }: { dot: any } = $props();
 </script>
 
-{#snippet content(dot: any)}
-<section>
-  <div  class="row spread"><h1>Rooms</h1><a  class="chip"  href={("/settings/booking")}>My booking pages</a></div>
+<section class="chatpane">
+  <div  class="row spread"><h1>Room booking</h1><a  class="chip"  href={("/settings/booking")}>My booking pages</a></div>
   <p  class="muted small">Book a room or a piece of equipment. A booking lands on your calendar, and a time that is taken cannot be booked twice.</p>
   <h2>This week from {dot?.WS?.Day}</h2>
-  <form  method="get"  action="/rooms"  class="row"><input  name="day"  type="date"  value={S(dot?.WS?.Day)}  aria-label="Week starting"><button  type="submit"  class="ghost small">Go</button></form>
+  <form  method="get"  action="/chat/booking"  class="row"><input  name="day"  type="date"  value={S(dot?.WS?.Day)}  aria-label="Week starting"><button  type="submit"  class="ghost small">Go</button></form>
   <table  class="list"  data-bookings>
     <thead><tr><th>When</th><th>Room</th><th>For</th><th>By</th><th></th></tr></thead>
     <tbody>
@@ -49,5 +48,3 @@
   </form>
   {/if}
 </section>
-{/snippet}
-{@render content(dot)}

@@ -14,7 +14,7 @@
     <h1>{dot?.Sheets?.Doc?.Title}</h1>
     {/if}
     <span  class="row small">
-      <a  class="chip"  href="/sheets">All sheets</a>
+      <a  class="chip"  href="/files?kind=sheet">All sheets</a>
       <a  class="chip"  href={("/sheets/" + S(dot?.Sheets?.Doc?.ID) + "/export/xlsx")}>Download Excel</a>
       <a  class="chip"  href={("/sheets/" + S(dot?.Sheets?.Doc?.ID) + "/export/csv")}>Download CSV</a>
       <a  class="chip"  href={("/sheets/" + S(dot?.Sheets?.Doc?.ID) + "/export/tsv")}>Download TSV</a>

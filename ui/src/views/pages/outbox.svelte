@@ -6,7 +6,7 @@
 </script>
 
 {#snippet content(dot: any)}
-<p  class="row wrap"><a  class="chip"  href="/mail">Mail</a> <a  class="chip on"  href="/outbox">Outbox</a></p>
+<p  class="row wrap"><a  class="chip on"  href="/outbox">Outbox</a></p>
 <h1>{dot?.Heading}</h1>
 <p  class="muted">
   What you did away from a signal, and anything that needs you to decide. This

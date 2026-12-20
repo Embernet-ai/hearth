@@ -1,6 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import Tabs from '../schedule/Tabs.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
   // The days taken: the working days the dates span, less half a day when the first day is a half.
@@ -11,6 +12,7 @@
 
 {#snippet content(dot: any)}
 <section  class="card timeoff">
+  <Tabs path="/time-off" {pg} />
   <h1>Time off</h1>
   {#if F.t(dot?.Message)}<p  class="ok">{dot?.Message}</p>{/if}
 

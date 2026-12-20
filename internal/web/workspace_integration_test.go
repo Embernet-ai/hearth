@@ -35,7 +35,7 @@ func newWorkspaceFx(t *testing.T) *deskFx {
 		{"POST /settings/matters/{id}/{verb}", f.srv.postMatterClose}, {"GET /settings/matters/{id}/search.csv", f.srv.getMatterCSV},
 		{"GET /settings/ediscovery", f.srv.getDiscovery}, {"GET /settings/ediscovery.csv", f.srv.getDiscoveryCSV},
 		{"GET /settings/usage", f.srv.getUsage}, {"GET /settings/usage.csv", f.srv.getUsageCSV},
-		{"GET /settings/devices", f.srv.getDevices}, {"GET /rooms", f.srv.getRooms}, {"POST /rooms", f.srv.postRoomAdd},
+		{"GET /settings/devices", f.srv.getDevices}, {"GET /chat/booking", f.srv.getChatBooking}, {"POST /rooms", f.srv.postRoomAdd},
 		{"GET /wiki", f.srv.getWiki}, {"POST /wiki", f.srv.postWikiCreate}, {"GET /wiki/{slug}", f.srv.getWikiSlug},
 		{"POST /wiki/{slug}/{verb}", f.srv.postWikiArchive},
 		{"GET /book/cancel/{token}", f.srv.getBookCancel}, {"POST /book/cancel/{token}", f.srv.postBookCancel},
@@ -88,7 +88,7 @@ func TestComplianceAndUsagePagesAreForAdminsOnly(t *testing.T) {
 		t.Errorf("an admin's policy = %d", w.Code)
 	}
 	// Devices and rooms are for everybody signed in.
-	for _, p := range []string{"/settings/devices", "/rooms", "/wiki"} {
+	for _, p := range []string{"/settings/devices", "/chat/booking", "/wiki"} {
 		if w := f.do(f.member, "GET", p, nil); w.Code != http.StatusOK {
 			t.Errorf("GET %s as a member = %d", p, w.Code)
 		}

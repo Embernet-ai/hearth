@@ -186,6 +186,7 @@
   }
  ],
  "Chart": null,
+ "ChatPane": "",
  "ChatUnread": 0,
  "Checklist": null,
  "ChecklistOpen": false,
@@ -251,6 +252,7 @@
  "FavoriteType": "",
  "FeedMadeAt": "0001-01-01T00:00:00Z",
  "FeedToken": "",
+ "Files": null,
  "Filter": "",
  "FlaggedPunches": null,
  "Flash": "",

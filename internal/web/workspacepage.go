@@ -365,9 +365,10 @@ func (s *Server) postDeviceRevoke(w http.ResponseWriter, r *http.Request) {
 
 // ---- rooms ----
 
-func (s *Server) getRooms(w http.ResponseWriter, r *http.Request) {
+// roomsData reads the room booking screen. False means the answer was already written.
+func (s *Server) roomsData(w http.ResponseWriter, r *http.Request) (*WSPage, bool) {
 	if !s.wsOn(w, r) {
-		return
+		return nil, false
 	}
 	id := auth.From(r.Context())
 	day := time.Now()
@@ -378,14 +379,23 @@ func (s *Server) getRooms(w http.ResponseWriter, r *http.Request) {
 	rooms, err := s.ws.Resources(r.Context(), id.OrgID, false)
 	if err != nil {
 		s.wsErr(w, r, err)
-		return
+		return nil, false
 	}
 	bs, err := s.ws.Bookings(r.Context(), id.OrgID, "", day, day.AddDate(0, 0, 7), false)
 	if err != nil {
 		s.wsErr(w, r, err)
-		return
+		return nil, false
 	}
-	s.render(w, r, "rooms", page{Title: "Rooms", WS: &WSPage{Admin: s.ws.IsAdmin(r.Context(), id.OrgID, id.PrincipalID), Rooms: rooms, Bookings: bs, Day: day.Format("2006-01-02")}})
+	return &WSPage{Admin: s.ws.IsAdmin(r.Context(), id.OrgID, id.PrincipalID), Rooms: rooms, Bookings: bs, Day: day.Format("2006-01-02")}, true
+}
+
+// getRooms sends the old Rooms address to room booking inside Chat.
+func (s *Server) getRooms(w http.ResponseWriter, r *http.Request) {
+	to := "/chat/booking"
+	if d := r.URL.Query().Get("day"); d != "" {
+		to += "?day=" + url.QueryEscape(d)
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 func (s *Server) postRoomAdd(w http.ResponseWriter, r *http.Request) {
@@ -399,7 +409,7 @@ func (s *Server) postRoomAdd(w http.ResponseWriter, r *http.Request) {
 		s.wsErr(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/rooms", http.StatusSeeOther)
+	http.Redirect(w, r, "/chat/booking", http.StatusSeeOther)
 }
 
 func (s *Server) postRoomArchive(w http.ResponseWriter, r *http.Request) {
@@ -416,7 +426,7 @@ func (s *Server) postRoomArchive(w http.ResponseWriter, r *http.Request) {
 		s.wsErr(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/rooms", http.StatusSeeOther)
+	http.Redirect(w, r, "/chat/booking", http.StatusSeeOther)
 }
 
 func (s *Server) postRoomBook(w http.ResponseWriter, r *http.Request) {
@@ -434,7 +444,7 @@ func (s *Server) postRoomBook(w http.ResponseWriter, r *http.Request) {
 		s.wsErr(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/rooms?day="+from.Format("2006-01-02"), http.StatusSeeOther)
+	http.Redirect(w, r, "/chat/booking?day="+from.Format("2006-01-02"), http.StatusSeeOther)
 }
 
 func (s *Server) postBookingCancel(w http.ResponseWriter, r *http.Request) {
@@ -446,7 +456,7 @@ func (s *Server) postBookingCancel(w http.ResponseWriter, r *http.Request) {
 		s.wsErr(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/rooms", http.StatusSeeOther)
+	http.Redirect(w, r, "/chat/booking", http.StatusSeeOther)
 }
 
 // ---- booking pages ----
@@ -567,11 +577,49 @@ func (s *Server) wikiPage(w http.ResponseWriter, r *http.Request, slug string, e
 	s.render(w, r, "wiki", page{Title: title, WS: p})
 }
 
-func (s *Server) getWiki(w http.ResponseWriter, r *http.Request) { s.wikiPage(w, r, "", false) }
+// wikiToKB sends a /wiki address to the EmberOps knowledge base once every page of the wiki has moved there (hearthctl kb-move): the
+// wiki and the knowledge base are one thing, and it lives in EmberOps. The page named by slug goes to its article, anything else to
+// the knowledge base itself. False means the wiki is not moved (no EmberOps, or a page still waiting), and Hearth answers as before.
+func (s *Server) wikiToKB(w http.ResponseWriter, r *http.Request, slug string) bool {
+	if s.kbBase == "" || s.searchDB == nil {
+		return false
+	}
+	var unmoved int
+	if err := s.searchDB.QueryRow(r.Context(), `SELECT count(*) FROM wiki_pages p WHERE p.archived_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM kb_wiki_moves m WHERE m.page_id = p.id)`).Scan(&unmoved); err != nil || unmoved > 0 {
+		return false
+	}
+	to := s.kbBase + "/app/help-article"
+	if slug != "" {
+		var article string
+		if err := s.searchDB.QueryRow(r.Context(), `SELECT article FROM kb_wiki_moves WHERE slug = $1 ORDER BY moved_at DESC LIMIT 1`, slug).Scan(&article); err == nil {
+			to += "/" + url.PathEscape(article)
+		}
+	}
+	code := http.StatusMovedPermanently
+	if r.Method != http.MethodGet {
+		code = http.StatusSeeOther
+	}
+	http.Redirect(w, r, to, code)
+	return true
+}
+
+func (s *Server) getWiki(w http.ResponseWriter, r *http.Request) {
+	if s.wikiToKB(w, r, "") {
+		return
+	}
+	s.wikiPage(w, r, "", false)
+}
 func (s *Server) getWikiNew(w http.ResponseWriter, r *http.Request) {
+	if s.wikiToKB(w, r, "") {
+		return
+	}
 	s.wikiPage(w, r, "", true)
 }
 func (s *Server) getWikiSlug(w http.ResponseWriter, r *http.Request) {
+	if s.wikiToKB(w, r, r.PathValue("slug")) {
+		return
+	}
 	s.wikiPage(w, r, r.PathValue("slug"), r.URL.Query().Get("edit") == "1")
 }
 
@@ -582,6 +630,9 @@ func wikiInput(r *http.Request) workspace.WikiInput {
 }
 
 func (s *Server) postWikiCreate(w http.ResponseWriter, r *http.Request) {
+	if s.wikiToKB(w, r, "") {
+		return
+	}
 	if !s.wsOn(w, r) {
 		return
 	}
@@ -595,6 +646,9 @@ func (s *Server) postWikiCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) postWikiSave(w http.ResponseWriter, r *http.Request) {
+	if s.wikiToKB(w, r, r.PathValue("slug")) {
+		return
+	}
 	if !s.wsOn(w, r) {
 		return
 	}
@@ -640,6 +694,9 @@ func (s *Server) postWikiArchive(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getWikiHistory(w http.ResponseWriter, r *http.Request) {
+	if s.wikiToKB(w, r, r.PathValue("slug")) {
+		return
+	}
 	if !s.wsOn(w, r) {
 		return
 	}

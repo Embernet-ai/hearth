@@ -6,13 +6,14 @@ const words = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ').trim();
 
 describe('the meetings page', () => {
   it('says it is not set up when the meetings app is not installed', () => {
-    const d = draw('meetings', page({ Meet: { On: false, Open: null, Recent: null, DialIn: '', Notice: '' } }));
+    const d = draw('channels', page({ ChatPane: 'meetings', Channels: [], Meet: { On: false, Open: null, Recent: null, DialIn: '', Notice: '' } }));
     expect(words(d.querySelector('[data-meetings-off]')!)).toContain('not set up');
     expect(d.querySelector('form[data-start-meeting]')).toBeNull();
   });
 
   it('starts a meeting, lists the ones going on with a Join link, and shows the dial-in line', () => {
-    const d = draw('meetings', page({
+    const d = draw('channels', page({
+      ChatPane: 'meetings', Channels: [],
       Meet: {
         On: true, DialIn: '+1 555 0100', Notice: '',
         Open: [{ ID: 'm1', Title: 'Stand-up', StartedByName: 'Pat', StartedAt: '2026-12-19T10:00:00Z', Recording: true }],
@@ -26,6 +27,14 @@ describe('the meetings page', () => {
     expect(row.querySelector('a[href="/meetings/m1"]')).not.toBeNull();
     expect(words(d.querySelector('[data-dialin]')!)).toContain('+1 555 0100');
     expect(words(d.querySelector('[data-recent-meetings]')!)).toContain('hearth/o/room.mp4');
+    // scheduling is part of the screen: it posts to the calendar
+    expect(d.querySelector('[data-schedule-meeting] form[action="/calendar"] input[name=starts]')).not.toBeNull();
+  });
+
+  it('is a pane of Chat, with Meetings and Room booking beside the conversations', () => {
+    const d = draw('channels', page({ ChatPane: 'meetings', Channels: [], Meet: { On: true, Open: [], Recent: [], DialIn: '', Notice: '' } }));
+    expect(d.querySelector('a[data-chat-pane="meetings"][href="/chat/meetings"]')).not.toBeNull();
+    expect(d.querySelector('a[data-chat-pane="booking"][href="/chat/booking"]')).not.toBeNull();
   });
 });
 
@@ -56,7 +65,7 @@ describe('the meeting room', () => {
 
 describe('the meetings page with nothing going on', () => {
   it('offers Start meeting', () => {
-    const d = draw('meetings', page({ Meet: { On: true, Open: null, Recent: null, DialIn: '' } }));
+    const d = draw('channels', page({ ChatPane: 'meetings', Channels: [], Meet: { On: true, Open: null, Recent: null, DialIn: '' } }));
     expect(d.querySelector('[data-no-meetings] button')).not.toBeNull();
   });
 });

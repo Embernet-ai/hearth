@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { groups, mine, tail, visibleItems } from '../lib/rail';
+import { adminItems, groups, mine, tail, visibleItems } from '../lib/rail';
 import { page } from './testing/draw';
 
 const hrefs = (pg: any) => [...mine.items, ...groups.flatMap((g) => g.items), ...tail].filter((i) => visibleItems([i], pg).length).map((i) => i.href);
@@ -10,7 +10,7 @@ describe('the rail', () => {
   // Notifications are the bell in the top bar for everybody, a contractor included, so the rail no longer lists the Inbox.
   test('offers a contractor account only the work', () => {
     const pg: any = page({ Identity: { PrincipalID: 'c1', DisplayName: 'Carol', Contractor: true }, SalesNav: true, Can: { super_admin: false } });
-    expect(hrefs(pg).sort()).toEqual(['/documents', '/projects', '/sheets', '/slides', '/spaces', '/tasks', '/views']);
+    expect(hrefs(pg).sort()).toEqual(['/files', '/projects', '/spaces', '/tasks', '/views']);
     for (const gone of ['/contacts', '/deals', '/crm/unassigned', '/channels', '/calendar', '/reports/daily', '/reports/service', '/time', '/time-off', '/assets', '/settings', '/import']) {
       expect(hrefs(pg), `${gone} is offered to a contractor`).not.toContain(gone);
     }
@@ -21,7 +21,7 @@ describe('the rail', () => {
     const ordinary: any = page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' }, SalesNav: true });
     const all = [...mine.items, ...groups.flatMap((g) => g.items), ...tail].filter((i) => !i.show || i.show(ordinary)).map((i) => i.href);
     expect(hrefs(ordinary)).toEqual(all);
-    for (const kept of ['/contacts', '/deals', '/chat', '/calendar', '/reports/daily', '/time', '/settings', '/import', '/documents']) {
+    for (const kept of ['/contacts', '/deals', '/chat', '/calendar', '/files', '/schedule', '/admin', '/settings']) {
       expect(hrefs(ordinary), `${kept} went missing for an ordinary account`).toContain(kept);
     }
   });
@@ -33,10 +33,44 @@ describe('the rail', () => {
       for (const gone of ['/assets', '/maintenance', '/plant', '/parts', '/canvas', '/work-orders', '/reports/service', '/scan']) {
         expect(hrefs(pg), `${gone} is still offered`).not.toContain(gone);
       }
-      for (const kept of ['/tasks', '/documents', '/projects', '/spaces', '/views', '/templates', '/time', '/time-off', '/reports/daily', '/calendar', '/rooms', '/wiki', '/chat', '/contacts', '/settings']) {
+      for (const kept of ['/tasks', '/files', '/projects', '/spaces', '/views', '/calendar', '/chat', '/contacts', '/admin', '/settings']) {
         expect(hrefs(pg), `${kept} went missing`).toContain(kept);
       }
     }
     expect(groups.map((g) => g.key)).not.toContain('g-plant');
+  });
+});
+
+describe('the reshaped rail (Patrick 2026-12-20)', () => {
+  const ordinary: any = page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' }, SalesNav: true, Can: { finance: true, time_all: true }, ApprovalsWaiting: 2 });
+
+  test('puts Calendar directly under Dashboard', () => {
+    const top = visibleItems(mine.items, ordinary).map((i) => i.label);
+    expect(top.slice(0, 3)).toEqual(['Dashboard', 'Calendar', 'Chat']);
+  });
+
+  test('has no entry of its own for what moved: documents, sheets, slides, import, rooms, meetings, wiki, mail, my time', () => {
+    const all = [...mine.items, ...groups.flatMap((g) => g.items), ...tail].filter((i) => !i.show || i.show({ ...ordinary, KBURL: 'https://ops.example' })).map((i) => i.href);
+    for (const gone of ['/documents', '/sheets', '/slides', '/import', '/rooms', '/meetings', '/wiki', '/mail', '/time', '/time-off', '/templates', '/tags', '/github', '/workload', '/reports/daily', '/reports/time', '/time/approvals', '/crm/reports', '/crm/properties']) {
+      expect(all, `${gone} is still a rail entry`).not.toContain(gone);
+    }
+    expect(all).toContain('/files');
+    expect(all).toContain('/admin');
+  });
+
+  test('the wiki is the EmberOps knowledge base where there is an EmberOps, and Hearth keeps its own wiki where there is not', () => {
+    const withOps: any = page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' }, KBURL: 'https://ops.example' });
+    const without: any = page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' } });
+    expect(hrefs(withOps)).toContain('/kb');
+    expect(hrefs(withOps)).not.toContain('/wiki');
+    expect(hrefs(without)).toContain('/wiki');
+    expect(hrefs(without)).not.toContain('/kb');
+  });
+
+  test('Admin holds every page that left, behind the gate it had', () => {
+    const at = (pg: any) => adminItems.filter((i) => !i.show || i.show(pg)).map((i) => i.href);
+    expect(at(ordinary)).toEqual(['/reports/daily', '/reports/time', '/crm/reports', '/time/approvals', '/workload', '/templates', '/tags', '/crm/properties', '/github', '/import']);
+    const plain: any = page({ Identity: { PrincipalID: 'p2', DisplayName: 'Sam' }, SalesNav: false });
+    expect(at(plain)).toEqual(['/reports/daily', '/templates', '/tags', '/github', '/import']);
   });
 });

@@ -14,7 +14,7 @@
     <h1>{dot?.Decks?.Doc?.Title}</h1>
     {/if}
     <span  class="row small">
-      <a  class="chip"  href="/slides">All presentations</a>
+      <a  class="chip"  href="/files?kind=deck">All presentations</a>
       <a  class="chip"  href={("/slides/" + S(dot?.Decks?.Doc?.ID) + "/export/pptx")}>Download PowerPoint</a>
       <a  class="chip"  href={("/slides/" + S(dot?.Decks?.Doc?.ID) + "/export/odp")}>Download OpenDocument</a>
       <a  class="chip"  href={("/documents/" + S(dot?.Decks?.Doc?.ID) + "/history")}>History</a>

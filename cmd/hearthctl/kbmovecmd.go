@@ -290,10 +290,123 @@ func runKBMove(ctx context.Context, args []string) error {
 		mode = "would move"
 	}
 	fmt.Printf("kb-move: %s %d of %d wiki pages in Hearth (%d failed), %d versions, %d files\n", mode, moved, len(all), failed, versions, fileCount)
-	if failed > 0 {
+	// The workspace wiki (/wiki, its own tables) is the same thing as the knowledge base and goes the same way.
+	wm, wv, wf, err := moveWorkspaceWiki(ctx, pools, client, *dry, *limit, log)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("kb-move: %s %d workspace wiki pages (%d failed), %d versions\n", mode, wm, wf, wv)
+	if failed > 0 || wf > 0 {
 		return errors.New("some pages were not accepted by EmberOps")
 	}
 	return nil
+}
+
+// moveWorkspaceWiki sends each live page of the workspace wiki (wiki_pages and its revisions) to EmberOps as a Help Article, under the
+// category of its top-level page, and records where it landed in kb_wiki_moves. Idempotent on the Hearth page id.
+func moveWorkspaceWiki(ctx context.Context, pools *pg.Pools, client *emberops.Client, dry bool, limit int, log *slog.Logger) (moved, versions, failed int, err error) {
+	rows, err := pools.Web.Query(ctx, `
+		WITH RECURSIVE up AS (
+		  SELECT id, parent_id, title, 0 AS depth, id AS leaf FROM wiki_pages WHERE archived_at IS NULL
+		  UNION ALL SELECT w.id, w.parent_id, w.title, up.depth+1, up.leaf FROM wiki_pages w JOIN up ON w.id = up.parent_id WHERE w.archived_at IS NULL),
+		top AS (SELECT DISTINCT ON (leaf) leaf, title FROM up ORDER BY leaf, depth DESC)
+		SELECT w.id::text, w.slug, w.title, w.body, w.created_at, w.updated_at, COALESCE(NULLIF(t.title,''), 'Knowledge base'),
+		       COALESCE(NULLIF(p.display_name,''), ''),
+		       COALESCE((SELECT ui.email::text FROM user_identities ui WHERE ui.principal_id = w.created_by AND ui.email IS NOT NULL LIMIT 1), '')
+		FROM wiki_pages w JOIN top t ON t.leaf = w.id LEFT JOIN principals p ON p.id = w.created_by
+		WHERE w.archived_at IS NULL ORDER BY w.created_at`)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	type wp struct {
+		id, slug, title, body, category, author, email string
+		created, updated                               time.Time
+	}
+	var all []wp
+	for rows.Next() {
+		var p wp
+		if err := rows.Scan(&p.id, &p.slug, &p.title, &p.body, &p.created, &p.updated, &p.category, &p.author, &p.email); err != nil {
+			rows.Close()
+			return 0, 0, 0, err
+		}
+		all = append(all, p)
+	}
+	rows.Close()
+	if limit > 0 && len(all) > limit {
+		all = all[:limit]
+	}
+	render := func(md string) string { return string(markdown.Render(md, markdown.Options{})) }
+	for _, p := range all {
+		vrows, err := pools.Web.Query(ctx, `SELECT r.edited_at, r.title, r.body,
+			COALESCE((SELECT ui.email::text FROM user_identities ui WHERE ui.principal_id = r.edited_by AND ui.email IS NOT NULL LIMIT 1), '')
+			FROM wiki_revisions r WHERE r.page_id::text = $1 ORDER BY r.version`, p.id)
+		if err != nil {
+			return moved, versions, failed, err
+		}
+		var vers []kbVersion
+		for vrows.Next() {
+			var v kbVersion
+			var body string
+			if err := vrows.Scan(&v.At, &v.Title, &body, &v.AuthorEmail); err != nil {
+				vrows.Close()
+				return moved, versions, failed, err
+			}
+			v.Content = render(body)
+			vers = append(vers, v)
+		}
+		vrows.Close()
+		if len(vers) == 0 {
+			vers = []kbVersion{{At: p.created, Title: p.title, Content: render(p.body), AuthorEmail: p.email}}
+		}
+		if dry {
+			moved++
+			versions += len(vers)
+			continue
+		}
+		base := map[string]any{
+			"hearth_id": p.id, "title": p.title, "category": p.category, "content": render(p.body),
+			"author": p.author, "author_email": p.email, "created": p.created.UTC().Format("2006-01-02 15:04:05"),
+			"modified": p.updated.UTC().Format("2006-01-02 15:04:05"), "published": 1,
+		}
+		send := func(extra map[string]any) (kbOut, error) {
+			v := map[string]any{}
+			for k, x := range base {
+				v[k] = x
+			}
+			for k, x := range extra {
+				v[k] = x
+			}
+			var o kbOut
+			err := client.Call(ctx, "emberops_hearth.kb.kb_article", map[string]any{"values": v}, &o)
+			return o, err
+		}
+		out, err := send(nil)
+		for i := 0; err == nil && i < len(vers); {
+			j, size := i, 0
+			for j < len(vers) && (j == i || size+len(vers[j].Content) < 150_000) {
+				size += len(vers[j].Content)
+				j++
+			}
+			var o kbOut
+			if o, err = send(map[string]any{"versions": vers[i:j]}); err == nil {
+				out.Versions += o.Versions
+			}
+			i = j
+		}
+		if err != nil {
+			failed++
+			log.Error("wiki page not moved", "page", p.id, "title", p.title, "error", err)
+			continue
+		}
+		if _, err := pools.Web.Exec(ctx, `INSERT INTO kb_wiki_moves (page_id, slug, route, article, versions) VALUES ($1,$2,$3,$4,$5)
+			ON CONFLICT (page_id) DO UPDATE SET slug=$2, route=$3, article=$4, versions=$5, moved_at=now()`,
+			p.id, p.slug, out.Route, out.Name, out.Versions); err != nil {
+			return moved, versions, failed, err
+		}
+		moved++
+		versions += out.Versions
+	}
+	return moved, versions, failed, nil
 }
 
 // orgOf is the org a page belongs to; there is one org on an install.
@@ -322,7 +435,10 @@ func kbVerify(ctx context.Context, client *emberops.Client, pools *pg.Pools, inH
 	// EmberOps keeps a version row only where the text changed, so its count is at most Hearth's; it is shown, not compared.
 	fmt.Printf("hearth wiki pages: %d (%d not yet moved)\nhearth versions: %d\nhearth distinct attachments: %d\nemberops articles: %d in %d categories, %d article versions (changes only), %d files\n",
 		inHearth, unmoved, hearthVersions, distinctFiles, c.Articles, c.Categories, c.Versions, c.Files)
-	if unmoved > 0 || c.Articles < inHearth || c.Files < distinctFiles {
+	var wikiLive, wikiUnmoved int
+	_ = pools.Web.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM kb_wiki_moves m WHERE m.page_id = w.id)) FROM wiki_pages w WHERE w.archived_at IS NULL`).Scan(&wikiLive, &wikiUnmoved)
+	fmt.Printf("hearth workspace wiki pages: %d (%d not yet moved)\n", wikiLive, wikiUnmoved)
+	if unmoved > 0 || wikiUnmoved > 0 || c.Articles < inHearth+wikiLive || c.Files < distinctFiles {
 		return errors.New("the counts do not match")
 	}
 	return nil

@@ -30,24 +30,10 @@ type DecksPage struct {
 const maxDeckFile = 40 << 20
 
 func (s *Server) decksList(w http.ResponseWriter, r *http.Request, problem string) {
-	id := auth.From(r.Context())
-	list, err := s.docs.List(r.Context(), id.OrgID, id.Subjects, docs.ListParams{Kind: docs.KindDeck, Limit: 200})
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "list decks", "error", err)
-		s.fail(w, r, http.StatusInternalServerError, "could not load the presentations")
-		return
-	}
-	for _, d := range list {
-		d.Body = ""
-	}
-	var spaces []*plant.Space
-	if s.plant != nil {
-		spaces, _ = s.plant.SpaceTree(r.Context(), id.OrgID, id.Subjects)
-	}
-	s.render(w, r, "slides", page{Title: "Slides", Decks: &DecksPage{List: list, Spaces: spaces, Error: problem}})
+	s.filesList(w, r, problem)
 }
 
-func (s *Server) getDecks(w http.ResponseWriter, r *http.Request) { s.decksList(w, r, "") }
+func (s *Server) getDecks(w http.ResponseWriter, r *http.Request) { filesRedirect("deck")(w, r) }
 
 func (s *Server) postDeckCreate(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())

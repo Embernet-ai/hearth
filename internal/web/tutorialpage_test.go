@@ -51,6 +51,7 @@ func TestThePlaygroundGuardCoversEveryRouteThatReachesOutside(t *testing.T) {
 		"/channels/{id}/invite":           "adds a colleague to a channel; sends nothing",
 		"/crm/import":                     "reads a CSV the person uploads and creates companies, contacts and deals inside the same organisation; it fetches and sends nothing",
 		"/documents/import":               "reads a Word, OpenDocument, Rich Text, web page, Markdown or text file the person uploads and makes a document in the same organisation; it fetches and sends nothing",
+		"/files/import":                   "reads a Word, Excel, PowerPoint, OpenDocument, CSV, Markdown or text file the person uploads and makes a document, sheet or deck in the same organisation; it fetches and sends nothing",
 		"/documents/{id}/export/{format}": "turns the document the person sends, or their own document, into a file for download; it fetches and sends nothing outside Hearth",
 		"/set-password":                   "outside the session wall, so no playground can reach it; it redeems one single-use token and touches only the account it was issued for",
 	}

@@ -379,6 +379,8 @@ CanManageBlocklist
 WS
 Sheets
 Decks
+Files
+ChatPane
 Write
 WSImport
 AI

@@ -7,7 +7,7 @@
 </script>
 
 <section>
-  <div class="row spread"><h1>{j?.Title}</h1><a class="chip" href="/meetings">All meetings</a></div>
+  <div class="row spread"><h1>{j?.Title}</h1><a class="chip" href="/chat/meetings">All meetings</a></div>
   {#if j}
     {#key j.Room}
       <MeetingRoom url={S(j.URL)} token={S(j.Token)} name={S(pg?.Identity?.DisplayName)} host={!!j.Host} recording={!!j.Recording}

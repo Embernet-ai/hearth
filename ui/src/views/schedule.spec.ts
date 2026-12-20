@@ -70,17 +70,17 @@ describe('the sub-navigation', () => {
   test('gives every part its own address, and an admin all of them', () => {
     const d = on('shifts');
     const hrefs = [...d.querySelectorAll('.sched-subnav a')].map((a) => (a.getAttribute('href') ?? '').split('?')[0]);
-    expect(hrefs).toEqual(['/schedule', '/schedule/shifts', '/schedule/requests', '/schedule/availability', '/schedule/clock', '/schedule/approvals',
+    expect(hrefs).toEqual(['/schedule', '/schedule/shifts', '/schedule/requests', '/schedule/availability', '/time-off', '/schedule/clock', '/time', '/schedule/approvals',
       '/schedule/positions', '/schedule/locations', '/schedule/settings', '/schedule/payroll']);
     expect(d.querySelector('.sched-subnav a.on')?.getAttribute('href')).toContain('/schedule/shifts');
   });
   test('keeps the picked person on every link', () => {
     const d = on('clock', { PersonID: 'u1' });
-    for (const a of d.querySelectorAll('.sched-subnav a')) expect(a.getAttribute('href')).toContain('person=u1');
+    for (const a of d.querySelectorAll('.sched-subnav a:not([href^="/time"])')) expect(a.getAttribute('href')).toContain('person=u1');
   });
   test('an employee gets the parts they can use and no manager or admin screens', () => {
     const hrefs = [...on('schedule', employee).querySelectorAll('.sched-subnav a')].map((a) => (a.getAttribute('href') ?? '').split('?')[0]);
-    expect(hrefs).toEqual(['/schedule', '/schedule/shifts', '/schedule/requests', '/schedule/availability', '/schedule/clock', '/schedule/approvals']);
+    expect(hrefs).toEqual(['/schedule', '/schedule/shifts', '/schedule/requests', '/schedule/availability', '/time-off', '/schedule/clock', '/time', '/schedule/approvals']);
   });
   test('a manager who is not an admin gets positions and locations but not settings or payroll', () => {
     const hrefs = [...on('schedule', { Caps: { Manage: true, Admin: false } }).querySelectorAll('.sched-subnav a')].map((a) => (a.getAttribute('href') ?? '').split('?')[0]);
@@ -272,7 +272,7 @@ describe('the rail', () => {
   test('offers Schedule & Time directly below Tools', () => {
     const items = groups.flatMap((g) => g.items).concat(mine.items);
     const hrefs = mine.items.map((x) => x.href);
-    expect(hrefs.slice(0, 4)).toEqual(['/', '/chat', '/tools', '/schedule']);
+    expect(hrefs.slice(0, 5)).toEqual(['/', '/calendar', '/chat', '/tools', '/schedule']);
     expect(items.filter((x) => x.href === '/schedule').length).toBe(1);
     expect(visibleItems([mine.items[hrefs.indexOf('/schedule')]], page({ SchedulePending: 3 })).length).toBe(1);
   });

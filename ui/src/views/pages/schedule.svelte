@@ -20,7 +20,7 @@
   const nav = $derived(visibleSections(s));
   const waiting = $derived((s?.Requests ?? []).length + (s?.TimeOffToDecide ?? []).length + (s?.Availability ?? []).length);
   // A subscreen's link keeps the person and the location, and the range only for the screens drawn over one.
-  const link = (x) => (x.key === 'schedule' || x.key === 'shifts' ? href(s, x.path) : href(s, x.path, { view: '', d: '', group: '', filter: '' }));
+  const link = (x) => (x.plain ? x.path : x.key === 'schedule' || x.key === 'shifts' ? href(s, x.path) : href(s, x.path, { view: '', d: '', group: '', filter: '' }));
 </script>
 
 <section class="card schedule" data-view={s?.View} data-section={section}>
