@@ -33,8 +33,10 @@
 
   onMount(async () => {
     try {
-      const [core, web, workerUrl] = await Promise.all([
-        import('pdfjs-dist/build/pdf.mjs'),
+      // pdf_viewer.mjs reads the core library from globalThis.pdfjsLib, so the core is loaded and published first.
+      const core = await import('pdfjs-dist/build/pdf.mjs');
+      (globalThis as any).pdfjsLib = core;
+      const [web, workerUrl] = await Promise.all([
         import('pdfjs-dist/web/pdf_viewer.mjs'),
         import('pdfjs-dist/build/pdf.worker.min.mjs?url').then((m) => m.default),
       ]);
