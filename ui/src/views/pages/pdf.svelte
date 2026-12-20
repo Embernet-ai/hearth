@@ -43,10 +43,9 @@
       ]);
       // The viewer's stylesheet is global, so it is attached while this page is open and taken off when it closes. Left on, it would restyle
       // every page opened afterwards.
-      const cssUrl = (await import('pdfjs-dist/web/pdf_viewer.css?url')).default;
       sheet = document.createElement('link');
       sheet.rel = 'stylesheet';
-      sheet.href = cssUrl;
+      sheet.href = '/pdfjs/pdf_viewer.css';
       await new Promise<void>((done) => { sheet.onload = () => done(); sheet.onerror = () => done(); document.head.appendChild(sheet); });
       lib = core;
       core.GlobalWorkerOptions.workerSrc = workerUrl;
