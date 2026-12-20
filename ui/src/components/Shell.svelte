@@ -132,7 +132,7 @@
       </div>
     {/if}
     <main class:wide={pg.Wide || fill} class:fill class:chat={env.template === 'channel' || env.template === 'channels'} data-screen={env.template === 'channels' && pg.ChatPane ? 'channels-pane' : env.template} bind:this={mainEl}>
-      {#if pg.NeedsDepartment}
+      {#if pg.NeedsDepartment && !editorOnly}
         <p class="notice">Which department are you in? Tell us, and a manager or an admin will confirm it.
           <a class="chip" href={'/departments/request'}>Choose my department</a></p>
       {/if}
