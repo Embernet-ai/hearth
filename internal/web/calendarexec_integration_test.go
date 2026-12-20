@@ -58,7 +58,10 @@ func TestTheExecutiveCalendarAndTheCompanyViewAreForSuperAdminsOnly(t *testing.T
 			_, _ = f.pool.Exec(context.Background(), q, f.org)
 		}
 	})
-	start := time.Now().Add(time.Hour)
+	// The 15th of this month at nine: the events and the month asked for are in one month whatever day and hour the test runs (a start of
+	// an hour from now crosses into the next month in a month's last hours).
+	n := time.Now()
+	start := time.Date(n.Year(), n.Month(), 15, 9, 0, 0, 0, n.Location())
 	if _, err := f.srv.calendar.Create(ctx, f.org, f.member, cal.Params{Title: "Dentist", StartsAt: start, EndsAt: start.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
