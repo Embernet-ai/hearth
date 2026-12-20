@@ -533,7 +533,7 @@ func run() error {
 	// The public API, and the webhooks that go out of it. Both hang off the
 	// same services the pages use, so neither can answer a question the
 	// interface would refuse.
-	apiSvc := api.New(pools.Web, azSvc, docsSvc).WithCRM(crmSvc, salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc))
+	apiSvc := api.New(pools.Web, azSvc, docsSvc).WithPictures(cfg.PublicBaseURL.String(), cfg.OIDCIssuer).WithCRM(crmSvc, salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc))
 	// The CRM API's routes, as connector tools, on the same condition.
 	mcpSrv.Add(apiSvc.CRMTools())
 	api.NewDispatcher(pools.Jobs, queue, log).Register(worker)
@@ -766,6 +766,7 @@ func run() error {
 	site, err := web.New(web.Deps{
 		KBBase:  kbBase,
 		Mailbox: mailboxSvc, Assistant: aiSvc, Notebook: notebookSvc, AssistantKeySet: cfg.AssistantAPIKey != "", AssistantAudit: aiAudit,
+		Pictures: pictureSyncer(vordSyncSvc), VordIssuer: cfg.OIDCIssuer, AvatarSecret: cfg.UniversityWebhookSecret,
 		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Machine: machineSvc, University: uniSvc, UniversityURL: cfg.UniversityPublicURL, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, Workspace: wsSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc, Meetings: meetSvc,
 		Agents: agentsSvc, Connector: mcpSrv, Canvas: set.Canvas, API: apiSvc,
 		Offline: offlineSvc, Search: searchSvc, OpsSearch: opsSearcher(ops), ThothSearch: thothSearcher(cfg), SearchLabels: pgSearch, SearchOrigins: cfg.EmbedOrigins,
@@ -986,6 +987,9 @@ func run() error {
 	// The time clock's auto clock-out, and the EmberOPS copy of the schedule. Both are idempotent, so every replica may run them.
 	if cfg.WorkerEnabled {
 		go keepClockTidy(ctx, schedSvc, log)
+		if vordSyncSvc != nil {
+			go keepPictures(ctx, authSvc, vordSyncSvc, cfg.OIDCIssuer, cfg.PublicBaseURL.String(), log)
+		}
 		go keepSignaturesReminded(ctx, esignSvc, log)
 		go machineSvc.Run(ctx)
 		// A meeting whose room has sat empty for three minutes ends by itself, whoever started it and whatever became of them.
@@ -1408,6 +1412,45 @@ func keepUniversity(ctx context.Context, svc *university.Service, m *machine.Ser
 	}
 }
 
+// keepPictures makes every person's Vord identity carry the address of their Hearth picture, and carry nothing when they have none. It is how
+// pictures set before this existed reach Vord, how a Vord write that failed gets retried, and how the picture claim stays right if somebody
+// edits the attribute by hand. Writing is a no-op when Vord already agrees.
+func keepPictures(ctx context.Context, as *auth.Service, vs *vordsync.Service, issuer, base string, log *slog.Logger) {
+	t := time.NewTicker(10 * time.Minute)
+	defer t.Stop()
+	for {
+		people, err := as.VordPeople(ctx, issuer)
+		if err != nil {
+			log.Warn("pictures: people", "error", err)
+		}
+		changed := 0
+		for _, p := range people {
+			addr := ""
+			if p.HasPicture {
+				if addr, err = vordsync.PictureAddress(base, p.Subject); err != nil {
+					continue
+				}
+			}
+			ch, err := vs.SetPicture(ctx, p.Email, addr)
+			if err != nil {
+				log.Warn("pictures: Vord", "error", err)
+				break
+			}
+			if ch {
+				changed++
+			}
+		}
+		if changed > 0 {
+			log.Info("pictures: Vord brought in step with Hearth", "changed", changed)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
 // liveKitOrigins is the meetings server's address as a page's connect-src names it: the websocket and the https side of the same host.
 func liveKitOrigins(raw string) []string {
 	u, err := url.Parse(raw)
@@ -1433,4 +1476,12 @@ func keepSignaturesReminded(ctx context.Context, svc *esign.Service, log *slog.L
 			}
 		}
 	}
+}
+
+// pictureSyncer is the Vord service as the picture writer, or nothing at all: a nil *Service must not become a non-nil interface.
+func pictureSyncer(vs *vordsync.Service) web.PictureSyncer {
+	if vs == nil {
+		return nil
+	}
+	return vs
 }

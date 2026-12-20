@@ -1,6 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import Avatar from '../../components/Avatar.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 </script>
@@ -38,7 +39,7 @@
           
           <tr>
             <td>
-              <a  href={("/people/" + S(v_p?.PrincipalID))}><strong>{v_p?.DisplayName}</strong></a>
+              <Avatar id={S(v_p?.PrincipalID)} name={S(v_p?.DisplayName)} cls="sm" /> <a  href={("/people/" + S(v_p?.PrincipalID))}><strong>{v_p?.DisplayName}</strong></a>
               {#if F.t(v_p?.IsOwner)} <span  class="tag">owner</span>{/if}
               {#if F.t(F.ne(v_p?.Status, "active"))} <span  class="tag over">{v_p?.Status}</span>{/if}
               <div  class="muted small">{#if F.t(v_p?.Email)}{v_p?.Email}{:else}single sign-on{/if}</div>

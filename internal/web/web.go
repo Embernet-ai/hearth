@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/agents"
@@ -109,11 +110,18 @@ type Server struct {
 	// inbox rather than notify, because the Server already has a notify method
 	// for the realtime hub and two things called the same thing is how a
 	// refactor introduces a bug nobody can see.
-	inbox  *notify.Service
-	push   *push.Service
-	rules  rules.Store
-	engine *rules.Engine
-	time   timelog.Store
+	inbox *notify.Service
+	// pictures writes a person's picture address onto their Vord identity; nil leaves the picture in Hearth only. vordIssuer names the
+	// identities it looks for, avatarSecret signs the message EmberOps sends, and avatarCache holds the redrawn pictures.
+	pictures     PictureSyncer
+	vordIssuer   string
+	avatarSecret string
+	avatarCache  sync.Map
+	avatarCacheN atomic.Int64
+	push         *push.Service
+	rules        rules.Store
+	engine       *rules.Engine
+	time         timelog.Store
 	// maint is the schedules and meters; pm is the generator that raises the
 	// work. Two, because reading a schedule is a page render and raising a job
 	// writes a work order, and only one of them belongs behind a GET.
@@ -260,6 +268,11 @@ type Server struct {
 // parameters, because the eighth and ninth were already interchangeable by
 // type and a transposed pair compiles fine and fails at runtime.
 type Deps struct {
+	// Pictures, VordIssuer and AvatarSecret: where a picture's address is written (Vord), whose identities are looked up, and the secret that
+	// signs EmberOps' message changing a picture. Any may be empty.
+	Pictures     PictureSyncer
+	VordIssuer   string
+	AvatarSecret string
 	// KBBase is the EmberOps site root; empty switches the knowledge base entry and the old-link redirects off.
 	KBBase   string
 	Docs     docs.Store
@@ -397,6 +410,7 @@ type Deps struct {
 
 func New(d Deps) (*Server, error) {
 	s := &Server{
+		pictures: d.Pictures, vordIssuer: d.VordIssuer, avatarSecret: d.AvatarSecret,
 		kbBase: strings.TrimSuffix(d.KBBase, "/"), docs: d.Docs, files: d.Files, auth: d.Auth, views: d.Views,
 		channels: d.Channels, machine: d.Machine, inbox: d.Notify, push: d.Push, search: d.Search, playground: d.Playground, timeoff: d.TimeOff, schedule: d.Schedule, people: d.People, deptreq: d.DeptRequests,
 		rules: d.Rules, engine: d.Engine, time: d.Time,
@@ -1437,6 +1451,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /book/{slug}", s.getBook)
 	mux.HandleFunc("POST /book/{slug}", s.postBook)
 	mux.HandleFunc("GET /w/{id}", s.getPublicWiki)
+	// A person's picture, at the address Vord holds for them. No sign-in, and built so it tells a stranger nothing (getPublicAvatar).
+	mux.HandleFunc("GET /avatars/{sub}", s.getPublicAvatar)
+	// EmberOps changing a picture from its own profile page; signed, so it needs no session.
+	mux.HandleFunc("POST /api/avatar", s.postAvatarHook)
 	mux.HandleFunc("GET /p/docs/{token}", s.getPublicDoc)
 	mux.HandleFunc("GET /p/slides/{token}", s.getPublicDeck)
 	mux.HandleFunc("GET /p/slides/{token}/deck.json", s.getPublicDeckJSON)
@@ -2059,6 +2077,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /account/avatar", s.uploadAvatar)
 	authed.HandleFunc("POST /account/avatar/remove", s.removeAvatar)
 	authed.HandleFunc("GET /people/{id}/avatar", s.getAvatar)
+	authed.HandleFunc("POST /people/{id}/avatar", s.adminAvatar(false))
+	authed.HandleFunc("POST /people/{id}/avatar/remove", s.adminAvatar(true))
 
 	authed.HandleFunc("GET /import", s.getImport)
 	authed.HandleFunc("POST /import/clickup", s.postImportClickUp)

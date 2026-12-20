@@ -1,6 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import Avatar from '../../components/Avatar.svelte';
   import { hoursmins } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
@@ -284,7 +285,7 @@
               <div  class="assignrows"  data-checked-first>
                 {#each F.rng(dot?.People) as [k7, d7]}
                   <div  class="assignrow">
-                    <label  class="aname"><input  type="checkbox"  name="assignee"  value={S(d7?.ID)} {...(F.t(F.m(dot, "IsAssigned", d7?.ID)) ? {"checked": true} : {})}> {d7?.Name}</label>
+                    <label  class="aname"><input  type="checkbox"  name="assignee"  value={S(d7?.ID)} {...(F.t(F.m(dot, "IsAssigned", d7?.ID)) ? {"checked": true} : {})}> <Avatar id={S(d7?.ID)} name={S(d7?.Name)} cls="sm" /> {d7?.Name}</label>
                     <label  class="aprimary"  title="Primary (shows on the board)"><input  type="radio"  name="primary"  value={S(d7?.ID)} {...(F.t(F.m(dot, "IsPrimaryAssignee", d7?.ID)) ? {"checked": true} : {})}> primary</label>
                   </div>
                 {/each}
@@ -294,7 +295,7 @@
           {:else if F.t(dot?.AssigneeIDs)}
             <ul  class="files">
               {#each F.rng(dot?.People) as [k8, d8]}{#if F.t(F.m(dot, "IsAssigned", d8?.ID))}
-                <li>{d8?.Name}{#if F.t(F.m(dot, "IsPrimaryAssignee", d8?.ID))} <span  class="tag small">primary</span>{/if}</li>
+                <li><Avatar id={S(d8?.ID)} name={S(d8?.Name)} cls="sm" /> {d8?.Name}{#if F.t(F.m(dot, "IsPrimaryAssignee", d8?.ID))} <span  class="tag small">primary</span>{/if}</li>
               {/if}{/each}
             </ul>
           {:else}

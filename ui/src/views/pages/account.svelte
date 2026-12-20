@@ -1,6 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import Avatar from '../../components/Avatar.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 </script>
@@ -11,7 +12,7 @@
   {#if F.t(dot?.Identity)}
     
     <div  class="row avatarset">
-      <img  class="avatar avatar-lg"  src={"/people/" + S(dot?.Identity?.PrincipalID) + "/avatar"}  alt="Your picture"  width="72"  height="72">
+      <Avatar  id={S(dot?.Identity?.PrincipalID)}  name={S(dot?.Identity?.DisplayName)}  cls="lg"  />
       <form  method="post"  action="/account/avatar"  enctype="multipart/form-data"  class="row">
         <label  for="avatar"  class="muted">Profile picture</label>
         <input  id="avatar"  type="file"  name="avatar"  accept="image/png,image/jpeg,image/gif,image/webp"  required>
@@ -21,7 +22,7 @@
         <button  type="submit"  class="ghost small">Remove picture</button>
       </form>
     </div>
-    <p  class="muted small">PNG, JPEG, GIF or WebP, up to 2 MB. A square picture of your face works best; it shows as a circle.</p>
+    <p  class="muted small">PNG, JPEG, GIF or WebP, up to 2 MB. It is cut to a square from the middle, so a picture of your face with some room around it works best; it shows as a circle. This is your picture everywhere: chat, tasks, documents, EmberOps, Thoth and the University.</p>
   {/if}
   {#if F.t(dot?.MustChange)}
     <p  class="warn">

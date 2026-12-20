@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Avatar from './Avatar.svelte';
   // The channel: a rail of channels with unread counts, the conversation with threads, reactions, media, GIFs and link previews, and
   // a composer. It talks to /chat/api/*, which sits on the same channels service the page always used.
   import { onMount, onDestroy, tick, untrack } from 'svelte';
@@ -521,12 +522,12 @@
         {#if settings.meetings && ch.Member && !archived && !locked}<form method="post" action="/meetings" class="inline" data-room-meeting><input type="hidden" name="channel" value={chId}><button type="submit" class="ghost small" title="Start a video meeting with this conversation">Meeting</button></form>{/if}
         <div class="memwrap">
           <button type="button" class="mstack" aria-expanded={membersOpen} aria-label={'Members, ' + memberNames.length} onclick={() => (membersOpen = !membersOpen)}>
-            {#each memberNames.slice(0, 3) as n}<span class="av sm" style={tint(n)} aria-hidden="true">{initials(n)}</span>{/each}
+            {#each memberList.slice(0, 3) as p}<Avatar id={p.PrincipalID} name={p.Name} cls="sm" />{/each}
             <span class="count">{memberNames.length}</span>
           </button>
             <div class="pop members" role="dialog" aria-label="Members" hidden={!membersOpen}>
               <p class="sec">Members</p>
-              <ul>{#each memberList as p}<li><span class="av sm" style={tint(p.Name)} aria-hidden="true">{initials(p.Name)}</span>{p.Name}{#if p.Role === 'admin' && !isRoom} <span class="tag">admin</span>{/if}{#if isRoom && runsRooms && ch.Member && !archived}<button type="button" class="ghost small rm" aria-label={'Remove ' + p.Name} onclick={() => removeFromRoom(p)}>Remove</button>{/if}</li>{/each}</ul>
+              <ul>{#each memberList as p}<li><Avatar id={p.PrincipalID} name={p.Name} cls="sm" />{p.Name}{#if p.Role === 'admin' && !isRoom} <span class="tag">admin</span>{/if}{#if isRoom && runsRooms && ch.Member && !archived}<button type="button" class="ghost small rm" aria-label={'Remove ' + p.Name} onclick={() => removeFromRoom(p)}>Remove</button>{/if}</li>{/each}</ul>
               {#if isRoom}
                 {#if runsRooms && ch.Member && !archived}<div class="invite"><label for="addroom">Add somebody</label>
                   <select id="addroom" bind:value={addPick}><option value="">Choose a person</option>{#each people.filter((x) => !memberList.some((m: any) => m.PrincipalID === x.id)) as p}<option value={p.id}>{p.name}</option>{/each}</select><button type="button" class="primary small" disabled={!addPick} onclick={addToRoom}>Add</button></div>{/if}
@@ -622,7 +623,7 @@
             {@const big = emojiOnly(m.body)}
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
             <article class="msg" class:joined={r.joined} class:own={m.mine} class:sel={sel === m.id} data-message={m.id} onclick={() => (sel = sel === m.id ? null : m.id)}>
-              {#if !r.joined}{#if locked}<div class="av machine" aria-hidden="true">{@render robot()}</div>{:else}<div class="av" style={tint(m.author)} aria-hidden="true">{initials(m.author)}</div>{/if}{:else}<div class="av blank"></div>{/if}
+              {#if !r.joined}{#if locked}<div class="av machine" aria-hidden="true">{@render robot()}</div>{:else}<Avatar id={m.authorId} name={m.author} />{/if}{:else}<div class="av blank"></div>{/if}
               <div class="mb">
                 {#if !r.joined}<div class="meta"><strong>{m.author}</strong><time datetime={m.createdAt} title={new Date(m.createdAt).toLocaleString()}>{clock(m.createdAt)}</time>{#if m.editedAt}<span class="muted small">edited</span>{/if}</div>{/if}
                 {#if editing === m.id}
@@ -736,9 +737,9 @@
     <aside class="th" aria-label="Thread">
       <header class="thhead"><h2>Thread</h2><button type="button" class="ib" onclick={() => (thread = null)} aria-label="Close thread">×</button></header>
       <div class="thbody">
-        <div class="tmsg"><span class="av" style={tint(thread.author)} aria-hidden="true">{initials(thread.author)}</span><div><div class="meta"><strong>{thread.author}</strong><time>{clock(thread.createdAt)}</time></div><p class="text">{@html html(thread.body)}</p></div></div>
+        <div class="tmsg"><Avatar id={thread.authorId} name={thread.author} /><div><div class="meta"><strong>{thread.author}</strong><time>{clock(thread.createdAt)}</time></div><p class="text">{@html html(thread.body)}</p></div></div>
         <p class="sec">{replies.length} {replies.length === 1 ? 'reply' : 'replies'}</p>
-        {#each replies as r}<div class="tmsg"><span class="av" style={tint(r.author)} aria-hidden="true">{initials(r.author)}</span><div><div class="meta"><strong>{r.author}</strong><time>{clock(r.createdAt)}</time></div><p class="text">{@html html(r.body)}</p></div></div>{/each}
+        {#each replies as r}<div class="tmsg"><Avatar id={r.authorId} name={r.author} /><div><div class="meta"><strong>{r.author}</strong><time>{clock(r.createdAt)}</time></div><p class="text">{@html html(r.body)}</p></div></div>{/each}
       </div>
       {#if canPost}<div class="threply"><textarea bind:value={replyDraft} rows="2" placeholder="Reply" aria-label="Reply" onkeydown={(e) => key(e, thread.id)}></textarea><button type="button" class="primary" onclick={() => send(thread.id)}>Reply</button></div>{/if}
     </aside>
