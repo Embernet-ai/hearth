@@ -199,7 +199,7 @@ func calMini(view string, focus time.Time, keep string) ([][]CalMini, string) {
 	now := time.Now()
 	for d := start; d.Before(end); d = d.AddDate(0, 0, 1) {
 		wk = append(wk, CalMini{Date: d, Href: calQuery(view, d, keep), InMonth: d.Month() == first.Month(), Today: sameDay(d, now), Selected: sameDay(d, focus),
-			InFocus: view != "day" && !d.Before(wFrom) && d.Before(wTo)})
+			InFocus: view == "week" && !d.Before(wFrom) && d.Before(wTo)})
 		if len(wk) == 7 {
 			weeks = append(weeks, wk)
 			wk = nil

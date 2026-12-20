@@ -142,6 +142,20 @@ describe('the calendar as Google Calendar has it (Patrick 2026-12-20)', () => {
     expect(words(agenda)).toContain('Plant walk');
   });
 
+  it('writes a month chip on one line with its time, and says how many more a busy day has', () => {
+    const e = (i: number, h: number) => ({ ID: 'e' + i, Key: 'me', Kind: 'event', Title: 'Item ' + i, StartsAt: `2026-12-21T0${h}:30:00-05:00`, EndsAt: `2026-12-21T0${h}:45:00-05:00` });
+    const d = draw('calendar', page({ ...base, Days: [[{ Date: month, InMonth: true, Today: false, Entries: [e(1, 8), e(2, 9), e(3, 7), e(4, 6), e(5, 5)] }]] }));
+    const chips = [...d.querySelectorAll('td .evchip')].map((c) => words(c));
+    expect(chips).toEqual(['8:30a Item 1', '9:30a Item 2', '7:30a Item 3']);
+    expect(words(d.querySelector('[data-more]')!)).toBe('+2 more');
+  });
+
+  it('lets the day list fold away like the calendar list', () => {
+    const d = draw('calendar', page(base));
+    expect(d.querySelector('[data-agenda-toggle]')).not.toBeNull();
+    expect(d.querySelector('[data-side-toggle]')).not.toBeNull();
+  });
+
   it('says so when the day is empty', () => {
     expect(words(draw('calendar', page(base)).querySelector('[data-agenda]')!)).toContain('Nothing on this day.');
   });

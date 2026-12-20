@@ -59,9 +59,9 @@ export function place<T extends EntryLike>(entries: T[], date: string): Placed<T
   return items;
 }
 
-/** Top and height, in pixels, of a placed entry; nothing shorter than a quarter hour is drawn. */
+/** Top and height, in pixels, of a placed entry; nothing shorter than half an hour is drawn, so a short event still shows its title. */
 export function box(p: { start: number; end: number }): { top: number; height: number } {
-  return { top: (p.start / 60) * HOUR_PX, height: Math.max(((p.end - p.start) / 60) * HOUR_PX, HOUR_PX / 4) };
+  return { top: (p.start / 60) * HOUR_PX, height: Math.max(((p.end - p.start) / 60) * HOUR_PX, HOUR_PX / 2) };
 }
 
 /** 7 to 21 style hour labels. */

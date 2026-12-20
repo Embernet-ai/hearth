@@ -44,8 +44,8 @@ describe('events that overlap share the width', () => {
   it('keeps the strip out of the hours', () => {
     expect(place([e('00:00', '00:00', { AllDay: true })], '2026-12-21')).toEqual([]);
   });
-  it('sizes a box by the hour and never thinner than a quarter hour', () => {
+  it('sizes a box by the hour and never thinner than half an hour', () => {
     expect(box({ start: 60, end: 120 })).toEqual({ top: 48, height: 48 });
-    expect(box({ start: 60, end: 61 }).height).toBe(12);
+    expect(box({ start: 60, end: 61 }).height).toBe(24);
   });
 });

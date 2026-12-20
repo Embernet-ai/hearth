@@ -25,6 +25,19 @@
       side = saved === null ? window.innerWidth >= 900 : saved === '1';
     } catch { /* storage may be off */ }
   });
+  let agendaOpen = $state(true);
+  $effect(() => { try { const a = localStorage.getItem('hearth.cal.agenda'); if (a !== null) agendaOpen = a === '1'; } catch { /* storage may be off */ } });
+  const toggleAgenda = () => {
+    agendaOpen = !agendaOpen;
+    try { localStorage.setItem('hearth.cal.agenda', agendaOpen ? '1' : '0'); } catch { /* storage may be off */ }
+  };
+  // "8:30a" for a timed event, as Google Calendar writes it in a month
+  const short = (e: any) => {
+    if (F.t(e?.AllDay) || S(e?.Kind) !== 'event' || e?.Masked) return '';
+    const [h, m] = F.timeofday(e?.StartsAt).split(':').map(Number);
+    return (h % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h < 12 ? 'a' : 'p');
+  };
+  const MORE = 3;
   const toggleSide = () => {
     side = !side;
     try { localStorage.setItem('hearth.cal.side', side ? '1' : '0'); } catch { /* storage may be off */ }
@@ -136,13 +149,13 @@
   </div>
 {/snippet}
 
-{#snippet chip(e, ctx)}
+{#snippet chip(e, ctx, timed)}
   {#if F.t(e?.DocumentID)}
     <a  class="tag"  href={("/documents/" + S(e?.DocumentID))}>{e?.Title}</a>
   {:else if F.t(e?.Link)}
     <a  class="tag"  href={(S(e?.Link))}  title="from Google">{e?.Title}</a>
   {:else}
-    <button  type="button"  class={"evchip hc-ev" + (e?.Masked ? " busy" : "") + (S(e?.Kind) === "holiday" ? " hol" : "")}  popovertarget={"ev-" + ctx + "-" + S(e?.ID)}  style={"--c:" + colorFor(e)}  title={S(e?.Title)}>{#if named && e?.OwnerName}<b>{S(e?.OwnerName).split(" ")[0]}</b> {/if}{e?.Title}</button>
+    <button  type="button"  class={"evchip hc-ev" + (e?.Masked ? " busy" : "") + (S(e?.Kind) === "holiday" ? " hol" : "")}  popovertarget={"ev-" + ctx + "-" + S(e?.ID)}  style={"--c:" + colorFor(e)}  title={S(e?.Title)}>{#if timed && short(e)}<span  class="tm">{short(e)}</span> {/if}{#if named && e?.OwnerName}<b>{S(e?.OwnerName).split(" ")[0]}</b> {/if}{e?.Title}</button>
     {@render evpop(e, ctx)}
   {/if}
 {/snippet}
@@ -175,6 +188,7 @@
       <a  class={"tab" + (vw === "day" ? " on" : "")}  href={cp.Views.day}  data-view-day>Day</a>
     </span>
     {/if}
+    <button  type="button"  class="ghost iconbtn"  aria-label="Show or hide the day list"  aria-expanded={agendaOpen}  data-agenda-toggle  onclick={toggleAgenda}  title="The day list">&#9636;</button>
     <details  class="plus"  bind:this={menu}  data-plus>
       <summary  class="plusbtn"  aria-label="Add"  title="Add (c)">+</summary>
       <div  class="plusmenu"  role="menu">
@@ -197,7 +211,7 @@
   </div>
   {/if}
 
-  <div  class={"calgrid" + (side ? "" : " noside")}>
+  <div  class={"calgrid" + (side ? "" : " noside") + (agendaOpen ? "" : " noagenda")}>
     <aside  class="calside"  data-cal-side  aria-label="Calendars"  hidden={!side}>
       {#if cp}
       <div  class="mini"  data-mini>
@@ -290,9 +304,10 @@
               {#each F.rng(d1) as [k2, d2]}
                 <td  class={"calcell" + S((F.t(F.not(d2?.InMonth)) ? (" muted") : "")) + S((F.t(d2?.Today) ? (" on") : ""))}>
                   <a  class="small daynum"  href={dayHref(d2?.Date)}  aria-label={F.dateonly(d2?.Date)}>{F.day(d2?.Date)}</a>
-                  {#each F.rng(d2?.Entries) as [k3, d3]}
-                    {@render chip(d3, "m" + k1 + "-" + k2)}
+                  {#each (d2?.Entries ?? []).slice(0, MORE) as d3, k3}
+                    {@render chip(d3, "m" + k1 + "-" + k2, true)}
                   {/each}
+                  {#if (d2?.Entries ?? []).length > MORE}<a  class="more small"  href={dayHref(d2?.Date)}  data-more>+{(d2?.Entries ?? []).length - MORE} more</a>{/if}
                 </td>
               {/each}
             </tr>
@@ -325,7 +340,7 @@
     </div>
 
     {#if cp}
-    <aside  class="calagenda"  data-agenda  aria-label="The day">
+    <aside  class="calagenda"  data-agenda  aria-label="The day"  hidden={!agendaOpen}>
       <h2>{#if cp.AgendaOf}{cp.AgendaOf}: {/if}{F.date(cp.Date)}</h2>
       <ul  class="agenda">
         {#each cp.Agenda ?? [] as a}
@@ -502,6 +517,12 @@
   .plusmenu button:hover { background: var(--hover); }
   .calgrid { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr) 17rem; gap: 1rem; align-items: start; }
   .calgrid.noside { grid-template-columns: minmax(0, 1fr) 17rem; }
+  .calgrid.noagenda { grid-template-columns: 15.5rem minmax(0, 1fr); }
+  .calgrid.noside.noagenda { grid-template-columns: minmax(0, 1fr); }
+  .calagenda[hidden] { display: none; }
+  .more { display: block; padding: 0 0.45rem; color: var(--muted); text-decoration: none; }
+  .more:hover { color: var(--fg); }
+  .tm { font-weight: 600; opacity: 0.8; }
   .calside { display: grid; gap: 0.9rem; min-width: 0; }
   .calside[hidden] { display: none; }
   .calmain { min-width: 0; }
@@ -559,7 +580,7 @@
   .row.end { justify-content: flex-end; gap: 0.5rem; }
   /* the hours: a column of hour labels and one column a day, an hour being 48px */
   .tscroll { overflow: auto; max-height: calc(100vh - 14rem); border: 1px solid var(--line-strong); border-radius: 10px; }
-  .tgrid { display: grid; grid-template-columns: 3.2rem repeat(var(--n), minmax(0, 1fr)); min-width: calc(3.2rem + var(--n) * 4.6rem); }
+  .tgrid { display: grid; grid-template-columns: 3.2rem repeat(var(--n), minmax(0, 1fr)); min-width: calc(3.2rem + var(--n) * 3.4rem); }
   .thead { text-align: center; padding: 0.35rem 0; text-decoration: none; color: var(--fg); position: sticky; top: 0; background: var(--panel); z-index: 2; border-bottom: 1px solid var(--line-strong); }
   .thead.on b { background: var(--accent); color: var(--accent-fg, #fff); border-radius: 50%; padding: 0.1rem 0.45rem; }
   .tcorner, .tlabel { background: var(--panel); position: sticky; top: 0; z-index: 3; }
