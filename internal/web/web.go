@@ -192,26 +192,27 @@ type Server struct {
 	// remote archives and restores items kept in the forms, marketing and social apps.
 	remote *remotearchive.Service
 	// panel is the dashboard's team parts, shared for a few minutes (teampanel.go).
-	dash       dashCaches
-	github     *github.Service
-	forms      *forms.Client
-	social     *social.Client
-	tools      []tools.Tool
-	phoneURL   string
-	box        connect.Sealer
-	scim       *scim.Service
-	search     *search.Service
-	usearch    *usearch.Service
-	playground *playground.Service
-	timeoff    timeoff.Store
-	schedule   schedule.Store
-	people     PersonSync
-	deptreq    deptreq.Store
-	queue      *jobs.Queue
-	relay      *jobs.Relay
-	hub        *realtime.Hub
-	collab     *collab.Engine
-	comments   *comments.Service
+	dash          dashCaches
+	github        *github.Service
+	forms         *forms.Client
+	social        *social.Client
+	tools         []tools.Tool
+	phoneURL      string
+	box           connect.Sealer
+	scim          *scim.Service
+	search        *search.Service
+	usearch       *usearch.Service
+	searchOrigins []string
+	playground    *playground.Service
+	timeoff       timeoff.Store
+	schedule      schedule.Store
+	people        PersonSync
+	deptreq       deptreq.Store
+	queue         *jobs.Queue
+	relay         *jobs.Relay
+	hub           *realtime.Hub
+	collab        *collab.Engine
+	comments      *comments.Service
 	// deckqa keeps a presentation's audience questions in the database. Nil keeps them in memory (a server built without one).
 	deckqa *deckqa.Service
 	// deckpub keeps the public links of published presentations. Nil leaves publishing off the server.
@@ -347,6 +348,11 @@ type Deps struct {
 	Search   *search.Service
 	// OpsSearch searches EmberOps as the signed-in person for the top bar. Nil when this install has no EmberOps.
 	OpsSearch usearch.OpsFinder
+	// ThothSearch searches Thoth as the signed-in person for the top bar. Nil when this install has no Thoth.
+	ThothSearch usearch.ThothFinder
+	// SearchOrigins are the sites whose own search bars may call GET /api/search with the person's Hearth session (the same sites that
+	// may frame the chat).
+	SearchOrigins []string
 	// Playground is Settings -> Tutorial's personal practice organisation.
 	Playground *playground.Service
 	// TimeOff is requesting and deciding days away.
@@ -427,6 +433,7 @@ func New(d Deps) (*Server, error) {
 		s.directory = d.Auth
 	}
 	s.usearch = newUnifiedSearch(s, d)
+	s.searchOrigins = d.SearchOrigins
 	return s, nil
 }
 
@@ -1908,6 +1915,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /comments/{id}/{cid}", s.commentsAct)
 	authed.HandleFunc("GET /chat/api/areas", s.chatAreas)
 	authed.HandleFunc("GET /search/unified", s.getUnifiedSearch)
+	authed.HandleFunc("GET /api/search", s.getSearchAPI)
 	authed.HandleFunc("GET /chat/api/channels", s.chatChannels)
 	authed.HandleFunc("POST /chat/api/messages/{id}/edit", s.chatEdit)
 	authed.HandleFunc("POST /chat/api/messages/{id}/delete", s.chatDelete)
