@@ -742,22 +742,20 @@ class Session {
     }
     const g = geometry(ls.page)
     const edit = this.canEdit && this.mode !== 'view'
-    // the strips depend on the page setup, not on how many pages there are: a page more or less adds or drops a strip at the end instead of drawing them all again
+    // The strips depend on the page setup, not on how many pages there are. Only the strips near what is on screen are drawn (a long document has a
+    // hundred and more, and the browser paints and layers every one of them again on each key), and the rest are drawn as the page is scrolled to them.
     const key = JSON.stringify([g.H, g.MT, g.MB, edit])
-    const same = layer && layer.dataset.key === key
-    if (same && layer.children.length === ls.total) return
     if (!layer) {
       layer = document.createElement('div')
       layer.className = 'rd-vr'
       layer.setAttribute('aria-label', 'Vertical ruler')
       pageEl.appendChild(layer)
     }
-    if (same) {
-      while (layer.children.length > ls.total) layer.lastElementChild.remove()
-    } else {
+    if (layer.dataset.key !== key) {
       layer.dataset.key = key
       layer.textContent = ''
     }
+    layer.dataset.pages = String(ls.total)
     const mk = (cls, top, h, text) => {
       const n = document.createElement('span')
       n.className = cls
@@ -767,7 +765,7 @@ class Session {
       return n
     }
     const inner = g.H - g.MT - g.MB
-    for (let k = layer.children.length; k < ls.total; k++) {
+    const build = (k) => {
       const strip = document.createElement('div')
       strip.className = 'rd-vr-page'
       strip.style.top = k * (g.H + GAP) + 'px'
@@ -818,7 +816,43 @@ class Session {
         return h
       }
       strip.append(handle('t'), handle('b'))
-      layer.appendChild(strip)
+      strip.dataset.k = String(k)
+      return strip
+    }
+    const scroller = pageEl.closest('.rd-scroll')
+    const sync = () => {
+      if (!layer.isConnected) return
+      const total = +layer.dataset.pages
+      let from = 0
+      let to = total - 1
+      if (total > 10 && scroller) {
+        const z = zoomOf(pageEl)
+        const off = (scroller.getBoundingClientRect().top - pageEl.getBoundingClientRect().top) / z
+        const pitch = g.H + GAP
+        from = Math.max(0, Math.floor(off / pitch) - 2)
+        to = Math.min(total - 1, Math.floor((off + scroller.clientHeight / z) / pitch) + 2)
+      }
+      for (const c of [...layer.children]) if (+c.dataset.k < from || +c.dataset.k > to) c.remove()
+      const have = new Set([...layer.children].map((c) => +c.dataset.k))
+      for (let k = from; k <= to; k++) if (!have.has(k)) layer.appendChild(build(k))
+    }
+    layer.sync = sync
+    sync()
+    if (scroller && !scroller.dataset.vrScroll) {
+      scroller.dataset.vrScroll = '1'
+      let frame = 0
+      scroller.addEventListener(
+        'scroll',
+        () => {
+          if (frame) return
+          frame = requestAnimationFrame(() => {
+            frame = 0
+            const l = pageEl.querySelector(':scope > .rd-vr')
+            if (l && l.sync) l.sync()
+          })
+        },
+        { passive: true },
+      )
     }
   }
 
