@@ -112,7 +112,7 @@ func (s *Service) MyShares(ctx context.Context, orgID, ownerID string) ([]Share,
 // SharedWithMe are the calendars colleagues have shared with the viewer, directly or through a team they are on. Where both a
 // person grant and a team grant reach, the one that lets them edit wins.
 func (s *Service) SharedWithMe(ctx context.Context, orgID, viewerID string) ([]Shared, error) {
-	// The Executive team and super admins read every employee's calendar without anybody sharing it (exec.go). The union adds them
+	// Super admins read every employee's calendar without anybody sharing it (exec.go). The union adds them
 	// as people who may look and not edit; where somebody did share with edit rights, that wins.
 	acc, err := s.ExecutiveAccess(ctx, orgID, viewerID)
 	if err != nil {

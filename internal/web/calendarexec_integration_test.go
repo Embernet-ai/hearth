@@ -36,7 +36,7 @@ func (f *deskFx) calendar(as, query string) (int, calEnv) {
 	return w.Code, env
 }
 
-func TestTheExecutiveCalendarAndTheCompanyViewAreForTheExecutiveTeamOnly(t *testing.T) {
+func TestTheExecutiveCalendarAndTheCompanyViewAreForSuperAdminsOnly(t *testing.T) {
 	f := newDeskFx(t)
 	ctx := context.Background()
 	f.srv.calendar = cal.WithSeries(cal.New(f.pool), cal.NewSeries(f.pool, nil))
@@ -67,6 +67,18 @@ func TestTheExecutiveCalendarAndTheCompanyViewAreForTheExecutiveTeamOnly(t *test
 	}
 	month := "?month=" + start.Format("2006-01")
 
+	// A member of the Executive area who is not a super admin has the same plain page and the same 403s as an ordinary employee.
+	if code, env := f.calendar(eve, month); code != http.StatusOK || (env.Page.Exec != nil && env.Page.Exec.On) {
+		t.Fatalf("a non-super member of the Executive area has the plain calendar: %d %+v", code, env.Page.Exec)
+	}
+	for _, q := range []string{"&view=all", "&view=exec", "&person=" + f.member} {
+		if code, _ := f.calendar(eve, month+q); code != http.StatusForbidden {
+			t.Errorf("a non-super member of the Executive area asked for %s and got %d, want 403", q, code)
+		}
+	}
+	if w := f.do(eve, "POST", "/calendar", url.Values{"title": {"Sneak"}, "starts": {start.Format("2006-01-02T15:04")}, "department": {space}}); w.Code != http.StatusForbidden {
+		t.Errorf("a non-super member of the Executive area posted to the Executive Calendar: %d", w.Code)
+	}
 	// An ordinary employee: the plain page, and a 403 for each of the three Executive views, whatever the address says.
 	if code, env := f.calendar(f.other, month); code != http.StatusOK || (env.Page.Exec != nil && env.Page.Exec.On) {
 		t.Fatalf("an ordinary employee's own calendar: %d %+v", code, env.Page.Exec)
@@ -82,8 +94,8 @@ func TestTheExecutiveCalendarAndTheCompanyViewAreForTheExecutiveTeamOnly(t *test
 		t.Errorf("an ordinary employee posted to the Executive Calendar: %d", w.Code)
 	}
 
-	// The Executive team: the company view shows everybody, private events as busy; one person's calendar through the picker.
-	code, env := f.calendar(eve, month+"&view=all")
+	// A super admin: the company view shows everybody, private events in full; one person's calendar through the picker.
+	code, env := f.calendar(f.admin, month+"&view=all")
 	if code != http.StatusOK || env.Page.Exec == nil || !env.Page.Exec.On || len(env.Page.Exec.People) < 5 {
 		t.Fatalf("the company view: %d %+v", code, env.Page.Exec)
 	}
@@ -94,13 +106,10 @@ func TestTheExecutiveCalendarAndTheCompanyViewAreForTheExecutiveTeamOnly(t *test
 	if seen["Dentist"].OwnerName != "Mia" {
 		t.Errorf("the company view misses Mia's event: %+v", env.Page.Entries)
 	}
-	if b := seen["Busy"]; !b.Masked || b.OwnerName != "Mia" || b.Notes != "" {
-		t.Errorf("a private event is not a busy block: %+v", env.Page.Entries)
+	if j := seen["Job hunt"]; j.Masked || j.Notes != "quiet" || j.OwnerName != "Mia" {
+		t.Errorf("a super admin does not read the private event in full: %+v", env.Page.Entries)
 	}
-	if _, leaked := seen["Job hunt"]; leaked {
-		t.Error("a private title reached the Executive team")
-	}
-	if _, env = f.calendar(eve, month+"&person="+f.member); len(env.Page.Entries) != 2 || len(env.Page.Exec.Legend) != 1 {
+	if _, env = f.calendar(f.admin, month+"&person="+f.member); len(env.Page.Entries) != 2 || len(env.Page.Exec.Legend) != 1 {
 		t.Errorf("one person's calendar: %+v", env.Page)
 	}
 	// A super admin reads the private event in full.
@@ -115,13 +124,13 @@ func TestTheExecutiveCalendarAndTheCompanyViewAreForTheExecutiveTeamOnly(t *test
 		t.Errorf("a super admin does not read a private event in full: %+v", env.Page.Entries)
 	}
 
-	// Eve adds to the Executive Calendar; it opens on its own tab, a super admin reads it, and the ordinary employee does not.
+	// A super admin adds to the Executive Calendar; it opens on its own tab, and the ordinary employee does not read it.
 	form = url.Values{"title": {"Board prep"}, "starts": {start.Format("2006-01-02T15:04")}, "department": {space}}
-	w := f.do(eve, "POST", "/calendar", form)
+	w := f.do(f.admin, "POST", "/calendar", form)
 	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "view=exec") {
 		t.Fatalf("add to the Executive Calendar: %d %q", w.Code, w.Header().Get("Location"))
 	}
-	for _, who := range []string{eve, f.admin} {
+	for _, who := range []string{f.admin} {
 		if _, env = f.calendar(who, month+"&view=exec"); len(env.Page.Entries) != 1 || env.Page.Entries[0].Title != "Board prep" {
 			t.Errorf("the Executive Calendar for %s: %+v", who, env.Page.Entries)
 		}
