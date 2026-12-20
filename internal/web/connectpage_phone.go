@@ -12,7 +12,7 @@ func (s *Server) getWellKnown(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = io.WriteString(w, `{"app":"hearth","name":"Hearth","login":"/login"}`+"\n")
+	_, _ = io.WriteString(w, `{"app":"hearth","name":"Hearth","login":"/login","app_login":"/app/login"}`+"\n")
 }
 
 // getConnect is the page where the phone app is told which Hearth server to use. It holds nothing of this installation,

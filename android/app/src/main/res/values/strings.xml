@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hearth</string>
+    <string name="channel_assigned">Assigned to me</string>
+    <string name="channel_mentioned">Mentions and messages</string>
+    <string name="channel_commented">Comments</string>
+    <string name="channel_changed">Changes</string>
+    <string name="channel_due_soon">Due soon</string>
+    <string name="channel_approvals">Approvals</string>
+    <string name="channel_stream">Hearth connection</string>
+    <string name="stream_running">Hearth is connected for notifications</string>
+</resources>

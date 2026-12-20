@@ -1485,6 +1485,9 @@ func (s *Server) Routes() http.Handler {
 	// The phone app's server address: the page, and the answer that proves an address is a Hearth.
 	mux.HandleFunc("GET /connect", s.getConnect)
 	mux.HandleFunc("GET /.well-known/hearth", s.getWellKnown)
+	// The native phone app's sign-in: the browser leg, then the code exchange the app makes itself.
+	mux.HandleFunc("GET /app/login", s.getAppLogin)
+	mux.HandleFunc("POST /app/exchange", s.postAppExchange)
 	// The one endpoint a machine talks to. Outside the session middleware
 	// because an MTA has no cookies, and authenticated by a shared secret
 	// compared in constant time.
@@ -1628,6 +1631,11 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /companies/{id}/sites/{site}/delete", s.deleteSite)
 
 	authed.HandleFunc("GET /integrations", s.getIntegrations)
+	authed.HandleFunc("GET /app/finish", s.getAppFinish)
+	authed.HandleFunc("POST /app/signout", s.postAppSignOut)
+	authed.HandleFunc("GET /app/stream", s.getAppStream)
+	authed.HandleFunc("GET /app/devices", s.getAppDevices)
+	authed.HandleFunc("POST /app/devices/{id}/revoke", s.postAppDeviceRevoke)
 	authed.HandleFunc("POST /integrations/tokens", s.mintAPIToken)
 	authed.HandleFunc("POST /integrations/tokens/{id}/revoke", s.revokeAPIToken)
 	authed.HandleFunc("POST /integrations/webhooks", s.saveWebhook)
@@ -1834,6 +1842,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /integrations/google/sync", s.syncGoogle)
 	authed.HandleFunc("GET /projects", s.getProjects)
 	authed.HandleFunc("GET /calendar", s.getCalendar)
+	authed.HandleFunc("GET /calendar.json", s.getCalendarJSON)
 	authed.HandleFunc("POST /calendar", s.postCalendarEvent)
 	authed.HandleFunc("POST /calendar/{id}/delete", s.deleteCalendarEvent)
 	authed.HandleFunc("POST /calendar/{id}/edit", s.postCalendarEdit)

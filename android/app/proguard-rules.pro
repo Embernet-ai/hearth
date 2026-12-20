@@ -1,0 +1,2 @@
+-keep class ai.embernet.hearth.** { *; }
+-dontwarn okhttp3.internal.platform.**
