@@ -42,5 +42,5 @@ dependencies:
     version: 2.56.18
     repository: file://../hearth
   - name: embernet-private-model
-    version: ">=0.2.3"
+    version: ">=0.3.0"
     repository: https://embernet-ai.github.io/flux-helm-charts/

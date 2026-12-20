@@ -378,6 +378,20 @@ reason when there is none, so an install of Hearth with Private AI before its mo
 {{- .Values.assistant.baseUrl -}}
 {{- end -}}
 {{- end }}
+{{/* Where pictures and speech come from: the Private AI app's media port, or what was set. Empty means the chat server's own root. */}}
+{{- define "hearth.assistant.mediaBaseUrl" -}}
+{{- if .Values.assistant.privateAi.enabled -}}
+{{- printf "http://%s.%s.svc.cluster.local:%d/v1" (include "hearth.privateAi.service" .) .Release.Namespace (int .Values.assistant.privateAi.mediaPort) -}}
+{{- else -}}
+{{- .Values.assistant.mediaBaseUrl -}}
+{{- end -}}
+{{- end }}
+{{- define "hearth.assistant.imageModel" -}}
+{{- if .Values.assistant.privateAi.enabled -}}{{ .Values.assistant.imageModel | default .Values.assistant.privateAi.imageModel }}{{- else -}}{{ .Values.assistant.imageModel }}{{- end -}}
+{{- end }}
+{{- define "hearth.assistant.speechModel" -}}
+{{- if .Values.assistant.privateAi.enabled -}}{{ .Values.assistant.speechModel | default .Values.assistant.privateAi.speechModel }}{{- else -}}{{ .Values.assistant.speechModel }}{{- end -}}
+{{- end }}
 {{- define "hearth.assistant.model" -}}
 {{- if .Values.assistant.privateAi.enabled -}}{{ .Values.assistant.privateAi.model }}{{- else -}}{{ .Values.assistant.model }}{{- end -}}
 {{- end }}

@@ -1548,6 +1548,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /documents/{id}/translate", s.postDocTranslate)
 	authed.HandleFunc("POST /documents/{id}/assist", s.postDocAssist)
 	authed.HandleFunc("POST /documents/{id}/assist/image", s.postDocAssistImage)
+	authed.HandleFunc("POST /documents/{id}/assist/speech", s.postDocAssistSpeech)
 	authed.HandleFunc("POST /documents/{id}/assist/reply", s.postDocAssistReply)
 	authed.HandleFunc("GET /documents/{id}/esign.json", s.getDocESign)
 	authed.HandleFunc("POST /documents/{id}/esign", s.postDocESign)

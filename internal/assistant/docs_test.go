@@ -3,6 +3,7 @@ package assistant_test
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -77,5 +78,51 @@ func TestWithNoModelDocumentsSaySoAndNeverReachOut(t *testing.T) {
 	}
 	if chatOnly.ImageEnabled() || !chatOnly.Enabled() {
 		t.Fatal("image or chat state wrong")
+	}
+}
+
+// speech: a named narrator becomes the model's voice id, the media server may be a different address, and the audit row names the
+// narrator and never the words
+func TestSpeechReadsInANamedVoiceFromTheMediaServer(t *testing.T) {
+	wav := append([]byte("RIFF\x24\x00\x00\x00WAVEfmt "), make([]byte, 64)...)
+	var got struct{ Model, Input, Voice string }
+	media := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/audio/speech" || r.Header.Get("Authorization") != "Bearer k" {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		w.Header().Set("Content-Type", "audio/x-wav")
+		_, _ = w.Write(wav)
+	}))
+	defer media.Close()
+	var rows []map[string]any
+	audit := func(_ context.Context, _, _, _ string, d map[string]any) error { rows = append(rows, d); return nil }
+	svc, _ := assistant.NewService(assistant.New(assistant.Config{BaseURL: "http://127.0.0.1:1/v1", Model: "m", MediaBaseURL: media.URL + "/v1", SpeechModel: "kokoro", APIKey: "k"}), noTools{}, audit)
+	if !svc.SpeechEnabled() {
+		t.Fatal("speech should be on")
+	}
+	b, ct, err := svc.Speak(context.Background(), "o", "a", "Hello there.", "atlas")
+	if err != nil || ct != "audio/wav" || len(b) != len(wav) {
+		t.Fatalf("speak: %v %q %d", err, ct, len(b))
+	}
+	if got.Model != "kokoro" || got.Voice != "am_adam" || got.Input != "Hello there." {
+		t.Fatalf("the model was asked: %+v", got)
+	}
+	if len(rows) != 1 || rows[0]["narrator"] != "atlas" || rows[0]["purpose"] != "speech" {
+		t.Fatalf("audit: %v", rows)
+	}
+	if _, leaked := rows[0]["input"]; leaked {
+		t.Fatal("the audit row carries the words")
+	}
+	if assistant.NarratorByID("nobody").ID != "willow" || len(assistant.Narrators) != 7 {
+		t.Fatal("narrators wrong")
+	}
+	chatOnly, _ := assistant.NewService(assistant.New(assistant.Config{BaseURL: "http://127.0.0.1:1/v1", Model: "m"}), noTools{}, audit)
+	if _, _, err := chatOnly.Speak(context.Background(), "o", "a", "x", ""); !errors.Is(err, assistant.ErrNoSpeechModel) {
+		t.Fatalf("speak with no speech model: %v", err)
+	}
+	if _, _, err := svc.Speak(context.Background(), "o", "a", strings.Repeat("x", assistant.MaxSpeechChars+1), ""); err == nil {
+		t.Fatal("an over-long text was read")
 	}
 }

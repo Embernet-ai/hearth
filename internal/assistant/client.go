@@ -33,6 +33,12 @@ type Config struct {
 	// ImageModel is the model that draws pictures for Documents (POST {base}/images/generations). Empty means Documents says no picture
 	// model is connected.
 	ImageModel string
+	// MediaBaseURL is where pictures and speech come from when that is not the chat server (the Private AI app serves them from a
+	// second port beside the chat model). Empty means the chat server's own root.
+	MediaBaseURL string
+	// SpeechModel is the model that reads text aloud for Documents (POST {media}/audio/speech). Empty means Documents reads with the
+	// voices on the person's own device.
+	SpeechModel string
 	// APIKey is sent as a bearer token when set.
 	APIKey string
 	// Timeout bounds one call. A model on a GPU that is loading it can take minutes on its first answer.
@@ -105,6 +111,7 @@ func New(cfg Config) *Client {
 		cfg.Timeout = 5 * time.Minute
 	}
 	cfg.BaseURL = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
+	cfg.MediaBaseURL = strings.TrimRight(strings.TrimSpace(cfg.MediaBaseURL), "/")
 	return &Client{cfg: cfg, hc: &http.Client{Timeout: cfg.Timeout}}
 }
 
@@ -116,6 +123,18 @@ func (c *Client) Config() Config {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any) (*http.Response, error) {
+	return c.doBase(ctx, c.cfg.BaseURL, method, path, body)
+}
+
+// mediaBase is where pictures and speech are asked for.
+func (c *Client) mediaBase() string {
+	if c.cfg.MediaBaseURL != "" {
+		return c.cfg.MediaBaseURL
+	}
+	return c.cfg.BaseURL
+}
+
+func (c *Client) doBase(ctx context.Context, base, method, path string, body any) (*http.Response, error) {
 	if err := c.cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -127,7 +146,7 @@ func (c *Client) do(ctx context.Context, method, path string, body any) (*http.R
 		}
 		rd = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.cfg.BaseURL+path, rd)
+	req, err := http.NewRequestWithContext(ctx, method, base+path, rd)
 	if err != nil {
 		return nil, err
 	}

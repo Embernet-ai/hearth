@@ -37,11 +37,12 @@ func TestDocumentsAssistantRoutes(t *testing.T) {
 	f := newDeskFx(t)
 	f.srv.hub = realtime.NewHub(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	for pat, h := range map[string]http.HandlerFunc{
-		"GET /documents/{id}/assist.json":   f.srv.getDocAssist,
-		"POST /documents/{id}/translate":    f.srv.postDocTranslate,
-		"POST /documents/{id}/assist":       f.srv.postDocAssist,
-		"POST /documents/{id}/assist/image": f.srv.postDocAssistImage,
-		"POST /documents/{id}/assist/reply": f.srv.postDocAssistReply,
+		"GET /documents/{id}/assist.json":    f.srv.getDocAssist,
+		"POST /documents/{id}/translate":     f.srv.postDocTranslate,
+		"POST /documents/{id}/assist":        f.srv.postDocAssist,
+		"POST /documents/{id}/assist/image":  f.srv.postDocAssistImage,
+		"POST /documents/{id}/assist/speech": f.srv.postDocAssistSpeech,
+		"POST /documents/{id}/assist/reply":  f.srv.postDocAssistReply,
 	} {
 		f.mux.HandleFunc(pat, h)
 	}
@@ -72,7 +73,7 @@ func TestDocumentsAssistantRoutes(t *testing.T) {
 		t.Fatalf("status with no model: %d %s", w.Code, w.Body.String())
 	}
 	for path, req := range map[string]any{base + "/translate": map[string]string{"language": "fr"}, base + "/assist": map[string]string{"action": "write", "prompt": "hi"},
-		base + "/assist/image": map[string]string{"prompt": "a barn"}, base + "/assist/reply": map[string]any{"thread": []map[string]string{{"author": "A", "body": "b"}}}} {
+		base + "/assist/image": map[string]string{"prompt": "a barn"}, base + "/assist/speech": map[string]string{"text": "Hello."}, base + "/assist/reply": map[string]any{"thread": []map[string]string{{"author": "A", "body": "b"}}}} {
 		w := f.postJSON(f.member, path, req)
 		if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "No assistant model is connected") || !strings.Contains(w.Body.String(), `"off":true`) {
 			t.Errorf("POST %s with no model: %d %s", path, w.Code, w.Body.String())
@@ -81,6 +82,11 @@ func TestDocumentsAssistantRoutes(t *testing.T) {
 
 	png := base64.StdEncoding.EncodeToString([]byte("\x89PNG\r\n\x1a\n0000000000"))
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/audio/speech") {
+			w.Header().Set("Content-Type", "audio/x-wav")
+			_, _ = w.Write(append([]byte("RIFF\x24\x00\x00\x00WAVEfmt "), make([]byte, 64)...))
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/images/generations") {
 			_, _ = w.Write([]byte(`{"data":[{"b64_json":"` + png + `"}]}`))
 			return
@@ -112,7 +118,19 @@ func TestDocumentsAssistantRoutes(t *testing.T) {
 	if w := f.postJSON(f.member, base+"/assist/image", map[string]string{"prompt": "a barn"}); w.Code != 503 || !strings.Contains(w.Body.String(), "No picture model") {
 		t.Fatalf("image with no picture model: %d %s", w.Code, w.Body.String())
 	}
-	use(assistant.Config{BaseURL: model.URL + "/v1", Model: "m", ImageModel: "draw"})
+	if w := f.postJSON(f.member, base+"/assist/speech", map[string]string{"text": "Hello."}); w.Code != 503 || !strings.Contains(w.Body.String(), "No speech model") {
+		t.Fatalf("speech with no speech model: %d %s", w.Code, w.Body.String())
+	}
+	use(assistant.Config{BaseURL: model.URL + "/v1", Model: "m", ImageModel: "draw", SpeechModel: "kokoro"})
+	if w := f.do(f.member, "GET", base+"/assist.json", nil); !strings.Contains(w.Body.String(), `"speech":true`) || !strings.Contains(w.Body.String(), `"name":"Willow"`) || strings.Contains(w.Body.String(), "af_heart") {
+		t.Fatalf("status with speech: %s", w.Body.String())
+	}
+	if w := f.postJSON(f.member, base+"/assist/speech", map[string]string{"text": "Hello.", "narrator": "finn"}); w.Code != 200 || w.Header().Get("Content-Type") != "audio/wav" || w.Body.Len() < 64 {
+		t.Fatalf("speech: %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	if w := f.postJSON(f.out, base+"/assist/speech", map[string]string{"text": "Hello."}); w.Code != 404 {
+		t.Fatalf("stranger speech: %d", w.Code)
+	}
 	if w := f.postJSON(f.member, base+"/assist/image", map[string]string{"prompt": "a barn"}); w.Code != 200 || !strings.Contains(w.Body.String(), `"type":"image/png"`) {
 		t.Fatalf("image: %d %s", w.Code, w.Body.String())
 	}

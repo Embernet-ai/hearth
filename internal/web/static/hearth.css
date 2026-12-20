@@ -1853,6 +1853,14 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .rd-chip-n[data-kind="person"] { color: var(--accent, #3b6fd1); }
 .rd-chip-n[data-kind="cite"], .rd-chip-n[data-kind="ref"] { border: 0; background: none; padding: 0; cursor: default; text-decoration: underline dotted; }
 .rd-cap-n { font-weight: 600; }
+/* Insert, Audio: a Listen button with the words it reads */
+.rd-listen { display: inline; padding: .05em .4em .05em .15em; border: 1px solid var(--line, #d0d4da); border-radius: 1em; background: var(--accent-soft, #eef2fb); }
+.rd-listen[data-reading="1"] { border-color: var(--accent, #3b6fd1); }
+.rd-listen[data-error]:not([data-error=""]) { border-color: var(--danger, #b3261e); }
+.rd-listen-btn { display: inline-flex; align-items: center; justify-content: center; width: 1.5em; height: 1.5em; margin-right: .3em; padding: 0; border: 0; border-radius: 50%; background: var(--accent, #3b6fd1); color: #fff; cursor: pointer; vertical-align: -.3em; }
+.rd-listen-btn:hover, .rd-listen-btn:focus-visible { filter: brightness(1.12); }
+.rd-listen-who { margin-left: .4em; font-size: .75em; opacity: .7; user-select: none; }
+.rd-listen-who:empty { display: none; }
 .rd-bib { margin: 1rem 0; padding-top: .5rem; border-top: 1px solid var(--line, #d0d4da); }
 .rd-bib-line { margin: .3rem 0; padding-left: 2em; text-indent: -2em; }
 .rd-drawing { margin: .5rem 0; text-align: center; }
