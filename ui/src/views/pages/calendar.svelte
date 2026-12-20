@@ -119,7 +119,7 @@
                   
                   <a  class="tag"  href={(S(d3?.Link))}  title="from Google">{d3?.Title}</a>
                 {:else}
-                  <button  type="button"  class={"evchip" + (d3?.Masked ? " busy" : "")}  popovertarget={"ev-" + S(d3?.ID || k3)}  style={"--c:" + colorFor(d3)}  title={S(d3?.Title)}>{#if named && d3?.OwnerName}<b>{S(d3?.OwnerName).split(" ")[0]}</b> {/if}{d3?.Title}</button>
+                  <button  type="button"  class={"evchip hc-ev" + (d3?.Masked ? " busy" : "")}  popovertarget={"ev-" + S(d3?.ID || k3)}  style={"--c:" + colorFor(d3)}  title={S(d3?.Title)}>{#if named && d3?.OwnerName}<b>{S(d3?.OwnerName).split(" ")[0]}</b> {/if}{d3?.Title}</button>
                   <div  popover="auto"  id={"ev-" + S(d3?.ID || k3)}  class="evpop"  style={"--c:" + colorFor(d3)}>
                     <h4>{d3?.Title}</h4>
                     <p  class="muted small">{F.date(d3?.StartsAt)}{#if !F.t(d3?.AllDay)}, {F.timeofday(d3?.StartsAt)} to {F.timeofday(d3?.EndsAt)}{/if}{#if F.t(d3?.OwnerName)}<br>{d3?.OwnerName}{/if}{#if F.t(d3?.Place)}<br>{d3?.Place}{/if}</p>
@@ -309,6 +309,7 @@
   .sharing .shares li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
   :global(table.calendar td.calcell) { vertical-align: top; padding: 0.55rem 0.5rem; min-height: 6.5rem; height: 6.5rem; }
   :global(table.calendar td.calcell .small) { margin-bottom: 0.3rem; }
+  /* hc-ev keeps the global tonal button style off the chip, which would wipe its colour */
   .evchip { display: block; width: 100%; text-align: left; margin: 0 0 0.25rem; padding: 0.12rem 0.45rem; font-size: 0.78rem; font-weight: 500; line-height: 1.3; color: var(--fg); background: color-mix(in srgb, var(--c) 20%, transparent); border: 0; border-left: 3px solid var(--c); border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
   .evchip b { font-weight: 700; }
   .evchip.busy { color: var(--muted, var(--fg)); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, transparent) 0 6px, transparent 6px 12px); font-style: italic; }
