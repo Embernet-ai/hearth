@@ -513,7 +513,7 @@ func printable(s string) string {
 
 const odsMime = "application/vnd.oasis.opendocument.spreadsheet"
 
-var odsRefRE = regexp.MustCompile(`(?i)(?:('[^']+'|[A-Za-z_][A-Za-z0-9_.]*)!)?(\$?[A-Z]{1,3}\$?[0-9]{1,5})(?::(\$?[A-Z]{1,3}\$?[0-9]{1,5}))?`)
+var odsRefRE = regexp.MustCompile(`(?i)(?:('[^']+'|[A-Za-z_][A-Za-z0-9_.]*)!)?(\$?[A-Z]{1,3}\$?[0-9]{1,6})(?::(\$?[A-Z]{1,3}\$?[0-9]{1,6}))?`)
 
 // odfFormula writes a formula the way OpenDocument does: of:=SUM([.A1:.B2];[$Other.C3]).
 func odfFormula(f string) string {
@@ -558,7 +558,7 @@ func odfFormula(f string) string {
 	return "of:=" + b.String()
 }
 
-var odsBackRE = regexp.MustCompile(`\[(\$?[^.\]\[]*)\.(\$?[A-Z]{1,3}\$?[0-9]{1,5})(?::\.?(\$?[A-Z]{1,3}\$?[0-9]{1,5}))?\]`)
+var odsBackRE = regexp.MustCompile(`\[(\$?[^.\]\[]*)\.(\$?[A-Z]{1,3}\$?[0-9]{1,6})(?::\.?(\$?[A-Z]{1,3}\$?[0-9]{1,6}))?\]`)
 
 // fromODFFormula reads one back into the formula language of the sheet.
 func fromODFFormula(f string) string {

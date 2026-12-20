@@ -10,9 +10,9 @@ import (
 var (
 	oNum  = regexp.MustCompile(`^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
 	oTokN = regexp.MustCompile(`^([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?`)
-	oRef  = regexp.MustCompile(`^(?i)\$?[A-Z]{1,3}\$?[0-9]{1,5}`)
+	oRef  = regexp.MustCompile(`^(?i)\$?[A-Z]{1,3}\$?[0-9]{1,6}`)
 	oName = regexp.MustCompile(`^(?i)[A-Z_][A-Z0-9_.]*`)
-	oAddr = regexp.MustCompile(`^([A-Z]{1,3})([0-9]{1,5})$`)
+	oAddr = regexp.MustCompile(`^([A-Z]{1,3})([0-9]{1,6})$`)
 )
 
 // The hand scanners must agree with the regular expressions they replaced on every string tried.

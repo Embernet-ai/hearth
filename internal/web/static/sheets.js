@@ -2,12 +2,12 @@
 // internal/sheets (grid.go and formula.go); internal/collab/testdata/sheet-vectors.json holds the answers both are tested against.
 (function () {
   "use strict";
-  var MAX_ROWS = 20000, MAX_COLS = 104;
+  var MAX_ROWS = 100000, MAX_COLS = 702;
 
   // ---- addresses ----
   function colName(c) { var s = ""; while (c >= 0) { s = String.fromCharCode(65 + (c % 26)) + s; c = Math.floor(c / 26) - 1; } return s; }
   function colIndex(s) { if (!s) { return -1; } var n = 0; for (var i = 0; i < s.length; i++) { var k = s.charCodeAt(i); if (k < 65 || k > 90) { return -1; } n = n * 26 + (k - 64); } return n - 1; }
-  var addrRE = /^([A-Z]{1,3})([0-9]{1,5})$/;
+  var addrRE = /^([A-Z]{1,3})([0-9]{1,6})$/;
   function parseAddr(a) { var m = addrRE.exec(a); if (!m) { return null; } var r = parseInt(m[2], 10), c = colIndex(m[1]); if (r < 1 || c < 0) { return null; } return { r: r - 1, c: c }; }
   function addr(r, c) { return colName(c) + (r + 1); }
 
@@ -107,7 +107,7 @@
     return this.postfix();
   };
   Parser.prototype.postfix = function () { var n = this.atom(); while (this.eat("%")) { n = { k: "p", a: n }; } return n; };
-  var tokRef = /^\$?[A-Za-z]{1,3}\$?[0-9]{1,5}/, tokName = /^[A-Za-z_][A-Za-z0-9_.]*/, tokNum = /^([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?/;
+  var tokRef = /^\$?[A-Za-z]{1,3}\$?[0-9]{1,6}/, tokName = /^[A-Za-z_][A-Za-z0-9_.]*/, tokNum = /^([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?/;
   function isNameChar(c) { return /[A-Za-z0-9_.]/.test(c); }
   function clean(s) { return s.replace(/\$/g, "").toUpperCase(); }
   Parser.prototype.atom = function () {
@@ -610,7 +610,7 @@
   function display(v, f) { return formatted(v, f).t; }
 
   // ---- rows and columns moving under formulas ----
-  var refRE = /(\$?)([A-Z]{1,3})(\$?)([0-9]{1,5})(?::(\$?)([A-Z]{1,3})(\$?)([0-9]{1,5}))?/gi;
+  var refRE = /(\$?)([A-Z]{1,3})(\$?)([0-9]{1,6})(?::(\$?)([A-Z]{1,3})(\$?)([0-9]{1,6}))?/gi;
   function identChar(c) { return c !== undefined && /[A-Za-z0-9_.]/.test(c); }
   function moveRef(m, row, del, at, n) {
     function rd(ca, c, ra, r) { return { ca: ca, ra: ra, col: c.toUpperCase(), row: parseInt(r, 10) - 1 }; }
@@ -698,8 +698,8 @@
     var f = allTabs(root).filter(function (x) { return tabName(x).toLowerCase() === String(name).toLowerCase(); });
     return f.length ? f[0] : null;
   }
-  var qualRE = /(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(\$?[A-Za-z]{1,3}\$?[0-9]{1,5}(?::\$?[A-Za-z]{1,3}\$?[0-9]{1,5})?)/g;
-  function quoteTab(name) { return /^[A-Za-z_][A-Za-z0-9_.]*$/.test(name) && !/^[A-Za-z]{1,3}[0-9]{1,5}$/.test(name) ? name : "'" + name.replace(/'/g, "''") + "'"; }
+  var qualRE = /(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(\$?[A-Za-z]{1,3}\$?[0-9]{1,6}(?::\$?[A-Za-z]{1,3}\$?[0-9]{1,6})?)/g;
+  function quoteTab(name) { return /^[A-Za-z_][A-Za-z0-9_.]*$/.test(name) && !/^[A-Za-z]{1,3}[0-9]{1,6}$/.test(name) ? name : "'" + name.replace(/'/g, "''") + "'"; }
   // rewrite the Tab!A1 references of a formula, leaving string literals alone
   function mapQualified(f, fn) {
     var out = "", i = 0;
@@ -1021,8 +1021,29 @@
       case "begins": return lo.indexOf(l1) === 0;
       case "ends": return lo.length >= l1.length && lo.slice(lo.length - l1.length) === l1;
       case "formula": { var f = String(v1 || "").trim().replace(/^=/, ""), t = truth(e.formula(shiftFormula(f, r - top, 0))); return t[0] && !t[1]; }
+      case "dateis": case "datebefore": case "dateafter": {
+        var day = isNum ? Math.floor(v.n) : dateSerial(tx.trim());
+        if (day === null) { return false; }
+        var w = dateWindow(v1, v2, new Date());
+        if (!w) { return false; }
+        return k === "dateis" ? day >= w[0] && day <= w[1] : k === "datebefore" ? day < w[0] : day > w[1];
+      }
     }
     return false;
+  }
+  // dateWindow is the run of days a date rule names (today, tomorrow, yesterday, in the past week, month or year, or one exact date), first and last day numbers
+  function dateWindow(when, exact, now) {
+    var ser = function (d) { return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / 86400000) + 25569; }, t = ser(now);
+    switch (when || "today") {
+      case "today": return [t, t];
+      case "tomorrow": return [t + 1, t + 1];
+      case "yesterday": return [t - 1, t - 1];
+      case "week": return [t - 7, t];
+      case "month": return [ser(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, now.getUTCDate()))), t];
+      case "year": return [ser(new Date(Date.UTC(now.getUTCFullYear() - 1, now.getUTCMonth(), now.getUTCDate()))), t];
+      case "exact": { var d = dateSerial(String(exact || "").trim()); return d === null ? null : [d, d]; }
+    }
+    return null;
   }
   // filterHidden is the rows a filter turns away, from what the cells show; the header row always shows
   function filterHidden(g, f, e) {
@@ -1063,7 +1084,7 @@
   }
   // ---- named ranges ----
   function validName(s) {
-    if (!s || s.length > 250 || !/^[A-Za-z_][A-Za-z0-9_.]*$/.test(s) || /^\$?[A-Za-z]{1,3}\$?[0-9]{1,5}$/.test(s)) { return false; }
+    if (!s || s.length > 250 || !/^[A-Za-z_][A-Za-z0-9_.]*$/.test(s) || /^\$?[A-Za-z]{1,3}\$?[0-9]{1,6}$/.test(s)) { return false; }
     var u = s.toUpperCase(); return u !== "TRUE" && u !== "FALSE";
   }
   function setNamed(root, op) {
@@ -1367,7 +1388,7 @@
   function rangesOf(s) {
     var out = [];
     String(s || "").split(",").forEach(function (p) {
-      var m = /^\$?([A-Za-z]{1,3})\$?([0-9]{1,5})(?::\$?([A-Za-z]{1,3})\$?([0-9]{1,5}))?$/.exec(p.trim());
+      var m = /^\$?([A-Za-z]{1,3})\$?([0-9]{1,6})(?::\$?([A-Za-z]{1,3})\$?([0-9]{1,6}))?$/.exec(p.trim());
       if (!m) { return; }
       var a = { r: +m[2] - 1, c: colIndex(m[1].toUpperCase()) }, b = m[3] ? { r: +m[4] - 1, c: colIndex(m[3].toUpperCase()) } : a;
       out.push({ r1: Math.min(a.r, b.r), c1: Math.min(a.c, b.c), r2: Math.max(a.r, b.r), c2: Math.max(a.c, b.c) });
