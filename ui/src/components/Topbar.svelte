@@ -18,10 +18,9 @@
 
 <header class="topbar">
   <button type="button" class="menubtn" aria-label="Open the menu" onclick={onMenu}>&#9776;</button>
-  <button type="button" class="railbtn ghost small" aria-expanded={!railHidden} aria-controls="sidepanel" onclick={onRail}
-    title={railHidden ? 'Show the side panel' : 'Hide the side panel'}>
-    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><rect x="2.5" y="3.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 3.5v13" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>
-    <span class="railbtn-label">{railHidden ? 'Show menu' : 'Hide menu'}</span>
+  <button type="button" class="railbtn ib ghost" aria-expanded={!railHidden} aria-controls="sidepanel" onclick={onRail}
+    aria-label={railHidden ? 'Show menu' : 'Hide menu'} data-tip={railHidden ? 'Show the side panel' : 'Hide the side panel'}>
+    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><rect x="2.5" y="3.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 3.5v13" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>
   </button>
   <div class="titleblock">
     {#if pg.Crumbs && pg.Crumbs.length}
@@ -44,10 +43,10 @@
     {#if pg.Unread}<span class="unread bellbadge">{pg.Unread > 99 ? '99+' : pg.Unread}</span>{/if}
   </a>
   <div class="signout">
-    <button type="button" class="ghost small" onclick={() => (theme = toggleTheme())} aria-label="Switch between the dark and daylight palettes">
-      {theme === 'day' ? 'Dark' : 'Daylight'}
+    <button type="button" class="ib ghost" onclick={() => (theme = toggleTheme())} aria-label="Switch between the dark and daylight palettes" data-tip={theme === 'day' ? 'Dark palette' : 'Daylight palette'}>
+      {#if theme === 'day'}<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>{:else}<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>{/if}
     </button>
     <a class="who" href={'/account'}>{name}</a>
-    <button type="button" onclick={onSignOut}>Sign out</button>
+    <button type="button" class="ib ghost" onclick={onSignOut} aria-label="Sign out" data-tip="Sign out"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button>
   </div>
 </header>

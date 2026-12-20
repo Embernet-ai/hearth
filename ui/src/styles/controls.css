@@ -1,0 +1,100 @@
+/* The house controls, one set for the whole app: a primary action is one solid button, a secondary is a soft tonal button with no
+   outline, a ghost is plain text, a filter is a flat tab or a segmented control, a select has its own chevron, and a file input is a
+   drop zone. Loaded after the other sheets; the editor chrome (chrome.js, classes hc-*) draws its own controls and is left alone. */
+
+:root[data-theme] {
+  --ctl-r: 8px;
+  --ctl-tonal: color-mix(in srgb, var(--fg) 7%, transparent);
+  --ctl-tonal-hover: color-mix(in srgb, var(--fg) 13%, transparent);
+}
+
+/* secondary: tonal, no outline */
+:root[data-theme] button:not([class*='hc-']):not(.primary):not(.navbackdrop):not(.chipb),
+:root[data-theme] .button:not(.primary) {
+  background: var(--ctl-tonal);
+  border-color: transparent;
+  border-radius: var(--ctl-r);
+  color: var(--fg);
+  font-weight: 600;
+  box-shadow: none;
+}
+:root[data-theme] button:not([class*='hc-']):not(.primary):not(.navbackdrop):not(.chipb):hover,
+:root[data-theme] .button:not(.primary):hover {
+  background: var(--ctl-tonal-hover);
+  border-color: transparent;
+}
+/* ghost: plain text until the pointer is on it */
+:root[data-theme] button.ghost:not([class*='hc-']) { background: transparent; border-color: transparent; color: var(--muted); }
+:root[data-theme] button.ghost:not([class*='hc-']):hover { background: var(--ctl-tonal); color: var(--fg); }
+/* primary: one solid button */
+:root[data-theme] button.primary, :root[data-theme] .button.primary { border-radius: var(--ctl-r); border-color: transparent; box-shadow: none; }
+:root[data-theme] button:disabled:not([class*='hc-']) { opacity: 0.5; cursor: default; }
+:root[data-theme] button.danger:not(.primary), :root[data-theme] .button.danger:not(.primary) { color: var(--err); }
+
+/* filters: flat tabs, the chosen one tinted */
+:root[data-theme] .chip, :root[data-theme] a.chip, :root[data-theme] label.chip {
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--ctl-r);
+  color: var(--muted);
+  font-weight: 600;
+}
+:root[data-theme] a.chip:hover, :root[data-theme] .chip:hover { background: var(--ctl-tonal); color: var(--fg); }
+:root[data-theme] .chip.on, :root[data-theme] .toolbar > .chip.on, :root[data-theme] label.chip:has(input:checked) {
+  background: var(--tint);
+  border-color: transparent;
+  color: var(--accent);
+}
+:root[data-theme] label.chip:has(input[type='radio']) input { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+:root[data-theme] label.chip:has(input[type='radio']:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* a group of filters reads as one segmented control */
+:root[data-theme] .toolbar:has(> .chip), :root[data-theme] .typechips { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--ctl-tonal); border-radius: calc(var(--ctl-r) + 3px); }
+:root[data-theme] .toolbar > .chip.on, :root[data-theme] .typechips .chip.on { background: var(--panel); color: var(--fg); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.18); }
+
+/* selects: no native arrow, one chevron, the same height as a button */
+:root[data-theme] select:not([multiple]):not(.hc-src) {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 2.25rem;
+  border-radius: var(--ctl-r);
+  border: 1px solid var(--line-strong);
+  padding-right: 2.2rem;
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 14px;
+  cursor: pointer;
+}
+:root[data-theme='day'] select:not([multiple]):not(.hc-src) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475467' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+:root[data-theme='dark'] select:not([multiple]):not(.hc-src) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2398A2B3' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+:root[data-theme] select:not([multiple]):not(.hc-src):hover { border-color: var(--edge); }
+
+/* a file input is a drop zone with a real button inside */
+:root[data-theme] input[type='file']:not(.hc-src) {
+  width: 100%;
+  max-width: 34rem;
+  padding: 0.7rem 0.9rem;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+:root[data-theme] input[type='file']:not(.hc-src):hover { border-color: var(--accent); background: var(--tint); }
+:root[data-theme] input[type='file']::file-selector-button {
+  margin-right: 0.9rem;
+  padding: 0.45rem 0.95rem;
+  border: 0;
+  border-radius: var(--ctl-r);
+  background: var(--ctl-tonal-hover);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* the top bar: icons, with the name of each in a tooltip */
+.topbar .ib { display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0; flex: none; }
+:root[data-theme] .topbar .ib:not(.primary) { background: transparent; color: var(--fg); }
+:root[data-theme] .topbar .ib:not(.primary):hover { background: var(--ctl-tonal); }
+.topbar .ib svg { display: block; }
+.topbar .railbtn-label { display: none; }
