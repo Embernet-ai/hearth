@@ -17,7 +17,7 @@ import (
 type CondRule struct {
 	ID    string  `json:"id"`
 	Range string  `json:"range"`
-	Kind  string  `json:"kind"` // gt gte lt lte eq ne between nbetween contains ncontains begins ends is empty nempty formula scale
+	Kind  string  `json:"kind"` // gt gte lt lte eq ne between nbetween contains ncontains begins ends is empty nempty formula scale dateis datebefore dateafter (V1 is today, tomorrow, yesterday, week, month, year or exact; V2 the exact date)
 	V1    string  `json:"v1,omitempty"`
 	V2    string  `json:"v2,omitempty"`
 	Look  *Format `json:"look,omitempty"`  // bg, fg, b, i, u and st are used
@@ -194,8 +194,56 @@ func (e *Eval) cond(rule CondRule, r, c int, v Val, rr rect) bool {
 	case "formula":
 		f := strings.TrimPrefix(strings.TrimSpace(rule.V1), "=")
 		return truthy(e.formula(shiftFormula(f, r-rr.r1, c-rr.c1)))
+	case "dateis", "datebefore", "dateafter":
+		var day float64
+		switch {
+		case isNum:
+			day = math.Floor(v.N)
+		default:
+			d, ok := dateOf(strings.TrimSpace(text))
+			if !ok {
+				return false
+			}
+			day = d
+		}
+		lo, hi, ok := dateWindow(rule.V1, rule.V2, time.Now().UTC())
+		if !ok {
+			return false
+		}
+		switch rule.Kind {
+		case "dateis":
+			return day >= lo && day <= hi
+		case "datebefore":
+			return day < lo
+		}
+		return day > hi
 	}
 	return false
+}
+
+// dateWindow is the run of days a date rule names, first and last as day numbers: today, tomorrow, yesterday, in the past
+// week, month or year, or one exact date (Google Sheets, "Use conditional formatting rules": Date is, Date is before,
+// Date is after, https://support.google.com/docs/answer/78413).
+func dateWindow(when, exact string, now time.Time) (lo, hi float64, ok bool) {
+	t := math.Floor(serial(now))
+	switch when {
+	case "today", "":
+		return t, t, true
+	case "tomorrow":
+		return t + 1, t + 1, true
+	case "yesterday":
+		return t - 1, t - 1, true
+	case "week":
+		return t - 7, t, true
+	case "month":
+		return math.Floor(serial(now.AddDate(0, -1, 0))), t, true
+	case "year":
+		return math.Floor(serial(now.AddDate(-1, 0, 0))), t, true
+	case "exact":
+		d, ok := dateOf(strings.TrimSpace(exact))
+		return d, d, ok
+	}
+	return 0, 0, false
 }
 
 func hexRGB(h string) (int, int, int, bool) {

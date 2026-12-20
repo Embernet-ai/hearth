@@ -1193,23 +1193,24 @@
     function choose(options, val) { var s = el("select", "small"); options.forEach(function (o) { var op = el("option", "", o[1]); op.value = o[0]; s.appendChild(op); }); s.value = val; return s; }
     function colorIn(val) { var i = el("input"); i.type = "color"; i.value = val; return i; }
     var COND_KINDS = [["gt", "Greater than"], ["gte", "Greater than or equal to"], ["lt", "Less than"], ["lte", "Less than or equal to"], ["eq", "Is equal to"], ["ne", "Is not equal to"], ["between", "Is between"], ["nbetween", "Is not between"],
-      ["contains", "Text contains"], ["ncontains", "Text does not contain"], ["begins", "Text starts with"], ["ends", "Text ends with"], ["empty", "Is empty"], ["nempty", "Is not empty"], ["formula", "Custom formula is"], ["scale", "Color scale"]];
+      ["contains", "Text contains"], ["ncontains", "Text does not contain"], ["begins", "Text starts with"], ["ends", "Text ends with"], ["empty", "Is empty"], ["nempty", "Is not empty"], ["dateis", "Date is"], ["datebefore", "Date is before"], ["dateafter", "Date is after"], ["formula", "Custom formula is"], ["scale", "Color scale"]];
+    var DATE_WHEN = [["today", "today"], ["tomorrow", "tomorrow"], ["yesterday", "yesterday"], ["week", "in the past week"], ["month", "in the past month"], ["year", "in the past year"], ["exact", "exact date"]];
     function openCondPanel() {
       panel.textContent = ""; panel.hidden = false;
       panel.appendChild(el("strong", "", "Conditional formatting"));
-      var rng = input(selRange()), kind = choose(COND_KINDS, "gt"), v1 = input("", "value or formula"), v2 = input("", "and"), bg = colorIn("#ffc9c9"), fg = colorIn("#c92a2a"), bold = el("input");
+      var rng = input(selRange()), kind = choose(COND_KINDS, "gt"), v1 = input("", "value or formula"), v2 = input("", "and"), bg = colorIn("#ffc9c9"), fg = colorIn("#c92a2a"), bold = el("input"), when = choose(DATE_WHEN, "today");
       bold.type = "checkbox"; var lo = colorIn("#ffffff"), mid = colorIn("#ffd43b"), hi = colorIn("#2f9e44"), useMid = el("input"); useMid.type = "checkbox";
       var row = el("div", "sheet-panel-row");
-      [field("Apply to", rng), field("Format cells if", kind), field("", v1), field("", v2), field("Fill", bg), field("Text", fg), field("Bold", bold), field("Low", lo), field("Middle", mid), field("", useMid), field("High", hi)].forEach(function (n) { row.appendChild(n); });
+      [field("Apply to", rng), field("Format cells if", kind), field("", when), field("", v1), field("", v2), field("Fill", bg), field("Text", fg), field("Bold", bold), field("Low", lo), field("Middle", mid), field("", useMid), field("High", hi)].forEach(function (n) { row.appendChild(n); });
       panel.appendChild(row);
-      function sync() { var sc = kind.value === "scale", one = ["empty", "nempty", "scale"].indexOf(kind.value) >= 0; v1.hidden = one; v2.hidden = kind.value !== "between" && kind.value !== "nbetween"; [bg, fg, bold].forEach(function (n) { n.parentNode.hidden = sc; }); [lo, mid, useMid, hi].forEach(function (n) { n.parentNode.hidden = !sc; }); }
-      kind.addEventListener("change", sync); sync();
+      function sync() { var sc = kind.value === "scale", dt = kind.value.indexOf("date") === 0, one = ["empty", "nempty", "scale"].indexOf(kind.value) >= 0 || dt; when.parentNode.hidden = !dt; v1.hidden = one; v2.hidden = dt ? when.value !== "exact" : kind.value !== "between" && kind.value !== "nbetween"; v2.placeholder = dt ? "date, like 2026-12-31" : "and"; [bg, fg, bold].forEach(function (n) { n.parentNode.hidden = sc; }); [lo, mid, useMid, hi].forEach(function (n) { n.parentNode.hidden = !sc; }); }
+      kind.addEventListener("change", sync); when.addEventListener("change", sync); sync();
       var add = el("button", "ghost small primary", "Done"); add.type = "button";
       add.addEventListener("click", function () {
         var r = { id: ruleId(), range: rng.value.trim().toUpperCase(), kind: kind.value };
         if (!S.rangesOf(r.range).length) { state.status = "Write the range like A1:B9."; draw(); return; }
         if (r.kind === "scale") { r.scale = [{ k: "min", c: lo.value }].concat(useMid.checked ? [{ k: "percentile", v: "50", c: mid.value }] : [], [{ k: "max", c: hi.value }]); }
-        else { r.v1 = v1.value; r.v2 = v2.value; r.look = { bg: bg.value, fg: fg.value, b: bold.checked || undefined }; if (!r.look.b) { delete r.look.b; } }
+        else { r.v1 = kind.value.indexOf("date") === 0 ? when.value : v1.value; r.v2 = v2.value; r.look = { bg: bg.value, fg: fg.value, b: bold.checked || undefined }; if (!r.look.b) { delete r.look.b; } }
         send({ t: "cf", cond: r }); panel.hidden = true;
       });
       panel.appendChild(add);
@@ -1502,7 +1503,7 @@
 
     // ---- pivot tables: a definition per table, drawn by a PIVOTTABLE formula in its first cell; every change is saved as you make it ----
     var PIVOT_FNS = [["SUM", "Sum"], ["COUNT", "Count (numbers)"], ["COUNTA", "Count (not empty)"], ["COUNTUNIQUE", "Count unique"], ["AVERAGE", "Average"], ["MAX", "Max"], ["MIN", "Min"], ["MEDIAN", "Median"], ["PRODUCT", "Product"], ["STDEV", "Standard deviation"], ["STDEVP", "Standard deviation (population)"], ["VAR", "Variance"], ["VARP", "Variance (population)"]];
-    function quoteTabName(nm) { return /^[A-Za-z_][A-Za-z0-9_.]*$/.test(nm) && !/^[A-Za-z]{1,3}[0-9]{1,5}$/.test(nm) ? nm : "'" + nm.replace(/'/g, "''") + "'"; }
+    function quoteTabName(nm) { return /^[A-Za-z_][A-Za-z0-9_.]*$/.test(nm) && !/^[A-Za-z]{1,3}[0-9]{1,6}$/.test(nm) ? nm : "'" + nm.replace(/'/g, "''") + "'"; }
     function pivotRef(b) { return quoteTabName(S.tabName(grid)) + "!" + S.addr(b.r1, b.c1) + ":" + S.addr(b.r2, b.c2); }
     // the grid and evaluator a pivot's source range reads from
     function pivotSource(src) {

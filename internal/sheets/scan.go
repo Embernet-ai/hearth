@@ -77,7 +77,7 @@ func scanRef(s string) int {
 		i++
 	}
 	d := i
-	for i < len(s) && i-d < 5 && isDigit(s[i]) {
+	for i < len(s) && i-d < 6 && isDigit(s[i]) {
 		i++
 	}
 	if i == d {

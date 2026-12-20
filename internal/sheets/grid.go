@@ -15,8 +15,8 @@ import (
 
 const (
 	// MaxRows and MaxCols bound a sheet so one body stays a size a browser can hold and the server can rewrite.
-	MaxRows = 20000
-	MaxCols = 104 // A to CZ
+	MaxRows = 100000
+	MaxCols = 702 // A to ZZ
 	// StartRows and StartCols are what a new sheet shows.
 	StartRows = 100
 	StartCols = 26
@@ -261,7 +261,7 @@ func ParseAddr(a string) (row, col int, ok bool) {
 		c = c*26 + int(a[i]-'A') + 1
 		i++
 	}
-	if i == 0 || i == len(a) || len(a)-i > 5 {
+	if i == 0 || i == len(a) || len(a)-i > 7 {
 		return 0, 0, false
 	}
 	r := 0
@@ -567,7 +567,7 @@ func dropTabRefs(f, gone string) string {
 }
 
 var plainTab = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*$`)
-var cellLike = regexp.MustCompile(`(?i)^[A-Z]{1,3}[0-9]{1,5}$`)
+var cellLike = regexp.MustCompile(`(?i)^[A-Z]{1,3}[0-9]{1,6}$`)
 
 // quoteTab writes a tab's name the way a formula needs it.
 func quoteTab(name string) string {
@@ -577,7 +577,7 @@ func quoteTab(name string) string {
 	return "'" + strings.ReplaceAll(name, "'", "''") + "'"
 }
 
-var qualRE = regexp.MustCompile(`(?i)(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(\$?[A-Z]{1,3}\$?[0-9]{1,5}(?::\$?[A-Z]{1,3}\$?[0-9]{1,5})?)`)
+var qualRE = regexp.MustCompile(`(?i)(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(\$?[A-Z]{1,3}\$?[0-9]{1,6}(?::\$?[A-Z]{1,3}\$?[0-9]{1,6})?)`)
 
 // mapQualified rewrites the Tab!A1 references of a formula, leaving string literals alone.
 func mapQualified(f string, fn func(q, ref string) (string, bool)) string {
@@ -1144,7 +1144,7 @@ func transformStructure(a, b Op) Op {
 
 // ---- references in formulas ----
 
-var refRE = regexp.MustCompile(`(?i)(\$?)([A-Z]{1,3})(\$?)([0-9]{1,5})(?::(\$?)([A-Z]{1,3})(\$?)([0-9]{1,5}))?`)
+var refRE = regexp.MustCompile(`(?i)(\$?)([A-Z]{1,3})(\$?)([0-9]{1,6})(?::(\$?)([A-Z]{1,3})(\$?)([0-9]{1,6}))?`)
 
 func identChar(b byte) bool {
 	return b == '_' || b == '.' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')

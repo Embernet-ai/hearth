@@ -37,6 +37,16 @@ func (g *Grid) writeRules(f *excelize.File, sheet string) error {
 			o.Type = "no_blanks"
 		case "formula":
 			o.Type, o.Criteria = "formula", strings.TrimPrefix(c.V1, "=")
+		case "dateis", "datebefore", "dateafter":
+			if p := map[string]string{"today": "today", "tomorrow": "tomorrow", "yesterday": "yesterday", "week": "last 7 days"}[c.V1]; p != "" && c.Kind == "dateis" {
+				o.Type, o.Criteria = "time_period", p
+			} else if d, ok := dateOf(strings.TrimSpace(c.V2)); ok && c.V1 == "exact" {
+				t := serialTime(d)
+				o.Type, o.Criteria = "cell", map[string]string{"dateis": "==", "datebefore": "<", "dateafter": ">"}[c.Kind]
+				o.Value = fmt.Sprintf("DATE(%d,%d,%d)", t.Year(), int(t.Month()), t.Day())
+			} else {
+				continue
+			}
 		case "scale":
 			if len(c.Scale) < 2 {
 				continue
@@ -210,6 +220,9 @@ func readRules(f *excelize.File, sheet string, g *Grid) {
 				case "text":
 					k := map[string]string{"containing": "contains", "not containing": "ncontains", "begins with": "begins", "ends with": "ends"}[o.Criteria]
 					r.Kind, r.V1, ok = k, o.Value, k != ""
+				case "time_period":
+					w := map[string]string{"today": "today", "tomorrow": "tomorrow", "yesterday": "yesterday", "last 7 days": "week"}[o.Criteria]
+					r.Kind, r.V1, ok = "dateis", w, w != ""
 				case "blanks":
 					r.Kind = "empty"
 				case "no_blanks":
