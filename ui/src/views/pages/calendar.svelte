@@ -17,6 +17,27 @@
   const keep = $derived((view ? "&view=" + view : "") + (person ? "&person=" + person : ""));
   const hereQ = $derived(cp?.Here ?? "/calendar");
 
+  // a phone: a tap on a day in the month shows that day's list under it, it does not leave the month
+  let narrow = $state(false);
+  $effect(() => {
+    const fit = () => { narrow = window.innerWidth <= 700; };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  });
+  const pickedDay = $derived(S(cp?.Date));
+
+  // a link from a push, the inbox or a mail ends in #ev-<id>: open that event's box. An old link names no day, so the server is asked for it
+  // once (it answers with the event's own day); a request it cannot place draws the plain page, which has no hash, so this cannot loop.
+  $effect(() => {
+    const m = /^#ev-(.+)$/.exec(location.hash || '');
+    if (!m || !cp) return;
+    const key = decodeURIComponent(m[1]);
+    const pop = (document.getElementById('ev-g-' + key) || document.querySelector('[popover][id^="ev-"][id*="' + key + '"]')) as HTMLElement | null;
+    if (pop) { try { pop.showPopover(); } catch { /* already open */ } return; }
+    if (!new URLSearchParams(location.search).has('date')) location.replace('/calendar?event=' + encodeURIComponent(key));
+  });
+
   // the left list, collapsible, remembered; closed to begin with on a phone
   let side = $state(true);
   $effect(() => {
@@ -87,7 +108,13 @@
 
   // week and day open at seven in the morning, where a working day starts
   let tscroll: HTMLElement | undefined = $state();
-  $effect(() => { if (tscroll && vw !== 'month') tscroll.scrollTop = 7 * HOUR_PX; });
+  $effect(() => {
+    if (!tscroll || vw === 'month') return;
+    tscroll.scrollTop = 7 * HOUR_PX;
+    // a week on a phone is wider than the screen: start at today's column
+    const on = tscroll.querySelector('.thead.on') as HTMLElement | null;
+    if (narrow && on) tscroll.scrollLeft = Math.max(0, on.offsetLeft - 3.2 * 16);
+  });
 
   // guests: a filter over the people from the office
   let guestQ = $state('');
@@ -139,6 +166,7 @@
   const startDefault = $derived((cp?.Date ?? F.dateonly(dot?.Month)) + "T09:00");
   const endDefault = $derived((cp?.Date ?? F.dateonly(dot?.Month)) + "T10:00");
   const dayHref = (d: string) => "/calendar?v=day&date=" + F.dateonly(d) + keep;
+  const monthDayHref = (d: string) => "/calendar?v=month&date=" + F.dateonly(d) + keep;
   const dayName = (d: string) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(F.dateonly(d) + 'T12:00:00').getDay()];
 </script>
 
@@ -382,8 +410,8 @@
           {#each F.rng(dot?.Days) as [k1, d1]}
             <tr>
               {#each F.rng(d1) as [k2, d2]}
-                <td  class={"calcell" + S((F.t(F.not(d2?.InMonth)) ? (" muted") : "")) + S((F.t(d2?.Today) ? (" on") : ""))}>
-                  <a  class="small daynum"  href={dayHref(d2?.Date)}  aria-label={F.dateonly(d2?.Date)}>{F.day(d2?.Date)}</a>
+                <td  class={"calcell" + S((F.t(F.not(d2?.InMonth)) ? (" muted") : "")) + S((F.t(d2?.Today) ? (" on") : "")) + (F.dateonly(d2?.Date) === pickedDay ? " picked" : "")}>
+                  <a  class="small daynum"  href={narrow ? monthDayHref(d2?.Date) : dayHref(d2?.Date)}  aria-label={F.dateonly(d2?.Date)}>{F.day(d2?.Date)}</a>
                   {#each (d2?.Entries ?? []).slice(0, MORE) as d3, k3}
                     {@render chip(d3, "m" + k1 + "-" + k2, true)}
                   {/each}
@@ -495,6 +523,7 @@
         <summary>Find a time</summary>
         {#if fb}
         <div  class="row spread fbnav"><button  type="button"  class="ghost small"  onclick={() => shiftDay(-1)}>&lsaquo; Day</button><b>{F.date(fb.date)}</b><button  type="button"  class="ghost small"  onclick={() => shiftDay(1)}>Day &rsaquo;</button></div>
+        <div  class="fbscroll">
         <div  class="fbgrid"  style={"--n:" + fb.people.length}  data-fb-grid>
           <div  class="fbhours">{#each Array.from({ length: 12 }, (_, i) => FB_FROM + i) as h}<span  style={"height:" + FB_H + "px"}>{h}:00</span>{/each}</div>
           {#each fb.people as p}
@@ -504,6 +533,7 @@
             {#if fbSameDay}<i  class="fbpick"  style={"top:" + fbTop(mins(addStart)) + "px;height:" + fbHeight(mins(addStart), mins(addEnd) || mins(addStart) + 60) + "px"}></i>{/if}
           </div>
           {/each}
+        </div>
         </div>
         <p  class="muted small">Hatched blocks are busy. Private events show as busy with nothing else.</p>
         {#if (fb.slots ?? []).length}
@@ -644,7 +674,7 @@
   .calagenda { min-width: 0; border: 1px solid var(--line-strong); border-radius: 10px; padding: 0.7rem 0.8rem; background: var(--panel); position: sticky; top: 0.5rem; }
   .calagenda h2 { font-size: 1rem; margin: 0 0 0.5rem; }
   .agenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
-  .agenda li { display: grid; gap: 0.1rem; border-left: 3px solid var(--c); padding-left: 0.5rem; }
+  .agenda > li { display: grid; gap: 0.1rem; border-left: 3px solid var(--c); padding-left: 0.5rem; }
   .minihead b { font-size: 0.95rem; }
   .minigrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; text-align: center; }
   .minigrid .mname { font-size: 0.7rem; color: var(--muted); padding: 0.15rem 0; }
@@ -736,8 +766,45 @@
   @media (min-width: 701px) {
     :global(table.calendar .evchip.hc-ev) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
   }
+  /* a tablet and a phone: the month and year pickers sit side by side, not one above the other */
+  @media (max-width: 1100px) {
+    .pickmy { display: flex; flex-direction: row; flex-wrap: nowrap; }
+    .pickmy select { min-width: 8.6rem; flex: 0 0 auto; }
+  }
+  /* a finger: every control a person taps is at least 44 px */
+  @media (pointer: coarse) {
+    .iconbtn { min-width: 2.75rem; min-height: 2.75rem; }
+    .tab { padding: 0.65rem 1rem; }
+    .plusmenu button { min-height: 2.75rem; }
+    .minigrid .mday { padding: 0.65rem 0; }
+    .callist li { min-height: 2.75rem; }
+    .swatch { width: 1.6rem; height: 1.6rem; }
+    .evpop :global(button), .evpop :global(summary), .evpop :global(input), .dialogpop :global(button), .dialogpop :global(select), .dialogpop :global(input:not([type=checkbox]):not([type=radio])), .dialogpop :global(summary) { min-height: 2.75rem; }
+    .evpop :global(label), .dialogpop :global(label.key) { min-height: 2.75rem; display: inline-flex; align-items: center; }
+    .guestlist li { min-height: 2.75rem; align-items: center; }
+  }
   @media (max-width: 700px) {
     .calbar h1 { font-size: 1.1rem; }
+    .pickmy { flex-basis: 100%; }
+    .pickmy select { min-width: 0; flex: 1 1 0; }
+    .plusmenu { min-width: min(17rem, calc(100vw - 2rem)); }
+    /* the month on a phone: a day is one big tap target (its number covers the cell), a dot is only a colour; the list under the month has the words */
+    :global(table.calendar td.calcell) { position: relative; }
+    :global(table.calendar td.calcell .daynum::after) { content: ''; position: absolute; inset: 0; }
+    :global(table.calendar td.calcell.picked) { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
+    :global(table.calendar .evchip.hc-ev) { pointer-events: none; }
+    /* a week is wider than the screen: seven columns of a readable width, the hours stay put while it slides */
+    .tgrid { min-width: calc(3.2rem + var(--n) * 5.6rem); }
+    .tcorner, .tlabel, .thours { position: sticky; left: 0; z-index: 4; background: var(--panel); }
+    .tcorner { z-index: 6; }
+    .thead { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
+    /* the event box and the add form rise from the bottom of the screen, as a phone's own calendar does */
+    .evpop { margin: auto 0 0; width: 100vw; max-width: none; border-radius: 16px 16px 0 0; border-width: 3px 0 0; padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); max-height: 85dvh; overflow: auto; }
+    .dialogpop { margin: auto 0 0; width: 100vw; max-width: none; max-height: 94dvh; border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+    .fbscroll { overflow-x: auto; }
+    .fbgrid { min-width: calc(3rem + var(--n) * 4.8rem); }
+    .addform :global(.row.wrap input[type=datetime-local]) { flex: 1 1 100%; width: 100%; min-width: 0; }
+    .addform .row.wrap > .muted { display: none; }
     .calbar .when { flex-basis: 100%; order: 9; }
     :global(table.calendar td.calcell) { height: 3.4rem; padding: 0.2rem; }
     :global(table.calendar th) { font-size: 0.7rem; padding: 0.3rem 0; }
