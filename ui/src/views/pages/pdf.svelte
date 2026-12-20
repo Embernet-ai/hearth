@@ -2,7 +2,7 @@
   // @ts-nocheck
   // The PDF viewer in Files: pages, zoom, fit to width, thumbnails, text search and select, rotation, print and download. pdf.js (Apache-2.0)
   // is bundled with Hearth and loaded only when a PDF is opened; the bytes come from the permission-checked attachment route.
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const doc = $derived(pg.Doc);
   const att = $derived((pg.Attachments ?? [])[0]);
@@ -48,11 +48,12 @@
       const findController = new web.PDFFindController({ eventBus: bus, linkService });
       pdfViewer = new web.PDFViewer({ container: host, viewer: viewerEl, eventBus: bus, linkService, findController, textLayerMode: 1 });
       linkService.setViewer(pdfViewer);
-      bus.on('pagesinit', () => {
+      bus.on('pagesinit', async () => {
         pdfViewer.currentScaleValue = 'page-width';
         pages = pdf.numPages;
         scale = pdfViewer.currentScale;
         state = 'ready';
+        await tick();
         queueThumbs();
       });
       bus.on('pagechanging', (e: any) => { page = e.pageNumber; pageInput = String(e.pageNumber); });
@@ -211,7 +212,7 @@
   @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
   @media (max-width: 800px) {
     .pdfapp { height: calc(100dvh - 6rem); }
-    .pdftitle { max-width: 100%; flex: 1 0 100%; order: -1; }
+    .pdftitle { display: none; }
     .pdf-thumbs { position: absolute; z-index: 3; top: 0; bottom: 0; left: 0; background: var(--panel, var(--bg)); width: 7.5rem; }
     .pdfbody { position: relative; }
     .pdffind input { width: 8rem; }
