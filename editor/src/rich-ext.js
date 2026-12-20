@@ -1,7 +1,6 @@
 import StarterKit from '@tiptap/starter-kit'
 import { TaskList, TaskItem, OrderedList } from '@tiptap/extension-list'
 import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table'
-import Image from '@tiptap/extension-image'
 import { TextStyle, Color, FontFamily, FontSize } from '@tiptap/extension-text-style'
 import Highlight from '@tiptap/extension-highlight'
 import TextAlign from '@tiptap/extension-text-align'
@@ -12,31 +11,13 @@ import { Find, TableOfContents, CommentMark } from './features.js'
 import { SuggestInsert, SuggestDelete } from './suggest.js'
 import { RichDocument, PageBreak, ColumnBreak, Columns, Footnote } from './layout-nodes.js'
 import { ParaFormat } from './indent.js'
+import { HearthImage, TableExtras } from './extras2.js'
 import { ListStyle, Bookmark, DocTab, Tabs, AutoCorrect } from './extras.js'
 import { HearthUnderline, HearthStrike, HearthLink, TextSize } from './hearth-md.js'
 
 // The rich document (internal/collab Rich): everything the Markdown box makes, with the headings down to level 6, and what Markdown
 // cannot hold: tables, pictures, fonts, sizes in points, colors, alignment. A Markdown document converts into this with nothing lost
 // (test/convert.mjs), and Markdown export reads it back out. The mark names of the Markdown set are unchanged so that is true.
-// A picture that can be sized and placed: width as a share of the page, and left, center or right.
-const HearthImage = Image.extend({
-  addAttributes() {
-    return {
-      ...this.parent?.(),
-      width: {
-        default: null,
-        parseHTML: (el) => el.style.width || null,
-        renderHTML: (a) => (a.width ? { style: `width:${a.width}` } : {}),
-      },
-      align: {
-        default: null,
-        parseHTML: (el) => el.getAttribute('data-align'),
-        renderHTML: (a) => (a.align ? { 'data-align': a.align } : {}),
-      },
-    }
-  },
-})
-
 // A link written [address](address) stays written that way: Hearth draws a bare address alone on a line as a player or a card, and a bracketed
 // one as a link, and the two must not swap places when a document is converted.
 const RichLink = HearthLink.extend({
@@ -109,6 +90,7 @@ export function richExtensions(opts = {}) {
     ColumnBreak,
     Columns,
     Footnote,
+    TableExtras,
     ListStyle,
     Bookmark,
     DocTab,

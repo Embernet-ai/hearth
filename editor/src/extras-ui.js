@@ -1,6 +1,7 @@
 // The controls for the features in extras.js: the link card and link dialog, bookmarks, the tab strip, list styles, document styles and the
 // autocorrect preferences. installExtras(Session) puts them on the editor session, which owns the editor, the dialog helper and the page setup.
 import { suggestKey } from './suggest.js'
+import { WRAPS, cropOf } from './extras2.js'
 import { headings } from './features.js'
 import {
   BULLETS, NUMBERS, uid, bookmarks, targetPos, slug, tabsOf, tabsKey, MAIN_TAB, STYLE_KEYS, STYLE_NAMES, stylesCss, AUTO_DEFAULT, autoPrefs,
@@ -510,6 +511,113 @@ export function installExtras(Session) {
       }
     })
   }
+
+
+  // ---- tables: borders, shading ------------------------------------------------------------------------------------------------
+  P.tableStyleDialog = function () {
+    const e = this.editor
+    if (!e.isActive('table')) return
+    const scope = selectOf([['cells', 'The selected cells'], ['table', 'The whole table']], 'cells')
+    scope.dataset.f = 'scope'
+    const bw = el('input')
+    bw.type = 'number'
+    bw.min = '0'
+    bw.max = '12'
+    bw.value = '1'
+    bw.dataset.f = 'bw'
+    const bs = selectOf([['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted'], ['double', 'Double'], ['none', 'None']], 'solid')
+    bs.dataset.f = 'bs'
+    const bc = el('input')
+    bc.type = 'color'
+    bc.value = '#000000'
+    bc.dataset.f = 'bc'
+    const setB = el('input')
+    setB.type = 'checkbox'
+    setB.checked = true
+    setB.dataset.f = 'setborder'
+    const sh = el('input')
+    sh.type = 'color'
+    sh.value = '#fff2cc'
+    sh.dataset.f = 'shade'
+    const setS = el('input')
+    setS.type = 'checkbox'
+    setS.dataset.f = 'setshade'
+    const noS = el('input')
+    noS.type = 'checkbox'
+    noS.dataset.f = 'noshade'
+    const body = el('div', 'rd-fields')
+    body.append(field('Apply to', scope), field('Change the border', setB), field('Border width (px)', bw), field('Border style', bs), field('Border color', bc), field('Change the shading', setS), field('Shading color', sh), field('Remove the shading', noS))
+    this.dialog('Table properties', body, () => {
+      const patch = {}
+      if (setB.checked) patch.border = { width: +bw.value || 0, style: bs.value, color: bc.value }
+      if (noS.checked) patch.shade = null
+      else if (setS.checked) patch.shade = sh.value
+      if (Object.keys(patch).length) this.editor.chain().focus().setCellStyle(patch, scope.value === 'table').run()
+    })
+  }
+
+  // ---- pictures: crop, rotate, wrap, border ------------------------------------------------------------------------------------
+  P.imageDialog = function () {
+    const e = this.editor
+    if (!e.isActive('image')) return
+    const a = e.getAttributes('image')
+    const crop = cropOf(a.crop) || { t: 0, r: 0, b: 0, l: 0 }
+    const num = (v, min, max, f) => {
+      const x = el('input')
+      x.type = 'number'
+      x.min = String(min)
+      x.max = String(max)
+      x.value = String(v)
+      x.dataset.f = f
+      return x
+    }
+    const width = num(parseInt(a.width, 10) || 100, 5, 100, 'width')
+    const rot = num(a.rotate || 0, -360, 360, 'rotate')
+    const wrap = selectOf(WRAPS, a.wrap || 'inline')
+    wrap.dataset.f = 'wrap'
+    const ct = num(crop.t, 0, 90, 'crop-t')
+    const cr = num(crop.r, 0, 90, 'crop-r')
+    const cb = num(crop.b, 0, 90, 'crop-b')
+    const cl = num(crop.l, 0, 90, 'crop-l')
+    const bw = num((a.border && a.border.width) || 0, 0, 20, 'bw')
+    const bc = el('input')
+    bc.type = 'color'
+    bc.value = (a.border && a.border.color) || '#000000'
+    bc.dataset.f = 'bc'
+    const alt = el('input')
+    alt.type = 'text'
+    alt.value = a.alt || ''
+    alt.dataset.f = 'alt'
+    const rep = el('button', 'ghost small', 'Replace the picture')
+    rep.type = 'button'
+    rep.dataset.f = 'replace'
+    rep.addEventListener('click', () => this.pickImage(true))
+    const body = el('div', 'rd-fields')
+    body.append(field('Width (% of the line)', width), field('Rotate (degrees)', rot), field('Text wrapping', wrap), field('Crop top (%)', ct), field('Crop right (%)', cr), field('Crop bottom (%)', cb), field('Crop left (%)', cl), field('Border width (px)', bw), field('Border color', bc), field('Alt text', alt), rep)
+    this.dialog('Picture options', body, () => {
+      const k = cropOf({ t: +ct.value, r: +cr.value, b: +cb.value, l: +cl.value })
+      let ratio = a.ratio
+      const d = this.editor.view.nodeDOM(this.editor.state.selection.from)
+      const img = d && (d.tagName === 'IMG' ? d : d.querySelector && d.querySelector('img'))
+      if (img && img.naturalWidth) ratio = img.naturalWidth / img.naturalHeight
+      this.editor.chain().focus().updateAttributes('image', {
+        width: Math.min(100, Math.max(5, +width.value || 100)) + '%',
+        rotate: Math.max(-360, Math.min(360, Math.round(+rot.value || 0))),
+        wrap: wrap.value,
+        crop: k,
+        ratio,
+        border: +bw.value > 0 ? { width: +bw.value, color: bc.value } : null,
+        alt: alt.value,
+      }).run()
+    })
+  }
+
+  P.rotateImage = function (deg) {
+    const a = this.editor.getAttributes('image')
+    this.editor.chain().focus().updateAttributes('image', { rotate: (((a.rotate || 0) + deg) % 360 + 360) % 360 }).run()
+  }
+
+  P.extrasStart2 = function () {}
 
   P.extrasStart = function () {
     this.tabsStart()
