@@ -1028,6 +1028,8 @@ type page struct {
 	Meet *MeetPage
 	// Sharing is the calendar's sharing section: shared calendars to draw, and who this person has shared theirs with.
 	Sharing *CalSharePage
+	// Exec is the calendar's Executive side: the tabs, the picker and the legend. Nil when this deployment has none.
+	Exec *ExecPage
 	// DAV is the calendar's section for a phone or desktop app: the addresses and the app passwords.
 	DAV *DAVPage
 	// AI is the data of the assistant pages.

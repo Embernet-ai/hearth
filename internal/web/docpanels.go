@@ -274,7 +274,7 @@ func (s *Server) postDocMeetingNotes(w http.ResponseWriter, r *http.Request) {
 func (s *Server) linkEventNotes(r *http.Request, orgID string, entries []cal.Entry) {
 	ids := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if e.DocumentID == "" {
+		if e.DocumentID == "" && !e.Masked {
 			ids = append(ids, e.ID)
 		}
 	}

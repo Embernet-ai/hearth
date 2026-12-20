@@ -1,0 +1,139 @@
+package web
+
+// The Executive Calendar, the company view and the employee picker (internal/calendar/exec.go says who may use them).
+//
+// All three are read on the server with the viewer's own access: a request from anybody else is refused with a 403 before any event is
+// read (calendarPage), and the store would hand them nothing either, because the calendars are only shared with the Executive team.
+
+import (
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Embernet-ai/hearth/internal/auth"
+	cal "github.com/Embernet-ai/hearth/internal/calendar"
+)
+
+// ExecPage is what the calendar page draws for the Executive team: the tabs, the picker, and the legend of whose events are on it.
+type ExecPage struct {
+	// On is true for the Executive team and super admins, who get the tabs.
+	On bool
+	// View is "", "exec" (the Executive Calendar) or "all" (everybody). Person is the employee whose calendar is open.
+	View, Person string
+	// SpaceID and SpaceName are the Executive Calendar's own area.
+	SpaceID, SpaceName string
+	// People are the employees to pick from; Legend is who has events on this month's page, in the order that sets their colours.
+	People []docsPerson
+	Legend []docsPerson
+	// PrivateOn says the store keeps the private flag, so the add form offers it.
+	PrivateOn bool
+	// Q is the part of an address that keeps the view when moving between months.
+	Q string
+}
+
+// execAccess is what the signed-in person may do with the Executive side, and the store that answers, or nil when this deployment's
+// calendar has none.
+func (s *Server) execAccess(r *http.Request) (cal.Access, cal.Executive) {
+	ex, ok := s.calendar.(cal.Executive)
+	if !ok {
+		return cal.Access{}, nil
+	}
+	id := auth.From(r.Context())
+	acc, err := ex.ExecutiveAccess(r.Context(), id.OrgID, id.PrincipalID)
+	if err != nil {
+		s.log.WarnContext(r.Context(), "calendar executive access", "error", err)
+		return cal.Access{}, ex
+	}
+	return acc, ex
+}
+
+// personal is the events that are somebody's own, not a department's and not work due.
+func personal(es []cal.Entry) []cal.Entry {
+	var out []cal.Entry
+	for _, e := range es {
+		if e.Kind == cal.KindEvent && e.SpaceID == "" && e.OwnerName == "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// execEntries swaps the page's entries for the Executive Calendar, the company view or one employee's calendar, when one is asked for.
+// For the ordinary view it changes nothing.
+func (s *Server) execEntries(r *http.Request, ex cal.Executive, acc cal.Access, pg *ExecPage, own []cal.Entry, from, to time.Time) ([]cal.Entry, error) {
+	id := auth.From(r.Context())
+	people, err := ex.Employees(r.Context(), id.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for _, p := range people {
+		pg.People = append(pg.People, docsPerson{ID: p.ID, Name: p.Name})
+		names[p.ID] = p.Name
+	}
+	switch {
+	case pg.View != "":
+		pg.Q = "&view=" + pg.View
+	case pg.Person != "":
+		pg.Q = "&person=" + pg.Person
+	}
+	sh, _ := s.calendar.(cal.Sharing)
+	mine := func() []cal.Entry {
+		es := personal(own)
+		for i := range es {
+			es[i].OwnerName, es[i].OwnerID = names[id.PrincipalID], id.PrincipalID
+		}
+		return es
+	}
+	var out []cal.Entry
+	switch {
+	case pg.View == "exec":
+		for _, e := range own {
+			if e.Kind == cal.KindEvent && ((e.SpaceID != "" && e.SpaceID == acc.SpaceID) || (e.SpaceID == "" && strings.EqualFold(e.OwnerName, acc.SpaceName))) {
+				out = append(out, e)
+			}
+		}
+		return out, nil
+	case pg.View == "all":
+		out = mine()
+		if sh != nil {
+			var others []string
+			for _, p := range people {
+				if p.ID != id.PrincipalID {
+					others = append(others, p.ID)
+				}
+			}
+			more, err := sh.SharedBetween(r.Context(), id.OrgID, id.PrincipalID, others, from, to)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, more...)
+		}
+	case pg.Person != "":
+		if _, ok := names[pg.Person]; !ok {
+			return own, nil
+		}
+		if pg.Person == id.PrincipalID {
+			out = mine()
+			break
+		}
+		if sh != nil {
+			if out, err = sh.SharedBetween(r.Context(), id.OrgID, id.PrincipalID, []string{pg.Person}, from, to); err != nil {
+				return nil, err
+			}
+		}
+	default:
+		return own, nil
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].StartsAt.Before(out[j].StartsAt) })
+	seen := map[string]bool{}
+	for _, e := range out {
+		if e.OwnerName != "" && !seen[e.OwnerName] {
+			seen[e.OwnerName] = true
+			pg.Legend = append(pg.Legend, docsPerson{ID: e.OwnerID, Name: e.OwnerName})
+		}
+	}
+	sort.SliceStable(pg.Legend, func(i, j int) bool { return pg.Legend[i].Name < pg.Legend[j].Name })
+	return out, nil
+}

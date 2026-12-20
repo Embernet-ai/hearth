@@ -67,8 +67,15 @@ type Entry struct {
 	// DocumentID is set when this came from a piece of work, so the page can
 	// link to it and the feed can carry a URL.
 	DocumentID string
-	// OwnerName is whose or which department's, for a shared view.
+	// OwnerName is whose or which department's, for a shared view; OwnerID is the person, when it is a person's own.
 	OwnerName string
+	OwnerID   string
+	// SpaceID is the department an event belongs to, when it is a department's.
+	SpaceID string
+	// Private is an event only its owner and a super admin read in full; anybody else who may look sees Busy.
+	Private bool
+	// Masked says the words were taken out because the viewer may not read them: it is a busy block.
+	Masked bool
 	// Link is an address somewhere else, for an entry Hearth does not own.
 	Link string
 	// Shared is an event on a colleague's calendar shared with the viewer, and Editable says they may remove it.
@@ -97,6 +104,8 @@ type Params struct {
 	AllDay   bool
 	// SpaceID makes this a department's event. Empty makes it the actor's own.
 	SpaceID string
+	// Private hides the words of the event from everybody but its owner and a super admin.
+	Private bool
 	// Rule, when set, makes the event repeat. It is an RFC 5545 RRULE value such as FREQ=WEEKLY;BYDAY=MO,WE;COUNT=10, and is read by
 	// the repeating-events layer (WithSeries); a store without it refuses a rule rather than save one day.
 	Rule string
@@ -132,7 +141,7 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, p Params) (
 	}
 
 	e := &Entry{
-		ID: uuid.NewString(), Kind: KindEvent,
+		ID: uuid.NewString(), Kind: KindEvent, Private: p.Private && p.SpaceID == "",
 		Title: strings.TrimSpace(p.Title), Notes: strings.TrimSpace(p.Notes),
 		Place:    strings.TrimSpace(p.Place),
 		StartsAt: p.StartsAt, EndsAt: end, AllDay: p.AllDay,
@@ -143,13 +152,13 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, p Params) (
 	_, err := s.db.Exec(ctx, `
 		INSERT INTO calendar_events
 		    (id, org_id, principal_id, space_id, title, notes, location,
-		     starts_at, ends_at, all_day, created_by)
+		     starts_at, ends_at, all_day, created_by, private)
 		SELECT $1, $2,
 		       CASE WHEN $3 = '' THEN $4::uuid ELSE NULL END,
 		       (SELECT id FROM spaces WHERE org_id = $2 AND id = NULLIF($3,'')::uuid AND deleted_at IS NULL),
-		       $5, $6, $7, $8, $9, $10, $4::uuid`,
+		       $5, $6, $7, $8, $9, $10, $4::uuid, $11 AND $3 = ''`,
 		e.ID, orgID, p.SpaceID, actorID, e.Title, e.Notes, e.Place,
-		e.StartsAt, e.EndsAt, e.AllDay)
+		e.StartsAt, e.EndsAt, e.AllDay, p.Private)
 	if err != nil {
 		return nil, fmt.Errorf("calendar: create: %w", err)
 	}
@@ -172,6 +181,7 @@ func (s *Service) Archived(ctx context.Context, orgID, actorID string, limit int
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
+	exec := s.execSpace(ctx, orgID, actorID)
 	rows, err := s.db.Query(ctx, `
 		SELECT e.id::text, e.title, e.notes, e.location, e.starts_at, e.ends_at, e.all_day
 		  FROM calendar_events e
@@ -179,10 +189,11 @@ func (s *Service) Archived(ctx context.Context, orgID, actorID string, limit int
 		   AND (
 		     e.principal_id = $2
 		     OR EXISTS (SELECT 1 FROM space_managers m WHERE m.space_id = e.space_id AND m.principal_id = $2)
+		     OR e.space_id = NULLIF($4,'')::uuid
 		     OR EXISTS (SELECT 1 FROM capability_grants g
 		                 WHERE g.org_id = $1 AND g.principal_id = $2 AND g.capability = 'super_admin')
 		   )
-		 ORDER BY e.deleted_at DESC LIMIT $3`, orgID, actorID, limit)
+		 ORDER BY e.deleted_at DESC LIMIT $3`, orgID, actorID, limit, exec)
 	if err != nil {
 		return nil, fmt.Errorf("calendar: archived: %w", err)
 	}
@@ -199,6 +210,7 @@ func (s *Service) Archived(ctx context.Context, orgID, actorID string, limit int
 }
 
 func (s *Service) setArchived(ctx context.Context, orgID, actorID, id string, archive bool) error {
+	exec := s.execSpace(ctx, orgID, actorID)
 	state, set := "e.deleted_at IS NOT NULL", "NULL"
 	if archive {
 		state, set = "e.deleted_at IS NULL", "now()"
@@ -210,10 +222,11 @@ func (s *Service) setArchived(ctx context.Context, orgID, actorID, id string, ar
 		     e.principal_id = $2
 		     OR EXISTS (SELECT 1 FROM space_managers m
 		                 WHERE m.space_id = e.space_id AND m.principal_id = $2)
+		     OR e.space_id = NULLIF($4,'')::uuid
 		     OR EXISTS (SELECT 1 FROM capability_grants g
 		                 WHERE g.org_id = $1 AND g.principal_id = $2
 		                   AND g.capability = 'super_admin')
-		   )`, orgID, actorID, id)
+		   )`, orgID, actorID, id, exec)
 	if err != nil {
 		return fmt.Errorf("calendar: archive: %w", err)
 	}
@@ -247,11 +260,12 @@ func (s *Service) Between(ctx context.Context, orgID, principalID string,
 		from, to = to, from
 	}
 
-	// Events: their own, plus any department they are in or manage.
+	// Events: their own, plus any department they are in or manage, and the Executive Calendar for the people it is open to.
+	exec := s.execSpace(ctx, orgID, principalID)
 	rows, err := s.db.Query(ctx, `
 		SELECT e.id::text, e.title, e.notes, e.location,
 		       e.starts_at, e.ends_at, e.all_day,
-		       COALESCE(NULLIF(sp.name,''), '')
+		       COALESCE(NULLIF(sp.name,''), ''), e.private, COALESCE(e.principal_id::text, ''), COALESCE(e.space_id::text, '')
 		  FROM calendar_events e
 		  LEFT JOIN spaces sp ON sp.id = e.space_id
 		 WHERE e.org_id = $1 AND e.deleted_at IS NULL
@@ -262,8 +276,9 @@ func (s *Service) Between(ctx context.Context, orgID, principalID string,
 		                 WHERE pd.principal_id = $4 AND pd.space_id = e.space_id)
 		     OR EXISTS (SELECT 1 FROM space_managers m
 		                 WHERE m.space_id = e.space_id AND m.principal_id = $4)
+		     OR e.space_id = NULLIF($5,'')::uuid
 		   )
-		 ORDER BY e.starts_at`, orgID, from, to, principalID)
+		 ORDER BY e.starts_at`, orgID, from, to, principalID, exec)
 	if err != nil {
 		return nil, fmt.Errorf("calendar: read events: %w", err)
 	}
@@ -272,7 +287,7 @@ func (s *Service) Between(ctx context.Context, orgID, principalID string,
 		var e Entry
 		e.Kind = KindEvent
 		if err := rows.Scan(&e.ID, &e.Title, &e.Notes, &e.Place,
-			&e.StartsAt, &e.EndsAt, &e.AllDay, &e.OwnerName); err != nil {
+			&e.StartsAt, &e.EndsAt, &e.AllDay, &e.OwnerName, &e.Private, &e.OwnerID, &e.SpaceID); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -450,10 +465,16 @@ func (s *Service) FeedOwner(ctx context.Context, token string) (orgID, principal
 
 // SpacesOf is the departments a person is in or manages, whose events they see.
 func (s *Service) SpacesOf(ctx context.Context, principalID string) ([]string, error) {
+	var org string
+	if err := s.db.QueryRow(ctx, `SELECT org_id::text FROM principals WHERE id = $1`, principalID).Scan(&org); err != nil {
+		return nil, fmt.Errorf("calendar: spaces of: %w", err)
+	}
 	rows, err := s.db.Query(ctx, `
 		SELECT space_id::text FROM principal_departments WHERE principal_id = $1
 		UNION
-		SELECT space_id::text FROM space_managers WHERE principal_id = $1`, principalID)
+		SELECT space_id::text FROM space_managers WHERE principal_id = $1
+		UNION
+		SELECT $2::text WHERE $2::text <> ''`, principalID, s.execSpace(ctx, org, principalID))
 	if err != nil {
 		return nil, fmt.Errorf("calendar: spaces of: %w", err)
 	}

@@ -188,3 +188,35 @@ func (r recurringShared) DeleteShared(ctx context.Context, orgID, actorID, id st
 func (r recurringShared) RemoveScoped(ctx context.Context, orgID, actorID, id string, scope Scope) error {
 	return r.Recurring.RemoveScoped(ctx, orgID, actorID, id, scope)
 }
+
+// The Executive side belongs to the store that keeps the people and the departments, which is Postgres. A store without it answers
+// that nobody has it, so the page draws no Executive views rather than failing.
+func (r *Recurring) exec() Executive { e, _ := r.Store.(Executive); return e }
+
+func (r *Recurring) ExecutiveAccess(ctx context.Context, orgID, principalID string) (Access, error) {
+	if e := r.exec(); e != nil {
+		return e.ExecutiveAccess(ctx, orgID, principalID)
+	}
+	return Access{}, nil
+}
+
+func (r *Recurring) Employees(ctx context.Context, orgID string) ([]Person, error) {
+	if e := r.exec(); e != nil {
+		return e.Employees(ctx, orgID)
+	}
+	return nil, nil
+}
+
+func (r *Recurring) ExecutiveSpace(ctx context.Context, orgID string) (string, error) {
+	if e := r.exec(); e != nil {
+		return e.ExecutiveSpace(ctx, orgID)
+	}
+	return "", nil
+}
+
+func (r *Recurring) PrivateEvents() bool {
+	e := r.exec()
+	return e != nil && e.PrivateEvents()
+}
+
+var _ Executive = (*Recurring)(nil)

@@ -29,6 +29,9 @@ type Shared struct {
 	OwnerID   string
 	OwnerName string
 	CanEdit   bool
+	// Implicit is a calendar the viewer reads because they are Executive (or a super admin), not because its owner shared it.
+	// It cannot be unshared, and the page keeps it out of the list of calendars people choose to share.
+	Implicit bool
 }
 
 // Share gives a colleague or a team a view of the owner's own calendar, and optionally the right to add and remove events on it.
@@ -109,12 +112,22 @@ func (s *Service) MyShares(ctx context.Context, orgID, ownerID string) ([]Share,
 // SharedWithMe are the calendars colleagues have shared with the viewer, directly or through a team they are on. Where both a
 // person grant and a team grant reach, the one that lets them edit wins.
 func (s *Service) SharedWithMe(ctx context.Context, orgID, viewerID string) ([]Shared, error) {
-	rows, err := s.db.Query(ctx, `SELECT c.owner_id::text, p.display_name, bool_or(c.can_edit)
-		FROM calendar_shares c JOIN principals p ON p.id = c.owner_id AND p.status='active'
-		WHERE c.org_id=$1 AND c.owner_id <> $2 AND (
-			c.person_id = $2
-			OR c.team_id IN (SELECT m.team_id FROM team_members m JOIN teams t ON t.id = m.team_id AND t.deleted_at IS NULL WHERE m.principal_id = $2))
-		GROUP BY c.owner_id, p.display_name ORDER BY p.display_name`, orgID, viewerID)
+	// The Executive team and super admins read every employee's calendar without anybody sharing it (exec.go). The union adds them
+	// as people who may look and not edit; where somebody did share with edit rights, that wins.
+	acc, err := s.ExecutiveAccess(ctx, orgID, viewerID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(ctx, `SELECT owner_id, name, bool_or(can_edit), bool_and(implicit) FROM (
+			SELECT c.owner_id::text AS owner_id, p.display_name AS name, c.can_edit AS can_edit, false AS implicit
+			  FROM calendar_shares c JOIN principals p ON p.id = c.owner_id AND p.status='active'
+			 WHERE c.org_id=$1 AND c.owner_id <> $2 AND (
+				c.person_id = $2
+				OR c.team_id IN (SELECT m.team_id FROM team_members m JOIN teams t ON t.id = m.team_id AND t.deleted_at IS NULL WHERE m.principal_id = $2))
+			UNION ALL
+			SELECT p.id::text, p.display_name, false, true FROM principals p
+			 WHERE $3::boolean AND p.org_id = $1 AND p.kind = 'user' AND p.status = 'active' AND p.id <> $2
+		) x GROUP BY owner_id, name ORDER BY name`, orgID, viewerID, acc.All)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +135,7 @@ func (s *Service) SharedWithMe(ctx context.Context, orgID, viewerID string) ([]S
 	var out []Shared
 	for rows.Next() {
 		var sh Shared
-		if err := rows.Scan(&sh.OwnerID, &sh.OwnerName, &sh.CanEdit); err != nil {
+		if err := rows.Scan(&sh.OwnerID, &sh.OwnerName, &sh.CanEdit, &sh.Implicit); err != nil {
 			return nil, err
 		}
 		out = append(out, sh)
@@ -149,6 +162,11 @@ func (s *Service) SharedBetween(ctx context.Context, orgID, viewerID string, own
 	if to.Before(from) {
 		from, to = to, from
 	}
+	acc, err := s.ExecutiveAccess(ctx, orgID, viewerID)
+	if err != nil {
+		return nil, err
+	}
+	super := acc.Super
 	var out []Entry
 	for _, owner := range owners {
 		seen, edit, err := s.canSee(ctx, orgID, viewerID, owner)
@@ -158,7 +176,7 @@ func (s *Service) SharedBetween(ctx context.Context, orgID, viewerID string, own
 		if !seen {
 			continue
 		}
-		rows, err := s.db.Query(ctx, `SELECT e.id::text, e.title, e.notes, e.location, e.starts_at, e.ends_at, e.all_day, p.display_name
+		rows, err := s.db.Query(ctx, `SELECT e.id::text, e.title, e.notes, e.location, e.starts_at, e.ends_at, e.all_day, p.display_name, e.private
 			FROM calendar_events e JOIN principals p ON p.id = e.principal_id
 			WHERE e.org_id=$1 AND e.principal_id=$2 AND e.deleted_at IS NULL AND e.starts_at < $4 AND e.ends_at >= $3 ORDER BY e.starts_at`, orgID, owner, from, to)
 		if err != nil {
@@ -166,12 +184,12 @@ func (s *Service) SharedBetween(ctx context.Context, orgID, viewerID string, own
 		}
 		for rows.Next() {
 			e := Entry{Kind: KindEvent, Editable: edit}
-			if err := rows.Scan(&e.ID, &e.Title, &e.Notes, &e.Place, &e.StartsAt, &e.EndsAt, &e.AllDay, &e.OwnerName); err != nil {
+			if err := rows.Scan(&e.ID, &e.Title, &e.Notes, &e.Place, &e.StartsAt, &e.EndsAt, &e.AllDay, &e.OwnerName, &e.Private); err != nil {
 				rows.Close()
 				return nil, err
 			}
-			e.Shared = true
-			out = append(out, e)
+			e.Shared, e.OwnerID = true, owner
+			out = append(out, Mask(e, viewerID, super))
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
