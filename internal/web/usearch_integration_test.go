@@ -212,6 +212,47 @@ func TestAContractorGetsDocumentsAndNothingElse(t *testing.T) {
 	}
 }
 
+// GET /api/search for a contractor: 200, and only the documents they were granted. Nothing from chat or EmberOps, and a document
+// they were not granted stays out.
+func TestAContractorGetsOnlyGrantedDocumentsFromTheCrossAppSearch(t *testing.T) {
+	f, ds, ch, _ := newUsearchFx(t)
+	f.mux.HandleFunc("GET /api/search", f.srv.getSearchAPI)
+	ctx := context.Background()
+	if _, err := ds.Create(ctx, f.org, f.subj(f.member), docs.CreateParams{Kind: docs.KindDoc, Title: "Grommet private doc"}); err != nil {
+		t.Fatal(err)
+	}
+	public, _ := ch.Create(ctx, f.org, f.member, "grommet-talk", "", channels.Public)
+	if _, err := ch.Post(ctx, f.org, f.subj(f.member), channels.PostParams{ChannelID: public.ID, Body: "grommet chatter"}); err != nil {
+		t.Fatal(err)
+	}
+	f.ops.Put("Asset", map[string]any{"name": "AST-3", "title": "Grommet press"})
+	before := len(f.ops.Calls)
+	r := httptest.NewRequest("GET", "/api/search?q=grommet", nil)
+	c := auth.WithIdentity(r.Context(), &auth.Identity{PrincipalID: f.other, OrgID: f.org, Subjects: f.subj(f.other), Contractor: true})
+	w := httptest.NewRecorder()
+	f.mux.ServeHTTP(w, r.WithContext(c))
+	if w.Code != http.StatusOK {
+		t.Fatalf("contractor GET /api/search = %d %s", w.Code, w.Body.String())
+	}
+	var res struct {
+		Hits []struct{ App, Type, Title, URL string } `json:"hits"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range res.Hits {
+		if h.App != "hearth" || !strings.HasPrefix(h.URL, "/documents/") {
+			t.Errorf("a contractor was shown %+v", h)
+		}
+		if strings.Contains(h.Title, "Grommet private") {
+			t.Errorf("a contractor found a document they were never granted: %+v", h)
+		}
+	}
+	if len(f.ops.Calls) != before {
+		t.Error("a contractor's cross-app search reached EmberOps")
+	}
+}
+
 // A super admin's search is asked of the permission check hit by hit, and still finds ordinary work.
 func TestASuperAdminStillFindsOrdinaryWork(t *testing.T) {
 	f, ds, _, _ := newUsearchFx(t)
