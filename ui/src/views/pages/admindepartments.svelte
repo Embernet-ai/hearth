@@ -119,7 +119,7 @@
 </section>
 
 <style>
-  .addform button { border-radius: 4px; }
+  .admindepts button { border-radius: 4px; }
   .addform { align-items: end; gap: var(--s-3); margin: var(--s-3) 0; flex-wrap: wrap; }
   .deptlist { list-style: none; margin: var(--s-2) 0; padding: 0; border-top: 1px solid var(--line); }
   .deptlist > li { padding: 0; border-bottom: 1px solid var(--line); }
