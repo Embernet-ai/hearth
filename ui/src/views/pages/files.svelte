@@ -22,8 +22,8 @@
     <form method="post" action="/files/new" class="card stack" data-file-new>
       <h2>New</h2>
       <fieldset class="kindpick" aria-label="What to make">
-        <label class="chip" class:on={kind === 'doc'}><input type="radio" name="kind" value="doc" bind:group={kind}> Document</label>
-        <label class="chip" class:on={kind === 'sheet'}><input type="radio" name="kind" value="sheet" bind:group={kind}> Sheet</label>
+        <label class="chip" class:on={kind === 'doc'}><input type="radio" name="kind" value="doc" bind:group={kind}> Documents</label>
+        <label class="chip" class:on={kind === 'sheet'}><input type="radio" name="kind" value="sheet" bind:group={kind}> Sheets</label>
         <label class="chip" class:on={kind === 'deck'}><input type="radio" name="kind" value="deck" bind:group={kind}> Slides</label>
       </fieldset>
       <label for="file-title">Name</label><input id="file-title" name="title" placeholder={namePh}>
