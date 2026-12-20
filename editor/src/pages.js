@@ -39,11 +39,33 @@ export function geometry(page) {
 }
 
 // the footnotes of a document, in order, with where each one sits
+// How many footnotes a block holds, kept for as long as the block is the same object: a keystroke makes one new block, and the other thousand
+// are the ones the last layout already counted, so a long document is not walked from top to bottom for each key.
+const fnCount = new WeakMap()
+function footnotesIn(node) {
+  let n = fnCount.get(node)
+  if (n === undefined) {
+    n = 0
+    if (node.type.name === 'footnote') n = 1
+    else if (node.childCount) node.descendants((d) => {
+      if (d.type.name === 'footnote') n++
+      return !d.isLeaf
+    })
+    fnCount.set(node, n)
+  }
+  return n
+}
+
 export function footnotes(doc) {
   const out = []
-  doc.descendants((node, pos) => {
-    if (node.type.name === 'footnote') out.push({ pos, text: node.attrs.text || '', n: out.length + 1 })
-    return !node.isLeaf
+  doc.forEach((child, off) => {
+    if (!footnotesIn(child)) return
+    const base = off
+    const visit = (node, pos) => {
+      if (node.type.name === 'footnote') out.push({ pos, text: node.attrs.text || '', n: out.length + 1 })
+      return !node.isLeaf
+    }
+    if (visit(child, base)) child.descendants((d, p) => visit(d, base + 1 + p))
   })
   return out
 }
@@ -370,13 +392,21 @@ function unitsOf(view, node, pos, e, ws, base) {
   return null
 }
 
+// What a block looks like from the outside does not change while the block is the same object in the same element, so it is read once: its margins
+// (a computed style read for each of a thousand blocks was a good part of a keystroke), and how many footnotes it holds.
+const looks = new WeakMap()
+// the places lines break depend on fonts and pictures that arrive after the text, so what was learned about a block is dropped when one does
+let epoch = 0
+if (typeof document !== 'undefined' && document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => epoch++)
+
 function measure(view) {
-  const st = layoutKey.getState(view.state)
+    const st = layoutKey.getState(view.state)
   if (!st || !st.paged) return
   const { doc } = view.state
   const g = geometry(st.page)
   const kids = []
   const widgets = new Map()
+  const inside = new Map()
   let pending = 0
   for (const c of view.dom.children) {
     if (c.classList.contains('rd-pgw')) {
@@ -388,37 +418,81 @@ function measure(view) {
     pending = 0
   }
   if (kids.length !== doc.childCount || !kids.length) return
+  // the spacers that sit inside a block (a paragraph, table or list that runs over a page end) are found once for the whole page, then handed to their block
+  if (st.breaks.some((b) => b.kind)) {
+    const owner = new Map()
+    for (const k of kids) owner.set(k, k)
+    for (const w of view.dom.querySelectorAll('.rd-pgw')) {
+      let host = w.parentElement
+      while (host && host !== view.dom && !owner.has(host)) host = host.parentElement
+      if (host && host !== view.dom) {
+        const l = inside.get(host)
+        if (l) l.push(w)
+        else inside.set(host, [w])
+      }
+    }
+  }
   const fns = footnotes(doc)
   const contentW = g.W - g.ML - g.MR
-  const origin = rectOf(view.dom).top
+  const k = zoomOf(view.dom)
+  const np = !!view.dom.closest('.rd-np')
+  const origin = box(view.dom.getBoundingClientRect(), k).top
   const blocks = []
   let shift = 0
   let prev = null
   let fi = 0
   doc.forEach((node, pos, i) => {
     const e = kids[i]
-    const cs = getComputedStyle(e)
-    const mt = parseFloat(cs.marginTop) || 0
-    const mb = parseFloat(cs.marginBottom) || 0
+    let lk = looks.get(node)
+    if (!lk || lk.e !== e || lk.cls !== e.className) {
+      const cs = getComputedStyle(e)
+      lk = { e, cls: e.className, mt: parseFloat(cs.marginTop) || 0, mb: parseFloat(cs.marginBottom) || 0, nf: footnotesIn(node) }
+      looks.set(node, lk)
+    }
+    const { mt, mb } = lk
     const w = widgets.get(e)
     if (w && prev) shift += w + Math.min(prev.mb, mt)
-    const r = rectOf(e)
-    const ws = innerOffset(e)
+    const r = box(e.getBoundingClientRect(), k)
+    const ws = inside.has(e) ? inside.get(e).map((x) => {
+      const q = box(x.getBoundingClientRect(), k)
+      return { top: q.top, bottom: q.bottom, h: q.height }
+    }) : []
     const inner = ws.reduce((a, x) => a + x.h, 0)
     const mine = []
-    if (node.childCount) node.descendants((d) => {
-      if (d.type.name === 'footnote') mine.push(fi++)
-      return !d.isLeaf
-    })
-    const fnH = mine.reduce((a, k) => a + estimate(fns[k] ? fns[k].text : '', contentW), 0)
+    for (let n = 0; n < lk.nf; n++) mine.push(fi++)
+    const fnH = lk.nf ? mine.reduce((a, q) => a + estimate(fns[q] ? fns[q].text : '', contentW), 0) : 0
     const bt = r.top - origin - shift
     const bb = r.bottom - origin - shift - inner
-    // a block taller than a page is split inside; the places it may be split at are measured now, with the spacers already in it taken out
-    const split = bb - bt > g.C ? unitsOf(view, node, pos, e, ws, r.top - bt) : null
-    prev = { t: bt, b: bb, mt, mb, pos, heading: node.type.name === 'heading', brk: node.type.name === 'pageBreak', fns: mine, fnH, split }
+    // the places a block may be split at (between two lines, rows or items) are measured only for a block a page ends in, and kept for as long as the block and the page width stay the same
+    prev = { t: bt, b: bb, mt, mb, pos, heading: node.type.name === 'heading', brk: node.type.name === 'pageBreak', fns: mine, fnH, nf: lk.nf, node, e, ws, rtop: r.top, lk, key: contentW + '|' + k + '|' + (np ? 1 : 0) + '|' + epoch, split: undefined }
     shift += inner
     blocks.push(prev)
   })
+  const splitOf = (bl) => {
+    if (bl.split !== undefined) return bl.split
+    bl.split = null
+    const name = bl.node.type.name
+    if (!(name === 'paragraph' || name === 'heading' || name === 'table' || name === 'bulletList' || name === 'orderedList' || name === 'taskList')) return null
+    let c = bl.lk.units
+    if (!c || c.key !== bl.key) {
+      const u = unitsOf(view, bl.node, bl.pos, bl.e, bl.ws, bl.rtop - bl.t)
+      c = bl.lk.units = u ? { key: bl.key, kind: u.kind, cols: u.cols, rel: u.units.map((x) => ({ pos: x.pos - bl.pos, t: x.t - bl.t, b: x.b - bl.t })) } : { key: bl.key, none: true }
+    }
+    if (!c.none) bl.split = { kind: c.kind, cols: c.cols, units: c.rel.map((x) => ({ pos: bl.pos + x.pos, t: bl.t + x.t, b: bl.t + x.b })) }
+    return bl.split
+  }
+  // Like Docs, a paragraph runs over the page end between two of its lines, leaving at least two lines on each page (a row or an item may stand alone);
+  // a block with a footnote in it is split only when it is taller than a page.
+  const pieces = (sp) => (sp.kind === 'text' ? 2 : 1)
+  // where the next page starts inside a block that begins at unit `cur`: the first unit that does not fit, pulled back so two lines are left for the next page
+  const cutAt = (sp, cur, limit) => {
+    const U = sp.units
+    let k = cur
+    while (k < U.length && U[k].b <= limit) k++
+    if (k >= U.length) return k
+    if (U.length - k < pieces(sp)) k = U.length - pieces(sp)
+    return k
+  }
   const breaks = []
   let pageNo = 1
   let start = 0
@@ -427,50 +501,63 @@ function measure(view) {
   let list = []
   const room = (extra) => g.C - ((used + extra) > 0 ? used + extra + SEP : 0)
   const spanned = (endY) => Math.max(1, Math.ceil((endY - top - 1) / g.C))
+  const splittable = (bl) => (bl.b - bl.t <= g.C ? null : splitOf(bl))
   for (let i = 0; i < blocks.length; i++) {
     const bl = blocks[i]
-    const fits = bl.b + bl.mb <= top + room(bl.fnH)
+    let fits = bl.b + bl.mb <= top + room(bl.fnH)
     const forced = i > 0 && blocks[i - 1].brk
-    // a split block starts where the page has room for at least its first piece
-    const firstFits = !!bl.split && bl.split.units[0].b <= top + room(0)
-    if (i > start && (forced || (!fits && !firstFits))) {
-      let k = i
-      if (!forced) while (k - 1 > start && blocks[k - 1].heading) k--
-      const p = blocks[k - 1]
-      const span = spanned(p.b + p.mb)
-      const rem = Math.max(0, top + span * g.C - (p.b + p.mb))
-      const ending = pageNo + span - 1
-      breaks.push({ pos: blocks[k].pos, S: Math.round(rem + g.MB + GAP + g.MT), page: ending, fns: list.filter((x) => blocks.slice(start, k).some((b) => b.fns.includes(x))) })
-      pageNo = ending + 1
-      start = k
-      top = blocks[k].t - blocks[k].mt
-      used = 0
-      list = []
-      for (let j = k; j < i; j++) {
-        used += blocks[j].fnH
-        list.push(...blocks[j].fns)
+    if (i > start && (forced || !fits)) {
+      // a block that does not fit stays on this page if the first piece of it does
+      let stays = false
+      if (!forced) {
+        const sp = splittable(bl)
+        if (sp && sp.units.length >= 2 * pieces(sp)) {
+          const k = cutAt(sp, 0, top + room(0))
+          stays = k >= pieces(sp) || k >= sp.units.length
+        }
       }
-    }
-    if (bl.split && !fits) {
-      // end each page at a line, row or item boundary until what is left of the block fits
-      const U = bl.split.units
-      let cur = 0
-      for (;;) {
-        const limit = top + room(0)
-        let k = cur
-        while (k < U.length && U[k].b <= limit) k++
-        if (k >= U.length) break
-        if (k === cur) k = cur + 1
-        if (k >= U.length) break
-        const rem = Math.max(0, top + g.C - U[k - 1].b)
-        const fnsHere = cur === 0 ? list.filter((x) => blocks.slice(start, i).some((b) => b.fns.includes(x))) : []
-        breaks.push({ pos: U[k].pos, S: Math.round(rem + g.MB + GAP + g.MT), page: pageNo, fns: fnsHere, kind: bl.split.kind, cols: bl.split.cols })
-        pageNo++
-        start = i
-        top = U[k].t
+      if (!stays) {
+        let k = i
+        if (!forced) while (k - 1 > start && blocks[k - 1].heading) k--
+        const p = blocks[k - 1]
+        const span = spanned(p.b + p.mb)
+        const rem = Math.max(0, top + span * g.C - (p.b + p.mb))
+        const ending = pageNo + span - 1
+        breaks.push({ pos: blocks[k].pos, S: Math.round(rem + g.MB + GAP + g.MT), page: ending, fns: list.filter((x) => blocks.slice(start, k).some((b) => b.fns.includes(x))) })
+        pageNo = ending + 1
+        start = k
+        top = blocks[k].t - blocks[k].mt
         used = 0
         list = []
-        cur = k
+        for (let j = k; j < i; j++) {
+          used += blocks[j].fnH
+          list.push(...blocks[j].fns)
+        }
+        fits = bl.b + bl.mb <= top + room(bl.fnH)
+      }
+    }
+    if (!fits) {
+      // end each page at a line, row or item boundary until what is left of the block fits
+      const sp = splittable(bl)
+      if (sp) {
+        const U = sp.units
+        let cur = 0
+        for (;;) {
+          const limit = top + room(0)
+          let k = cutAt(sp, cur, limit)
+          if (k >= U.length) break
+          if (k <= cur) k = cur + 1
+          if (k >= U.length) break
+          const rem = Math.max(0, top + g.C - U[k - 1].b)
+          const fnsHere = cur === 0 ? list.filter((x) => blocks.slice(start, i).some((b) => b.fns.includes(x))) : []
+          breaks.push({ pos: U[k].pos, S: Math.round(rem + g.MB + GAP + g.MT), page: pageNo, fns: fnsHere, kind: sp.kind, cols: sp.cols })
+          pageNo++
+          start = i
+          top = U[k].t
+          used = 0
+          list = []
+          cur = k
+        }
       }
     }
     used += bl.fnH
@@ -531,7 +618,7 @@ export function LayoutPlugin(ctx) {
         soon()
       }
       window.addEventListener('resize', onResize)
-      view.dom.addEventListener('load', soon, true)
+      view.dom.addEventListener('load', () => { epoch++; soon() }, true)
       soon()
       return {
         update(v, prev) {
