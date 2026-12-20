@@ -1128,6 +1128,7 @@
     var CTXSLIDE = ["L:Background"], CTXIMAGE = ["Image mask", "Crop", "Crop handles"];
     var pool = {};
     function keyOf(n) {
+      if (n._hcKey) { return n._hcKey; }
       if (n.tagName === "BUTTON") { return n.textContent; }
       if (n.tagName === "SELECT") { return n.title || (n.options[0] && n.options[0].textContent) || ""; }
       if (n.tagName === "INPUT") { return n.title; }
@@ -1142,7 +1143,7 @@
     var ctl = {}; Object.keys(pool).forEach(function (k) { ctl[k] = pool[k]; });
     var PROXY = { "Undo": "Undo", "Redo": "Redo", "Link": "Link", "Bold": "B", "Italic": "I", "Underline": "U", "Strikethrough": "S", "Bullets": "Bullets", "Numbers": "Numbers", "Align left": "Left", "Align center": "Center", "Align right": "Right", "Present": "Present" };
     var ACTS = { "Select all": function () { var sl = slide(); if (sl) { select(sl.els.map(function (x) { return x.id; })); draw(); } }, "Print": function () { exportAs("pdf"); },
-      "Rename": function () { var t = document.querySelector(".deck-title"); if (t) { t.focus(); t.select(); } },
+      "Rename": function () { var t = document.querySelector(".hc-title"); if (t) { t.focus(); t.select(); } },
       "All presentations": function () { window.location.href = "/files?kind=deck"; },
       "Version history": function () { window.location.href = "/documents/" + root.dataset.deck + "/history"; },
       "Move to trash": function () { var f = document.createElement("form"); f.method = "post"; f.action = "/documents/" + root.dataset.deck + "/delete"; document.body.appendChild(f); f.submit(); } };
@@ -1158,102 +1159,46 @@
       });
       return b;
     }
-    var menubar = el("div", "dk-menubar"), ctxbar = el("div", "dk-ctxbar sheet-tools"), openMenu = null;
-    // on a phone the bar scrolls sideways, so a panel opens fixed under its button, across the screen
-    function placePanel(panel, b) {
-      if (window.innerWidth >= 700) { panel.style.position = ""; panel.style.top = ""; panel.style.left = ""; panel.style.width = ""; return; }
-      var r = b.getBoundingClientRect(); panel.style.position = "fixed"; panel.style.top = r.bottom + "px"; panel.style.left = "8px"; panel.style.width = (window.innerWidth - 16) + "px"; panel.style.maxHeight = (window.innerHeight - r.bottom - 12) + "px";
+    var HC = window.HearthChrome, menubar = el("div", "hc-menubar"), ctxbar = HC.toolbar("Formatting");
+    var kit = HC.menus({ canEdit: function () { return canEdit; } }), closeMenus = kit.close, holder = el("div", "hc-holder");
+    var NICE = { "+ Slide": "New slide" };
+    function nice(k) { return NICE[k] || k.replace(/^L:/, "").replace(/^[@!]/, ""); }
+    // a menu row that is not the control itself: it presses the toolbar control, or runs an action
+    function proxyRun(k) {
+      var name = k.slice(1);
+      return function () {
+        if (k.charAt(0) === "!") { if (VIEWONLY[name] || canEdit) { ACTS[name](); } return; }
+        var t = ctl[PROXY[name]]; if (t && !t.disabled) { t.click(); }
+      };
     }
-    function closeMenus() { if (openMenu) { openMenu.panel.hidden = true; openMenu.btn.classList.remove("on"); openMenu = null; } }
-    MENUS.forEach(function (m) {
-      var wrap = el("div", "dk-menu"), b = el("button", "ghost small dk-menubtn", m[0]); b.type = "button"; b.setAttribute("aria-haspopup", "true");
-      var panel = el("div", "dk-menupanel"); panel.hidden = true; panel.setAttribute("role", "menu");
-      m[1].forEach(function (k) {
-        if (k === "|") { if (panel.lastChild && !panel.lastChild.classList.contains("dk-msep")) { panel.appendChild(el("div", "dk-msep")); } return; }
-        var n = (k.charAt(0) === "@" || k.charAt(0) === "!") ? proxyRow(k) : pool[k]; if (!n) { return; }
-        if (KEYS[k] && n.tagName === "BUTTON") { n.setAttribute("data-key", KEYS[k]); }
-        var row = el("div", "dk-mi"); n.classList.add("dk-ctl");
-        if (n.tagName === "LABEL") { row.classList.add("lbl"); }
-        row.appendChild(n); panel.appendChild(row); if (k.charAt(0) !== "@" && k.charAt(0) !== "!") { delete pool[k]; }
-        if (n.tagName === "BUTTON" && !n.getAttribute("data-menu-ref")) { n.addEventListener("click", function () { closeMenus(); }); }
-      });
-      while (panel.lastChild && panel.lastChild.classList.contains("dk-msep")) { panel.removeChild(panel.lastChild); }
-      b.addEventListener("mousedown", function (e) { e.preventDefault(); });
-      b.addEventListener("click", function (e) {
-        e.stopPropagation();
-        var was = openMenu && openMenu.panel === panel; closeMenus();
-        if (!was) { panel.hidden = false; b.classList.add("on"); openMenu = { panel: panel, btn: b }; placePanel(panel, b); }
-      });
-      b.addEventListener("mouseenter", function () { if (openMenu && openMenu.panel !== panel) { closeMenus(); panel.hidden = false; b.classList.add("on"); openMenu = { panel: panel, btn: b }; placePanel(panel, b); } });
-      wrap.appendChild(b); wrap.appendChild(panel); menubar.appendChild(wrap);
-    });
-    // the menus by keyboard: Left and Right move along the bar, Down opens a menu, Up and Down move inside it, Escape closes and comes back
-    menubar.addEventListener("keydown", function (e) {
-      var btns = Array.prototype.slice.call(menubar.querySelectorAll(".dk-menubtn")), at = btns.indexOf(document.activeElement);
-      if (at >= 0) {
-        if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); var nb = btns[(at + (e.key === "ArrowRight" ? 1 : btns.length - 1)) % btns.length]; nb.focus(); if (openMenu) { nb.click(); } }
-        else if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") { e.preventDefault(); if (!openMenu || openMenu.btn !== document.activeElement) { document.activeElement.click(); } var f = openMenu && openMenu.panel.querySelector("button, select, input"); if (f) { f.focus(); } }
-        return;
-      }
-      if (!openMenu || !openMenu.panel.contains(document.activeElement)) { return; }
-      var items = Array.prototype.slice.call(openMenu.panel.querySelectorAll("button, select, input")).filter(function (x) { return !x.disabled && x.offsetParent !== null; }), k = items.indexOf(document.activeElement);
-      if (e.key === "ArrowDown") { e.preventDefault(); items[(k + 1) % items.length].focus(); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); items[(k + items.length - 1) % items.length].focus(); }
-      else if (e.key === "Escape") { var b0 = openMenu.btn; closeMenus(); b0.focus(); }
-    });
-    document.addEventListener("click", function (e) { if (openMenu && !menubar.contains(e.target)) { closeMenus(); } });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && openMenu) { closeMenus(); } });
-    // Alt+/ searches every menu command by name, the way Slides' own menu search does
-    function menuSearch() {
-      var items = [];
-      Array.prototype.forEach.call(menubar.querySelectorAll(".dk-menu"), function (w) {
-        var mn = w.querySelector(".dk-menubtn").textContent;
-        Array.prototype.forEach.call(w.querySelectorAll(".dk-mi > button, .dk-mi > select, .dk-mi.lbl > label"), function (n) {
-          var label = n.tagName === "SELECT" ? (n.title || "") : n.textContent.trim(); if (label) { items.push({ menu: mn, label: label, n: n }); }
+    kit.mount(menubar, MENUS.map(function (m) {
+      return [m[0], function (panel, path) {
+        m[1].forEach(function (k) {
+          if (k === "|") { kit.sep(panel); return; }
+          if (k.charAt(0) === "@" || k.charAt(0) === "!") { kit.row(panel, nice(k), KEYS[k] || "", proxyRun(k), true, path); return; }
+          var n = pool[k]; if (!n) { return; }
+          holder.appendChild(n); kit.node(panel, n, nice(k), KEYS[k], path); delete pool[k];
+        });
+      }];
+    }), { f: 0, e: 1, v: 2, i: 3, o: 4, d: 5, a: 6, t: 7 });
+    // right-click menus, as Slides has them: the commands that apply to what was clicked
+    var NOEDIT = ["Cut", "Paste", "Remove", "Duplicate", "Delete slide", "Move up", "Move down", "Skip", "+ Slide", "Group", "Ungroup", "Front", "Forward", "Backward", "Back", "Alt text", "Merge right", "Merge down", "Unmerge"];
+    function showCtx(e, rows) {
+      kit.context(e, function (m) {
+        rows.forEach(function (r) {
+          if (r === "|") { kit.sep(m); return; }
+          var name = r[0], t = (name.charAt(0) === "@" || name.charAt(0) === "!") ? null : ctl[name], label = r[1] || nice(name);
+          if (!r[2] && t && t.tagName === "SELECT") { kit.selSub(m, label, t, "Context"); return; }
+          var b = kit.row(m, label, KEYS[name] || "", function () {
+            if (r[2]) { r[2](); }
+            else if (t) { if (t.tagName === "LABEL") { var i = t._hcInput || t.querySelector("input"); if (i) { i.click(); } } else if (!t.disabled) { t.click(); } }
+            else if (name.charAt(0) === "@") { var c = ctl[PROXY[name.slice(1)]]; if (c) { c.click(); } }
+            else if (name.charAt(0) === "!") { ACTS[name.slice(1)](); }
+          }, true, "");
+          if (!canEdit && NOEDIT.indexOf(name) >= 0) { b.disabled = true; }
         });
       });
-      var o = el("div", "dk-help"), box = el("div", "dk-helpbox dk-finder"), inp = el("input"), list = el("ul", "dk-finder-list"), at = 0, shown = [];
-      inp.type = "search"; inp.placeholder = "Search the menus"; inp.setAttribute("aria-label", "Search the menus"); list.setAttribute("role", "listbox");
-      box.appendChild(inp); box.appendChild(list); o.appendChild(box);
-      function shut() { o.remove(); }
-      function run(x) { shut(); var n = x.n; if (n.tagName === "BUTTON") { n.click(); } else if (n.tagName === "SELECT") { n.focus(); try { n.showPicker(); } catch (e) { /* the select opens by keyboard */ } } else { var i2 = n.querySelector("input"); if (i2) { i2.focus(); i2.click(); } } }
-      function drawList() {
-        var t = inp.value.trim().toLowerCase(); shown = items.filter(function (x) { return !t || (x.label + " " + x.menu).toLowerCase().indexOf(t) >= 0; }).slice(0, 14); at = Math.min(at, Math.max(0, shown.length - 1)); list.textContent = "";
-        shown.forEach(function (x, i) { var li = el("li", i === at ? "on" : "", x.label); li.setAttribute("role", "option"); li.appendChild(el("span", "muted small", "  " + x.menu)); li.addEventListener("click", function () { run(x); }); list.appendChild(li); });
-      }
-      inp.addEventListener("input", function () { at = 0; drawList(); });
-      inp.addEventListener("keydown", function (e) {
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); at = Math.max(0, Math.min(shown.length - 1, at + (e.key === "ArrowDown" ? 1 : -1))); drawList(); }
-        else if (e.key === "Enter" && shown[at]) { e.preventDefault(); run(shown[at]); } else if (e.key === "Escape") { shut(); }
-      });
-      o.addEventListener("click", function (e) { if (e.target === o) { shut(); } });
-      document.body.appendChild(o); drawList(); inp.focus();
     }
-    // right-click menus, as Slides has them: the commands that apply to what was clicked
-    var ctxMenu = null;
-    function closeCtx() { if (ctxMenu) { ctxMenu.remove(); ctxMenu = null; } }
-    function showCtx(e, rows) {
-      closeCtx(); closeMenus(); e.preventDefault();
-      var m = el("div", "dk-menupanel dk-ctxmenu"); m.setAttribute("role", "menu"); m.style.position = "fixed"; m.style.left = Math.min(e.clientX, window.innerWidth - 250) + "px"; m.style.top = Math.min(e.clientY, window.innerHeight - 40 - rows.length * 28) + "px";
-      rows.forEach(function (r) {
-        if (r === "|") { if (m.lastChild && !m.lastChild.classList.contains("dk-msep")) { m.appendChild(el("div", "dk-msep")); } return; }
-        var t = r[0].charAt(0) === "@" || r[0].charAt(0) === "!" ? null : ctl[r[0]];
-        var row = el("div", "dk-mi"), b = el("button", "ghost small", r[1] || r[0].replace(/^[@!]/, "")); b.type = "button"; b.setAttribute("role", "menuitem");
-        var key = KEYS[r[0]]; if (key) { b.setAttribute("data-key", key); }
-        b.addEventListener("click", function () { closeCtx(); if (r[2]) { r[2](); } else if (t) { t.click(); } else if (r[0].charAt(0) === "@") { var c = ctl[PROXY[r[0].slice(1)]]; if (c) { c.click(); } } else if (r[0].charAt(0) === "!") { ACTS[r[0].slice(1)](); } });
-        if (!canEdit && ["Cut", "Paste", "Remove", "Duplicate", "Delete slide", "Move up", "Move down", "Skip", "+ Slide", "Group", "Ungroup", "Front", "Forward", "Backward", "Back", "Alt text", "Merge right", "Merge down", "Unmerge"].indexOf(r[0]) >= 0) { b.disabled = true; }
-        row.appendChild(b); m.appendChild(row);
-      });
-      while (m.lastChild && m.lastChild.classList.contains("dk-msep")) { m.removeChild(m.lastChild); }
-      document.body.appendChild(m); ctxMenu = m; var f = m.querySelector("button:not([disabled])"); if (f) { f.focus(); }
-      m.addEventListener("keydown", function (ev) {
-        var its = Array.prototype.slice.call(m.querySelectorAll("button:not([disabled])")), k = its.indexOf(document.activeElement);
-        if (ev.key === "ArrowDown") { ev.preventDefault(); its[(k + 1) % its.length].focus(); } else if (ev.key === "ArrowUp") { ev.preventDefault(); its[(k + its.length - 1) % its.length].focus(); } else if (ev.key === "Escape") { closeCtx(); }
-      });
-    }
-    document.addEventListener("click", function (e) { if (ctxMenu && !ctxMenu.contains(e.target)) { closeCtx(); } });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && ctxMenu) { closeCtx(); } });
-    window.addEventListener("scroll", closeCtx, true);
     strip.addEventListener("contextmenu", function (e) {
       var t = e.target.closest ? e.target.closest(".dk-tile") : null; if (!t) { return; }
       var i = Array.prototype.indexOf.call(strip.children, t); if (i < 0) { return; }
@@ -1273,34 +1218,40 @@
       st.ids = []; draw();
       showCtx(e, [["Paste"], ["!Select all", "Select all"], "|", ["+ Slide", "New slide"], ["L:Background", "Change background"], ["Theme", "Change theme"], ["Slide size", "Slide size"], "|", ["Comment"]]);
     });
-    var findBtn = el("button", "ghost small dk-menubtn dk-menusearch", "Search the menus"); findBtn.type = "button"; findBtn.title = "Search the menus (Alt+/)"; findBtn.setAttribute("aria-label", "Search the menus (Alt+/)");
-    findBtn.addEventListener("click", function () { menuSearch(); }); menubar.appendChild(findBtn);
     document.addEventListener("keydown", function (e) {
       if (!root.isConnected) { return; }
-      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === "/") { e.preventDefault(); menuSearch(); }
-      else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "/") { var tg = (e.target.tagName || "").toLowerCase(); if (tg !== "input" && tg !== "textarea" && !e.target.isContentEditable) { e.preventDefault(); shortcuts(); } }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "/") { var tg = (e.target.tagName || "").toLowerCase(); if (tg !== "input" && tg !== "textarea" && !e.target.isContentEditable) { e.preventDefault(); shortcuts(); } }
       else if ((e.ctrlKey || e.metaKey) && e.key === "F5") { e.preventDefault(); present(e.shiftKey ? 0 : st.cur, {}); }
     });
-    var ctxNodes = [];
+    // ---- the one icon toolbar: flat icons, styled dropdowns, a tooltip with the key (chrome.js) ----
+    var ctxNodes = [], ICONS = { "Undo": "undo", "Redo": "redo", "B": "bold", "I": "italic", "U": "underline", "S": "strike", "Left": "alignl", "Center": "alignc", "Right": "alignr", "Bullets": "ul", "Numbers": "ol", "Link": "link", "Crop": "crop", "Crop handles": "arrange" };
+    var COLORICON = { "L:Text": ["textcolor", "Text color"], "L:Fill": ["fill", "Fill color"], "L:Line": ["stroke", "Line color"], "L:Background": ["image", "Slide background"] };
     function ctxAdd(keys, cls) {
       keys.forEach(function (k) {
-        if (k === "|") { ctxbar.appendChild(el("span", "sheet-sep")); return; }
-        var n = pool[k]; if (!n) { return; }
-        n.classList.add("dk-ctl", "dk-compact"); if (cls) { n.classList.add(cls); }
-        if (n.tagName === "BUTTON") { n.classList.add("dk-glyph"); }
-        ctxbar.appendChild(n); ctxNodes.push(n); delete pool[k];
+        if (k === "|") { ctxbar.appendChild(HC.sep()); return; }
+        var n = pool[k]; if (!n) { return; } delete pool[k];
+        n._hcKey = k; var vis = n;
+        if (n.tagName === "BUTTON") { HC.flat(n, { icon: ICONS[k] }); ctxbar.appendChild(n); }
+        else if (n.tagName === "SELECT") { ctxbar.appendChild(n); var dd = n.classList.contains("dk-font") ? HC.adopt(n, { tip: "Font", width: "8rem", fontFace: true }) : HC.adopt(n, { icon: "shape", tip: n.title || "Choice", skipFirst: true }); vis = dd.el; }
+        else if (n.tagName === "INPUT") { var sp = HC.stepInput(n, { min: 6, max: 400, start: 24, tip: "Font size" }); ctxbar.appendChild(sp.el); vis = sp.el; }
+        else if (n.tagName === "LABEL") { var ci = n.querySelector("input"), cm = COLORICON[k] || ["fill", n.textContent.trim()], cw = HC.color(ci, { icon: cm[0], tip: cm[1] }); n._hcInput = ci; ctxbar.appendChild(cw); vis = cw; }
+        n._hcEl = vis; if (cls) { n.classList.add(cls); vis.classList.add(cls); } ctxNodes.push(n);
       });
     }
     ctxAdd(CTX); ctxAdd(CTXSLIDE, "ctx-slide"); ctxAdd(CTXIMAGE, "ctx-image");
-    // the common commands are small icons, named for screen readers and in a tooltip; the words are in the menus
-    var ICONS = { "Undo": "undo", "Redo": "redo", "Left": "al", "Center": "ac", "Right": "ar", "Bullets": "ul", "Numbers": "ol", "Link": "link" };
-    ctxNodes.forEach(function (n) { var ic = n.tagName === "BUTTON" && ICONS[n.textContent]; if (ic) { n.classList.add("dk-ico", "dk-ico-" + ic); } });
     // controls the menus did not name stay reachable under Tools
-    var toolsPanel = menubar.lastChild.querySelector(".dk-menupanel");
-    Object.keys(pool).forEach(function (k) { if (k === "Present" || k === "Questions") { return; } var row = el("div", "dk-mi"); pool[k].classList.add("dk-ctl"); row.appendChild(pool[k]); toolsPanel.appendChild(row); });
-    var presentBtn = pool["Present"]; if (presentBtn) { presentBtn.classList.add("dk-ctl"); }
-    var right = el("span", "dk-ctxright"); if (presentBtn) { right.appendChild(presentBtn); } right.appendChild(peersEl); ctxbar.appendChild(right);
+    var toolsPanel = kit.panels[kit.panels.length - 1].panel;
+    Object.keys(pool).forEach(function (k) { if (k === "Present" || k === "Questions") { return; } holder.appendChild(pool[k]); kit.node(toolsPanel, pool[k], nice(k), KEYS[k], "Tools"); });
+    var presentBtn = pool["Present"]; if (presentBtn) { presentBtn._hcKey = "Present"; HC.flat(presentBtn, { icon: "present", tip: "Present full screen", key: "Ctrl+Enter" }); }
+    menubar.appendChild(holder);
+    ctxbar.setAttribute("data-hc-slides", "1");
     root.removeChild(bar1); root.removeChild(bar2); root.insertBefore(menubar, body); root.insertBefore(ctxbar, body);
+    HC.fit(ctxbar);
+    var headEl = root.parentNode && root.parentNode.querySelector(".deck-head");
+    if (headEl) {
+      var hform = headEl.querySelector("form"), hin = hform && hform.querySelector("input[name=title]");
+      HC.header(headEl, { home: { href: "/files?kind=deck", tip: "All presentations" }, form: hform, input: hin, title: (headEl.querySelector("h1") || {}).textContent, right: [peersEl, presentBtn, HC.iconLink("history", "Version history", "/documents/" + root.dataset.deck + "/history")].filter(Boolean), share: { href: "/documents/" + root.dataset.deck, tip: "Share, comments and people" } });
+    }
     bar1 = menubar; bar2 = ctxbar;
     // what the row shows follows what is selected
     function updateCtx() {
@@ -1313,10 +1264,10 @@
         if (n.classList.contains("ctx-slide")) { show = none; }
         else if (n.classList.contains("ctx-image")) { show = !!kinds.img; }
         else { var k = keyOf(n); if (["Font", "Text size", "B", "I", "U", "S", "L:Text", "Left", "Center", "Right", "Bullets", "Numbers", "Link"].indexOf(k) >= 0 || n.title === "Text size" || n.title === "Font") { show = none || textual; } else if (k === "L:Fill" || k === "L:Line") { show = shapeish || !!kinds.table; } }
-        n.hidden = !show;
+        (n._hcEl || n).hidden = !show;
       });
     }
-    if (!canEdit) { Array.prototype.forEach.call(root.querySelectorAll(".dk-menubar select, .dk-menubar input, .dk-ctxbar select, .dk-ctxbar input"), function (n) { if (!n.getAttribute("data-always")) { n.disabled = true; } }); }
+    if (!canEdit) { Object.keys(ctl).forEach(function (k) { var n = ctl[k], i = n._hcInput || (n.tagName === "LABEL" ? n.querySelector("input") : n); if (i && (i.tagName === "SELECT" || i.tagName === "INPUT") && !i.getAttribute("data-always")) { i.disabled = true; } }); }
 
     function linkDialog() {
       var es = selEls(); if (!es.length) { return; }
@@ -1948,7 +1899,7 @@
         if (!same) { run([put(item.id, patch)]); } else { draw(); }
       }
       // the toolbar's own controls take focus; that is not the end of typing. A click anywhere else is.
-      function inBars(n) { return n && (bar1.contains(n) || bar2.contains(n) || findBar.contains(n)); }
+      function inBars(n) { return n && ((n.closest && n.closest(".hc-pop, .hc-tb-over")) || bar1.contains(n) || bar2.contains(n) || findBar.contains(n)); }
       function onBlur(ev) { if (inBars(ev.relatedTarget)) { return; } setTimeout(function () { if (!finished && !inBars(document.activeElement) && document.activeElement !== t) { done(); } }, 0); }
       function outside(ev) { if (!t.contains(ev.target) && !inBars(ev.target)) { done(); } }
       t.addEventListener("blur", onBlur);

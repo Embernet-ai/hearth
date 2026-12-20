@@ -851,23 +851,11 @@
         tabsEl.appendChild(b);
       });
       if (!canEdit) { return; }
-      var add = el("button", "ghost small sheet-tab-add", "+"); add.type = "button"; add.title = "Add a sheet"; add.setAttribute("aria-label", "Add a sheet");
-      add.addEventListener("click", function () { var id = tabId(); active = id; send({ t: "addtab", id: id }); });
+      var add = HC.btn({ icon: "plus", tip: "Add a sheet", key: "Shift+F11", cls: "sheet-tab-add", run: function () { var id = tabId(); active = id; send({ t: "addtab", id: id }); } });
       tabsEl.appendChild(add);
-      var more = el("span", "sheet-tab-tools");
-      function mini(label, title, fn) { var x = el("button", "ghost small", label); x.type = "button"; x.title = title; x.setAttribute("aria-label", title); x.addEventListener("click", fn); more.appendChild(x); }
-      mini("Color", "Change this sheet's tab color", function () { tabColorPanel(active); });
-      mini("Rename", "Rename this sheet", function () { var n = ask("Rename the sheet", S.tabName(grid)); if (n) { send({ t: "rntab", tab: active, name: n }); } });
-      mini("Duplicate", "Duplicate this sheet", function () { var id = tabId(), src = active; active = id; send({ t: "duptab", tab: src, id: id }); });
-      if (doc.tabs && doc.tabs.length) {
-        mini("Move left", "Move this sheet left", function () { var i = (doc.tabs || []).findIndex(function (x) { return x.id === active; }); if (i > 0) { send({ t: "mvtab", tab: active, at: i - 1 }); } });
-        mini("Move right", "Move this sheet right", function () { var i = (doc.tabs || []).findIndex(function (x) { return x.id === active; }); if (i >= 0) { send({ t: "mvtab", tab: active, at: i + 1 }); } });
-        mini("Delete", "Delete this sheet", function () {
-          if (!window.confirm("Delete the sheet " + S.tabName(grid) + "?")) { return; }
-          var gone = active; active = ""; send({ t: "deltab", tab: gone });
-        });
-      }
-      tabsEl.appendChild(more);
+      // Color, Rename, Duplicate, Move and Delete are in the sheet's right-click menu; this arrow opens the same menu for a touch screen
+      var mb = HC.btn({ icon: "chev", size: 14, tip: "Sheet options: color, rename, duplicate, move, delete", cls: "sheet-tab-menu", run: function () { var r = mb.getBoundingClientRect(); openTabMenu({ preventDefault: function () {}, clientX: r.left, clientY: r.bottom + 4 }, active); } });
+      tabsEl.appendChild(mb);
     }
 
     // ---- sending edits ----
@@ -2301,67 +2289,25 @@
     });
     function P(k) { var n = pool[k]; if (n && n.tagName === "BUTTON") { n.click(); } }
     function PS(k, v) { var n = pool[k]; if (n && n.tagName === "SELECT") { n.value = v; n.dispatchEvent(new Event("change")); } }
-    var SVG = {
-      undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
-      print: '<path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/>', paint: '<rect x="4" y="3" width="13" height="6" rx="1"/><path d="M17 6h3v5H11v3"/><rect x="9" y="14" width="4" height="7" rx="1"/>',
-      fill: '<path d="m5 11 7-7 7 7-7 7z"/><path d="M19 15s2 2.2 2 3.5a2 2 0 0 1-4 0c0-1.300 2-3.500 2-3.500z"/>', text: '<path d="m6 17 6-13 6 13"/><path d="M8.500 13h7"/>',
-      borders: '<rect x="4" y="4" width="16" height="16"/><path d="M12 4v16M4 12h16"/>', merge: '<rect x="3" y="6" width="18" height="12" rx="1"/><path d="m8 12h8m-6-3-3 3 3 3m4-6 3 3-3 3"/>',
-      alignl: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>', alignc: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>', alignr: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
-      valign: '<path d="M4 4h16M4 20h16"/><path d="M12 8v8m-3-3 3 3 3-3"/>', wrap: '<path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4"/><path d="m15 15-2 3 2 3M4 18h5"/>', rotate: '<path d="M5 19 15 9"/><path d="M12 9h3v3"/><path d="M4 12a8 8 0 0 1 8-8"/>',
-      link: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1"/><path d="M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>', comment: '<path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v5M9.500 10.500h5"/>',
-      chart: '<path d="M4 20V4"/><path d="M4 20h16"/><rect x="8" y="11" width="3" height="6"/><rect x="14" y="7" width="3" height="10"/>', filter: '<path d="M4 5h16l-6 8v6l-4-2v-4z"/>', sigma: '<path d="M18 5H6l6 7-6 7h12"/>',
-      zoom: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.500-4.500"/>', cur: '<path d="M16 7c-1-1.500-2.500-2-4-2-2.500 0-4 1.300-4 3 0 4.500 8 2 8 6.500 0 1.700-1.500 3-4 3-1.500 0-3-.5-4-2M12 3v18"/>',
-      pct: '<path d="M18 5 6 19"/><circle cx="7.500" cy="7.500" r="2.500"/><circle cx="16.500" cy="16.500" r="2.500"/>'
-    };
-    function ico(n) { var s = document.createElement("span"); s.className = "sheet-ico"; s.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + SVG[n] + '</svg>'; return s; }
-    var menubar = el("div", "dk-menubar"), ctxbar = el("div", "dk-ctxbar sheet-tools"), openMenu = null, finder = [];
-    ctxbar.setAttribute("role", "toolbar"); ctxbar.setAttribute("aria-label", "Formatting");
-    menubar.setAttribute("role", "menubar");
-    function placePanel(p, b) {
-      if (window.innerWidth >= 700) { p.style.position = ""; p.style.top = ""; p.style.left = ""; p.style.width = ""; return; }
-      var r = b.getBoundingClientRect(); p.style.position = "fixed"; p.style.top = r.bottom + "px"; p.style.left = "8px"; p.style.width = (window.innerWidth - 16) + "px"; p.style.maxHeight = (window.innerHeight - r.bottom - 12) + "px";
-    }
-    function closeMenus() { if (openMenu) { openMenu.panel.hidden = true; openMenu.btn.classList.remove("on"); openMenu = null; } closeCtx(); }
+    var HC = window.HearthChrome, menubar = el("div", "hc-menubar"), ctxbar = HC.toolbar("Formatting"), finder = [];
+    var kit = HC.menus({ canEdit: function () { return canEdit; } }); finder = kit.finder;
+    var closeMenus = kit.close, closeCtx = kit.closeCtx, row = kit.row, sep = kit.sep, submenu = kit.sub;
     var RO = { "Data/Find": 1, "Filter/Comments": 1, "Filter/Comment": 1, "Filter/Note": 1, "Filter/History": 1, "Filter/Print setup": 1 };
-    // one menu row: a label, the shortcut Google Sheets uses for it, and what it does
-    function row(parent, label, key, run, ro, path) {
-      var r = el("div", "dk-mi"), b = el("button", "", ""); b.type = "button"; b.setAttribute("role", "menuitem");
-      b.appendChild(el("span", "dk-mi-label", label)); if (key) { b.appendChild(el("span", "dk-mi-key", key)); }
-      if (!canEdit && !ro) { b.disabled = true; }
-      b.addEventListener("mousedown", function (e) { e.preventDefault(); });
-      b.addEventListener("click", function () { closeMenus(); run(); });
-      r.appendChild(b); parent.appendChild(r);
-      if (path) { finder.push({ path: path + " > " + label, run: run, off: b.disabled }); }
-      return b;
-    }
-    function sep(parent) { parent.appendChild(el("div", "dk-msep")); }
-    function submenu(parent, label, build, path) {
-      var r = el("div", "dk-mi dk-sub"), b = el("button", "", ""), sp = el("div", "dk-menupanel dk-subpanel"); b.type = "button"; b.setAttribute("aria-haspopup", "true");
-      b.appendChild(el("span", "dk-mi-label", label)); b.appendChild(el("span", "dk-mi-key", "\u25B8")); sp.hidden = true;
-      build(sp, (path ? path + " > " : "") + label);
-      function show() {
-        Array.prototype.forEach.call(parent.querySelectorAll(":scope > .dk-sub > .dk-subpanel"), function (x) { if (x !== sp) { x.hidden = true; } });
-        sp.hidden = false;
-        if (window.innerWidth >= 700) { var q = b.getBoundingClientRect(); sp.style.position = "fixed"; sp.style.left = (q.right - 2) + "px"; sp.style.top = q.top + "px"; var h = sp.getBoundingClientRect(); if (h.right > window.innerWidth) { sp.style.left = Math.max(4, q.left - h.width + 2) + "px"; } if (h.bottom > window.innerHeight) { sp.style.top = Math.max(4, window.innerHeight - h.height - 4) + "px"; } }
-      }
-      b.addEventListener("mousedown", function (e) { e.preventDefault(); });
-      b.addEventListener("mouseenter", function () { if (window.innerWidth >= 700) { show(); } });
-      b.addEventListener("click", function (e) { e.stopPropagation(); if (sp.hidden) { show(); } else { sp.hidden = true; } });
-      r.addEventListener("mouseleave", function (e) { if (window.innerWidth >= 700 && !sp.contains(e.relatedTarget)) { sp.hidden = true; } });
-      r.appendChild(b); r.appendChild(sp); parent.appendChild(r);
-    }
     // a menu that lists what a select offers; choosing one sets the select and lets it act
     function selSub(parent, label, k, path) {
       var n = pool[k]; if (!n) { return; } MAP[k] = path + " > " + label;
-      submenu(parent, label, function (sp, pth) {
-        Array.prototype.forEach.call(n.options, function (o, i) { if (i === 0 && /^(Font|Size|Vertical|Wrapping|Rotation|Borders|Freeze|Sort|Groups|More charts)$/.test(o.textContent)) { return; } row(sp, o.textContent, "", function () { n.value = o.value; n.dispatchEvent(new Event("change")); }, false, pth); });
-      }, path);
+      kit.selSub(parent, label, n, path, /^(Font|Size|Vertical|Wrapping|Rotation|Borders|Freeze|Sort|Groups|More charts)$/.test(n.options[0] ? n.options[0].textContent : ""));
     }
     var MAP = {};
     function K(parent, k, label, key, path) { var n = pool[k]; if (!n) { return; } MAP[k] = (MAP[k] ? MAP[k] + " | " : "") + path + " > " + (label || n.textContent) + (key ? " (" + key + ")" : ""); row(parent, label || n.textContent, key, function () { n.click(); }, RO[k], path); }
-    function colorRow(parent, k, label, path) { var n = pool[k]; if (!n) { return; } MAP[k] = path + " > " + label; row(parent, label, "", function () { n.querySelector("input").click(); }, false, path); }
+    function colorRow(parent, k, label, path) { var n = pool[k]; if (!n) { return; } MAP[k] = path + " > " + label; if (n._hcInput) { return kit.colorSub(parent, label, n._hcInput, path); } row(parent, label, "", function () { n.querySelector("input").click(); }, false, path); }
     // a control that has to stay a live control inside the menu (a color well, a list that keeps its choice)
-    function ctl(parent, k, label) { var n = pool[k]; if (!n) { return; } MAP[k] = "Format > " + label; var r = el("div", "dk-mi lbl"), l = el("label", "small"); l.appendChild(el("span", "", label)); l.appendChild(n); r.appendChild(l); parent.appendChild(r); }
+    function ctl(parent, k, label) {
+      var n = pool[k]; if (!n) { return; } MAP[k] = "Format > " + label;
+      if (n.tagName === "SELECT") { kit.selSub(parent, label, n, "Format", /^(Border|Style)/i.test(n.options[0] ? n.options[0].textContent : "")); return; }
+      var r = el("div", "hc-mi"), b = el("button", "", ""); b.type = "button"; b.setAttribute("role", "menuitem"); b.appendChild(el("span", "hc-mi-lead")); b.appendChild(el("span", "hc-mi-label", label));
+      n.className = "hc-wellin"; b.addEventListener("mousedown", function (e) { e.preventDefault(); }); b.addEventListener("click", function () { closeMenus(); n.click(); }); r.appendChild(b); r.appendChild(n); parent.appendChild(r);
+    }
     function link(parent, label, href, path) { row(parent, label, "", function () { var a = document.createElement("a"); a.href = href; document.body.appendChild(a); a.click(); a.remove(); }, true, path); }
     var head = root.parentNode && root.parentNode.querySelector(".sheet-head"), dl = [], histHref = "", archive = null, titleForm = null;
     if (head) {
@@ -2461,90 +2407,58 @@
       }]
     ];
     var MENUKEYS = { f: 0, e: 1, v: 2, i: 3, o: 4, d: 5, t: 6, n: 7, h: 8 };
-    var menuBtns = [];
-    MENUS.forEach(function (m, mi) {
-      var wrap = el("div", "dk-menu"), b = el("button", "ghost small dk-menubtn", m[0]); b.type = "button"; b.setAttribute("aria-haspopup", "true"); b.setAttribute("role", "menuitem");
-      var panelM = el("div", "dk-menupanel"); panelM.hidden = true; panelM.setAttribute("role", "menu");
-      m[1](panelM, m[0]); menuBtns.push(b);
-      function openIt() { closeMenus(); panelM.hidden = false; b.classList.add("on"); openMenu = { panel: panelM, btn: b }; placePanel(panelM, b); }
-      b.addEventListener("mousedown", function (e) { e.preventDefault(); });
-      b.addEventListener("click", function (e) { e.stopPropagation(); var was = openMenu && openMenu.panel === panelM; closeMenus(); if (!was) { openIt(); } });
-      b.addEventListener("mouseenter", function () { if (openMenu && openMenu.panel !== panelM) { openIt(); } });
-      b.openIt = openIt;
-      wrap.appendChild(b); wrap.appendChild(panelM); menubar.appendChild(wrap);
-    });
-    menubar.addEventListener("keydown", function (e) {
-      var btns = Array.prototype.slice.call(menubar.querySelectorAll(".dk-menubtn")), at = btns.indexOf(document.activeElement);
-      if (at >= 0) {
-        if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); var nb = btns[(at + (e.key === "ArrowRight" ? 1 : btns.length - 1)) % btns.length]; nb.focus(); if (openMenu) { nb.click(); } }
-        else if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") { e.preventDefault(); if (!openMenu || openMenu.btn !== document.activeElement) { document.activeElement.click(); } var f = openMenu && openMenu.panel.querySelector("button:not([disabled])"); if (f) { f.focus(); } }
-        return;
-      }
-      if (!openMenu || !openMenu.panel.contains(document.activeElement)) { return; }
-      var scope = document.activeElement.closest(".dk-subpanel") || openMenu.panel;
-      var items = Array.prototype.slice.call(scope.querySelectorAll(":scope > .dk-mi > button")).filter(function (x) { return !x.disabled; }), k = items.indexOf(document.activeElement);
-      if (e.key === "ArrowDown") { e.preventDefault(); items[(k + 1) % items.length].focus(); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); items[(k + items.length - 1) % items.length].focus(); }
-      else if (e.key === "ArrowRight" && document.activeElement.parentNode.classList.contains("dk-sub")) { e.preventDefault(); document.activeElement.click(); var sf = document.activeElement.parentNode.querySelector(".dk-subpanel button:not([disabled])"); if (sf) { sf.focus(); } }
-      else if (e.key === "ArrowLeft" && scope.classList.contains("dk-subpanel")) { e.preventDefault(); scope.hidden = true; scope.parentNode.querySelector(":scope > button").focus(); }
-      else if (e.key === "Escape") { var b0 = openMenu.btn; closeMenus(); b0.focus(); }
-    });
-    document.addEventListener("click", function (e) { if (openMenu && !menubar.contains(e.target)) { closeMenus(); } });
+    kit.mount(menubar, MENUS, MENUKEYS);
+    var menuBtns = kit.btns, openFinder = function () { kit.openFinder(kit.findBtn); };
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") { if (openMenu || ctxMenu) { closeMenus(); } else if (!panel.hidden && root.isConnected && state.editing === null) { panel.hidden = true; scroller.focus(); } }
-      if (e.altKey && !e.ctrlKey && !e.metaKey && root.isConnected && !e.shiftKey) {
-        var mi = MENUKEYS[e.key.toLowerCase()];
-        if (mi !== undefined && menuBtns[mi] && e.key.length === 1) { e.preventDefault(); menuBtns[mi].openIt(); var f1 = openMenu && openMenu.panel.querySelector("button:not([disabled])"); if (f1) { f1.focus(); } }
-        else if (e.key === "/") { e.preventDefault(); openFinder(); }
-      }
+      if (e.key === "Escape" && !kit.btns.some(function (x) { return x.classList.contains("on"); }) && !panel.hidden && root.isConnected && state.editing === null) { panel.hidden = true; scroller.focus(); }
     });
 
-    // ---- the compact icon toolbar ----
-    function tbBtn(inner, title, run, cls, ro) {
-      var b = el("button", "ghost small dk-ctl dk-compact dk-glyph " + (cls || "")); b.type = "button"; b.title = title; b.setAttribute("aria-label", title);
-      if (typeof inner === "string") { b.textContent = inner; } else { b.appendChild(inner); }
-      b.addEventListener("mousedown", function (e) { e.preventDefault(); });
-      b.addEventListener("click", function () { if (canEdit || ro) { run(); } });
-      ctxbar.appendChild(b); return b;
+    // ---- the icon toolbar: flat icons, a tooltip with the shortcut, styled dropdowns (chrome.js) ----
+    var tbn = {};
+    function tbBtn(icon, title, run, ro, id) {
+      var k = HC.split(title), b = HC.btn({ icon: icon, tip: k[0], key: k[1], run: function () { if (canEdit || ro) { run(); } } });
+      if (id) { tbn[id] = b; } ctxbar.appendChild(b); return b;
     }
-    function tsep() { ctxbar.appendChild(el("span", "sheet-sep")); }
-    // a select that shows as one icon: the real select sits over the icon, clear, so a click opens the list
-    function icoSel(icon, title, sel, opts) {
-      var w = el("span", "sheet-icosel dk-compact"); w.title = title; w.appendChild(ico(icon));
-      if (!sel) { sel = el("select", "small"); sel.setAttribute("aria-label", title); var ph = el("option", "", title); ph.value = "-1"; sel.appendChild(ph); (opts || []).forEach(function (o, i) { var op = el("option", "", o[0]); op.value = String(i); sel.appendChild(op); }); sel.addEventListener("change", function () { var i = +sel.value; sel.selectedIndex = 0; if (canEdit && i >= 0) { opts[i][1](); } scroller.focus(); }); }
-      sel.setAttribute("aria-label", title); w.appendChild(sel); ctxbar.appendChild(w); return sel;
+    function tbTxt(html, title, run) { var k = HC.split(title), b = HC.btn({ html: html, tip: k[0], key: k[1], cls: "hc-btn-txt", run: function () { if (canEdit) { run(); } } }); ctxbar.appendChild(b); return b; }
+    function tsep() { ctxbar.appendChild(HC.sep()); }
+    // a dropdown of actions, shown as one icon
+    function actDD(icon, title, acts) {
+      var dd = HC.dropdown({ icon: icon, tip: title, options: acts.map(function (a, i) { return a === "|" ? "|" : { v: i, t: a[0] }; }), onpick: function (i) { if (canEdit || acts[i][2]) { acts[i][1](); } } });
+      ctxbar.appendChild(dd.el); return dd;
     }
-    var zoomSel = el("select", "small dk-compact sheet-zoom"); zoomSel.setAttribute("aria-label", "Zoom"); zoomSel.title = "Zoom";
+    function selDD(icon, title, sel) { if (!sel) { return; } ctxbar.appendChild(sel); var dd = HC.adopt(sel, { icon: icon, tip: title, skipFirst: true }); sel.classList.remove("dk-compact"); return dd; }
+    var zoomSel = el("select"); zoomSel.setAttribute("aria-label", "Zoom");
     [50, 75, 90, 100, 125, 150, 200].forEach(function (z) { var o = el("option", "", z + "%"); o.value = String(z); zoomSel.appendChild(o); }); zoomSel.value = "100";
     zoomSel.addEventListener("change", function () { setZoom(+zoomSel.value / 100); scroller.focus(); });
-    tbBtn(ico("undo"), "Undo (Ctrl+Z)", doUndo); tbBtn(ico("redo"), "Redo (Ctrl+Y)", doRedo); tbBtn(ico("print"), "Print (Ctrl+P)", printPdf, "", true);
-    tbBtn(ico("paint"), "Paint format: copy the look of the selected cell, then click where it goes", paintFormat);
-    tsep(); ctxbar.appendChild(zoomSel); tsep();
-    tbBtn(ico("cur"), "Format as currency", function () { formatSel({ fmt: "$#,##0.00" }); }); tbBtn(ico("pct"), "Format as percent", function () { formatSel({ fmt: "0.00%" }); });
-    tbBtn(".0\u2190", "Decrease decimal places", function () { decimals(-1); }, "sheet-txt"); tbBtn(".00\u2192", "Increase decimal places", function () { decimals(1); }, "sheet-txt");
-    var fmtN = pool["Number/Number format"]; if (fmtN) { fmtN.classList.add("dk-compact", "sheet-fmtsel"); ctxbar.appendChild(fmtN); }
+    tbBtn("undo", "Undo (Ctrl+Z)", doUndo); tbBtn("redo", "Redo (Ctrl+Y)", doRedo); tbBtn("print", "Print (Ctrl+P)", printPdf, true);
+    tbBtn("paint", "Paint format (copy the look of the selected cell, then click where it goes)", paintFormat);
+    tsep(); ctxbar.appendChild(zoomSel); HC.adopt(zoomSel, { tip: "Zoom", width: "4.4rem" }); tsep();
+    tbBtn("cur", "Format as currency", function () { formatSel({ fmt: "$#,##0.00" }); }); tbBtn("pct", "Format as percent", function () { formatSel({ fmt: "0.00%" }); });
+    tbTxt(".0&larr;", "Decrease decimal places", function () { decimals(-1); }); tbTxt(".00&rarr;", "Increase decimal places", function () { decimals(1); });
+    var fmtN = pool["Number/Number format"]; if (fmtN) { ctxbar.appendChild(fmtN); HC.adopt(fmtN, { tip: "More formats", text: function () { return "123"; }, cls: "hc-dd-fmt", skipFirst: false }); }
     tsep();
     var fontN = pool["Text/Font"], sizeN = pool["Text/Font size"];
-    if (fontN) { fontN.classList.add("dk-compact", "sheet-fontsel"); ctxbar.appendChild(fontN); } if (sizeN) { sizeN.classList.add("dk-compact", "sheet-sizesel"); ctxbar.appendChild(sizeN); }
+    if (fontN) { ctxbar.appendChild(fontN); HC.adopt(fontN, { tip: "Font", width: "7.5rem", fontFace: true }); }
+    if (sizeN) { ctxbar.appendChild(sizeN); ctxbar.appendChild(HC.stepper(sizeN, { tip: "Font size", start: 10 }).el); }
     tsep();
-    tbBtn("B", "Bold (Ctrl+B)", function () { formatSel({ b: "toggle" }); }, "tb-b"); tbBtn("I", "Italic (Ctrl+I)", function () { formatSel({ i: "toggle" }); }, "tb-i");
-    tbBtn("U", "Underline (Ctrl+U)", function () { formatSel({ u: "toggle" }); }, "tb-u"); tbBtn("S", "Strikethrough (Alt+Shift+5)", function () { formatSel({ st: "toggle" }); }, "tb-s");
+    tbBtn("bold", "Bold (Ctrl+B)", function () { formatSel({ b: "toggle" }); }, false, "b"); tbBtn("italic", "Italic (Ctrl+I)", function () { formatSel({ i: "toggle" }); }, false, "i");
+    tbBtn("strike", "Strikethrough (Alt+Shift+5)", function () { formatSel({ st: "toggle" }); }, false, "st"); tbBtn("underline", "Underline (Ctrl+U)", function () { formatSel({ u: "toggle" }); }, false, "u");
     ["L:Text", "L:Fill"].forEach(function (k) {
       var l = pool["Color/" + k]; if (!l) { return; }
-      var inp = l.querySelector("input"), ic = l.querySelector(".sheet-cico"), isFill = k === "L:Fill"; ic.textContent = ""; ic.appendChild(ico(isFill ? "fill" : "text"));
-      var sw = el("span", "sheet-sw"); sw.style.background = inp.value; ic.appendChild(sw); inp.addEventListener("input", function () { sw.style.background = inp.value; });
-      l.title = isFill ? "Fill color" : "Text color"; l.classList.add("dk-compact", "sheet-colorico"); ctxbar.appendChild(l);
+      var inp = l.querySelector("input"), isFill = k === "L:Fill", cw = HC.color(inp, { icon: isFill ? "fill" : "textcolor", tip: isFill ? "Fill color" : "Text color" });
+      l._hcInput = inp; ctxbar.appendChild(cw);
     });
     tsep();
-    icoSel("borders", "Borders", pool["Borders/Borders"]);
-    icoSel("merge", "Merge cells", null, [["Merge cells", function () { P("Cells/Merge"); }], ["Unmerge cells", function () { P("Cells/Unmerge"); }]]);
-    icoSel("alignl", "Horizontal align", null, [["Left", function () { P("Align/Left"); }], ["Center", function () { P("Align/Center"); }], ["Right", function () { P("Align/Right"); }]]);
-    icoSel("valign", "Vertical align", pool["Align/Vertical alignment"]); icoSel("wrap", "Text wrapping", pool["Align/Text wrapping"]); icoSel("rotate", "Text rotation", pool["Align/Text rotation"]);
+    selDD("borders", "Borders", pool["Borders/Borders"]);
+    actDD("merge", "Merge cells", [["Merge cells", function () { P("Cells/Merge"); }], ["Unmerge cells", function () { P("Cells/Unmerge"); }]]);
     tsep();
-    tbBtn(ico("link"), "Insert link (Ctrl+K)", insertLink); tbBtn(ico("comment"), "Insert comment (Ctrl+Alt+M)", function () { P("Filter/Comment"); }, "", true);
-    icoSel("chart", "Insert chart", null, [["Bar chart", function () { P("Chart the selection/Bar"); }], ["Line chart", function () { P("Chart the selection/Line"); }], ["Pie chart", function () { P("Chart the selection/Pie"); }]].concat(Array.prototype.slice.call((pool["Chart the selection/More charts"] || { options: [] }).options, 1).map(function (o) { return [o.textContent, function () { PS("Chart the selection/More charts", o.value); }]; })));
-    tbBtn(ico("filter"), "Create a filter", function () { P("Filter/Filter"); });
-    icoSel("sigma", "Functions", null, ["SUM", "AVERAGE", "COUNT", "MAX", "MIN"].map(function (f) { return [f, function () { insertFunction(f); }]; }));
+    actDD("alignl", "Horizontal align", [["Left", function () { P("Align/Left"); }], ["Center", function () { P("Align/Center"); }], ["Right", function () { P("Align/Right"); }]]);
+    selDD("valign", "Vertical align", pool["Align/Vertical alignment"]); selDD("wrap", "Text wrapping", pool["Align/Text wrapping"]); selDD("rotate", "Text rotation", pool["Align/Text rotation"]);
+    tsep();
+    tbBtn("link", "Insert link (Ctrl+K)", insertLink); tbBtn("comment", "Insert comment (Ctrl+Alt+M)", function () { P("Filter/Comment"); }, true);
+    actDD("chart", "Insert chart", [["Bar chart", function () { P("Chart the selection/Bar"); }], ["Line chart", function () { P("Chart the selection/Line"); }], ["Pie chart", function () { P("Chart the selection/Pie"); }]].concat(Array.prototype.slice.call((pool["Chart the selection/More charts"] || { options: [] }).options, 1).map(function (o) { return [o.textContent, function () { PS("Chart the selection/More charts", o.value); }]; })));
+    tbBtn("filter", "Create a filter", function () { P("Filter/Filter"); });
+    actDD("sigma", "Functions", ["SUM", "AVERAGE", "COUNT", "MAX", "MIN"].map(function (f) { return [f, function () { insertFunction(f); }]; }));
     ["Text/B", "Text/I", "Text/U", "Text/S", "Text/Font", "Text/Font size", "Number/Number format", "Color/L:Text", "Color/L:Fill", "Borders/Borders", "Align/Vertical alignment", "Align/Text wrapping", "Align/Text rotation"].forEach(function (k) { MAP[k] = (MAP[k] ? MAP[k] + " | " : "") + "toolbar"; });
     MAP["Rules/Close panel"] = "Tools > Close the open panel (Esc, and the x on every panel)";
     root.hearthPool = pool; root.hearthMap = MAP;
@@ -2555,21 +2469,14 @@
       if (fontN && document.activeElement !== fontN) { fontN.value = f.ff || ""; if (fontN.selectedIndex < 0) { fontN.selectedIndex = 0; } }
       if (sizeN && document.activeElement !== sizeN) { sizeN.value = f.sz ? String(f.sz) : ""; if (sizeN.selectedIndex < 0) { sizeN.selectedIndex = 0; } }
       if (fmtN && document.activeElement !== fmtN) { fmtN.value = f.fmt || ""; if (fmtN.selectedIndex < 0) { fmtN.selectedIndex = 0; } }
+      HC.setOn(tbn.b, f.b); HC.setOn(tbn.i, f.i); HC.setOn(tbn.u, f.u); HC.setOn(tbn.st, f.st);
     }
     var paintSrc = null;
     function paintFormat() { paintSrc = copyF(cellOf(S.addr(state.sel.r, state.sel.c)).f); state.status = "Paint format: select the cells to give this look to."; draw(); }
     function printPdf() { var a = document.createElement("a"); a.href = "/sheets/" + docId + "/export/pdf"; document.body.appendChild(a); a.click(); a.remove(); }
 
     // ---- right-click menus on cells, rows and columns ----
-    var ctxMenu = null;
-    function closeCtx() { if (ctxMenu) { ctxMenu.remove(); ctxMenu = null; } }
-    function showCtx(e, build) {
-      e.preventDefault(); closeMenus(); closeCtx();
-      var m = el("div", "dk-menupanel sheet-ctx"); m.setAttribute("role", "menu"); build(m, "Context");
-      document.body.appendChild(m); ctxMenu = m;
-      var w = m.getBoundingClientRect();
-      m.style.position = "fixed"; m.style.left = Math.max(4, Math.min(e.clientX, window.innerWidth - w.width - 4)) + "px"; m.style.top = Math.max(4, Math.min(e.clientY, window.innerHeight - w.height - 4)) + "px";
-    }
+    function showCtx(e, build) { kit.context(e, build); }
     function clipRows(p, path) {
       row(p, "Cut", "Ctrl+X", function () { scroller.focus(); document.execCommand("cut"); }, false, path); row(p, "Copy", "Ctrl+C", function () { scroller.focus(); document.execCommand("copy"); }, true, path);
       row(p, "Paste", "Ctrl+V", function () { pasteFromSystem("all"); }, false, path);
@@ -2613,20 +2520,8 @@
       }
     });
     function cellOf2(t) { return cellAt(t); }
-    document.addEventListener("mousedown", function (e) { if (ctxMenu && !ctxMenu.contains(e.target)) { closeCtx(); } });
-    window.addEventListener("scroll", closeCtx, true);
 
     // ---- search the menus (Alt+/) and the shortcut list (Ctrl+/) ----
-    function openFinder() {
-      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Search the menus"));
-      var q = input("", "Type a command, like freeze or pivot"), list = el("div", "sheet-hist");
-      function show() {
-        list.textContent = ""; var t = q.value.trim().toLowerCase(), n = 0;
-        finder.forEach(function (f) { if (n >= 12 || f.off || (t && f.path.toLowerCase().indexOf(t) < 0)) { return; } n++; var b = el("button", "ghost small", f.path); b.type = "button"; b.addEventListener("click", function () { panel.hidden = true; f.run(); }); list.appendChild(b); });
-      }
-      q.addEventListener("input", show); q.addEventListener("keydown", function (e) { if (e.key === "Enter") { var f = list.querySelector("button"); if (f) { e.preventDefault(); f.click(); } } });
-      panel.appendChild(q); panel.appendChild(list); show(); q.focus();
-    }
     // Google's own list (support.google.com/docs/answer/181110, Windows and Chrome OS), one row each; "Not in Hearth" rows are marked so the list never promises what is not there
     var SHORTCUTS = [
       ["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Y, Ctrl+Shift+Z or F4"], ["Cut, copy, paste", "Ctrl+X, Ctrl+C, Ctrl+V"], ["Paste values only", "Ctrl+Shift+V"],
@@ -2651,13 +2546,8 @@
 
     // ---- put the pieces on the page ----
     if (head) {
-      var chips = head.querySelector(".row.small"); if (chips) { chips.hidden = true; }
-      if (titleForm) {
-        var rn = titleForm.querySelector("button"); if (rn) { rn.hidden = true; }
-        titleIn.addEventListener("change", function () { if (titleIn.value.trim()) { titleForm.requestSubmit(); } });
-        titleIn.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); if (titleIn.value.trim()) { titleForm.requestSubmit(); } } });
-      }
-      head.classList.add("sheet-head-slim");
+      var hist = HC.iconLink("history", "Version history", histHref || "/documents/" + docId + "/history");
+      HC.header(head, { home: { href: "/files?kind=sheet", tip: "All sheets" }, form: titleForm, input: titleIn, title: (head.querySelector("h1") || {}).textContent, right: [hist], share: { href: "/documents/" + docId, tip: "Share, comments and people" } });
     }
     root.appendChild(live); root.appendChild(linkCard);
     table.addEventListener("click", function (e) {
@@ -2665,7 +2555,7 @@
       var h = a.getAttribute("href") || "";
       if (h.charAt(0) === "#") { e.preventDefault(); gotoLink(h); } else if (!(e.ctrlKey || e.metaKey)) { e.preventDefault(); }
     });
-    var holder = el("div", "sheet-chrome"); holder.appendChild(menubar); holder.appendChild(ctxbar);
+    var holder = el("div", "sheet-chrome hc-chrome"); holder.appendChild(menubar); holder.appendChild(ctxbar);
     root.insertBefore(holder, tools); root.removeChild(tools);
     document.addEventListener("mouseup", function (e) {
       if (!paintSrc || !root.isConnected || !(e.target.closest && e.target.closest(".sheet-grid"))) { return; }

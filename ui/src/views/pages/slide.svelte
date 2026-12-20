@@ -9,7 +9,7 @@
 <section  class="deck-page">
   <div  class="row deck-head">
     {#if F.t(dot?.Decks?.CanEdit)}
-    <form  method="post"  action={"/slides/" + S(dot?.Decks?.Doc?.ID) + "/title"}  class="row"><input  name="title"  class="sheet-title deck-title"  value={S(dot?.Decks?.Doc?.Title)}  aria-label="Name of the presentation. Press Enter to rename."  onchange={(e) => e.currentTarget.form.requestSubmit()}></form>
+    <form  method="post"  action={"/slides/" + S(dot?.Decks?.Doc?.ID) + "/title"}  class="row"><input  name="title"  class="sheet-title deck-title"  value={S(dot?.Decks?.Doc?.Title)}  aria-label="Name of the presentation. Press Enter to rename." ></form>
     {:else}
     <h1>{dot?.Decks?.Doc?.Title}</h1>
     {/if}

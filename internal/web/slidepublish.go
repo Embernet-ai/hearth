@@ -70,7 +70,7 @@ var deckViewTmpl = template.Must(template.New("deckview").Parse(`<!doctype html>
 <link rel="stylesheet" href="/static/{{.V}}/hearth.css"><link rel="stylesheet" href="/static/{{.V}}/katex/katex.css">
 <style>html,body{margin:0;height:100%;background:#111;color:#fff}body{font-family:system-ui,sans-serif}</style></head>
 <body><div data-deckview data-src="/p/slides/{{.Token}}/deck.json" data-title="{{.Title}}"></div>
-<script src="/static/{{.V}}/deck.js"></script><script src="/static/{{.V}}/slidesui.js"></script></body></html>`))
+<script src="/static/{{.V}}/chrome.js"></script><script src="/static/{{.V}}/deck.js"></script><script src="/static/{{.V}}/slidesui.js"></script></body></html>`))
 
 func (s *Server) getPublicDeck(w http.ResponseWriter, r *http.Request) {
 	if s.deckpub == nil {
