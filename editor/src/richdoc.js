@@ -1994,6 +1994,7 @@ function toolbar(s) {
     btn('Drawing', 'Insert a drawing', () => s.drawingDialog()),
     btn('Video', 'Insert a video', () => s.videoDialog()),
     btn('Record', 'Record a video into the document', () => s.recordDialog()),
+    btn('Web', 'Publish to the web and sharing limits', () => s.webDialog()),
     btn('Accessibility', 'Accessibility checker', () => s.a11yDialog()),
     btn('Bookmark', 'Insert a bookmark', () => s.bookmarkDialog()),
     btn('Tab', 'Add a document tab', () => s.addTab('')),
@@ -2126,7 +2127,7 @@ function arrange(flat, s) {
     Object.assign(panel.style, { position: 'fixed', top: r.bottom + 'px', left: '8px', width: window.innerWidth - 16 + 'px', maxHeight: window.innerHeight - r.bottom - 12 + 'px' })
   }
   const menus = [
-    ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', '|', 'Make a copy', '|', 'Page setup', 'Print (Ctrl+P)']],
+    ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', '|', 'Make a copy', 'Publish to the web and sharing limits', '|', 'Page setup', 'Print (Ctrl+P)']],
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)', 'Paint format']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
     ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],

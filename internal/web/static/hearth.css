@@ -1909,3 +1909,6 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .rd-linked-table th, .rd-linked-table td { border: 1px solid var(--line, #d0d4da); padding: .15rem .5rem; }
 .rd-linked-slide { max-width: 100%; height: auto; border: 1px solid var(--line, #d0d4da); }
 .rd-linked-chart { max-width: 100%; height: auto; }
+
+.rd-nocopy .rd-doc, .rd-nocopy .rd-page { user-select: none; -webkit-user-select: none; }
+@media print { .rd-nocopy { display: none !important; } }

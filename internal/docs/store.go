@@ -13,6 +13,10 @@ import (
 // HEARTH_BACKEND=emberops the same calls are served from EmberOPS
 // (internal/emberops/stores). Callers hold a Store, never a *Service.
 type Store interface {
+	Web(ctx context.Context, orgID, docID string) (WebSettings, error)
+	SetWeb(ctx context.Context, orgID, docID, principalID string, p WebPatch) (WebSettings, error)
+	ByWebToken(ctx context.Context, token string) (*PublishedDoc, error)
+	AttachedToDoc(ctx context.Context, orgID, docID, fileID string) bool
 	Blocks(ctx context.Context, orgID string) ([]Block, error)
 	SaveBlock(ctx context.Context, orgID, principalID, name string, content json.RawMessage) (string, error)
 	ArchiveBlock(ctx context.Context, orgID, id string) error

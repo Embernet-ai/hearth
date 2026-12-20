@@ -1352,7 +1352,63 @@ export function installExtras(Session) {
     })
   }
 
+  // ---- publish to the web, and limits for people who only view ------------------------------------------------------------------
+  P.webDialog = async function () {
+    const r = await json(`/documents/${this.id}/web`)
+    if (r.status !== 200) return this.setSaved(r.json.error || 'Not available')
+    const st = r.json
+    const cb = (name, on) => {
+      const x = el('input')
+      x.type = 'checkbox'
+      x.checked = !!on
+      x.disabled = !st.canManage
+      x.dataset.f = name
+      return x
+    }
+    const pub = cb('published', st.published)
+    const nd = cb('noDownload', st.noDownload)
+    const nc = cb('noCopy', st.noCopy)
+    const body = el('div', 'rd-fields')
+    body.append(field('Anyone with the link can read it', pub), field('Viewers cannot download it', nd), field('Viewers cannot copy or print it', nc))
+    const link = el('p', 'muted small')
+    const show = (path) => {
+      link.textContent = ''
+      if (!path) return
+      const a = el('a', '', window.location.origin + path)
+      a.href = path
+      a.target = '_blank'
+      a.rel = 'noopener'
+      a.dataset.f = 'weblink'
+      link.append('Link: ', a)
+    }
+    show(st.path)
+    body.appendChild(link)
+    if (!st.canManage) body.appendChild(el('p', 'muted small', 'Only people who can edit this document change these.'))
+    this.dialog('Publish to the web and sharing limits', body, async () => {
+      if (!st.canManage) return
+      const w = await post(`/documents/${this.id}/web`, { published: pub.checked, noDownload: nd.checked, noCopy: nc.checked })
+      if (w.status !== 200) this.setSaved(w.json.error || 'Not saved')
+    })
+    return show
+  }
+
+  // what a viewer may do, from the owner's limits: the downloads and printing go, and so do copy, cut and the right-click menu
+  P.applyViewerLimits = async function () {
+    if (this.canEdit) return
+    const r = await json(`/documents/${this.id}/web`)
+    if (r.status !== 200) return
+    if (r.json.noDownload) {
+      for (const b of this.host.querySelectorAll('button')) if (/^(Download as|Print)/.test(b.title || '')) b.remove()
+    }
+    if (r.json.noCopy) {
+      this.host.classList.add('rd-nocopy')
+      for (const ev of ['copy', 'cut', 'contextmenu', 'dragstart']) this.host.addEventListener(ev, (e) => e.preventDefault())
+      for (const b of this.host.querySelectorAll('button')) if (/^Print/.test(b.title || '')) b.remove()
+    }
+  }
+
   P.extrasStart = function () {
+    this.applyViewerLimits()
     this.loadBlocks()
     this.atMenuStart()
     this.tabsStart()
