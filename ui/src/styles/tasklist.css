@@ -1,0 +1,131 @@
+/* The task list and the other document lists (documents.svelte): one compact list the way Linear, Asana and Google Tasks draw it.
+   One header, status groups that fold, one quick-add line, row actions on hover, a flat toolbar. Loaded after system.css. */
+
+/* ---- page header: title, count, underline tabs, New ------------------------------------------------------------------------- */
+main .pageheader { align-items: center; gap: var(--s-3); margin-bottom: var(--s-2); }
+main .pageheader > .row { align-items: baseline; gap: var(--s-3); flex-wrap: wrap; min-width: 0; }
+main .pageheader h1 { margin: 0; }
+main .viewtabs { display: flex; gap: var(--s-1); margin: 0 0 0 var(--s-3); align-self: flex-end; }
+main .viewtabs .chip, :root[data-theme] main .viewtabs a.chip { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; min-height: 0; padding: var(--s-1) var(--s-2); font-size: var(--t-sm); color: var(--muted); box-shadow: none; }
+main .viewtabs .chip:hover { color: var(--fg); background: none; }
+main .viewtabs .chip.on, :root[data-theme] main .viewtabs a.chip.on { color: var(--fg); border-bottom-color: var(--accent-dim); background: none; font-weight: 650; }
+
+/* ---- flat toolbar ------------------------------------------------------------------------------------------------------------ */
+:root[data-theme] .toolbar.listbar:has(> .chip) { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 0 var(--s-1); margin: var(--s-2) 0 var(--s-1); background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+:root[data-theme] .listbar > .chip.tb { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; border-radius: 6px; min-height: 1.9rem; padding: 0 var(--s-2); color: var(--muted); font-size: var(--t-sm); font-weight: 500; box-shadow: none; }
+:root[data-theme] .listbar > .chip.tb:hover { background: var(--hover); color: var(--fg); }
+:root[data-theme] .listbar > .chip.tb.on { background: var(--tint); color: var(--accent); box-shadow: none; }
+.listbar > .chip.tb[popovertarget='pop-save'] { margin-left: auto; }
+.listbar > .chip.tb svg { flex: none; opacity: 0.85; }
+
+/* ---- quick add: one line, not a box in every group ------------------------------------------------------------------------------ */
+.quickadd { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-2) 0 var(--s-1); padding: 0 var(--s-2); border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.quickadd:focus-within { border-color: var(--accent-dim); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-dim) 18%, transparent); }
+.quickadd .qa-plus { color: var(--muted); font-size: 1.15rem; line-height: 1; width: 1rem; text-align: center; }
+.quickadd input[name='title'] { flex: 1 1 auto; min-width: 0; border: 0; background: none; box-shadow: none; padding: var(--s-2) 0; outline: none; }
+.quickadd select { flex: none; width: auto; min-width: 0; min-height: 0; height: 1.9rem; padding-top: 0; padding-bottom: 0; border: 0 !important; background-color: transparent !important; color: var(--muted); font-size: var(--t-xs); box-shadow: none; }
+.quickadd button { flex: none; min-height: 0; height: 1.9rem; }
+
+/* ---- the list --------------------------------------------------------------------------------------------------------------- */
+.tasklist { margin-top: var(--s-1); }
+.tasklist table.list { table-layout: fixed; width: 100%; margin: 0; }
+.tasklist col.tl-actcol { width: 2.5rem; }
+.tasklist table.tl-head { margin-bottom: 2px; }
+.tasklist table.tl-head thead th { padding: var(--s-1) var(--s-3); border-bottom: 1px solid var(--line); background: none; }
+.tasklist details.tablegroup { margin: 0; }
+.tasklist details.tablegroup > summary { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-2) 0 0; padding: 6px var(--s-3); background: var(--surface); border-radius: 6px; font-size: var(--t-sm); font-weight: 650; cursor: pointer; user-select: none; }
+.tasklist details.tablegroup > summary:hover { background: var(--hover); }
+.tasklist details.tablegroup > summary::before { content: ''; flex: none; margin: 0 2px 0 0; width: 6px; height: 6px; border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted); transform: rotate(-45deg); }
+.tasklist details.tablegroup[open] > summary::before { transform: rotate(45deg); }
+.tasklist .gdot { width: 0.6rem; height: 0.6rem; border-radius: 50%; border: 2px solid var(--muted); flex: none; box-sizing: border-box; }
+.tasklist .gdot.in_progress { border-color: var(--warn); background: linear-gradient(90deg, var(--warn) 50%, transparent 50%); }
+.tasklist .gdot.blocked { border-color: var(--err); background: var(--err); }
+.tasklist .gdot.done { border-color: var(--ok); background: var(--ok); }
+.tasklist .gdot.cancelled { border-color: var(--line-strong); }
+.tasklist .gcount { color: var(--muted); font-weight: 400; font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+.tasklist table.tl-body td { padding: 0 var(--s-3); height: 2.35rem; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tasklist table.tl-body tbody tr:last-child td { border-bottom: 1px solid var(--line); }
+.tasklist table.tl-body tr.trow { cursor: pointer; }
+.tasklist table.tl-body tr.trow:hover, .tasklist table.tl-body tr.trow:focus-within { background: var(--hover); }
+.tasklist table.tl-body tr.trow:focus-visible { outline: 2px solid var(--accent-dim); outline-offset: -2px; }
+.tasklist td.tl-title { display: table-cell; font-weight: 500; }
+.tasklist td.tl-title > * { vertical-align: middle; }
+.tasklist .tl-link { color: var(--fg); text-decoration: none; }
+.tasklist .tl-link:hover { text-decoration: underline; }
+.tasklist tr.isdone .tl-link { color: var(--muted); text-decoration: line-through; }
+.tasklist .tag, .tasklist .tl-body .status { font-size: var(--t-2xs); }
+.tasklist .prio { text-transform: capitalize; }
+.tasklist .prio.p3::before, .tasklist .prio.p2::before, .tasklist .prio.p1::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; background: var(--muted); vertical-align: middle; }
+.tasklist .prio.p3::before { background: var(--err); }
+.tasklist .prio.p2::before { background: var(--warn); }
+.tasklist .subtoggle { min-height: 0; padding: 0 var(--s-1); margin-right: var(--s-1); color: var(--muted); }
+.tasklist tr.subrow > td:first-child { padding-left: calc(var(--s-3) + 1.25rem); }
+.tasklist tr.subrow.depth2 > td:first-child { padding-left: calc(var(--s-3) + 2.5rem); }
+
+/* the round box before a title */
+.donebox { width: 1rem; height: 1rem; min-height: 0 !important; padding: 0 !important; margin: 0 var(--s-2) 0 0; border: 1.5px solid var(--line-strong) !important; border-radius: 50% !important; background: none !important; flex: none; position: relative; box-shadow: none !important; }
+.donebox:hover { border-color: var(--ok) !important; }
+.donebox[aria-checked='true'] { background: var(--ok) !important; border-color: var(--ok) !important; }
+.donebox[aria-checked='true']::after { content: ''; position: absolute; left: 4px; top: 1px; width: 3px; height: 7px; border: solid var(--bg); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+
+/* row actions show on hover or focus; always on a touch screen */
+.tasklist td.tl-act { padding: 0 var(--s-1); text-align: right; overflow: visible; }
+.tasklist .iconbtn { min-height: 0 !important; width: 1.75rem; height: 1.75rem; padding: 0 !important; margin: 0 !important; display: inline-grid; place-items: center; background: none !important; border: 0 !important; color: var(--muted); border-radius: 6px !important; opacity: 0; box-shadow: none !important; }
+.tasklist tr.trow:hover .iconbtn, .tasklist tr.trow:focus-within .iconbtn, .tasklist .iconbtn:focus-visible { opacity: 1; }
+.tasklist .iconbtn:hover { background: var(--ctl-tonal, var(--hover)) !important; color: var(--fg); }
+@media (hover: none) { .tasklist .iconbtn { opacity: 0.8; } }
+
+.tl-empty { color: var(--muted); padding: var(--s-4) var(--s-3); margin: 0; }
+
+/* ---- board, calendar, timeline ------------------------------------------------------------------------------------------------- */
+#doclist .board { gap: var(--s-2); }
+#doclist .boardcol { background: var(--surface); border-radius: 8px; }
+#doclist .boardcol h3 { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-sm); }
+#doclist .card2 { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+#doclist .card2 a { color: var(--fg); text-decoration: none; font-weight: 500; }
+#doclist .card2 a:hover { text-decoration: underline; }
+#doclist .card2 .meta { margin-top: var(--s-1); display: flex; gap: var(--s-2); align-items: center; flex-wrap: wrap; font-size: var(--t-xs); }
+#doclist table.calendar { table-layout: fixed; width: 100%; border-collapse: collapse; }
+#doclist table.calendar th { font-size: var(--t-2xs); color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; padding: var(--s-1); text-align: left; }
+#doclist table.calendar td { height: 5.5rem; vertical-align: top; border: 1px solid var(--line); padding: 3px 4px; overflow: hidden; }
+#doclist table.calendar td.outside { background: var(--surface); }
+#doclist table.calendar td.outside .daynum { opacity: 0.5; }
+#doclist table.calendar td.today { background: var(--tint); }
+#doclist table.calendar td.today .daynum { background: var(--accent-dim); color: #fff; border-radius: 999px; padding: 0 6px; }
+#doclist .daynum { font-size: var(--t-xs); color: var(--muted); display: inline-block; margin-bottom: 2px; }
+#doclist .calitem { display: block; font-size: var(--t-xs); margin-top: 2px; padding: 1px 6px; border-radius: 4px; border-left: 3px solid var(--line-strong); background: var(--surface); color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+#doclist .calitem:hover { background: var(--hover); }
+#doclist .calitem.in_progress { border-left-color: var(--warn); background: var(--warn-tint); }
+#doclist .calitem.blocked { border-left-color: var(--err); background: var(--err-tint); }
+#doclist .calitem.done { border-left-color: var(--ok); background: var(--ok-tint); opacity: 0.8; text-decoration: line-through; }
+#doclist .calhead { margin: var(--s-2) 0; }
+#doclist .calhead h3 { margin: 0; }
+#doclist .timeline { margin-top: var(--s-2); }
+#doclist .tlrow { display: grid; grid-template-columns: minmax(8rem, 16rem) 1fr; align-items: center; gap: var(--s-3); border-bottom: 1px solid var(--line); min-height: 2.2rem; }
+#doclist .tllabel { color: var(--fg); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); }
+#doclist .tltrack { position: relative; height: 1.1rem; background: var(--surface); border-radius: 4px; }
+#doclist .tlbar { background: var(--accent-dim); }
+#doclist .tlbar.in_progress { background: var(--warn); }
+#doclist .tlbar.done { background: var(--ok); }
+
+/* ---- phone: a task is a title line with its facts under it ---------------------------------------------------------------------- */
+@media (max-width: 40rem) {
+  main .pageheader { flex-wrap: wrap; }
+  main .viewtabs { margin-left: 0; width: 100%; overflow-x: auto; }
+  .tasklist table.tl-head { display: none; }
+  .tasklist table.tl-body, .tasklist table.tl-body > tbody { display: block; width: 100%; }
+  .tasklist table.tl-body colgroup { display: none; }
+  .tasklist table.tl-body > tbody > tr.trow { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s-3); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; margin: 0; padding: 8px 2.25rem 8px var(--s-2); background: none; }
+  .tasklist table.tl-body > tbody > tr.trow[hidden] { display: none; }
+  .tasklist table.tl-body > tbody > tr.trow > td { display: inline-flex; width: auto; height: auto; padding: 0; border: 0; text-align: left; font-size: var(--t-xs); color: var(--muted); }
+  .tasklist table.tl-body > tbody > tr.trow > td::before { content: none !important; }
+  .tasklist table.tl-body > tbody > tr.trow > td.tl-title { flex: 1 1 100%; font-size: var(--t-md, 1rem); color: var(--fg); white-space: normal; padding-bottom: 2px; align-items: center; }
+  .tasklist table.tl-body > tbody > tr.trow > td.tl-title .tl-link { overflow-wrap: anywhere; }
+  .tasklist table.tl-body > tbody > tr.trow > td:empty { display: none; }
+  .tasklist td.tl-act { position: absolute; right: 2px; top: 6px; }
+  .tasklist .iconbtn { opacity: 0.8; }
+  .quickadd select { max-width: 6.5rem; }
+  #doclist table.calendar td { height: 3.6rem; }
+  #doclist .calitem { font-size: 0.65rem; padding: 0 3px; }
+  #doclist .tlrow { grid-template-columns: 1fr; gap: 2px; padding: 4px 0; }
+}

@@ -10,6 +10,63 @@
   let neu = $state(null);
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
+
+  // One width per column, so every status group lines up under the single header above the list.
+  const WIDTHS: Record<string, string> = { status: '8.5rem', priority: '6rem', assignee: '9rem', owner: '9rem', due: '6.5rem', updated: '6rem', created: '6rem', opened: '6rem', started: '6.5rem', completed: '6.5rem', kind: '6rem' };
+  const colw = (c: any) => (c?.Property ? '8rem' : WIDTHS[c?.Column] ?? '');
+  // The list is already grouped, so a column that only repeats the group (status when grouped by status, kind on a one-kind list) is left out of the rows.
+  const cols = $derived((dot?.Columns ?? []).map((c: any, i: number) => ({ c, i })).filter(({ c }: any) => !(c?.Column === 'status' && dot?.GroupBy === 'status') && !(c?.Column === 'kind' && dot?.Kind)));
+  const statuses = $derived(dot?.Statuses ?? []);
+  const taskKind = $derived(F.hasTaskFields(dot?.Kind));
+  const groups = $derived((dot?.GroupedTable ?? []).filter((g: any) => (g?.Rows ?? []).length));
+  const anyRows = $derived(groups.length > 0);
+  const firstId = $derived(groups[0]?.Rows?.[0]?.Doc?.ID ?? '');
+  const titleOf = (row: any) => (row?.Cells ?? []).find((c: any) => c?.Link)?.Text ?? 'this item';
+
+  function openPeek(id: string) {
+    peek = { url: '/documents/' + id + '?peek=1', n: Date.now() };
+    document.getElementById('taskpanel')?.showPopover?.();
+  }
+  // A click on the row (not on a link, button or field in it) opens the quick view, like Asana's side pane.
+  function rowClick(ev: MouseEvent, id: string) {
+    const t = ev.target as HTMLElement;
+    if (t.closest('a, button, input, select, textarea, summary, label')) return;
+    openPeek(id);
+  }
+  // Up and down move between rows, Space opens the quick view, Enter opens the task, x marks it done.
+  function listKeys(ev: KeyboardEvent) {
+    const t = ev.target as HTMLElement;
+    if (t.closest('input, select, textarea, [contenteditable]')) return;
+    const row = t.closest('tr[data-doc]') as HTMLElement | null;
+    const rows = [...document.querySelectorAll<HTMLElement>('#doclist tr[data-doc]:not([hidden])')].filter((r) => r.offsetParent !== null);
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'j' || ev.key === 'k') {
+      if (!rows.length || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const at = row ? rows.indexOf(row) : -1;
+      const next = ev.key === 'ArrowDown' || ev.key === 'j' ? Math.min(rows.length - 1, at + 1) : Math.max(0, at - 1);
+      ev.preventDefault();
+      rows[next]?.focus();
+      return;
+    }
+    if (!row || t.closest('a, button, summary')) return;
+    const id = row.getAttribute('data-doc') ?? '';
+    if (ev.key === ' ') { ev.preventDefault(); openPeek(id); }
+    else if (ev.key === 'Enter') { ev.preventDefault(); location.href = '/documents/' + id; }
+    else if (ev.key === 'x') { ev.preventDefault(); row.querySelector<HTMLButtonElement>('button.donebox')?.click(); }
+  }
+  // The round box before a task's title marks it done, or opens it again. The row dims at once; the server is told after, and a refusal puts it back.
+  let over = $state<Record<string, string>>({});
+  const statusOf = (row: any) => over[row?.Doc?.ID] ?? row?.Doc?.Task?.Status;
+  async function toggleDone(ev: MouseEvent, id: string, status: string) {
+    const to = status === 'done' ? 'todo' : 'done';
+    over[id] = to;
+    try {
+      const r = await fetch('/documents/' + id + '/status', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ status: to }).toString() });
+      if (!r.ok) throw new Error(String(r.status));
+    } catch {
+      delete over[id];
+    }
+    setTimeout(() => delete over[id], 4000);
+  }
 </script>
 {#snippet controls(dot)}
   
@@ -19,8 +76,8 @@
     {#if F.t(dot?.Query?.Closed)}<input  type="hidden"  name="closed"  value="1">{/if}
   </form>
 
-  <div  class="toolbar row">
-    <button  type="button"  class="chip"  popovertarget="pop-filter">Filter</button>
+  <div  class="toolbar row listbar">
+    <button  type="button"  class="chip tb"  popovertarget="pop-filter"><svg  viewBox="0 0 16 16"  width="14"  height="14"  aria-hidden="true"  fill="none"  stroke="currentColor"  stroke-width="1.4"  stroke-linecap="round"  stroke-linejoin="round"><path d="M2 3h12l-4.5 5.5V13l-3-1.5V8.5z"/></svg>Filter</button>
     <div  id="pop-filter"  popover class="popover">
       {#if F.len(dot?.SavedViews)}
         <p  class="muted small">Views</p>
@@ -57,7 +114,7 @@
       {/if}
     </div>
 
-    <button  type="button"  class="chip"  popovertarget="pop-group">Group by</button>
+    <button  type="button"  class="chip tb"  popovertarget="pop-group"><svg  viewBox="0 0 16 16"  width="14"  height="14"  aria-hidden="true"  fill="none"  stroke="currentColor"  stroke-width="1.4"  stroke-linecap="round"  stroke-linejoin="round"><path d="M2 4h12M2 8h8M2 12h5"/></svg>Group by</button>
     <div  id="pop-group"  popover class="popover">
       <label  for="group">Group by</label>
       <select  id="group"  name="group"  {@attach A("form", "viewform")}  data-autosubmit>
@@ -66,7 +123,7 @@
       <noscript><button  type="submit"  {@attach A("form", "viewform")}>Apply</button></noscript>
     </div>
 
-    <button  type="button"  class="chip"  popovertarget="pop-cols">Columns</button>
+    <button  type="button"  class="chip tb"  popovertarget="pop-cols"><svg  viewBox="0 0 16 16"  width="14"  height="14"  aria-hidden="true"  fill="none"  stroke="currentColor"  stroke-width="1.4"  stroke-linecap="round"  stroke-linejoin="round"><path d="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10"/></svg>Columns</button>
     <div  id="pop-cols"  popover class="popover">
       <label  for="cols">Columns</label>
       <select  id="cols"  name="cols"  multiple size="6"  {@attach A("form", "viewform")}  data-autosubmit>
@@ -75,7 +132,7 @@
       <noscript><button  type="submit"  {@attach A("form", "viewform")}>Apply</button></noscript>
     </div>
 
-    <button  type="button"  class="chip"  popovertarget="pop-sort">Sort</button>
+    <button  type="button"  class="chip tb"  popovertarget="pop-sort"><svg  viewBox="0 0 16 16"  width="14"  height="14"  aria-hidden="true"  fill="none"  stroke="currentColor"  stroke-width="1.4"  stroke-linecap="round"  stroke-linejoin="round"><path d="M5 13V3m0 0L2.5 5.5M5 3l2.5 2.5M11 3v10m0 0 2.5-2.5M11 13 8.5 10.5"/></svg>Sort</button>
     <div  id="pop-sort"  popover class="popover">
       <label  for="sort">Sort</label>
       <select  id="sort"  name="sort"  {@attach A("form", "viewform")}  data-autosubmit>
@@ -89,9 +146,9 @@
     </div>
 
     
-    <a  class={"chip " + S((F.t(dot?.Query?.Closed) ? ("on") : ""))}         href={(S(dot?.Base) + S(F.toggleClosed(dot?.Query, dot?.ViewKind)))}>Show closed</a>
+    <a  class={"chip tb " + S((F.t(dot?.Query?.Closed) ? ("on") : ""))}         href={(S(dot?.Base) + S(F.toggleClosed(dot?.Query, dot?.ViewKind)))}>Show closed</a>
 
-    <button  type="button"  class="chip"  popovertarget="pop-save">Save view</button>
+    <button  type="button"  class="chip tb"  popovertarget="pop-save"><svg  viewBox="0 0 16 16"  width="14"  height="14"  aria-hidden="true"  fill="none"  stroke="currentColor"  stroke-width="1.4"  stroke-linecap="round"  stroke-linejoin="round"><path d="M4 2.5h8v11L8 10.5l-4 3z"/></svg>Save view</button>
     <div  id="pop-save"  popover class="popover">
       <form  class="row saveview"  method="post"  action="/views">
         <input  type="hidden"  name="from"  value={S(dot?.SaveTarget)}>
@@ -110,55 +167,63 @@
 {/snippet}
 {#snippet table(dot)}
   {#if F.t(dot?.GroupedTable)}
-    
+    {#if F.t(taskKind)}
+      <form  method="post"  action="/documents"  class="quickadd"  aria-label="Add a task">
+        <input  type="hidden"  name="kind"  value={S(dot?.Kind)}>
+        <input  type="hidden"  name="back"  value={S(dot?.CurrentURL)}>
+        <span  class="qa-plus"  aria-hidden="true">+</span>
+        <input  name="title"  placeholder="Add a task"  aria-label="Add a task"  required  autocomplete="off">
+        <select  name="status"  aria-label="Status of the new task">
+          {#each F.rng(statuses) as [ks, ds]}<option  value={S(ds)}>{F.statusLabel(ds)}</option>{/each}
+        </select>
+        <button  type="submit"  class="ghost small">Add</button>
+      </form>
+    {/if}
+    <div  class="tasklist"  onkeydown={listKeys}  role="presentation">
+    <table  class="list tl-head"  aria-hidden="true">
+      <colgroup>{#each cols as { c }}<col  style={colw(c) ? "width:" + colw(c) : ""}>{/each}<col  class="tl-actcol"></colgroup>
+      <thead><tr>
+        {#each cols as { c }}<th>{F.fieldLabel(c, dot?.PropDefs)}</th>{/each}
+        <th  class="tl-act"></th>
+      </tr></thead>
+    </table>
     {#each F.rng(dot?.GroupedTable) as [k8, d8]}
-      
-      {#if F.t(F.or(d8?.Rows, F.not(F.isClosedStatus(d8?.Value)), dot?.Query?.Closed))}
-      
+      {#if F.t(d8?.Rows)}
       <details  class="tablegroup"  data-value={S(d8?.Value)}  open>
-        <summary>{d8?.Label} <span  class="muted small">{F.len(d8?.Rows)}</span></summary>
-        <table  class="list">
-          <thead>
-            <tr>{#each F.rng(dot?.Columns) as [k9, d9]}<th>{F.fieldLabel(d9, dot?.PropDefs)}</th>{/each}</tr>
-          </thead>
+        <summary><span  class={"gdot " + S(d8?.Value)}  aria-hidden="true"></span><span  class="gname">{d8?.Label}</span> <span  class="gcount">{F.len(d8?.Rows)}</span></summary>
+        <table  class="list tl-body">
+          <colgroup>{#each cols as { c }}<col  style={colw(c) ? "width:" + colw(c) : ""}>{/each}<col  class="tl-actcol"></colgroup>
           <tbody>
-            {#each F.rng(d8?.Rows) as [k10, d10]}{@const v_row = d10}
-              
-              
-              <tr  data-doc={S(v_row?.Doc?.ID)} {...(F.t(v_row?.Depth) ? {"data-child-of": S(v_row?.Parent), "class": "subrow depth" + S(v_row?.Depth), "hidden": true} : {})}>
-                {#each F.rng(v_row?.Cells) as [k11, d11]}
-                  <td  class={S((F.t(d11?.Muted) ? ("muted") : ""))}>
+            {#each F.rng(d8?.Rows) as [k10, d10] (d10?.Doc?.ID)}{@const v_row = d10}
+              <tr  data-doc={S(v_row?.Doc?.ID)}  tabindex={S(v_row?.Doc?.ID) === firstId ? 0 : -1}  class={"trow " + (statusOf(v_row) === "done" ? "isdone" : "") + (v_row?.Depth ? " subrow depth" + S(v_row?.Depth) : "")}  onclick={(e) => rowClick(e, S(v_row?.Doc?.ID))}  {...(F.t(v_row?.Depth) ? {"data-child-of": S(v_row?.Parent), "hidden": true} : {})}>
+                {#each cols as { c, i }}
+                  {@const d11 = v_row?.Cells?.[i]}
+                  <td  class={S((F.t(d11?.Muted) ? ("muted") : "")) + (c?.Column === "title" || d11?.Link ? " tl-title" : "")}  data-label={F.fieldLabel(c, dot?.PropDefs)}>
                     {#if F.t(d11?.Link)}
-                      {#if F.t(v_row?.Children)}<button  type="button"  class="ghost small subtoggle"  data-subtasks={S(v_row?.Doc?.ID)}                          aria-expanded="false"  title="Show subtasks">&#9656; {v_row?.Children}</button>{/if}
+                      {#if F.t(taskKind) && v_row?.Doc?.Task}<button  type="button"  class="donebox"  role="checkbox"  aria-checked={statusOf(v_row) === "done" ? "true" : "false"}  aria-label={"Mark " + S(d11?.Text) + " done"}  title="Mark done (x)"  onclick={(e) => toggleDone(e, S(v_row?.Doc?.ID), S(statusOf(v_row)))}></button>{/if}
+                      {#if F.t(v_row?.Children)}<button  type="button"  class="ghost small subtoggle"  data-subtasks={S(v_row?.Doc?.ID)}  aria-expanded="false"  title="Show subtasks">&#9656; {v_row?.Children}</button>{/if}
                       {#if F.t(v_row?.Subtask)}<span  class="tag small"  title="A subtask of something not in this list">subtask</span>{/if}
-                      
-                      <button  type="button"  class="ghost small peekbtn"  popovertarget="taskpanel" onclick={() => (peek = { url: "/documents/" + S(v_row?.Doc?.ID) + "?peek=1", n: Date.now() })}  title="Quick view"  aria-label={"Quick view of " + S(d11?.Text)}>&#128065;</button>
-                      <a  href={("/documents/" + S(v_row?.Doc?.ID))}>{d11?.Text}</a>
+                      <a  class="tl-link"  href={("/documents/" + S(v_row?.Doc?.ID))}>{d11?.Text}</a>
                     {:else if F.t(d11?.Class)}<span  class={S(d11?.Class)}>{d11?.Text}</span>
                     {:else}{d11?.Text}{/if}
                   </td>
                 {/each}
-              </tr>
-            {/each}
-            
-            {#if F.t(F.and(F.eq(dot?.GroupBy, "status"), F.hasTaskFields(dot?.Kind)))}
-              <tr  class="addrow">
-                <td  colspan={S(F.len(dot?.Columns))}>
-                  <form  method="post"  action="/documents"  class="row">
-                    <input  type="hidden"  name="kind"  value={S(dot?.Kind)}>
-                    <input  type="hidden"  name="status"  value={S(d8?.Value)}>
-                    <input  type="hidden"  name="back"  value={S(dot?.CurrentURL)}>
-                    <input  name="title"  placeholder="Add a task"  required style="flex:1">
-                    <button  type="submit"  class="ghost small">Add</button>
-                  </form>
+                <td  class="tl-act">
+                  <button  type="button"  class="peekbtn iconbtn"  popovertarget="taskpanel"  onclick={() => (peek = { url: "/documents/" + S(v_row?.Doc?.ID) + "?peek=1", n: Date.now() })}  title="Open the side panel (Space)"  aria-label={"Open " + titleOf(v_row) + " in the side panel"}>
+                    <svg  viewBox="0 0 16 16"  width="16"  height="16"  aria-hidden="true"><rect  x="1.75"  y="2.75"  width="12.5"  height="10.5"  rx="2"  fill="none"  stroke="currentColor"  stroke-width="1.4"/><path  d="M10 3v10"  stroke="currentColor"  stroke-width="1.4"/></svg>
+                  </button>
                 </td>
               </tr>
-            {/if}
+            {/each}
           </tbody>
         </table>
       </details>
       {/if}
     {/each}
+    {#if !anyRows}
+      <p  class="tl-empty">{#if F.t(taskKind)}No tasks here yet. Type one in the line above, or clear a filter.{:else}Nothing here yet, or a filter is hiding it.{/if}</p>
+    {/if}
+    </div>
   {:else}
     <p  class="muted">Nothing matches.</p>
   {/if}
@@ -174,7 +239,7 @@
             <article  class="card2"  draggable="true"  data-id={S(d13?.ID)}>
               <a  href={("/documents/" + S(d13?.ID))}>{#if F.t(d13?.Title)}{d13?.Title}{:else}Untitled{/if}</a>
               <div  class="meta">
-                <span  class="tag">{d13?.Kind}</span>
+                {#if !dot?.Kind}<span  class="tag">{d13?.Kind}</span>{/if}
                 {#if F.t(d13?.Task)}
                   <span  class={"prio p" + S(d13?.Task?.Priority)}>{F.priority(d13?.Task?.Priority)}</span>
                   {#if F.t(d13?.Task?.DueAt)}<span  class="muted small">{F.date(d13?.Task?.DueAt)}</span>{/if}
