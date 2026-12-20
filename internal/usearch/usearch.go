@@ -97,6 +97,9 @@ type Event struct {
 	Unavailable string `json:"unavailable,omitempty"`
 	// Engine says what answered the document search, "opensearch" or "postgres".
 	Engine string `json:"engine,omitempty"`
+	// Pending is set on a quick answer when the source was still working at its short wait: not a fault, its answer is kept and the next
+	// ask for the same words has it. The client asks again a moment later instead of showing a warning.
+	Pending bool `json:"pending,omitempty"`
 	// Done is the last event of an answer.
 	Done bool `json:"done,omitempty"`
 }
@@ -212,7 +215,7 @@ type Service struct {
 	OpsBase string
 	// DocTimeout and OpsTimeout bound a source. Zero means the defaults.
 	DocTimeout, OpsTimeout time.Duration
-	// QuickWait is how long a quick (dropdown) answer waits for any one source before it goes without it and says so. Zero means 280 ms.
+	// QuickWait is how long a quick (dropdown) answer waits for any one source before it goes without it and says so. Zero means 250 ms; EmberOps and the calendar get two fifths of it.
 	QuickWait time.Duration
 
 	mu      sync.Mutex
@@ -220,7 +223,7 @@ type Service struct {
 }
 
 const (
-	defaultQuickWait = 280 * time.Millisecond
+	defaultQuickWait = 250 * time.Millisecond
 	// answerTTL is how long a finished answer is reused for the same person and the same words. Short, so a change in what they may see
 	// shows within seconds, long enough that the keystroke after a slow source gave up finds it ready.
 	answerTTL = 20 * time.Second
@@ -313,6 +316,12 @@ func (s *Service) Run(ctx context.Context, who Who, q string, only []string, emi
 	}
 	var wg sync.WaitGroup
 	run := func(source string, timeout time.Duration, fn func(ctx context.Context) (Event, error)) {
+		quickWait := orDefault(s.QuickWait, defaultQuickWait)
+		// Sources that answer from another system or assemble a window (EmberOps, Thoth, the calendar) get a shorter wait, so a
+		// dropdown is never held for them; the ones that read Hearth's own index get the full wait.
+		if source == SourceOps || source == SourceCalendar {
+			quickWait = orDefault(s.QuickWait, defaultQuickWait) * 2 / 5
+		}
 		if !want(source) {
 			return
 		}
@@ -332,8 +341,9 @@ func (s *Service) Run(ctx context.Context, who Who, q string, only []string, emi
 				select {
 				case <-call.done:
 					e, err = call.e, call.err
-				case <-time.After(orDefault(s.QuickWait, defaultQuickWait)):
-					e, err = Event{}, context.DeadlineExceeded
+				case <-time.After(quickWait):
+					send(Event{Source: source, Pending: true})
+					return
 				case <-ctx.Done():
 					return
 				}
