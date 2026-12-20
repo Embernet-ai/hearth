@@ -851,23 +851,11 @@
         tabsEl.appendChild(b);
       });
       if (!canEdit) { return; }
-      var add = el("button", "ghost small sheet-tab-add", "+"); add.type = "button"; add.title = "Add a sheet"; add.setAttribute("aria-label", "Add a sheet");
-      add.addEventListener("click", function () { var id = tabId(); active = id; send({ t: "addtab", id: id }); });
+      var add = HC.btn({ icon: "plus", tip: "Add a sheet", key: "Shift+F11", cls: "sheet-tab-add", run: function () { var id = tabId(); active = id; send({ t: "addtab", id: id }); } });
       tabsEl.appendChild(add);
-      var more = el("span", "sheet-tab-tools");
-      function mini(label, title, fn) { var x = el("button", "ghost small", label); x.type = "button"; x.title = title; x.setAttribute("aria-label", title); x.addEventListener("click", fn); more.appendChild(x); }
-      mini("Color", "Change this sheet's tab color", function () { tabColorPanel(active); });
-      mini("Rename", "Rename this sheet", function () { var n = ask("Rename the sheet", S.tabName(grid)); if (n) { send({ t: "rntab", tab: active, name: n }); } });
-      mini("Duplicate", "Duplicate this sheet", function () { var id = tabId(), src = active; active = id; send({ t: "duptab", tab: src, id: id }); });
-      if (doc.tabs && doc.tabs.length) {
-        mini("Move left", "Move this sheet left", function () { var i = (doc.tabs || []).findIndex(function (x) { return x.id === active; }); if (i > 0) { send({ t: "mvtab", tab: active, at: i - 1 }); } });
-        mini("Move right", "Move this sheet right", function () { var i = (doc.tabs || []).findIndex(function (x) { return x.id === active; }); if (i >= 0) { send({ t: "mvtab", tab: active, at: i + 1 }); } });
-        mini("Delete", "Delete this sheet", function () {
-          if (!window.confirm("Delete the sheet " + S.tabName(grid) + "?")) { return; }
-          var gone = active; active = ""; send({ t: "deltab", tab: gone });
-        });
-      }
-      tabsEl.appendChild(more);
+      // Color, Rename, Duplicate, Move and Delete are in the sheet's right-click menu; this arrow opens the same menu for a touch screen
+      var mb = HC.btn({ icon: "chev", size: 14, tip: "Sheet options: color, rename, duplicate, move, delete", cls: "sheet-tab-menu", run: function () { var r = mb.getBoundingClientRect(); openTabMenu({ preventDefault: function () {}, clientX: r.left, clientY: r.bottom + 4 }, active); } });
+      tabsEl.appendChild(mb);
     }
 
     // ---- sending edits ----

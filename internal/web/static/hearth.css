@@ -2176,3 +2176,13 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .hc-chrome>.hc-menubar,.hc-chrome>.hc-tb{width:auto}
 .rd-toolbar.hc-chrome{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:.1rem;padding:.1rem 0 .15rem;border:0;border-radius:0;background:var(--bg);overflow:visible}
 @media (max-width:640px){.rd-toolbar.hc-chrome{overflow:visible;flex-wrap:nowrap}}
+/* the sheet tabs: flat, the open one underlined, a thin scrollbar */
+.sheet-tabs{gap:.1rem;padding:.15rem .25rem 0;border-top:1px solid var(--hc-line);scrollbar-width:thin;scrollbar-color:var(--hc-line) transparent}
+.sheet-tabs::-webkit-scrollbar{height:6px}
+.sheet-tabs::-webkit-scrollbar-thumb{background:var(--hc-line);border-radius:3px}
+.sheet-tabs::-webkit-scrollbar-track{background:transparent}
+:root button.sheet-tab{border:0;border-bottom:3px solid transparent;border-radius:6px 6px 0 0;background:transparent;color:var(--muted);font-weight:500;min-height:2rem;padding:0 .9rem}
+:root button.sheet-tab:hover{background:var(--hc-hover);color:var(--fg)}
+:root button.sheet-tab.on{background:var(--hc-press);color:var(--fg);font-weight:600;border-bottom-color:var(--accent)}
+:root button.sheet-tab.colored{box-shadow:inset 0 -3px 0 var(--tabc)}
+:root button.sheet-tab-add,:root button.sheet-tab-menu{flex:none;margin-left:.1rem}
