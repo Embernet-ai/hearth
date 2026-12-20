@@ -194,12 +194,12 @@
 </section>
 
 <style>
-  .pdfapp { display: flex; flex-direction: column; height: calc(100dvh - 7.5rem); min-height: 22rem; border: 1px solid var(--line); background: var(--panel, transparent); }
+  .pdfapp { max-width: 100%; overflow: hidden; display: flex; flex-direction: column; height: calc(100dvh - 7.5rem); min-height: 22rem; border: 1px solid var(--line); background: var(--panel, transparent); }
   .pdfbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); padding: var(--s-1) var(--s-2); border-bottom: 1px solid var(--line); }
   .pdfbar :global(button), .pdfbar input { border-radius: 4px; }
   .pdftitle { font-weight: 600; min-width: 0; max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .grow { flex: 1 1 0; }
-  .pdfpage, .pdfzoom, .pdffind { display: inline-flex; align-items: center; gap: var(--s-1); }
+  .pdfpage, .pdfzoom, .pdffind { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); max-width: 100%; min-width: 0; }
   .pdfpage input { width: 3rem; text-align: center; }
   .pdfpct { min-width: 2.6rem; text-align: center; font-variant-numeric: tabular-nums; }
   .pdffind input { width: 11rem; }
