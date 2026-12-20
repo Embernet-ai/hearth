@@ -310,14 +310,14 @@
   :global(table.calendar td.calcell) { vertical-align: top; padding: 0.55rem 0.5rem; min-height: 6.5rem; height: 6.5rem; }
   :global(table.calendar td.calcell .small) { margin-bottom: 0.3rem; }
   /* hc-ev keeps the global tonal button style off the chip, which would wipe its colour */
-  .evchip { display: block; width: 100%; text-align: left; margin: 0 0 0.25rem; padding: 0.12rem 0.45rem; font-size: 0.78rem; font-weight: 500; line-height: 1.3; color: var(--fg); background: color-mix(in srgb, var(--c) 20%, transparent); border: 0; border-left: 3px solid var(--c); border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-  .evchip b { font-weight: 700; }
-  .evchip.busy { color: var(--muted, var(--fg)); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, transparent) 0 6px, transparent 6px 12px); font-style: italic; }
+  .evchip.hc-ev { display: block; width: 100%; text-align: left; margin: 0 0 0.25rem; padding: 0.12rem 0.45rem; font-size: 0.78rem; font-weight: 500; line-height: 1.3; color: var(--fg); background: color-mix(in srgb, var(--c) 20%, transparent); border: 0; border-left: 3px solid var(--c); border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .evchip.hc-ev b { font-weight: 700; }
+  .evchip.hc-ev.busy { color: var(--muted, var(--fg)); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, transparent) 0 6px, transparent 6px 12px); font-style: italic; }
   .tabs { gap: 0.4rem; margin: 0.25rem 0 0.75rem; align-items: center; }
   .tab { padding: 0.3rem 0.85rem; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--fg); text-decoration: none; font-size: 0.9rem; }
   .tab.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); font-weight: 600; }
   .picker { margin-left: auto; }
-  .evchip:hover { background: color-mix(in srgb, var(--c) 32%, transparent); }
+  .evchip.hc-ev:hover { background: color-mix(in srgb, var(--c) 32%, transparent); }
   .evpop { margin: auto; min-width: min(20rem, 90vw); padding: 0.9rem 1.1rem; background: var(--panel); color: var(--fg); border: 1px solid var(--line-strong); border-top: 3px solid var(--c); border-radius: 10px; }
   .evpop h4 { margin: 0 0 0.3rem; }
   .evpop .row { gap: 0.5rem; margin-top: 0.6rem; }
