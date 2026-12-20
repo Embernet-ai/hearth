@@ -121,7 +121,7 @@ export const adminItems: AdminItem[] = [
 export const tail: RailItem[] = [
   { label: 'Admin', href: '/admin', on: (p) => p === '/admin' || adminItems.some((i) => isOn(i, p)), badge: (pg) => pg.ApprovalsWaiting, show: (pg) => adminItems.some((i) => !i.show || i.show(pg)) },
   // The wiki and the knowledge base are one thing and it lives in EmberOps: this opens it, directly above Settings (Patrick 2026-12-20).
-  { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/app/help-article' : ''), show: (pg) => !!pg.KBURL },
+  { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/desk/help-article' : ''), show: (pg) => !!pg.KBURL },
   { label: 'Settings', href: '/settings', on: (p) => settingsPaths.includes(p) },
 ];
 
