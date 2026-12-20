@@ -2142,3 +2142,25 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 :root button.sheet-tab.on{background:var(--hc-press);color:var(--fg);font-weight:600;border-bottom-color:var(--accent)}
 :root button.sheet-tab.colored{box-shadow:inset 0 -3px 0 var(--tabc)}
 :root button.sheet-tab-add,:root button.sheet-tab-menu{flex:none;margin-left:.1rem}
+
+/* Documents on a phone: finger-sized controls (2.5rem, over the 24 px floor of WCAG 2.5.8), the toolbar stays under the top bar. */
+@media (max-width: 640px) {
+  .rd-tools { position: sticky; top: 3.6rem; z-index: 4; }
+  .rd .hc-tb .hc-btn, .rd .hc-tb .hc-color, .rd .hc-menubar .hc-menubtn { min-width: 2.5rem; min-height: 2.5rem; }
+}
+/* A 320 px window (400 percent zoom): the status line wraps instead of running off the screen. */
+@media (max-width: 400px) { .rd-status { flex-wrap: wrap; } .rd .hc-menubar { flex-wrap: wrap; } }
+/* High contrast: forced colors keep every control, the page and the suggestions visible, and "more contrast" turns quiet text full strength. */
+@media (forced-colors: active) {
+  .hc-btn, .hc-dd, .hc-menubtn, .hc-pop { border: 1px solid ButtonText !important; }
+  .hc-btn.on, .hc-menubtn.on { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  .rd-page { border: 1px solid CanvasText; }
+  .rd-sug-ins { text-decoration: underline double; }
+  .rd .ProseMirror:focus-visible, .rd :focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
+}
+@media (prefers-contrast: more) {
+  .rd .muted, .rd-saved, .rd-status, .rd-count, .hc-head .hc-saved, .hc-mi-key { color: var(--fg); }
+  .hc-btn, .hc-dd, .hc-pop { border-color: var(--fg); }
+  .rd-page { outline: 2px solid var(--fg); }
+  .rd :focus-visible, .hc-pop :focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+}

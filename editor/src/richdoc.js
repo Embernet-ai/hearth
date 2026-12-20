@@ -10,6 +10,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { Extension } from '@tiptap/core'
 import { collab, sendableSteps, receiveTransaction } from 'prosemirror-collab'
+import * as store from './offline.js'
 import { markdownToRich, richToMarkdown } from './convert.js'
 import { richExtensions } from './rich-ext.js'
 import { SuggestPlugin, suggestKey, suggestions, resolve as resolveSuggestions } from './suggest.js'
@@ -44,6 +45,7 @@ const Carets = Extension.create({
                 const f = document.createElement('span')
                 f.className = 'rd-caret-flag'
                 f.style.background = p.color
+                f.style.color = flagText(p.color)
                 f.textContent = p.name
                 w.appendChild(f)
                 ds.push(Decoration.widget(b, w, { side: 1, key: 'c' + p.id }))
@@ -58,6 +60,15 @@ const Carets = Extension.create({
     ]
   },
 })
+
+// the name flag takes the text colour that reads on the person's colour (white or black, whichever has the better contrast)
+function flagText(c) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(c || ''))
+  if (!m) return '#fff'
+  const v = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)))
+  const L = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+  return 1.05 / (L + 0.05) >= (L + 0.05) / 0.05 ? '#fff' : '#000'
+}
 
 const FONTS = ['Arial', 'Georgia', 'Times New Roman', 'Courier New', 'Verdana', 'Trebuchet MS', 'Comic Sans MS', 'Impact', 'Inter', 'Roboto', 'Lato', 'Open Sans', 'Merriweather']
 const SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 30, 36, 48, 60, 72, 96]
@@ -131,12 +142,30 @@ class Session {
   }
 
   async start() {
-    const r = await json(`/collab/${this.id}/open`)
-    if (r.status !== 200) throw new Error(r.json.error || 'cannot open')
+    let r
+    try {
+      r = await json(`/collab/${this.id}/open`)
+    } catch (e) {
+      r = { status: 0, json: {} }
+    }
+    const cached = await store.load(this.id)
+    const down = r.status !== 200 && (r.status === 0 || r.status >= 500) && cached
     let doc
-    if (r.json.format === 'rich') {
+    if (r.status === 200 && r.json.format === 'rich' && !(cached && cached.steps && cached.steps.length && this.canEdit)) {
       this.rev = r.json.rev
       doc = JSON.parse(r.json.body)
+      this.fresh = { rev: r.json.rev, body: r.json.body, title: r.json.title }
+    } else if (cached && (down || (r.status === 200 && r.json.format === 'rich'))) {
+      // no connection, or edits made with none that have not gone up yet: open what this device kept, put the edits back, and catch up with the server
+      this.rev = cached.rev
+      doc = JSON.parse(cached.body)
+      this.pending = cached.steps || []
+      this.pinned = !!cached.pinned
+      if (down) r = { status: 200, json: { title: cached.title } }
+      this.fromDevice = !!down
+    } else if (r.status !== 200) {
+      if (r.status === 0 || r.status === 503) throw new Error('you are offline and this document was not kept on this device')
+      throw new Error(r.json.error || 'cannot open')
     } else {
       // The first time an older document is opened it becomes a rich one, and what it said stays in its history.
       const conv = markdownToRich(r.json.body || '')
@@ -156,6 +185,13 @@ class Session {
     }
     this.title = r.json.title
     this.build(doc)
+    this.base = this.editor.state.doc
+    this.baseRev = this.rev
+    if (this.fresh) this.deviceCopy(this.fresh)
+    window.addEventListener('online', (this.onOnline = () => this.backOnline()))
+    window.addEventListener('offline', (this.onOffline = () => this.goneOffline()))
+    window.addEventListener('pagehide', (this.onHide = () => this.persist()))
+    document.addEventListener('visibilitychange', (this.onVis = () => document.visibilityState === 'hidden' && this.persist()))
     window.addEventListener('hearth:collab', (this.onLive = (ev) => this.live(ev.detail || {})))
     this.beat = setInterval(() => this.ping(), 4000)
     this.ping()
@@ -263,6 +299,7 @@ class Session {
       )
     } catch (e) {
       s.sending = false
+      s.keepOffline()
       setTimeout(() => s.flush(), 1500)
       return
     }
@@ -273,7 +310,7 @@ class Session {
     }
     if (r.status === 429 || r.status >= 500) {
       // told to slow down, or the server is busy: keep what is typed and try again in a moment
-      s.setSaved('Retrying')
+      s.keepOffline()
       setTimeout(() => s.flush(), 1500)
       return
     }
@@ -285,7 +322,9 @@ class Session {
     const steps = op.steps.map((j) => Step.fromJSON(s.editor.schema, j))
     s.editor.view.dispatch(receiveTransaction(s.editor.state, steps, steps.map(() => s.client)))
     s.rev = r.json.rev
+    s.advance(steps, s.rev)
     s.setSaved(sendableSteps(s.editor.state) ? 'Saving' : 'Saved')
+    s.deviceCopySoon()
     // what was typed while that edit was on its way goes up as one edit after a short wait, not one request per key
     if (sendableSteps(s.editor.state)) s.schedule()
     else if (s.again) {
@@ -302,7 +341,12 @@ class Session {
     }
     s.pulling = true
     try {
-      const r = await json(`/collab/${s.id}/ops?since=${s.rev}`)
+      let r
+      try {
+        r = await json(`/collab/${s.id}/ops?since=${s.rev}`)
+      } catch (_) {
+        return
+      }
       if (r.status !== 200) return
       s.me = r.json.me || s.me
       for (const o of r.json.ops || []) {
@@ -310,7 +354,9 @@ class Session {
         const steps = (o.op.steps || []).map((j) => Step.fromJSON(s.editor.schema, j))
         s.editor.view.dispatch(receiveTransaction(s.editor.state, steps, steps.map(() => o.op.client)))
         s.rev = o.rev
+        s.advance(steps, s.rev)
       }
+      if ((r.json.ops || []).length) s.deviceCopySoon()
     } finally {
       s.pulling = false
     }
@@ -318,6 +364,86 @@ class Session {
       s.again = false
       s.pull()
     }
+  }
+
+  // ---- no signal: what is kept on this device (offline.js) ----
+  // base is the document as the server has it at baseRev (the server's steps applied to it as they arrive), so what is kept on the device is always
+  // that document plus the edits on top of it that have not gone up.
+  advance(steps, rev) {
+    if (!this.base) return
+    try {
+      let d = this.base
+      for (const st of steps) {
+        const a = st.apply(d)
+        if (a.failed) throw new Error('step failed')
+        d = a.doc
+      }
+      this.base = d
+      this.baseRev = rev
+    } catch (_) {
+      this.base = null
+    }
+  }
+
+  deviceCopy(fresh) {
+    if (this.dead || !this.base) return
+    const body = fresh && fresh.rev === this.baseRev ? fresh.body : docJSONString(this.base)
+    const sendable = this.editor ? sendableSteps(this.editor.state) : null
+    store.save(this.id, { rev: this.baseRev, body, title: this.title, steps: sendable ? sendable.steps.map((x) => x.toJSON()) : [], pinned: !!this.pinned })
+  }
+
+  deviceCopySoon() {
+    if (this.copyTimer || this.dead) return
+    this.copyTimer = setTimeout(() => {
+      this.copyTimer = null
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(() => this.deviceCopy(), { timeout: 4000 })
+      else this.deviceCopy()
+    }, 20000)
+  }
+
+  persist() {
+    if (this.canEdit && this.editor && !this.dead && sendableSteps(this.editor.state)) this.deviceCopy()
+  }
+
+  keepOffline() {
+    this.setSaved(store.offline() ? 'Offline: your changes are kept on this device' : 'Retrying: your changes are kept on this device')
+    this.persist()
+  }
+
+  goneOffline() {
+    this.setSaved('Offline: your changes are kept on this device')
+    this.persist()
+  }
+
+  backOnline() {
+    if (this.dead) return
+    this.setSaved(sendableSteps(this.editor.state) ? 'Back online: saving' : 'Back online')
+    this.flush()
+    this.pull()
+  }
+
+  // edits made with no signal, put back on top of the copy they were made against; the server's later steps are then fetched and the two meet
+  restorePending() {
+    const st = this.pending
+    this.pending = null
+    if (this.fromDevice) this.setSaved('Offline: opened from this device')
+    if (!st || !st.length || !this.canEdit) return this.pull()
+    try {
+      const tr = this.editor.state.tr
+      for (const j of st) tr.step(Step.fromJSON(this.editor.schema, j))
+      this.editor.view.dispatch(tr)
+    } catch (_) {
+      this.setSaved('Edits kept on this device could not be put back')
+      return
+    }
+    this.setSaved('Saving the changes made offline')
+    this.pull().then(() => this.flush())
+  }
+
+  togglePinned() {
+    this.pinned = !this.pinned
+    this.deviceCopy()
+    this.setSaved(this.pinned ? 'Available offline' : 'No longer pinned for offline')
   }
 
   live(d) {
@@ -1963,6 +2089,10 @@ class Session {
     this.dead = true
     clearInterval(this.beat)
     window.removeEventListener('hearth:collab', this.onLive)
+    window.removeEventListener('online', this.onOnline)
+    window.removeEventListener('offline', this.onOffline)
+    window.removeEventListener('pagehide', this.onHide)
+    document.removeEventListener('visibilitychange', this.onVis)
     window.removeEventListener('beforeprint', this.onBefore)
     window.removeEventListener('afterprint', this.onAfter)
     this.editor && this.editor.destroy()
@@ -2181,6 +2311,7 @@ function toolbar(s) {
     btn('Full', 'Full screen', () => s.fullScreen()),
     btn('Finder', 'Search the menus (Alt+/)', () => s.finder && s.finder()),
     btn('Make a copy', 'Make a copy', () => s.makeCopy()),
+    btn('Offline', 'Keep available offline', () => s.togglePinned()),
     btn('Special', 'Special characters and emoji', () => s.specialCharsDialog()),
     btn('Paint', 'Paint format', () => s.paintFormat()),
     btn('LTR', 'Text direction: left to right', () => s.setDirection('ltr')),
@@ -2274,7 +2405,7 @@ function arrange(flat, s) {
     kit.row(panel, label || l, key, () => n.click(), true, path)
   }
   const menus = [
-    ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', '|', 'Make a copy', 'Email this document', 'Publish to the web and sharing limits', '|', 'Template gallery', '|', 'Page setup', 'Print (Ctrl+P)']],
+    ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', '|', 'Make a copy', 'Keep available offline', 'Keep available offline', 'Email this document', 'Publish to the web and sharing limits', '|', 'Template gallery', '|', 'Page setup', 'Print (Ctrl+P)']],
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)', 'Paint format']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
     ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
@@ -2515,7 +2646,7 @@ export function mount(host) {
   const canEdit = host.dataset.edit === '1'
   const canComment = host.dataset.comment === '1'
   host.classList.add('rd')
-  host.innerHTML = '<div class="rd-bar"><span class="rd-peers"></span><span class="rd-saved muted small"></span></div><div class="rd-body"><aside class="rd-outline" aria-label="Outline" hidden></aside><div class="rd-scroll"><div class="rd-zoom"><div class="rd-zin"></div></div></div><aside class="rd-comments" aria-label="Comments" hidden></aside><aside class="rd-suggest" aria-label="Suggestions" hidden></aside></div><div class="rd-status muted small"><span class="rd-count"></span><span class="rd-viewctl"><label class="rd-zoomlbl">Zoom <select class="rd-zoomsel" aria-label="Zoom"><option value="fit">Fit width</option><option value="50">50%</option><option value="75">75%</option><option value="90">90%</option><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></label><button type="button" class="ghost small rd-compactbtn" aria-pressed="false" title="Compact controls (Ctrl+Shift+F)">Controls</button></span></div>'
+  host.innerHTML = '<div class="rd-bar"><span class="rd-peers"></span><span class="rd-saved muted small" role="status" aria-live="polite"></span></div><div class="rd-body"><aside class="rd-outline" aria-label="Outline" hidden></aside><div class="rd-scroll"><div class="rd-zoom"><div class="rd-zin"></div></div></div><aside class="rd-comments" aria-label="Comments" hidden></aside><aside class="rd-suggest" aria-label="Suggestions" hidden></aside></div><div class="rd-status muted small"><span class="rd-count"></span><span class="rd-viewctl"><label class="rd-zoomlbl">Zoom <select class="rd-zoomsel" aria-label="Zoom"><option value="fit">Fit width</option><option value="50">50%</option><option value="75">75%</option><option value="90">90%</option><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></label><button type="button" class="ghost small rd-compactbtn" aria-pressed="false" title="Compact controls (Ctrl+Shift+F)">Controls</button></span></div>'
   const s = new Session(host, id, canEdit)
   s.canComment = canComment
   host.hearthSession = s
@@ -2584,6 +2715,7 @@ export function mount(host) {
       )
       s.status()
       s.toolbarState()
+      s.restorePending()
       if (s.canEdit) warmJSON(s.editor.state.doc, () => !s.dead && s.editor && !s.editor.isDestroyed)
     })
     .catch((err) => {

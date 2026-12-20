@@ -14,6 +14,13 @@
     }
   } catch (err) { /* no storage: stay here */ }
   var badge = null;
+  // Signing out takes the documents kept for offline editing off this device with it.
+  document.addEventListener("submit", function (ev) {
+    var f = ev.target;
+    if (f && f.getAttribute && /\/logout$/.test(f.getAttribute("action") || "")) {
+      try { indexedDB.deleteDatabase("hearth-docs-offline"); } catch (err) { /* nothing was kept */ }
+    }
+  }, true);
 
   // ---- the worker ---------------------------------------------------------
   if ("serviceWorker" in navigator) {
