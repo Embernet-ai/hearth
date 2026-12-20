@@ -1400,6 +1400,8 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /theme-next.js", builtFiles())
 	// The emoji pictures and the bundled emoji font, served from Hearth itself so chat works offline on a customer's box.
 	mux.Handle("GET /emoji/", builtFiles())
+	// The PDF viewer's own data (image decoders, character maps, standard fonts, its stylesheet), copied from pdf.js at build time, so a PDF opens with nothing fetched from outside.
+	mux.Handle("GET /pdfjs/", builtFiles())
 	// The first release put the interface under /next/. Those addresses still work.
 	mux.HandleFunc("GET /next", movedFromNext)
 	mux.HandleFunc("GET /next/", movedFromNext)
