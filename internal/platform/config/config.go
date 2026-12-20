@@ -231,7 +231,10 @@ type Config struct {
 	// The Fireball Hub is the third way in to that endpoint: it signs a person in at its own door and calls
 	// /mcp as them with its own assertion (internal/hubassert). HubJWKSURL is the Hub core's key set
 	// (HEARTH_HUB_JWKS_URL); empty turns it off. HubAudience is the name Hearth has in the Hub, hearth by default.
-	HubJWKSURL  string
+	HubJWKSURL string
+	// HubCAFile is the PEM of the CA that signed the Hub core's certificate (HEARTH_HUB_CA_FILE), so the key set can be fetched over https
+	// from the cluster's private CA; empty uses the system roots.
+	HubCAFile   string
 	HubAudience string
 
 	// TrustedProxies are the addresses and ranges of the ingress or load balancer
@@ -602,6 +605,7 @@ func Load() (*Config, error) {
 	}
 	cfg.HubJWKSURL = strings.TrimSpace(os.Getenv("HEARTH_HUB_JWKS_URL"))
 	cfg.HubAudience = strings.TrimSpace(os.Getenv("HEARTH_HUB_AUDIENCE"))
+	cfg.HubCAFile = strings.TrimSpace(os.Getenv("HEARTH_HUB_CA_FILE"))
 	if cfg.HubJWKSURL != "" {
 		if u, err := url.Parse(cfg.HubJWKSURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			fail("HEARTH_HUB_JWKS_URL must be an absolute http or https URL, got %q", cfg.HubJWKSURL)

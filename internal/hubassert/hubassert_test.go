@@ -5,9 +5,12 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -162,5 +165,30 @@ func TestNewNeedsBoth(t *testing.T) {
 	}
 	if _, err := New(Options{JWKSURL: "http://x"}); err == nil {
 		t.Fatal("no audience should be refused")
+	}
+}
+
+func TestClientWithCATrustsAPrivateCAServerAndRefusesWithout(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) }))
+	defer srv.Close()
+	f := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(f, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := ClientWithCA(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp, err := c.Get(srv.URL); err != nil {
+		t.Fatalf("with the CA: %v", err)
+	} else {
+		resp.Body.Close()
+	}
+	plain, _ := ClientWithCA("")
+	if _, err := plain.Get(srv.URL); err == nil {
+		t.Fatal("without the CA the private server was trusted")
+	}
+	if _, err := ClientWithCA(filepath.Join(t.TempDir(), "missing")); err == nil {
+		t.Fatal("a missing CA file was accepted")
 	}
 }
