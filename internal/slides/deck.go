@@ -198,10 +198,11 @@ func validCrop(s string) bool {
 
 // Table is what an item of kind table holds.
 type Table struct {
-	Rows [][]string `json:"rows"`
-	Head bool       `json:"head,omitempty"`
-	CW   []float64  `json:"cw,omitempty"` // column widths as proportions
-	MG   [][4]int   `json:"mg,omitempty"` // merged cells: row, column, rows spanned, columns spanned
+	Rows [][]string        `json:"rows"`
+	Head bool              `json:"head,omitempty"`
+	CW   []float64         `json:"cw,omitempty"` // column widths as proportions
+	MG   [][4]int          `json:"mg,omitempty"` // merged cells: row, column, rows spanned, columns spanned
+	FL   map[string]string `json:"fl,omitempty"` // cell fill colors, keyed "row,column"
 }
 
 const (
@@ -225,6 +226,20 @@ func validMerges(mg [][4]int, rows, cols int) bool {
 				}
 				seen[[2]int{r, c}] = true
 			}
+		}
+	}
+	return true
+}
+
+// validFills checks that every cell fill names a cell of the table and a six digit color.
+func validFills(fl map[string]string, rows, cols int) bool {
+	if len(fl) > rows*cols {
+		return false
+	}
+	for k, v := range fl {
+		var r, c int
+		if n, err := fmt.Sscanf(k, "%d,%d", &r, &c); n != 2 || err != nil || k != fmt.Sprintf("%d,%d", r, c) || r < 0 || c < 0 || r >= rows || c >= cols || !colorRE.MatchString(v) {
+			return false
 		}
 	}
 	return true
@@ -277,7 +292,7 @@ func validTable(s string) bool {
 			}
 		}
 	}
-	if !validMerges(t.MG, len(t.Rows), cols) {
+	if !validMerges(t.MG, len(t.Rows), cols) || !validFills(t.FL, len(t.Rows), cols) {
 		return false
 	}
 	if len(t.CW) != 0 {

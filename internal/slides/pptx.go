@@ -129,7 +129,7 @@ func (d *Deck) PPTX() ([]byte, error) {
 				ln += `</a:ln>`
 				fmt.Fprintf(&sb, `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="%d" name="Line %d"%s/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr>%s<a:prstGeom prst="line"><a:avLst/></a:prstGeom>%s</p:spPr></p:cxnSp>`, id, id, descr(e), xfrmOf(e, scale), ln)
 			default:
-				geom := map[string]string{"ellipse": "ellipse", "round": "roundRect", "tri": "triangle", "diamond": "diamond", "star": "star5", "rarrow": "rightArrow", "larrow": "leftArrow"}[e.T]
+				geom := geomOf(e.T)
 				if geom == "" {
 					geom = "rect"
 				}
@@ -990,6 +990,9 @@ type xFrame struct {
 						T string `xml:"t"`
 					} `xml:"r"`
 				} `xml:"txBody>p"`
+				Fill struct {
+					Val string `xml:"val,attr"`
+				} `xml:"tcPr>solidFill>srgbClr"`
 			} `xml:"tc"`
 		} `xml:"tr"`
 	} `xml:"graphic>graphicData>tbl"`
@@ -1022,6 +1025,12 @@ func tableEl(f xFrame, k float64) El {
 					}
 				}
 				lines = append(lines, sb.String())
+			}
+			if v := "#" + strings.ToLower(c.Fill.Val); len(v) == 7 && colorRE.MatchString(v) && !(t.Head && len(t.Rows) == 0) {
+				if t.FL == nil {
+					t.FL = map[string]string{}
+				}
+				t.FL[fmt.Sprintf("%d,%d", len(t.Rows), i)] = v
 			}
 			row[i] = strings.TrimRight(strings.Join(lines, "\n"), "\n")
 			if len(row[i]) > maxTblCell {
@@ -1132,6 +1141,9 @@ func tableXML(e El, id int, scale float64) string {
 			fill := `<a:noFill/>`
 			if t.Head && ri == 0 {
 				fill = `<a:solidFill><a:srgbClr val="` + hex6(orStr(e.Fill, "#e9ecef")) + `"/></a:solidFill>`
+			}
+			if cf := t.FL[fmt.Sprintf("%d,%d", ri, ci)]; cf != "" {
+				fill = `<a:solidFill><a:srgbClr val="` + hex6(cf) + `"/></a:solidFill>`
 			}
 			sb.WriteString(`</a:txBody><a:tcPr>`)
 			for _, side := range []string{"lnL", "lnR", "lnT", "lnB"} {
