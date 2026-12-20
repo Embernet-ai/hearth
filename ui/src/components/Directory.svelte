@@ -83,18 +83,12 @@
 </section>
 {/snippet}
 {#if known || projects.length}
-  {#if compact}
-    <details class="dirfold"><summary>Departments{#if entries.length} <span class="muted small">{entries.length}</span>{/if}</summary>{@render dir()}</details>
-  {:else}{@render dir()}{/if}
+  <!-- A list of one kind (Tasks, Work orders) draws no folder row at all: the side panel already lists the departments, and the list's own
+       toolbar has a Department filter (DeptFilter.svelte), so nothing is lost and nothing is shown twice. -->
+  {#if !compact}{@render dir()}{/if}
 {/if}
 
 <style>
-  .dirfold { margin: 0 0 var(--s-2); }
-  .dirfold > summary { cursor: pointer; font-size: var(--t-sm); color: var(--muted); list-style: none; display: inline-flex; gap: var(--s-2); align-items: center; padding: 2px 0; }
-  .dirfold > summary::-webkit-details-marker { display: none; }
-  .dirfold > summary::before { content: '\25B8'; font-size: 0.9em; }
-  .dirfold[open] > summary::before { content: '\25BE'; }
-  .dirfold[open] > summary { margin-bottom: var(--s-2); }
   /* A department's folders as one dense list: a row each, a hairline between, the sub-folders written inline on their row. */
   .directory { margin: 0 0 var(--s-4); }
   .dirpath { font-size: var(--t-sm); margin: 0 0 var(--s-2); display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-2); align-items: baseline; }
