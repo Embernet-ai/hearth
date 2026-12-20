@@ -8,14 +8,18 @@ import (
 	"net/http"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
+	"github.com/Embernet-ai/hearth/internal/channels"
 )
 
 // chatPane draws the chat screen with a pane in the place of a conversation.
 func (s *Server) chatPane(w http.ResponseWriter, r *http.Request, pane, title string, fill func(*page) bool) {
 	id := auth.From(r.Context())
-	rail, err := s.channels.List(r.Context(), id.OrgID, id.PrincipalID)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "channel rail", "error", err)
+	var rail []*channels.Channel
+	if s.channels != nil {
+		var err error
+		if rail, err = s.channels.List(r.Context(), id.OrgID, id.PrincipalID); err != nil {
+			s.log.ErrorContext(r.Context(), "channel rail", "error", err)
+		}
 	}
 	p := page{Title: title, Channels: rail, ChatPane: pane}
 	if !fill(&p) {
