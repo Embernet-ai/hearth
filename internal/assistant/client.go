@@ -30,11 +30,16 @@ type Config struct {
 	// EmbedModel is the model that turns text into vectors for the Notebook (POST {base}/embeddings). Empty means the Notebook ranks
 	// by keywords alone.
 	EmbedModel string
+	// ImageModel is the model that draws pictures for Documents (POST {base}/images/generations). Empty means Documents says no picture
+	// model is connected.
+	ImageModel string
 	// APIKey is sent as a bearer token when set.
 	APIKey string
 	// Timeout bounds one call. A model on a GPU that is loading it can take minutes on its first answer.
 	Timeout time.Duration
 }
+
+func jsonDecode(r io.Reader, v any) error { return json.NewDecoder(r).Decode(v) }
 
 // Enabled reports whether the assistant has somewhere to go.
 func (c Config) Enabled() bool {

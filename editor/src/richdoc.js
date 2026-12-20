@@ -21,6 +21,7 @@ import { Marks, marksKey } from './marks.js'
 import { installExtras } from './extras-ui.js'
 import { installPanels } from './panels.js'
 import { installEsign } from './esign.js'
+import { installAssist } from './assist.js'
 import { LayoutPlugin, layoutState, geometry, redraw, GAP, rectOf, zoomOf } from './pages.js'
 
 const carets = new PluginKey('hearthCarets')
@@ -1486,7 +1487,7 @@ class Session {
     window.print()
   }
 
-  dialog(title, body, apply) {
+  dialog(title, body, apply, okLabel) {
     const d = document.createElement('dialog')
     d.className = 'rd-dialog'
     d.setAttribute('aria-label', title)
@@ -1500,7 +1501,7 @@ class Session {
     row.className = 'row rd-dialog-row'
     const ok = document.createElement('button')
     ok.type = 'button'
-    ok.textContent = 'Apply'
+    ok.textContent = okLabel || 'Apply'
     const no = document.createElement('button')
     no.type = 'button'
     no.className = 'ghost'
@@ -1895,6 +1896,9 @@ class Session {
         }
       })
       t.appendChild(rep)
+      const note = mk('div', 'rd-assist-note muted small')
+      note.setAttribute('aria-live', 'polite')
+      row.appendChild(btn2('Draft a reply', () => this.draftReply(c, rep, note)))
       row.appendChild(btn2(isDone ? 'Reopen' : 'Resolve', () => this.actOn(c.id, { do: isDone ? 'reopen' : 'resolve' })))
       const sel = document.createElement('select')
       sel.className = 'rd-select'
@@ -1914,6 +1918,7 @@ class Session {
       row.appendChild(sel)
       row.appendChild(btn2('Delete', () => this.actOn(c.id, { do: 'delete' })))
       t.appendChild(row)
+      t.appendChild(note)
       return t
     }
     for (const c of open) el.appendChild(draw(c, false))
@@ -2136,6 +2141,7 @@ async function uploadImage(id, file) {
 installExtras(Session)
 installPanels(Session)
 installEsign(Session)
+installAssist(Session)
 
 function btn(label, title, cmd, active) {
   const b = document.createElement('button')
@@ -2275,6 +2281,11 @@ function toolbar(s) {
     btn('Gallery', 'Template gallery', () => s.galleryDialog()),
     btn('Keys', 'Keyboard shortcuts (Ctrl+/)', () => s.shortcutsDialog()),
     btn('Spelling', 'Spelling and grammar check, and your dictionary', () => s.spellingDialog()),
+    btn('Translate', 'Translate document', () => s.translateDialog()),
+    btn('Write', 'Help me write', () => s.assistPanel()),
+    btn('Generate', 'Generate an image', () => s.imagePanel()),
+    btn('Listen', 'Listen to this tab', () => s.listenPanel(false)),
+    btn('Listen summary', 'Listen to document summary', () => s.listenPanel(true)),
     btn('Notes', 'Notes beside the document', () => s.notesPanel()),
     btn('Meeting notes', 'Meeting notes from a calendar event', () => s.meetingNotesPanel()),
     btn('Meet', 'Meet beside the document', () => s.meetPanel()),
@@ -2416,9 +2427,9 @@ function arrange(flat, s) {
     ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', '|', 'Make a copy', 'Keep available offline', 'Keep available offline', 'Email this document', 'Publish to the web and sharing limits', '|', 'Template gallery', '|', 'Page setup', 'Print (Ctrl+P)']],
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)', 'Paint format']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
-    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
+    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
     ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
-    ['Tools', ['Spelling and grammar check, and your dictionary', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', 'Request signatures (eSignature)', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
+    ['Tools', ['Spelling and grammar check, and your dictionary', 'Translate document', 'Help me write', 'Listen to this tab', 'Listen to document summary', '|', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', 'Request signatures (eSignature)', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
   ]
   const EXTRA = {
     Edit: (p, path) => {
@@ -2641,6 +2652,8 @@ function viewBar(s) {
   }
   b.appendChild(btn('Suggestions', 'Show or hide the suggestions', () => s.toggleSuggestions(), 'suggest-toggle'))
   b.appendChild(btn('Find', 'Find (Ctrl+F)', () => s.openFind()))
+  b.appendChild(btn('Translate', 'Translate document', () => s.translateDialog()))
+  b.appendChild(btn('Listen', 'Listen to this tab', () => s.listenPanel(false)))
   b.appendChild(btn('.docx', 'Download as Word (.docx)', () => s.download('docx')))
   b.appendChild(btn('.pdf', 'Download as PDF (.pdf)', () => s.download('pdf')))
   b.appendChild(btn('Print', 'Print (Ctrl+P)', () => s.print()))
@@ -2683,6 +2696,7 @@ export function mount(host) {
       s.drawLines()
       if (!canEdit) host.insertBefore(viewBar(s), host.querySelector('.rd-body'))
       s.extrasStart()
+      s.assistFloatStart()
       s.outline()
       s.editor.on('update', () => s.outlineSoon())
       s.loadComments()

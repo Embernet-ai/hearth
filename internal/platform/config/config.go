@@ -224,6 +224,8 @@ type Config struct {
 	// Mox is the mail server app: Hearth fills in the mail settings from it, and manages its group addresses and aliases through its
 	// admin API. MoxAdminURL is http://mox.ns.svc:1080, MoxAdminPassword the admin password, MoxDomain the mail domain.
 	MoxIMAPHost, MoxSMTPHost, MoxAdminURL, MoxAdminPassword, MoxDomain string
+	// AssistantImageModel is the model Documents draws pictures with, on the same server. Empty means no picture model.
+	AssistantImageModel string
 	// AssistantEmbedModel is the model the Notebook embeds with, on the same server.
 	AssistantEmbedModel string
 	AssistantModel      string
@@ -593,6 +595,7 @@ func Load() (*Config, error) {
 	cfg.MoxAdminURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_MOX_ADMIN_URL")), "/")
 	cfg.MoxAdminPassword = strings.TrimSpace(os.Getenv("HEARTH_MOX_ADMIN_PASSWORD"))
 	cfg.MoxDomain = strings.TrimSpace(os.Getenv("HEARTH_MOX_DOMAIN"))
+	cfg.AssistantImageModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_IMAGE_MODEL"))
 	cfg.AssistantAPIKey = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_API_KEY"))
 	// The Notebook's embedding model. nomic-embed-text is what the private model app carries for it.
 	cfg.AssistantEmbedModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_EMBED_MODEL"))

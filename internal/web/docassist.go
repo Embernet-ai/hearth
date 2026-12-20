@@ -1,0 +1,231 @@
+package web
+
+// The assistant inside Documents: Tools, Translate document; Help me write and Refine on a selection; Generate an image; Listen
+// to a summary; and a drafted reply in a comment thread. Every call goes to the model the customer connected to Hearth's assistant
+// (internal/assistant) and nowhere else. With no model connected each answers plainly that there is none, and the rest of
+// Documents carries on.
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/Embernet-ai/hearth/internal/assistant"
+	"github.com/Embernet-ai/hearth/internal/auth"
+	"github.com/Embernet-ai/hearth/internal/docassist"
+	"github.com/Embernet-ai/hearth/internal/docexport"
+	"github.com/Embernet-ai/hearth/internal/docs"
+)
+
+const noModelText = "No assistant model is connected to Hearth. An admin connects one under Settings, Assistant, or installs Hearth with Private AI."
+
+// docAssistOff says why the assistant cannot answer, as the editor shows it.
+func (s *Server) docAssistOff() string {
+	if s.ai == nil || !s.ai.Enabled() {
+		return noModelText
+	}
+	return ""
+}
+
+// assistFail turns a model error into an answer the editor can show: no model, no picture model, or the model's own trouble.
+func (s *Server) assistFail(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, assistant.ErrOff):
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": noModelText, "off": true})
+	case errors.Is(err, assistant.ErrNoImageModel):
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "No picture model is connected. An admin names one for the assistant's model server (the chart's assistant.imageModel).", "off": true})
+	case errors.Is(err, context.DeadlineExceeded):
+		s.writeJSON(w, http.StatusGatewayTimeout, map[string]any{"error": "The model took too long to answer. Try again, or try a shorter piece of text."})
+	default:
+		s.log.WarnContext(r.Context(), "document assistant", "error", err)
+		s.writeJSON(w, http.StatusBadGateway, map[string]any{"error": "The model could not answer: " + err.Error()})
+	}
+}
+
+func (s *Server) docComplete(r *http.Request, id *auth.Identity) docassist.Complete {
+	return func(ctx context.Context, purpose, system, user string) (string, error) {
+		return s.ai.Complete(ctx, id.OrgID, id.PrincipalID, purpose, system, user)
+	}
+}
+
+func (s *Server) assistContext(r *http.Request) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(r.Context(), 8*time.Minute)
+}
+
+// getDocAssist tells the editor whether a model is connected, what it can draw, and the languages Translate offers.
+func (s *Server) getDocAssist(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if _, _, ok := s.canEditDoc(r, id, r.PathValue("id")); !ok {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such document"})
+		return
+	}
+	off := s.docAssistOff()
+	s.writeJSON(w, http.StatusOK, map[string]any{"on": off == "", "message": off, "images": off == "" && s.ai.ImageEnabled(), "languages": docassist.Languages})
+}
+
+// postDocTranslate makes a translated copy of the document and answers with where it is. The original is never touched.
+func (s *Server) postDocTranslate(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	d, _, ok := s.canEditDoc(r, id, r.PathValue("id"))
+	if !ok {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such document"})
+		return
+	}
+	if s.refuseViewerDownload(w, r, id, d) {
+		return
+	}
+	var b struct{ Title, Language string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&b); err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
+		return
+	}
+	lang, known := docassist.LanguageName(b.Language)
+	if !known {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "pick a language from the list"})
+		return
+	}
+	if off := s.docAssistOff(); off != "" {
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": off, "off": true})
+		return
+	}
+	if d.BodyFormat != docs.BodyRich {
+		s.writeJSON(w, http.StatusConflict, map[string]string{"error": "open the document in the editor once before translating it"})
+		return
+	}
+	doc, err := docexport.Parse(d.Body)
+	if err != nil {
+		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "this document could not be read"})
+		return
+	}
+	ctx, stop := s.assistContext(r)
+	defer stop()
+	title, err := docassist.Translate(ctx, s.docComplete(r, id), doc, d.Title, lang)
+	if err != nil {
+		s.assistFail(w, r, err)
+		return
+	}
+	if t := strings.TrimSpace(b.Title); t != "" {
+		title = t
+	}
+	if title == "" {
+		title = "Translation of " + d.Title
+	}
+	nd, err := s.docs.CreateRich(r.Context(), id.OrgID, id.Subjects, title)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "translate create", "error", err)
+		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the translated copy could not be made"})
+		return
+	}
+	out, _ := json.Marshal(doc)
+	if err := s.docs.SetRichBody(r.Context(), id.OrgID, id.Subjects, nd.ID, string(out)); err != nil {
+		s.log.ErrorContext(r.Context(), "translate body", "error", err)
+		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the translated copy could not be saved"})
+		return
+	}
+	s.notify(id.OrgID, "documents")
+	s.writeJSON(w, http.StatusOK, map[string]string{"id": nd.ID, "url": "/write/" + nd.ID, "title": title, "language": lang})
+}
+
+// postDocAssist writes, rewrites or summarizes text for the person, who decides whether it goes into the document.
+func (s *Server) postDocAssist(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	_, can, ok := s.canEditDoc(r, id, r.PathValue("id"))
+	if !ok {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such document"})
+		return
+	}
+	var b struct{ Action, Prompt, Text, Context string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&b); err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
+		return
+	}
+	// a reader may have a document summarized; only someone who can edit has it written or changed
+	if !can && b.Action != "summarize" {
+		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "only someone who can edit the document has the assistant write in it"})
+		return
+	}
+	if off := s.docAssistOff(); off != "" {
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": off, "off": true})
+		return
+	}
+	ctx, stop := s.assistContext(r)
+	defer stop()
+	text, err := docassist.Assist(ctx, s.docComplete(r, id), docassist.Request{Action: b.Action, Prompt: b.Prompt, Text: b.Text, Context: b.Context})
+	if err != nil {
+		var ask docassist.AskError
+		if errors.As(err, &ask) {
+			s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		s.assistFail(w, r, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]string{"text": text})
+}
+
+// postDocAssistImage draws one picture from words and returns it for the editor to store in the document's files.
+func (s *Server) postDocAssistImage(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	_, can, ok := s.canEditDoc(r, id, r.PathValue("id"))
+	if !ok || !can {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such document"})
+		return
+	}
+	var b struct{ Prompt string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&b); err != nil || strings.TrimSpace(b.Prompt) == "" {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "describe the picture you want"})
+		return
+	}
+	if off := s.docAssistOff(); off != "" {
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": off, "off": true})
+		return
+	}
+	ctx, stop := s.assistContext(r)
+	defer stop()
+	img, ct, err := s.ai.Draw(ctx, id.OrgID, id.PrincipalID, strings.TrimSpace(b.Prompt))
+	if err != nil {
+		s.assistFail(w, r, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]string{"type": ct, "data": base64.StdEncoding.EncodeToString(img)})
+}
+
+// postDocAssistReply drafts a reply to a comment thread. Anyone who can open the document may ask for one; the person sends it.
+func (s *Server) postDocAssistReply(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if _, _, ok := s.canEditDoc(r, id, r.PathValue("id")); !ok {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such document"})
+		return
+	}
+	var b struct {
+		Quote       string
+		Thread      []docassist.Message
+		Instruction string
+		Context     string
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&b); err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
+		return
+	}
+	if off := s.docAssistOff(); off != "" {
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": off, "off": true})
+		return
+	}
+	ctx, stop := s.assistContext(r)
+	defer stop()
+	text, err := docassist.Reply(ctx, s.docComplete(r, id), id.DisplayName, b.Quote, b.Thread, b.Instruction, b.Context)
+	if err != nil {
+		var ask docassist.AskError
+		if errors.As(err, &ask) {
+			s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		s.assistFail(w, r, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]string{"text": text})
+}

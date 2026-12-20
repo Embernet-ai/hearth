@@ -2196,3 +2196,16 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .rd-esign-log { display: flex; flex-direction: column; gap: .15rem; }
 .rd-field-inline { display: flex; gap: .4rem; align-items: flex-start; font-size: .9rem; }
 .rd-esign-fields { flex-wrap: wrap; gap: .3rem; }
+/* the assistant in Documents: Refine by a selection, Help me write, Generate an image */
+.rd-refine-float { position: absolute; z-index: 20; font-size: .8rem; padding: .15rem .6rem; border-radius: 1rem; border: 1px solid var(--line, #d0d4da); background: var(--panel, #fff); color: inherit; box-shadow: 0 1px 4px #0003; cursor: pointer; }
+.rd-refine-menu { position: absolute; z-index: 21; display: flex; flex-direction: column; min-width: 9rem; padding: .25rem; border: 1px solid var(--line, #d0d4da); border-radius: .5rem; background: var(--panel, #fff); box-shadow: 0 2px 8px #0003; }
+.rd-refine-menu[hidden], .rd-refine-float[hidden] { display: none; }
+.rd-refine-menu button { text-align: left; }
+.rd-assist-off { margin: .6rem 0; padding: .5rem .7rem; border-left: 3px solid var(--warn, #b26a00); background: var(--panel-2, #0000000d); font-size: .9rem; }
+.rd-assist-text { white-space: pre-wrap; margin: .5rem 0; padding: .5rem .7rem; border: 1px solid var(--line, #d0d4da); border-radius: .4rem; max-height: 40vh; overflow: auto; }
+.rd-assist-refine { display: flex; flex-wrap: wrap; gap: .3rem; margin: .3rem 0 .6rem; }
+.rd-side textarea { width: 100%; box-sizing: border-box; margin: .4rem 0; }
+.rd-assist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .5rem; margin-top: .5rem; }
+.rd-assist-pick { padding: 0; border: 2px solid transparent; background: none; cursor: pointer; border-radius: .4rem; }
+.rd-assist-pick:hover, .rd-assist-pick:focus-visible { border-color: var(--accent, #1a73e8); }
+.rd-assist-pick img { display: block; width: 100%; border-radius: .3rem; }

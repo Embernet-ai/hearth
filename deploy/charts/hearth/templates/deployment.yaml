@@ -237,6 +237,10 @@ spec:
             - name: HEARTH_ASSISTANT_EMBED_MODEL
               value: {{ .Values.assistant.embedModel | default "nomic-embed-text" | quote }}
             {{- end }}
+            {{- if and $aiURL .Values.assistant.imageModel }}
+            - name: HEARTH_ASSISTANT_IMAGE_MODEL
+              value: {{ .Values.assistant.imageModel | quote }}
+            {{- end }}
             {{- $lk := include "hearth.companion" (dict "ctx" . "app" "livekit") | fromJson }}
             {{- if and .Values.meetings.enabled $lk.name }}
             - name: HEARTH_LIVEKIT_API_URL
