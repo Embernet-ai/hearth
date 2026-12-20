@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fromApi, iconFor, typeLabel, apiURL, searchURL, parseSearchURL, emptyFilters, runQuick, quickStatus, quick, dedupeBy, marked, activeCount } from './usearch.ts';
+import { fromApi, iconFor, typeLabel, apiURL, searchURL, parseSearchURL, emptyFilters, runQuick, quickStatus, quick, dedupeBy, marked, activeCount, askSettled, mergeAnswers } from './usearch.ts';
 
 const hit = (app, type, id, extra = {}) => ({ app, type, id, title: id, breadcrumb: [], snippet: '', url: `/x/${id}`, external: false, tags: [], ...extra });
 const reply = (hits, partial = []) => ({ q: 'x', total: hits.length, page: 1, size: 30, hits, partial });
@@ -73,4 +73,58 @@ test('the dropdown shows the best few of each type, and nothing is shown twice',
 
 test('only the highlighter\'s own tags are drawn', () => {
   assert.equal(marked('a <mark>b</mark> <script>x</script>'), 'a <mark>b</mark> x');
+});
+
+test('a source that was still working is asked for once more, and its hits are merged in', async () => {
+  let calls = 0;
+  const fetcher = async () => {
+    calls += 1;
+    if (calls === 1) return { ...reply([hit('hearth', 'task', 't1')]), pending: ['ops'] };
+    return { ...reply([hit('hearth', 'task', 't1'), hit('ops', 'asset', 'a1')]), pending: [] };
+  };
+  const seen = [];
+  await askSettled('/api/search?q=press', new AbortController().signal, (r, final) => seen.push([r.hits.length, final]), fetcher, 1);
+  assert.equal(calls, 2);
+  assert.deepEqual(seen, [[1, false], [2, true]]);
+});
+
+test('no source pending means one ask only', async () => {
+  let calls = 0;
+  const fetcher = async () => { calls += 1; return { ...reply([hit('hearth', 'task', 't1')]), pending: [] }; };
+  const seen = [];
+  await askSettled('/api/search?q=press', new AbortController().signal, (r, final) => seen.push(final), fetcher, 1);
+  assert.equal(calls, 1);
+  assert.deepEqual(seen, [true]);
+});
+
+test('a source still pending after the second ask is not asked a third time', async () => {
+  let calls = 0;
+  const fetcher = async () => { calls += 1; return { ...reply([hit('hearth', 'task', 't1')]), pending: ['ops'] }; };
+  await askSettled('/api/search?q=press', new AbortController().signal, () => {}, fetcher, 1);
+  assert.equal(calls, 2);
+});
+
+test('an aborted search is not asked again', async () => {
+  const ctl = new AbortController();
+  let calls = 0;
+  const fetcher = async () => { calls += 1; ctl.abort(); return { ...reply([hit('hearth', 'task', 't1')]), pending: ['ops'] }; };
+  await askSettled('/api/search?q=press', ctl.signal, () => assert.fail('an aborted search answered'), fetcher, 1);
+  assert.equal(calls, 1);
+});
+
+test('the dropdown asks the other apps again when one was pending and shows the late hits', async () => {
+  const asks = {};
+  const fetcher = async (url) => {
+    const apps = new URL(url, 'http://x').searchParams.getAll('app');
+    const key = apps.join(',');
+    asks[key] = (asks[key] ?? 0) + 1;
+    if (apps.includes('hearth')) return reply([hit('hearth', 'task', 't1')]);
+    if (asks[key] === 1) return { ...reply([hit('thoth', 'ticket', 'k1')]), pending: ['ops'] };
+    return { ...reply([hit('thoth', 'ticket', 'k1'), hit('ops', 'asset', 'a1')]), pending: [] };
+  };
+  let last;
+  await runQuick('press', new AbortController().signal, (s) => (last = s), fetcher);
+  assert.deepEqual(last.hits.map((h) => h.app), ['hearth', 'thoth', 'ops']);
+  assert.equal(last.pending.length, 0);
+  assert.equal(quickStatus(last), '');
 });

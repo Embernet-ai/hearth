@@ -32,6 +32,8 @@ export interface ApiResponse {
   hits: ApiHit[];
   facets?: Partial<Record<'app' | 'type' | 'person' | 'place' | 'status' | 'tag', ApiFacet[]>>;
   partial: { app: string; note: string }[];
+  /** Sources that were still working at the quick wait: not a fault, their answer is kept for the next ask of the same words. */
+  pending?: string[];
   tookMs?: number;
 }
 
@@ -153,6 +155,43 @@ export const defaultFetcher: Fetcher = async (url, signal) => {
   return r.json();
 };
 
+/** How long the dropdown and the page wait before asking once more for a source that was still working. */
+export const PENDING_RETRY_MS = 400;
+
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const t = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+  });
+
+/** The answer to a second ask for the same words folded into the first: one row per address, the sources' notes and the pending list from the second. */
+export function mergeAnswers(first: ApiResponse, second: ApiResponse): ApiResponse {
+  const seen = new Set(first.hits.map((h) => h.app + ':' + h.url));
+  const extra = (second.hits ?? []).filter((h) => !seen.has(h.app + ':' + h.url));
+  return { ...second, hits: [...first.hits, ...extra], total: Math.max(first.total ?? 0, second.total ?? 0, first.hits.length + extra.length), partial: second.partial ?? [], pending: second.pending ?? [] };
+}
+
+/**
+ * Ask, and when the answer says a source was still working (pending), wait a moment and ask once more, calling onAnswer with each.
+ * One more ask only: a source that is still pending after that stays pending, and the next keystroke asks again anyway.
+ */
+export async function askSettled(url: string, signal: AbortSignal, onAnswer: (r: ApiResponse, final: boolean) => void, fetcher: Fetcher = defaultFetcher, delay = PENDING_RETRY_MS): Promise<void> {
+  const first = await fetcher(url, signal);
+  if (signal.aborted) return;
+  const again = (first.pending ?? []).length > 0;
+  onAnswer(first, !again);
+  if (!again) return;
+  await pause(delay, signal);
+  if (signal.aborted) return;
+  try {
+    const second = await fetcher(url, signal);
+    if (signal.aborted) return;
+    onAnswer(mergeAnswers(first, second), true);
+  } catch {
+    if (!signal.aborted) onAnswer(first, true);
+  }
+}
+
 /** The dropdown asks Hearth and the other apps separately, so a slow sibling never holds the quick answer back. */
 export const QUICK_REQUESTS: { id: string; apps: string[] }[] = [
   { id: 'hearth', apps: ['hearth'] },
@@ -183,11 +222,15 @@ export async function runQuick(query: string, signal: AbortSignal, onUpdate: (s:
       try {
         const f = emptyFilters();
         f.app = r.apps;
-        const res = await fetcher(apiURL(query, f, 1, 30, true), signal);
-        if (signal.aborted) return;
-        const got = (res.hits ?? []).map((h) => fromApi(h));
-        const have = new Set(state.hits.map((h) => h.app + ':' + h.url));
-        state = { ...state, hits: [...state.hits, ...got.filter((h) => !have.has(h.app + ':' + h.url))].sort((a, b) => APP_ORDER(a.app) - APP_ORDER(b.app)), notes: [...state.notes, ...(res.partial ?? []).map((p) => `${APP_LABELS[p.app] ?? p.app}: ${p.note}`)] };
+        let counted = 0; // how many notes this request has already put in the state, so the second answer replaces them
+        await askSettled(apiURL(query, f, 1, 30, true), signal, (res, final) => {
+          const got = (res.hits ?? []).map((h) => fromApi(h));
+          const have = new Set(state.hits.map((h) => h.app + ':' + h.url));
+          const notes = (res.partial ?? []).map((p) => `${APP_LABELS[p.app] ?? p.app}: ${p.note}`);
+          state = { ...state, hits: [...state.hits, ...got.filter((h) => !have.has(h.app + ':' + h.url))].sort((a, b) => APP_ORDER(a.app) - APP_ORDER(b.app)), notes: [...state.notes.slice(0, state.notes.length - counted), ...notes] };
+          counted = notes.length;
+          if (!final) onUpdate(state);
+        }, fetcher);
       } catch {
         if (signal.aborted) return;
         state = { ...state, failed: [...state.failed, r.id] };
