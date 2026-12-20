@@ -98,3 +98,4 @@
 :root[data-theme] .topbar .ib:not(.primary):hover { background: var(--ctl-tonal); }
 .topbar .ib svg { display: block; }
 .topbar .railbtn-label { display: none; }
+@media (max-width: 860px) { .topbar .railbtn.ib { display: none; } }
