@@ -1872,3 +1872,16 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .rd-toc .rd-toc-page { flex: none; }
 .rd-toc .rd-toc-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 640px) { .rd-tabs { width: auto; max-height: 30vh; position: static; } }
+
+/* ---- Documents: table borders and pinned headers, picture crop, rotation and wrap (DOCSPAR6) ---- */
+.rd-doc [data-pin] table tr:first-child > th, .rd-doc [data-pin] table tr:first-child > td { position: sticky; top: 0; z-index: 2; background-clip: padding-box; }
+.rd-doc [data-pin] table tr:first-child > th:not([data-shade]) { background-color: var(--panel, #fff); }
+.rd-crop { display: inline-block; position: relative; overflow: hidden; vertical-align: bottom; max-width: 100%; }
+.rd-crop > img { position: absolute; width: var(--cw); left: var(--cl); top: var(--ct); max-width: none; height: auto; }
+.rd-doc [data-wrap="left"] { float: left; margin: 0 .8rem .4rem 0; }
+.rd-doc [data-wrap="right"] { float: right; margin: 0 0 .4rem .8rem; }
+.rd-doc [data-wrap="break"] { display: block; clear: both; margin: .4rem 0; }
+.rd-doc [data-wrap="break"][data-align="center"] { margin-left: auto; margin-right: auto; }
+.rd-doc [data-wrap="break"][data-align="right"] { margin-left: auto; }
+.rd-doc .rd-crop[data-align="center"] { display: block; margin-left: auto; margin-right: auto; }
+.rd-doc .rd-crop[data-align="right"] { display: block; margin-left: auto; }

@@ -1795,12 +1795,23 @@ class Session {
     }
   }
 
-  pickImage() {
+  // replace: the picture that is selected keeps its size, crop, rotation and wrap and takes the new file
+  async replaceImage(f) {
+    if (!f || !/^image\/(png|jpeg|gif|webp)$/.test(f.type)) return
+    try {
+      const up = await uploadImage(this.id, f)
+      this.editor.chain().focus().updateAttributes('image', { src: up.src, ratio: null }).run()
+    } catch (err) {
+      this.setSaved(err.message)
+    }
+  }
+
+  pickImage(replace) {
     const i = document.createElement('input')
     i.type = 'file'
     i.accept = 'image/png,image/jpeg,image/gif,image/webp'
-    i.multiple = true
-    i.addEventListener('change', () => this.addImages([...i.files]))
+    i.multiple = !replace
+    i.addEventListener('change', () => (replace ? this.replaceImage(i.files[0]) : this.addImages([...i.files])))
     i.click()
   }
 
@@ -2049,6 +2060,14 @@ function toolbar(s) {
     btn(ICON.split, 'Split cell', () => e().splitCell().run()),
     btn(ICON.header, 'Toggle header row', () => e().toggleHeaderRow().run()),
     btn(ICON.delTable, 'Delete table', () => e().deleteTable().run()),
+    btn('Borders', 'Table borders and shading', () => s.tableStyleDialog()),
+    btn('Sort A-Z', 'Sort the table by this column, A to Z', () => e().sortTable('asc').run()),
+    btn('Sort Z-A', 'Sort the table by this column, Z to A', () => e().sortTable('desc').run()),
+    btn('Even cols', 'Distribute columns evenly', () => e().distributeColumns().run()),
+    btn('Even rows', 'Distribute rows evenly', () => e().distributeRows().run()),
+    btn('Pin', 'Pin the header row', () => e().togglePinHeader().run()),
+    btn('Picture', 'Picture options: crop, rotate, wrap, border', () => s.imageDialog()),
+    btn('Rotate', 'Rotate the picture 90 degrees', () => s.rotateImage(90)),
   )
   return tb
 }
@@ -2096,7 +2115,7 @@ function arrange(flat, s) {
     ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', '|', 'Make a copy', '|', 'Page setup', 'Print (Ctrl+P)']],
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)', 'Paint format']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
-    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers']],
+    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
     ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
     ['Tools', ['Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
   ]
@@ -2166,7 +2185,7 @@ function arrange(flat, s) {
   // the table bar: only inside a table
   const ctx = el('div', 'rd-row rd-ctx')
   ctx.hidden = true
-  for (const k of ['Add row below', 'Add column right', 'Delete row', 'Delete column', 'Merge cells', 'Split cell', 'Toggle header row', 'Delete table']) {
+  for (const k of ['Add row below', 'Add column right', 'Delete row', 'Delete column', 'Merge cells', 'Split cell', 'Toggle header row', 'Table borders and shading', 'Sort the table by this column, A to Z', 'Sort the table by this column, Z to A', 'Distribute columns evenly', 'Distribute rows evenly', 'Pin the header row', 'Delete table']) {
     const n = take(k)
     if (n) ctx.appendChild(n)
   }
