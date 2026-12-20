@@ -147,6 +147,8 @@ everything on day one, and you stop being the human search engine.
 - **Docs, Sheets and Slides that don't make you miss the other guys.** Pivot tables, filters, named ranges, comments,
   suggesting mode, citations, PDF and EPUB import, publish to the web, and a deck builder with animations and a master.
   Five people can type in the same file at once and nobody's words get eaten.
+- **Menus where your hands go.** Docs, Sheets and Slides get a proper menu bar, a flat icon toolbar and right-click
+  menus. Slides has a pen for presenting, more shapes and custom slide sizes. Docs has notes panels and your own dictionary.
 - **One search bar that answers.** Find the task, the contact, the file, the message. Then ask it a *question* and it
   answers from your own documents with every source numbered. It cites. Your last intern did not.
 - **Schedule & Time.** Build the week, publish shifts, run the clock, approve swaps, export to payroll. **My time** shows
