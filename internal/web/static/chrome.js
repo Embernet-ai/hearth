@@ -440,8 +440,8 @@
       e.preventDefault(); closeMenus(); closeCtx(); closePop();
       var m = el("div", "hc-pop hc-ctxmenu"); m.setAttribute("role", "menu"); build(m, "Context");
       while (m.lastChild && m.lastChild.classList.contains("hc-msep")) { m.removeChild(m.lastChild); }
-      document.body.appendChild(m); ctxMenu = m;
-      var w = m.getBoundingClientRect(); m.style.position = "fixed"; m.style.left = Math.max(4, Math.min(e.clientX, window.innerWidth - w.width - 4)) + "px"; m.style.top = Math.max(4, Math.min(e.clientY, window.innerHeight - w.height - 4)) + "px";
+      document.body.appendChild(m); ctxMenu = m; m.style.position = "fixed"; m.style.left = "0px"; m.style.top = "0px";
+      var w = m.getBoundingClientRect(); m.style.left = Math.max(4, Math.min(e.clientX, window.innerWidth - w.width - 4)) + "px"; m.style.top = Math.max(4, Math.min(e.clientY, window.innerHeight - w.height - 4)) + "px";
       var f = m.querySelector("button:not([disabled])"); if (f) { f.focus({ preventScroll: true }); }
       m.addEventListener("keydown", function (ev) {
         var its = Array.prototype.slice.call(m.querySelectorAll(":scope > .hc-mi > button:not([disabled])")), k = its.indexOf(document.activeElement);

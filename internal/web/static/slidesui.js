@@ -1899,7 +1899,7 @@
         if (!same) { run([put(item.id, patch)]); } else { draw(); }
       }
       // the toolbar's own controls take focus; that is not the end of typing. A click anywhere else is.
-      function inBars(n) { return n && (bar1.contains(n) || bar2.contains(n) || findBar.contains(n)); }
+      function inBars(n) { return n && ((n.closest && n.closest(".hc-pop, .hc-tb-over")) || bar1.contains(n) || bar2.contains(n) || findBar.contains(n)); }
       function onBlur(ev) { if (inBars(ev.relatedTarget)) { return; } setTimeout(function () { if (!finished && !inBars(document.activeElement) && document.activeElement !== t) { done(); } }, 0); }
       function outside(ev) { if (!t.contains(ev.target) && !inBars(ev.target)) { done(); } }
       t.addEventListener("blur", onBlur);
