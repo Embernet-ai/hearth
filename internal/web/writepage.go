@@ -16,6 +16,8 @@ import (
 type WritePage struct {
 	Doc     *docs.Document
 	CanEdit bool
+	// CanComment is true for someone who may comment but not edit, so the editor offers them the comments and nothing that changes the text.
+	CanComment bool
 }
 
 func (s *Server) openWrite(w http.ResponseWriter, r *http.Request) (*docs.Document, bool, bool) {
@@ -38,7 +40,17 @@ func (s *Server) getWrite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.Body = "" // the editing layer fetches the body and keeps it in step
-	s.render(w, r, "write", page{Title: d.Title, SpaceID: spaceOf(d), Write: &WritePage{Doc: d, CanEdit: can}})
+	id := auth.From(r.Context())
+	canComment := can
+	if !can {
+		canComment = s.az.Require(r.Context(), id.Subjects, core.Ref{Type: core.EntityDocument, ID: d.ID}, core.AccessComment) == nil
+	}
+	if !id.Guest {
+		if err := s.docs.MarkOpened(r.Context(), id.PrincipalID, d.ID); err != nil {
+			s.log.ErrorContext(r.Context(), "mark opened", "error", err)
+		}
+	}
+	s.render(w, r, "write", page{Title: d.Title, SpaceID: spaceOf(d), Write: &WritePage{Doc: d, CanEdit: can, CanComment: canComment && !can}})
 }
 
 func (s *Server) postWriteTitle(w http.ResponseWriter, r *http.Request) {

@@ -307,8 +307,7 @@ export const AutoCorrect = Extension.create({
           handleTextInput(view, from, to, text) {
             if (text.length !== 1 || !view.editable) return false
             const c = text
-            const isLetter = /[a-z]/.test(c)
-            const trigger = c === '"' || c === "'" || c === ' ' || c === '.' || c === ',' || c === ')' || c === '-' || c === '/' || isLetter
+            const trigger = c === '"' || c === "'" || c === ' ' || c === '.' || c === ',' || c === ')' || c === '-' || c === '/'
             if (!trigger) return false
             const { state } = view
             const $from = state.doc.resolve(from)
@@ -324,23 +323,35 @@ export const AutoCorrect = Extension.create({
               view.dispatch(state.tr.insertText(ch, from, to))
               return true
             }
-            if (isLetter && p.capitalize) {
-              const t = before.trimEnd()
-              const startOfPara = before.length === 0
-              const afterStop = /[.!?]$/.test(t) && /\s$/.test(before) && !/\b(e\.g|i\.e|etc|vs|mr|mrs|dr)\.$/i.test(t)
-              if (startOfPara || afterStop) {
-                // a list marker typed at the start ("a. ") is not a sentence
-                view.dispatch(state.tr.insertText(c.toUpperCase(), from, to))
-                return true
+            // A space ends a word: the word is looked up in the list and, when it opens a paragraph or a sentence, gets its capital. Nothing is changed while a word is
+            // still being typed, so what a person (or a second person at the same spot) types is what lands, and the capital arrives with the space, as in Docs.
+            if (c === ' ' && (p.substitute || p.capitalize)) {
+              const ws = before.search(/\S*$/)
+              const word = before.slice(ws)
+              if (!word) return false
+              const hit = p.substitute ? substitution(before, p.map) : null
+              let from = ws
+              let text = word
+              if (hit) {
+                from = hit.from
+                text = hit.text
               }
+              if (p.capitalize && from === ws && /^[a-z]/.test(text)) {
+                const pre = before.slice(0, ws)
+                const startOfPara = pre.length === 0 && start === $from.start()
+                const afterStop = /[.!?]\s+$/.test(pre) && !/\b(e\.g|i\.e|etc|vs|mr|mrs|dr)\.\s+$/i.test(pre)
+                if (startOfPara || afterStop) text = text.charAt(0).toUpperCase() + text.slice(1)
+              }
+              if (text === word && !hit) return false
+              view.dispatch(state.tr.insertText(text + ' ', start + from, to))
+              return true
             }
-            if (p.substitute && !isLetter) {
-              // a space ends a word and the word is looked up; a ")" or "." fires at once when no longer entry still starts the same way
-              const word = c === ' ' ? before : before + c
-              const hit = c === ' ' || c === ')' || c === '.' ? substitution(word, p.map) : null
-              if (hit && (c === ' ' || ![...p.map.keys()].some((k) => k.length > word.length - hit.from && k.startsWith(word.slice(hit.from))))) {
-                const tr = state.tr.insertText(hit.text + (c === ' ' ? ' ' : ''), start + hit.from, to)
-                view.dispatch(tr)
+            if (p.substitute && c !== ' ') {
+              // a ")" or "." fires at once when no longer entry still starts the same way
+              const word = before + c
+              const hit = c === ')' || c === '.' ? substitution(word, p.map) : null
+              if (hit && ![...p.map.keys()].some((k) => k.length > word.length - hit.from && k.startsWith(word.slice(hit.from)))) {
+                view.dispatch(state.tr.insertText(hit.text, start + hit.from, to))
                 return true
               }
             }

@@ -1917,3 +1917,9 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .rd-card pre { margin: .3rem 0 0; white-space: pre-wrap; font-size: .7rem; max-height: 5rem; overflow: hidden; }
 .rd-keys td { padding: .15rem .8rem .15rem 0; }
 .rd-keys td:last-child { font-family: monospace; }
+::highlight(rd-misspelled) { text-decoration: underline wavy #e03131; text-decoration-skip-ink: none; }
+.rd-side { width: 18rem; }
+.rd-side[hidden] { display: none; }
+.rd-note, .rd-event { border: 1px solid var(--line, #d0d4da); border-radius: .4rem; padding: .4rem .5rem; display: flex; flex-direction: column; gap: .25rem; }
+.rd-spell-row { align-items: center; gap: .5rem; flex-wrap: wrap; }
+@media (max-width: 640px) { .rd-side { width: auto; max-height: 40vh; position: static; } }

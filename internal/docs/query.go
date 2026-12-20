@@ -184,12 +184,14 @@ type column struct {
 // columns is the whole filterable, sortable, groupable surface. Adding a field
 // to a view means adding a row here, and nothing else.
 var columns = map[string]column{
-	"title":     {sel: "d.title", filt: "d.title", kind: kindText, label: "Title"},
-	"kind":      {sel: "d.kind", filt: "d.kind", kind: kindText, label: "Kind"},
-	"owner":     {sel: "d.owner_id::text", filt: "d.owner_id", kind: kindID, label: "Owner"},
-	"space":     {sel: "d.space_id::text", filt: "d.space_id", kind: kindID, label: "Space"},
-	"created":   {sel: "d.created_at", filt: "d.created_at", kind: kindTime, label: "Created"},
-	"updated":   {sel: "d.updated_at", filt: "d.updated_at", kind: kindTime, label: "Updated"},
+	"title":   {sel: "d.title", filt: "d.title", kind: kindText, label: "Title"},
+	"kind":    {sel: "d.kind", filt: "d.kind", kind: kindText, label: "Kind"},
+	"owner":   {sel: "d.owner_id::text", filt: "d.owner_id", kind: kindID, label: "Owner"},
+	"space":   {sel: "d.space_id::text", filt: "d.space_id", kind: kindID, label: "Space"},
+	"created": {sel: "d.created_at", filt: "d.created_at", kind: kindTime, label: "Created"},
+	"updated": {sel: "d.updated_at", filt: "d.updated_at", kind: kindTime, label: "Updated"},
+	// opened is the viewer's own last-opened time. The list fills it in after the query, so it has no column of its own to sort or filter on.
+	"opened":    {sel: "NULL::timestamptz", filt: "NULL::timestamptz", kind: kindTime, label: "Last opened by me"},
 	"status":    {sel: "t.status", filt: "t.status", kind: kindText, label: "Status", task: true},
 	"priority":  {sel: "t.priority", filt: "t.priority", kind: kindNumber, label: "Priority", task: true},
 	"assignee":  {sel: "t.assignee_id::text", filt: "t.assignee_id", kind: kindID, label: "Assignee", task: true},
@@ -216,7 +218,7 @@ var TableColumns = []Field{Col("title"), Col("kind"), Col("status"), Col("priori
 // they are offered.
 var SelectableColumns = []string{
 	"title", "kind", "status", "priority", "assignee", "due",
-	"started", "completed", "owner", "created", "updated",
+	"started", "completed", "owner", "created", "updated", "opened",
 }
 
 // GroupableColumns lists the built-in fields a board can group by. Grouping by

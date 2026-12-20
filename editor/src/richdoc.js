@@ -18,6 +18,7 @@ import { pageOf, PAPER, PAGE_DEFAULT } from './layout-nodes.js'
 import { TYPES as PARA_TYPES, snap, cleanTabs, stopsOf, LEADERS } from './indent.js'
 import { Marks, marksKey } from './marks.js'
 import { installExtras } from './extras-ui.js'
+import { installPanels } from './panels.js'
 import { LayoutPlugin, layoutState, geometry, redraw, GAP, rectOf, zoomOf } from './pages.js'
 
 const carets = new PluginKey('hearthCarets')
@@ -1664,9 +1665,26 @@ class Session {
       return
     }
     this.pendingSel = null
+    // someone who may comment but not edit leaves the text alone: the comment keeps the words it was made on
+    if (!this.canEdit) return this.loadComments()
     const size = this.editor.state.doc.content.size
     this.editor.chain().setTextSelection({ from: Math.min(p.from, size), to: Math.min(p.to, size) }).setMark('comment', { id: mark }).run()
     await this.loadComments()
+  }
+
+  // find the words a comment was made on when the text carries no mark for it, and select them
+  selectQuote(quote) {
+    if (!quote) return
+    let hit = null
+    this.editor.state.doc.descendants((node, pos) => {
+      if (hit || !node.isTextblock) return !hit
+      const i = node.textContent.indexOf(quote.slice(0, 80))
+      if (i >= 0) hit = { from: pos + 1 + i, to: pos + 1 + i + Math.min(quote.length, 80) }
+      return false
+    })
+    if (hit) {
+      this.editor.chain().focus().setTextSelection(hit).scrollIntoView().run()
+    }
   }
 
   async actOn(cid, body) {
@@ -1721,7 +1739,8 @@ class Session {
       const q = mk('div', 'rd-quote', '\u201c' + ((c.anchor && c.anchor.quote) || '') + '\u201d')
       q.addEventListener('click', () => {
         const m = this.host.querySelector(`.rd-comment[data-comment="${c.anchor.mark}"]`)
-        if (m) m.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        if (m) return m.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        this.selectQuote((c.anchor && c.anchor.quote) || '')
       })
       t.appendChild(q)
       const all = [c, ...this.threads.filter((x) => x.parent_id === c.id)]
@@ -1979,6 +1998,7 @@ async function uploadImage(id, file) {
 }
 
 installExtras(Session)
+installPanels(Session)
 
 function btn(label, title, cmd, active) {
   const b = document.createElement('button')
@@ -2117,6 +2137,10 @@ function toolbar(s) {
     btn('Email', 'Email this document', () => s.emailDialog()),
     btn('Gallery', 'Template gallery', () => s.galleryDialog()),
     btn('Keys', 'Keyboard shortcuts (Ctrl+/)', () => s.shortcutsDialog()),
+    btn('Spelling', 'Spelling and grammar check, and your dictionary', () => s.spellingDialog()),
+    btn('Notes', 'Notes beside the document', () => s.notesPanel()),
+    btn('Meeting notes', 'Meeting notes from a calendar event', () => s.meetingNotesPanel()),
+    btn('Meet', 'Meet beside the document', () => s.meetPanel()),
     btn('Web', 'Publish to the web and sharing limits', () => s.webDialog()),
     btn('Accessibility', 'Accessibility checker', () => s.a11yDialog()),
     btn('Bookmark', 'Insert a bookmark', () => s.bookmarkDialog()),
@@ -2255,7 +2279,7 @@ function arrange(flat, s) {
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
     ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
     ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
-    ['Tools', ['Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
+    ['Tools', ['Spelling and grammar check, and your dictionary', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
   ]
   const panels = menus.map(([name, keys]) => {
     const wrap = el('div', 'dk-menu')
@@ -2460,6 +2484,10 @@ function viewBar(s) {
   const b = document.createElement('div')
   b.className = 'rd-toolbar'
   b.appendChild(btn('Outline', 'Show or hide the outline', () => s.toggleOutline(), 'outline-toggle'))
+  if (s.canComment) {
+    b.appendChild(btn('Comments', 'Show or hide the comments', () => s.toggleComments(), 'comments-toggle'))
+    b.appendChild(btn('Comment', 'Comment on the selected words (Ctrl+Alt+M)', () => s.startComment()))
+  }
   b.appendChild(btn('Suggestions', 'Show or hide the suggestions', () => s.toggleSuggestions(), 'suggest-toggle'))
   b.appendChild(btn('Find', 'Find (Ctrl+F)', () => s.openFind()))
   b.appendChild(btn('.docx', 'Download as Word (.docx)', () => s.download('docx')))
@@ -2473,9 +2501,11 @@ export function mount(host) {
   host.hearthRichdoc = true
   const id = host.dataset.richdoc
   const canEdit = host.dataset.edit === '1'
+  const canComment = host.dataset.comment === '1'
   host.classList.add('rd')
   host.innerHTML = '<div class="rd-bar"><span class="rd-peers"></span><span class="rd-saved muted small"></span></div><div class="rd-body"><aside class="rd-outline" aria-label="Outline" hidden></aside><div class="rd-scroll"><div class="rd-zoom"><div class="rd-zin"></div></div></div><aside class="rd-comments" aria-label="Comments" hidden></aside><aside class="rd-suggest" aria-label="Suggestions" hidden></aside></div><div class="rd-status muted small"><span class="rd-count"></span><span class="rd-viewctl"><label class="rd-zoomlbl">Zoom <select class="rd-zoomsel" aria-label="Zoom"><option value="fit">Fit width</option><option value="50">50%</option><option value="75">75%</option><option value="90">90%</option><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></label><button type="button" class="ghost small rd-compactbtn" aria-pressed="false" title="Compact controls (Ctrl+Shift+F)">Controls</button></span></div>'
   const s = new Session(host, id, canEdit)
+  s.canComment = canComment
   host.hearthSession = s
   s.start()
     .then(() => {
