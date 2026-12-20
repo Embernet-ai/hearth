@@ -89,7 +89,7 @@ func TestAssist(t *testing.T) {
 	if err != nil || out != "Short." {
 		t.Fatalf("%q %v", out, err)
 	}
-	if !strings.Contains(gotSys, "shorter") || !strings.Contains(gotUser, "A long sentence here.") {
+	if !strings.Contains(gotSys, "shorter") || !strings.Contains(gotSys, "stays one paragraph") || !strings.Contains(gotUser, "A long sentence here.") {
 		t.Errorf("prompt: %s | %s", gotSys, gotUser)
 	}
 	for _, r := range []Request{{Action: "write"}, {Action: "refine", Prompt: "x"}, {Action: "shorten"}, {Action: "nope", Text: "x"}} {

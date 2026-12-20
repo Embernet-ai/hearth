@@ -69,6 +69,9 @@ func Assist(ctx context.Context, c Complete, r Request) (string, error) {
 		}
 	}
 	sys := "You are the writing assistant inside a company's document editor. " + instr + outputRule
+	if r.Action != "write" && r.Action != "bulletize" && r.Action != "refine" {
+		sys += " Keep the text's form: a paragraph stays one paragraph of plain sentences, with no heading, label, title or list added."
+	}
 	var u strings.Builder
 	if r.Context != "" && (r.Action == "write" || r.Action == "refine") {
 		u.WriteString("The document so far, for tone and context:\n<<<\n" + r.Context + "\n>>>\n\n")
