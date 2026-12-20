@@ -1,6 +1,6 @@
 apiVersion: v2
 name: hearth
-description: Hearth, the free workspace that does everything Google Workspace does on your own hardware, plus tasks, CRM, time, assets, and work orders.
+description: Hearth, the free workspace that does everything Google Workspace does on your own hardware, plus tasks, a sales CRM, Schedule & Time, and training. One menu, one chat with meetings, and one search that answers from your own documents.
 type: application
 # One number, and both fields carry it. These used to move independently, which is
 # defensible and which produced three chart versions stranded on appVersion 0.3.1

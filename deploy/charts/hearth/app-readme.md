@@ -1,11 +1,10 @@
 # Hearth
 
-A self-hosted all-in-one workspace that does everything Google Workspace does,
-on your own hardware: business email on your own domain, calendars, team chat,
-video meetings, shared drives, documents, spreadsheets, presentations, forms,
-and an AI assistant. Work orders, assets, tasks, and documents sit
-on one entity spine, with attachments verified by digest, permissions through
-grants, live updates over SSE, local accounts, and generic OIDC single sign-on.
+Your whole team in one free workspace. It does everything Google Workspace does, on your own hardware.
+
+You get business email on your own domain, calendars with rooms and booking pages, and team chat with video meetings. Shared files, documents, spreadsheets, and presentations are there too, edited by several people at once. One search bar answers questions from your own documents and cites every source.
+
+Hearth also does the work Google never did: tasks, a sales CRM, Schedule & Time with a time clock, and training you assign in the University. One menu keeps it simple. Your mail, files, and meetings stay on your own cloud. There is one tier, with single sign-on and the audit log in it.
 
 One Go binary, Postgres, and Garage for files. That is the whole system.
 

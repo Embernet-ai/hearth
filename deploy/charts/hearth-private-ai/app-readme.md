@@ -1,8 +1,6 @@
 # Hearth with Private AI
 
-Hearth, the free workspace that does everything Google Workspace does on your own hardware, installed together with a language model
-that runs on your own GPU. Your assistant answers from your own tasks, work orders, documents, contacts and chat, as the person asking,
-and nothing leaves your building.
+Your own assistant, on your own GPU, inside the free workspace that does everything Google Workspace does. Ask it a question. It answers from your own tasks, documents, contacts, and chat, as the person asking, with the sources cited. Your prompts and files never leave your building.
 
 This is the same Hearth chart and the same image as the Hearth card, plus the Private AI model server, wired to each other for you.
 No GPU? Install Hearth: it works the same and you can connect any assistant you already use.
