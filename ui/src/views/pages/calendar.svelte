@@ -1,143 +1,115 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import { shortcut, isEditable } from '../../lib/kbd';
+  import { box, hours, isAllDay, monthNames, place, when, HOUR_PX } from '../calendar/lib';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
-  const palette = ['#60a5fa', '#34d399', '#c084fc', '#f472b6', '#22d3ee', '#fbbf24', '#fb923c', '#a3e635', '#f87171', '#2dd4bf', '#818cf8', '#e879f9'];
+  const cp: any = $derived(dot?.Cal);
   const legend = $derived((dot?.Exec?.Legend ?? []) as any[]);
-  const colorFor = (e: any) => {
-    // The company view and one person's calendar give each person their own colour, the same one on every month.
-    if (legend.length) {
-      const i = legend.findIndex((o: any) => o.Name === e?.OwnerName);
-      return palette[(i < 0 ? 0 : i) % palette.length];
-    }
-    if (!e?.Shared) return 'var(--accent)';
-    const i = (dot?.Sharing?.Others ?? []).findIndex((o: any) => o.OwnerName === e.OwnerName);
-    return palette[(i < 0 ? 0 : i) % palette.length];
-  };
-  const ownerColor = (i: number) => palette[i % palette.length];
-  const withQ = $derived((dot?.Sharing?.With ?? []).map((w) => "&with=" + encodeURIComponent(w)).join("") + (dot?.Exec?.Q ?? ""));
   const view = $derived(dot?.Exec?.View ?? "");
-  const person = $derived(dot?.Exec?.Person ?? "");
+  const person = $derived(dot?.Exec?.Person ?? cp?.Person ?? "");
+  const vw = $derived(cp?.View ?? "month");
   const named = $derived(legend.length > 0 || view === "all");
-  const heading = $derived(view === "exec" ? "Executive Calendar" : view === "all" ? "Everyone's calendar" : person ? ((dot?.Exec?.People ?? []).find((p: any) => p.ID === person)?.Name ?? "Employee") + "'s calendar" : "Calendar");
-  const monthQ = $derived(F.dateonly(dot?.Month).slice(0, 7));
+  // one colour per calendar, the person's own choice or the one it always has: the same on every page and every day
+  const colorFor = (e: any) => (cp?.Colors ?? {})[e?.Key] ?? 'var(--accent)';
+  const heading = $derived(view === "exec" ? "Executive Calendar" : view === "all" ? "Everyone's calendar" : person ? ((dot?.Exec?.People ?? []).find((p: any) => p.ID === person)?.Name ?? cp?.AgendaOf ?? "Employee") + "'s calendar" : "Calendar");
+  const keep = $derived((view ? "&view=" + view : "") + (person ? "&person=" + person : ""));
+  const hereQ = $derived(cp?.Here ?? "/calendar");
+
+  // the left list, collapsible, remembered; closed to begin with on a phone
+  let side = $state(true);
+  $effect(() => {
+    try {
+      const saved = localStorage.getItem('hearth.cal.side');
+      side = saved === null ? window.innerWidth >= 900 : saved === '1';
+    } catch { /* storage may be off */ }
+  });
+  let agendaOpen = $state(true);
+  $effect(() => { try { const a = localStorage.getItem('hearth.cal.agenda'); if (a !== null) agendaOpen = a === '1'; } catch { /* storage may be off */ } });
+  const toggleAgenda = () => {
+    agendaOpen = !agendaOpen;
+    try { localStorage.setItem('hearth.cal.agenda', agendaOpen ? '1' : '0'); } catch { /* storage may be off */ }
+  };
+  // "8:30a" for a timed event, as Google Calendar writes it in a month
+  const short = (e: any) => {
+    if (F.t(e?.AllDay) || S(e?.Kind) !== 'event' || e?.Masked) return '';
+    const [h, m] = F.timeofday(e?.StartsAt).split(':').map(Number);
+    return (h % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h < 12 ? 'a' : 'p');
+  };
+  const MORE = 3;
+  const toggleSide = () => {
+    side = !side;
+    try { localStorage.setItem('hearth.cal.side', side ? '1' : '0'); } catch { /* storage may be off */ }
+  };
+
+  // keys, as in Google Calendar: m, w, d switch the view, t is today, j and k (or n and p) step, c adds an event
+  const click = (sel: string) => (document.querySelector(sel) as HTMLElement | null)?.click();
+  const onkey = (ev: KeyboardEvent) => {
+    if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey || isEditable(ev.target)) return;
+    if ((ev.target as HTMLElement)?.closest?.('[popover]:popover-open, dialog[open]')) return;
+    const k = ev.key.toLowerCase();
+    const sel = { m: '[data-view-month]', w: '[data-view-week]', d: '[data-view-day]', t: '[data-cal-today]', j: '[data-cal-next]', n: '[data-cal-next]', k: '[data-cal-prev]', p: '[data-cal-prev]' }[k];
+    if (sel) { ev.preventDefault(); click(sel); }
+    else if (k === 'c') { ev.preventDefault(); openAdd(); }
+  };
+  $effect(() => {
+    const off = [
+      shortcut({ keys: 'm', label: 'Month view', group: 'Calendar' }), shortcut({ keys: 'w', label: 'Week view', group: 'Calendar' }),
+      shortcut({ keys: 'd', label: 'Day view', group: 'Calendar' }), shortcut({ keys: 't', label: 'Go to today', group: 'Calendar' }),
+      shortcut({ keys: 'j', label: 'Next month, week or day (also n)', group: 'Calendar' }), shortcut({ keys: 'k', label: 'Previous month, week or day (also p)', group: 'Calendar' }),
+      shortcut({ keys: 'c', label: 'Add an event', group: 'Calendar' }),
+    ];
+    return () => off.forEach((f) => f());
+  });
+
+  // the + menu and the two things it opens
+  let menu: HTMLDetailsElement | undefined = $state();
+  let addEl: HTMLElement | undefined = $state();
+  let phoneEl: HTMLElement | undefined = $state();
+  const openAdd = () => { if (menu) menu.open = false; addEl?.showPopover?.(); };
+  const openPhone = () => { if (menu) menu.open = false; phoneEl?.showPopover?.(); };
+  // an app password or a feed address that was just made is shown once: open the box it is in
+  $effect(() => { if ((dot?.DAV?.New || dot?.FeedToken) && phoneEl && !phoneEl.matches(':popover-open')) phoneEl.showPopover?.(); });
+
+  // week and day open at seven in the morning, where a working day starts
+  let tscroll: HTMLElement | undefined = $state();
+  $effect(() => { if (tscroll && vw !== 'month') tscroll.scrollTop = 7 * HOUR_PX; });
+
+  // guests: a filter over the people from the office
+  let guestQ = $state('');
+  let guestN = $state(0);
+  const countGuests = (f: HTMLElement) => { guestN = f.querySelectorAll('input[name=guests]:checked').length; };
+
+  // colours: a swatch changes one calendar's colour and saves it
+  let colorForm: HTMLFormElement | undefined = $state();
+  let colorTarget: HTMLInputElement | undefined = $state();
+  let colorValue: HTMLInputElement | undefined = $state();
+  const pick = (key: string, ev: Event) => {
+    if (!colorForm || !colorTarget || !colorValue) return;
+    colorTarget.value = key;
+    colorValue.value = (ev.currentTarget as HTMLInputElement).value;
+    colorForm.requestSubmit();
+  };
+  const startDefault = $derived((cp?.Date ?? F.dateonly(dot?.Month)) + "T09:00");
+  const endDefault = $derived((cp?.Date ?? F.dateonly(dot?.Month)) + "T10:00");
+  const dayHref = (d: string) => "/calendar?v=day&date=" + F.dateonly(d) + keep;
+  const dayName = (d: string) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(F.dateonly(d) + 'T12:00:00').getDay()];
 </script>
 
-{#snippet content(dot: any)}
-<section>
-  <h1>{heading}</h1>
-  {#if dot?.Exec?.On}
-  <nav  class="row wrap tabs"  data-exec-tabs  aria-label="Which calendar">
-    <a  class={"tab" + (!view && !person ? " on" : "")}  href={"/calendar?month=" + monthQ}>My calendar</a>
-    {#if dot?.Exec?.SpaceID}<a  class={"tab" + (view === "exec" ? " on" : "")}  href={"/calendar?view=exec&month=" + monthQ}  data-tab-exec>Executive Calendar</a>{/if}
-    <a  class={"tab" + (view === "all" ? " on" : "")}  href={"/calendar?view=all&month=" + monthQ}  data-tab-all>Everyone</a>
-    <form  method="get"  action="/calendar"  class="row picker"  data-person-picker>
-      <input  type="hidden"  name="month"  value={monthQ}>
-      <select  name="person"  aria-label="An employee's calendar"  onchange={(e) => e.currentTarget.form.requestSubmit()}>
-        <option  value="">An employee's calendar</option>
-        {#each (dot?.Exec?.People ?? []) as p}<option  value={S(p?.ID)}  selected={person === p?.ID}>{p?.Name}</option>{/each}
-      </select>
-      <noscript><button  type="submit"  class="ghost small">Open</button></noscript>
-    </form>
-  </nav>
-  {/if}
-  {#if view === "exec"}
-  <p  class="muted small">The Executive team's own calendar. Everyone on the Executive team reads it and adds to it, and nobody has to share it.</p>
-  {:else if view === "all"}
-  <p  class="muted small">Every employee's events in one place, each person in their own colour. Events they marked private show as busy.</p>
-  {:else if person}
-  <p  class="muted small">Events on this person's calendar. Events they marked private show as busy.</p>
-  {:else}
-  <p  class="muted small">
-    Your own events, your department's, and the work assigned to you that falls
-    due. Due dates are read from the tasks themselves rather than copied
-    here, so they cannot drift apart from them.
-  </p>
-  {/if}
-  {#if named && legend.length}
-  <div  class="row wrap legend"  data-people-legend>
-    {#each legend as o, i}<span  class="key"><i  style={"background:" + palette[i % palette.length]}></i>{o.Name}</span>{/each}
-  </div>
-  {/if}
-
-  <div  class="row spread">
-    <div  class="row">
-      <a  class="chip"  href={("/calendar?month=" + S(dot?.PrevMonth) + withQ)}>Previous</a>
-      <span  class="muted">{F.month(dot?.Month)}</span>
-      <a  class="chip"  href={("/calendar?month=" + S(dot?.NextMonth) + withQ)}>Next</a>
-    </div>
-  </div>
-
-  {#if dot?.Sharing && !view && !person}
-  <form  method="get"  action="/calendar"  class="row wrap legend"  data-calendars  aria-label="Calendars shown">
-    <span  class="key"><i  style="background:var(--accent)"></i>Mine</span>
-    {#each F.rng(dot?.Sharing?.Others) as [ko, o]}
-      {#if !F.t(o?.Implicit)}
-      <label  class="key"><input  type="checkbox"  name="with"  value={S(o?.OwnerID)}  style={"accent-color:" + ownerColor(Number(ko))}  checked={(dot?.Sharing?.With ?? []).includes(o?.OwnerID)}  onchange={(e) => e.currentTarget.form.requestSubmit()}><i  style={"background:" + ownerColor(Number(ko))}></i>{o?.OwnerName}{#if F.t(o?.CanEdit)} <span  class="tag">can edit</span>{/if}</label>
-      {/if}
-    {/each}
-    <noscript><button  type="submit"  class="ghost small">Show</button></noscript>
-    <input  type="hidden"  name="month"  value={F.dateonly(dot?.Month).slice(0, 7)}>
-  </form>
-  <details  class="card sharing"  data-sharing>
-    <summary>Sharing <span  class="muted small">{#if F.len(dot?.Sharing?.Mine) > 0}with {F.len(dot?.Sharing?.Mine)} {F.len(dot?.Sharing?.Mine) === 1 ? "person or team" : "people and teams"}{:else}only you{/if}</span></summary>
-    <ul  data-my-shares  class="shares">
-      {#each F.rng(dot?.Sharing?.Mine) as [km, m]}
-      <li><span>{m?.GranteeName}{#if F.eq(m?.Kind, "team")} <span  class="tag">team</span>{/if} <span  class="muted small">{#if F.t(m?.CanEdit)}can add and remove events{:else}can see it{/if}</span></span>
-        <form  method="post"  action={"/calendar/share/" + S(m?.ID) + "/remove"}><button  type="submit"  class="ghost small">Stop sharing</button></form></li>
-      {:else}
-      <li  class="muted">Your calendar is only yours.</li>
-      {/each}
-    </ul>
-    <form  method="post"  action="/calendar/share"  class="row wrap"  data-share>
-      <select  name="person"  aria-label="Colleague"><option  value="">A colleague</option>{#each F.rng(dot?.Sharing?.People) as [kp, p]}<option  value={S(p?.ID)}>{p?.Name}</option>{/each}</select>
-      <select  name="team"  aria-label="Team"><option  value="">or a team</option>{#each F.rng(dot?.Sharing?.Teams) as [kt, t]}<option  value={S(t?.ID)}>{t?.Name}</option>{/each}</select>
-      <select  name="edit"  aria-label="What they may do"><option  value="">See my events</option><option  value="1">See, add and remove events</option></select>
-      <button  type="submit">Share</button>
-    </form>
-  </details>
-  {/if}
-
-  <table  class="list calendar">
-    <thead>
-      <tr>
-        <th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th>
-        <th>Thu</th><th>Fri</th><th>Sat</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each F.rng(dot?.Days) as [k1, d1]}
-        <tr>
-          {#each F.rng(d1) as [k2, d2]}
-            <td  class={"calcell" + S((F.t(F.not(d2?.InMonth)) ? (" muted") : "")) + S((F.t(d2?.Today) ? (" on") : ""))}>
-              <div  class="small">{F.day(d2?.Date)}</div>
-              {#each F.rng(d2?.Entries) as [k3, d3]}
-                {#if F.t(d3?.DocumentID)}
-                  <a  class="tag"  href={("/documents/" + S(d3?.DocumentID))}>{d3?.Title}</a>
-                {:else if F.t(d3?.Link)}
-                  
-                  <a  class="tag"  href={(S(d3?.Link))}  title="from Google">{d3?.Title}</a>
-                {:else}
-                  <button  type="button"  class={"evchip hc-ev" + (d3?.Masked ? " busy" : "")}  popovertarget={"ev-" + S(d3?.ID || k3)}  style={"--c:" + colorFor(d3)}  title={S(d3?.Title)}>{#if named && d3?.OwnerName}<b>{S(d3?.OwnerName).split(" ")[0]}</b> {/if}{d3?.Title}</button>
-                  <div  popover="auto"  id={"ev-" + S(d3?.ID || k3)}  class="evpop"  style={"--c:" + colorFor(d3)}>
-                    <h4>{d3?.Title}</h4>
-                    <p  class="muted small">{F.date(d3?.StartsAt)}{#if !F.t(d3?.AllDay)}, {F.timeofday(d3?.StartsAt)} to {F.timeofday(d3?.EndsAt)}{/if}{#if F.t(d3?.OwnerName)}<br>{d3?.OwnerName}{/if}{#if F.t(d3?.Place)}<br>{d3?.Place}{/if}</p>
-                    {#if F.t(d3?.Notes)}<p  class="small">{d3?.Notes}</p>{/if}
-                    {#if F.t(d3?.Repeats)}<p  class="muted small"  data-repeats>{d3?.Repeats}{#if F.t(d3?.Changed)} &middot; this one was changed{/if}</p>{/if}
-                    {#if F.t(d3?.ID) && S(d3?.Kind) === "event" && !S(d3?.Title).startsWith("Out: ") && !d3?.Masked}
+{#snippet actions(e)}
                     <div  class="row">
-                      {#if F.t(dot?.Meet?.On)}<form  method="post"  action="/meetings"  data-event-meeting={S(d3?.ID)}><input  type="hidden"  name="event"  value={S(d3?.ID)}><button  class="small"  title="Start or join the video meeting for this event">Join meeting</button></form>{/if}
-                      {#if !F.t(d3?.Shared) || F.t(d3?.Editable)}
-                        {#if F.t(d3?.SeriesID)}
-                          <details  data-series-edit={S(d3?.ID)}>
+                      {#if F.t(dot?.Meet?.On)}<form  method="post"  action="/meetings"  data-event-meeting={S(e?.ID)}><input  type="hidden"  name="event"  value={S(e?.ID)}><button  class="small"  title="Start or join the video meeting for this event">Join meeting</button></form>{/if}
+                      {#if !F.t(e?.Shared) || F.t(e?.Editable)}
+                        {#if F.t(e?.SeriesID)}
+                          <details  data-series-edit={S(e?.ID)}>
                             <summary  class="ghost small">Change</summary>
-                            <form  method="post"  action={"/calendar/" + S(d3?.ID) + "/edit"}  class="stack">
-                              <input  name="title"  required value={S(d3?.Title)}  aria-label="Title">
-                              <input  name="location"  value={S(d3?.Place)}  placeholder="Where"  aria-label="Where">
-                              <input  name="starts"  type="datetime-local"  required value={F.dateonly(d3?.StartsAt) + "T" + F.timeofday(d3?.StartsAt)}  aria-label="From">
-                              <input  name="ends"  type="datetime-local"  value={F.dateonly(d3?.EndsAt) + "T" + F.timeofday(d3?.EndsAt)}  aria-label="To">
-                              <input  name="notes"  value={S(d3?.Notes)}  placeholder="Notes"  aria-label="Notes">
+                            <form  method="post"  action={"/calendar/" + S(e?.ID) + "/edit"}  class="stack">
+                              <input  name="title"  required value={S(e?.Title)}  aria-label="Title">
+                              <input  name="location"  value={S(e?.Place)}  placeholder="Where"  aria-label="Where">
+                              <input  name="starts"  type="datetime-local"  required value={F.dateonly(e?.StartsAt) + "T" + F.timeofday(e?.StartsAt)}  aria-label="From">
+                              <input  name="ends"  type="datetime-local"  value={F.dateonly(e?.EndsAt) + "T" + F.timeofday(e?.EndsAt)}  aria-label="To">
+                              <input  name="notes"  value={S(e?.Notes)}  placeholder="Notes"  aria-label="Notes">
                               <fieldset  class="scope"><legend  class="muted small">Change</legend>
                                 <label><input  type="radio"  name="scope"  value="this"  checked> This event</label>
                                 <label><input  type="radio"  name="scope"  value="following"> This and following events</label>
@@ -146,9 +118,9 @@
                               <button  class="small">Save</button>
                             </form>
                           </details>
-                          <details  data-series-delete={S(d3?.ID)}>
+                          <details  data-series-delete={S(e?.ID)}>
                             <summary  class="ghost small">Delete</summary>
-                            <form  method="post"  action={"/calendar/" + S(d3?.ID) + "/delete"}  class="stack"  data-event-delete={S(d3?.ID)}>
+                            <form  method="post"  action={"/calendar/" + S(e?.ID) + "/delete"}  class="stack"  data-event-delete={S(e?.ID)}>
                               <fieldset  class="scope"><legend  class="muted small">Delete</legend>
                                 <label><input  type="radio"  name="scope"  value="this"  checked> This event</label>
                                 <label><input  type="radio"  name="scope"  value="following"> This and following events</label>
@@ -158,87 +130,309 @@
                             </form>
                           </details>
                         {:else}
-                          <form  method="post"  action={"/calendar/" + S(d3?.ID) + "/delete"}  data-confirm="Delete this event?"  data-event-delete={S(d3?.ID)}><button  class="ghost small">Delete</button></form>
+                          <form  method="post"  action={"/calendar/" + S(e?.ID) + "/delete"}  data-confirm="Delete this event?"  data-event-delete={S(e?.ID)}><button  class="ghost small">Delete</button></form>
                         {/if}
                       {/if}
                     </div>
-                    {/if}
-                  </div>
-                {/if}
-              {/each}
-            </td>
+
+{/snippet}
+
+{#snippet evpop(e, ctx)}
+  <div  popover="auto"  id={"ev-" + ctx + "-" + S(e?.ID)}  class="evpop"  style={"--c:" + colorFor(e)}>
+    <h4>{e?.Title}</h4>
+    <p  class="muted small">{F.date(e?.StartsAt)}{#if !F.t(e?.AllDay) && S(e?.Kind) !== "holiday"}, {F.timeofday(e?.StartsAt)} to {F.timeofday(e?.EndsAt)}{/if}{#if F.t(e?.OwnerName)}<br>{e?.OwnerName}{/if}{#if F.t(e?.Place)}<br>{e?.Place}{/if}</p>
+    {#if F.t(e?.Notes)}<p  class="small notes">{e?.Notes}</p>{/if}
+    {#if F.t(e?.Repeats)}<p  class="muted small"  data-repeats>{e?.Repeats}{#if F.t(e?.Changed)} &middot; this one was changed{/if}</p>{/if}
+    {#if F.t(e?.ID) && S(e?.Kind) === "event" && !S(e?.Title).startsWith("Out: ") && !e?.Masked}
+    {@render actions(e)}
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet chip(e, ctx, timed)}
+  {#if F.t(e?.DocumentID)}
+    <a  class="tag"  href={("/documents/" + S(e?.DocumentID))}>{e?.Title}</a>
+  {:else if F.t(e?.Link)}
+    <a  class="tag"  href={(S(e?.Link))}  title="from Google">{e?.Title}</a>
+  {:else}
+    <button  type="button"  class={"evchip hc-ev" + (e?.Masked ? " busy" : "") + (S(e?.Kind) === "holiday" ? " hol" : "")}  popovertarget={"ev-" + ctx + "-" + S(e?.ID)}  style={"--c:" + colorFor(e)}  title={S(e?.Title)}>{#if timed && short(e)}<span  class="tm">{short(e)}</span> {/if}{#if named && e?.OwnerName}<b>{S(e?.OwnerName).split(" ")[0]}</b> {/if}{e?.Title}</button>
+    {@render evpop(e, ctx)}
+  {/if}
+{/snippet}
+
+<svelte:window onkeydown={onkey} />
+
+{#snippet content(dot)}
+<section  class="cal"  data-cal  data-view={vw}>
+  <header  class="calbar">
+    <button  type="button"  class="ghost iconbtn"  aria-label="Show or hide the calendar list"  aria-expanded={side}  data-side-toggle  onclick={toggleSide}>&#9776;</button>
+    <h1>{heading}</h1>
+    {#if cp}
+    <a  class="chip"  href={cp.Today}  data-cal-today>Today</a>
+    <span  class="row stepper">
+      <a  class="iconbtn chip"  href={cp.Prev}  data-cal-prev  aria-label={"Previous " + vw}>&lsaquo;</a>
+      <a  class="iconbtn chip"  href={cp.Next}  data-cal-next  aria-label={"Next " + vw}>&rsaquo;</a>
+    </span>
+    <form  method="get"  action="/calendar"  class="row pickmy"  data-month-year  aria-label="Pick a month and year">
+      <input  type="hidden"  name="v"  value={vw}>
+      {#if view}<input  type="hidden"  name="view"  value={view}>{/if}
+      {#if person}<input  type="hidden"  name="person"  value={person}>{/if}
+      <select  name="m"  aria-label="Month"  onchange={(e) => e.currentTarget.form.requestSubmit()}>{#each monthNames as mn, i}<option  value={i + 1}  selected={cp.Month === i + 1}>{mn}</option>{/each}</select>
+      <select  name="y"  aria-label="Year"  onchange={(e) => e.currentTarget.form.requestSubmit()}>{#each cp.Years as y}<option  value={y}  selected={cp.Year === y}>{y}</option>{/each}</select>
+      <noscript><button  type="submit"  class="ghost small">Go</button></noscript>
+    </form>
+    <span  class="when muted"  data-cal-heading>{cp.Heading}</span>
+    <span  class="row views"  role="group"  aria-label="View">
+      <a  class={"tab" + (vw === "month" ? " on" : "")}  href={cp.Views.month}  data-view-month>Month</a>
+      <a  class={"tab" + (vw === "week" ? " on" : "")}  href={cp.Views.week}  data-view-week>Week</a>
+      <a  class={"tab" + (vw === "day" ? " on" : "")}  href={cp.Views.day}  data-view-day>Day</a>
+    </span>
+    {/if}
+    <button  type="button"  class="ghost iconbtn"  aria-label="Show or hide the day list"  aria-expanded={agendaOpen}  data-agenda-toggle  onclick={toggleAgenda}  title="The day list">&#9636;</button>
+    <details  class="plus"  bind:this={menu}  data-plus>
+      <summary  class="plusbtn"  aria-label="Add"  title="Add (c)">+</summary>
+      <div  class="plusmenu"  role="menu">
+        <button  type="button"  role="menuitem"  data-add-event  onclick={openAdd}>Add event</button>
+        <button  type="button"  role="menuitem"  data-add-phone  onclick={openPhone}>Add to your phone or desktop calendar</button>
+      </div>
+    </details>
+  </header>
+
+  {#if view === "exec"}
+  <p  class="muted small">The Executive team's own calendar, for super admins.</p>
+  {:else if view === "all"}
+  <p  class="muted small">Every employee's events in one place, each person in their own colour. Events they marked private show as busy.</p>
+  {:else if person}
+  <p  class="muted small">Events on this person's calendar. Events they marked private show as busy.</p>
+  {/if}
+  {#if named && legend.length}
+  <div  class="row wrap legend"  data-people-legend>
+    {#each legend as o}<span  class="key"><i  style={"background:" + ((cp?.Colors ?? {})[o.ID] ?? "var(--accent)")}></i>{o.Name}</span>{/each}
+  </div>
+  {/if}
+
+  <div  class={"calgrid" + (side ? "" : " noside") + (agendaOpen ? "" : " noagenda")}>
+    <aside  class="calside"  data-cal-side  aria-label="Calendars"  hidden={!side}>
+      {#if cp}
+      <div  class="mini"  data-mini>
+        <div  class="row spread minihead">
+          <b>{cp.MiniHeading}</b>
+          <span  class="row"><a  class="iconbtn"  href={cp.MiniPrev}  aria-label="Previous month">&lsaquo;</a><a  class="iconbtn"  href={cp.MiniNext}  aria-label="Next month">&rsaquo;</a></span>
+        </div>
+        <div  class="minigrid">
+          {#each ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as dn}<span  class="mname">{dn}</span>{/each}
+          {#each cp.Mini as wk}{#each wk as d}
+            <a  class={"mday" + (d.InMonth ? "" : " other") + (d.Today ? " today" : "") + (d.Selected ? " picked" : "") + (d.InFocus ? " infocus" : "")}  href={d.Href}  aria-label={F.dateonly(d.Date)}  aria-current={d.Selected ? "date" : undefined}>{F.day(d.Date)}</a>
+          {/each}{/each}
+        </div>
+      </div>
+
+      {#if dot?.Exec?.On}
+      <nav  class="stack small tabs"  data-exec-tabs  aria-label="Which calendar">
+        <a  class={"tab" + (!view && !person ? " on" : "")}  href={"/calendar?v=" + vw + "&date=" + cp.Date}>My calendar</a>
+        {#if dot?.Exec?.SpaceID}<a  class={"tab" + (view === "exec" ? " on" : "")}  href={"/calendar?v=" + vw + "&date=" + cp.Date + "&view=exec"}  data-tab-exec>Executive Calendar</a>{/if}
+        <a  class={"tab" + (view === "all" ? " on" : "")}  href={"/calendar?v=" + vw + "&date=" + cp.Date + "&view=all"}  data-tab-all>Everyone</a>
+        <form  method="get"  action="/calendar"  class="row picker"  data-person-picker>
+          <input  type="hidden"  name="v"  value={vw}>
+          <input  type="hidden"  name="date"  value={cp.Date}>
+          <select  name="person"  aria-label="An employee's calendar"  onchange={(e) => e.currentTarget.form.requestSubmit()}>
+            <option  value="">An employee's calendar</option>
+            {#each (dot?.Exec?.People ?? []) as p}<option  value={S(p?.ID)}  selected={person === p?.ID}>{p?.Name}</option>{/each}
+          </select>
+          <noscript><button  type="submit"  class="ghost small">Open</button></noscript>
+        </form>
+      </nav>
+      {/if}
+
+      {#if !view && !person}
+      <form  method="get"  action="/calendar"  id="calfilter"  data-calendars  aria-label="Calendars shown">
+        <input  type="hidden"  name="v"  value={vw}>
+        <input  type="hidden"  name="date"  value={cp.Date}>
+        <input  type="hidden"  name="set"  value="1">
+        {#each cp.Lists as l}
+        <h2  class="listhead">{l.Title}</h2>
+        <ul  class="callist"  data-list={l.Title}>
+          {#each l.Items as it}
+          <li>
+            <label  class="key"><input  type="checkbox"  name="cal"  value={it.Key}  checked={it.On}  style={"accent-color:" + it.Color}  onchange={(e) => e.currentTarget.form.requestSubmit()}><span  class="nm">{it.Name}{#if it.Group}<small  class="muted"> {it.Group}</small>{/if}</span></label>
+            <input  type="color"  class="swatch"  value={it.Color}  aria-label={"Colour of " + it.Name}  title="Change colour"  onchange={(e) => pick(it.Key, e)}>
+          </li>
           {/each}
-        </tr>
-      {/each}
-    </tbody>
-  </table>
+        </ul>
+        {/each}
+        <noscript><button  type="submit"  class="ghost small">Show</button></noscript>
+      </form>
+      <form  method="post"  action="/calendar/color"  bind:this={colorForm}  hidden  data-color-form>
+        <input  name="target"  bind:this={colorTarget}><input  name="color"  bind:this={colorValue}><input  name="back"  value={hereQ}>
+      </form>
+      {/if}
+      {/if}
 
-  <h3>Add an event</h3>
-  <form  method="post"  action="/calendar"  class="stack card">
-    <div  class="row">
-      <input  name="title"  required placeholder="What it is"  aria-label="Title"  style="flex:1">
-      <input  name="location"  placeholder="Where"  aria-label="Where"  style="width:12rem">
-    </div>
-    <div  class="row">
-      <label  for="starts">From</label>
-      <input  id="starts"  name="starts"  type="datetime-local"  required aria-label="From">
-      <label  for="ends">To</label>
-      <input  id="ends"  name="ends"  type="datetime-local"  aria-label="To">
-      <label  for="all_day">All day</label>
-      <input  id="all_day"  name="all_day"  type="checkbox"  value="1">
-    </div>
-    <p  class="muted small">
-      For an all-day event, tick the box and give the dates only. A day is a
-      date rather than a time, which is what keeps it on the right day for
-      somebody reading it in another timezone.
-    </p>
-    <div  class="row wrap"  data-repeat>
-      <label  for="repeat">Repeat</label>
-      <select  id="repeat"  name="repeat"  aria-label="Repeat">
-        <option  value="none">Does not repeat</option>
-        <option  value="daily">Daily</option>
-        <option  value="weekdays">Every weekday</option>
-        <option  value="weekly">Weekly</option>
-        <option  value="monthly">Monthly</option>
-        <option  value="yearly">Yearly</option>
-      </select>
-      <label  for="interval">every</label>
-      <input  id="interval"  name="interval"  type="number"  min="1"  max="999"  value="1"  style="width:4.5rem"  aria-label="Every how many">
-      <span  class="muted small">(days, weeks, months or years)</span>
-    </div>
-    <div  class="row wrap">
-      <span  class="muted small">Weekly on</span>
-      {#each ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as dy}<label  class="key"><input  type="checkbox"  name="days"  value={dy}> {dy}</label>{/each}
-      <select  name="month_mode"  aria-label="Monthly on">
-        <option  value="day">Monthly on the same date</option>
-        <option  value="weekday">Monthly on the same weekday</option>
-      </select>
-    </div>
-    <div  class="row wrap">
-      <label  for="end">Ends</label>
-      <select  id="end"  name="end"  aria-label="Ends">
-        <option  value="never">Never</option>
-        <option  value="on">On a day</option>
-        <option  value="after">After a number of times</option>
-      </select>
-      <input  name="until"  type="date"  aria-label="Last day">
-      <input  name="count"  type="number"  min="1"  max="1000"  placeholder="Times"  style="width:6rem"  aria-label="How many times">
-    </div>
-    <div  class="row">
-      <select  name="department"  aria-label="Whose">
-        <option  value="">Mine</option>
-        {#each F.rng(dot?.Departments) as [k4, d4]}<option  value={S(d4?.ID)}  selected={view === "exec" && S(d4?.ID) === dot?.Exec?.SpaceID}>{d4?.Name}</option>{/each}
-      </select>
-      {#if dot?.Exec?.PrivateOn}<label  class="key"  title="Only you and a super admin see what it is; everybody else who can look sees busy"><input  type="checkbox"  name="private"  value="1"> Private</label>{/if}
-      {#each [1] as _}{#if (dot?.Sharing?.Others ?? []).some((o) => o?.CanEdit)}
-      <select  name="calendar"  aria-label="On whose calendar"><option  value="">On my calendar</option>{#each F.rng(dot?.Sharing?.Others) as [kc, c]}{#if F.t(c?.CanEdit)}<option  value={S(c?.OwnerID)}>{c?.OwnerName}'s calendar</option>{/if}{/each}</select>
-      {/if}{/each}
-      <input  name="notes"  placeholder="Notes"  aria-label="Notes"  style="flex:1">
-      <button  type="submit">Add</button>
-    </div>
-  </form>
+      {#if dot?.Sharing && !view && !person}
+      <details  class="card sharing"  data-sharing>
+        <summary>Share my calendar <span  class="muted small">{#if F.len(dot?.Sharing?.Mine) > 0}with {F.len(dot?.Sharing?.Mine)} {F.len(dot?.Sharing?.Mine) === 1 ? "person or team" : "people and teams"}{:else}only you{/if}</span></summary>
+        <ul  data-my-shares  class="shares">
+          {#each F.rng(dot?.Sharing?.Mine) as [km, m]}
+          <li><span>{m?.GranteeName}{#if F.eq(m?.Kind, "team")} <span  class="tag">team</span>{/if} <span  class="muted small">{#if F.t(m?.CanEdit)}can add and remove events{:else}can see it{/if}</span></span>
+            <form  method="post"  action={"/calendar/share/" + S(m?.ID) + "/remove"}><button  type="submit"  class="ghost small">Stop sharing</button></form></li>
+          {:else}
+          <li  class="muted">Your calendar is only yours.</li>
+          {/each}
+        </ul>
+        <form  method="post"  action="/calendar/share"  class="stack"  data-share>
+          <select  name="person"  aria-label="Colleague"><option  value="">A colleague</option>{#each F.rng(dot?.Sharing?.People) as [kp, p]}<option  value={S(p?.ID)}>{p?.Name}</option>{/each}</select>
+          <select  name="team"  aria-label="Team"><option  value="">or a team</option>{#each F.rng(dot?.Sharing?.Teams) as [kt, t]}<option  value={S(t?.ID)}>{t?.Name}</option>{/each}</select>
+          <select  name="edit"  aria-label="What they may do"><option  value="">See my events</option><option  value="1">See, add and remove events</option></select>
+          <button  type="submit">Share</button>
+        </form>
+      </details>
+      {/if}
+    </aside>
 
-  <h3>On your phone</h3>
+    <div  class="calmain">
+    {#if vw === "month"}
+      <table  class="calgridtbl calendar"  data-grid="month">
+        <thead>
+          <tr>
+            <th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th>
+            <th>Thu</th><th>Fri</th><th>Sat</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each F.rng(dot?.Days) as [k1, d1]}
+            <tr>
+              {#each F.rng(d1) as [k2, d2]}
+                <td  class={"calcell" + S((F.t(F.not(d2?.InMonth)) ? (" muted") : "")) + S((F.t(d2?.Today) ? (" on") : ""))}>
+                  <a  class="small daynum"  href={dayHref(d2?.Date)}  aria-label={F.dateonly(d2?.Date)}>{F.day(d2?.Date)}</a>
+                  {#each (d2?.Entries ?? []).slice(0, MORE) as d3, k3}
+                    {@render chip(d3, "m" + k1 + "-" + k2, true)}
+                  {/each}
+                  {#if (d2?.Entries ?? []).length > MORE}<a  class="more small"  href={dayHref(d2?.Date)}  data-more>+{(d2?.Entries ?? []).length - MORE} more</a>{/if}
+                </td>
+              {/each}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {:else if cp}
+      <div  class="tscroll"  bind:this={tscroll}>
+        <div  class="tgrid"  data-grid={vw}  style={"--n:" + cp.Cols.length}>
+          <div  class="tcorner"></div>
+          {#each cp.Cols as c}
+            <a  class={"thead" + (c.Today ? " on" : "")}  href={dayHref(c.Date)}><span  class="muted small">{dayName(c.Date)}</span> <b>{F.day(c.Date)}</b></a>
+          {/each}
+          <div  class="tlabel allday">all day</div>
+          {#each cp.Cols as c, ci}
+            <div  class="tallday">{#each (c.Entries ?? []).filter((x) => isAllDay(x)) as x}{@render chip(x, vw + "a" + ci)}{/each}</div>
+          {/each}
+          <div  class="thours">{#each hours as h}<span  style={"height:" + HOUR_PX + "px"}>{h}</span>{/each}</div>
+          {#each cp.Cols as c, ci}
+            <div  class={"tcol" + (c.Today ? " on" : "")}  style={"height:" + (24 * HOUR_PX) + "px"}>
+              {#each place(c.Entries ?? [], F.dateonly(c.Date)) as p}
+                {@const b = box(p)}
+                <div  class={"tev" + (b.height < 40 ? " short" : "")}  style={"top:" + b.top + "px;height:" + b.height + "px;left:" + (p.col * 100 / p.cols) + "%;width:calc(" + (100 / p.cols) + "% - 2px)"}>{@render chip(p.e, vw + "t" + ci)}</div>
+              {/each}
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/if}
+    </div>
+
+    {#if cp}
+    <aside  class="calagenda"  data-agenda  aria-label="The day"  hidden={!agendaOpen}>
+      <h2>{#if cp.AgendaOf}{cp.AgendaOf}: {/if}{F.date(cp.Date)}</h2>
+      <ul  class="agenda">
+        {#each cp.Agenda ?? [] as a}
+        <li  style={"--c:" + colorFor(a)}>
+          <span  class="when small muted">{when(a)}</span>
+          {@render chip(a, "g")}
+          {#if a.OwnerName && !a.Masked && S(a.Kind) !== "holiday"}<span  class="muted small">{a.OwnerName}</span>{/if}
+        </li>
+        {:else}
+        <li  class="muted">Nothing on this day.</li>
+        {/each}
+      </ul>
+    </aside>
+    {/if}
+  </div>
+
+  <div  popover="auto"  id="caladd"  class="dialogpop"  bind:this={addEl}>
+    <form  method="post"  action="/calendar"  class="stack addform"  data-add-form>
+      <h3>Add event</h3>
+      <input  name="title"  required placeholder="Add title"  aria-label="Title"  class="bigtitle">
+      <div  class="row wrap">
+        <input  id="starts"  name="starts"  type="datetime-local"  required aria-label="From"  value={startDefault}>
+        <span  class="muted">to</span>
+        <input  id="ends"  name="ends"  type="datetime-local"  aria-label="To"  value={endDefault}>
+        <label  class="key"  for="all_day"><input  id="all_day"  name="all_day"  type="checkbox"  value="1"> All day</label>
+      </div>
+      <div  class="row wrap"  data-repeat>
+        <label  for="repeat">Repeat</label>
+        <select  id="repeat"  name="repeat"  aria-label="Repeat">
+          <option  value="none">Does not repeat</option>
+          <option  value="daily">Daily</option>
+          <option  value="weekdays">Every weekday</option>
+          <option  value="weekly">Weekly</option>
+          <option  value="monthly">Monthly</option>
+          <option  value="yearly">Yearly</option>
+        </select>
+        <label  for="interval">every</label>
+        <input  id="interval"  name="interval"  type="number"  min="1"  max="999"  value="1"  style="width:4.5rem"  aria-label="Every how many">
+      </div>
+      <details  class="small">
+        <summary  class="muted">Custom repeat</summary>
+        <div  class="row wrap">
+          <span  class="muted small">Weekly on</span>
+          {#each ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as dy}<label  class="key"><input  type="checkbox"  name="days"  value={dy}> {dy}</label>{/each}
+          <select  name="month_mode"  aria-label="Monthly on">
+            <option  value="day">Monthly on the same date</option>
+            <option  value="weekday">Monthly on the same weekday</option>
+          </select>
+        </div>
+        <div  class="row wrap">
+          <label  for="end">Ends</label>
+          <select  id="end"  name="end"  aria-label="Ends">
+            <option  value="never">Never</option>
+            <option  value="on">On a day</option>
+            <option  value="after">After a number of times</option>
+          </select>
+          <input  name="until"  type="date"  aria-label="Last day">
+          <input  name="count"  type="number"  min="1"  max="1000"  placeholder="Times"  style="width:6rem"  aria-label="How many times">
+        </div>
+      </details>
+      {#if (cp?.Guests ?? []).length}
+      <details  class="guests"  data-guests>
+        <summary>Add guests {#if guestN}<span  class="tag">{guestN}</span>{/if}</summary>
+        <input  type="search"  placeholder="Find a person"  aria-label="Find a person"  bind:value={guestQ}>
+        <ul  class="guestlist"  onchange={(e) => countGuests(e.currentTarget)}>
+          {#each cp.Guests as g}
+          <li  hidden={!!(guestQ && !S(g.Name).toLowerCase().includes(guestQ.toLowerCase()))}><label  class="key"><input  type="checkbox"  name="guests"  value={g.ID}> {g.Name}</label></li>
+          {/each}
+        </ul>
+      </details>
+      {/if}
+      <input  name="location"  placeholder="Add location"  aria-label="Where">
+      <input  name="notes"  placeholder="Add description"  aria-label="Notes">
+      <div  class="row wrap">
+        <select  name="department"  aria-label="Whose">
+          <option  value="">Mine</option>
+          {#each F.rng(dot?.Departments) as [k4, d4]}<option  value={S(d4?.ID)}  selected={view === "exec" && S(d4?.ID) === dot?.Exec?.SpaceID}>{d4?.Name}</option>{/each}
+        </select>
+        {#if dot?.Exec?.PrivateOn}<label  class="key"  title="Only you and a super admin see what it is; everybody else who can look sees busy"><input  type="checkbox"  name="private"  value="1"> Private</label>{/if}
+        {#each [1] as _}{#if (dot?.Sharing?.Others ?? []).some((o) => o?.CanEdit)}
+        <select  name="calendar"  aria-label="On whose calendar"><option  value="">On my calendar</option>{#each F.rng(dot?.Sharing?.Others) as [kc, c]}{#if F.t(c?.CanEdit)}<option  value={S(c?.OwnerID)}>{c?.OwnerName}'s calendar</option>{/if}{/each}</select>
+        {/if}{/each}
+      </div>
+      <div  class="row end">
+        <button  type="button"  class="ghost"  popovertarget="caladd"  popovertargetaction="hide">Cancel</button>
+        <button  type="submit">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <div  popover="auto"  id="calphone"  class="dialogpop"  bind:this={phoneEl}  data-phone>
+    <h3>Add to your phone or desktop calendar</h3>
   {#if F.t(dot?.FeedToken)}
     
     <p  class="err">
@@ -295,30 +489,126 @@
       <button  type="submit">Make an app password</button>
     </form>
   {/if}
+
+    <div  class="row end"><button  type="button"  class="ghost"  popovertarget="calphone"  popovertargetaction="hide">Close</button></div>
+  </div>
 </section>
 {/snippet}
 {@render content(dot)}
 
 <style>
+  .calbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
+  .calbar h1 { margin: 0 0.5rem 0 0; font-size: 1.35rem; }
+  .calbar .when { font-size: 1.05rem; color: var(--fg); font-weight: 600; margin-right: auto; }
+  .stepper { gap: 0.15rem; }
+  .iconbtn { display: inline-flex; align-items: center; justify-content: center; min-width: 2.2rem; min-height: 2.2rem; padding: 0 0.5rem; border-radius: 999px; text-decoration: none; color: var(--fg); background: transparent; border: 0; font-size: 1.25rem; cursor: pointer; }
+  .iconbtn:hover { background: var(--hover); }
+  .pickmy { gap: 0.25rem; }
+  .pickmy select { width: auto; min-width: 8.6rem; }
+  :global(table.calgridtbl) { width: 100%; table-layout: fixed; border-collapse: collapse; border: 1px solid var(--line-strong); }
+  :global(table.calgridtbl th), :global(table.calgridtbl td) { border: 1px solid var(--line); text-align: left; }
+  :global(table.calgridtbl th) { padding: 0.4rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); text-align: center; }
+  .views { gap: 0.25rem; }
+  .plus { position: relative; }
+  .plusbtn { list-style: none; display: inline-flex; align-items: center; justify-content: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: var(--accent); color: var(--accent-fg, #fff); font-size: 1.7rem; line-height: 1; cursor: pointer; box-shadow: var(--shadow, 0 2px 6px rgba(0, 0, 0, 0.3)); }
+  .plusbtn::-webkit-details-marker { display: none; }
+  .plusmenu { position: absolute; right: 0; top: 3rem; z-index: 20; min-width: 17rem; padding: 0.35rem; display: grid; gap: 0.1rem; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+  .plusmenu button { text-align: left; background: transparent; border: 0; color: var(--fg); padding: 0.55rem 0.7rem; border-radius: 6px; cursor: pointer; font: inherit; }
+  .plusmenu button:hover { background: var(--hover); }
+  .calgrid { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr) 15rem; gap: 1rem; align-items: start; }
+  .calgrid.noside { grid-template-columns: minmax(0, 1fr) 15rem; }
+  .calgrid.noagenda { grid-template-columns: 13.5rem minmax(0, 1fr); }
+  .calgrid.noside.noagenda { grid-template-columns: minmax(0, 1fr); }
+  .calagenda[hidden] { display: none; }
+  .more { display: block; padding: 0 0.45rem; color: var(--muted); text-decoration: none; }
+  .more:hover { color: var(--fg); }
+  .tm { font-weight: 600; opacity: 0.8; }
+  .calside { display: grid; gap: 0.9rem; min-width: 0; }
+  .calside[hidden] { display: none; }
+  .calmain { min-width: 0; }
+  .calagenda { min-width: 0; border: 1px solid var(--line-strong); border-radius: 10px; padding: 0.7rem 0.8rem; background: var(--panel); position: sticky; top: 0.5rem; }
+  .calagenda h2 { font-size: 1rem; margin: 0 0 0.5rem; }
+  .agenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+  .agenda li { display: grid; gap: 0.1rem; border-left: 3px solid var(--c); padding-left: 0.5rem; }
+  .minihead b { font-size: 0.95rem; }
+  .minigrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; text-align: center; }
+  .minigrid .mname { font-size: 0.7rem; color: var(--muted); padding: 0.15rem 0; }
+  .minigrid .mday { font-size: 0.8rem; padding: 0.3rem 0; border-radius: 50%; color: var(--fg); text-decoration: none; }
+  .minigrid .mday:hover { background: var(--hover); }
+  .minigrid .mday.other { color: var(--muted); opacity: 0.6; }
+  .minigrid .mday.infocus { background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 0; }
+  .minigrid .mday.today { outline: 1px solid var(--accent); font-weight: 700; }
+  .minigrid .mday.picked { background: var(--accent); color: var(--accent-fg, #fff); border-radius: 50%; }
+  .listhead { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0.7rem 0 0.2rem; }
+  .callist { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
+  .callist li { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
+  .callist .key { flex: 1; min-width: 0; }
+  .callist .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .swatch { flex: none; min-height: 0; box-sizing: border-box; appearance: none; -webkit-appearance: none; width: 1rem; height: 1rem; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+  .swatch::-webkit-color-swatch-wrapper { padding: 0; }
+  .swatch::-webkit-color-swatch { border: 0; border-radius: 50%; }
+  .swatch::-moz-color-swatch { border: 0; border-radius: 50%; }
   .legend { gap: 0.9rem; margin: 0.5rem 0 0.75rem; align-items: center; }
   .key { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; }
   .key i { width: 0.7rem; height: 0.7rem; border-radius: 3px; display: inline-block; }
-  .sharing { margin-bottom: 1rem; padding: 0.6rem 0.9rem; }
-  .sharing summary { cursor: pointer; font-weight: 600; }
-  .sharing .shares { list-style: none; padding: 0; margin: 0.75rem 0; display: grid; gap: 0.4rem; }
+  .sharing { padding: 0.5rem 0.7rem; }
+  .sharing summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+  .sharing .shares { list-style: none; padding: 0; margin: 0.6rem 0; display: grid; gap: 0.4rem; }
   .sharing .shares li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-  :global(table.calendar td.calcell) { vertical-align: top; padding: 0.55rem 0.5rem; min-height: 6.5rem; height: 6.5rem; }
-  :global(table.calendar td.calcell .small) { margin-bottom: 0.3rem; }
+  :global(table.calendar td.calcell) { vertical-align: top; padding: 0.35rem 0.4rem; height: 6.5rem; min-width: 0; }
+  :global(table.calendar td.calcell .daynum) { display: inline-block; margin-bottom: 0.2rem; color: inherit; text-decoration: none; }
+  :global(table.calendar td.calcell.on .daynum) { background: var(--accent); color: var(--accent-fg, #fff); border-radius: 50%; padding: 0.05rem 0.4rem; font-weight: 700; }
   /* hc-ev keeps the global tonal button style off the chip, which would wipe its colour */
-  .evchip.hc-ev { display: block; width: 100%; text-align: left; margin: 0 0 0.25rem; padding: 0.12rem 0.45rem; font-size: 0.78rem; font-weight: 500; line-height: 1.3; color: var(--fg); background: color-mix(in srgb, var(--c) 20%, transparent); border: 0; border-left: 3px solid var(--c); border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .evchip.hc-ev { display: block; width: 100%; text-align: left; margin: 0 0 0.2rem; padding: 0.1rem 0.3rem; font-size: 0.72rem; font-weight: 500; line-height: 1.3; color: var(--fg); background: color-mix(in srgb, var(--c) 20%, transparent); border: 0; border-left: 3px solid var(--c); border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
   .evchip.hc-ev b { font-weight: 700; }
+  .evchip.hc-ev.hol { background: color-mix(in srgb, var(--c) 12%, transparent); font-style: italic; }
   .evchip.hc-ev.busy { color: var(--muted, var(--fg)); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, transparent) 0 6px, transparent 6px 12px); font-style: italic; }
-  .tabs { gap: 0.4rem; margin: 0.25rem 0 0.75rem; align-items: center; }
+  .tabs { gap: 0.4rem; margin: 0 0 0.25rem; }
   .tab { padding: 0.3rem 0.85rem; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--fg); text-decoration: none; font-size: 0.9rem; }
   .tab.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); font-weight: 600; }
-  .picker { margin-left: auto; }
   .evchip.hc-ev:hover { background: color-mix(in srgb, var(--c) 32%, transparent); }
   .evpop { margin: auto; min-width: min(20rem, 90vw); padding: 0.9rem 1.1rem; background: var(--panel); color: var(--fg); border: 1px solid var(--line-strong); border-top: 3px solid var(--c); border-radius: 10px; }
   .evpop h4 { margin: 0 0 0.3rem; }
   .evpop .row { gap: 0.5rem; margin-top: 0.6rem; }
+  .evpop .notes { white-space: pre-line; }
+  .dialogpop { margin: auto; width: min(34rem, 94vw); max-height: 92vh; overflow: auto; padding: 1rem 1.2rem; background: var(--panel); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 12px; }
+  .dialogpop::backdrop { background: rgba(0, 0, 0, 0.45); }
+  .dialogpop h3 { margin: 0 0 0.5rem; }
+  .addform { gap: 0.6rem; }
+  .addform .bigtitle { font-size: 1.2rem; padding: 0.4rem 0.2rem; background: transparent; border: 0; border-bottom: 2px solid var(--line-strong); border-radius: 0; }
+  .guestlist { list-style: none; margin: 0.4rem 0 0; padding: 0; max-height: 9rem; overflow: auto; display: grid; gap: 0.15rem; }
+  .row.end { justify-content: flex-end; gap: 0.5rem; }
+  /* the hours: a column of hour labels and one column a day, an hour being 48px */
+  .tscroll { overflow: auto; max-height: calc(100vh - 14rem); border: 1px solid var(--line-strong); border-radius: 10px; }
+  .tgrid { display: grid; grid-template-columns: 3.2rem repeat(var(--n), minmax(0, 1fr)); min-width: calc(3.2rem + var(--n) * 3.4rem); }
+  .thead { text-align: center; padding: 0.35rem 0; text-decoration: none; color: var(--fg); position: sticky; top: 0; background: var(--panel); z-index: 2; border-bottom: 1px solid var(--line-strong); }
+  .thead.on b { background: var(--accent); color: var(--accent-fg, #fff); border-radius: 50%; padding: 0.1rem 0.45rem; }
+  .tcorner, .tlabel { background: var(--panel); position: sticky; top: 0; z-index: 3; }
+  .tlabel { top: 2.35rem; }
+  .tallday { position: sticky; top: 2.35rem; z-index: 2; background: var(--panel); }
+  .tlabel { font-size: 0.7rem; color: var(--muted); padding: 0.2rem; text-align: right; }
+  .tallday { padding: 0.15rem; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line-strong); min-height: 1.4rem; min-width: 0; }
+  .thours { display: grid; }
+  .thours span { font-size: 0.7rem; color: var(--muted); text-align: right; padding-right: 0.3rem; transform: translateY(-0.5em); box-sizing: border-box; }
+  .tcol { position: relative; border-left: 1px solid var(--line); background-image: repeating-linear-gradient(to bottom, transparent 0 47px, var(--line) 47px 48px); min-width: 0; }
+  .tcol.on { background-color: color-mix(in srgb, var(--accent) 5%, transparent); }
+  .tev { position: absolute; padding-right: 2px; min-width: 0; box-sizing: border-box; overflow: hidden; }
+  .tev :global(.evchip.hc-ev) { height: 100%; white-space: normal; margin: 0; }
+  .tev.short :global(.evchip.hc-ev) { white-space: nowrap; }
+  @media (max-width: 1100px) {
+    .calgrid, .calgrid.noside { grid-template-columns: minmax(0, 1fr); }
+    .calgrid.noside .calside { display: none; }
+    .calagenda { position: static; }
+    .calside { order: 3; }
+    .calagenda { order: 2; }
+    .calmain { order: 1; }
+  }
+  @media (max-width: 700px) {
+    .calbar h1 { font-size: 1.1rem; }
+    .calbar .when { flex-basis: 100%; order: 9; }
+    :global(table.calendar td.calcell) { height: 3.4rem; padding: 0.2rem; }
+    :global(table.calendar th) { font-size: 0.7rem; padding: 0.3rem 0; }
+    /* a month on a phone shows each event as a dot of its colour; the day's list under it has the words */
+    :global(table.calendar .evchip.hc-ev) { display: inline-block; width: 0.55rem; height: 0.55rem; min-height: 0; min-width: 0; line-height: 0; aspect-ratio: 1; padding: 0; margin: 0 1px; border: 0; border-radius: 50%; background: var(--c); font-size: 0; overflow: hidden; }
+  }
 </style>

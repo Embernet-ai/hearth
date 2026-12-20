@@ -129,9 +129,10 @@ describe('calendar sharing', () => {
     },
   };
   test('shows the calendars shared with me, ticked, and who sees mine', () => {
-    const d = draw('calendar', { ...cal([]), ...shared });
-    expect((d.querySelector('input[name=with][value=o1]') as HTMLInputElement).checked).toBe(true);
-    expect((d.querySelector('input[name=with][value=o2]') as HTMLInputElement).checked).toBe(false);
+    const lists = [{ Title: 'Shared with me', Items: [{ Key: 'o1', Name: 'Dana', Color: '#8e24aa', On: true }, { Key: 'o2', Name: 'Lee', Color: '#d81b60', On: false }] }];
+    const d = draw('calendar', { ...cal([]), ...shared, Cal: { View: 'month', Date: '2026-11-24', Years: [2026], Views: {}, Cols: [], Mini: [], Agenda: [], Lists: lists, Colors: {}, Guests: [] } });
+    expect((d.querySelector('input[name=cal][value=o1]') as HTMLInputElement).checked).toBe(true);
+    expect((d.querySelector('input[name=cal][value=o2]') as HTMLInputElement).checked).toBe(false);
     expect(d.querySelector('form[action="/calendar/share/s1/remove"]')).not.toBeNull();
     expect(d.querySelector('form[data-share] select[name=team] option[value=t1]')).not.toBeNull();
   });

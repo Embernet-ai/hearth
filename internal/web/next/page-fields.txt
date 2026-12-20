@@ -389,4 +389,5 @@ Meet
 MeetingsOn
 Sharing
 Exec
+Cal
 DAV

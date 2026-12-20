@@ -32,6 +32,10 @@ type Shared struct {
 	// Implicit is a calendar the viewer reads because they are Executive (or a super admin), not because its owner shared it.
 	// It cannot be unshared, and the page keeps it out of the list of calendars people choose to share.
 	Implicit bool
+	// Mate says the owner is on a team or in a department with the viewer, who may read their calendar for that reason alone. Group names
+	// the teams and departments they have in common. A teammate's private events show as Busy (Mask), and the viewer cannot edit it.
+	Mate  bool
+	Group string
 }
 
 // Share gives a colleague or a team a view of the owner's own calendar, and optionally the right to add and remove events on it.
@@ -118,15 +122,32 @@ func (s *Service) SharedWithMe(ctx context.Context, orgID, viewerID string) ([]S
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(ctx, `SELECT owner_id, name, bool_or(can_edit), bool_and(implicit) FROM (
-			SELECT c.owner_id::text AS owner_id, p.display_name AS name, c.can_edit AS can_edit, false AS implicit
+	// People on the same team (teams, team_members: migrations/00022_governance.sql) or in the same department (principal_departments, a
+	// membership of a space: migrations/00040_department_requests.sql) read each other's calendars, so Red Team sees Red Team.
+	rows, err := s.db.Query(ctx, `SELECT owner_id, name, bool_or(can_edit), bool_and(implicit), bool_or(mate),
+			COALESCE(string_agg(DISTINCT grp, ', ') FILTER (WHERE grp <> ''), '') FROM (
+			SELECT c.owner_id::text AS owner_id, p.display_name AS name, c.can_edit AS can_edit, false AS implicit, false AS mate, '' AS grp
 			  FROM calendar_shares c JOIN principals p ON p.id = c.owner_id AND p.status='active'
 			 WHERE c.org_id=$1 AND c.owner_id <> $2 AND (
 				c.person_id = $2
 				OR c.team_id IN (SELECT m.team_id FROM team_members m JOIN teams t ON t.id = m.team_id AND t.deleted_at IS NULL WHERE m.principal_id = $2))
 			UNION ALL
-			SELECT p.id::text, p.display_name, false, true FROM principals p
+			SELECT p.id::text, p.display_name, false, true, false, '' FROM principals p
 			 WHERE $3::boolean AND p.org_id = $1 AND p.kind = 'user' AND p.status = 'active' AND p.id <> $2
+			UNION ALL
+			SELECT p.id::text, p.display_name, false, true, true, t.name
+			  FROM team_members mine
+			  JOIN teams t ON t.id = mine.team_id AND t.deleted_at IS NULL AND t.org_id = $1
+			  JOIN team_members m ON m.team_id = mine.team_id AND m.principal_id <> $2
+			  JOIN principals p ON p.id = m.principal_id AND p.org_id = $1 AND p.kind = 'user' AND p.status = 'active'
+			 WHERE mine.principal_id = $2
+			UNION ALL
+			SELECT p.id::text, p.display_name, false, true, true, sp.name
+			  FROM principal_departments mine
+			  JOIN spaces sp ON sp.id = mine.space_id AND sp.deleted_at IS NULL AND sp.org_id = $1
+			  JOIN principal_departments pd ON pd.space_id = mine.space_id AND pd.principal_id <> $2
+			  JOIN principals p ON p.id = pd.principal_id AND p.org_id = $1 AND p.kind = 'user' AND p.status = 'active'
+			 WHERE mine.principal_id = $2
 		) x GROUP BY owner_id, name ORDER BY name`, orgID, viewerID, acc.All)
 	if err != nil {
 		return nil, err
@@ -135,7 +156,7 @@ func (s *Service) SharedWithMe(ctx context.Context, orgID, viewerID string) ([]S
 	var out []Shared
 	for rows.Next() {
 		var sh Shared
-		if err := rows.Scan(&sh.OwnerID, &sh.OwnerName, &sh.CanEdit, &sh.Implicit); err != nil {
+		if err := rows.Scan(&sh.OwnerID, &sh.OwnerName, &sh.CanEdit, &sh.Implicit, &sh.Mate, &sh.Group); err != nil {
 			return nil, err
 		}
 		out = append(out, sh)

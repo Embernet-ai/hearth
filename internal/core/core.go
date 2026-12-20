@@ -49,6 +49,8 @@ const (
 	// notification about them can link to the schedule.
 	EntityShift        EntityType = "shift"
 	EntityShiftRequest EntityType = "shift_request"
+	// EntityCalendarEvent is an event somebody invited a person to, so the invitation can open the calendar on it.
+	EntityCalendarEvent EntityType = "calendar_event"
 )
 
 // Ref points at one specific thing.
