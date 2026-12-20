@@ -631,8 +631,8 @@ emberops:
   # which is how Fireball runs. emberops moves the CRM into EmberOps and turns Hearth's sales side off.
   crmParties: postgres
 
-# Sites that may show Hearth's chat in a frame. EmberOps and Thoth carry this one chat, so their addresses go here (the EmberOps
-# address and the University's public address are added on their own). Only the chat pages can be framed; every other page refuses.
+# Sites that may show Hearth's chat and calendar in a frame. EmberOps and Thoth carry this one chat and one calendar, so their addresses go here (the EmberOps
+# address and the University's public address are added on their own). Only the chat and calendar pages can be framed; every other page refuses.
 embed:
   origins: []
 

@@ -276,7 +276,13 @@ func TestOnlyTheChatMayBeFramedAndOnlyByTheNamedSites(t *testing.T) {
 		t.Errorf("the chat carries X-Frame-Options %q, which would refuse the named sites", chat.Header().Get("X-Frame-Options"))
 	}
 
-	for _, p := range []string{"/", "/mail", "/chatter", "/documents/chat", "/login"} {
+	cal := httptest.NewRecorder()
+	h.ServeHTTP(cal, httptest.NewRequest(http.MethodGet, "/calendar", nil))
+	if got := frameAncestors(cal.Header().Get("Content-Security-Policy")); got != "frame-ancestors 'self' https://ops.example.com https://help.example.com" {
+		t.Errorf("calendar frame-ancestors is %q", got)
+	}
+
+	for _, p := range []string{"/", "/mail", "/chatter", "/calendars", "/documents/chat", "/login"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
 		if got := frameAncestors(rec.Header().Get("Content-Security-Policy")); got != "frame-ancestors 'none'" {
