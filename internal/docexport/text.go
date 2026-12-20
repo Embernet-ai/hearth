@@ -528,3 +528,10 @@ func HTML(doc *Node, title string, imgs Images) []byte {
 	h.b.WriteString("</body></html>\n")
 	return []byte(h.b.String())
 }
+
+// HTMLBody is the document's markup with no page around it, for a page that sets it in its own layout (the eSignature signing page).
+func HTMLBody(doc *Node, imgs Images) []byte {
+	h := &htmlOut{imgs: imgs, embed: true}
+	h.body(doc)
+	return []byte(h.b.String())
+}

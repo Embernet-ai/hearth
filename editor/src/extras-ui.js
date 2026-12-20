@@ -1519,6 +1519,7 @@ export function installExtras(Session) {
   P.extrasStart = function () {
     this.lastEditStart()
     if (this.canEdit) this.dictStart()
+    this.esignStart()
     this.host.addEventListener('keydown', (ev) => {
       if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && ev.key === '/') {
         ev.preventDefault()

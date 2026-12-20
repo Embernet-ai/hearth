@@ -52,6 +52,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/emberops"
 	"github.com/Embernet-ai/hearth/internal/emberops/stores"
+	"github.com/Embernet-ai/hearth/internal/esign"
 	"github.com/Embernet-ai/hearth/internal/files"
 	"github.com/Embernet-ai/hearth/internal/forms"
 	"github.com/Embernet-ai/hearth/internal/github"
@@ -423,6 +424,7 @@ func run() error {
 	mailSettings := mailsettings.New(pools.Web, box)
 	orgMailer := mailsettings.NewMailer(mailSettings, relayMail)
 	notifySvc := notify.New(pools.Web)
+	esignSvc := esign.New(pools.Web, box, orgMailer, notifySvc, cfg.PublicBaseURL.String(), log)
 	// Web Push: the installed app rings when it is closed. It needs nothing beyond this process and an
 	// outbound connection to the browsers' push services. A key that cannot be read turns push off and
 	// says so; it never stops Hearth from starting.
@@ -775,7 +777,7 @@ func run() error {
 		Teams:        set.Teams, Audit: auditSvc, SCIM: scimSvc, Authz: azSvc,
 		CRMForms: crmFormsFor(formsClient), CRMMarketing: crmMarketingFor(pools, marketingClient), Audience: audSvc, MailTools: mailToolsSvc, Marketing: marketingClient, Remote: remoteArchive, Forms: formsClient, Social: socialClient, GitHub: github.NewService(pools.Web, githubSealer(box), nil), Tools: toolCards, PhoneURL: tools.PhoneBase(cfg.PhoneURL),
 		Calendar: set.Calendar, DAV: davPW, DAVServer: davServer, Google: googleSvc, Microsoft: msSvc, Connect: connectSvc, Box: sealerOf(box),
-		Queue: queue, Relay: relay, Hub: hub, Collab: collabEngine, Comments: commentSvc, DeckQA: deckQASvc, DeckPub: deckPubSvc, OIDC: oidcRP,
+		Queue: queue, Relay: relay, Hub: hub, Collab: collabEngine, Comments: commentSvc, DeckQA: deckQASvc, DeckPub: deckPubSvc, ESign: esignSvc, OIDC: oidcRP,
 		OIDCName: cfg.OIDCName, HideLocalLogin: !cfg.LocalLoginForm,
 		NotifyDB: pools.Web, WorkerOn: cfg.WorkerEnabled,
 		Version:    cfg.Version,
@@ -984,6 +986,7 @@ func run() error {
 	// The time clock's auto clock-out, and the EmberOPS copy of the schedule. Both are idempotent, so every replica may run them.
 	if cfg.WorkerEnabled {
 		go keepClockTidy(ctx, schedSvc, log)
+		go keepSignaturesReminded(ctx, esignSvc, log)
 		go machineSvc.Run(ctx)
 		// A meeting whose room has sat empty for three minutes ends by itself, whoever started it and whatever became of them.
 		go meetSvc.RunSweeper(ctx, time.Minute, 3*time.Minute)
@@ -1412,4 +1415,22 @@ func liveKitOrigins(raw string) []string {
 		return nil
 	}
 	return []string{"wss://" + u.Host, "https://" + u.Host}
+}
+
+// keepSignaturesReminded sends the automatic eSignature reminders (72 hours after the request, then every 3 days, up to 9 days), checked every 15 minutes.
+func keepSignaturesReminded(ctx context.Context, svc *esign.Service, log *slog.Logger) {
+	t := time.NewTicker(15 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if n, err := svc.RemindDue(ctx); err != nil {
+				log.Warn("esign reminders", "error", err)
+			} else if n > 0 {
+				log.Info("esign reminders sent", "count", n)
+			}
+		}
+	}
 }

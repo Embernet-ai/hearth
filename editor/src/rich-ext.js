@@ -12,6 +12,7 @@ import { SuggestInsert, SuggestDelete } from './suggest.js'
 import { RichDocument, PageBreak, ColumnBreak, Columns, Footnote } from './layout-nodes.js'
 import { ParaFormat } from './indent.js'
 import { HearthImage, TableExtras } from './extras2.js'
+import { SignField } from './esign.js'
 import { Chip, Captions, Bibliography, Drawing, Video, Linked } from './extras3.js'
 import { ListStyle, Bookmark, DocTab, Tabs, AutoCorrect } from './extras.js'
 import { HearthUnderline, HearthStrike, HearthLink, TextSize } from './hearth-md.js'
@@ -93,6 +94,7 @@ export function richExtensions(opts = {}) {
     Footnote,
     TableExtras,
     Chip,
+    SignField,
     Captions,
     Bibliography,
     Drawing,

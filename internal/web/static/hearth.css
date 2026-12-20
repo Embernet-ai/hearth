@@ -2164,3 +2164,26 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
   .rd-page { outline: 2px solid var(--fg); }
   .rd :focus-visible, .hc-pop :focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
 }
+
+
+/* eSignature in the Documents editor: the field chips, the panel, and the bar that says the page is locked */
+.rd-signfield { display: inline-block; padding: 0 .5em; border: 2px dashed var(--sf, #1a73e8); border-radius: .4em; color: var(--sf, #1a73e8); background: color-mix(in srgb, var(--sf, #1a73e8) 12%, transparent); font-size: .82em; font-weight: 600; cursor: pointer; white-space: nowrap; vertical-align: baseline; }
+.rd-esignbar { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; padding: .45rem .8rem; border-bottom: 1px solid var(--line, #d0d4da); background: color-mix(in srgb, #1a73e8 16%, transparent); color: inherit; font-size: .9rem; }
+.rd-esignbar[hidden] { display: none; }
+.rd-esignbar[data-tone="done"] { background: color-mix(in srgb, #188038 14%, transparent); }
+.rd-esignbar[data-tone="ask"] { background: color-mix(in srgb, #e37400 16%, transparent); }
+.rd-esign { display: flex; flex-direction: column; gap: .5rem; }
+.rd-side[data-side="esign"] { width: 22rem; }
+.rd-esign-row, .rd-esign-row2 { display: flex; align-items: flex-start; gap: .5rem; }
+.rd-esign-row .rd-esign-dot, .rd-esign-row2 .rd-esign-dot { margin-top: .55rem; }
+.rd-esign-col { display: flex; flex-direction: column; gap: .25rem; flex: 1; min-width: 0; }
+.rd-esign-meta { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+.rd-esign input[type="text"], .rd-esign input[type="email"], .rd-esign textarea { width: 100%; box-sizing: border-box; }
+.rd-esign .rd-field { display: flex; flex-direction: column; align-items: stretch; gap: .15rem; }
+.rd-esign .rd-field-inline input { flex: none; margin-top: .2rem; }
+.rd-esign-dot { width: .8rem; height: .8rem; border-radius: 50%; flex: none; }
+.rd-esign-who { font-weight: 600; overflow-wrap: anywhere; }
+.rd-esign-err { color: #c5221f; }
+.rd-esign-log { display: flex; flex-direction: column; gap: .15rem; }
+.rd-field-inline { display: flex; gap: .4rem; align-items: flex-start; font-size: .9rem; }
+.rd-esign-fields { flex-wrap: wrap; gap: .3rem; }

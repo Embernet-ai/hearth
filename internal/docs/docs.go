@@ -33,6 +33,8 @@ var (
 	// check silently discards the other person's work.
 	ErrConflict = errors.New("document was modified by someone else")
 	ErrKind     = errors.New("unknown document kind")
+	// ErrLocked is an edit to a document held for eSignature.
+	ErrLocked = errors.New("this document is locked for signatures; cancel the request to edit it")
 	// ErrRichBody is what a plain form save of a rich document's body answers: a rich body is a ProseMirror document that
 	// only the editor and editing together (internal/collab) write, so a text save cannot overwrite it.
 	ErrRichBody = errors.New("this document is edited in the editor, not saved as text")
@@ -615,6 +617,15 @@ func (s *Service) Update(ctx context.Context, orgID string, actor core.Subjects,
 		return nil, fmt.Errorf("docs: lock for update: %w", err)
 	}
 
+	if p.Body != nil || p.Title != nil {
+		var held bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM esign_requests WHERE document_id = $1 AND status IN ('pending','completed'))`, id).Scan(&held); err != nil {
+			return nil, fmt.Errorf("docs: check signature lock: %w", err)
+		}
+		if held {
+			return nil, ErrLocked
+		}
+	}
 	if p.ExpectedVersion != 0 && p.ExpectedVersion != curVersion {
 		return nil, fmt.Errorf("%w: you edited version %d, current is %d",
 			ErrConflict, p.ExpectedVersion, curVersion)

@@ -345,6 +345,19 @@ func (o *pdfOut) table(n *Node) {
 // PDF writes the document as a PDF on the page size, margins, headers, footers and page numbers it carries. Footnotes are listed at the end,
 // and aligned paragraphs are set in one style; the browser's own print is the exact page.
 func PDF(doc *Node, title string, imgs Images) ([]byte, error) {
+	return PDFWith(doc, title, imgs, PDFExtras{})
+}
+
+// PDFExtras lets a caller add to the end of the PDF: Appendix draws more pages after the document (the eSignature audit trail), Attach embeds files, and
+// Keywords and Author go into the file's own properties.
+type PDFExtras struct {
+	Appendix         func(pdf *fpdf.Fpdf)
+	Attach           []fpdf.Attachment
+	Author, Keywords string
+}
+
+// PDFWith is PDF with the extras.
+func PDFWith(doc *Node, title string, imgs Images, x PDFExtras) ([]byte, error) {
 	p := PageOf(doc)
 	pdf := fpdf.NewCustom(&fpdf.InitType{OrientationStr: "P", UnitStr: "pt", Size: fpdf.SizeType{Wd: p.W * 72, Ht: p.H * 72}})
 	pdf.AddUTF8FontFromBytes("Go", "", goregular.TTF)
@@ -393,6 +406,18 @@ func PDF(doc *Node, title string, imgs Images) ([]byte, error) {
 			pdf.SetX(o.left)
 			pdf.MultiCell(0, 12, printable(fmt.Sprintf("%d. %s", i+1, f)), "", "L", false)
 		}
+	}
+	if x.Appendix != nil {
+		x.Appendix(pdf)
+	}
+	if len(x.Attach) > 0 {
+		pdf.SetAttachments(x.Attach)
+	}
+	if x.Author != "" {
+		pdf.SetAuthor(x.Author, true)
+	}
+	if x.Keywords != "" {
+		pdf.SetKeywords(x.Keywords, true)
 	}
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {

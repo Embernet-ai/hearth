@@ -37,7 +37,7 @@ func TestThePlaygroundGuardCoversEveryRouteThatReachesOutside(t *testing.T) {
 		"/import/", "/rules", "/account/password", "/documents/{id}/reply",
 		"/people/{id}/capability", "/people/{id}/password-link", "/documents/{id}/email",
 		"/settings/connectors/", "/cloud/", "/mailbox/", "/marketing/", "/forms", "/social/",
-		"/sheets/{id}/imports",
+		"/sheets/{id}/imports", "/documents/{id}/esign",
 	}
 	// Names that smell of the outside world. A write route containing one must
 	// be blocked, or be listed in judgedSafe with the reason it is.
@@ -53,6 +53,8 @@ func TestThePlaygroundGuardCoversEveryRouteThatReachesOutside(t *testing.T) {
 		"/documents/import":               "reads a Word, OpenDocument, Rich Text, web page, Markdown or text file the person uploads and makes a document in the same organisation; it fetches and sends nothing",
 		"/files/import":                   "reads a Word, Excel, PowerPoint, OpenDocument, CSV, Markdown or text file the person uploads and makes a document, sheet or deck in the same organisation; it fetches and sends nothing",
 		"/documents/{id}/export/{format}": "turns the document the person sends, or their own document, into a file for download; it fetches and sends nothing outside Hearth",
+		"/sign/{token}/sign":              "outside the session wall, so no playground can reach it; a signer's one-time link records that one signature; a playground cannot make a request (/documents/{id}/esign is blocked), so there is none to answer",
+		"/sign/{token}/decline":           "outside the session wall, so no playground can reach it; a signer's one-time link ends that one request; a playground cannot make a request (/documents/{id}/esign is blocked), so there is none to answer",
 		"/set-password":                   "outside the session wall, so no playground can reach it; it redeems one single-use token and touches only the account it was issued for",
 	}
 
