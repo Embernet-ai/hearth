@@ -590,6 +590,8 @@ garage:
 
 postgresql:
   enabled: true
+  # -- 1 runs the database. 0 stops it through a values change (a clean volume detach, an engine upgrade) instead of a hand scale; put it back to 1 after.
+  replicas: 1
   # -- The Secret the bundled Postgres reads its first password from. Empty reads existingSecret.
   passwordSecret: ""
   fullnameOverride: ""
