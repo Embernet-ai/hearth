@@ -349,11 +349,16 @@ class Session {
     }
   }
 
+  // the peers and the saved note live in the header once chrome.js has built it
+  bar() {
+    return this.host.querySelector('.rd-bar') || document.querySelector('.hc-head .rd-bar') || document.createElement('div')
+  }
+
   showPeers(peers) {
     for (const p of peers) this.names[p.id] = p.name
     const list = peers.filter((p) => p.id !== this.me && p.sel && p.sel.length === 2).map((p) => ({ id: p.id, name: p.name, color: p.color, from: p.sel[0], to: p.sel[1] }))
     this.editor.view.dispatch(this.editor.state.tr.setMeta(carets, list).setMeta('addToHistory', false))
-    const chips = this.host.querySelector('.rd-peers')
+    const chips = this.bar().querySelector('.rd-peers')
     chips.textContent = ''
     for (const p of peers.filter((q) => q.id !== this.me)) {
       const c = document.createElement('span')
@@ -365,7 +370,7 @@ class Session {
   }
 
   setSaved(t) {
-    const el = this.host.querySelector('.rd-saved')
+    const el = this.bar().querySelector('.rd-saved')
     if (el) el.textContent = t
   }
 
@@ -2237,41 +2242,36 @@ function toolbar(s) {
 // The controls toolbar() makes are laid out the way Docs does: a menu bar, one compact row of icons, and a bar for tables that shows only inside one.
 // Every control keeps its title, shortcut and behavior; the menus only decide where it sits.
 function arrange(flat, s) {
-  const el = (tag, cls, text) => {
-    const n = document.createElement(tag)
-    if (cls) n.className = cls
-    if (text !== undefined) n.textContent = text
-    return n
-  }
+  const HC = window.HearthChrome
+  const el = HC.el
   const pool = new Map()
   for (const n of flat.querySelectorAll('button, select, input')) {
     const k = n.tagName === 'SELECT' ? '#' + [...n.attributes].map((a) => a.name).find((a) => a.startsWith('data-')) : n.type === 'color' ? '#' + n.title : n.title
     pool.set(k, n)
   }
+  const all = new Map(pool)
   const take = (k) => {
     const n = pool.get(k)
     pool.delete(k)
     return n
   }
-  const root = el('div', 'rd-toolbar rd-tools')
-  root.setAttribute('role', 'toolbar')
-  root.setAttribute('aria-label', 'Formatting')
-  const menubar = el('div', 'dk-menubar')
-  let open = null
-  const close = () => {
-    if (open) {
-      open.panel.hidden = true
-      open.btn.classList.remove('on')
-      open = null
-    }
+  const root = el('div', 'rd-toolbar rd-tools hc-chrome')
+  const menubar = el('div', 'hc-menubar')
+  const kit = HC.menus({ canEdit: () => true })
+  // a control the editor made, as a menu row: the name and the shortcut are in its title
+  const nodeRow = (panel, n, path) => {
+    if (!n) return
+    if (n.tagName === 'SELECT') return kit.selSub(panel, (n.getAttribute('data-hc-name') || n.getAttribute('aria-label') || n.title || '').replace(/\s*\(.*\)$/, ''), n, path)
+    if (n.tagName === 'INPUT') return kit.node(panel, n, (n.title || '').replace(/\s*\(.*\)$/, ''), '', path)
+    const [label, key] = HC.split(n.getAttribute('data-hc-name') ? n.getAttribute('data-hc-name') : n.title)
+    return kit.row(panel, label, key || n.getAttribute('data-tipkey') || '', () => n.click(), true, path)
   }
-  const place = (panel, b) => {
-    if (window.innerWidth >= 700) {
-      panel.style.position = panel.style.top = panel.style.left = panel.style.width = ''
-      return
-    }
-    const r = b.getBoundingClientRect()
-    Object.assign(panel.style, { position: 'fixed', top: r.bottom + 'px', left: '8px', width: window.innerWidth - 16 + 'px', maxHeight: window.innerHeight - r.bottom - 12 + 'px' })
+  // a second way to a toolbar control: a row that presses it
+  const proxy = (panel, k, path, label) => {
+    const n = all.get(k)
+    if (!n) return
+    const [l, key] = HC.split(k)
+    kit.row(panel, label || l, key, () => n.click(), true, path)
   }
   const menus = [
     ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', '|', 'Make a copy', 'Email this document', 'Publish to the web and sharing limits', '|', 'Template gallery', '|', 'Page setup', 'Print (Ctrl+P)']],
@@ -2281,149 +2281,161 @@ function arrange(flat, s) {
     ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
     ['Tools', ['Spelling and grammar check, and your dictionary', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
   ]
-  const panels = menus.map(([name, keys]) => {
-    const wrap = el('div', 'dk-menu')
-    const b = el('button', 'ghost small dk-menubtn', name)
-    b.type = 'button'
-    b.setAttribute('aria-haspopup', 'true')
-    const panel = el('div', 'dk-menupanel')
-    panel.hidden = true
-    panel.setAttribute('role', 'menu')
-    const add = (n) => {
-      if (n === '|') {
-        panel.appendChild(el('div', 'dk-msep'))
-        return
+  const EXTRA = {
+    Edit: (p, path) => {
+      proxy(p, 'Undo (Ctrl+Z)', path)
+      proxy(p, 'Redo (Ctrl+Y)', path)
+      kit.sep(p)
+    },
+    Format: (p, path) => {
+      for (const k of ['Bold (Ctrl+B)', 'Italic (Ctrl+I)', 'Underline (Ctrl+U)', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)']) proxy(p, k, path)
+      kit.sep(p)
+      kit.sub(p, 'Align and indent', (sp, q) => {
+        for (const k of ['Align left (Ctrl+Shift+L)', 'Center (Ctrl+Shift+E)', 'Align right (Ctrl+Shift+R)', 'Justify (Ctrl+Shift+J)']) proxy(sp, k, q)
+        kit.sep(sp)
+        proxy(sp, 'Increase indent (Ctrl+], or Tab in a list)', q, 'Increase indent')
+        proxy(sp, 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', q, 'Decrease indent')
+      }, path)
+      kit.sub(p, 'Bullets and numbering', (sp, q) => {
+        for (const k of ['Bulleted list (Ctrl+Shift+8)', 'Numbered list (Ctrl+Shift+7)', 'Checklist (Ctrl+Shift+9)']) proxy(sp, k, q)
+      }, path)
+      kit.sep(p)
+    },
+    Insert: (p, path) => {
+      proxy(p, 'Insert image', path, 'Image')
+      proxy(p, 'Insert link (Ctrl+K)', path, 'Link')
+      proxy(p, 'Comment on the selected words (Ctrl+Alt+M)', path, 'Comment')
+      kit.sep(p)
+    },
+  }
+  const toolsPanel = { p: null, path: 'Tools' }
+  const menuDefs = menus.map(([name, keys]) => [
+    name,
+    (p, path) => {
+      if (EXTRA[name]) EXTRA[name](p, path)
+      if (name === 'Tools') { toolsPanel.p = p; toolsPanel.path = path }
+      for (const k of keys) {
+        if (k === '|') kit.sep(p)
+        else nodeRow(p, take(k), path)
       }
-      if (!n) return
-      const row = el('div', 'dk-mi')
-      if (n.tagName === 'BUTTON') {
-        const m = /^(.*?)\s*\(([^()]+)\)$/.exec(n.title)
-        n.innerHTML = ''
-        n.appendChild(el('span', 'dk-mi-label', m ? m[1] : n.title))
-        if (m) n.appendChild(el('span', 'dk-mi-key', m[2]))
-        n.addEventListener('click', close)
-      }
-      row.appendChild(n)
-      panel.appendChild(row)
+    },
+  ])
+  kit.mount(menubar, menuDefs, { f: 0, e: 1, v: 2, i: 3, o: 4, t: 5 })
+  s.finder = () => kit.openFinder(kit.findBtn)
+  // ---- the toolbar: flat icons, styled dropdowns, a tooltip with the key ----
+  const tb = HC.toolbar('Formatting')
+  const sep = () => tb.appendChild(HC.sep())
+  // a toolbar button for a control: restyle the node if no menu took it, else press it from a new button
+  const tbBtn = (k, icon, opt) => {
+    let n = pool.get(k)
+    if (n) {
+      take(k)
+      HC.flat(n, { icon, ...(opt || {}) })
+      tb.appendChild(n)
+      return n
     }
-    keys.forEach((k) => add(k === '|' ? '|' : take(k)))
-    b.addEventListener('mousedown', (ev) => ev.preventDefault())
-    b.addEventListener('click', (ev) => {
-      ev.stopPropagation()
-      const was = open && open.panel === panel
-      close()
-      if (!was) {
-        panel.hidden = false
-        b.classList.add('on')
-        open = { panel, btn: b }
-        place(panel, b)
-      }
-    })
-    wrap.appendChild(b)
-    wrap.appendChild(panel)
-    menubar.appendChild(wrap)
-    return { panel, add }
-  })
-  document.addEventListener('click', (ev) => {
-    if (open && !menubar.contains(ev.target)) close()
-  })
-  document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && open) close()
-  })
-  const row = el('div', 'rd-row')
-  const sep = () => row.appendChild(el('span', 'rd-sep'))
-  const putRow = (...keys) => keys.forEach((k) => { const n = take(k); if (n) row.appendChild(n) })
-  putRow('#data-mode-select', 'Undo (Ctrl+Z)', 'Redo (Ctrl+Y)')
-  sep()
-  putRow('#data-style', '#data-font', '#data-size', '#data-spacing')
-  sep()
-  putRow('Bold (Ctrl+B)', 'Italic (Ctrl+I)', 'Underline (Ctrl+U)', '#Text color', '#Highlight color')
-  sep()
-  putRow('Align left (Ctrl+Shift+L)', 'Center (Ctrl+Shift+E)', 'Align right (Ctrl+Shift+R)', 'Justify (Ctrl+Shift+J)')
-  sep()
-  putRow('Bulleted list (Ctrl+Shift+8)', 'Numbered list (Ctrl+Shift+7)', 'Checklist (Ctrl+Shift+9)')
-  sep()
-  putRow('Insert link (Ctrl+K)', 'Insert image', 'Comment on the selected words (Ctrl+Alt+M)')
-  // the table bar: only inside a table
-  const ctx = el('div', 'rd-row rd-ctx')
-  ctx.hidden = true
-  for (const k of ['Add row below', 'Add column right', 'Delete row', 'Delete column', 'Merge cells', 'Split cell', 'Toggle header row', 'Table borders and shading', 'Sort the table by this column, A to Z', 'Sort the table by this column, Z to A', 'Distribute columns evenly', 'Distribute rows evenly', 'Pin the header row', 'Delete table']) {
+    n = all.get(k)
+    if (!n) return null
+    const [name, key] = HC.split(k)
+    const b = HC.btn({ icon, tip: name, key, run: () => n.click() })
+    b.setAttribute('data-hc-name', name)
+    if (n.dataset.active) b.dataset.active = n.dataset.active
+    tb.appendChild(b)
+    return b
+  }
+  const selBtn = (k, o) => {
     const n = take(k)
-    if (n) ctx.appendChild(n)
+    if (!n) return null
+    tb.appendChild(n)
+    return HC.adopt(n, o)
+  }
+  tbBtn('Undo (Ctrl+Z)', 'undo')
+  tbBtn('Redo (Ctrl+Y)', 'redo')
+  tbBtn('Print (Ctrl+P)', 'print')
+  tbBtn('Paint format', 'paint')
+  const zsel = s.host.querySelector('.rd-zoomsel')
+  if (zsel) {
+    const lbl = zsel.closest('.rd-zoomlbl')
+    tb.appendChild(zsel)
+    HC.adopt(zsel, { tip: 'Zoom', width: '5.2rem' })
+    if (lbl) lbl.hidden = true
+  }
+  sep()
+  selBtn('#data-style', { tip: 'Styles', width: '7.4rem', skipFirst: false })
+  sep()
+  selBtn('#data-font', { tip: 'Font', width: '7.8rem', fontFace: true })
+  sep()
+  const sz = take('#data-size')
+  if (sz) {
+    tb.appendChild(sz)
+    tb.appendChild(HC.stepper(sz, { tip: 'Font size', start: 11 }).el)
+  }
+  sep()
+  tbBtn('Bold (Ctrl+B)', 'bold')
+  tbBtn('Italic (Ctrl+I)', 'italic')
+  tbBtn('Underline (Ctrl+U)', 'underline')
+  for (const [k, icon, tip] of [['#Text color', 'textcolor', 'Text color'], ['#Highlight color', 'highlight', 'Highlight color']]) {
+    const n = take(k)
+    if (n) tb.appendChild(HC.color(n, { icon, tip }))
+  }
+  sep()
+  tbBtn('Insert link (Ctrl+K)', 'link')
+  tbBtn('Comment on the selected words (Ctrl+Alt+M)', 'comment')
+  tbBtn('Insert image', 'image')
+  sep()
+  tbBtn('Align left (Ctrl+Shift+L)', 'alignl')
+  tbBtn('Center (Ctrl+Shift+E)', 'alignc')
+  tbBtn('Align right (Ctrl+Shift+R)', 'alignr')
+  tbBtn('Justify (Ctrl+Shift+J)', 'justify')
+  selBtn('#data-spacing', { tip: 'Line and paragraph spacing', icon: 'spacing', skipFirst: false })
+  sep()
+  tbBtn('Checklist (Ctrl+Shift+9)', 'checklist')
+  tbBtn('Bulleted list (Ctrl+Shift+8)', 'ul')
+  tbBtn('Numbered list (Ctrl+Shift+7)', 'ol')
+  tbBtn('Decrease indent (Ctrl+[, or Shift+Tab in a list)', 'outdent')
+  tbBtn('Increase indent (Ctrl+], or Tab in a list)', 'indent')
+  tbBtn('Clear formatting (Ctrl+\\)', 'clear')
+  // the mode (Editing, Suggesting, Viewing) sits in the header, on the right, where Docs puts it
+  const modeSel = take('#data-mode-select')
+  if (modeSel) {
+    s.modeHost = el('span', 'hc-mode')
+    s.modeHost.appendChild(modeSel)
+    HC.adopt(modeSel, { tip: 'Editing mode', width: '7.2rem', cls: 'hc-dd-mode' })
+  }
+  // the table bar: only inside one
+  const ctx = HC.toolbar('Table')
+  ctx.classList.add('hc-tb-ctx')
+  ctx.hidden = true
+  const TI = { 'Table borders and shading': 'borders', 'Sort the table by this column, A to Z': 'sortaz', 'Sort the table by this column, Z to A': 'sortza', 'Distribute columns evenly': 'evencols', 'Distribute rows evenly': 'evenrows', 'Pin the header row': 'pin' }
+  for (const k of ['Add row below', 'Add column right', 'Delete row', 'Delete column', 'Merge cells', 'Split cell', 'Toggle header row', 'Table borders and shading', 'Sort the table by this column, A to Z', 'Sort the table by this column, Z to A', 'Distribute columns evenly', 'Distribute rows evenly', 'Pin the header row', 'Delete table']) {
+    const n = pool.get(k)
+    if (!n) continue
+    take(k)
+    HC.flat(n, TI[k] ? { icon: TI[k] } : {})
+    ctx.appendChild(n)
   }
   // whatever the menus did not name stays reachable under Tools
-  const tools = panels[panels.length - 1]
-  for (const n of pool.values()) tools.add(n)
+  if (toolsPanel.p) for (const n of pool.values()) nodeRow(toolsPanel.p, n, toolsPanel.path)
   s.editor.on('selectionUpdate', () => { ctx.hidden = !s.editor.isActive('table') })
   s.editor.on('transaction', () => { ctx.hidden = !s.editor.isActive('table') })
-  // Alt+/ searches every menu command by name, the way Docs' menu search does
-  s.finder = () => {
-    const items = []
-    panels.forEach((pn, i) => {
-      for (const b of pn.panel.querySelectorAll('button')) items.push({ menu: menus[i][0], label: ((b.querySelector('.dk-mi-label') || b).textContent || '').trim(), b })
-    })
-    const d = el('dialog', 'rd-dialog rd-finder')
-    d.setAttribute('aria-label', 'Search the menus')
-    const inp = el('input')
-    inp.type = 'search'
-    inp.placeholder = 'Search the menus'
-    inp.setAttribute('aria-label', 'Search the menus')
-    const list = el('ul', 'rd-finder-list')
-    list.setAttribute('role', 'listbox')
-    d.append(inp, list)
-    let at = 0
-    let shown = []
-    const draw = () => {
-      const t = inp.value.trim().toLowerCase()
-      shown = items.filter((x) => !t || (x.label + ' ' + x.menu).toLowerCase().includes(t)).slice(0, 14)
-      at = Math.min(at, Math.max(0, shown.length - 1))
-      list.textContent = ''
-      shown.forEach((x, k) => {
-        const li = el('li', k === at ? 'on' : '', x.label)
-        li.setAttribute('role', 'option')
-        li.appendChild(el('span', 'muted small', ' ' + x.menu))
-        li.addEventListener('click', () => run(x))
-        list.appendChild(li)
-      })
-    }
-    const run = (x) => {
-      d.close()
-      x.b.click()
-    }
-    inp.addEventListener('input', () => {
-      at = 0
-      draw()
-    })
-    inp.addEventListener('keydown', (ev) => {
-      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
-        ev.preventDefault()
-        at = Math.max(0, Math.min(shown.length - 1, at + (ev.key === 'ArrowDown' ? 1 : -1)))
-        draw()
-      }
-      if (ev.key === 'Enter' && shown[at]) {
-        ev.preventDefault()
-        run(shown[at])
-      }
-    })
-    d.addEventListener('close', () => {
-      d.remove()
-      s.editor.commands.focus()
-    })
-    s.host.appendChild(d)
-    draw()
-    d.showModal()
-    inp.focus()
-  }
-  document.addEventListener('keydown', (ev) => {
-    if (s.host.isConnected && ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.key === '/') {
-      ev.preventDefault()
-      s.finder()
-    }
-  })
   root.appendChild(menubar)
-  root.appendChild(row)
+  root.appendChild(tb)
   root.appendChild(ctx)
+  HC.fit(tb)
   return root
+}
+
+// the title edited where it is, the small actions beside it, Share on the right (chrome.js)
+function docHeader(host, id) {
+  const HC = window.HearthChrome
+  const head = document.querySelector('.write-head')
+  if (!HC || !head || head.classList.contains('hc-head-old')) return
+  const form = head.querySelector('form')
+  const input = form && form.querySelector('input[name=title]')
+  const h1 = head.querySelector('h1')
+  const bar = HC.header(head, { home: { href: '/documents', tip: 'All documents' }, form, input, title: h1 && h1.textContent, right: [...(host.hearthRichdoc && host.hearthSession && host.hearthSession.modeHost ? [host.hearthSession.modeHost] : []), HC.iconLink('history', 'Version history', '/documents/' + id + '/history')], share: { href: '/documents/' + id, tip: 'Share, comments and people' } })
+  const rb = host.querySelector('.rd-bar')
+  if (rb) bar.querySelector('.hc-head-right').prepend(rb)
 }
 
 function findBar(s) {
@@ -2510,6 +2522,7 @@ export function mount(host) {
   s.start()
     .then(() => {
       if (canEdit) host.insertBefore(arrange(toolbar(s), s), host.querySelector('.rd-body'))
+      docHeader(host, id)
       host.insertBefore(findBar(s), host.querySelector('.rd-body'))
       const ruler = document.createElement('div')
       ruler.className = 'rd-ruler'
