@@ -218,8 +218,12 @@ func drawEl(b *strings.Builder, e El, slideNo int) {
 		}
 		b.WriteString(`</text>`)
 	default:
-		// tables, charts, video and anything else a picture of the slide cannot draw
-		fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" fill="#f2f2f2" stroke="#bbbbbb"/>`, fnum(e.X), fnum(e.Y), fnum(e.W), fnum(e.H))
+		if pp := polyPoints(e.T, e.X, e.Y, e.W, e.H); pp != "" && galleryID[e.T] {
+			fmt.Fprintf(b, `<polygon points="%s" fill="%s"%s/>`, pp, fill, stroke)
+		} else {
+			// tables, charts, video and anything else a picture of the slide cannot draw
+			fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" fill="#f2f2f2" stroke="#bbbbbb"/>`, fnum(e.X), fnum(e.Y), fnum(e.W), fnum(e.H))
+		}
 	}
 }
 

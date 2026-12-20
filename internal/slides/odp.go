@@ -89,6 +89,7 @@ func (d *Deck) ODP() ([]byte, error) {
 		fmt.Fprintf(&body, `<draw:page draw:name="page%d" draw:style-name="%s" draw:master-page-name="Default"%s>`, si+1, pg, vis)
 		for _, e := range s.Els {
 			e = mediaText(e)
+			start := body.Len()
 			w, h := e.W, e.H
 			gs, ps := next("gr"), next("pa")
 			fill := `draw:fill="none"`
@@ -287,6 +288,24 @@ func (d *Deck) ODP() ([]byte, error) {
 						g = "rectangle"
 					}
 					fmt.Fprintf(&body, `<draw:custom-shape draw:style-name="%s"%s>%s%s<draw:enhanced-geometry draw:type="%s"/></draw:custom-shape>`, gs, box, title, text(), g)
+				}
+			}
+			// a click link on the whole item wraps it in draw:a, an address or a jump to another page
+			if e.Link != "" {
+				href := ""
+				if id, ok := strings.CutPrefix(e.Link, "#slide:"); ok {
+					for j, o := range d.Slides {
+						if o.ID == id {
+							href = fmt.Sprintf("#page%d", j+1)
+						}
+					}
+				} else if strings.HasPrefix(e.Link, "http://") || strings.HasPrefix(e.Link, "https://") || strings.HasPrefix(e.Link, "mailto:") {
+					href = e.Link
+				}
+				if href != "" {
+					all := body.String()
+					body.Reset()
+					body.WriteString(all[:start] + `<draw:a xlink:href="` + esc(href) + `" xlink:type="simple">` + all[start:] + `</draw:a>`)
 				}
 			}
 		}
@@ -661,12 +680,21 @@ func FromODP(data []byte) (*Deck, []string, error) {
 		}
 		sl.Skip = pg.Attr["presentation:visibility"] == "hidden"
 		n := 0
+		wrap := "" // the address of the draw:a an item sits inside
 		var walk func(k *onode)
 		walk = func(k *onode) {
 			if len(sl.Els) >= maxEls {
 				return
 			}
 			switch k.Name {
+			case "draw:a":
+				prev := wrap
+				wrap = k.Attr["xlink:href"]
+				for _, c := range k.Kids {
+					walk(c)
+				}
+				wrap = prev
+				return
 			case "presentation:notes":
 				var ps []*onode
 				k.all("text:p", &ps)
@@ -926,6 +954,17 @@ func FromODP(data []byte) (*Deck, []string, error) {
 			n++
 			e.ID = "e" + strconv.Itoa(n)
 			e.X, e.Y, e.W, e.H = round1(e.X), round1(e.Y), math.Max(1, round1(e.W)), math.Max(1, round1(e.H))
+			if wrap != "" {
+				if pg, ok := strings.CutPrefix(wrap, "#"); ok {
+					for j, o := range pages {
+						if o.Attr["draw:name"] == pg {
+							e.Link = "#slide:s" + strconv.Itoa(j+1)
+						}
+					}
+				} else if strings.HasPrefix(wrap, "http://") || strings.HasPrefix(wrap, "https://") || strings.HasPrefix(wrap, "mailto:") {
+					e.Link = wrap
+				}
+			}
 			sl.Els = append(sl.Els, e)
 		}
 		for _, k := range pg.Kids {

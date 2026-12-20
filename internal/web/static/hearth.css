@@ -1665,6 +1665,8 @@ form[aria-label="Compare two versions"] select { min-width: 13rem; }
 .dk-table { border-collapse: collapse; table-layout: fixed; background: transparent; }
 .dk-guide { position: absolute; background: #e8590c; z-index: 5; pointer-events: none; }
 .dk-guide.v { top: 0; width: 1px; } .dk-guide.h { left: 0; height: 1px; }
+.dk-guide.dk-space { background: #e03131; opacity: .9; }
+.dk-guide.dk-space.h { height: 2px; margin-top: -1px; } .dk-guide.dk-space.v { width: 2px; margin-left: -1px; }
 .dk-marquee { position: absolute; border: 2px dashed #1c7ed6; background: #1c7ed61f; z-index: 6; pointer-events: none; }
 .dk-help { position: fixed; inset: 0; background: #0008; z-index: 10001; display: flex; align-items: center; justify-content: center; }
 .dk-helpbox { background: var(--bg, #fff); color: var(--fg, #111); padding: 1rem 1.2rem; border-radius: 8px; max-height: 85vh; overflow: auto; max-width: 92vw; }
