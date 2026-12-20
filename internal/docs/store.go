@@ -88,6 +88,7 @@ type Store interface {
 	RestoreChecklistItem(ctx context.Context, orgID string, actor core.Subjects, itemID string) error
 	ArchivedChecklist(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]ChecklistItem, error)
 	RemovedAttachments(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]Attachment, error)
+	ImageFiles(ctx context.Context, orgID string, actor core.Subjects, limit int) ([]ImageFile, error)
 	Restore(ctx context.Context, orgID string, actor core.Subjects, docID string, version int64) (*Document, error)
 	SaveNamedVersion(ctx context.Context, orgID string, actor core.Subjects, docID, name string) (int64, error)
 	CopyVersion(ctx context.Context, orgID string, actor core.Subjects, docID string, version int64) (*Document, error)

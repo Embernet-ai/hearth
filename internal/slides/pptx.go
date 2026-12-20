@@ -43,6 +43,21 @@ const masterXML = hdr + `<p:sldMaster ` + nsA + ` ` + nsR + ` ` + nsP + `><p:cSl
 
 const layoutXML = hdr + `<p:sldLayout ` + nsA + ` ` + nsR + ` ` + nsP + ` type="blank" preserve="1"><p:cSld name="Blank"><p:spTree>` + emptyTree + `</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`
 
+const notesMasterXML = hdr + `<p:notesMaster ` + nsA + ` ` + nsR + ` ` + nsP + `><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree>` + emptyTree + `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide Image Placeholder 1"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg" idx="2"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="685800" y="1143000"/><a:ext cx="5486400" cy="3086100"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes Placeholder 2"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" sz="quarter" idx="3"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="685800" y="4400550"/><a:ext cx="5486400" cy="3600450"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:notesMaster>`
+
+// notesXML is one slide's speaker notes as a notes page.
+func notesXML(notes string) string {
+	var paras strings.Builder
+	for _, ln := range strings.Split(notes, "\n") {
+		if ln == "" {
+			paras.WriteString(`<a:p><a:endParaRPr lang="en-US"/></a:p>`)
+			continue
+		}
+		paras.WriteString(`<a:p><a:r><a:rPr lang="en-US"/><a:t>` + esc(ln) + `</a:t></a:r></a:p>`)
+	}
+	return hdr + `<p:notes ` + nsA + ` ` + nsR + ` ` + nsP + `><p:cSld><p:spTree>` + emptyTree + `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide Image Placeholder 1"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes Placeholder 2"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>` + paras.String() + `</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`
+}
+
 func rels(items ...[3]string) string {
 	var b strings.Builder
 	b.WriteString(hdr + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`)
@@ -53,7 +68,7 @@ func rels(items ...[3]string) string {
 	return b.String()
 }
 
-// PPTX writes the deck as a PowerPoint file. Text, shapes, pictures and backgrounds come across; speaker notes stay in Hearth.
+// PPTX writes the deck as a PowerPoint file. Text, shapes, pictures, backgrounds, connectors and speaker notes come across.
 func (d *Deck) PPTX() ([]byte, error) {
 	d = d.Baked()
 	var buf bytes.Buffer
@@ -81,6 +96,7 @@ func (d *Deck) PPTX() ([]byte, error) {
 	var pres, presRels strings.Builder
 	presRels.WriteString(hdr + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>`)
 	pres.WriteString(hdr + `<p:presentation ` + nsA + ` ` + nsR + ` ` + nsP + `><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>`)
+	hasNotes := false
 	for i, s := range d.Slides {
 		n := i + 1
 		fmt.Fprintf(&ct, `<Override PartName="/ppt/slides/slide%d.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`, n)
@@ -88,11 +104,27 @@ func (d *Deck) PPTX() ([]byte, error) {
 		fmt.Fprintf(&pres, `<p:sldId id="%d" r:id="rId%d"/>`, 255+n, n+2)
 		var sb strings.Builder
 		sb.WriteString(hdr + `<p:sld ` + nsA + ` ` + nsR + ` ` + nsP + `><p:cSld>`)
-		if s.Bg != "" {
-			fmt.Fprintf(&sb, `<p:bg><p:bgPr><a:solidFill><a:srgbClr val="%s"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>`, hex6(s.Bg))
+		srels := [][3]string{{"rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"}}
+		if bg := bgXML(s, func(mime string, data []byte) string {
+			ext := map[string]string{"image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif"}[mime]
+			if ext == "" {
+				return ""
+			}
+			name := fmt.Sprintf("bg-%d.%s", n, ext)
+			if putBytes("ppt/media/"+name, data) != nil {
+				return ""
+			}
+			rid := fmt.Sprintf("rId%d", len(srels)+1)
+			srels = append(srels, [3]string{rid, "image", "../media/" + name})
+			return rid
+		}); bg != "" {
+			sb.WriteString(bg)
 		}
 		sb.WriteString(`<p:spTree>` + emptyTree)
-		srels := [][3]string{{"rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"}}
+		shapeID := map[string]int{}
+		for k, e := range s.Els {
+			shapeID[e.ID] = k + 2
+		}
 		for k, e := range s.Els {
 			e = mediaText(e)
 			id := k + 2
@@ -112,9 +144,33 @@ func (d *Deck) PPTX() ([]byte, error) {
 				}
 				rid := fmt.Sprintf("rId%d", len(srels)+1)
 				srels = append(srels, [3]string{rid, "image", "../media/" + name})
-				fmt.Fprintf(&sb, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d"%s/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="%s"/>%s<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>%s<a:prstGeom prst="%s"><a:avLst/></a:prstGeom></p:spPr></p:pic>`, id, id, descr(e), rid, srcRect(e.Cr), xfrmOf(e, scale), maskGeom(e.Mask))
+				fmt.Fprintf(&sb, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d"%s/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="%s">%s</a:blip>%s<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>%s<a:prstGeom prst="%s"><a:avLst/></a:prstGeom></p:spPr></p:pic>`, id, id, descr(e), rid, duotoneXML(e.Rc), srcRect(e.Cr), xfrmOf(e, scale), maskGeom(e.Mask))
 			case "table":
 				fmt.Fprintf(&sb, `%s`, tableXML(e, id, scale))
+			case "elbow", "curve":
+				ln := fmt.Sprintf(`<a:ln w="%d"><a:solidFill><a:srgbClr val="%s"/></a:solidFill>`, emu(max(1, e.SW)*scale), hex6(orStr(e.Stroke, "#000000")))
+				if e.Dash != "" {
+					ln += map[string]string{"dash": `<a:prstDash val="dash"/>`, "dot": `<a:prstDash val="sysDot"/>`}[e.Dash]
+				}
+				if e.AT {
+					ln += `<a:headEnd type="triangle"/>`
+				}
+				if e.AH {
+					ln += `<a:tailEnd type="triangle"/>`
+				}
+				ln += `</a:ln>`
+				prst := "bentConnector3"
+				if e.T == "curve" {
+					prst = "curvedConnector3"
+				}
+				links := ""
+				if sid, ok := shapeID[e.CA]; ok && e.CA != "" {
+					links += fmt.Sprintf(`<a:stCxn id="%d" idx="%d"/>`, sid, siteIdx(s.Els, e.CA, e.CAS))
+				}
+				if sid, ok := shapeID[e.CB]; ok && e.CB != "" {
+					links += fmt.Sprintf(`<a:endCxn id="%d" idx="%d"/>`, sid, siteIdx(s.Els, e.CB, e.CBS))
+				}
+				fmt.Fprintf(&sb, `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="%d" name="Connector %d"%s/><p:cNvCxnSpPr>%s</p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr><p:spPr>%s<a:prstGeom prst="%s"><a:avLst/></a:prstGeom>%s</p:spPr></p:cxnSp>`, id, id, descr(e), links, connXfrm(e, scale), prst, ln)
 			case "line", "arrow":
 				ln := fmt.Sprintf(`<a:ln w="%d"><a:solidFill><a:srgbClr val="%s"/></a:solidFill>`, emu(max(1, e.SW)*scale), hex6(orStr(e.Stroke, "#000000")))
 				if e.Dash != "" {
@@ -164,7 +220,7 @@ func (d *Deck) PPTX() ([]byte, error) {
 					size = 24
 				}
 				for _, segs := range e.Segments() {
-					fmt.Fprintf(&sb, `<a:p><a:pPr algn="%s"%s>%s%s</a:pPr>`, algn, bulletInd(e), lineSpacing(e), bullet(e))
+					fmt.Fprintf(&sb, `<a:p><a:pPr algn="%s"%s>%s%s%s</a:pPr>`, algn, bulletInd(e, scale), lineSpacing(e), paraSpacing(e, scale), bullet(e))
 					for _, sg := range segs {
 						if sg.Text == "" {
 							continue
@@ -187,6 +243,12 @@ func (d *Deck) PPTX() ([]byte, error) {
 						if v.St {
 							attrs += ` strike="sngStrike"`
 						}
+						switch v.BL {
+						case "sup":
+							attrs += ` baseline="30000"`
+						case "sub":
+							attrs += ` baseline="-25000"`
+						}
 						color := "000000"
 						if v.C != "" {
 							color = hex6(v.C)
@@ -199,6 +261,17 @@ func (d *Deck) PPTX() ([]byte, error) {
 			}
 		}
 		sb.WriteString(`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`)
+		if strings.TrimSpace(s.Notes) != "" {
+			srels = append(srels, [3]string{fmt.Sprintf("rId%d", len(srels)+1), "notesSlide", fmt.Sprintf("../notesSlides/notesSlide%d.xml", n)})
+			fmt.Fprintf(&ct, `<Override PartName="/ppt/notesSlides/notesSlide%d.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>`, n)
+			if err := put(fmt.Sprintf("ppt/notesSlides/notesSlide%d.xml", n), notesXML(s.Notes)); err != nil {
+				return nil, err
+			}
+			if err := put(fmt.Sprintf("ppt/notesSlides/_rels/notesSlide%d.xml.rels", n), rels([3]string{"rId1", "notesMaster", "../notesMasters/notesMaster1.xml"}, [3]string{"rId2", "slide", fmt.Sprintf("../slides/slide%d.xml", n)})); err != nil {
+				return nil, err
+			}
+			hasNotes = true
+		}
 		if err := put(fmt.Sprintf("ppt/slides/slide%d.xml", n), sb.String()); err != nil {
 			return nil, err
 		}
@@ -206,13 +279,35 @@ func (d *Deck) PPTX() ([]byte, error) {
 			return nil, err
 		}
 	}
+	extra := map[string]string{}
+	if hasNotes {
+		ct.WriteString(`<Override PartName="/ppt/notesMasters/notesMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml"/><Override PartName="/ppt/theme/theme2.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>`)
+		fmt.Fprintf(&presRels, `<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster" Target="notesMasters/notesMaster1.xml"/>`, len(d.Slides)+3)
+		extra["ppt/notesMasters/notesMaster1.xml"] = notesMasterXML
+		extra["ppt/notesMasters/_rels/notesMaster1.xml.rels"] = rels([3]string{"rId1", "theme", "../theme/theme2.xml"})
+		extra["ppt/theme/theme2.xml"] = themeXML
+	}
 	ct.WriteString(`</Types>`)
 	presRels.WriteString(`</Relationships>`)
 	fmt.Fprintf(&pres, `</p:sldIdLst><p:sldSz cx="%d" cy="%d"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`, emu(float64(d.W)), emu(float64(d.H)))
+	for name, body := range extra {
+		if err := put(name, body); err != nil {
+			return nil, err
+		}
+	}
+	presXML := pres.String()
+	if hasNotes {
+		presXML = strings.Replace(presXML, `</p:sldMasterIdLst><p:sldIdLst>`, fmt.Sprintf(`</p:sldMasterIdLst><p:notesMasterIdLst><p:notesMasterId r:id="rId%d"/></p:notesMasterIdLst><p:sldIdLst>`, len(d.Slides)+3), 1)
+	}
+	for name, body := range extra {
+		if err := put(name, body); err != nil {
+			return nil, err
+		}
+	}
 	for name, body := range map[string]string{
 		"[Content_Types].xml":                          ct.String(),
 		"_rels/.rels":                                  rels([3]string{"rId1", "officeDocument", "ppt/presentation.xml"}),
-		"ppt/presentation.xml":                         pres.String(),
+		"ppt/presentation.xml":                         presXML,
 		"ppt/_rels/presentation.xml.rels":              presRels.String(),
 		"ppt/slideMasters/slideMaster1.xml":            masterXML,
 		"ppt/slideMasters/_rels/slideMaster1.xml.rels": rels([3]string{"rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"}, [3]string{"rId2", "theme", "../theme/theme1.xml"}),
@@ -294,8 +389,19 @@ type xCxn struct {
 		C struct {
 			Descr string `xml:"descr,attr"`
 		} `xml:"cNvPr"`
+		St *struct {
+			ID  string `xml:"id,attr"`
+			Idx int    `xml:"idx,attr"`
+		} `xml:"cNvCxnSpPr>stCxn"`
+		End *struct {
+			ID  string `xml:"id,attr"`
+			Idx int    `xml:"idx,attr"`
+		} `xml:"cNvCxnSpPr>endCxn"`
 	} `xml:"nvCxnSpPr"`
 	SP struct {
+		Geom *struct {
+			Prst string `xml:"prst,attr"`
+		} `xml:"prstGeom"`
 		Xfrm *xXfrm `xml:"xfrm"`
 		Ln   *struct {
 			W int64 `xml:"w,attr"`
@@ -316,6 +422,7 @@ type xCxn struct {
 type xSp struct {
 	NV struct {
 		C struct {
+			ID    string `xml:"id,attr"`
 			Descr string `xml:"descr,attr"`
 		} `xml:"cNvPr"`
 		PH *struct {
@@ -344,8 +451,20 @@ type xSp struct {
 		} `xml:"bodyPr"`
 		Paras []struct {
 			PPr struct {
-				Algn string `xml:"algn,attr"`
-				Sp   *struct {
+				Algn   string `xml:"algn,attr"`
+				MarL   int64  `xml:"marL,attr"`
+				Indent int64  `xml:"indent,attr"`
+				Bef    *struct {
+					Pts struct {
+						Val int `xml:"val,attr"`
+					} `xml:"spcPts"`
+				} `xml:"spcBef"`
+				Aft *struct {
+					Pts struct {
+						Val int `xml:"val,attr"`
+					} `xml:"spcPts"`
+				} `xml:"spcAft"`
+				Sp *struct {
 					Pct struct {
 						Val int `xml:"val,attr"`
 					} `xml:"spcPct"`
@@ -356,6 +475,7 @@ type xSp struct {
 			Runs []struct {
 				RPr struct {
 					Sz  int    `xml:"sz,attr"`
+					Bsl int    `xml:"baseline,attr"`
 					B   string `xml:"b,attr"`
 					I   string `xml:"i,attr"`
 					U   string `xml:"u,attr"`
@@ -380,6 +500,7 @@ type xSp struct {
 type xPic struct {
 	NV struct {
 		C struct {
+			ID    string `xml:"id,attr"`
 			Descr string `xml:"descr,attr"`
 		} `xml:"cNvPr"`
 	} `xml:"nvPicPr"`
@@ -525,106 +646,242 @@ func FromPPTX(data []byte) (*Deck, []string, error) {
 		if sl.Bg.Solid != nil && len(sl.Bg.Solid.C.Val) == 6 {
 			slide.Bg = "#" + strings.ToLower(sl.Bg.Solid.C.Val)
 		}
-		dec := xml.NewDecoder(bytes.NewReader(sb))
 		n := 0
-		for {
-			tok, err := dec.Token()
-			if err != nil {
-				break
-			}
-			st, ok := tok.(xml.StartElement)
-			if !ok {
-				continue
-			}
-			switch st.Name.Local {
-			case "sp":
-				var sp xSp
-				if dec.DecodeElement(&sp, &st) != nil {
-					continue
+		ids := map[string]string{} // the file's shape ids to ours, so a connector finds the shapes it joins
+		type link struct {
+			id, side string
+		}
+		type cxnEnds struct{ a, b link }
+		pending := map[string]cxnEnds{}
+		sideOf := func(el []El, id string, idx int) string {
+			ell := false
+			for _, e := range el {
+				if e.ID == id && e.T == "ellipse" {
+					ell = true
 				}
-				e, ok := spToEl(sp, layout, k)
+			}
+			if ell {
+				idx /= 2
+			}
+			return map[int]string{0: "t", 1: "l", 2: "b", 3: "r"}[idx]
+		}
+		var walk func(data []byte)
+		walk = func(data []byte) {
+			dec := xml.NewDecoder(bytes.NewReader(data))
+			for {
+				tok, err := dec.Token()
+				if err != nil {
+					break
+				}
+				st, ok := tok.(xml.StartElement)
 				if !ok {
 					continue
 				}
-				n++
-				e.ID = "e" + strconv.Itoa(n)
-				if len(slide.Els) < maxEls {
-					slide.Els = append(slide.Els, e)
-				}
-			case "cxnSp":
-				var cx xCxn
-				if dec.DecodeElement(&cx, &st) != nil || cx.SP.Xfrm == nil {
-					continue
-				}
-				e := El{T: "line", X: round1(float64(cx.SP.Xfrm.Off.X) * k), Y: round1(float64(cx.SP.Xfrm.Off.Y) * k), W: max(1, round1(float64(cx.SP.Xfrm.Ext.CX)*k)), H: max(1, round1(float64(cx.SP.Xfrm.Ext.CY)*k)), Alt: cx.NV.C.Descr, Stroke: "#000000", SW: 3}
-				e.Rot, e.FX, e.FY = rotOf(cx.SP.Xfrm)
-				if l := cx.SP.Ln; l != nil {
-					if l.W > 0 {
-						e.SW = max(1, round1(float64(l.W)*k))
+				switch st.Name.Local {
+				case "grpSp":
+					var g struct {
+						Pr struct {
+							X *struct {
+								Off struct {
+									X int64 `xml:"x,attr"`
+									Y int64 `xml:"y,attr"`
+								} `xml:"off"`
+								Ext struct {
+									CX int64 `xml:"cx,attr"`
+									CY int64 `xml:"cy,attr"`
+								} `xml:"ext"`
+								ChOff struct {
+									X int64 `xml:"x,attr"`
+									Y int64 `xml:"y,attr"`
+								} `xml:"chOff"`
+								ChExt struct {
+									CX int64 `xml:"cx,attr"`
+									CY int64 `xml:"cy,attr"`
+								} `xml:"chExt"`
+							} `xml:"xfrm"`
+						} `xml:"grpSpPr"`
+						Inner string `xml:",innerxml"`
 					}
-					if l.Solid != nil && len(l.Solid.C.Val) == 6 {
-						e.Stroke = "#" + strings.ToLower(l.Solid.C.Val)
+					if dec.DecodeElement(&g, &st) != nil {
+						continue
 					}
-					if l.Dash != nil {
-						e.Dash = dashOf(l.Dash.Val)
-					}
-					e.AH = l.Tail != nil && l.Tail.Type != "" && l.Tail.Type != "none"
-					e.AT = l.Head != nil && l.Head.Type != "" && l.Head.Type != "none"
-				}
-				n++
-				e.ID = "e" + strconv.Itoa(n)
-				if len(slide.Els) < maxEls {
-					slide.Els = append(slide.Els, e)
-				}
-			case "pic":
-				var pic xPic
-				if dec.DecodeElement(&pic, &st) != nil {
-					continue
-				}
-				r, ok := srels[pic.Blip.Embed]
-				if !ok || pic.SP.Xfrm == nil {
-					continue
-				}
-				img, err := readAll(files, target(spath, r.Target))
-				if err != nil {
-					continue
-				}
-				mime := map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif"}[strings.ToLower(path.Ext(r.Target))]
-				src := "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(img)
-				if mime == "" || len(src) > maxPictureBytes {
-					pictureTooBig++
-					continue
-				}
-				x := pic.SP.Xfrm
-				n++
-				pe := El{ID: "e" + strconv.Itoa(n), T: "img", X: round1(float64(x.Off.X) * k), Y: round1(float64(x.Off.Y) * k), W: round1(float64(x.Ext.CX) * k), H: round1(float64(x.Ext.CY) * k), Src: src, Alt: pic.NV.C.Descr}
-				pe.Rot, pe.FX, pe.FY = rotOf(x)
-				if pic.Src != nil {
-					pe.Cr = cropOf(pic.Src.LS, pic.Src.TS, pic.Src.RS, pic.Src.BS)
-				}
-				if pic.SP.Geom != nil {
-					for m, g := range map[string]string{"ellipse": "ellipse", "round": "roundRect", "tri": "triangle", "diamond": "diamond", "star": "star5"} {
-						if g == pic.SP.Geom.Prst {
-							pe.Mask = m
+					from := len(slide.Els)
+					walk([]byte(g.Inner))
+					if x := g.Pr.X; x != nil && x.ChExt.CX > 0 && x.ChExt.CY > 0 {
+						sx, sy := float64(x.Ext.CX)/float64(x.ChExt.CX), float64(x.Ext.CY)/float64(x.ChExt.CY)
+						gid := "g" + strconv.Itoa(len(d.Slides)+1) + "_" + strconv.Itoa(from)
+						for i := from; i < len(slide.Els); i++ {
+							e := &slide.Els[i]
+							e.X = round1((float64(x.Off.X) + (e.X/k-float64(x.ChOff.X))*sx) * k)
+							e.Y = round1((float64(x.Off.Y) + (e.Y/k-float64(x.ChOff.Y))*sy) * k)
+							e.W, e.H = max(1, round1(e.W*sx)), max(1, round1(e.H*sy))
+							if e.G == "" {
+								e.G = gid
+							}
 						}
 					}
+				case "sp":
+					var sp xSp
+					if dec.DecodeElement(&sp, &st) != nil {
+						continue
+					}
+					e, ok := spToEl(sp, layout, k)
+					if !ok {
+						continue
+					}
+					n++
+					e.ID = "e" + strconv.Itoa(n)
+					ids[sp.NV.C.ID] = e.ID
+					if len(slide.Els) < maxEls {
+						slide.Els = append(slide.Els, e)
+					}
+				case "cxnSp":
+					var cx xCxn
+					if dec.DecodeElement(&cx, &st) != nil || cx.SP.Xfrm == nil {
+						continue
+					}
+					e := El{T: "line", X: round1(float64(cx.SP.Xfrm.Off.X) * k), Y: round1(float64(cx.SP.Xfrm.Off.Y) * k), W: max(1, round1(float64(cx.SP.Xfrm.Ext.CX)*k)), H: max(1, round1(float64(cx.SP.Xfrm.Ext.CY)*k)), Alt: cx.NV.C.Descr, Stroke: "#000000", SW: 3}
+					e.Rot, e.FX, e.FY = rotOf(cx.SP.Xfrm)
+					if g := cx.SP.Geom; g != nil && (strings.HasPrefix(g.Prst, "bentConnector") || strings.HasPrefix(g.Prst, "curvedConnector")) {
+						e.T = "elbow"
+						if strings.HasPrefix(g.Prst, "curved") {
+							e.T = "curve"
+						}
+						if x := cx.SP.Xfrm; x.Rot == 5400000 || x.Rot == 16200000 {
+							// a connector that leaves up or down is stored turned a quarter; ours is stored upright with its first leg vertical
+							cxp, cyp := float64(x.Off.X)+float64(x.Ext.CX)/2, float64(x.Off.Y)+float64(x.Ext.CY)/2
+							e.W, e.H = max(1, round1(float64(x.Ext.CY)*k)), max(1, round1(float64(x.Ext.CX)*k))
+							e.X, e.Y = round1((cxp-float64(x.Ext.CY)/2)*k), round1((cyp-float64(x.Ext.CX)/2)*k)
+							flipV := x.FlipV == "1" || x.FlipV == "true"
+							e.Rot, e.CAS = 0, "b"
+							if x.Rot == 5400000 {
+								e.FX, e.FY = !flipV, false
+							} else {
+								e.FX, e.FY = flipV, true
+							}
+						}
+					}
+					if l := cx.SP.Ln; l != nil {
+						if l.W > 0 {
+							e.SW = max(1, round1(float64(l.W)*k))
+						}
+						if l.Solid != nil && len(l.Solid.C.Val) == 6 {
+							e.Stroke = "#" + strings.ToLower(l.Solid.C.Val)
+						}
+						if l.Dash != nil {
+							e.Dash = dashOf(l.Dash.Val)
+						}
+						e.AH = l.Tail != nil && l.Tail.Type != "" && l.Tail.Type != "none"
+						e.AT = l.Head != nil && l.Head.Type != "" && l.Head.Type != "none"
+					}
+					n++
+					e.ID = "e" + strconv.Itoa(n)
+					if cx.NV.St != nil || cx.NV.End != nil {
+						var ce cxnEnds
+						if cx.NV.St != nil {
+							ce.a = link{cx.NV.St.ID, fmt.Sprint(cx.NV.St.Idx)}
+						}
+						if cx.NV.End != nil {
+							ce.b = link{cx.NV.End.ID, fmt.Sprint(cx.NV.End.Idx)}
+						}
+						pending[e.ID] = ce
+					}
+					if len(slide.Els) < maxEls {
+						slide.Els = append(slide.Els, e)
+					}
+				case "pic":
+					var pic xPic
+					if dec.DecodeElement(&pic, &st) != nil {
+						continue
+					}
+					r, ok := srels[pic.Blip.Embed]
+					if !ok || pic.SP.Xfrm == nil {
+						continue
+					}
+					img, err := readAll(files, target(spath, r.Target))
+					if err != nil {
+						continue
+					}
+					mime := map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif"}[strings.ToLower(path.Ext(r.Target))]
+					src := "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(img)
+					if mime == "" || len(src) > maxPictureBytes {
+						pictureTooBig++
+						continue
+					}
+					x := pic.SP.Xfrm
+					n++
+					ids[pic.NV.C.ID] = "e" + strconv.Itoa(n)
+					pe := El{ID: "e" + strconv.Itoa(n), T: "img", X: round1(float64(x.Off.X) * k), Y: round1(float64(x.Off.Y) * k), W: round1(float64(x.Ext.CX) * k), H: round1(float64(x.Ext.CY) * k), Src: src, Alt: pic.NV.C.Descr}
+					pe.Rot, pe.FX, pe.FY = rotOf(x)
+					if pic.Src != nil {
+						pe.Cr = cropOf(pic.Src.LS, pic.Src.TS, pic.Src.RS, pic.Src.BS)
+					}
+					if pic.SP.Geom != nil {
+						for m, g := range map[string]string{"ellipse": "ellipse", "round": "roundRect", "tri": "triangle", "diamond": "diamond", "star": "star5"} {
+							if g == pic.SP.Geom.Prst {
+								pe.Mask = m
+							}
+						}
+					}
+					if len(slide.Els) < maxEls {
+						slide.Els = append(slide.Els, pe)
+					}
+				case "graphicFrame":
+					var gf xFrame
+					if err := dec.DecodeElement(&gf, &st); err != nil || gf.Xfrm == nil {
+						skipped++
+						continue
+					}
+					if len(gf.Tbl.Rows) == 0 {
+						// a chart: its numbers are in the chart part the frame points to
+						if r, ok := srels[gf.Chart.ID]; ok && gf.Chart.ID != "" {
+							if cb, err := readAll(files, target(spath, r.Target)); err == nil {
+								if snap, ok := chartSnapFrom(cb); ok {
+									js, _ := json.Marshal(snap)
+									n++
+									if len(slide.Els) < maxEls {
+										slide.Els = append(slide.Els, El{ID: "e" + strconv.Itoa(n), T: "chart", X: round1(float64(gf.Xfrm.Off.X) * k), Y: round1(float64(gf.Xfrm.Off.Y) * k), W: max(1, round1(float64(gf.Xfrm.Ext.CX)*k)), H: max(1, round1(float64(gf.Xfrm.Ext.CY)*k)), Snap: string(js), Alt: snap.Title})
+										continue
+									}
+								}
+							}
+						}
+						skipped++
+						continue
+					}
+					n++
+					te := tableEl(gf, k)
+					te.ID = "e" + strconv.Itoa(n)
+					if len(slide.Els) < maxEls && te.Tbl != "" {
+						slide.Els = append(slide.Els, te)
+					} else {
+						skipped++
+					}
 				}
-				if len(slide.Els) < maxEls {
-					slide.Els = append(slide.Els, pe)
-				}
-			case "graphicFrame":
-				var gf xFrame
-				if err := dec.DecodeElement(&gf, &st); err != nil || len(gf.Tbl.Rows) == 0 || gf.Xfrm == nil {
-					skipped++
+			}
+		}
+		walk(sb)
+		for id, ce := range pending {
+			for i := range slide.Els {
+				if slide.Els[i].ID != id {
 					continue
 				}
-				n++
-				te := tableEl(gf, k)
-				te.ID = "e" + strconv.Itoa(n)
-				if len(slide.Els) < maxEls && te.Tbl != "" {
-					slide.Els = append(slide.Els, te)
-				} else {
-					skipped++
+				if a, ok := ids[ce.a.id]; ok && ce.a.id != "" {
+					var idx int
+					fmt.Sscan(ce.a.side, &idx)
+					slide.Els[i].CA, slide.Els[i].CAS = a, sideOf(slide.Els, a, idx)
+				}
+				if b, ok := ids[ce.b.id]; ok && ce.b.id != "" {
+					var idx int
+					fmt.Sscan(ce.b.side, &idx)
+					slide.Els[i].CB, slide.Els[i].CBS = b, sideOf(slide.Els, b, idx)
+				}
+			}
+		}
+		for _, r := range srels {
+			if strings.HasSuffix(r.Type, "/notesSlide") {
+				if nb, err := readAll(files, target(spath, r.Target)); err == nil {
+					slide.Notes = notesText(nb)
 				}
 			}
 		}
@@ -640,6 +897,135 @@ func FromPPTX(data []byte) (*Deck, []string, error) {
 		notes = append(notes, fmt.Sprintf("%d pictures were too large or in a format Hearth does not read and were left out.", pictureTooBig))
 	}
 	return d, notes, nil
+}
+
+// notesText reads the speaker notes out of a notes page: the paragraphs of its body placeholder.
+func notesText(b []byte) string {
+	var n struct {
+		Sps []struct {
+			PH *struct {
+				Type string `xml:"type,attr"`
+			} `xml:"nvSpPr>nvPr>ph"`
+			Paras []struct {
+				Runs []struct {
+					T string `xml:"t"`
+				} `xml:"r"`
+			} `xml:"txBody>p"`
+		} `xml:"cSld>spTree>sp"`
+	}
+	if xml.Unmarshal(b, &n) != nil {
+		return ""
+	}
+	var lines []string
+	for _, sp := range n.Sps {
+		if sp.PH == nil || sp.PH.Type != "body" {
+			continue
+		}
+		for _, p := range sp.Paras {
+			var l strings.Builder
+			for _, r := range p.Runs {
+				l.WriteString(r.T)
+			}
+			lines = append(lines, l.String())
+		}
+	}
+	t := strings.TrimRight(strings.Join(lines, "\n"), "\n")
+	if len(t) > 20000 {
+		t = t[:20000]
+	}
+	return t
+}
+
+// chartSnapFrom reads a chart part's cached numbers: a bar, line or pie chart with its series, labels and title.
+func chartSnapFrom(b []byte) (ChartSnap, bool) {
+	type pts struct {
+		V []struct {
+			Idx int    `xml:"idx,attr"`
+			V   string `xml:"v"`
+		} `xml:"pt"`
+	}
+	type ser struct {
+		Tx struct {
+			V string `xml:"strRef>strCache>pt>v"`
+		} `xml:"tx"`
+		CatS pts `xml:"cat>strRef>strCache"`
+		CatN pts `xml:"cat>numRef>numCache"`
+		Val  pts `xml:"val>numRef>numCache"`
+	}
+	var c struct {
+		Title []string `xml:"chart>title>tx>rich>p>r>t"`
+		Bar   []ser    `xml:"chart>plotArea>barChart>ser"`
+		Line  []ser    `xml:"chart>plotArea>lineChart>ser"`
+		Area  []ser    `xml:"chart>plotArea>areaChart>ser"`
+		Pie   []ser    `xml:"chart>plotArea>pieChart>ser"`
+		Dough []ser    `xml:"chart>plotArea>doughnutChart>ser"`
+	}
+	if xml.Unmarshal(b, &c) != nil {
+		return ChartSnap{}, false
+	}
+	typ, sers := "bar", c.Bar
+	switch {
+	case len(c.Bar) > 0:
+	case len(c.Line) > 0:
+		typ, sers = "line", c.Line
+	case len(c.Area) > 0:
+		typ, sers = "line", c.Area
+	case len(c.Pie) > 0:
+		typ, sers = "pie", c.Pie
+	case len(c.Dough) > 0:
+		typ, sers = "pie", c.Dough
+	default:
+		return ChartSnap{}, false
+	}
+	if len(sers) > 12 {
+		sers = sers[:12]
+	}
+	snap := ChartSnap{Type: typ, Title: strings.Join(c.Title, "")}
+	cats := sers[0].CatS
+	if len(cats.V) == 0 {
+		cats = sers[0].CatN
+	}
+	n := 0
+	for _, s := range sers {
+		for _, p := range s.Val.V {
+			n = max(n, p.Idx+1)
+		}
+	}
+	n = min(n, 200)
+	if n == 0 {
+		return ChartSnap{}, false
+	}
+	snap.Labels = make([]string, n)
+	for _, p := range cats.V {
+		if p.Idx >= 0 && p.Idx < n {
+			snap.Labels[p.Idx] = p.V
+		}
+	}
+	for i, s := range sers {
+		vals := make([]float64, n)
+		for _, p := range s.Val.V {
+			if p.Idx >= 0 && p.Idx < n {
+				vals[p.Idx], _ = strconv.ParseFloat(p.V, 64)
+			}
+		}
+		name := s.Tx.V
+		if name == "" {
+			name = fmt.Sprintf("Series %d", i+1)
+		}
+		snap.Series = append(snap.Series, struct {
+			Name string    `json:"name"`
+			V    []float64 `json:"v"`
+		}{name, vals})
+	}
+	if !validSnapStruct(snap) {
+		return ChartSnap{}, false
+	}
+	return snap, true
+}
+
+func validSnapStruct(c ChartSnap) bool {
+	js, err := json.Marshal(c)
+	return err == nil && validSnap(string(js))
 }
 
 func round1(f float64) float64 { return math.Round(f*10) / 10 }
@@ -706,7 +1092,7 @@ func spToEl(sp xSp, layout map[string]xXfrm, k float64) (El, bool) {
 					if len(r.RPr.Fill.C.Val) == 6 {
 						col = "#" + strings.ToLower(r.RPr.Fill.C.Val)
 					}
-					got = append(got, gotRun{off, off + n, r.RPr.Sz, r.RPr.B == "1" || r.RPr.B == "true", r.RPr.I == "1" || r.RPr.I == "true", r.RPr.U != "" && r.RPr.U != "none", r.RPr.St != "" && r.RPr.St != "noStrike", col, plainFont(r.RPr.Lat.Face)})
+					got = append(got, gotRun{off, off + n, r.RPr.Sz, r.RPr.B == "1" || r.RPr.B == "true", r.RPr.I == "1" || r.RPr.I == "true", r.RPr.U != "" && r.RPr.U != "none", r.RPr.St != "" && r.RPr.St != "noStrike", col, plainFont(r.RPr.Lat.Face), blOf(r.RPr.Bsl)})
 					off += n
 				}
 				if first == nil && r.T != "" {
@@ -793,6 +1179,21 @@ func spToEl(sp xSp, layout map[string]xXfrm, k float64) (El, bool) {
 			} else if p.PPr.BuNum != nil {
 				e.List = "ol"
 			}
+			ptx := func(v int) float64 { return round1(float64(v) / 100 / 0.75 * k * emuPerPx) }
+			if p.PPr.Bef != nil && e.PB == 0 {
+				e.PB = math.Min(400, ptx(p.PPr.Bef.Pts.Val))
+			}
+			if p.PPr.Aft != nil && e.PA == 0 {
+				e.PA = math.Min(400, ptx(p.PPr.Aft.Pts.Val))
+			}
+			if e.LI == 0 && e.FI == 0 && (p.PPr.MarL != 0 || p.PPr.Indent != 0) {
+				marL, ind := p.PPr.MarL, p.PPr.Indent
+				if p.PPr.BuChar != nil || p.PPr.BuNum != nil {
+					marL, ind = marL-342900, ind+342900
+				}
+				e.LI = math.Max(0, math.Min(400, round1(float64(marL)*k)))
+				e.FI = math.Max(-400, math.Min(400, round1(float64(ind)*k)))
+			}
 			if p.PPr.Sp != nil && p.PPr.Sp.Pct.Val > 0 && e.LS == 0 {
 				e.LS = math.Round(float64(p.PPr.Sp.Pct.Val)/100000*1.2*100) / 100
 			}
@@ -822,6 +1223,17 @@ func spToEl(sp xSp, layout map[string]xXfrm, k float64) (El, bool) {
 		e.Runs = runsFrom(got, e, k)
 	}
 	return e, true
+}
+
+// blOf reads a run's baseline shift: above the line is superscript, below it subscript.
+func blOf(v int) string {
+	switch {
+	case v > 0:
+		return "sup"
+	case v < 0:
+		return "sub"
+	}
+	return ""
 }
 
 func orStr(a, b string) string {
@@ -888,11 +1300,95 @@ func bullet(e El) string {
 	return ""
 }
 
-func bulletInd(e El) string {
-	if e.List == "" {
+func bulletInd(e El, scale float64) string {
+	marL, ind := emu(e.LI*scale), emu(e.FI*scale)
+	if e.List != "" {
+		marL, ind = marL+342900, ind-342900
+	}
+	if marL == 0 && ind == 0 {
 		return ""
 	}
-	return ` marL="342900" indent="-342900"`
+	return fmt.Sprintf(` marL="%d" indent="%d"`, marL, ind)
+}
+
+// paraSpacing is the space before and after each paragraph, in hundredths of a point.
+func paraSpacing(e El, scale float64) string {
+	out := ""
+	if e.PB > 0 {
+		out += fmt.Sprintf(`<a:spcBef><a:spcPts val="%d"/></a:spcBef>`, int(math.Round(e.PB*scale*75)))
+	}
+	if e.PA > 0 {
+		out += fmt.Sprintf(`<a:spcAft><a:spcPts val="%d"/></a:spcAft>`, int(math.Round(e.PA*scale*75)))
+	}
+	return out
+}
+
+// siteIdx is the connection site of a shape a connector side meets: rectangles number top, left, bottom, right; ellipses have eight.
+func siteIdx(els []El, id, side string) int {
+	ell := false
+	for _, e := range els {
+		if e.ID == id && e.T == "ellipse" {
+			ell = true
+		}
+	}
+	i := map[string]int{"t": 0, "l": 1, "b": 2, "r": 3}[side]
+	if side == "" {
+		i = 3
+	}
+	if ell {
+		return i * 2
+	}
+	return i
+}
+
+// connXfrm places a connector. PowerPoint draws a bent connector sideways first; one that leaves up or down is turned a quarter and flipped to match.
+func connXfrm(e El, scale float64) string {
+	if !e.VerticalFirst() {
+		return xfrmOf(e, scale)
+	}
+	cx, cy := e.X+e.W/2, e.Y+e.H/2
+	rot, flipV := 5400000, !e.FX
+	if e.FY {
+		rot, flipV = 16200000, e.FX
+	}
+	fv := ""
+	if flipV {
+		fv = ` flipV="1"`
+	}
+	return fmt.Sprintf(`<a:xfrm rot="%d"%s><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm>`, rot, fv, emu((cx-e.H/2)*scale), emu((cy-e.W/2)*scale), emu(e.H*scale), emu(e.W*scale))
+}
+
+// duotones are the pairs of colors a recolor maps a picture's dark and light to.
+var duotones = map[string][2]string{"sepia": {"3B2410", "F2DDB5"}, "invert": {"FFFFFF", "000000"}, "blue": {"0B2A55", "BFD9FF"}, "red": {"4A0B0B", "FFC9C9"}, "green": {"0B3D1C", "C9F2D3"}, "purple": {"2E0B4A", "E3C9FF"}, "warm": {"4A2A0B", "FFE3C0"}, "cool": {"0B2A4A", "D2ECFF"}}
+
+func duotoneXML(rc string) string {
+	d, ok := duotones[rc]
+	if !ok {
+		return ""
+	}
+	return `<a:duotone><a:srgbClr val="` + d[0] + `"/><a:srgbClr val="` + d[1] + `"/></a:duotone>`
+}
+
+// bgXML writes a slide's background: a color, a gradient between two, or a picture. addImage stores a picture and returns its relationship id.
+func bgXML(s Slide, addImage func(mime string, data []byte) string) string {
+	if s.BgImg != "" {
+		if mime, data, ok := dataURL(s.BgImg); ok {
+			if rid := addImage(mime, data); rid != "" {
+				return `<p:bg><p:bgPr><a:blipFill dpi="0" rotWithShape="1"><a:blip r:embed="` + rid + `"/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg>`
+			}
+		}
+	}
+	if s.Bg != "" && s.Bg2 != "" && (s.BgK == "linear" || s.BgK == "radial") {
+		shade := `<a:lin ang="` + strconv.Itoa(int(math.Round(s.BgA*60000))) + `" scaled="0"/>`
+		if s.BgK == "radial" {
+			shade = `<a:path path="circle"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path>`
+		}
+		return fmt.Sprintf(`<p:bg><p:bgPr><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="%s"/></a:gs><a:gs pos="100000"><a:srgbClr val="%s"/></a:gs></a:gsLst>%s</a:gradFill><a:effectLst/></p:bgPr></p:bg>`, hex6(s.Bg), hex6(s.Bg2), shade)
+	}
+	if s.Bg != "" {
+		return fmt.Sprintf(`<p:bg><p:bgPr><a:solidFill><a:srgbClr val="%s"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>`, hex6(s.Bg))
+	}
+	return ""
 }
 
 func fontFace(e El) string {
@@ -968,8 +1464,11 @@ func cropOf(l, t, r, b string) string {
 
 // xFrame is a graphic frame; a table is the one kind Hearth reads.
 type xFrame struct {
-	Xfrm *xXfrm `xml:"xfrm"`
-	Tbl  struct {
+	Xfrm  *xXfrm `xml:"xfrm"`
+	Chart struct {
+		ID string `xml:"id,attr"`
+	} `xml:"graphic>graphicData>chart"`
+	Tbl struct {
 		Pr struct {
 			First string `xml:"firstRow,attr"`
 		} `xml:"tblPr"`
@@ -1164,6 +1663,7 @@ type gotRun struct {
 	b, i, u bool
 	st      bool
 	c, font string
+	bl      string
 }
 
 // runsFrom keeps the stretches whose style differs from the item's own, which is the first run's.
@@ -1190,6 +1690,9 @@ func runsFrom(got []gotRun, base El, k float64) []Run {
 		if g.font != "" && g.font != base.Font {
 			r.Font, any = g.font, true
 		}
+		if g.bl != "" {
+			r.BL, any = g.bl, true
+		}
 		if g.sz > 0 {
 			if px := math.Max(6, math.Min(400, round1(float64(g.sz)/100/0.75*k*emuPerPx))); math.Abs(px-base.Size) > 0.5 {
 				r.Size, any = px, true
@@ -1209,7 +1712,7 @@ func runsFrom(got []gotRun, base El, k float64) []Run {
 
 func sameRun(a, b Run) bool {
 	eq := func(x, y *bool) bool { return (x == nil && y == nil) || (x != nil && y != nil && *x == *y) }
-	return eq(a.B, b.B) && eq(a.I, b.I) && eq(a.U, b.U) && eq(a.St, b.St) && a.C == b.C && a.Size == b.Size && a.Font == b.Font
+	return eq(a.B, b.B) && eq(a.I, b.I) && eq(a.U, b.U) && eq(a.St, b.St) && a.C == b.C && a.Size == b.Size && a.Font == b.Font && a.BL == b.BL
 }
 
 // dominant is the run style that covers the most text.
@@ -1218,7 +1721,7 @@ func dominant(got []gotRun) (gotRun, bool) {
 	for _, g := range got {
 		n := 0
 		for _, h := range got {
-			if h.sz == g.sz && h.b == g.b && h.i == g.i && h.u == g.u && h.st == g.st && h.c == g.c && h.font == g.font {
+			if h.sz == g.sz && h.b == g.b && h.i == g.i && h.u == g.u && h.st == g.st && h.c == g.c && h.font == g.font && h.bl == g.bl {
 				n += h.e - h.s
 			}
 		}

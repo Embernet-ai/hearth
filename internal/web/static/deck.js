@@ -20,7 +20,7 @@
       { id: "e1", t: "text", x: 100, y: 250, w: 1080, h: 130, text: title, size: 64, b: true, al: "c" },
       { id: "e2", t: "text", x: 100, y: 400, w: 1080, h: 70, text: "Click to add a subtitle", size: 28, c: "#666666", al: "c" }] }] };
   }
-  var TYPES = { text: 1, rect: 1, ellipse: 1, img: 1, round: 1, tri: 1, diamond: 1, star: 1, rarrow: 1, larrow: 1, pent: 1, hex: 1, oct: 1, plus: 1, chev: 1, uarrow: 1, darrow: 1, lrarrow: 1, trap: 1, para: 1, rtri: 1, star4: 1, star6: 1, call: 1, line: 1, arrow: 1, table: 1, video: 1, audio: 1, chart: 1, eq: 1 };
+  var TYPES = { elbow: 1, curve: 1, text: 1, rect: 1, ellipse: 1, img: 1, round: 1, tri: 1, diamond: 1, star: 1, rarrow: 1, larrow: 1, pent: 1, hex: 1, oct: 1, plus: 1, chev: 1, uarrow: 1, darrow: 1, lrarrow: 1, trap: 1, para: 1, rtri: 1, star4: 1, star6: 1, call: 1, line: 1, arrow: 1, table: 1, video: 1, audio: 1, chart: 1, eq: 1 };
   var FX = { appear: 1, fade: 1, fly: 1, zoom: 1, spin: 1 };
   var TRANS = { "": 1, none: 1, fade: 1, slide: 1, zoom: 1, flip: 1, cube: 1, gallery: 1, dissolve: 1 };
   function validLink(s) { return s === "" || (s.length <= 2000 && /^(https:\/\/|http:\/\/|mailto:|#slide:)/.test(s) && !/[\\"<> \n]/.test(s)); }
@@ -76,6 +76,7 @@
     for (var i = 0; i < 4; i++) { if (!(v[i] >= 0 && v[i] <= 0.9)) { return false; } }
     return v[0] + v[2] <= 0.9 && v[1] + v[3] <= 0.9;
   }
+  var RECOLORS = ["", "sepia", "invert", "blue", "red", "green", "purple", "warm", "cool"];
   function num(v, lo, hi) { return typeof v === "number" && v >= lo && v <= hi; }
   function setField(e, k, v) {
     switch (k) {
@@ -92,6 +93,12 @@
       case "al": if (v !== "" && v !== "l" && v !== "c" && v !== "r") { throw new Error("bad"); } e.al = v; return;
       case "rot": if (!num(v, -360, 360)) { throw new Error("bad"); } e.rot = v; return;
       case "op": if (!num(v, 0, 1)) { throw new Error("bad"); } e.op = v; return;
+      case "pb": case "pa": case "li": if (!num(v, 0, 400)) { throw new Error("bad"); } e[k] = v; return;
+      case "fi": if (!num(v, -400, 400)) { throw new Error("bad"); } e.fi = v; return;
+      case "bl": if (v !== "" && v !== "sup" && v !== "sub") { throw new Error("bad"); } e.bl = v; return;
+      case "rc": if (RECOLORS.indexOf(v) < 0) { throw new Error("bad"); } e.rc = v; return;
+      case "ca": case "cb": if (typeof v !== "string" || (v !== "" && !validID(v))) { throw new Error("bad"); } e[k] = v; return;
+      case "cas": case "cbs": if (["", "t", "r", "b", "l"].indexOf(v) < 0) { throw new Error("bad"); } e[k] = v; return;
       case "ls": if (!num(v, 0, 4)) { throw new Error("bad"); } e.ls = v; return;
       case "font": if (typeof v !== "string" || (v !== "" && !/^[A-Za-z0-9 ._-]{1,60}$/.test(v))) { throw new Error("bad"); } e.font = v; return;
       case "st": case "ah": case "at": case "fx": case "fy": if (typeof v !== "boolean") { throw new Error("bad"); } e[k] = v; return;
@@ -113,7 +120,7 @@
         if (v === null || (Array.isArray(v) && v.length === 0)) { delete e.runs; return; }
         if (!Array.isArray(v) || v.length > 400) { throw new Error("bad"); }
         v.forEach(function (r) {
-          if (!r || !(r.s >= 0) || !(r.e > r.s) || r.e > 20000 || (r.c && !colorRE.test(r.c)) || (r.size && !(r.size >= 6 && r.size <= 400)) || (r.font && !/^[A-Za-z0-9 ._-]{1,60}$/.test(r.font)) || (r.link && !validLink(r.link))) { throw new Error("bad"); }
+          if (!r || !(r.s >= 0) || !(r.e > r.s) || r.e > 20000 || (r.c && !colorRE.test(r.c)) || (r.size && !(r.size >= 6 && r.size <= 400)) || (r.font && !/^[A-Za-z0-9 ._-]{1,60}$/.test(r.font)) || (r.link && !validLink(r.link)) || (r.bl && r.bl !== "sup" && r.bl !== "sub")) { throw new Error("bad"); }
           ["b", "i", "u", "st"].forEach(function (k) { if (r[k] !== undefined && typeof r[k] !== "boolean") { throw new Error("bad"); } });
         });
         e.runs = clone(v); return;
@@ -135,7 +142,7 @@
         if (!sl || !validID(sl.id) || d.slides.length >= MAX_SLIDES || (sl.els || []).length > MAX_ELS) { throw new Error("bad"); }
         if (slideAt(d, sl.id) >= 0) { break; }
         sl = clone(sl); sl.els = sl.els || [];
-        if ((sl.bg && !colorRE.test(sl.bg)) || !TRANS[sl.tr || ""]) { throw new Error("bad"); }
+        if ((sl.bg && !colorRE.test(sl.bg)) || !TRANS[sl.tr || ""] || (sl.bg2 && !colorRE.test(sl.bg2)) || (sl.bgk && sl.bgk !== "linear" && sl.bgk !== "radial") || (sl.bgimg && (sl.bgimg.length > 900 * 1024 || sl.bgimg.indexOf("data:image/") !== 0))) { throw new Error("bad"); }
         sl.els.forEach(function (e) { if (!validID(e.id)) { throw new Error("bad"); } });
         d.slides.splice(clamp(op.at || 0, 0, d.slides.length), 0, sl);
         break;
@@ -162,18 +169,47 @@
       }
       case "s-": i = slideAt(d, op.id); if (i >= 0) { d.slides.splice(i, 1); } break;
       case "s>": i = slideAt(d, op.id); if (i >= 0) { s = d.slides.splice(i, 1)[0]; d.slides.splice(clamp(op.to || 0, 0, d.slides.length), 0, s); } break;
-      case "s~":
-        if (op.id === "master") {
-          if (op.bg !== undefined && op.bg !== null) { if (op.bg !== "" && !colorRE.test(op.bg)) { throw new Error("bad"); } d.master = d.master || { id: "master", els: [] }; d.master.bg = op.bg; }
+      case "s~": {
+        var tgt = null;
+        if (op.id === "master") { d.master = d.master || { id: "master", els: [] }; tgt = d.master; }
+        else if (typeof op.id === "string" && op.id.indexOf("ly:") === 0) {
+          (d.layouts || []).forEach(function (l) { if (l.id === op.id.slice(3)) { tgt = l; } });
+          if (!tgt) { break; }
+        } else { i = slideAt(d, op.id); if (i < 0) { break; } tgt = d.slides[i]; }
+        function bad() { throw new Error("bad"); }
+        if (op.bg !== undefined && op.bg !== null && op.bg !== "" && !colorRE.test(op.bg)) { bad(); }
+        if (op.bg2 !== undefined && op.bg2 !== null && op.bg2 !== "" && !colorRE.test(op.bg2)) { bad(); }
+        if (op.bgk !== undefined && op.bgk !== null && op.bgk !== "" && op.bgk !== "linear" && op.bgk !== "radial") { bad(); }
+        if (op.bga !== undefined && op.bga !== null && !(op.bga >= 0 && op.bga <= 360)) { bad(); }
+        if (op.bgimg !== undefined && op.bgimg !== null && (op.bgimg.length > 900 * 1024 || (op.bgimg !== "" && op.bgimg.indexOf("data:image/") !== 0))) { bad(); }
+        ["bg", "bg2", "bgk", "bgimg"].forEach(function (k) { if (op[k] !== undefined && op[k] !== null) { if (op[k] === "") { delete tgt[k]; } else { tgt[k] = op[k]; } } });
+        if (op.bga !== undefined && op.bga !== null) { if (op.bga === 0) { delete tgt.bga; } else { tgt.bga = op.bga; } }
+        if (tgt === d.master || tgt.els === undefined) { if (tgt === d.master) { break; } }
+        if (op.id !== "master" && op.id.indexOf("ly:") === 0) {
+          if (op.notes !== undefined && op.notes !== null) { if (op.notes.length > 120) { bad(); } tgt.name = op.notes; }
           break;
         }
-        i = slideAt(d, op.id);
-        if (i < 0) { break; }
-        if (op.bg !== undefined && op.bg !== null) { if (op.bg !== "" && !colorRE.test(op.bg)) { throw new Error("bad"); } d.slides[i].bg = op.bg; }
-        if (op.notes !== undefined && op.notes !== null) { if (op.notes.length > 20000) { throw new Error("bad"); } d.slides[i].notes = op.notes; }
-        if (op.tr !== undefined && op.tr !== null) { if (!TRANS[op.tr]) { throw new Error("bad"); } d.slides[i].tr = op.tr; }
-        if (op.skip !== undefined && op.skip !== null) { d.slides[i].skip = !!op.skip; }
+        if (op.notes !== undefined && op.notes !== null) { if (op.notes.length > 20000) { bad(); } tgt.notes = op.notes; }
+        if (op.tr !== undefined && op.tr !== null) { if (!TRANS[op.tr]) { bad(); } tgt.tr = op.tr; }
+        if (op.skip !== undefined && op.skip !== null) { tgt.skip = !!op.skip; }
         break;
+      }
+      case "ly+": {
+        var ls = op.slide;
+        if (!ls || !validID(ls.id) || (ls.els || []).length > MAX_ELS || (ls.name || "").length > 120) { throw new Error("bad"); }
+        (ls.els || []).forEach(function (e) { if (!validID(e.id) || !TYPES[e.t]) { throw new Error("bad"); } });
+        if ((ls.bg && !colorRE.test(ls.bg)) || (ls.bg2 && !colorRE.test(ls.bg2)) || (ls.bgk && ls.bgk !== "linear" && ls.bgk !== "radial") || (ls.bgimg && (ls.bgimg.length > 900 * 1024 || ls.bgimg.indexOf("data:image/") !== 0))) { throw new Error("bad"); }
+        d.layouts = d.layouts || [];
+        var ln = { id: ls.id, name: ls.name || "", els: clone(ls.els || []) };
+        ["bg", "bg2", "bgk", "bgimg", "bga"].forEach(function (k) { if (ls[k]) { ln[k] = ls[k]; } });
+        if (!ln.name) { delete ln.name; }
+        var at0 = -1; d.layouts.forEach(function (l, k) { if (l.id === ln.id) { at0 = k; } });
+        if (at0 >= 0) { d.layouts[at0] = ln; break; }
+        if (d.layouts.length >= 40) { throw new Error("bad"); }
+        d.layouts.splice(clamp(op.at || 0, 0, d.layouts.length), 0, ln);
+        break;
+      }
+      case "ly-": if (d.layouts) { d.layouts = d.layouts.filter(function (l) { return l.id !== op.id; }); if (!d.layouts.length) { delete d.layouts; } } break;
       case "sg+": {
         i = slideAt(d, op.sid);
         if (i < 0) { break; }
@@ -197,7 +233,10 @@
         break;
       }
       case "e": case "e-": case "ez": {
-        if (op.sid === "master") { d.master = d.master || { id: "master", els: [] }; s = d.master; } else {
+        if (op.sid === "master") { d.master = d.master || { id: "master", els: [] }; s = d.master; } else if (typeof op.sid === "string" && op.sid.indexOf("ly:") === 0) {
+          s = null; (d.layouts || []).forEach(function (l) { if (l.id === op.sid.slice(3)) { s = l; } });
+          if (!s) { break; }
+        } else {
           i = slideAt(d, op.sid);
           if (i < 0) { break; }
           s = d.slides[i];

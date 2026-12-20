@@ -1652,6 +1652,15 @@ form[aria-label="Compare two versions"] select { min-width: 13rem; }
 .dk-sorter { display: flex; flex-wrap: wrap; gap: .4rem; align-items: flex-start; }
 .dk-find { padding: .3rem; border: 1px solid #8884; border-radius: 6px; }
 .dk-el .dk-list { margin: 0; padding-left: 1.4em; }
+.dk-el .dk-p { margin: 0; min-height: 1.2em; }
+.dk-el .dk-text sup, .dk-el .dk-text sub { font-size: 0.7em; line-height: 0; }
+.dk-filesdlg { max-width: min(720px, 94vw); }
+.dk-filegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; max-height: 60vh; overflow: auto; margin: 8px 0; }
+.dk-file { display: flex; flex-direction: column; gap: 4px; align-items: stretch; padding: 4px; border: 1px solid var(--line, #ccc); border-radius: 6px; background: transparent; cursor: pointer; text-align: left; }
+.dk-file img { width: 100%; height: 90px; object-fit: cover; border-radius: 4px; }
+.dk-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-laydlg { max-width: min(560px, 94vw); }
+.dk-layrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--line, #ddd); }
 .dk-el svg { display: block; }
 .dk-table { border-collapse: collapse; table-layout: fixed; background: transparent; }
 .dk-guide { position: absolute; background: #e8590c; z-index: 5; pointer-events: none; }

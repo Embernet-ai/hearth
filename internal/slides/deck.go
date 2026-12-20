@@ -79,7 +79,22 @@ type El struct {
 	Snap   string  `json:"snap,omitempty"`  // the chart's data as last read from the sheet, as JSON
 	Runs   []Run   `json:"runs,omitempty"`  // formatting of stretches of the text, over the text's UTF-16 positions
 	G      string  `json:"g,omitempty"`     // the group it belongs to; items with the same g move and select together
+	PB     float64 `json:"pb,omitempty"`    // space before each paragraph, in px
+	PA     float64 `json:"pa,omitempty"`    // space after each paragraph, in px
+	LI     float64 `json:"li,omitempty"`    // left indent of every paragraph, in px
+	FI     float64 `json:"fi,omitempty"`    // extra indent of a paragraph's first line, in px; negative hangs it
+	BL     string  `json:"bl,omitempty"`    // sup or sub: the whole text raised or lowered
+	Rc     string  `json:"rc,omitempty"`    // a picture's recolor: a name from recolors
+	CA     string  `json:"ca,omitempty"`    // a connector's start: the id of the item it is attached to
+	CAS    string  `json:"cas,omitempty"`   // and the side of it, t, r, b or l
+	CB     string  `json:"cb,omitempty"`    // a connector's end item
+	CBS    string  `json:"cbs,omitempty"`   // and its side
 }
+
+// recolors are the looks a picture can be given; the browser draws them with a filter, the server's SVG with the same filter.
+var recolors = map[string]bool{"": true, "sepia": true, "invert": true, "blue": true, "red": true, "green": true, "purple": true, "warm": true, "cool": true}
+
+var sides = map[string]bool{"": true, "t": true, "r": true, "b": true, "l": true}
 
 // Run is one stretch of an item's text, from position S up to E in UTF-16 units, that differs from the item's own style. A field left empty
 // means the stretch keeps the item's own.
@@ -94,6 +109,7 @@ type Run struct {
 	Size float64 `json:"size,omitempty"`
 	Font string  `json:"font,omitempty"`
 	Link string  `json:"link,omitempty"`
+	BL   string  `json:"bl,omitempty"` // sup or sub
 }
 
 const maxRuns = 400
@@ -103,7 +119,7 @@ func validRuns(rs []Run) bool {
 		return false
 	}
 	for _, r := range rs {
-		if r.S < 0 || r.E <= r.S || r.E > 20000 || (r.C != "" && !colorRE.MatchString(r.C)) || (r.Size != 0 && (r.Size < 6 || r.Size > 400)) || (r.Font != "" && !fontRE.MatchString(r.Font)) || !validLink(r.Link) {
+		if r.S < 0 || r.E <= r.S || r.E > 20000 || (r.C != "" && !colorRE.MatchString(r.C)) || (r.Size != 0 && (r.Size < 6 || r.Size > 400)) || (r.Font != "" && !fontRE.MatchString(r.Font)) || !validLink(r.Link) || (r.BL != "" && r.BL != "sup" && r.BL != "sub") {
 			return false
 		}
 	}
@@ -113,15 +129,16 @@ func validRuns(rs []Run) bool {
 // Anim is one object animation: which item, how it arrives, and what starts it.
 type Anim struct {
 	ID string `json:"id"`
-	Fx string `json:"fx"` // appear, fade, fly, zoom, spin
-	On string `json:"on"` // click, with (the one before) or after (the one before)
+	Fx string `json:"fx"`           // appear, fade, fly, zoom, spin
+	On string `json:"on"`           // click, with (the one before) or after (the one before)
+	Bp bool   `json:"bp,omitempty"` // by paragraph: each paragraph of the item arrives on its own click
 }
 
 var animFx = map[string]bool{"appear": true, "fade": true, "fly": true, "zoom": true, "spin": true}
 
 // ElTypes are the kinds of item a slide holds.
 var ElTypes = map[string]bool{"text": true, "rect": true, "ellipse": true, "img": true, "round": true, "tri": true, "diamond": true, "star": true,
-	"rarrow": true, "larrow": true, "line": true, "arrow": true, "table": true, "video": true, "audio": true, "chart": true, "eq": true}
+	"rarrow": true, "larrow": true, "line": true, "arrow": true, "table": true, "video": true, "audio": true, "chart": true, "eq": true, "elbow": true, "curve": true}
 
 // wordArt are the looks a text box can take on; the page draws them, a file format that has no such look keeps the plain text.
 var wordArt = map[string]bool{"": true, "outline": true, "shadow": true, "glow": true, "gradient": true, "neon": true, "retro": true}
@@ -316,14 +333,19 @@ func validLink(s string) bool {
 
 // Slide is one slide.
 type Slide struct {
-	ID    string `json:"id"`
-	Bg    string `json:"bg,omitempty"`
-	Notes string `json:"notes,omitempty"`
-	An    []Anim `json:"an,omitempty"`   // object animations, in the order they play
-	Tr    string `json:"tr,omitempty"`   // transition into this slide
-	Skip  bool   `json:"skip,omitempty"` // left out when presenting
-	Els   []El   `json:"els"`
-	Sg    []Sugg `json:"sg,omitempty"` // edits proposed in suggesting mode, waiting for someone to accept or reject them
+	ID    string  `json:"id"`
+	Bg    string  `json:"bg,omitempty"`
+	Notes string  `json:"notes,omitempty"`
+	An    []Anim  `json:"an,omitempty"`    // object animations, in the order they play
+	Tr    string  `json:"tr,omitempty"`    // transition into this slide
+	Skip  bool    `json:"skip,omitempty"`  // left out when presenting
+	Name  string  `json:"name,omitempty"`  // a layout's name
+	BgImg string  `json:"bgimg,omitempty"` // a picture behind the slide, as a data: address
+	Bg2   string  `json:"bg2,omitempty"`   // the second color of a background gradient
+	BgK   string  `json:"bgk,omitempty"`   // gradient kind: linear or radial
+	BgA   float64 `json:"bga,omitempty"`   // a linear gradient's angle in degrees
+	Els   []El    `json:"els"`
+	Sg    []Sugg  `json:"sg,omitempty"` // edits proposed in suggesting mode, waiting for someone to accept or reject them
 }
 
 // Sugg is one proposed edit of one item: the fields it would change, or its removal.
@@ -347,7 +369,11 @@ type Deck struct {
 	// Master is the slide every slide sits on: its items show behind each slide's own, and its background is the one a slide with none uses.
 	// "{n}" in a master text is each slide's number.
 	Master *Slide `json:"master,omitempty"`
+	// Layouts are the arrangements a new slide can start from, edited like the master; the built-in ones are in the page.
+	Layouts []Slide `json:"layouts,omitempty"`
 }
+
+const maxLayouts = 40
 
 // New is a deck with one title slide.
 func New(title string) *Deck {
@@ -394,6 +420,10 @@ type Op struct {
 	W     int            `json:"w,omitempty"`  // sz: the new slide size
 	H     int            `json:"h,omitempty"`
 	Tr    *string        `json:"tr,omitempty"`
+	BgImg *string        `json:"bgimg,omitempty"`
+	Bg2   *string        `json:"bg2,omitempty"`
+	BgK   *string        `json:"bgk,omitempty"`
+	BgA   *float64       `json:"bga,omitempty"`
 	Skip  *bool          `json:"skip,omitempty"`
 	Sg    *Sugg          `json:"sg,omitempty"` // sg+: the proposal to add; sg-: ID names the proposal to drop (accepted or rejected), SID its slide
 }
@@ -431,6 +461,52 @@ func (d *Deck) slide(id string) int {
 		}
 	}
 	return -1
+}
+
+func (d *Deck) layout(id string) int {
+	for i := range d.Layouts {
+		if d.Layouts[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// setBackground applies the background fields of an s~ edit to a slide, the master or a layout.
+func setBackground(t *Slide, op Op) error {
+	if op.Bg != nil {
+		if *op.Bg != "" && !colorRE.MatchString(*op.Bg) {
+			return ErrBad
+		}
+	}
+	if op.Bg2 != nil && *op.Bg2 != "" && !colorRE.MatchString(*op.Bg2) {
+		return ErrBad
+	}
+	if op.BgK != nil && *op.BgK != "" && *op.BgK != "linear" && *op.BgK != "radial" {
+		return ErrBad
+	}
+	if op.BgA != nil && (*op.BgA < 0 || *op.BgA > 360) {
+		return ErrBad
+	}
+	if op.BgImg != nil && len(*op.BgImg) > maxPictureBytes || (op.BgImg != nil && *op.BgImg != "" && !strings.HasPrefix(*op.BgImg, "data:image/")) {
+		return ErrBad
+	}
+	if op.Bg != nil {
+		t.Bg = *op.Bg
+	}
+	if op.Bg2 != nil {
+		t.Bg2 = *op.Bg2
+	}
+	if op.BgK != nil {
+		t.BgK = *op.BgK
+	}
+	if op.BgA != nil {
+		t.BgA = *op.BgA
+	}
+	if op.BgImg != nil {
+		t.BgImg = *op.BgImg
+	}
+	return nil
 }
 
 func clamp(i, lo, hi int) int { return max(lo, min(hi, i)) }
@@ -542,6 +618,60 @@ func (e *El) set(k string, v any) error {
 			return ErrBad
 		}
 		e.Op = f
+	case "pb", "pa", "li", "fi":
+		lo := 0.0
+		if k == "fi" {
+			lo = -400
+		}
+		f, ok := num(v, lo, 400)
+		if !ok {
+			return ErrBad
+		}
+		switch k {
+		case "pb":
+			e.PB = f
+		case "pa":
+			e.PA = f
+		case "li":
+			e.LI = f
+		default:
+			e.FI = f
+		}
+	case "bl", "rc", "ca", "cas", "cb", "cbs":
+		s, ok := v.(string)
+		if !ok {
+			return ErrBad
+		}
+		switch k {
+		case "bl":
+			if s != "" && s != "sup" && s != "sub" {
+				return ErrBad
+			}
+			e.BL = s
+		case "rc":
+			if !recolors[s] {
+				return ErrBad
+			}
+			e.Rc = s
+		case "ca", "cb":
+			if s != "" && !validID(s) {
+				return ErrBad
+			}
+			if k == "ca" {
+				e.CA = s
+			} else {
+				e.CB = s
+			}
+		default:
+			if !sides[s] {
+				return ErrBad
+			}
+			if k == "cas" {
+				e.CAS = s
+			} else {
+				e.CBS = s
+			}
+		}
 	case "ls":
 		f, ok := num(v, 0, 4)
 		if !ok {
@@ -784,7 +914,7 @@ func (d *Deck) Apply(op Op) error {
 		s := *op.Slide
 		s.Els = append([]El{}, op.Slide.Els...) // our own copy, so a later edit never reaches back into the op
 
-		if s.Bg != "" && !colorRE.MatchString(s.Bg) || !transitions[s.Tr] {
+		if s.Bg != "" && !colorRE.MatchString(s.Bg) || !transitions[s.Tr] || (s.Bg2 != "" && !colorRE.MatchString(s.Bg2)) || (s.BgK != "" && s.BgK != "linear" && s.BgK != "radial") || len(s.BgImg) > maxPictureBytes || (s.BgImg != "" && !strings.HasPrefix(s.BgImg, "data:image/")) {
 			return ErrBad
 		}
 		for _, e := range s.Els {
@@ -796,6 +926,35 @@ func (d *Deck) Apply(op Op) error {
 		d.Slides = append(d.Slides, Slide{})
 		copy(d.Slides[at+1:], d.Slides[at:])
 		d.Slides[at] = s
+	case "ly+":
+		if op.Slide == nil || !validID(op.Slide.ID) || len(op.Slide.Els) > maxEls || len(op.Slide.Name) > 120 {
+			return ErrBad
+		}
+		for _, e := range op.Slide.Els {
+			if !validID(e.ID) || !ElTypes[e.T] {
+				return ErrBad
+			}
+		}
+		l := Slide{ID: op.Slide.ID, Name: op.Slide.Name, Els: append([]El{}, op.Slide.Els...)}
+		o := op.Slide
+		if err := setBackground(&l, Op{Bg: &o.Bg, Bg2: &o.Bg2, BgK: &o.BgK, BgA: &o.BgA, BgImg: &o.BgImg}); err != nil {
+			return err
+		}
+		if k := d.layout(l.ID); k >= 0 {
+			d.Layouts[k] = l
+			return nil
+		}
+		if len(d.Layouts) >= maxLayouts {
+			return ErrBad
+		}
+		at := clamp(op.At, 0, len(d.Layouts))
+		d.Layouts = append(d.Layouts, Slide{})
+		copy(d.Layouts[at+1:], d.Layouts[at:])
+		d.Layouts[at] = l
+	case "ly-":
+		if k := d.layout(op.ID); k >= 0 {
+			d.Layouts = append(d.Layouts[:k], d.Layouts[k+1:]...)
+		}
 	case "an":
 		i := d.slide(op.ID)
 		if i < 0 {
@@ -839,15 +998,26 @@ func (d *Deck) Apply(op Op) error {
 			d.Slides[to] = s
 		}
 	case "s~":
-		if op.ID == "master" {
-			if op.Bg != nil {
-				if *op.Bg != "" && !colorRE.MatchString(*op.Bg) {
-					return ErrBad
-				}
+		if op.ID == "master" || strings.HasPrefix(op.ID, "ly:") {
+			var t *Slide
+			if op.ID == "master" {
 				if d.Master == nil {
 					d.Master = &Slide{ID: "master", Els: []El{}}
 				}
-				d.Master.Bg = *op.Bg
+				t = d.Master
+			} else if k := d.layout(op.ID[3:]); k >= 0 {
+				t = &d.Layouts[k]
+			} else {
+				return nil
+			}
+			if err := setBackground(t, op); err != nil {
+				return err
+			}
+			if op.Notes != nil && t != d.Master {
+				if len(*op.Notes) > 120 {
+					return ErrBad
+				}
+				t.Name = *op.Notes // a layout's name travels in notes
 			}
 			return nil
 		}
@@ -855,11 +1025,8 @@ func (d *Deck) Apply(op Op) error {
 		if i < 0 {
 			return nil
 		}
-		if op.Bg != nil {
-			if *op.Bg != "" && !colorRE.MatchString(*op.Bg) {
-				return ErrBad
-			}
-			d.Slides[i].Bg = *op.Bg
+		if err := setBackground(&d.Slides[i], op); err != nil {
+			return err
 		}
 		if op.Notes != nil {
 			if len(*op.Notes) > 20000 {
@@ -883,6 +1050,12 @@ func (d *Deck) Apply(op Op) error {
 				d.Master = &Slide{ID: "master", Els: []El{}}
 			}
 			s = d.Master
+		} else if strings.HasPrefix(op.SID, "ly:") {
+			k := d.layout(op.SID[3:])
+			if k < 0 {
+				return nil
+			}
+			s = &d.Layouts[k]
 		} else {
 			i := d.slide(op.SID)
 			if i < 0 {
@@ -1037,6 +1210,9 @@ func (e El) Segments() [][]Seg {
 			if r.Link != "" {
 				v.Link = r.Link
 			}
+			if r.BL != "" {
+				v.BL = r.BL
+			}
 		}
 		return v
 	}
@@ -1068,20 +1244,20 @@ func (e El) Segments() [][]Seg {
 }
 
 func sameStyle(a, b El) bool {
-	return a.B == b.B && a.I == b.I && a.U == b.U && a.St == b.St && a.C == b.C && a.Size == b.Size && a.Font == b.Font && a.Link == b.Link
+	return a.B == b.B && a.I == b.I && a.U == b.U && a.St == b.St && a.C == b.C && a.Size == b.Size && a.Font == b.Font && a.Link == b.Link && a.BL == b.BL
 }
 
 // Baked is the deck with its master laid onto every slide, for a file format that has no master of ours.
 func (d *Deck) Baked() *Deck {
-	if d.Master == nil || (len(d.Master.Els) == 0 && d.Master.Bg == "") {
+	if d.Master == nil || (len(d.Master.Els) == 0 && d.Master.Bg == "" && d.Master.BgImg == "" && d.Master.Bg2 == "") {
 		return d
 	}
 	c := *d
 	c.Slides = make([]Slide, len(d.Slides))
 	for i, sl := range d.Slides {
 		n := sl
-		if n.Bg == "" {
-			n.Bg = d.Master.Bg
+		if n.Bg == "" && n.BgImg == "" && n.Bg2 == "" {
+			n.Bg, n.Bg2, n.BgK, n.BgA, n.BgImg = d.Master.Bg, d.Master.Bg2, d.Master.BgK, d.Master.BgA, d.Master.BgImg
 		}
 		els := make([]El, 0, len(d.Master.Els)+len(sl.Els))
 		for _, m := range d.Master.Els {

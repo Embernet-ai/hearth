@@ -204,6 +204,9 @@ func (d *Deck) ODP() ([]byte, error) {
 				fmt.Fprintf(&body, `<draw:frame draw:style-name="%s"%s>%s<draw:image xlink:href="%s" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`, gs, box, title, name)
 			case "text":
 				fmt.Fprintf(&body, `<draw:frame draw:style-name="%s"%s>%s<draw:text-box>%s</draw:text-box></draw:frame>`, gs, box, title, text())
+			case "elbow", "curve":
+				x1, y1, x2, y2 := e.ConnectorEnds()
+				fmt.Fprintf(&body, `<draw:connector draw:style-name="%s" draw:type="%s" svg:x1="%s" svg:y1="%s" svg:x2="%s" svg:y2="%s">%s</draw:connector>`, gs, map[string]string{"elbow": "standard", "curve": "curve"}[e.T], inch(x1), inch(y1), inch(x2), inch(y2), title)
 			case "line", "arrow":
 				x1, y1, x2, y2 := e.X, e.Y, e.X+e.W, e.Y+e.H
 				if e.FX {
@@ -815,6 +818,14 @@ func FromODP(data []byte) (*Deck, []string, error) {
 			case "draw:line", "draw:connector":
 				x1, y1, x2, y2 := pxOf(k.Attr["svg:x1"]), pxOf(k.Attr["svg:y1"]), pxOf(k.Attr["svg:x2"]), pxOf(k.Attr["svg:y2"])
 				e.T = "line"
+				if k.Name == "draw:connector" {
+					switch k.Attr["draw:type"] {
+					case "standard":
+						e.T = "elbow"
+					case "curve":
+						e.T = "curve"
+					}
+				}
 				e.X, e.Y, e.W, e.H = math.Min(x1, x2), math.Min(y1, y2), math.Max(1, math.Abs(x2-x1)), math.Max(1, math.Abs(y2-y1))
 				e.FX, e.FY = x1 > x2, y1 > y2
 				if e.Stroke == "" {
@@ -886,7 +897,7 @@ func FromODP(data []byte) (*Deck, []string, error) {
 					return
 				}
 			}
-			if e.T != "img" && e.T != "line" && e.T != "table" && len(ps) > 0 {
+			if e.T != "img" && e.T != "line" && !e.IsConnector() && e.T != "table" && len(ps) > 0 {
 				applyText(ps[0])
 				e.Text, e.List = text, list
 				e.Runs = odpRuns(ps, func(name string) *onode { return styles[name].text }, e)
@@ -900,7 +911,7 @@ func FromODP(data []byte) (*Deck, []string, error) {
 					e.C = "#000000"
 				}
 			}
-			if e.T != "line" && (e.W <= 0 || e.H <= 0) {
+			if e.T != "line" && !e.IsConnector() && (e.W <= 0 || e.H <= 0) {
 				return
 			}
 			if e.T == "text" && text == "" {

@@ -1921,6 +1921,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /slides", s.postDeckCreate)
 	authed.HandleFunc("GET /slides/{id}", s.getDeck)
 	authed.HandleFunc("GET /slides/{id}/export/{ext}", s.getDeckExport)
+	authed.HandleFunc("GET /slides/{id}/image-files", s.getDeckImageFiles)
 	authed.HandleFunc("GET /slides/{id}/qa", s.getDeckQA)
 	authed.HandleFunc("POST /slides/{id}/qa", s.postDeckQA)
 	authed.HandleFunc("GET /slides/{id}/publish", s.getDeckPublish)
