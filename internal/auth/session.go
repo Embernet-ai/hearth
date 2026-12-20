@@ -93,6 +93,8 @@ type Identity struct {
 	// a playground session belongs to, and the one "Back to Hearth" returns
 	// to. Empty for an ordinary session.
 	ActingFor string
+	// DeviceToken is the id of the phone's token when the request came from the native app, empty for a browser session.
+	DeviceToken string
 
 	// token and renewedUntil let the middleware re-issue the cookie when the
 	// session's expiry has slid forward. Unexported: nothing outside this
@@ -235,7 +237,7 @@ func (s *Service) Destroy(ctx context.Context, w http.ResponseWriter, r *http.Re
 func (s *Service) resolve(ctx context.Context, r *http.Request) (*Identity, error) {
 	c, err := r.Cookie(s.cookieName())
 	if err != nil || c.Value == "" {
-		return nil, ErrNoSession
+		return s.resolveDevice(ctx, r)
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(c.Value)
 	if err != nil || len(raw) != tokenBytes {

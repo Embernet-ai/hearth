@@ -197,6 +197,11 @@ func New(db *pgxpool.Pool, s Subjects, d Spine) *Service {
 // Mint issues a token that acts as one person.
 func (s *Service) Mint(ctx context.Context, orgID, principalID, name string,
 	scopes []string, ttl time.Duration) (*Token, error) {
+	return s.mint(ctx, orgID, principalID, name, scopes, ttl, "api")
+}
+
+func (s *Service) mint(ctx context.Context, orgID, principalID, name string,
+	scopes []string, ttl time.Duration, kind string) (*Token, error) {
 
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -237,9 +242,9 @@ func (s *Service) Mint(ctx context.Context, orgID, principalID, name string,
 		expires, t.ExpiresAt = &e, &e
 	}
 	if err := s.db.QueryRow(ctx, `
-		INSERT INTO api_tokens (id, org_id, principal_id, name, hash, scopes, expires_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING created_at`,
-		t.ID, orgID, principalID, name, sum[:], clean, expires).Scan(&t.CreatedAt); err != nil {
+		INSERT INTO api_tokens (id, org_id, principal_id, name, hash, scopes, expires_at, kind)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING created_at`,
+		t.ID, orgID, principalID, name, sum[:], clean, expires, kind).Scan(&t.CreatedAt); err != nil {
 		return nil, fmt.Errorf("api: mint: %w", err)
 	}
 	return t, nil
