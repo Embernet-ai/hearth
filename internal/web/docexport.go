@@ -134,6 +134,9 @@ func (s *Server) getExport(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusNotFound, "no such format")
 		return
 	}
+	if s.refuseViewerDownload(w, r, id, d) {
+		return
+	}
 	if d.BodyFormat != docs.BodyRich {
 		http.Redirect(w, r, "/write/"+d.ID+"?export="+format, http.StatusSeeOther)
 		return
@@ -152,6 +155,9 @@ func (s *Server) postExport(w http.ResponseWriter, r *http.Request) {
 	d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"))
 	if err != nil || d.Kind != docs.KindDoc {
 		s.fail(w, r, http.StatusNotFound, "no such document")
+		return
+	}
+	if s.refuseViewerDownload(w, r, id, d) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)

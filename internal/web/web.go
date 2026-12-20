@@ -1417,6 +1417,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /book/{slug}", s.getBook)
 	mux.HandleFunc("POST /book/{slug}", s.postBook)
 	mux.HandleFunc("GET /w/{id}", s.getPublicWiki)
+	mux.HandleFunc("GET /p/docs/{token}", s.getPublicDoc)
 	mux.HandleFunc("GET /p/slides/{token}", s.getPublicDeck)
 	mux.HandleFunc("GET /p/slides/{token}/deck.json", s.getPublicDeckJSON)
 
@@ -1487,6 +1488,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /documents/{id}/checklist/{item}", s.setChecklistItem)
 	authed.HandleFunc("POST /documents/{id}/checklist/{item}/delete", s.removeChecklistItem)
 	authed.HandleFunc("POST /documents/{id}/checklist/{item}/restore", s.restoreChecklistItem)
+	authed.HandleFunc("GET /documents/{id}/web", s.getDocWeb)
+	authed.HandleFunc("POST /documents/{id}/web", s.postDocWeb)
 	authed.HandleFunc("GET /doc-blocks.json", s.getDocBlocks)
 	authed.HandleFunc("POST /doc-blocks", s.postDocBlock)
 	authed.HandleFunc("POST /doc-blocks/{id}/remove", s.postDocBlockRemove)
