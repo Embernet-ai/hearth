@@ -145,8 +145,18 @@ export function installAssist(Session) {
         box.dataset.f = 'assist-result'
         box.textContent = res.json.text
         const row = el('div', 'row')
-        row.append(gbtn('Insert', () => this.assistPut(last.text, last.range, false), 'Put this below the selection, or at the caret'))
-        if (r2.text) row.append(gbtn('Replace selection', () => this.assistPut(last.text, last.range, true), 'Swap the selected words for this'))
+        // with words selected the answer belongs to them; with none it goes where the caret is now, not where it was when the panel opened
+        row.append(gbtn('Insert', () => this.assistPut(last.text, last.range.text ? last.range : this.assistTarget(), false), 'Put this below the selection, or at the caret'))
+        if (r2.text) {
+          row.append(
+            gbtn('Replace selection', () => {
+              const r = last.range
+              const size = this.editor.state.doc.content.size
+              if (r.to > size || this.editor.state.doc.textBetween(r.from, r.to, '\n') !== r.text) return this.setSaved('The words changed since you asked. Select them again.')
+              this.assistPut(last.text, r, true)
+            }, 'Swap the selected words for this'),
+          )
+        }
         row.append(gbtn('Try again', () => run(act, label), 'Ask again for a different answer'), gbtn('Discard', () => (out.textContent = '')))
         out.append(box, row)
       }
