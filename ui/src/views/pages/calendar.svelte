@@ -330,7 +330,7 @@
             <div  class={"tcol" + (c.Today ? " on" : "")}  style={"height:" + (24 * HOUR_PX) + "px"}>
               {#each place(c.Entries ?? [], F.dateonly(c.Date)) as p}
                 {@const b = box(p)}
-                <div  class="tev"  style={"top:" + b.top + "px;height:" + b.height + "px;left:" + (p.col * 100 / p.cols) + "%;width:calc(" + (100 / p.cols) + "% - 2px)"}>{@render chip(p.e, vw + "t" + ci)}</div>
+                <div  class={"tev" + (b.height < 40 ? " short" : "")}  style={"top:" + b.top + "px;height:" + b.height + "px;left:" + (p.col * 100 / p.cols) + "%;width:calc(" + (100 / p.cols) + "% - 2px)"}>{@render chip(p.e, vw + "t" + ci)}</div>
               {/each}
             </div>
           {/each}
@@ -515,9 +515,9 @@
   .plusmenu { position: absolute; right: 0; top: 3rem; z-index: 20; min-width: 17rem; padding: 0.35rem; display: grid; gap: 0.1rem; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
   .plusmenu button { text-align: left; background: transparent; border: 0; color: var(--fg); padding: 0.55rem 0.7rem; border-radius: 6px; cursor: pointer; font: inherit; }
   .plusmenu button:hover { background: var(--hover); }
-  .calgrid { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr) 17rem; gap: 1rem; align-items: start; }
-  .calgrid.noside { grid-template-columns: minmax(0, 1fr) 17rem; }
-  .calgrid.noagenda { grid-template-columns: 15.5rem minmax(0, 1fr); }
+  .calgrid { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr) 15rem; gap: 1rem; align-items: start; }
+  .calgrid.noside { grid-template-columns: minmax(0, 1fr) 15rem; }
+  .calgrid.noagenda { grid-template-columns: 13.5rem minmax(0, 1fr); }
   .calgrid.noside.noagenda { grid-template-columns: minmax(0, 1fr); }
   .calagenda[hidden] { display: none; }
   .more { display: block; padding: 0 0.45rem; color: var(--muted); text-decoration: none; }
@@ -559,7 +559,7 @@
   :global(table.calendar td.calcell .daynum) { display: inline-block; margin-bottom: 0.2rem; color: inherit; text-decoration: none; }
   :global(table.calendar td.calcell.on .daynum) { background: var(--accent); color: var(--accent-fg, #fff); border-radius: 50%; padding: 0.05rem 0.4rem; font-weight: 700; }
   /* hc-ev keeps the global tonal button style off the chip, which would wipe its colour */
-  .evchip.hc-ev { display: block; width: 100%; text-align: left; margin: 0 0 0.2rem; padding: 0.12rem 0.45rem; font-size: 0.78rem; font-weight: 500; line-height: 1.3; color: var(--fg); background: color-mix(in srgb, var(--c) 20%, transparent); border: 0; border-left: 3px solid var(--c); border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .evchip.hc-ev { display: block; width: 100%; text-align: left; margin: 0 0 0.2rem; padding: 0.1rem 0.3rem; font-size: 0.72rem; font-weight: 500; line-height: 1.3; color: var(--fg); background: color-mix(in srgb, var(--c) 20%, transparent); border: 0; border-left: 3px solid var(--c); border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
   .evchip.hc-ev b { font-weight: 700; }
   .evchip.hc-ev.hol { background: color-mix(in srgb, var(--c) 12%, transparent); font-style: italic; }
   .evchip.hc-ev.busy { color: var(--muted, var(--fg)); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, transparent) 0 6px, transparent 6px 12px); font-style: italic; }
@@ -594,6 +594,7 @@
   .tcol.on { background-color: color-mix(in srgb, var(--accent) 5%, transparent); }
   .tev { position: absolute; padding-right: 2px; min-width: 0; box-sizing: border-box; overflow: hidden; }
   .tev :global(.evchip.hc-ev) { height: 100%; white-space: normal; margin: 0; }
+  .tev.short :global(.evchip.hc-ev) { white-space: nowrap; }
   @media (max-width: 1100px) {
     .calgrid, .calgrid.noside { grid-template-columns: minmax(0, 1fr); }
     .calgrid.noside .calside { display: none; }
