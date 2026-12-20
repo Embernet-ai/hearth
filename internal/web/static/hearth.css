@@ -1912,3 +1912,9 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 
 .rd-nocopy .rd-doc, .rd-nocopy .rd-page { user-select: none; -webkit-user-select: none; }
 @media print { .rd-nocopy { display: none !important; } }
+
+.rd-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .5rem; max-height: 60vh; overflow: auto; }
+.rd-card { text-align: left; display: block; height: auto; padding: .5rem; }
+.rd-card pre { margin: .3rem 0 0; white-space: pre-wrap; font-size: .7rem; max-height: 5rem; overflow: hidden; }
+.rd-keys td { padding: .15rem .8rem .15rem 0; }
+.rd-keys td:last-child { font-family: monospace; }

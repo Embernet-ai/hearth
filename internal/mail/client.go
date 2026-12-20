@@ -55,7 +55,18 @@ type Outgoing struct {
 	To, Cc  []string
 	Subject string
 	Body    string
+	// Attachments are files sent with the message.
+	Attachments []Attachment
 }
+
+// Attachment is one file sent with a message.
+type Attachment struct {
+	Name, ContentType string
+	Data              []byte
+}
+
+// maxAttachments is the most a message may carry in all: what mail servers commonly accept.
+const maxAttachments = 20 << 20
 
 const dialTimeout = 15 * time.Second
 
@@ -318,9 +329,18 @@ func (s Server) Archive(user, pass, folder string, uid uint32) error {
 
 // Send submits a message as the person.
 func (s Server) Send(user, pass string, o Outgoing) error {
+	raw, from, rcpt, err := compose(user, o)
+	if err != nil {
+		return err
+	}
+	return s.submit(user, pass, from, rcpt, raw)
+}
+
+// compose writes the message: its bytes, the envelope sender and the recipients.
+func compose(user string, o Outgoing) ([]byte, string, []string, error) {
 	to := append(append([]string{}, o.To...), o.Cc...)
 	if len(o.To) == 0 {
-		return errors.New("mail: say who it is to")
+		return nil, "", nil, errors.New("mail: say who it is to")
 	}
 	var buf bytes.Buffer
 	var h gomail.Header
@@ -328,21 +348,21 @@ func (s Server) Send(user, pass string, o Outgoing) error {
 	h.SetSubject(o.Subject)
 	from, err := gomail.ParseAddress(user)
 	if err != nil {
-		return fmt.Errorf("mail: %q is not an address", user)
+		return nil, "", nil, fmt.Errorf("mail: %q is not an address", user)
 	}
 	h.SetAddressList("From", []*gomail.Address{from})
 	var tos, ccs []*gomail.Address
 	for _, a := range o.To {
 		x, err := gomail.ParseAddress(a)
 		if err != nil {
-			return fmt.Errorf("mail: %q is not an address", a)
+			return nil, "", nil, fmt.Errorf("mail: %q is not an address", a)
 		}
 		tos = append(tos, x)
 	}
 	for _, a := range o.Cc {
 		x, err := gomail.ParseAddress(a)
 		if err != nil {
-			return fmt.Errorf("mail: %q is not an address", a)
+			return nil, "", nil, fmt.Errorf("mail: %q is not an address", a)
 		}
 		ccs = append(ccs, x)
 	}
@@ -350,20 +370,72 @@ func (s Server) Send(user, pass string, o Outgoing) error {
 	if len(ccs) > 0 {
 		h.SetAddressList("Cc", ccs)
 	}
-	var ih gomail.InlineHeader
-	ih.Set("Content-Type", "text/plain; charset=utf-8")
-	_ = ih
-	w, err := gomail.CreateSingleInlineWriter(&buf, h)
+	var total int
+	for _, a := range o.Attachments {
+		total += len(a.Data)
+	}
+	if total > maxAttachments {
+		return nil, "", nil, errors.New("mail: the attachments are over 20 MB together")
+	}
+	if len(o.Attachments) == 0 {
+		w, err := gomail.CreateSingleInlineWriter(&buf, h)
+		if err != nil {
+			return nil, "", nil, err
+		}
+		if _, err := io.WriteString(w, o.Body); err != nil {
+			return nil, "", nil, err
+		}
+		if err := w.Close(); err != nil {
+			return nil, "", nil, err
+		}
+		return buf.Bytes(), from.Address, addrOnly(to), nil
+	}
+	mw, err := gomail.CreateWriter(&buf, h)
 	if err != nil {
-		return err
+		return nil, "", nil, err
 	}
-	if _, err := io.WriteString(w, o.Body); err != nil {
-		return err
+	tw, err := mw.CreateInline()
+	if err != nil {
+		return nil, "", nil, err
 	}
-	if err := w.Close(); err != nil {
-		return err
+	var th gomail.InlineHeader
+	th.Set("Content-Type", "text/plain; charset=utf-8")
+	pw, err := tw.CreatePart(th)
+	if err != nil {
+		return nil, "", nil, err
 	}
-	return s.submit(user, pass, from.Address, addrOnly(to), buf.Bytes())
+	if _, err := io.WriteString(pw, o.Body); err != nil {
+		return nil, "", nil, err
+	}
+	if err := pw.Close(); err != nil {
+		return nil, "", nil, err
+	}
+	if err := tw.Close(); err != nil {
+		return nil, "", nil, err
+	}
+	for _, a := range o.Attachments {
+		var ah gomail.AttachmentHeader
+		ct := a.ContentType
+		if ct == "" {
+			ct = "application/octet-stream"
+		}
+		ah.Set("Content-Type", ct)
+		ah.SetFilename(a.Name)
+		aw, err := mw.CreateAttachment(ah)
+		if err != nil {
+			return nil, "", nil, err
+		}
+		if _, err := aw.Write(a.Data); err != nil {
+			return nil, "", nil, err
+		}
+		if err := aw.Close(); err != nil {
+			return nil, "", nil, err
+		}
+	}
+	if err := mw.Close(); err != nil {
+		return nil, "", nil, err
+	}
+	return buf.Bytes(), from.Address, addrOnly(to), nil
 }
 
 func addrOnly(in []string) []string {

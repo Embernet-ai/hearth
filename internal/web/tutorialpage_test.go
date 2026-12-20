@@ -35,7 +35,7 @@ func TestThePlaygroundGuardCoversEveryRouteThatReachesOutside(t *testing.T) {
 		"/integrations/tokens", "/integrations/webhooks", "/integrations/google/",
 		"/integrations/provisioning", "/agents", "/settings/mail", "/calendar/feed",
 		"/import/", "/rules", "/account/password", "/documents/{id}/reply",
-		"/people/{id}/capability", "/people/{id}/password-link",
+		"/people/{id}/capability", "/people/{id}/password-link", "/documents/{id}/email",
 		"/settings/connectors/", "/cloud/", "/mailbox/", "/marketing/", "/forms", "/social/",
 		"/sheets/{id}/imports",
 	}

@@ -1407,7 +1407,123 @@ export function installExtras(Session) {
     }
   }
 
+  // ---- email the document, last edit, templates gallery, keyboard shortcuts --------------------------------------------------
+  P.emailDialog = function () {
+    const to = el('input')
+    to.type = 'text'
+    to.placeholder = 'ann@example.com, bob@example.com'
+    to.dataset.f = 'to'
+    const cc = el('input')
+    cc.type = 'text'
+    cc.dataset.f = 'cc'
+    const subj = el('input')
+    subj.type = 'text'
+    subj.value = (document.querySelector('.pagetitle') || { textContent: '' }).textContent.trim()
+    subj.dataset.f = 'subject'
+    const msg = el('textarea')
+    msg.rows = 4
+    msg.dataset.f = 'message'
+    const fmt = selectOf([['pdf', 'PDF'], ['docx', 'Word (.docx)'], ['odt', 'OpenDocument (.odt)'], ['rtf', 'Rich Text (.rtf)'], ['txt', 'Plain text (.txt)']], 'pdf')
+    fmt.dataset.f = 'format'
+    const note = el('p', 'muted small', '')
+    const body = el('div', 'rd-fields')
+    body.append(field('To', to), field('Cc', cc), field('Subject', subj), field('Message', msg), field('Send as', fmt), note)
+    this.dialog('Email this document', body, async () => {
+      this.setSaved('Sending')
+      const r = await post(`/documents/${this.id}/email`, { to: to.value, cc: cc.value, subject: subj.value, message: msg.value, format: fmt.value })
+      this.setSaved(r.status === 200 ? 'Sent' : r.json.error || 'Not sent')
+    })
+  }
+
+  // who changed the document last, and when, in the status line
+  P.lastEditStart = function () {
+    const s = this
+    const host = s.host.querySelector('.rd-status')
+    if (!host) return
+    const span = el('span', 'rd-lastedit muted small')
+    host.insertBefore(span, host.firstChild)
+    const ago = (t) => {
+      const m = Math.round((Date.now() - new Date(t).getTime()) / 60000)
+      if (m < 1) return 'just now'
+      if (m < 60) return `${m} min ago`
+      if (m < 1440) return `${Math.round(m / 60)} h ago`
+      return new Date(t).toLocaleDateString()
+    }
+    const load = async () => {
+      const r = await json(`/documents/${s.id}/last-edit`)
+      if (r.status === 200 && r.json.by) span.textContent = `Last edit by ${r.json.by}, ${ago(r.json.at)}  `
+    }
+    load()
+    let t = 0
+    s.editor.on('update', () => {
+      clearTimeout(t)
+      t = setTimeout(load, 3000)
+    })
+    window.addEventListener('hearth:collab', () => setTimeout(load, 800))
+  }
+
+  const GALLERY = {
+    'Blank document': '',
+    'Meeting agenda': '# Meeting agenda\n\n**Date:** \n\n**Attendees:** \n\n## Topics\n\n1. \n2. \n3. \n\n## Decisions\n\n## Action items\n\n- [ ] \n',
+    'Project proposal': '# Project proposal\n\n## Summary\n\n## Problem\n\n## Proposed work\n\n## Schedule and cost\n\n## Risks\n',
+    'Report': '# Report title\n\n## Summary\n\n## Findings\n\n## Recommendations\n\n## Appendix\n',
+    'Letter': 'Your name\nYour address\n\nDate\n\nRecipient\nAddress\n\nDear ,\n\n\n\nSincerely,\n\nYour name\n',
+    'Resume': '# Your name\n\nEmail | Phone | City\n\n## Experience\n\n**Job title**, Company, Dates\n\n- \n\n## Education\n\n## Skills\n',
+  }
+  P.galleryDialog = async function () {
+    const body = el('div', 'rd-gallery')
+    const make = (title, preview, go) => {
+      const c = el('button', 'rd-card ghost')
+      c.type = 'button'
+      c.dataset.tpl = title
+      c.append(el('strong', '', title), el('pre', 'muted small', preview.slice(0, 160)))
+      c.addEventListener('click', go)
+      body.appendChild(c)
+    }
+    const create = async (title, md) => {
+      const fd = new URLSearchParams({ kind: 'doc', title, body: md })
+      const r = await fetch('/documents', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: fd, redirect: 'follow' })
+      const m = /\/documents\/([0-9a-f-]{36})/.exec(r.url)
+      if (m) window.location.href = '/write/' + m[1]
+    }
+    for (const [t, md] of Object.entries(GALLERY)) make(t, md || 'An empty page', () => create(t, md))
+    const org = await json('/templates.json')
+    for (const t of (org.json.templates || [])) make('Ours: ' + t.title, 'A template your organization keeps', async () => {
+      const r = await fetch(`/templates/${t.id}/use`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ kind: 'doc' }), redirect: 'follow' })
+      const m = /\/(?:documents|write)\/([0-9a-f-]{36})/.exec(r.url)
+      if (m) window.location.href = '/write/' + m[1]
+    })
+    this.dialog('Template gallery', body, () => {})
+  }
+
+  const SHORTCUTS = [
+    ['Bold', 'Ctrl+B'], ['Italic', 'Ctrl+I'], ['Underline', 'Ctrl+U'], ['Strikethrough', 'Ctrl+Shift+X'], ['Superscript', 'Ctrl+.'], ['Subscript', 'Ctrl+,'],
+    ['Undo', 'Ctrl+Z'], ['Redo', 'Ctrl+Y'], ['Link', 'Ctrl+K'], ['Find and replace', 'Ctrl+H'], ['Clear formatting', 'Ctrl+\\'],
+    ['Align left', 'Ctrl+Shift+L'], ['Center', 'Ctrl+Shift+E'], ['Align right', 'Ctrl+Shift+R'], ['Justify', 'Ctrl+Shift+J'],
+    ['Numbered list', 'Ctrl+Shift+7'], ['Bulleted list', 'Ctrl+Shift+8'], ['Checklist', 'Ctrl+Shift+9'], ['Increase indent', 'Ctrl+]'], ['Decrease indent', 'Ctrl+['],
+    ['Page break', 'Ctrl+Enter'], ['Footnote', 'Ctrl+Alt+F'], ['Comment', 'Ctrl+Alt+M'], ['Compact controls', 'Ctrl+Shift+F'], ['Search the menus', 'Alt+/'], ['Print', 'Ctrl+P'], ['This list', 'Ctrl+/'],
+    ['Leave the editor', 'Ctrl+Shift+M, or Escape then Tab'],
+  ]
+  P.shortcutsDialog = function () {
+    const t = el('table', 'rd-keys')
+    for (const [a, k] of SHORTCUTS) {
+      const tr = el('tr')
+      tr.append(el('td', '', a), el('td', '', k))
+      t.appendChild(tr)
+    }
+    const body = el('div')
+    body.appendChild(t)
+    this.dialog('Keyboard shortcuts', body, () => {})
+  }
+
   P.extrasStart = function () {
+    this.lastEditStart()
+    this.host.addEventListener('keydown', (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && ev.key === '/') {
+        ev.preventDefault()
+        this.shortcutsDialog()
+      }
+    })
     this.applyViewerLimits()
     this.loadBlocks()
     this.atMenuStart()

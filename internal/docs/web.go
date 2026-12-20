@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -91,4 +92,29 @@ func (s *Service) AttachedToDoc(ctx context.Context, orgID, docID, fileID string
 	var n int
 	err := s.db.QueryRow(ctx, `SELECT count(*) FROM entity_links WHERE from_type='document' AND from_id=$1 AND to_type='file' AND to_id=$2 AND kind='attachment' AND org_id=$3`, docID, fileID, orgID).Scan(&n)
 	return err == nil && n > 0
+}
+
+// AccessInfo is what a person who cannot open a document is told about it: its name, and who to ask.
+type AccessInfo struct {
+	Title   string
+	OwnerID string
+}
+
+// AccessRequestInfo finds a document by id with no check of who is asking, for the "ask for access" page. It gives the name and the owner of a written document and nothing else.
+func (s *Service) AccessRequestInfo(ctx context.Context, orgID, docID string) (*AccessInfo, error) {
+	var a AccessInfo
+	err := s.db.QueryRow(ctx, `SELECT title, COALESCE(owner_id::text, '') FROM documents WHERE id = $1 AND org_id = $2 AND kind = 'doc' AND deleted_at IS NULL`, docID, orgID).Scan(&a.Title, &a.OwnerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+// LastEdit is who changed a document last, and when.
+func (s *Service) LastEdit(ctx context.Context, orgID, docID string) (name string, at time.Time, err error) {
+	err = s.db.QueryRow(ctx, `SELECT COALESCE(p.display_name, ''), d.updated_at FROM documents d LEFT JOIN principals p ON p.id = d.updated_by WHERE d.id = $1 AND d.org_id = $2`, docID, orgID).Scan(&name, &at)
+	return
 }

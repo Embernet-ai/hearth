@@ -82,11 +82,29 @@ func fileName(title, ext string) string {
 // exportDoc writes a document in a format. The document comes from the editor (the page as it is on screen, which also covers a
 // document that is still Markdown) or from the store when it is rich already.
 func (s *Server) exportDoc(w http.ResponseWriter, r *http.Request, d *docs.Document, doc *docexport.Node, format string) {
-	id := auth.From(r.Context())
-	t, ok := exportTypes[format]
+	out, t, ok, err := s.exportBytes(r, d, doc, format)
 	if !ok {
 		s.fail(w, r, http.StatusNotFound, "no such format")
 		return
+	}
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "export document", "format", format, "error", err)
+		s.fail(w, r, http.StatusInternalServerError, "could not make that file")
+		return
+	}
+	w.Header().Set("Content-Type", t.mime)
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fileName(d.Title, t.ext)))
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(out)
+}
+
+// exportBytes makes the file for a format; ok is false for a format that does not exist.
+func (s *Server) exportBytes(r *http.Request, d *docs.Document, doc *docexport.Node, format string) ([]byte, struct{ ext, mime string }, bool, error) {
+	id := auth.From(r.Context())
+	t, ok := exportTypes[format]
+	if !ok {
+		return nil, t, false, nil
 	}
 	imgs := &docImages{s: s, r: r, id: id, max: 200}
 	var out []byte
@@ -109,16 +127,7 @@ func (s *Server) exportDoc(w http.ResponseWriter, r *http.Request, d *docs.Docum
 	case "pdf":
 		out, err = docexport.PDF(doc, d.Title, imgs)
 	}
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "export document", "format", format, "error", err)
-		s.fail(w, r, http.StatusInternalServerError, "could not make that file")
-		return
-	}
-	w.Header().Set("Content-Type", t.mime)
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fileName(d.Title, t.ext)))
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	_, _ = w.Write(out)
+	return out, t, true, err
 }
 
 // getExport downloads a document that is already rich; a Markdown one is sent to the editor, which converts it and then downloads.

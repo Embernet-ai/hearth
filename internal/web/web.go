@@ -1490,9 +1490,13 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /documents/{id}/checklist/{item}/restore", s.restoreChecklistItem)
 	authed.HandleFunc("GET /documents/{id}/web", s.getDocWeb)
 	authed.HandleFunc("POST /documents/{id}/web", s.postDocWeb)
+	authed.HandleFunc("POST /documents/{id}/email", s.postDocEmail)
+	authed.HandleFunc("GET /documents/{id}/last-edit", s.getDocLastEdit)
+	authed.HandleFunc("POST /documents/{id}/request-access", s.postRequestAccess)
 	authed.HandleFunc("GET /doc-blocks.json", s.getDocBlocks)
 	authed.HandleFunc("POST /doc-blocks", s.postDocBlock)
 	authed.HandleFunc("POST /doc-blocks/{id}/remove", s.postDocBlockRemove)
+	authed.HandleFunc("GET /templates.json", s.getTemplatesJSON)
 	authed.HandleFunc("GET /templates", s.listTemplates)
 	authed.HandleFunc("POST /templates/{id}/use", s.useTemplate)
 
