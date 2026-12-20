@@ -1,0 +1,79 @@
+import { describe, expect, test } from 'vitest';
+import { draw, text } from './testing/draw';
+import { fixture } from './testing/fixture';
+
+const col = (c: string) => ({ Column: c });
+const cell = (t: string, o: Record<string, unknown> = {}) => ({ Text: t, ...o });
+const row = (id: string, title: string, status: string, extra: Record<string, unknown> = {}) => ({
+  Doc: { ID: id, Title: title, Task: { Status: status } },
+  Cells: [cell(title, { Link: true }), cell('task', { Class: 'tag' }), cell(status, { Class: 'status ' + status }), cell('High', { Class: 'prio p2' }), cell('22 Dec 2026', { Muted: true })],
+  ...extra,
+});
+const base = {
+  Kind: 'task', Heading: 'Tasks', GroupBy: 'status', Statuses: ['todo', 'in_progress', 'blocked', 'done', 'cancelled'], ViewKind: 'table',
+  Columns: [col('title'), col('kind'), col('status'), col('priority'), col('due')], Total: 3, Shown: 3,
+  GroupedTable: [
+    { Value: 'todo', Label: 'To do', Rows: [row('a', 'Replace the guard', 'todo'), row('b', 'Order the encoder', 'todo', { Children: 2 })] },
+    { Value: 'in_progress', Label: 'In progress', Rows: [row('c', 'Tune the oven', 'in_progress')] },
+    { Value: 'blocked', Label: 'Blocked', Rows: [] },
+  ],
+};
+
+describe('the task list', () => {
+  const d = draw('documents', fixture('documents-dept', base));
+
+  test('one header, one quick add, no box or Add button per group', () => {
+    expect(d.querySelectorAll('table.tl-head thead tr').length).toBe(1);
+    expect(d.querySelectorAll('.tl-body thead').length).toBe(0);
+    expect(d.querySelectorAll('form.quickadd').length).toBe(1);
+    expect(d.querySelectorAll('tr.addrow').length).toBe(0);
+  });
+
+  test('groups fold, carry a count, and an empty group is not drawn', () => {
+    const g = [...d.querySelectorAll('details.tablegroup')];
+    expect(g.map((x) => x.getAttribute('data-value'))).toEqual(['todo', 'in_progress']);
+    expect(g[0].querySelector('summary .gcount')?.textContent).toBe('2');
+  });
+
+  test('status and kind are not repeated in every row of a status-grouped task list', () => {
+    expect([...d.querySelectorAll('table.tl-head th')].map((t) => t.textContent?.trim())).toEqual(['Title', 'Priority', 'Due', '']);
+  });
+
+  test('the emoji eye is gone: a side panel icon button shows on hover and a row click opens the quick view', () => {
+    expect(text(d)).not.toContain('\u{1F441}');
+    const b = d.querySelector('tr[data-doc="a"] button.peekbtn')!;
+    expect(b.getAttribute('popovertarget')).toBe('taskpanel');
+    expect(b.querySelector('svg')).not.toBeNull();
+    expect(b.getAttribute('aria-label')).toContain('Replace the guard');
+  });
+
+  test('every row has a done box, a title link and the subtask toggle where there are subtasks', () => {
+    expect(d.querySelectorAll('tr[data-doc] button.donebox').length).toBe(3);
+    expect(d.querySelector('tr[data-doc="a"] a.tl-link')?.getAttribute('href')).toBe('/documents/a');
+    expect(d.querySelector('tr[data-doc="b"] [data-subtasks="b"]')).not.toBeNull();
+  });
+
+  test('exactly one row is a tab stop, so the arrow keys have a place to start', () => {
+    expect([...d.querySelectorAll('tr[data-doc]')].filter((r) => (r as HTMLElement).tabIndex === 0).length).toBe(1);
+  });
+
+  test('the toolbar keeps every control', () => {
+    for (const t of ['Filter', 'Group by', 'Columns', 'Sort', 'Show closed', 'Save view']) expect(text(d)).toContain(t);
+    expect(d.querySelector('button[popovertarget="pop-filter"]')?.textContent?.trim()).toBe('Filter');
+  });
+});
+
+describe('a list that is not grouped by status', () => {
+  const d = draw('documents', fixture('documents-dept', { ...base, GroupBy: 'priority' }));
+  test('keeps its Status column', () => {
+    expect([...d.querySelectorAll('table.tl-head th')].map((t) => t.textContent?.trim())).toContain('Status');
+  });
+});
+
+describe('an empty task list', () => {
+  const d = draw('documents', fixture('documents-dept', { ...base, GroupedTable: [{ Value: 'todo', Label: 'To do', Rows: [] }], Total: 0, Shown: 0 }));
+  test('says so and still offers the quick add', () => {
+    expect(d.querySelector('.tl-empty')?.textContent).toContain('No tasks here yet');
+    expect(d.querySelector('form.quickadd')).not.toBeNull();
+  });
+});

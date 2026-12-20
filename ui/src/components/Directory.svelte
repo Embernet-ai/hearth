@@ -21,9 +21,11 @@
   const known = $derived(!id || !!node);
   const insideHref = $derived(`/documents?space=${id}${pg.Query?.Direct ? '&inside=1' : ''}`);
   const crumbs = $derived(pg.Crumbs ?? []);
+  // A list of one kind (Tasks, Work orders) is not a place to browse folders, so there the whole directory folds into one closed line.
+  const compact = $derived(!!pg.Kind && !id);
 </script>
 
-{#if known || projects.length}
+{#snippet dir()}
 <section class="directory" data-directory aria-label="Folders">
   <nav class="dirpath" data-dir-path aria-label="Where you are">
     <a href="/documents">Departments</a>
@@ -79,9 +81,20 @@
     </p>
   {/if}
 </section>
+{/snippet}
+{#if known || projects.length}
+  {#if compact}
+    <details class="dirfold"><summary>Departments{#if entries.length} <span class="muted small">{entries.length}</span>{/if}</summary>{@render dir()}</details>
+  {:else}{@render dir()}{/if}
 {/if}
 
 <style>
+  .dirfold { margin: 0 0 var(--s-2); }
+  .dirfold > summary { cursor: pointer; font-size: var(--t-sm); color: var(--muted); list-style: none; display: inline-flex; gap: var(--s-2); align-items: center; padding: 2px 0; }
+  .dirfold > summary::-webkit-details-marker { display: none; }
+  .dirfold > summary::before { content: '\25B8'; font-size: 0.9em; }
+  .dirfold[open] > summary::before { content: '\25BE'; }
+  .dirfold[open] > summary { margin-bottom: var(--s-2); }
   /* A department's folders as one dense list: a row each, a hairline between, the sub-folders written inline on their row. */
   .directory { margin: 0 0 var(--s-4); }
   .dirpath { font-size: var(--t-sm); margin: 0 0 var(--s-2); display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-2); align-items: baseline; }
