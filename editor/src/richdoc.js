@@ -15,8 +15,9 @@ import { richExtensions } from './rich-ext.js'
 import { SuggestPlugin, suggestKey, suggestions, resolve as resolveSuggestions } from './suggest.js'
 import { headings, findState, findSet, findStep, replaceOne, replaceAll } from './features.js'
 import { pageOf, PAPER, PAGE_DEFAULT } from './layout-nodes.js'
-import { TYPES as PARA_TYPES, snap, cleanTabs, stopsOf } from './indent.js'
-import { LayoutPlugin, layoutState, geometry, redraw, rectOf, zoomOf } from './pages.js'
+import { TYPES as PARA_TYPES, snap, cleanTabs, stopsOf, LEADERS } from './indent.js'
+import { Marks, marksKey } from './marks.js'
+import { LayoutPlugin, layoutState, geometry, redraw, GAP, rectOf, zoomOf } from './pages.js'
 
 const carets = new PluginKey('hearthCarets')
 const Carets = Extension.create({
@@ -134,6 +135,7 @@ class Session {
       extensions: [
         ...richExtensions(),
         Carets,
+        Marks,
         Extension.create({ name: 'hearthSuggest', addProseMirrorPlugins: () => [SuggestPlugin(() => ({ by: s.me, name: s.myName() }), () => s.mode)] }),
         Extension.create({
           name: 'hearthLayout',
@@ -146,6 +148,7 @@ class Session {
                 s.status()
                 s.applyPage()
                 s.drawLines()
+                s.drawVRuler()
               },
             }),
           ],
@@ -463,7 +466,7 @@ class Session {
     if (!PARA_TYPES.includes(node.type.name)) return
     const edit = this.canEdit && this.mode !== 'view'
     const a = node.attrs
-    const key = JSON.stringify([a.indent, a.firstLine, a.rightIndent, a.tabs, this.tabKind, edit, g.W, g.ML, g.MR])
+    const key = JSON.stringify([a.indent, a.firstLine, a.rightIndent, a.tabs, this.tabKind, this.tabLeader, edit, g.W, g.ML, g.MR])
     if (key === this.markKey && r.querySelector('.rd-ruler-ind')) return
     this.markKey = key
     for (const n of r.querySelectorAll('.rd-ruler-ind')) n.remove()
@@ -556,14 +559,33 @@ class Session {
       this.drawMarkers()
     })
     r.appendChild(kb)
-    const put = (list) => apply({ tabs: list.map((x) => (x.k === 'left' ? x.p : { p: x.p, k: x.k })) })
+    // the leader a new tab stop gets: nothing, dots, dashes or a line, picked beside the kind
+    const lead = this.tabLeader || 'none'
+    const lb = document.createElement('button')
+    lb.type = 'button'
+    lb.className = 'rd-ruler-ind rd-ruler-leader'
+    lb.textContent = lead === 'none' ? '\u2423' : lead === 'dots' ? '\u2026' : lead === 'dashes' ? '--' : '__'
+    lb.title = 'New tab stops have ' + (lead === 'none' ? 'no leader' : lead === 'line' ? 'a line' : lead) + ', click to change. Shift and click a tab stop changes its own leader.'
+    lb.setAttribute('aria-label', lb.title)
+    lb.addEventListener('click', () => {
+      this.tabLeader = LEADERS[(LEADERS.indexOf(lead) + 1) % LEADERS.length]
+      this.markKey = null
+      this.drawMarkers()
+    })
+    r.appendChild(lb)
+    const put = (list) => apply({ tabs: list })
     for (const t of tabs) {
       const m = make('rd-ruler-tab rd-ruler-tab-' + t.k, t.p, t.k[0].toUpperCase() + t.k.slice(1) + ' tab stop at ' + t.p.toFixed(2) + ' in, drag to move, drag off the ruler or double click to remove')
       drag(m, (v) => X(Math.max(0.0625, Math.min(snap(v), cw))), (v, away) => {
         const rest = tabs.filter((x) => x !== t)
-        put(away ? rest : [...rest, { p: Math.max(0.0625, Math.min(snap(v), cw)), k: t.k }])
-      }, (d) => put([...tabs.filter((x) => x !== t), { p: Math.max(0.0625, snap(t.p + d)), k: t.k }]))
+        put(away ? rest : [...rest, { p: Math.max(0.0625, Math.min(snap(v), cw)), k: t.k, l: t.l }])
+      }, (d) => put([...tabs.filter((x) => x !== t), { p: Math.max(0.0625, snap(t.p + d)), k: t.k, l: t.l }]))
       m.addEventListener('dblclick', () => edit && put(tabs.filter((x) => x !== t)))
+      m.addEventListener('click', (ev) => {
+        if (!edit || !ev.shiftKey) return
+        const l = LEADERS[(LEADERS.indexOf(t.l || 'none') + 1) % LEADERS.length]
+        put([...tabs.filter((x) => x !== t), { p: t.p, k: t.k, l }])
+      })
       m.addEventListener('keydown', (ev) => {
         if (edit && (ev.key === 'Delete' || ev.key === 'Backspace')) {
           ev.preventDefault()
@@ -584,7 +606,7 @@ class Session {
         const v = snap((ev.clientX - rr.left) / kz / 96 - gg.ML / 96)
         if (v <= 0 || v > (gg.W - gg.ML - gg.MR) / 96) return
         const cur = this.editor.state.selection.$from.parent.attrs.tabs
-        this.editor.commands.setParaFormat({ tabs: [...(cleanTabs(cur) || []), { p: v, k: this.tabKind || 'left' }] })
+        this.editor.commands.setParaFormat({ tabs: [...(cleanTabs(cur) || []), { p: v, k: this.tabKind || 'left', l: this.tabLeader || 'none' }] })
       })
     }
   }
@@ -594,11 +616,128 @@ class Session {
     const on = !this.pageEl.classList.contains('rd-np')
     this.pageEl.classList.toggle('rd-np', on)
     this.host.dataset.marks = on ? 'on' : 'off'
+    if (!this.marksScroll) {
+      this.marksScroll = true
+      let t = null
+      this.host.querySelector('.rd-scroll').addEventListener('scroll', () => {
+        if (t || this.host.dataset.marks !== 'on') return
+        t = setTimeout(() => {
+          t = null
+          this.markSpaces(true)
+        }, 120)
+      })
+    }
+    this.markSpaces(on)
+  }
+
+  // spaces and line breaks are marked for the part of the document on screen and a little either side
+  markSpaces(on) {
+    const v = this.editor.view
+    const size = v.state.doc.content.size
+    let from = 0
+    let to = size
+    if (on) {
+      const sc = this.host.querySelector('.rd-scroll').getBoundingClientRect()
+      const pr = v.dom.getBoundingClientRect()
+      const x = pr.left + pr.width / 2
+      const a = v.posAtCoords({ left: x, top: Math.max(sc.top + 4, 0) })
+      const b = v.posAtCoords({ left: x, top: Math.min(sc.bottom - 4, window.innerHeight - 2) })
+      from = a ? a.pos - 1500 : 0
+      to = b ? b.pos + 1500 : size
+    }
+    v.dispatch(v.state.tr.setMeta(marksKey, { on, from, to }).setMeta('addToHistory', false))
+  }
+
+  // The vertical ruler stands beside every sheet: the top and bottom margins are shaded and dragged, the inches count down the page from the top margin.
+  drawVRuler() {
+    const pageEl = this.pageEl
+    if (!pageEl || !this.editor) return
+    let layer = pageEl.querySelector(':scope > .rd-vr')
+    const ls = layoutState(this.editor.state)
+    if (!ls || !ls.paged || this.rulerOff) {
+      if (layer) layer.remove()
+      return
+    }
+    const g = geometry(ls.page)
+    const edit = this.canEdit && this.mode !== 'view'
+    const key = JSON.stringify([ls.total, g.H, g.MT, g.MB, edit])
+    if (layer && layer.dataset.key === key) return
+    if (!layer) {
+      layer = document.createElement('div')
+      layer.className = 'rd-vr'
+      layer.setAttribute('aria-label', 'Vertical ruler')
+      pageEl.appendChild(layer)
+    }
+    layer.dataset.key = key
+    layer.textContent = ''
+    const mk = (cls, top, h, text) => {
+      const n = document.createElement('span')
+      n.className = cls
+      n.style.top = top + 'px'
+      if (h !== undefined) n.style.height = h + 'px'
+      if (text !== undefined) n.textContent = text
+      return n
+    }
+    const inner = g.H - g.MT - g.MB
+    for (let k = 0; k < ls.total; k++) {
+      const strip = document.createElement('div')
+      strip.className = 'rd-vr-page'
+      strip.style.top = k * (g.H + GAP) + 'px'
+      strip.style.height = g.H + 'px'
+      strip.append(mk('rd-vr-shade', 0, g.MT), mk('rd-vr-shade', g.H - g.MB, g.MB))
+      for (let i = 1; i <= Math.floor(inner / 96); i++) strip.appendChild(mk('rd-vr-n', g.MT + i * 96 - 6, undefined, String(i)))
+      const handle = (side) => {
+        const h = document.createElement('span')
+        h.className = 'rd-vr-h rd-vr-' + side
+        h.style.top = (side === 't' ? g.MT : g.H - g.MB) + 'px'
+        h.title = side === 't' ? 'Top margin, drag to change' : 'Bottom margin, drag to change'
+        h.setAttribute('role', 'slider')
+        h.setAttribute('aria-label', h.title)
+        h.setAttribute('aria-valuenow', ((side === 't' ? g.MT : g.MB) / 96).toFixed(2))
+        h.tabIndex = edit ? 0 : -1
+        const room = (side === 't' ? g.MB : g.MT) + 96
+        const commit = (px) => {
+          const inch = Math.max(0, Math.min(Math.round((px / 96) * 20) / 20, (g.H - room) / 96))
+          this.setPage(side === 't' ? { mt: inch } : { mb: inch })
+        }
+        if (edit) {
+          h.addEventListener('pointerdown', (ev) => {
+            ev.preventDefault()
+            h.setPointerCapture(ev.pointerId)
+            const y0 = rectOf(strip).top
+            const kz = zoomOf(strip)
+            const at = (e) => (side === 't' ? e.clientY / kz - y0 : g.H - (e.clientY / kz - y0))
+            const move = (e) => {
+              const px = Math.max(0, Math.min(at(e), g.H - room))
+              h.style.top = (side === 't' ? px : g.H - px) + 'px'
+            }
+            const up = (e) => {
+              h.removeEventListener('pointermove', move)
+              h.removeEventListener('pointerup', up)
+              commit(Math.max(0, at(e)))
+            }
+            h.addEventListener('pointermove', move)
+            h.addEventListener('pointerup', up)
+          })
+          h.addEventListener('keydown', (ev) => {
+            if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return
+            ev.preventDefault()
+            const cur = (side === 't' ? g.MT : g.MB) / 96
+            const d = (ev.key === 'ArrowDown' ? 1 : -1) * (side === 't' ? 1 : -1) * 0.05
+            commit(Math.max(0, (cur + d) * 96))
+          })
+        }
+        return h
+      }
+      strip.append(handle('t'), handle('b'))
+      layer.appendChild(strip)
+    }
   }
 
   toggleRuler() {
     this.rulerOff = !this.rulerOff
     this.drawRuler()
+    this.drawVRuler()
   }
 
   // ---- zoom, full screen and compact controls: how one person sees the page, kept on this browser, never in the document ----
@@ -1701,6 +1840,10 @@ function toolbar(s) {
     btn('Fit', 'Zoom to fit the width', () => s.setZoom('fit')),
     btn('100%', 'Zoom to 100%', () => s.setZoom(1)),
     btn('Full', 'Full screen', () => s.fullScreen()),
+    btn('Leader none', 'Tab leader: none', () => e().setTabLeader('none').run()),
+    btn('Leader dots', 'Tab leader: dots', () => e().setTabLeader('dots').run()),
+    btn('Leader dashes', 'Tab leader: dashes', () => e().setTabLeader('dashes').run()),
+    btn('Leader line', 'Tab leader: line', () => e().setTabLeader('line').run()),
     btn('Compact', 'Compact controls (Ctrl+Shift+F)', () => s.compact()),
     btn('Lines', 'Line numbers', () => s.lineNumbersDialog()),
     btn('Ruler', 'Show or hide the ruler', () => s.toggleRuler()),
@@ -1786,7 +1929,7 @@ function arrange(flat, s) {
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
     ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Describe the picture for screen readers']],
-    ['Format', ['One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
+    ['Format', ['One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
     ['Tools', ['Line numbers']],
   ]
   const panels = menus.map(([name, keys]) => {

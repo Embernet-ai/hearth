@@ -19,6 +19,8 @@ const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null)
 const round = (n) => Math.round(n * 10000) / 10000
 
 const KINDS = ['left', 'center', 'right']
+// what fills the space a tab leaves: nothing, dots, dashes or a line
+export const LEADERS = ['none', 'dots', 'dashes', 'line']
 
 // every tab stop as { p, k }: p inches from the left margin, k left, center or right. A stop may be stored as a bare number (a left stop) or as { p, k }.
 export function stopsOf(list) {
@@ -28,14 +30,15 @@ export function stopsOf(list) {
     const p = round(typeof t === 'number' ? t : t && typeof t === 'object' ? Number(t.p) : NaN)
     if (!isFinite(p) || p <= 0 || p >= 40) continue
     const k = t && typeof t === 'object' && KINDS.includes(t.k) ? t.k : 'left'
-    by.set(p, { p, k })
+    const l = t && typeof t === 'object' && LEADERS.includes(t.l) && t.l !== 'none' ? t.l : null
+    by.set(p, l ? { p, k, l } : { p, k })
   }
   return [...by.values()].sort((a, b) => a.p - b.p)
 }
 
 // the stored form: a left stop is a bare number, the others carry their kind
 export function cleanTabs(list) {
-  const out = stopsOf(list).map((s) => (s.k === 'left' ? s.p : { p: s.p, k: s.k }))
+  const out = stopsOf(list).map((s) => (s.l ? s : s.k === 'left' ? s.p : { p: s.p, k: s.k }))
   return out.length ? out : null
 }
 
@@ -55,6 +58,12 @@ export function tabWidth(x, list, w = 0) {
   }
   if (stops.length) return Math.max(1, DEFAULT_STOP - ((x - stops[stops.length - 1].p * 96) % DEFAULT_STOP))
   return DEFAULT_STOP - (x % DEFAULT_STOP) || DEFAULT_STOP
+}
+
+// the leader of the stop a tab runs to, or 'none'
+export function tabLeader(x, list) {
+  const next = stopsOf(list).find((s) => s.p * 96 > x + 0.5)
+  return next && next.l ? next.l : 'none'
 }
 
 export const ParaFormat = Extension.create({
@@ -131,8 +140,26 @@ export const ParaFormat = Extension.create({
       if (hit && dispatch) dispatch(tr)
       return hit
     }
+    // the leader of every tab stop in the selected paragraphs
+    const leader = (l) => ({ state, dispatch }) => {
+      const { from, to } = state.selection
+      const tr = state.tr
+      let hit = false
+      state.doc.nodesBetween(from, to, (node, pos) => {
+        if (!TYPES.includes(node.type.name)) return true
+        const stops = stopsOf(node.attrs.tabs)
+        if (stops.length) {
+          tr.setNodeMarkup(pos, undefined, { ...node.attrs, tabs: cleanTabs(stops.map((x) => ({ p: x.p, k: x.k, l }))) })
+          hit = true
+        }
+        return false
+      })
+      if (hit && dispatch) dispatch(tr)
+      return hit
+    }
     return {
       setParaFormat: patch,
+      setTabLeader: leader,
       // half an inch more or less on the left indent, keeping the first line where it sits against it
       changeIndent: (inches) => ({ state, commands }) => {
         const $f = state.selection.$from
@@ -200,7 +227,7 @@ export const ParaFormat = Extension.create({
             if (view.isDestroyed) return
             const next = widths(view)
             const cur = tabKey.getState(view.state).widths
-            if (next && (next.length !== cur.length || next.some((w, i) => w !== cur[i]))) view.dispatch(view.state.tr.setMeta(tabKey, { widths: next }).setMeta('addToHistory', false))
+            if (next && (next.length !== cur.length || next.some((w, i) => w.w !== cur[i].w || w.l !== cur[i].l))) view.dispatch(view.state.tr.setMeta(tabKey, { widths: next }).setMeta('addToHistory', false))
           }
           const soon = () => {
             if (!frame) frame = requestAnimationFrame(run)
@@ -228,8 +255,9 @@ function mark(doc, widthsList) {
       if (!child.isText || child.text.indexOf('\t') < 0) return
       for (let i = 0; i < child.text.length; i++) {
         if (child.text[i] !== '\t') continue
-        const w = widthsList[n++]
-        decos.push(Decoration.inline(pos + 1 + off + i, pos + 2 + off + i, { class: 'rd-tab', style: w ? `display:inline-block;white-space:pre;width:${w}px` : 'display:inline-block;white-space:pre' }))
+        const e = widthsList[n++]
+        const w = e && e.w
+        decos.push(Decoration.inline(pos + 1 + off + i, pos + 2 + off + i, { class: e && e.l !== 'none' ? 'rd-tab rd-lead-' + e.l : 'rd-tab', style: w ? `display:inline-block;white-space:pre;width:${w}px` : 'display:inline-block;white-space:pre' }))
       }
     })
     return false
@@ -253,7 +281,7 @@ function widths(view) {
       stops = null
     }
     const x = rectOf(s).left - origin
-    out.push(Math.max(1, Math.round(tabWidth(x, stops, followWidth(s)) * 100) / 100))
+    out.push({ w: Math.max(1, Math.round(tabWidth(x, stops, followWidth(s)) * 100) / 100), l: tabLeader(x, stops) })
   }
   return out
 }
