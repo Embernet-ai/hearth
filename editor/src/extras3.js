@@ -369,3 +369,140 @@ export const Video = Node.create({
     }
   },
 })
+
+// ---- linked Sheets ranges and Slides slides ---------------------------------------------------------------------------------------
+// The document keeps only where the object comes from. It is read again each time the document opens (and on Refresh), so it is always as the
+// sheet or the deck is now.
+const UUID = /^[0-9a-f-]{36}$/i
+const svgEl = (tag, attrs, text) => {
+  const n = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v))
+  if (text !== undefined) n.textContent = text
+  return n
+}
+const PALETTE = ['#3b6fd1', '#e0883a', '#4aa36b', '#b24ba3', '#d1493b', '#7a7a7a']
+
+// a bar chart of a range: the first column names the groups, every other numeric column is a series
+export function chartSvg(rows) {
+  const body = rows.slice(1)
+  const heads = rows[0] || []
+  const series = []
+  for (let c = 1; c < heads.length; c++) {
+    const vals = body.map((r) => parseFloat(String(r[c] || '').replace(/[$,%\s]/g, '')))
+    if (vals.some((v) => !isNaN(v))) series.push({ name: heads[c], vals: vals.map((v) => (isNaN(v) ? 0 : v)), c })
+  }
+  const W = 520
+  const H = 260
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: 'rd-linked-chart', role: 'img', 'aria-label': 'Chart from a sheet' })
+  const max = Math.max(1, ...series.flatMap((s) => s.vals))
+  const gw = (W - 60) / Math.max(1, body.length)
+  const bw = Math.max(4, (gw * 0.8) / Math.max(1, series.length))
+  svg.appendChild(svgEl('line', { x1: 40, y1: H - 40, x2: W - 10, y2: H - 40, stroke: '#888' }))
+  body.forEach((r, i) => {
+    series.forEach((s, j) => {
+      const h = (s.vals[i] / max) * (H - 80)
+      svg.appendChild(svgEl('rect', { x: 45 + i * gw + j * bw, y: H - 40 - h, width: bw - 1, height: h, fill: PALETTE[j % PALETTE.length], 'data-bar': '' }))
+    })
+    svg.appendChild(svgEl('text', { x: 45 + i * gw, y: H - 24, 'font-size': 11, fill: '#555' }, String(r[0] || '').slice(0, 10)))
+  })
+  series.forEach((s, j) => {
+    svg.appendChild(svgEl('rect', { x: 45 + j * 90, y: 8, width: 10, height: 10, fill: PALETTE[j % PALETTE.length] }))
+    svg.appendChild(svgEl('text', { x: 59 + j * 90, y: 17, 'font-size': 11, fill: '#555' }, String(s.name || '').slice(0, 10)))
+  })
+  return svg
+}
+
+export const Linked = Node.create({
+  name: 'linked',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  draggable: true,
+  addAttributes() {
+    const a = (name, d) => ({ default: d, parseHTML: (el) => el.getAttribute('data-' + name) || d, renderHTML: (at) => ({ ['data-' + name]: at[name] }) })
+    return { kind: a('kind', 'sheet'), id: a('id', ''), tab: a('tab', ''), range: a('range', ''), n: a('n', '1'), view: a('view', 'table'), title: a('title', '') }
+  },
+  parseHTML: () => [{ tag: 'figure[data-linked]' }],
+  renderHTML: ({ node }) => ['figure', { 'data-linked': '', 'data-kind': node.attrs.kind, 'data-id': node.attrs.id, 'data-tab': node.attrs.tab, 'data-range': node.attrs.range, 'data-n': node.attrs.n, 'data-view': node.attrs.view, 'data-title': node.attrs.title }, node.attrs.title || 'Linked object'],
+  renderMarkdown: (n) => (n.attrs.title ? n.attrs.title + '\n\n' : ''),
+  addNodeView() {
+    return ({ node }) => {
+      let cur = node
+      const dom = document.createElement('figure')
+      dom.className = 'rd-linked'
+      dom.contentEditable = 'false'
+      const body = document.createElement('div')
+      const bar = document.createElement('figcaption')
+      bar.className = 'rd-linked-bar muted small'
+      dom.append(body, bar)
+      const draw = async () => {
+        const a = cur.attrs
+        body.textContent = ''
+        bar.textContent = ''
+        if (!UUID.test(a.id)) {
+          body.textContent = 'This link is broken.'
+          return
+        }
+        const base = a.kind === 'slide' ? `/slides/${a.id}` : `/sheets/${a.id}`
+        const open = document.createElement('a')
+        open.href = base
+        open.target = '_blank'
+        open.rel = 'noopener'
+        open.textContent = 'Open ' + (a.title || (a.kind === 'slide' ? 'the deck' : 'the sheet'))
+        const refresh = document.createElement('button')
+        refresh.type = 'button'
+        refresh.className = 'ghost small'
+        refresh.textContent = 'Refresh'
+        refresh.addEventListener('click', draw)
+        bar.append(open, document.createTextNode(' '), refresh)
+        if (a.kind === 'slide') {
+          const img = document.createElement('img')
+          img.alt = (a.title || 'Slide') + ', slide ' + a.n
+          img.src = `${base}/slide.svg?n=${encodeURIComponent(a.n)}&t=${Date.now()}`
+          img.className = 'rd-linked-slide'
+          body.appendChild(img)
+          return
+        }
+        body.textContent = 'Loading'
+        try {
+          const r = await fetch(`${base}/range.json?range=${encodeURIComponent(a.range)}&tab=${encodeURIComponent(a.tab)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+          const j = await r.json().catch(() => ({}))
+          body.textContent = ''
+          if (r.status !== 200) {
+            body.textContent = j.error || 'The sheet could not be read.'
+            return
+          }
+          if (a.view === 'chart') body.appendChild(chartSvg(j.rows))
+          else {
+            const t = document.createElement('table')
+            t.className = 'rd-linked-table'
+            j.rows.forEach((row, i) => {
+              const tr = document.createElement('tr')
+              for (const c of row) {
+                const td = document.createElement(i === 0 ? 'th' : 'td')
+                td.textContent = c
+                tr.appendChild(td)
+              }
+              t.appendChild(tr)
+            })
+            body.appendChild(t)
+          }
+        } catch (_) {
+          body.textContent = 'The sheet could not be read.'
+        }
+      }
+      draw()
+      return {
+        dom,
+        update: (n) => {
+          if (n.type !== cur.type) return false
+          cur = n
+          draw()
+          return true
+        },
+        stopEvent: () => true,
+        ignoreMutation: () => true,
+      }
+    }
+  },
+})

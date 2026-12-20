@@ -1,6 +1,7 @@
 // The controls for the features in extras.js: the link card and link dialog, bookmarks, the tab strip, list styles, document styles and the
 // autocorrect preferences. installExtras(Session) puts them on the editor session, which owns the editor, the dialog helper and the page setup.
 import { suggestKey } from './suggest.js'
+const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 const json = (url) => fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 import { WRAPS, cropOf } from './extras2.js'
 import { drawingSvg, captionsOf, sourcesOf, CITE_STYLES, youtubeId } from './extras3.js'
@@ -675,32 +676,30 @@ export function installExtras(Session) {
       ]
     },
   }
-  const customBlocks = () => {
+  // the organization's saved blocks, kept on the server so everyone in the organization has them
+  let orgBlocks = []
+  const customBlocks = () => orgBlocks
+  P.loadBlocks = async function () {
     try {
-      const v = JSON.parse(window.localStorage.getItem('hearth.docs.blocks') || '[]')
-      return Array.isArray(v) ? v.filter((b) => b && typeof b.name === 'string' && Array.isArray(b.content)) : []
+      const r = await json('/doc-blocks.json')
+      if (r.status === 200) orgBlocks = (r.json.blocks || []).filter((b) => b && typeof b.name === 'string' && Array.isArray(b.content))
     } catch (_) {
-      return []
+      /* the built-in blocks still work */
     }
   }
   P.insertBlock = function (name) {
     const b = BLOCKS[name] ? BLOCKS[name]() : (customBlocks().find((x) => x.name === name) || {}).content
     if (b) this.editor.chain().focus().insertContent(b).run()
   }
-  P.saveBlock = function () {
+  P.saveBlock = async function () {
     const sel = this.editor.state.selection
     if (sel.empty) return window.alert('Select what you want to keep as a building block first.')
     const name = window.prompt('Name this building block')
     if (!name) return
-    const slice = sel.content()
-    const content = slice.content.toJSON()
-    const list = customBlocks().filter((b) => b.name !== name)
-    list.push({ name: name.slice(0, 60), content })
-    try {
-      window.localStorage.setItem('hearth.docs.blocks', JSON.stringify(list.slice(-40)))
-    } catch (_) {
-      this.setSaved('The browser would not keep the block')
-    }
+    const content = sel.content().content.toJSON()
+    const r = await post('/doc-blocks', { name: name.slice(0, 80), content })
+    if (r.status !== 200) this.setSaved(r.json.error || 'The block was not saved')
+    await this.loadBlocks()
   }
   P.blocksDialog = function () {
     const body = el('div', 'rd-fields')
@@ -712,7 +711,20 @@ export function installExtras(Session) {
         this.insertBlock(n)
         body.closest('dialog').close()
       })
-      body.appendChild(b)
+      const mine = customBlocks().find((x) => x.name === n)
+      if (mine) {
+        const row = el('div', 'rd-bm-row')
+        const rm = el('button', 'ghost small', 'Remove')
+        rm.type = 'button'
+        rm.dataset.removeBlock = n
+        rm.addEventListener('click', async () => {
+          await post(`/doc-blocks/${mine.id}/remove`)
+          await this.loadBlocks()
+          row.remove()
+        })
+        row.append(b, rm)
+        body.appendChild(row)
+      } else body.appendChild(b)
     }
     const save = el('button', 'ghost small', 'Save the selection as a building block')
     save.type = 'button'
@@ -1274,7 +1286,74 @@ export function installExtras(Session) {
     this.dialog(`Accessibility check: ${found.length} ${found.length === 1 ? 'issue' : 'issues'}`, body, () => {})
   }
 
+  // ---- linked Sheets ranges and Slides slides ------------------------------------------------------------------------------------
+  P.linkedDialog = function () {
+    const q = el('input')
+    q.type = 'text'
+    q.placeholder = 'Search by name, or paste an address'
+    q.dataset.f = 'lq'
+    const results = el('div', 'rd-bm-list')
+    const chosen = { kind: '', id: '', title: '' }
+    const picked = el('p', 'muted small', 'Nothing chosen yet.')
+    const range = el('input')
+    range.type = 'text'
+    range.placeholder = 'A1:D10'
+    range.dataset.f = 'lrange'
+    const tab = el('input')
+    tab.type = 'text'
+    tab.placeholder = 'Tab name (empty is the first)'
+    tab.dataset.f = 'ltab'
+    const view = selectOf([['table', 'A table'], ['chart', 'A chart']], 'table')
+    view.dataset.f = 'lview'
+    const n = el('input')
+    n.type = 'number'
+    n.min = '1'
+    n.value = '1'
+    n.dataset.f = 'lslide'
+    const f1 = field('Range (sheets)', range)
+    const f2 = field('Tab (sheets)', tab)
+    const f3 = field('Show as (sheets)', view)
+    const f4 = field('Slide number (decks)', n)
+    const choose = (kind, id, title) => {
+      Object.assign(chosen, { kind, id, title })
+      picked.textContent = (kind === 'slide' ? 'Deck: ' : 'Sheet: ') + title
+      for (const x of [f1, f2, f3]) x.hidden = kind === 'slide'
+      f4.hidden = kind !== 'slide'
+    }
+    const fromHref = (href) => /^(?:https?:\/\/[^/]+)?\/(sheets|slides)\/([0-9a-f-]{36})/i.exec(href || '')
+    let timer = 0
+    q.addEventListener('input', () => {
+      clearTimeout(timer)
+      const m = fromHref(q.value.trim())
+      if (m) return choose(m[1] === 'slides' ? 'slide' : 'sheet', m[2], q.value.trim())
+      timer = setTimeout(async () => {
+        if (q.value.trim().length < 2) return
+        const r = await json(`/search/unified?source=docs&q=${encodeURIComponent(q.value.trim())}`)
+        results.textContent = ''
+        for (const ev of r.json.events || []) for (const g of ev.groups || []) for (const it of g.items || []) {
+          const mm = fromHref(it.href)
+          if (!mm) continue
+          const title = String(it.title || '').replace(/<[^>]+>/g, '')
+          const b = el('button', 'ghost small', (mm[1] === 'slides' ? 'Deck: ' : 'Sheet: ') + title)
+          b.type = 'button'
+          b.dataset.pick = title
+          b.addEventListener('click', () => choose(mm[1] === 'slides' ? 'slide' : 'sheet', mm[2], title))
+          results.appendChild(b)
+        }
+      }, 250)
+    })
+    const body = el('div', 'rd-fields')
+    body.append(field('Sheet or deck', q), results, picked, f1, f2, f3, f4)
+    this.dialog('Link a sheet range or a slide', body, () => {
+      if (!chosen.id) return
+      const attrs = { kind: chosen.kind, id: chosen.id, title: chosen.title.slice(0, 80), tab: tab.value.trim(), range: range.value.trim().toUpperCase(), n: String(Math.max(1, +n.value || 1)), view: view.value }
+      if (chosen.kind === 'sheet' && !attrs.range) return this.setSaved('Give the range to show, such as A1:D10')
+      this.editor.chain().focus().insertContent({ type: 'linked', attrs }).run()
+    })
+  }
+
   P.extrasStart = function () {
+    this.loadBlocks()
     this.atMenuStart()
     this.tabsStart()
     this.linkCard()

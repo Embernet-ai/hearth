@@ -1487,6 +1487,9 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /documents/{id}/checklist/{item}", s.setChecklistItem)
 	authed.HandleFunc("POST /documents/{id}/checklist/{item}/delete", s.removeChecklistItem)
 	authed.HandleFunc("POST /documents/{id}/checklist/{item}/restore", s.restoreChecklistItem)
+	authed.HandleFunc("GET /doc-blocks.json", s.getDocBlocks)
+	authed.HandleFunc("POST /doc-blocks", s.postDocBlock)
+	authed.HandleFunc("POST /doc-blocks/{id}/remove", s.postDocBlockRemove)
 	authed.HandleFunc("GET /templates", s.listTemplates)
 	authed.HandleFunc("POST /templates/{id}/use", s.useTemplate)
 
@@ -1851,6 +1854,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /sheets/{id}", s.getSheet)
 	authed.HandleFunc("GET /sheets/{id}/export/{ext}", s.getSheetExport)
 	authed.HandleFunc("GET /sheets/{id}/image", s.getSheetImage)
+	authed.HandleFunc("GET /sheets/{id}/range.json", s.getSheetRange)
+	authed.HandleFunc("GET /slides/{id}/slide.svg", s.getDeckSlide)
 	authed.HandleFunc("GET /sheets/{id}/history", s.getSheetHistory)
 	authed.HandleFunc("POST /sheets/{id}/imports", s.postSheetImports)
 	authed.HandleFunc("POST /sheets/{id}/title", s.postSheetTitle)

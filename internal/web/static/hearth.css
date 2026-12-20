@@ -1903,3 +1903,9 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .rd-atmenu[hidden] { display: none; }
 .rd-atitem { padding: .3rem .5rem; border-radius: .3rem; cursor: pointer; }
 .rd-atitem.on, .rd-atitem:hover { background: var(--accent-soft, #e7eefc); }
+
+.rd-linked { margin: .6rem 0; padding: .4rem; border: 1px solid var(--line, #d0d4da); border-radius: .4rem; overflow: auto; }
+.rd-linked-table { border-collapse: collapse; }
+.rd-linked-table th, .rd-linked-table td { border: 1px solid var(--line, #d0d4da); padding: .15rem .5rem; }
+.rd-linked-slide { max-width: 100%; height: auto; border: 1px solid var(--line, #d0d4da); }
+.rd-linked-chart { max-width: 100%; height: auto; }
