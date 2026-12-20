@@ -59,6 +59,10 @@
   // an app password or a feed address that was just made is shown once: open the box it is in
   $effect(() => { if ((dot?.DAV?.New || dot?.FeedToken) && phoneEl && !phoneEl.matches(':popover-open')) phoneEl.showPopover?.(); });
 
+  // week and day open at seven in the morning, where a working day starts
+  let tscroll: HTMLElement | undefined = $state();
+  $effect(() => { if (tscroll && vw !== 'month') tscroll.scrollTop = 7 * HOUR_PX; });
+
   // guests: a filter over the people from the office
   let guestQ = $state('');
   let guestN = $state(0);
@@ -273,7 +277,7 @@
 
     <div  class="calmain">
     {#if vw === "month"}
-      <table  class="list calendar"  data-grid="month">
+      <table  class="calgridtbl calendar"  data-grid="month">
         <thead>
           <tr>
             <th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th>
@@ -296,7 +300,7 @@
         </tbody>
       </table>
     {:else if cp}
-      <div  class="tscroll">
+      <div  class="tscroll"  bind:this={tscroll}>
         <div  class="tgrid"  data-grid={vw}  style={"--n:" + cp.Cols.length}>
           <div  class="tcorner"></div>
           {#each cp.Cols as c}
@@ -485,6 +489,10 @@
   .iconbtn { display: inline-flex; align-items: center; justify-content: center; min-width: 2.2rem; min-height: 2.2rem; padding: 0 0.5rem; border-radius: 999px; text-decoration: none; color: var(--fg); background: transparent; border: 0; font-size: 1.25rem; cursor: pointer; }
   .iconbtn:hover { background: var(--hover); }
   .pickmy { gap: 0.25rem; }
+  .pickmy select { width: auto; min-width: 8.6rem; }
+  :global(table.calgridtbl) { width: 100%; table-layout: fixed; border-collapse: collapse; border: 1px solid var(--line-strong); }
+  :global(table.calgridtbl th), :global(table.calgridtbl td) { border: 1px solid var(--line); text-align: left; }
+  :global(table.calgridtbl th) { padding: 0.4rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); text-align: center; }
   .views { gap: 0.25rem; }
   .plus { position: relative; }
   .plusbtn { list-style: none; display: inline-flex; align-items: center; justify-content: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: var(--accent); color: var(--accent-fg, #fff); font-size: 1.7rem; line-height: 1; cursor: pointer; box-shadow: var(--shadow, 0 2px 6px rgba(0, 0, 0, 0.3)); }
@@ -515,7 +523,7 @@
   .callist li { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
   .callist .key { flex: 1; min-width: 0; }
   .callist .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .swatch { appearance: none; -webkit-appearance: none; width: 1rem; height: 1rem; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+  .swatch { flex: none; min-height: 0; box-sizing: border-box; appearance: none; -webkit-appearance: none; width: 1rem; height: 1rem; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
   .swatch::-webkit-color-swatch-wrapper { padding: 0; }
   .swatch::-webkit-color-swatch { border: 0; border-radius: 50%; }
   .swatch::-moz-color-swatch { border: 0; border-radius: 50%; }
@@ -551,7 +559,7 @@
   .row.end { justify-content: flex-end; gap: 0.5rem; }
   /* the hours: a column of hour labels and one column a day, an hour being 48px */
   .tscroll { overflow: auto; max-height: calc(100vh - 14rem); border: 1px solid var(--line-strong); border-radius: 10px; }
-  .tgrid { display: grid; grid-template-columns: 3.2rem repeat(var(--n), minmax(0, 1fr)); min-width: calc(3.2rem + var(--n) * 7.5rem); }
+  .tgrid { display: grid; grid-template-columns: 3.2rem repeat(var(--n), minmax(0, 1fr)); min-width: calc(3.2rem + var(--n) * 4.6rem); }
   .thead { text-align: center; padding: 0.35rem 0; text-decoration: none; color: var(--fg); position: sticky; top: 0; background: var(--panel); z-index: 2; border-bottom: 1px solid var(--line-strong); }
   .thead.on b { background: var(--accent); color: var(--accent-fg, #fff); border-radius: 50%; padding: 0.1rem 0.45rem; }
   .tcorner, .tlabel { background: var(--panel); }
@@ -577,6 +585,6 @@
     :global(table.calendar td.calcell) { height: 3.4rem; padding: 0.2rem; }
     :global(table.calendar th) { font-size: 0.7rem; padding: 0.3rem 0; }
     /* a month on a phone shows each event as a dot of its colour; the day's list under it has the words */
-    :global(table.calendar .evchip.hc-ev) { display: inline-block; width: 0.55rem; height: 0.55rem; padding: 0; margin: 0 1px; border: 0; border-radius: 50%; background: var(--c); font-size: 0; overflow: hidden; }
+    :global(table.calendar .evchip.hc-ev) { display: inline-block; width: 0.55rem; height: 0.55rem; min-height: 0; min-width: 0; line-height: 0; aspect-ratio: 1; padding: 0; margin: 0 1px; border: 0; border-radius: 50%; background: var(--c); font-size: 0; overflow: hidden; }
   }
 </style>
