@@ -106,6 +106,16 @@ export const ParaFormat = Extension.create({
             parseHTML: (el) => num(parseFloat(el.getAttribute('data-sa'))),
             renderHTML: (a) => (num(a.spaceAfter) !== null && a.spaceAfter >= 0 ? { 'data-sa': String(a.spaceAfter), style: `margin-bottom:${a.spaceAfter}pt` } : {}),
           },
+          dir: {
+            default: null,
+            parseHTML: (el) => (['ltr', 'rtl'].includes(el.getAttribute('dir')) ? el.getAttribute('dir') : null),
+            renderHTML: (a) => (a.dir === 'rtl' || a.dir === 'ltr' ? { dir: a.dir } : {}),
+          },
+          pstyle: {
+            default: null,
+            parseHTML: (el) => (['title', 'subtitle'].includes(el.getAttribute('data-pstyle')) ? el.getAttribute('data-pstyle') : null),
+            renderHTML: (a) => (a.pstyle === 'title' || a.pstyle === 'subtitle' ? { 'data-pstyle': a.pstyle } : {}),
+          },
           tabs: {
             default: null,
             parseHTML: (el) => {

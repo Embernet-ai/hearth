@@ -30,6 +30,7 @@ export const PAGE_DEFAULT = {
   color: '',
   start: 1,
   lines: { on: false, restart: 'continue' },
+  watermark: '',
   header: bar('left'),
   footer: bar('center'),
 }
@@ -57,6 +58,7 @@ export function pageOf(doc) {
   p.mr = num(p.mr, 1, 0, 5)
   p.start = Math.round(num(p.start, 1, 0, 9999))
   p.color = /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : ''
+  p.watermark = typeof raw.watermark === 'string' ? raw.watermark.slice(0, 60) : ''
   p.lines = { on: !!(raw.lines && raw.lines.on), restart: raw.lines && ['page', 'section'].includes(raw.lines.restart) ? raw.lines.restart : 'continue' }
   for (const k of ['header', 'footer']) {
     const b = p[k]
