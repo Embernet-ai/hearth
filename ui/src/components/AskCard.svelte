@@ -4,9 +4,10 @@
   import { router } from '../lib/router.svelte';
   import { closeSearch } from '../lib/usearch.svelte';
   import { F } from '../lib/gofuncs';
-  import { ask, asked, asksItself, parts, ASK_DELAY_MS, type AAnswer, type AHistory } from '../lib/ask';
+  import { ask, asked, asksItself, looksLikeQuestion, parts, ASK_DELAY_MS, type AAnswer, type AHistory } from '../lib/ask';
+  import { dedupeBy } from '../lib/usearch';
 
-  let { query, ready, onUse, askNow = 0 }: { query: string; ready: boolean; onUse: (q: string) => void; askNow?: number } = $props();
+  let { query, ready, onUse, askNow = 0, page = false }: { query: string; ready: boolean; onUse: (q: string) => void; askNow?: number; page?: boolean } = $props();
 
   let hist = $state<AHistory | null>(null);
   let answer = $state<AAnswer | null>(null);
@@ -18,7 +19,8 @@
 
   const q = $derived(query.trim());
   const on = $derived(!!hist?.On);
-  const old = $derived((hist?.History ?? []).filter((h) => h.ID !== answer?.ID));
+  // Earlier questions show only while the box is empty, and never the one being asked.
+  const old = $derived(q ? [] : dedupeBy(hist?.History ?? [], (h) => h.Question.trim().toLowerCase()).slice(0, 5));
 
   // What was asked before and whether there is a model: read when the panel opens, and again after each answer.
   $effect(() => {
@@ -95,53 +97,46 @@
 </script>
 
 {#snippet shown(a: AAnswer, key: string)}
+  {@const srcs = a.Sources ? dedupeBy(a.Sources, (x) => x.Link) : []}
   <p class="us-ask-text">{#each parts(a.Text) as p}{#if 'n' in p}<a class="notebook-cite" href={'#' + key + '-src-' + p.n} aria-label={'Source ' + p.n} onclick={(e) => toSource(e, key, Number(p.n))}>{p.n}</a>{:else}{p.t}{/if}{/each}</p>
-  {#if a.Sources && a.Sources.length}
-    <h4 class="us-ask-h">Sources</h4>
-    <ol class="us-ask-sources">
-      {#each a.Sources as s (s.N)}
+  {#if srcs.length}
+    <ol class="us-ask-sources" aria-label="Sources">
+      {#each srcs as s (s.N)}
         <li value={s.N} data-src={key + '-' + s.N}>
           <a href={s.Link} onclick={(e) => open(e, s.Link)}>{s.Title}</a>
           <span class="us-ask-tag">{s.EntityType === 'file' ? 'file' : s.EntityType === 'mail' ? 'mail' : 'document'}</span>
-          {#if !s.Cited}<span class="us-ask-quiet">read, not cited</span>{/if}
           <p class="us-ask-quiet">{s.Excerpt}</p>
         </li>
       {/each}
     </ol>
-    <p class="us-ask-quiet">Passages were picked {a.Ranked === 'meaning' ? 'by meaning' : 'by the words they share with the question'}, from what you can open.</p>
   {/if}
 {/snippet}
 
 {#if hist}
-  <div class="us-ask" bind:this={card}>
-    {#if ready}
+  <div class="us-ask" class:pg={page} bind:this={card}>
+    {#if ready && on && (working || error || answer || looksLikeQuestion(q))}
       <section class="us-ask-card" aria-label="Notebook answer" data-notebook-answer={answer ? '' : undefined}>
-        <h3 class="us-gh us-ask-gh"><span>Notebook</span><span class="us-count">{on ? 'from what you can open' : ''}</span></h3>
-        {#if !on}
-          <p class="us-ask-quiet" data-notebook-off>The Notebook is not set up yet. An admin points Hearth at a model your company runs, in the assistant model settings, and the Notebook starts answering from your documents, files and mail.</p>
-        {:else if working}
+        {#if working}
           <p class="us-ask-quiet us-ask-wait" role="status">Reading what you can open and asking the model<span class="notebook-dots"></span> <span>{seconds} s</span></p>
         {:else if error}
           <p class="us-ask-error" data-notebook-error>{error}</p>
           <button type="button" class="us-ask-btn" onclick={() => run(q)}>Ask again</button>
         {:else if answer}
-          <p class="us-ask-q">{answer.Question}</p>
           {@render shown(answer, 'now')}
         {:else}
-          <button type="button" class="us-ask-btn" onclick={() => run(q)}>Ask the Notebook: {q}</button>
-          <p class="us-ask-quiet">The answer comes from a model your company runs, only from what you are allowed to open, and every answer names its sources. Ends in a question mark and it is asked for you. <kbd>Ctrl</kbd> <kbd>Enter</kbd> asks too.</p>
+          <button type="button" class="us-ask-btn" onclick={() => run(q)}>Get an answer to “{q}”</button>
+          <p class="us-ask-quiet">From what you can open, with sources. <kbd>Ctrl</kbd> <kbd>Enter</kbd> asks too.</p>
         {/if}
       </section>
     {/if}
     {#if old.length}
-      <section class="us-ask-old" aria-label="Earlier questions">
-        <h3 class="us-gh"><span>Earlier questions</span><span class="us-count">{old.length}</span></h3>
-        {#each old as h, i (h.ID)}
-          <details class="us-ask-fold">
-            <summary>{h.Question} <span class="us-ask-quiet">{F.ago(h.When)}</span></summary>
-            {@render shown(h, 'h' + i)}
-            <button type="button" class="us-ask-btn small" onclick={() => onUse(h.Question)}>Ask again</button>
-          </details>
+      <section class="us-recent" aria-label="Earlier questions">
+        <h3 class="us-gh"><span>Earlier questions</span></h3>
+        {#each old as h (h.ID)}
+          <button type="button" class="us-recent-row" onclick={() => onUse(h.Question)}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span>{h.Question}</span><span class="us-ask-quiet">{F.ago(h.When)}</span>
+          </button>
         {/each}
       </section>
     {/if}

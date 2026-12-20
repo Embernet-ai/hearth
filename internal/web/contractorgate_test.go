@@ -49,6 +49,7 @@ func TestAContractorReachesOnlyTheWork(t *testing.T) {
 		{http.MethodGet, "/templates"}, {http.MethodGet, "/import"}, {http.MethodGet, "/audit"}, {http.MethodGet, "/scan"},
 		{http.MethodGet, "/departments/request"}, {http.MethodGet, "/outbox"}, {http.MethodGet, "/ops/jobs"},
 		{http.MethodGet, "/a/ASSET1"}, {http.MethodGet, "/tags"}, {http.MethodGet, "/maintenance"},
+		{http.MethodGet, "/api/v1/documents"}, {http.MethodGet, "/api/search/extra"}, {http.MethodPost, "/api/search"},
 	} {
 		w, reached := contractorRequest(t, c.method, c.path, id)
 		if reached || w.Code != http.StatusNotFound {
@@ -56,7 +57,7 @@ func TestAContractorReachesOnlyTheWork(t *testing.T) {
 		}
 	}
 	for _, c := range []struct{ method, path string }{
-		{http.MethodGet, "/documents"}, {http.MethodGet, "/documents/abc"}, {http.MethodPost, "/documents/abc"},
+		{http.MethodGet, "/documents"}, {http.MethodGet, "/api/search"}, {http.MethodGet, "/documents/abc"}, {http.MethodPost, "/documents/abc"},
 		{http.MethodPost, "/documents/abc/comments"}, {http.MethodGet, "/documents/new"}, {http.MethodGet, "/tasks"},
 		{http.MethodGet, "/work-orders"}, {http.MethodGet, "/projects"}, {http.MethodGet, "/spaces"},
 		{http.MethodGet, "/spaces/abc/access"}, {http.MethodGet, "/views"}, {http.MethodGet, "/search"},

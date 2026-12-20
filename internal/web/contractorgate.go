@@ -32,6 +32,11 @@ var contractorPrefixes = []string{
 // contractorMayReach reports whether a contractor account may use this request.
 func contractorMayReach(r *http.Request) bool {
 	path := r.URL.Path
+	// The cross-app search, exactly this one path and never the /api/ prefix: what it returns for a contractor is only the
+	// documents and files their grants cover (the handler marks them Restricted).
+	if r.Method == http.MethodGet && path == "/api/search" {
+		return true
+	}
 	for _, prefix := range contractorPrefixes {
 		if path == prefix || strings.HasPrefix(path, strings.TrimSuffix(prefix, "/")+"/") ||
 			(strings.HasSuffix(prefix, "/") && strings.HasPrefix(path, prefix)) {

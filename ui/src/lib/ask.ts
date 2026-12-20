@@ -59,6 +59,14 @@ export function asksItself(q: string): boolean {
   return t.length >= 6 && t.endsWith('?');
 }
 
+/** Text that reads as a question, so the answer card is offered: a question mark, or a few words that start like one. */
+export function looksLikeQuestion(q: string): boolean {
+  const t = q.trim();
+  if (t.length < 6) return false;
+  if (t.endsWith('?')) return true;
+  return /^(how|what|why|when|where|who|which|can|does|do|is|are|should|will)\b/i.test(t) && t.split(/\s+/).length >= 3;
+}
+
 /** How long a typed question rests before it is asked on its own, so a question is not sent mid-word. */
 export const ASK_DELAY_MS = 800;
 
