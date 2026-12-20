@@ -238,7 +238,15 @@ func (s *Server) postAvatarHook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	// The address Vord holds for them now ("" when they have no picture or no Vord identity), so EmberOps keeps Hearth's address and never a copy.
+	addr := ""
+	if sub, _, ok, _ := s.auth.VordIdentity(r.Context(), s.vordIssuer, orgID, target); ok {
+		if _, fileID, aerr := s.auth.Avatar(r.Context(), orgID, target); aerr == nil && fileID != "" && s.baseURL != "" {
+			addr, _ = vordsync.PictureAddress(s.baseURL, sub)
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"picture": addr})
 }
 
 // getPublicAvatar is the address a person's picture has on their Vord identity. Nothing signs in to ask for it, so it is built to say nothing
