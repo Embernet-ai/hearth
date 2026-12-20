@@ -200,6 +200,7 @@ func TestVectors(t *testing.T) {
 		{{T: "pivot", Pivot: &Pivot{ID: "p1", Src: "A1:C3", Rows: []PField{{Col: 0}}, Vals: []PVal{{Col: 1}}}}, {T: "ins", Axis: "r", At: 0, N: 2}, {T: "del", Axis: "c", At: 0, N: 1}},
 		{{T: "name", ID: "n1", Named: &Named{ID: "n1", Name: "Nums", Range: "Sheet1!A1:B2"}}, {T: "ins", Axis: "r", At: 0, N: 2}, {T: "del", Axis: "c", At: 0, N: 1}, {T: "name", ID: "n2", Named: &Named{ID: "n2", Name: "Other", Range: "Sheet1!C1"}}},
 		{{T: "fview", ID: "v1", Filter: &Filter{ID: "v1", Name: "A", R1: 0, C1: 0, R2: 2, C2: 2}}, {T: "del", Axis: "r", At: 0, N: 3}},
+		{{T: "set", Cells: []SetCell{{C: "A1", V: str("Ann"), F: json.RawMessage(`{"hr":"mailto:ann@x.org","chip":"person"}`)}}}, {T: "tabcolor", Color: "#2f9e44"}, {T: "ins", Axis: "r", At: 0, N: 1}, {T: "tabcolor", Color: ""}, {T: "tabcolor", Color: "#1c7ed6"}},
 		{{T: "cf", Cond: &CondRule{ID: "k1", Range: "A1:A3", Kind: "empty", Look: &Format{B: true}}}, {T: "cf", Cond: &CondRule{ID: "k1", Range: "A1:A3", Kind: "nempty", Look: &Format{B: true}}}, {T: "cf", ID: "k1"}},
 	} {
 		g := grid(base)

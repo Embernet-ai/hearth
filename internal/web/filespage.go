@@ -156,7 +156,7 @@ func (s *Server) postFileImport(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = f.Close()
 	switch strings.ToLower(path.Ext(hdr.Filename)) {
-	case ".xlsx", ".xlsm", ".ods", ".csv", ".tsv":
+	case ".xlsx", ".xlsm", ".xls", ".ods", ".csv", ".tsv":
 		s.postSheetImport(w, r)
 	case ".pptx", ".odp":
 		s.postDeckImport(w, r)

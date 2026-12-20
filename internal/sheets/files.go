@@ -159,6 +159,7 @@ func readSheet(f *excelize.File, sheet string, styles map[int]*Format) (*Grid, e
 	}
 	readHidden(f, sheet, g, r)
 	readRules(f, sheet, g)
+	readLinksAndColor(f, sheet, g)
 	return g, nil
 }
 
@@ -534,6 +535,26 @@ func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Fo
 			return err
 		}
 	}
+	links := 0
+	for k, cell := range g.Cells {
+		if cell.F == nil || cell.F.Hr == "" || !safeLink(cell.F.Hr) || links >= 60000 {
+			continue
+		}
+		kind, loc := "External", cell.F.Hr
+		if strings.HasPrefix(loc, "#") {
+			kind, loc = "Location", strings.TrimPrefix(loc, "#")
+		}
+		if err := f.SetCellHyperLink(sheet, k, loc, kind); err != nil {
+			return err
+		}
+		links++
+	}
+	if validColor(g.Color) {
+		rgb := "FF" + strings.ToUpper(g.Color[1:])
+		if err := f.SetSheetProps(sheet, &excelize.SheetPropsOptions{TabColorRGB: &rgb}); err != nil {
+			return err
+		}
+	}
 	for _, m := range g.Merges {
 		if err := f.MergeCell(sheet, Addr(m.R1, m.C1), Addr(m.R2, m.C2)); err != nil {
 			return err
@@ -558,4 +579,31 @@ func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Fo
 		}
 	}
 	return nil
+}
+
+// readLinksAndColor reads the links on the cells of an xlsx sheet, and the color of its tab.
+func readLinksAndColor(f *excelize.File, sheet string, g *Grid) {
+	if p, err := f.GetSheetProps(sheet); err == nil && p.TabColorRGB != nil && len(*p.TabColorRGB) == 8 {
+		if c := "#" + strings.ToLower((*p.TabColorRGB)[2:]); validColor(c) {
+			g.Color = c
+		}
+	}
+	for k, cell := range g.Cells {
+		ok, loc, err := f.GetCellHyperLink(sheet, k)
+		if err != nil || !ok || loc == "" {
+			continue
+		}
+		if !safeLink(loc) {
+			loc = "#" + loc
+		}
+		if !safeLink(loc) {
+			continue
+		}
+		nf := Format{}
+		if cell.F != nil {
+			nf = *cell.F
+		}
+		nf.Hr = loc
+		cell.F = &nf
+	}
 }

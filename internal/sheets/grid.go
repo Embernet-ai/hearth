@@ -47,6 +47,16 @@ type Format struct {
 	Br  string `json:"br,omitempty"`
 	Bb  string `json:"bb,omitempty"`
 	Bl  string `json:"bl,omitempty"`
+	// Hr is the address a cell links to (web address, mailto: or #tab); Chip is the kind of smart chip a cell shows (person,
+	// date, file), with Hr as where the chip goes. The cell's value is the text it shows.
+	Hr   string `json:"hr,omitempty"`
+	Chip string `json:"chip,omitempty"`
+}
+
+// safeLink says whether an address may be written into a link: a web address, a mailto: address, or a place in the sheet.
+func safeLink(u string) bool {
+	l := strings.ToLower(strings.TrimSpace(u))
+	return len(l) < 2000 && (strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://") || strings.HasPrefix(l, "mailto:") || strings.HasPrefix(l, "#") || strings.HasPrefix(l, "/"))
 }
 
 // Cell is one cell: what was typed, and how it looks.
@@ -133,9 +143,11 @@ type Grid struct {
 
 	// Name and ID belong to a tab. The grid a document holds is its first tab and has no ID; the others are in Tabs,
 	// each a grid of its own. A document with one tab reads exactly as it did before tabs.
-	Name string  `json:"name,omitempty"`
-	ID   string  `json:"id,omitempty"`
-	Tabs []*Grid `json:"tabs,omitempty"`
+	Name string `json:"name,omitempty"`
+	ID   string `json:"id,omitempty"`
+	// Color is the color of the tab's label, #rrggbb; empty is none.
+	Color string  `json:"tc,omitempty"`
+	Tabs  []*Grid `json:"tabs,omitempty"`
 	// Names are the sheet's named ranges; the first tab holds them for every tab.
 	Names []Named `json:"names,omitempty"`
 	// Print is how the sheet prints; the first tab holds it for every tab (printsetup.go).
@@ -316,6 +328,8 @@ type Op struct {
 	PrintSetup *PrintSetup `json:"ps,omitempty"`
 	// Note is the text of a note edit, for the cell named by ID; empty lifts the note.
 	Note string `json:"note,omitempty"`
+	// Color is the tab color a tabcolor edit sets, #rrggbb, or empty to clear it.
+	Color string `json:"color,omitempty"`
 }
 
 // Kind is the editing layer's view of a sheet.
@@ -410,6 +424,16 @@ func (g *Grid) Apply(op Op) error {
 		return nil
 	case "name":
 		return g.setNamed(op)
+	case "tabcolor":
+		t := g.Tab(op.Tab)
+		if t == nil {
+			return nil
+		}
+		if op.Color != "" && !validColor(op.Color) {
+			return ErrBad
+		}
+		t.Color = op.Color
+		return nil
 	}
 	t := g.Tab(op.Tab)
 	if t == nil {
@@ -658,6 +682,9 @@ func (g *Grid) applyIn(op Op) error {
 					}
 					if f.Rot < -90 || f.Rot > 90 {
 						return ErrBad // a text angle is from 90 degrees down to 90 up
+					}
+					if (f.Hr != "" && !safeLink(f.Hr)) || (f.Chip != "" && f.Chip != "person" && f.Chip != "date" && f.Chip != "file") {
+						return ErrBad
 					}
 					if f == (Format{}) {
 						cell.F = nil
@@ -1469,4 +1496,17 @@ func (g *Grid) sortBlock(op Op) error {
 		}
 	}
 	return nil
+}
+
+// validColor says whether s is a #rrggbb color.
+func validColor(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for _, r := range s[1:] {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f' || r >= 'A' && r <= 'F') {
+			return false
+		}
+	}
+	return true
 }
