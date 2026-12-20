@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -66,11 +67,14 @@ type Service struct {
 	lk    *client
 	check ChannelCheck
 	now   func() time.Time
+	// emptySince is when a sweep first found each open meeting's room empty; a room with someone in it is dropped from the map.
+	mu         sync.Mutex
+	emptySince map[string]time.Time
 }
 
 // New builds the service. check may be nil when chat rooms are not in use.
 func New(db *pgxpool.Pool, cfg Config, check ChannelCheck) *Service {
-	return &Service{db: db, cfg: cfg, lk: newClient(cfg), check: check, now: time.Now}
+	return &Service{db: db, cfg: cfg, lk: newClient(cfg), check: check, now: time.Now, emptySince: map[string]time.Time{}}
 }
 
 // On reports whether meetings are set up.
@@ -280,23 +284,149 @@ func (s *Service) Join(ctx context.Context, orgID, principalID, name, id string)
 	return &Join{ID: m.ID, Recording: m.Recording, URL: s.cfg.URL, Token: tok, Room: m.Room, Title: m.Title, Host: host, DialIn: s.cfg.DialIn, Pin: m.Pin}, nil
 }
 
-// End closes the meeting for everybody. Only the starter ends it.
+// End closes the meeting for everybody. The person who started it ends it.
 func (s *Service) End(ctx context.Context, orgID, principalID, id string) error {
-	m, err := s.get(ctx, orgID, principalID, id)
+	return s.end(ctx, orgID, principalID, id, false)
+}
+
+// EndAsAdmin is End for an admin or super admin, who may end any meeting, including one in a room they are not in and one whose
+// starter has left or been suspended.
+func (s *Service) EndAsAdmin(ctx context.Context, orgID, principalID, id string) error {
+	return s.end(ctx, orgID, principalID, id, true)
+}
+
+func (s *Service) end(ctx context.Context, orgID, principalID, id string, admin bool) error {
+	var m *Meeting
+	if admin {
+		if _, err := uuid.Parse(id); err != nil {
+			return ErrNotFound
+		}
+		ms, err := s.list(ctx, `m.org_id=$1 AND m.id=$2`, orgID, id)
+		if err != nil {
+			return err
+		}
+		if len(ms) == 0 {
+			return ErrNotFound
+		}
+		m = ms[0]
+	} else {
+		var err error
+		if m, err = s.get(ctx, orgID, principalID, id); err != nil {
+			return err
+		}
+		if m.StartedBy != principalID {
+			return fmt.Errorf("%w: only the person who started it ends it", ErrInvalid)
+		}
+	}
+	action := "meeting.end"
+	if admin && m.StartedBy != principalID {
+		action = "meeting.end.admin"
+	}
+	return s.finish(ctx, orgID, principalID, m, action)
+}
+
+// finish stops a recording, marks the meeting ended, closes its room and leaves an audit row.
+func (s *Service) finish(ctx context.Context, orgID, actorID string, m *Meeting, action string) error {
+	if m.Recording {
+		var egress string
+		if err := s.db.QueryRow(ctx, `SELECT recording_id FROM meetings WHERE id=$1 AND org_id=$2`, m.ID, orgID).Scan(&egress); err == nil && egress != "" {
+			_ = s.lk.stopRecording(ctx, egress, s.now())
+			_, _ = s.db.Exec(ctx, `UPDATE meetings SET recording_id='' WHERE id=$1 AND org_id=$2`, m.ID, orgID)
+		}
+	}
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	if m.StartedBy != principalID {
-		return fmt.Errorf("%w: only the person who started it ends it", ErrInvalid)
+	defer tx.Rollback(ctx) //nolint:errcheck
+	tag, err := tx.Exec(ctx, `UPDATE meetings SET ended_at=now() WHERE id=$1 AND org_id=$2 AND ended_at IS NULL`, m.ID, orgID)
+	if err != nil {
+		return err
 	}
-	if m.Recording {
-		_ = s.StopRecording(ctx, orgID, principalID, id)
+	if tag.RowsAffected() > 0 {
+		if err := audit.Record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: actorID, Action: action, EntityType: "meeting", EntityID: m.ID, After: map[string]any{"title": m.Title}}); err != nil {
+			return err
+		}
 	}
-	_, err = s.db.Exec(ctx, `UPDATE meetings SET ended_at=now() WHERE id=$1 AND org_id=$2 AND ended_at IS NULL`, id, orgID)
-	if err == nil {
-		_ = s.lk.deleteRoom(ctx, m.Room, s.now())
+	if err := tx.Commit(ctx); err != nil {
+		return err
 	}
-	return err
+	_ = s.lk.deleteRoom(ctx, m.Room, s.now())
+	s.mu.Lock()
+	delete(s.emptySince, m.ID)
+	s.mu.Unlock()
+	return nil
+}
+
+// Sweep ends every open meeting whose room has been empty for idle or longer and which is itself at least idle old, whoever started
+// it and whatever has become of them. A room the server no longer has counts as empty. When the meetings server cannot be asked, nothing
+// ends. It returns how many meetings it ended.
+func (s *Service) Sweep(ctx context.Context, idle time.Duration) (int, error) {
+	if !s.On() {
+		return 0, nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT m.id, m.org_id, m.title, m.room, m.started_by, m.recording_id <> '', m.started_at FROM meetings m WHERE m.ended_at IS NULL`)
+	if err != nil {
+		return 0, err
+	}
+	type open struct {
+		m   Meeting
+		org string
+	}
+	var all []open
+	for rows.Next() {
+		var o open
+		if err := rows.Scan(&o.m.ID, &o.org, &o.m.Title, &o.m.Room, &o.m.StartedBy, &o.m.Recording, &o.m.StartedAt); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		all = append(all, o)
+	}
+	rows.Close()
+	ended := 0
+	now := s.now()
+	for _, o := range all {
+		n, err := s.lk.participantCount(ctx, o.m.Room, now)
+		if err != nil {
+			continue
+		}
+		s.mu.Lock()
+		if n > 0 {
+			delete(s.emptySince, o.m.ID)
+			s.mu.Unlock()
+			continue
+		}
+		since, seen := s.emptySince[o.m.ID]
+		if !seen {
+			since = now
+			s.emptySince[o.m.ID] = since
+		}
+		s.mu.Unlock()
+		if now.Sub(since) < idle || now.Sub(o.m.StartedAt) < idle {
+			continue
+		}
+		mm := o.m
+		if err := s.finish(ctx, o.org, mm.StartedBy, &mm, "meeting.end.idle"); err == nil {
+			ended++
+		}
+	}
+	return ended, nil
+}
+
+// RunSweeper calls Sweep every interval until ctx ends.
+func (s *Service) RunSweeper(ctx context.Context, every, idle time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			sc, cancel := context.WithTimeout(ctx, every)
+			_, _ = s.Sweep(sc, idle)
+			cancel()
+		}
+	}
 }
 
 // StartRecording records the room to the meetings server's storage (Garage). Only the starter records.

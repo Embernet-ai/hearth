@@ -103,3 +103,21 @@ func (c *client) deleteRoom(ctx context.Context, room string, now time.Time) err
 	}
 	return c.call(ctx, "RoomService", "DeleteRoom", map[string]any{"room": room}, nil, tok)
 }
+
+// participantCount is how many people (and phone callers) are in a room right now. A room the server does not have counts as empty.
+func (c *client) participantCount(ctx context.Context, room string, now time.Time) (int, error) {
+	tok, err := c.cfg.sign(claims{Iss: c.cfg.APIKey, Nbf: now.Add(-10 * time.Second).Unix(), Exp: now.Add(time.Minute).Unix(), Video: &video{Room: room, RoomAdmin: true}})
+	if err != nil {
+		return 0, err
+	}
+	var out struct {
+		Participants []json.RawMessage `json:"participants"`
+	}
+	if err := c.call(ctx, "RoomService", "ListParticipants", map[string]any{"room": room}, &out, tok); err != nil {
+		if strings.Contains(err.Error(), "not_found") {
+			return 0, nil
+		}
+		return 0, err
+	}
+	return len(out.Participants), nil
+}

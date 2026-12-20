@@ -102,3 +102,68 @@ func TestAMeetingIsStartedOnceJoinedByTokenRecordedAndEnded(t *testing.T) {
 		t.Fatal("the meetings server was never called")
 	}
 }
+
+func TestAnEmptyRoomEndsItsMeetingAndAnAdminEndsAnyMeeting(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pools, err := pg.Open(ctx, pg.DefaultOptions(dsn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pools.Close)
+	org, host, other := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pools.Web.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+	}
+	exec(`INSERT INTO orgs (id, slug, name) VALUES ($1,$2,'Sweep Test')`, org, "sw-"+org[:8])
+	exec(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user','Host'), ($3,$2,'user','Other')`, host, org, other)
+	t.Cleanup(func() { _, _ = pools.Web.Exec(context.Background(), `DELETE FROM meetings WHERE org_id=$1`, org) })
+
+	people := 1 // what the fake server reports in every room
+	lk := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/ListParticipants") {
+			if people == 0 {
+				http.Error(w, `{"code":"not_found","msg":"room does not exist"}`, http.StatusNotFound)
+				return
+			}
+			_, _ = w.Write([]byte(`{"participants":[{"identity":"a"}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer lk.Close()
+	cfg := meetings.Config{URL: "wss://meet.example.com", APIURL: lk.URL, APIKey: "APIkey", APISecret: strings.Repeat("k", 40)}
+	s := meetings.New(pools.Web, cfg, nil)
+	m1, err := s.Start(ctx, org, host, meetings.StartParams{Title: "stays"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE meetings SET started_at = now() - interval '1 hour' WHERE id=$1`, m1.ID)
+	if n, err := s.Sweep(ctx, time.Minute); err != nil || n != 0 {
+		t.Fatalf("a room with somebody in it stays: %d, %v", n, err)
+	}
+	people = 0
+	if n, _ := s.Sweep(ctx, 0); n != 1 {
+		t.Fatalf("an empty room ends its meeting: %d", n)
+	}
+	if open, _ := s.Open(ctx, org, host); len(open) != 0 {
+		t.Fatalf("still open: %+v", open)
+	}
+	people = 1
+	m2, _ := s.Start(ctx, org, host, meetings.StartParams{Title: "admin ends"})
+	if err := s.End(ctx, org, other, m2.ID); !errors.Is(err, meetings.ErrInvalid) {
+		t.Fatalf("another person cannot end it: %v", err)
+	}
+	if err := s.EndAsAdmin(ctx, org, other, m2.ID); err != nil {
+		t.Fatalf("an admin ends any meeting: %v", err)
+	}
+	if open, _ := s.Open(ctx, org, host); len(open) != 0 {
+		t.Fatalf("still open after the admin ended it: %+v", open)
+	}
+}
