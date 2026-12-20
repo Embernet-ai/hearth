@@ -47809,6 +47809,72 @@
    },
    "ops": [
     {
+     "t": "set",
+     "cells": [
+      {
+       "c": "A1",
+       "v": "Ann",
+       "f": {
+        "hr": "mailto:ann@x.org",
+        "chip": "person"
+       }
+      }
+     ]
+    },
+    {
+     "t": "tabcolor",
+     "color": "#2f9e44"
+    },
+    {
+     "t": "ins",
+     "axis": "r",
+     "n": 1
+    },
+    {
+     "t": "tabcolor"
+    },
+    {
+     "t": "tabcolor",
+     "color": "#1c7ed6"
+    }
+   ],
+   "out": {
+    "rows": 101,
+    "cols": 26,
+    "cells": {
+     "A2": {
+      "v": "Ann",
+      "f": {
+       "hr": "mailto:ann@x.org",
+       "chip": "person"
+      }
+     },
+     "A3": {
+      "v": "2"
+     },
+     "A4": {
+      "v": "=SUM(A2:A3)+A3"
+     },
+     "B3": {
+      "v": "=A3*2"
+     },
+     "C4": {
+      "v": "=\"A1\"\u0026A3"
+     }
+    },
+    "tc": "#1c7ed6"
+   }
+  },
+  {
+   "cells": {
+    "A1": "1",
+    "A2": "2",
+    "A3": "=SUM(A1:A2)+A2",
+    "B2": "=A2*2",
+    "C3": "=\"A1\"\u0026A2"
+   },
+   "ops": [
+    {
      "t": "cf",
      "cond": {
       "id": "k1",

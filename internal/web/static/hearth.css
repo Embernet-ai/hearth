@@ -2019,3 +2019,30 @@ main .sheet-colorico input[type=color] { position: absolute; inset: 0; width: 10
 [data-deck] .dk-ctxbar .dk-glyph { min-width: 1.9rem; padding: .2rem .35rem; }
 [data-deck] .dk-ctxbar .sheet-sep { margin: 0 .2rem; }
 .dk-pen { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; touch-action: none; z-index: 4; }
+
+/* links, smart chips, tab color, swatches, the link card, and screen reader text in the Sheets editor */
+.sheet-a { color: #8ab4f8; text-decoration: underline; cursor: pointer; }
+:root[data-theme="day"] .sheet-a { color: #1a73e8; }
+.sheet-a-plain { display: inline; }
+.sheet-chip { display: inline-flex; align-items: center; gap: .3rem; max-width: 100%; padding: 0 .5rem 0 .2rem; border-radius: 999px; background: #8882; border: 1px solid #8884; text-decoration: none; color: inherit; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-chip-ico { display: inline-flex; align-items: center; justify-content: center; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: #1c7ed6; color: #fff; font-size: .7rem; font-weight: 600; flex: none; }
+.chip-date .sheet-chip-ico, .chip-file .sheet-chip-ico { background: transparent; color: #1c7ed6; font-size: .95rem; }
+.sheet-tab.colored { box-shadow: inset 0 -3px 0 var(--tabc); }
+.sheet-swatches { display: flex; flex-wrap: wrap; gap: .35rem; margin: .4rem 0; }
+.sheet-swatch { width: 1.6rem; height: 1.6rem; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+.sheet-swatch.on { border-color: currentColor; }
+.sheet-linkcard { z-index: 30; display: flex; align-items: center; gap: .4rem; padding: .35rem .6rem; max-width: 22rem; box-shadow: 0 4px 16px #0004; }
+.sheet-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (forced-colors: active) {
+  .sheet-grid td, .sheet-grid th { border: 1px solid CanvasText; }
+  .sheet-grid td.in { outline: 2px solid Highlight; outline-offset: -2px; forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .sheet-grid td.cur { outline: 3px solid CanvasText; outline-offset: -3px; }
+  .sheet-a { color: LinkText; }
+  .sheet-chip { border-color: CanvasText; background: Canvas; }
+  .sheet-chip-ico { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .sheet-tab.on { border-bottom: 3px solid Highlight; }
+  .sheet-tab.colored { box-shadow: none; border-bottom: 3px solid LinkText; }
+  .dk-menubtn:focus-visible, .sheet-grid:focus-visible, .sheet-scroll:focus-visible { outline: 3px solid Highlight; }
+}
+.sheet-scroll:focus-visible { outline: 2px solid #1c7ed6; outline-offset: -2px; }
+.sheet-keys-box { max-height: 55vh; overflow: auto; margin-top: .4rem; }

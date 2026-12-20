@@ -31,6 +31,8 @@
     bar.appendChild(cellBox); bar.appendChild(el("span", "sheet-fxl", "fx")); bar.appendChild(fx);
     root.textContent = "";
     root.appendChild(tools); root.appendChild(bar); root.appendChild(scroller); root.appendChild(tabsEl); root.appendChild(charts); root.appendChild(statusEl);
+    table.setAttribute("role", "grid"); table.setAttribute("aria-label", "Spreadsheet"); table.setAttribute("aria-multiselectable", "true");
+    scroller.setAttribute("aria-label", "Spreadsheet. Use the arrow keys to move between cells, type to edit, Ctrl+/ for the shortcuts.");
     if (!canEdit) { fx.readOnly = true; }
 
     function btn(label, title, fn, cls) {
@@ -91,9 +93,91 @@
     function stepCol(c, dir) { var q = c + dir; while (q >= 0 && q < colsN() && !colShown(q)) { q += dir; } return q >= 0 && q < colsN() ? q : c; }
     function topOf(r) { var L = layout(); return (L.pos ? L.pos[r] : r) * ROW_H; }
 
+    // ---- links, smart chips, screen reader announcements, the sum of a selection ----
+    var LINKRE = /^(https?:\/\/|mailto:|#|\/)/i;
+    function chipIcon(kind, text) { return kind === "person" ? (String(text || "?").trim().charAt(0) || "?").toUpperCase() : kind === "date" ? "\u25A6" : "\u25A4"; }
+    function richCell(td, f) {
+      var kids = Array.prototype.slice.call(td.childNodes), ok = f.hr && LINKRE.test(f.hr), box = ok ? el("a", "sheet-a") : el("span", "sheet-a-plain");
+      if (ok) { box.href = f.hr; if (f.hr.charAt(0) !== "#") { box.target = "_blank"; box.rel = "noopener noreferrer"; } box.tabIndex = -1; box.title = f.hr; }
+      if (f.chip) { box.classList.add("sheet-chip", "chip-" + f.chip); var lead = el("span", "sheet-chip-ico", chipIcon(f.chip, td.textContent)); lead.setAttribute("aria-hidden", "true"); box.appendChild(lead); }
+      kids.forEach(function (k) { box.appendChild(k); });
+      td.insertBefore(box, td.firstChild);
+    }
+    var live = el("div", "sheet-live"); live.setAttribute("aria-live", "polite"); live.setAttribute("role", "status");
+    var lastSaid = "";
+    function describeCell(r, c) {
+      var a = S.addr(r, c), o = cellOf(a), v = evaluator().cell(a), t = S.text(v), f = o.f || {}, bits = [a, t ? t : "empty"];
+      if (o.v && o.v[0] === "=") { bits.push("formula " + o.v); }
+      if (f.hr) { bits.push("link to " + f.hr); }
+      if (f.chip) { bits.push(f.chip + " chip"); }
+      if (f.b) { bits.push("bold"); }
+      return bits.join(", ");
+    }
+    function announceCell() {
+      if (state.editing !== null || Date.now() < holdSay) { return; }
+      var s = norm(state.sel), qs = quickSum(), t = s.r1 === s.r2 && s.c1 === s.c2 ? describeCell(s.r1, s.c1) : S.addr(s.r1, s.c1) + " to " + S.addr(s.r2, s.c2) + " selected" + (qs ? ", " + qs : "");
+      if (t !== lastSaid) { lastSaid = t; live.textContent = t; }
+    }
+    var holdSay = 0;
+    function say(t) { holdSay = Date.now() + 1200; live.textContent = ""; setTimeout(function () { live.textContent = t; }, 30); }
+    function readLine(axis) {
+      var s = norm(state.sel), out = [], i;
+      if (axis === "c") { for (i = 0; i < Math.min(rowsN(), 200); i++) { var tx = S.text(evaluator().cell(S.addr(i, s.c1))); if (tx) { out.push(tx); } } say("Column " + S.colName(s.c1) + ": " + (out.join(", ") || "empty")); }
+      else { for (i = 0; i < colsN(); i++) { var ty = S.text(evaluator().cell(S.addr(s.r1, i))); if (ty) { out.push(ty); } } say("Row " + (s.r1 + 1) + ": " + (out.join(", ") || "empty")); }
+    }
+    // Sum, average and count of the numbers in a selection of two or more cells, drawn in the status line like Google does
+    function quickSum() {
+      var s = norm(state.sel); if (s.r1 === s.r2 && s.c1 === s.c2) { return ""; }
+      if ((s.r2 - s.r1 + 1) * (s.c2 - s.c1 + 1) > 40000) { return ""; }
+      var n = 0, sum = 0, mn = Infinity, mx = -Infinity, cnt = 0, r, c;
+      for (r = s.r1; r <= s.r2; r++) { for (c = s.c1; c <= s.c2; c++) { var a = S.addr(r, c); if (!(grid.cells[a] && grid.cells[a].v)) { continue; } cnt++; var v = evaluator().cell(a); if (v.k === "n") { n++; sum += v.n; mn = Math.min(mn, v.n); mx = Math.max(mx, v.n); } } }
+      if (!cnt) { return ""; }
+      var f = function (x) { return String(Math.round(x * 1e6) / 1e6); };
+      return n ? "Sum " + f(sum) + "   Average " + f(sum / n) + "   Min " + f(mn) + "   Max " + f(mx) + "   Count " + cnt : "Count " + cnt;
+    }
+    function normUrl(u) {
+      u = String(u || "").trim(); if (!u) { return ""; }
+      if (/^(javascript|data|vbscript|file):/i.test(u)) { return null; }
+      if (/^(https?:\/\/|mailto:|#|\/)/i.test(u)) { return u; }
+      if (u.indexOf("@") > 0 && u.indexOf("/") < 0 && u.indexOf(" ") < 0) { return "mailto:" + u; }
+      return /^[a-z][a-z0-9+.-]*:/i.test(u) ? null : "https://" + u;
+    }
+    function gotoLink(h) {
+      var name = decodeURIComponent(String(h).slice(1)), hit = null;
+      S.allTabs(doc).forEach(function (t) { if (S.tabName(t).toLowerCase() === name.toLowerCase()) { hit = t; } });
+      if (hit) { switchTo(hit.id || ""); return; }
+      var q = S.rangesOf(name)[0]; if (q) { state.sel = { r: q.r1, c: q.c1, r2: q.r2, c2: q.c2 }; scroller.scrollTop = topOf(q.r1); draw(); }
+    }
+    function openLinkOf(f) { if (!f || !f.hr || !LINKRE.test(f.hr)) { return; } if (f.hr.charAt(0) === "#") { gotoLink(f.hr); } else { window.open(f.hr, "_blank", "noopener,noreferrer"); } }
+    // the card that shows under a linked cell, like Google's: where it goes, change it, take it off
+    var linkCard = el("div", "sheet-linkcard card"); linkCard.hidden = true; linkCard.setAttribute("role", "dialog"); linkCard.setAttribute("aria-label", "Link"); var cardKey = "";
+    function updateLinkCard() {
+      var q = norm(state.sel), f = q.r1 === q.r2 && q.c1 === q.c2 ? cellOf(S.addr(q.r1, q.c1)).f : null;
+      var td = f && f.hr && LINKRE.test(f.hr) && state.editing === null && panel.hidden ? table.querySelector('td[data-r="' + q.r1 + '"][data-c="' + q.c1 + '"]') : null;
+      if (!td) { linkCard.hidden = true; cardKey = ""; return; }
+      var key = S.addr(q.r1, q.c1) + f.hr + canEdit;
+      if (key !== cardKey) {
+        cardKey = key; linkCard.textContent = "";
+        var open = el("a", "sheet-a", f.hr.length > 46 ? f.hr.slice(0, 45) + "\u2026" : f.hr); open.href = f.hr; if (f.hr.charAt(0) !== "#") { open.target = "_blank"; open.rel = "noopener noreferrer"; }
+        open.addEventListener("click", function (e) { if (f.hr.charAt(0) === "#") { e.preventDefault(); gotoLink(f.hr); } });
+        linkCard.appendChild(open);
+        if (canEdit) {
+          var ed = el("button", "ghost small", "Edit"); ed.type = "button"; ed.addEventListener("click", insertLink);
+          var rm = el("button", "ghost small", "Remove link"); rm.type = "button"; rm.addEventListener("click", removeLink);
+          linkCard.appendChild(ed); linkCard.appendChild(rm);
+        }
+      }
+      var b = td.getBoundingClientRect(), sb = scroller.getBoundingClientRect();
+      if (b.bottom < sb.top + 4 || b.top > sb.bottom - 4) { linkCard.hidden = true; return; }
+      linkCard.hidden = false; linkCard.style.position = "fixed"; linkCard.style.left = Math.max(4, Math.min(b.left, window.innerWidth - 330)) + "px"; linkCard.style.top = Math.min(b.bottom + 2, window.innerHeight - 60) + "px";
+    }
+    function removeLink() {
+      var a = S.addr(state.sel.r, state.sel.c), f = copyF(cellOf(a).f); delete f.hr; delete f.chip; setCells([{ c: a, f: f }]); scroller.focus();
+    }
+
     // ---- drawing ----
     var pending = false;
-    function draw() { if (pending) { return; } pending = true; requestAnimationFrame(function () { pending = false; paint(); syncTools(); fetchImports(); }); }
+    function draw() { if (pending) { return; } pending = true; requestAnimationFrame(function () { pending = false; paint(); syncTools(); updateLinkCard(); fetchImports(); }); }
     // IMPORT and AI formulas ask for something from outside the sheet; the server fetches it, and the cells fill in when it arrives
     var importsOut = {};
     function fetchImports() {
@@ -212,6 +296,14 @@
       return "linear-gradient(" + (vertical ? "to bottom" : "to right") + ", " + stops.join(", ") + ")";
     }
     function groupsOver(ax, i) { return (grid.groups || []).filter(function (x) { return x.ax === ax && i >= x.a && i <= x.b; }); }
+    // a row grows to hold angled text, the way Google's does: the text runs up (or down) from the cell by its length times the sine of the angle plus its height times the cosine
+    function growAngled() {
+      Array.prototype.forEach.call(table.querySelectorAll("td.angled"), function (td) {
+        var t = td.querySelector(".angled-text"); if (!t) { return; }
+        var rot = Math.abs(parseFloat(td.style.getPropertyValue("--rot"))) * Math.PI / 180, need = Math.ceil(t.offsetWidth * Math.sin(rot) + t.offsetHeight * Math.cos(rot)) + 4;
+        if (need > ROW_H) { td.style.height = Math.min(need, 600) + "px"; td.parentNode.style.height = td.style.height; td.style.verticalAlign = td.dataset.up === "1" ? "bottom" : "top"; }
+      });
+    }
     function paint() {
       ev = null;
       drawTabs();
@@ -235,7 +327,7 @@
       var corner = el("th", "sheet-corner"); head.appendChild(corner);
       colList.forEach(function (c) {
         var th = el("th", "sheet-col" + (c >= s.c1 && c <= s.c2 ? " on" : "") + (c < fc ? " frozen" : ""), S.colName(c));
-        th.style.minWidth = th.style.width = colW(c) + "px"; th.dataset.c = c;
+        th.style.minWidth = th.style.width = colW(c) + "px"; th.dataset.c = c; th.setAttribute("role", "columnheader");
         if (c < fc) { th.style.left = leftAt[c] + "px"; th.style.zIndex = 3; }
         var gs = groupsOver("c", c);
         if (gs.length) { th.style.backgroundImage = depthBars(gs, true); th.style.paddingTop = (gs.length * 4) + "px"; }
@@ -267,7 +359,7 @@
       function protAt(r, c) { return protRects.some(function (list) { return list.some(function (b) { return r >= b.r1 && r <= b.r2 && c >= b.c1 && c <= b.c2; }); }); }
       rowList.forEach(function (r, ri) {
         var tr = el("tr"); tr.style.height = ROW_H + "px";
-        var rh = el("th", "sheet-row" + (r >= s.r1 && r <= s.r2 ? " on" : "") + (fl && (fl.cols || []).length && r > fl.r1 && r <= fl.r2 ? " filtered" : ""), String(r + 1)); rh.dataset.r = r; tr.appendChild(rh);
+        var rh = el("th", "sheet-row" + (r >= s.r1 && r <= s.r2 ? " on" : "") + (fl && (fl.cols || []).length && r > fl.r1 && r <= fl.r2 ? " filtered" : ""), String(r + 1)); rh.dataset.r = r; rh.setAttribute("role", "rowheader"); tr.appendChild(rh);
         var gsr = groupsOver("r", r);
         if (gsr.length) { rh.style.backgroundImage = depthBars(gsr, false); rh.style.paddingLeft = (gsr.length * 4 + 2) + "px"; }
         var gap = r + 1 < rowsN() && L.hid[r + 1] ? r + 1 : -1;
@@ -297,6 +389,7 @@
             var v = sv || evaluator().cell(a);
             var fm = S.formatted(v, f);
             shown = fm.t; color = fm.c;
+            if (state.showF && cell && cell.v && cell.v[0] === "=") { shown = cell.v; }
             td.textContent = shown;
             var dr = v.k === "s" ? S.drawnOf(v.s) : null;
             if (dr) { td.textContent = ""; td.appendChild(drawCell(dr, ROW_H)); td.classList.add("drawn"); }
@@ -307,6 +400,8 @@
           if (f) { style(td, f, color); }
           if (look) { style(td, look, color); }
           if (td.classList.contains("angled") && td.firstChild && td.firstChild.nodeType === 3) { var sp = el("span", "angled-text", td.textContent); td.textContent = ""; td.appendChild(sp); }
+          if (f && (f.hr || f.chip) && !td.classList.contains("drawn")) { richCell(td, f); }
+          td.setAttribute("role", "gridcell"); td.setAttribute("aria-rowindex", String(ar + 1)); td.setAttribute("aria-colindex", String(ac + 1));
           var rule = (grid.valid && grid.valid.length) ? S.ruleAt(grid, ar, ac) : null;
           if (rule) { decorate(td, rule, a, cell, shown); }
           var wide = 0;
@@ -320,6 +415,7 @@
           if (noteMap && noteMap[a] !== undefined) { td.classList.add("has-note"); td.title = (td.title ? td.title + "\n" : "") + noteMap[a]; }
           if (cmMarkOf(a)) { td.classList.add("has-comment"); td.title = (td.title ? td.title + "\n" : "") + cmMarkOf(a) + " open comment" + (cmMarkOf(a) > 1 ? "s" : ""); }
           var inSel = ar >= s.r1 && ar <= s.r2 && ac >= s.c1 && ac <= s.c2;
+          td.setAttribute("aria-selected", inSel ? "true" : "false");
           if (inSel) { td.classList.add("in"); if (ar === state.sel.r && ac === state.sel.c) { td.classList.add("cur"); } if (ar === s.r2 && ac === s.c2 && canEdit && state.editing === null) { td.classList.add("fillh"); } }
           if (pv && ar >= pv.r1 && ar <= pv.r2 && ac >= pv.c1 && ac <= pv.c2) { td.classList.add("fillpv"); }
           if (fl && ac >= fl.c1 && ac <= fl.c2 && ar >= fl.r1 && ar <= fl.r2) {
@@ -339,11 +435,16 @@
       });
       table.textContent = "";
       table.appendChild(thead); table.appendChild(tbody);
+      growAngled();
+      table.setAttribute("aria-rowcount", String(rowsN())); table.setAttribute("aria-colcount", String(colsN()));
+      var curTd = table.querySelector("td.cur");
+      if (curTd) { curTd.id = "sheet-cur-" + docId; scroller.setAttribute("aria-activedescendant", curTd.id); } else { scroller.removeAttribute("aria-activedescendant"); }
+      announceCell();
       var cur = cellOf(S.addr(state.sel.r, state.sel.c));
       cellBox.value = S.addr(state.sel.r, state.sel.c);
       if (!state.editing) { fx.value = cur.v || ""; }
       var shownRows = fl ? Math.max(0, fl.r2 - fl.r1 - L.filtered) : 0;
-      statusEl.textContent = state.status || (fl && (fl.cols || []).length ? (state.view ? "Filter view " + (fl.name || "") + ": " : "Filter: ") + shownRows + " of " + (fl.r2 - fl.r1) + " rows shown" : "");
+      statusEl.textContent = state.status || quickSum() || (fl && (fl.cols || []).length ? (state.view ? "Filter view " + (fl.name || "") + ": " : "Filter: ") + shownRows + " of " + (fl.r2 - fl.r1) + " rows shown" : "");
       drawView();
       drawCharts();
     }
@@ -710,11 +811,41 @@
       draw();
     }
     function ask(label, def) { var v = window.prompt(label, def || ""); return v === null ? null : v.trim(); }
+    var TAB_COLORS = ["#e03131", "#f08c00", "#fcc419", "#2f9e44", "#0ca678", "#1098ad", "#1c7ed6", "#4263eb", "#7048e8", "#ae3ec9", "#d6336c", "#868e96"];
+    function tabColorPanel(id) {
+      if (!canEdit) { return; }
+      var t = tabById(id); if (!t) { return; }
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Tab color of " + S.tabName(t)));
+      var sw = el("div", "sheet-swatches"); sw.setAttribute("role", "group"); sw.setAttribute("aria-label", "Tab colors");
+      function pickColor(c) { send({ t: "tabcolor", tab: id, color: c }); panel.hidden = true; scroller.focus(); }
+      TAB_COLORS.forEach(function (c) { var b = el("button", "sheet-swatch"); b.type = "button"; b.style.background = c; b.title = c; b.setAttribute("aria-label", "Color " + c); if (t.tc === c) { b.classList.add("on"); } b.addEventListener("click", function () { pickColor(c); }); sw.appendChild(b); });
+      panel.appendChild(sw);
+      var rw = el("div", "sheet-panel-row"), cu = el("input"); cu.type = "color"; cu.value = t.tc || "#1c7ed6"; cu.setAttribute("aria-label", "Custom tab color");
+      var ok = el("button", "ghost small", "Use this color"), none = el("button", "ghost small", "No color"); ok.type = none.type = "button";
+      ok.addEventListener("click", function () { pickColor(cu.value); }); none.addEventListener("click", function () { pickColor(""); });
+      rw.appendChild(field("Custom", cu)); rw.appendChild(ok); rw.appendChild(none); panel.appendChild(rw);
+    }
+    function openTabMenu(e, id) {
+      showCtx(e, function (p, pth) {
+        row(p, "Change color", "", function () { tabColorPanel(id); }, false, pth);
+        row(p, "Rename", "Alt+1", function () { var t = tabById(id), n = ask("Rename the sheet", t ? S.tabName(t) : ""); if (n) { send({ t: "rntab", tab: id, name: n }); } scroller.focus(); }, false, pth);
+        row(p, "Duplicate", "", function () { var nid = tabId(); active = nid; send({ t: "duptab", tab: id, id: nid }); }, false, pth);
+        if (doc.tabs && doc.tabs.length) {
+          var i = (doc.tabs || []).map(function (x) { return x.id; }).indexOf(id);
+          if (i > 0) { row(p, "Move left", "", function () { send({ t: "mvtab", tab: id, at: i - 1 }); }, false, pth); }
+          if (i >= 0 && i < doc.tabs.length - 1) { row(p, "Move right", "", function () { send({ t: "mvtab", tab: id, at: i + 1 }); }, false, pth); }
+          sep(p);
+          row(p, "Delete", "", function () { var t = tabById(id); if (window.confirm("Delete the sheet " + (t ? S.tabName(t) : "") + "?")) { if (active === id) { active = ""; } send({ t: "deltab", tab: id }); } scroller.focus(); }, false, pth);
+        }
+      });
+    }
     function drawTabs() {
       tabsEl.textContent = "";
       S.allTabs(doc).forEach(function (t) {
         var id = t.id || "", on = id === active;
-        var b = el("button", "sheet-tab" + (on ? " on" : ""), S.tabName(t)); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", on ? "true" : "false");
+        var b = el("button", "sheet-tab" + (on ? " on" : "") + (t.tc ? " colored" : ""), S.tabName(t)); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", on ? "true" : "false");
+        if (t.tc) { b.style.setProperty("--tabc", t.tc); }
+        b.addEventListener("contextmenu", function (e) { openTabMenu(e, id); });
         b.addEventListener("click", function () { switchTo(id); });
         if (canEdit) { b.addEventListener("dblclick", function () { var n = ask("Rename the sheet", S.tabName(t)); if (n) { send({ t: "rntab", tab: id, name: n }); } }); }
         tabsEl.appendChild(b);
@@ -725,6 +856,7 @@
       tabsEl.appendChild(add);
       var more = el("span", "sheet-tab-tools");
       function mini(label, title, fn) { var x = el("button", "ghost small", label); x.type = "button"; x.title = title; x.setAttribute("aria-label", title); x.addEventListener("click", fn); more.appendChild(x); }
+      mini("Color", "Change this sheet's tab color", function () { tabColorPanel(active); });
       mini("Rename", "Rename this sheet", function () { var n = ask("Rename the sheet", S.tabName(grid)); if (n) { send({ t: "rntab", tab: active, name: n }); } });
       mini("Duplicate", "Duplicate this sheet", function () { var id = tabId(), src = active; active = id; send({ t: "duptab", tab: src, id: id }); });
       if (doc.tabs && doc.tabs.length) {
@@ -784,7 +916,17 @@
     }
     function cancel() { state.editing = null; scroller.focus(); draw(); }
     fx.addEventListener("input", function () { if (state.editing === null && canEdit) { state.editing = S.addr(state.sel.r, state.sel.c); } });
+    function cycleRef() {
+      var v = fx.value, at = fx.selectionStart || 0, re = /\$?[A-Za-z]{1,3}\$?\d+/g, m, hit = null;
+      while ((m = re.exec(v))) { if (at >= m.index && at <= m.index + m[0].length) { hit = m; break; } }
+      if (!hit) { return; }
+      var q = /^(\$?)([A-Za-z]+)(\$?)(\d+)$/.exec(hit[0]); if (!q) { return; }
+      var next = q[1] && q[3] ? q[2] + "$" + q[4] : !q[1] && q[3] ? "$" + q[2] + q[4] : q[1] && !q[3] ? q[2] + q[4] : "$" + q[2] + "$" + q[4];
+      fx.value = v.slice(0, hit.index) + next + v.slice(hit.index + hit[0].length); fx.setSelectionRange(hit.index + next.length, hit.index + next.length);
+    }
     fx.addEventListener("keydown", function (e) {
+      if (e.key === "F4") { e.preventDefault(); cycleRef(); return; }
+      if (e.key === "Enter" && e.shiftKey && (e.ctrlKey || e.metaKey)) { e.preventDefault(); var t = fx.value.trim(); if (t.charAt(0) === "=" && !/^=ARRAYFORMULA\(/i.test(t)) { fx.value = "=ARRAYFORMULA(" + t.slice(1) + ")"; } commit({ r: 1, c: 0 }); return; }
       if (e.key === "Enter") { e.preventDefault(); commit({ r: 1, c: 0 }); }
       else if (e.key === "Tab") { e.preventDefault(); commit({ r: 0, c: e.shiftKey ? -1 : 1 }); }
       else if (e.key === "Escape") { e.preventDefault(); cancel(); }
@@ -845,10 +987,11 @@
     });
     function resizeCol(c, e) {
       e.preventDefault(); e.stopPropagation();
-      var x0 = e.clientX, w0 = colW(c) / ZOOM;
+      var x0 = e.clientX, w0 = colW(c) / ZOOM, was = grid.w && grid.w[S.colName(c)];
       function move(ev2) { var w = Math.max(30, w0 + (ev2.clientX - x0) / ZOOM); grid.w = grid.w || {}; grid.w[S.colName(c)] = w; draw(); }
       function up(ev2) {
         document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
+        grid.w = grid.w || {}; if (was) { grid.w[S.colName(c)] = was; } else { delete grid.w[S.colName(c)]; } // the sheet as it was, so undo can put it back
         send({ t: "w", col: S.colName(c), px: Math.max(30, Math.round(w0 + (ev2.clientX - x0) / ZOOM)) });
       }
       document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
@@ -862,8 +1005,26 @@
     scroller.addEventListener("keydown", function (e) {
       if (state.editing !== null) { return; }
       var mod = e.ctrlKey || e.metaKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key, q = norm(state.sel), cd = e.code;
+      if (mod && e.altKey && e.shiftKey && !e.metaKey) {
+        if (cd === "Semicolon") { e.preventDefault(); insertStamp("both"); return; }
+        if (cd === "KeyH") { e.preventDefault(); P("Filter/History"); return; }
+        if (cd === "KeyC") { e.preventDefault(); readLine("c"); return; }
+        if (cd === "KeyR") { e.preventDefault(); readLine("r"); return; }
+      }
+      if (mod && e.altKey && !e.shiftKey && cd === "KeyZ") { e.preventDefault(); say("Screen reader announcements are always on in Hearth Sheets. The grid says each cell as you move."); return; }
       if (e.altKey && !mod) {
         if (e.shiftKey && cd === "Digit5") { e.preventDefault(); formatSel({ st: "toggle" }); return; }
+        if (e.shiftKey && /^Digit[1-4]$/.test(cd)) { e.preventDefault(); borders(["top", "right", "bottom", "left"][+cd.slice(5) - 1]); return; }
+        if (e.shiftKey && cd === "Digit6") { e.preventDefault(); borders("none"); return; }
+        if (e.shiftKey && cd === "Digit7") { e.preventDefault(); borders("outer"); return; }
+        if (e.shiftKey && cd === "KeyQ") { e.preventDefault(); say(quickSum() || "Select two or more cells to see their sum."); return; }
+        if (e.shiftKey && cd === "KeyK") { e.preventDefault(); var tb = tabsEl.querySelector(".sheet-tab.on") || tabsEl.querySelector(".sheet-tab"); if (tb) { tb.focus(); } return; }
+        if (!e.shiftKey && cd === "Digit1") { e.preventDefault(); var tt = tabById(active); var nm = ask("Rename the sheet", tt ? S.tabName(tt) : ""); if (nm && canEdit) { send({ t: "rntab", tab: active, name: nm }); } return; }
+        if (!e.shiftKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+          e.preventDefault(); var all = S.allTabs(doc), ix = 0; all.forEach(function (t, i) { if ((t.id || "") === active) { ix = i; } });
+          var nx = all[(ix + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]; if (nx) { switchTo(nx.id || ""); } return;
+        }
+        if (!e.shiftKey && e.key === "Enter") { e.preventDefault(); openLinkOf(cellOf(S.addr(state.sel.r, state.sel.c)).f); return; }
         if (e.shiftKey && /^Arrow/.test(e.key)) {
           e.preventDefault(); var ax = wholeCols(q) ? "c" : "r", at = ax === "r" ? q.r1 : q.c1, n = ax === "r" ? q.r2 - q.r1 + 1 : q.c2 - q.c1 + 1;
           if (e.key === "ArrowRight") { send({ t: "group", axis: ax, at: at, n: n }); } else if (e.key === "ArrowLeft") { send({ t: "group", un: true, axis: ax, at: at, n: n }); }
@@ -872,6 +1033,14 @@
         }
       }
       if (mod && !e.altKey) {
+        if (e.key === "`" || e.key === "~") { e.preventDefault(); toggleFormulas(); return; }
+        if (k === "s") { e.preventDefault(); state.status = "Saved. Hearth saves every change the moment you make it."; draw(); say("Saved"); setTimeout(function () { if (state.status.indexOf("Saved.") === 0) { state.status = ""; draw(); } }, 2500); return; }
+        if (k === "o") { e.preventDefault(); window.location.href = "/sheets"; return; }
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); fillRangeWithActive(); return; }
+        if (e.key === "Backspace") { e.preventDefault(); scroller.scrollTop = Math.max(0, topOf(state.sel.r) - ROW_H * 2); draw(); return; }
+        if (e.shiftKey && cd === "Digit7") { e.preventDefault(); borders("outer"); return; }
+        if (e.shiftKey && k === "f") { e.preventDefault(); compactControls(); return; }
+        if (e.shiftKey && e.key === "|") { e.preventDefault(); var ctd = table.querySelector("td.cur"); if (ctd) { var cb = ctd.getBoundingClientRect(); ctd.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: cb.left + 8, clientY: cb.bottom })); } return; }
         if (k === "z") { e.preventDefault(); if (e.shiftKey) { doRedo(); } else { doUndo(); } return; }
         if (k === "y") { e.preventDefault(); doRedo(); return; }
         if (k === "a") { e.preventDefault(); selectAll(); return; }
@@ -907,6 +1076,8 @@
         }
       }
       if (e.shiftKey && !mod && e.key === " ") { e.preventDefault(); state.sel = { r: q.r1, c: 0, r2: q.r2, c2: colsN() - 1 }; draw(); return; }
+      if (e.key === "F10" && e.shiftKey) { e.preventDefault(); var ctd2 = table.querySelector("td.cur"); if (ctd2) { var cb2 = ctd2.getBoundingClientRect(); ctd2.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: cb2.left + 8, clientY: cb2.bottom })); } return; }
+      if (e.key === "PageDown" || e.key === "PageUp") { e.preventDefault(); go((e.key === "PageDown" ? 1 : -1) * Math.max(1, Math.floor(scroller.clientHeight / ROW_H) - 2), 0, e.shiftKey); return; }
       if (e.key === "F2" && e.shiftKey) { e.preventDefault(); openNote(); return; }
       if (e.key === "F11" && e.shiftKey) { e.preventDefault(); addSheetTab(); return; }
       if (e.key === "F4") { e.preventDefault(); doRedo(); return; }
@@ -1826,10 +1997,18 @@
     var undoS = [], redoS = [], inUndo = false;
     function copyF(f) { var o = {}, q; for (q in (f || {})) { o[q] = f[q]; } return o; }
     // invert says how to put things back, worked out from the sheet as it is now (before the change goes in)
+    function tabById(id) { var f = null; S.allTabs(doc).forEach(function (t) { if ((t.id || "") === (id || "")) { f = t; } }); return f; }
+    function listFind(list, id, key) { var f = null; (list || []).forEach(function (x) { if (x[key || "id"] === id) { f = x; } }); return f; }
+    function dupe(x) { return x === undefined || x === null ? x : JSON.parse(JSON.stringify(x)); }
+    var TABOPS = { addtab: 1, duptab: 1, deltab: 1, rntab: 1, mvtab: 1, tabcolor: 1 };
+    // the lists an edit keeps by id: the op, the tab list it lives in, and the field that carries the item
+    var BYID = { cf: ["cond", "cond"], dv: ["valid", "rule"], chart: ["charts", "chart"], pivot: ["pivots", "pivot"], protect: ["prot", "prot"], fview: ["views", "filter"] };
+    // invert says how to put things back, worked out from the sheet as it is now (before the change goes in)
     function invert(ops) {
       var out = [];
       ops.forEach(function (op) {
-        if (op.tab && op.tab !== active) { return; }
+        if (op.tab && op.tab !== active && !TABOPS[op.t]) { return; }
+        var t = TABOPS[op.t] ? tabById(op.tab) : grid, o, k, key;
         if (op.t === "set" && op.cells) { out.unshift({ t: "set", cells: op.cells.map(function (c) { var o = cellOf(c.c); return { c: c.c, v: o.v || "", f: copyF(o.f) }; }) }); }
         else if (op.t === "ins") { out.unshift({ t: "del", axis: op.axis, at: op.at, n: op.n }); }
         else if (op.t === "del") {
@@ -1838,7 +2017,36 @@
           out.unshift([{ t: "ins", axis: op.axis, at: op.at, n: op.n }].concat(keep.length ? [{ t: "set", cells: keep }] : []));
         }
         else if (op.t === "freeze") { out.unshift({ t: "freeze", rows: grid.fr || 0, cols: grid.fc || 0 }); }
-        else if ((op.t === "merge" || op.t === "hide" || op.t === "group") && !op.un) { var u = {}; for (var q in op) { u[q] = op[q]; } u.un = true; out.unshift(u); }
+        else if ((op.t === "merge" || op.t === "hide" || op.t === "group" || op.t === "fold") && !op.un) { var u = {}; for (var q in op) { u[q] = op[q]; } u.un = true; out.unshift(u); }
+        else if ((op.t === "hide" || op.t === "group" || op.t === "fold") && op.un) { var u2 = {}; for (var q2 in op) { u2[q2] = op[q2]; } delete u2.un; out.unshift(u2); }
+        else if (op.t === "w") { out.unshift({ t: "w", col: op.col, px: (grid.w && grid.w[op.col]) || 0 }); }
+        else if (op.t === "tabcolor" && t) { out.unshift({ t: "tabcolor", tab: op.tab || "", color: t.tc || "" }); }
+        else if (op.t === "rntab" && t) { out.unshift({ t: "rntab", tab: op.tab || "", name: S.tabName(t) }); }
+        else if (op.t === "mvtab") { var ix = (doc.tabs || []).map(function (x) { return x.id; }).indexOf(op.tab); if (ix >= 0) { out.unshift({ t: "mvtab", tab: op.tab, at: ix }); } }
+        else if (op.t === "addtab" || op.t === "duptab") { out.unshift({ t: "deltab", tab: op.id }); }
+        else if (op.t === "deltab" && t) {
+          var snap = [], ck;
+          for (ck in t.cells) { snap.push({ c: ck, v: t.cells[ck].v || "", f: copyF(t.cells[ck].f) }); }
+          var back = [{ t: "addtab", id: op.tab, name: S.tabName(t) }];
+          if (snap.length) { back.push({ t: "set", tab: op.tab, cells: snap }); }
+          if (t.tc) { back.push({ t: "tabcolor", tab: op.tab, color: t.tc }); }
+          Object.keys(t.w || {}).forEach(function (cn) { back.push({ t: "w", tab: op.tab, col: cn, px: t.w[cn] }); });
+          out.unshift(back);
+        }
+        else if (op.t === "sort" && op.merge) {
+          var m = op.merge, snap2 = [], rr, cc;
+          for (rr = m.r1; rr <= m.r2; rr++) { for (cc = m.c1; cc <= m.c2; cc++) { var o2 = cellOf(S.addr(rr, cc)); snap2.push({ c: S.addr(rr, cc), v: o2.v || "", f: copyF(o2.f) }); } }
+          out.unshift({ t: "set", cells: snap2 });
+        }
+        else if (BYID[op.t]) {
+          var spec = BYID[op.t], id = op.id || (op[spec[1]] && op[spec[1]].id), was = listFind(grid[spec[0]], id), inv = { t: op.t, id: id };
+          if (was) { inv[spec[1]] = dupe(was); }
+          out.unshift(inv);
+        }
+        else if (op.t === "name") { var id3 = op.id || (op.named && op.named.id), w3 = listFind(doc.names, id3), inv3 = { t: "name", id: id3, tab: "" }; if (w3) { inv3.named = dupe(w3); } out.unshift(inv3); }
+        else if (op.t === "note") { var ad = String(op.id || "").toUpperCase(), n0 = listFind(grid.notes, ad, "c"); out.unshift({ t: "note", id: ad, note: n0 ? n0.t : "" }); }
+        else if (op.t === "filter") { var inv4 = { t: "filter" }; if (grid.filter) { inv4.filter = dupe(grid.filter); } out.unshift(inv4); }
+        else if (op.t === "print") { var inv5 = { t: "print" }; if (doc.print) { inv5.ps = dupe(doc.print); } out.unshift(inv5); }
       });
       var flat = []; out.forEach(function (x) { flat = flat.concat(x); });
       return flat;
@@ -1853,7 +2061,12 @@
       (function next() {
         if (i >= ops.length) { inUndo = false; if (done) { done(); } return; }
         var op = ops[i++], x = {}, q; for (q in op) { x[q] = op[q]; }
-        if (x.t === "set") { send(x); next(); } else { if (active && !x.tab) { x.tab = active; } session.editSync(x).then(next); }
+        if (x.t === "set") { send(x); next(); }
+        else {
+          if (TABOPS[x.t]) { if (x.t === "addtab") { active = x.id; } else if (x.t === "deltab" && x.tab === active) { active = ""; } }
+          else if (active && !x.tab) { x.tab = active; }
+          session.editSync(x).then(next);
+        }
       })();
     }
     function undo(from, to, label) {
@@ -1877,11 +2090,41 @@
         cs.forEach(function (c) { var a = S.addr(r, c), o = cellOf(a); row.push(S.display(evaluator().cell(a), o.f)); cr.push({ v: o.v || "", f: copyF(o.f), val: S.text(evaluator().cell(a)), r: r, c: c }); });
         lines.push(row.join("\t")); cells.push(cr);
       });
-      clip = { t: lines.join("\n"), cells: cells, rows: rs.length, cols: cs.length, r1: s.r1, c1: s.c1, cut: !!cutting, tab: active };
+      clip = { t: lines.join("\n"), cells: cells, rows: rs.length, cols: cs.length, r1: s.r1, c1: s.c1, cut: !!cutting, tab: active,
+        cw: cs.map(function (c) { return (grid.w && grid.w[S.colName(c)]) || 0; }), r2: s.r2, c2: s.c2, valid: rulesIn(grid.valid, s), cond: rulesIn(grid.cond, s) };
       return clip.t;
+    }
+    // the rules whose every range lies inside the copied block, kept with their ranges as offsets from its corner
+    function rulesIn(list, b) {
+      var out = [];
+      (list || []).forEach(function (rule) {
+        var parts = String(rule.range || "").split(","), ok = parts.length > 0, rel = [];
+        parts.forEach(function (x) {
+          var q = S.rangesOf(x.trim())[0];
+          if (!q || q.r1 < b.r1 || q.r2 > b.r2 || q.c1 < b.c1 || q.c2 > b.c2) { ok = false; return; }
+          rel.push([q.r1 - b.r1, q.c1 - b.c1, q.r2 - b.r1, q.c2 - b.c1]);
+        });
+        if (ok) { out.push({ rule: dupe(rule), rel: rel }); }
+      });
+      return out;
+    }
+    function pasteRules(kind) {
+      var s = norm(state.sel), list = kind === "valid" ? clip.valid : clip.cond;
+      (list || []).forEach(function (it) {
+        var nr = dupe(it.rule); nr.id = ruleId();
+        nr.range = it.rel.map(function (q) { var a = S.addr(s.r1 + q[0], s.c1 + q[1]), b = S.addr(s.r1 + q[2], s.c1 + q[3]); return a === b ? a : a + ":" + b; }).join(",");
+        if (kind === "valid") { send({ t: "dv", rule: nr }); } else { send({ t: "cf", cond: nr }); }
+      });
+      if (!(list || []).length) { state.status = "The copied cells have no " + (kind === "valid" ? "data validation" : "conditional formatting") + " to paste."; draw(); }
     }
     function pasteMode(mode) {
       if (!canEdit || !clip) { return false; }
+      if (mode === "widths") {
+        var sw = norm(state.sel);
+        for (var wi = 0; wi < clip.cols; wi++) { if (sw.c1 + wi < S.MAX_COLS) { send({ t: "w", col: S.colName(sw.c1 + wi), px: clip.cw[wi] || 0 }); } }
+        return true;
+      }
+      if (mode === "valid" || mode === "cond") { pasteRules(mode); return true; }
       var s = norm(state.sel), r0 = s.r1, c0 = s.c1, h = clip.rows, w = clip.cols, tr = mode === "transposed", out = [], i, j;
       if (tr) { var t = h; h = w; w = t; }
       var tileR = 1, tileC = 1;
@@ -1910,6 +2153,11 @@
         setCells(clr); clip = null;
       }
       return true;
+    }
+    function pasteMore(sp, q) {
+      row(sp, "Column widths only", "", function () { pasteFromSystem("widths"); }, false, q);
+      row(sp, "Data validation only", "", function () { pasteFromSystem("valid"); }, false, q);
+      row(sp, "Conditional formatting only", "", function () { pasteFromSystem("cond"); }, false, q);
     }
     function pasteFromSystem(mode) {
       if (!canEdit) { return; }
@@ -1949,12 +2197,64 @@
     }
     function insertLink() {
       if (!canEdit) { return; }
-      var a = S.addr(state.sel.r, state.sel.c), o = cellOf(a), m = /^=HYPERLINK\("([^"]*)"(?:,\s*"([^"]*)")?\)$/i.exec(o.v || "");
-      var url = window.prompt("Link: a web address", m ? m[1] : ""); if (url === null) { return; }
-      url = url.trim(); if (!url) { if (m) { setCells([{ c: a, v: m[2] || "" }]); } return; }
-      if (!/^(https?:\/\/|mailto:|#)/.test(url)) { url = "https://" + url; }
-      var label = m ? (m[2] || "") : (o.v && o.v[0] !== "=" ? o.v : ""); label = window.prompt("Text to show", label || url); if (label === null) { return; }
-      setCells([{ c: a, v: '=HYPERLINK("' + url.replace(/"/g, "%22") + '","' + (label || url).replace(/"/g, "'") + '")' }]);
+      var a = S.addr(state.sel.r, state.sel.c), o = cellOf(a), f = copyF(o.f), m = /^=HYPERLINK\("([^"]*)"(?:,\s*"([^"]*)")?\)$/i.exec(o.v || "");
+      var isFormula = !!(o.v && o.v[0] === "=" && !m), url = f.hr || (m ? m[1] : "");
+      var text = m ? (m[2] || m[1]) : isFormula ? "" : (o.v || "");
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Link"));
+      var tIn = input(text, "Text to show"), uIn = input(url, "Paste a link, an email address, or #Sheet2"); tIn.setAttribute("aria-label", "Text to show"); uIn.setAttribute("aria-label", "Link");
+      var rw = el("div", "sheet-panel-row"), ok = el("button", "ghost small primary", "Apply"), rm = el("button", "ghost small", "Remove link"), no = el("button", "ghost small", "Cancel");
+      [ok, rm, no].forEach(function (b) { b.type = "button"; });
+      if (!isFormula) { rw.appendChild(field("Text", tIn)); }
+      rw.appendChild(field("Link", uIn)); rw.appendChild(ok); if (url) { rw.appendChild(rm); } rw.appendChild(no); panel.appendChild(rw);
+      ok.addEventListener("click", function () {
+        var u = normUrl(uIn.value);
+        if (u === null) { state.status = "Links start with http, https or mailto, or point inside the sheet with #."; draw(); return; }
+        if (!u) { removeLink(); panel.hidden = true; return; }
+        state.status = ""; f.hr = u; var cell = { c: a, f: f };
+        if (!isFormula) { cell.v = tIn.value || u.replace(/^mailto:/, ""); }
+        setCells([cell]); panel.hidden = true; scroller.focus();
+      });
+      rm.addEventListener("click", function () { var v = m ? { c: a, v: m[2] || "" } : null; removeLink(); if (v) { setCells([v]); } panel.hidden = true; scroller.focus(); });
+      no.addEventListener("click", function () { panel.hidden = true; scroller.focus(); });
+      uIn.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); ok.click(); } });
+      (isFormula ? uIn : tIn).focus();
+    }
+    // smart chips: a person, a date, a Hearth file; each is a cell that shows a pill and, where it can, leads somewhere
+    function insertChip(kind) {
+      if (!canEdit) { return; }
+      var a = S.addr(state.sel.r, state.sel.c), f = copyF(cellOf(a).f);
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", kind === "person" ? "Person chip" : kind === "date" ? "Date chip" : "File chip"));
+      function place(text, href, extra) { f.chip = kind; if (href) { f.hr = href; } else { delete f.hr; } var k; for (k in (extra || {})) { f[k] = extra[k]; } setCells([{ c: a, v: text, f: f }]); panel.hidden = true; scroller.focus(); }
+      if (kind === "date") {
+        var d = el("input"); d.type = "date"; d.setAttribute("aria-label", "Date"); d.valueAsDate = new Date();
+        var go1 = el("button", "ghost small primary", "Insert"); go1.type = "button";
+        go1.addEventListener("click", function () { var p = String(d.value).split("-"); if (p.length === 3) { place(+p[1] + "/" + +p[2] + "/" + p[0], "", { fmt: "mmm d, yyyy" }); } });
+        var r1 = el("div", "sheet-panel-row"); r1.appendChild(field("Date", d)); r1.appendChild(go1); panel.appendChild(r1); d.focus(); return;
+      }
+      var q = input("", kind === "person" ? "Find a person" : "Find a file"), res = el("div", "sheet-picker-list");
+      q.setAttribute("aria-label", q.placeholder); panel.appendChild(q); panel.appendChild(res); q.focus();
+      function offer(title, hint, run) { var b = el("button", "ghost small", title + (hint ? "  " + hint : "")); b.type = "button"; b.addEventListener("click", run); res.appendChild(b); }
+      var seq = 0;
+      function look() {
+        var term = q.value.trim(), my = ++seq; res.textContent = "";
+        if (kind === "person") {
+          if (!(cm.people || []).length && !cm.asked) { cm.asked = true; loadComments().then(look); }
+          var shown = 0; (cm.people || []).forEach(function (pp) { if (shown < 20 && (!term || pp.name.toLowerCase().indexOf(term.toLowerCase()) >= 0)) { shown++; offer(pp.name, pp.email || "", function () { place(pp.name, pp.email ? "mailto:" + pp.email : "", {}); }); } });
+          if (!shown && term) { offer("Use \u201C" + term + "\u201D as typed", "", function () { place(term, "", {}); }); }
+          return;
+        }
+        if (!term) { return; }
+        fetch("/search/unified?source=docs&q=" + encodeURIComponent(term), { credentials: "same-origin", headers: { "Accept": "application/json" } }).then(function (r) { return r.ok ? r.json() : { events: [] }; }).then(function (j) {
+          if (my !== seq) { return; }
+          var seen = 0; (j.events || []).forEach(function (ev) { (ev.groups || []).forEach(function (g) { (g.items || []).forEach(function (it) {
+            if (seen >= 15 || !it.href || it.external) { return; } seen++;
+            var tmp = document.createElement("div"); tmp.innerHTML = it.title; var title = tmp.textContent || it.href;
+            offer(title, it.meta || "", function () { place(title, it.href, {}); });
+          }); }); });
+          if (!seen) { res.appendChild(el("div", "small muted", "No file found.")); }
+        }).catch(function () {});
+      }
+      q.addEventListener("input", look); look();
     }
     function insertImage() {
       if (!canEdit) { return; }
@@ -1962,11 +2262,20 @@
       setCells([{ c: S.addr(state.sel.r, state.sel.c), v: '=IMAGE("' + url.trim().replace(/"/g, "%22") + '")' }]);
     }
     function insertCheckbox() { var s = selRange(); send({ t: "dv", rule: { id: ruleId(), range: s, kind: "checkbox" } }); }
+    // Ctrl+Enter: what is in the active cell goes into every cell of the selection, formulas moved like a copy
+    function fillRangeWithActive() {
+      if (!canEdit) { return; }
+      var s0 = norm(state.sel), ar = state.sel.r, ac = state.sel.c, src = cellOf(S.addr(ar, ac)), out = [];
+      for (var r = s0.r1; r <= s0.r2; r++) { for (var c = s0.c1; c <= s0.c2; c++) { if (r === ar && c === ac) { continue; } var v = src.v || ""; if (v[0] === "=") { v = "=" + S.shiftFormula(v.slice(1), r - ar, c - ac); } out.push({ c: S.addr(r, c), v: v, f: copyF(src.f) }); } }
+      setCells(out);
+    }
     function insertStamp(kind) {
-      var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; }, v = kind === "date" ? (d.getMonth() + 1) + "/" + d.getDate() + "/" + d.getFullYear() : d.getHours() + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+      var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; }, v = kind === "date" ? (d.getMonth() + 1) + "/" + d.getDate() + "/" + d.getFullYear() : kind === "both" ? (d.getMonth() + 1) + "/" + d.getDate() + "/" + d.getFullYear() + " " + d.getHours() + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()) : d.getHours() + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
       setCells([{ c: S.addr(state.sel.r, state.sel.c), v: v }]);
     }
     function addSheetTab() { if (!canEdit) { return; } var id = tabId(); active = id; send({ t: "addtab", id: id }); }
+    function toggleFormulas() { state.showF = !state.showF; state.status = state.showF ? "Showing every formula. Press Ctrl+` to show the values again." : ""; draw(); }
+    function compactControls() { menubar.hidden = !menubar.hidden; ctxbar.hidden = menubar.hidden; scroller.focus(); }
     function fullScreen() { if (document.fullscreenElement) { document.exitFullscreen(); } else if (root.requestFullscreen) { root.requestFullscreen(); } }
     function jumpEdge(dr, dc, extend) {
       var r = extend ? state.sel.r2 : state.sel.r, c = extend ? state.sel.c2 : state.sel.c;
@@ -2082,6 +2391,7 @@
           row(sp, "Values only", "Ctrl+Shift+V", function () { pasteFromSystem("values"); }, false, q); row(sp, "Format only", "", function () { pasteFromSystem("format"); }, false, q);
           row(sp, "Formulas only", "", function () { pasteFromSystem("formulas"); }, false, q); row(sp, "Everything except borders", "", function () { pasteFromSystem("noborders"); }, false, q);
           row(sp, "Transposed", "", function () { pasteFromSystem("transposed"); }, false, q);
+          pasteMore(sp, q);
         }, pth);
         sep(p);
         row(p, "Select all", "Ctrl+A", selectAll, true, pth);
@@ -2098,6 +2408,8 @@
         selSub(p, "Groups", "Hide and group/Groups", pth); sep(p);
         row(p, "Gridlines", "", function () { root.classList.toggle("no-grid"); }, true, pth);
         row(p, "Formula bar", "", function () { bar.hidden = !bar.hidden; }, true, pth);
+        row(p, "Show all formulas", "Ctrl+`", toggleFormulas, true, pth);
+        row(p, "Compact controls", "Ctrl+Shift+F", compactControls, true, pth);
         K(p, "Filter/Comments", "Comments", "", pth); sep(p);
         submenu(p, "Zoom", function (sp, q) { [50, 75, 90, 100, 125, 150, 200].forEach(function (z) { row(sp, z + "%", "", function () { setZoom(z / 100); zoomSel.value = String(z); }, true, q); }); }, pth);
         row(p, "Full screen", "", fullScreen, true, pth);
@@ -2110,6 +2422,7 @@
         K(p, "Filter/Pivot table", "Pivot table", "", pth);
         submenu(p, "Function", function (sp, q) { ["SUM", "AVERAGE", "COUNT", "MAX", "MIN"].forEach(function (f) { row(sp, f, "", function () { insertFunction(f); }, false, q); }); row(sp, "More: type = in a cell", "", function () { beginEdit("=", true); }, false, q); }, pth);
         row(p, "Link", "Ctrl+K", insertLink, false, pth); row(p, "Picture in cell", "", insertImage, false, pth);
+        submenu(p, "Smart chips", function (sp, q) { row(sp, "Person", "", function () { insertChip("person"); }, false, q); row(sp, "Date", "", function () { insertChip("date"); }, false, q); row(sp, "File", "", function () { insertChip("file"); }, false, q); K(sp, "Rules/Validation", "Dropdown", "", q); }, pth);
         row(p, "Checkbox", "", insertCheckbox, false, pth); K(p, "Rules/Validation", "Dropdown and other rules", "", pth); sep(p);
         K(p, "Filter/Comment", "Comment", "Ctrl+Alt+M", pth); K(p, "Filter/Note", "Note", "Shift+F2", pth); sep(p);
         row(p, "Date", "Ctrl+;", function () { insertStamp("date"); }, false, pth); row(p, "Time", "Ctrl+Shift+;", function () { insertStamp("time"); }, false, pth);
@@ -2124,6 +2437,7 @@
         K(p, "Cells/Merge", "Merge cells", "", pth); K(p, "Cells/Unmerge", "Unmerge cells", "", pth); sep(p);
         selSub(p, "Borders", "Borders/Borders", pth); ctl(p, "Borders/Border style", "Border style"); ctl(p, "Borders/Border color", "Border color"); sep(p);
         K(p, "Rules/Format rules", "Conditional formatting", "", pth); sep(p);
+        row(p, "Tab color", "", function () { tabColorPanel(active); }, false, pth);
         row(p, "Clear formatting", "Ctrl+\\", clearFormats, false, pth);
       }],
       ["Data", function (p, pth) {
@@ -2259,7 +2573,7 @@
     function clipRows(p, path) {
       row(p, "Cut", "Ctrl+X", function () { scroller.focus(); document.execCommand("cut"); }, false, path); row(p, "Copy", "Ctrl+C", function () { scroller.focus(); document.execCommand("copy"); }, true, path);
       row(p, "Paste", "Ctrl+V", function () { pasteFromSystem("all"); }, false, path);
-      submenu(p, "Paste special", function (sp, q) { row(sp, "Values only", "Ctrl+Shift+V", function () { pasteFromSystem("values"); }, false, q); row(sp, "Format only", "", function () { pasteFromSystem("format"); }, false, q); row(sp, "Formulas only", "", function () { pasteFromSystem("formulas"); }, false, q); row(sp, "Transposed", "", function () { pasteFromSystem("transposed"); }, false, q); }, path);
+      submenu(p, "Paste special", function (sp, q) { row(sp, "Values only", "Ctrl+Shift+V", function () { pasteFromSystem("values"); }, false, q); row(sp, "Format only", "", function () { pasteFromSystem("format"); }, false, q); row(sp, "Formulas only", "", function () { pasteFromSystem("formulas"); }, false, q); row(sp, "Transposed", "", function () { pasteFromSystem("transposed"); }, false, q); row(sp, "Everything except borders", "", function () { pasteFromSystem("noborders"); }, false, q); pasteMore(sp, q); }, path);
       sep(p);
     }
     table.addEventListener("contextmenu", function (e) {
@@ -2313,16 +2627,26 @@
       q.addEventListener("input", show); q.addEventListener("keydown", function (e) { if (e.key === "Enter") { var f = list.querySelector("button"); if (f) { e.preventDefault(); f.click(); } } });
       panel.appendChild(q); panel.appendChild(list); show(); q.focus();
     }
-    var SHORTCUTS = [["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Y or Ctrl+Shift+Z"], ["Cut, copy, paste", "Ctrl+X, Ctrl+C, Ctrl+V"], ["Paste values only", "Ctrl+Shift+V"], ["Select all", "Ctrl+A"], ["Select column, row", "Ctrl+Space, Shift+Space"],
-      ["Find and replace", "Ctrl+H or Ctrl+F"], ["Fill down, right", "Ctrl+D, Ctrl+R"], ["Smart fill", "Ctrl+E"], ["Bold, italic, underline", "Ctrl+B, Ctrl+I, Ctrl+U"], ["Strikethrough", "Alt+Shift+5"],
-      ["Align left, center, right", "Ctrl+Shift+L, E, R"], ["Clear formatting", "Ctrl+\\"], ["Insert link", "Ctrl+K"], ["Insert date, time", "Ctrl+;, Ctrl+Shift+;"],
-      ["Format as decimal, time, date, currency, percent, exponent", "Ctrl+Shift+1 to 6"], ["Hide row, column", "Ctrl+Alt+9, Ctrl+Alt+0"], ["Show row, column", "Ctrl+Shift+9, Ctrl+Shift+0"],
-      ["Insert row or column (whole row or column selected)", "Ctrl+Alt+="], ["Delete row or column (whole row or column selected)", "Ctrl+Alt+-"],
-      ["Comment, note", "Ctrl+Alt+M, Shift+F2"], ["Print (PDF)", "Ctrl+P"], ["New sheet", "Shift+F11"], ["To the edge of the data", "Ctrl+arrow"], ["Start, end of the sheet", "Ctrl+Home, Ctrl+End"],
-      ["Open a menu", "Alt+F, E, V, I, O, D, T, N, H"], ["Search the menus", "Alt+/"], ["This list", "Ctrl+/"]];
+    // Google's own list (support.google.com/docs/answer/181110, Windows and Chrome OS), one row each; "Not in Hearth" rows are marked so the list never promises what is not there
+    var SHORTCUTS = [
+      ["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Y, Ctrl+Shift+Z or F4"], ["Cut, copy, paste", "Ctrl+X, Ctrl+C, Ctrl+V"], ["Paste values only", "Ctrl+Shift+V"],
+      ["Select all", "Ctrl+A or Ctrl+Shift+Space"], ["Select column, row", "Ctrl+Space, Shift+Space"], ["Find, find and replace", "Ctrl+F, Ctrl+H"], ["Fill the selection with the active cell", "Ctrl+Enter"],
+      ["Fill down, right", "Ctrl+D, Ctrl+R"], ["Smart fill", "Ctrl+E"], ["Save (every change is saved as you make it)", "Ctrl+S"], ["Open a sheet", "Ctrl+O"], ["Print (PDF)", "Ctrl+P"],
+      ["Show the shortcuts", "Ctrl+/"], ["Search the menus", "Alt+/"], ["Compact controls", "Ctrl+Shift+F"], ["Insert link", "Ctrl+K"], ["Open the link in the cell", "Alt+Enter"],
+      ["Insert time, date, date and time", "Ctrl+Shift+;, Ctrl+;, Ctrl+Alt+Shift+;"], ["Clear formatting", "Ctrl+\\"], ["Revision history", "Ctrl+Alt+Shift+H"],
+      ["Start of the row, end of the row", "Home, End"], ["Start of the sheet, end of the sheet", "Ctrl+Home, Ctrl+End"], ["To the edge of the data", "Ctrl+arrow"], ["Scroll to the active cell", "Ctrl+Backspace"], ["Page down, page up", "Page Down, Page Up"],
+      ["Insert rows or columns (whole rows or columns selected)", "Ctrl+Alt+="], ["Delete rows or columns (whole rows or columns selected)", "Ctrl+Alt+-"],
+      ["Hide row, column", "Ctrl+Alt+9, Ctrl+Alt+0"], ["Show row, column", "Ctrl+Shift+9, Ctrl+Shift+0"], ["Group, ungroup", "Alt+Shift+Right, Alt+Shift+Left"], ["Expand, collapse a group", "Alt+Shift+Down, Alt+Shift+Up"],
+      ["New sheet", "Shift+F11"], ["Rename the sheet", "Alt+1"], ["Next sheet, previous sheet", "Alt+Down, Alt+Up"], ["Move to the sheet tabs", "Alt+Shift+K"],
+      ["Bold, italic, underline", "Ctrl+B, Ctrl+I, Ctrl+U"], ["Strikethrough", "Alt+Shift+5"], ["Align center, left, right", "Ctrl+Shift+E, Ctrl+Shift+L, Ctrl+Shift+R"],
+      ["Top, right, bottom, left border", "Alt+Shift+1, 2, 3, 4"], ["Remove borders", "Alt+Shift+6"], ["Outer border", "Alt+Shift+7 or Ctrl+Shift+7"],
+      ["Format as decimal, time, date, currency, percent, exponent", "Ctrl+Shift+1 to 6"], ["Insert or edit a note", "Shift+F2"], ["Insert or edit a comment", "Ctrl+Alt+M"],
+      ["Open a menu", "Alt+F, E, V, I, O, D, T, N, H"], ["Context menu", "Ctrl+Shift+\\ or Shift+F10"],
+      ["Show all formulas", "Ctrl+`"], ["Array formula (while typing)", "Ctrl+Shift+Enter"], ["Absolute or relative reference (while typing)", "F4"], ["Edit the cell", "F2"],
+      ["Read the column, read the row aloud", "Ctrl+Alt+Shift+C, Ctrl+Alt+Shift+R"], ["Say the sum of the selection", "Alt+Shift+Q"], ["Screen reader note", "Ctrl+Alt+Z"]];
     function openShortcuts() {
       panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Keyboard shortcuts"));
-      var t = el("table", "sheet-keys"); SHORTCUTS.forEach(function (s) { var tr = el("tr"); tr.appendChild(el("td", "", s[0])); tr.appendChild(el("td", "sheet-keycap", s[1])); t.appendChild(tr); }); panel.appendChild(t);
+      var t = el("table", "sheet-keys"), keyBox = el("div", "sheet-keys-box"); SHORTCUTS.forEach(function (s) { var tr = el("tr"); tr.appendChild(el("td", "", s[0])); tr.appendChild(el("td", "sheet-keycap", s[1])); t.appendChild(tr); }); keyBox.appendChild(t); panel.appendChild(keyBox);
     }
 
     // ---- put the pieces on the page ----
@@ -2335,6 +2659,12 @@
       }
       head.classList.add("sheet-head-slim");
     }
+    root.appendChild(live); root.appendChild(linkCard);
+    table.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest("a.sheet-a"); if (!a) { return; }
+      var h = a.getAttribute("href") || "";
+      if (h.charAt(0) === "#") { e.preventDefault(); gotoLink(h); } else if (!(e.ctrlKey || e.metaKey)) { e.preventDefault(); }
+    });
     var holder = el("div", "sheet-chrome"); holder.appendChild(menubar); holder.appendChild(ctxbar);
     root.insertBefore(holder, tools); root.removeChild(tools);
     document.addEventListener("mouseup", function (e) {
@@ -2350,7 +2680,7 @@
     // ---- the session ----
     S.loadEngine(draw); // the Go formula engine, in the page; the sheet answers with the built in one until it arrives
     var adapter = {
-      replay: true,
+      replay: true, keep: true, // edits made with no link are kept in this browser, come back after a reload, and go up in order when the link returns
       parse: S.parse, apply: S.apply, transform: S.transform, empty: function () { return false; }, diff: function () { return {}; }
     };
     session = new C.Session(docId, adapter, {

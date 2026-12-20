@@ -89,13 +89,15 @@ func (s *Server) postSheetImport(w http.ResponseWriter, r *http.Request) {
 		g, err = sheets.FromXLSX(io.LimitReader(f, maxSheetFile))
 	case ".ods":
 		g, err = sheets.FromODS(io.LimitReader(f, maxSheetFile))
+	case ".xls":
+		g, err = sheets.FromXLS(io.LimitReader(f, maxSheetFile))
 	case ".csv", ".tsv", ".txt":
 		var data []byte
 		if data, err = io.ReadAll(io.LimitReader(f, maxSheetFile)); err == nil {
 			g, err = sheets.FromCSV(data)
 		}
 	default:
-		s.sheetsList(w, r, "Hearth reads .xlsx, .ods, .csv and .tsv files.")
+		s.sheetsList(w, r, "Hearth reads .xlsx, .xls, .ods, .csv and .tsv files.")
 		return
 	}
 	if err != nil {
