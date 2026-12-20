@@ -217,3 +217,47 @@ func (s *Service) RemovedAttachments(ctx context.Context, orgID string, actor co
 	}
 	return out, rows.Err()
 }
+
+// ImageFile is a picture attached to a document, as the Slides picker lists it.
+type ImageFile struct {
+	DocID, DocTitle, FileID, Filename, ContentType string
+	Size                                           int64
+}
+
+// ImageFiles lists the newest pictures (png, jpeg, gif or webp) attached to documents the caller may view, at most limit of them. Access is the
+// parent document's, checked once per document, so the list never shows a file the caller could not open.
+func (s *Service) ImageFiles(ctx context.Context, orgID string, actor core.Subjects, limit int) ([]ImageFile, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT l.from_id::text, d.title, f.id::text, f.filename, f.content_type, f.size_bytes
+		FROM entity_links l
+		JOIN files f ON f.id = l.to_id
+		JOIN documents d ON d.id = l.from_id
+		WHERE l.from_type = 'document' AND l.to_type = 'file' AND l.kind = 'attachment'
+		  AND f.org_id = $1 AND f.deleted_at IS NULL AND d.deleted_at IS NULL
+		  AND f.content_type IN ('image/png','image/jpeg','image/gif','image/webp')
+		ORDER BY f.created_at DESC LIMIT 600`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("docs: image files: %w", err)
+	}
+	defer rows.Close()
+	var out []ImageFile
+	seen := map[string]bool{}
+	for rows.Next() {
+		var f ImageFile
+		if err := rows.Scan(&f.DocID, &f.DocTitle, &f.FileID, &f.Filename, &f.ContentType, &f.Size); err != nil {
+			return nil, fmt.Errorf("docs: scan image file: %w", err)
+		}
+		ok, checked := seen[f.DocID]
+		if !checked {
+			ok = s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: f.DocID}, core.AccessView) == nil
+			seen[f.DocID] = ok
+		}
+		if ok {
+			out = append(out, f)
+			if len(out) >= limit {
+				break
+			}
+		}
+	}
+	return out, rows.Err()
+}

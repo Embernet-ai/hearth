@@ -4,6 +4,7 @@ package web
 // ones every document has; the stage is drawn by slidesui.js and edited together through internal/collab.
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"path"
@@ -128,7 +129,7 @@ func (s *Server) getDeckExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ext := r.PathValue("ext")
-	if ext != "pptx" && ext != "odp" {
+	if ext != "pptx" && ext != "odp" && ext != "pdf" {
 		s.fail(w, r, http.StatusNotFound, "no such format")
 		return
 	}
@@ -136,7 +137,10 @@ func (s *Server) getDeckExport(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		var data []byte
 		mime := "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-		if ext == "odp" {
+		if ext == "pdf" {
+			mime = "application/pdf"
+			data, err = deck.PDF(d.Title)
+		} else if ext == "odp" {
 			mime = "application/vnd.oasis.opendocument.presentation"
 			data, err = deck.ODP()
 		} else {
@@ -156,6 +160,34 @@ func (s *Server) getDeckExport(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.ErrorContext(r.Context(), "export deck", "error", err)
 	s.fail(w, r, http.StatusInternalServerError, "could not write the file")
+}
+
+// getDeckImageFiles lists the pictures in Hearth files the caller can open, for Insert > Picture > From Hearth files.
+func (s *Server) getDeckImageFiles(w http.ResponseWriter, r *http.Request) {
+	if _, _, ok := s.openDeck(w, r); !ok {
+		return
+	}
+	id := auth.From(r.Context())
+	list, err := s.docs.ImageFiles(r.Context(), id.OrgID, id.Subjects, 200)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "list image files", "error", err)
+		s.fail(w, r, http.StatusInternalServerError, "could not list the pictures")
+		return
+	}
+	type row struct {
+		Doc   string `json:"doc"`
+		Title string `json:"title"`
+		File  string `json:"file"`
+		Name  string `json:"name"`
+		Size  int64  `json:"size"`
+	}
+	out := make([]row, 0, len(list))
+	for _, f := range list {
+		out = append(out, row{f.DocID, f.DocTitle, f.FileID, f.Filename, f.Size})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]any{"files": out})
 }
 
 func (s *Server) postDeckTitle(w http.ResponseWriter, r *http.Request) {

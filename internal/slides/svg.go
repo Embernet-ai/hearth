@@ -34,11 +34,11 @@ func (d *Deck) SlideSVG(n int) (string, error) {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d">`, w, h, w, h)
-	bg := s.Bg
-	if bg == "" && d.Master != nil {
-		bg = d.Master.Bg
+	bgs := s
+	if s.Bg == "" && s.Bg2 == "" && s.BgImg == "" && d.Master != nil {
+		bgs = *d.Master
 	}
-	fmt.Fprintf(&b, `<rect width="%d" height="%d" fill="%s"/>`, w, h, color(bg, "#ffffff"))
+	bgSVG(&b, bgs, w, h)
 	draw := func(els []El, num int) {
 		for _, e := range els {
 			drawEl(&b, e, num)
@@ -50,6 +50,39 @@ func (d *Deck) SlideSVG(n int) (string, error) {
 	draw(s.Els, n)
 	b.WriteString(`</svg>`)
 	return b.String(), nil
+}
+
+// bgSVG paints a slide's background: its color, a gradient from that color to a second, and a picture over them.
+func bgSVG(b *strings.Builder, s Slide, w, h int) {
+	c1 := color(s.Bg, "#ffffff")
+	if s.Bg2 != "" && (s.BgK == "linear" || s.BgK == "radial") {
+		c2 := color(s.Bg2, "#ffffff")
+		if s.BgK == "radial" {
+			fmt.Fprintf(b, `<defs><radialGradient id="bgg"><stop offset="0" stop-color="%s"/><stop offset="1" stop-color="%s"/></radialGradient></defs>`, c1, c2)
+		} else {
+			a := s.BgA * math.Pi / 180
+			dx, dy := math.Cos(a)/2, math.Sin(a)/2
+			fmt.Fprintf(b, `<defs><linearGradient id="bgg" x1="%s" y1="%s" x2="%s" y2="%s"><stop offset="0" stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient></defs>`, fnum(0.5-dx), fnum(0.5-dy), fnum(0.5+dx), fnum(0.5+dy), c1, c2)
+		}
+		fmt.Fprintf(b, `<rect width="%d" height="%d" fill="url(#bgg)"/>`, w, h)
+	} else {
+		fmt.Fprintf(b, `<rect width="%d" height="%d" fill="%s"/>`, w, h, c1)
+	}
+	if dataImage.MatchString(s.BgImg) {
+		fmt.Fprintf(b, `<image x="0" y="0" width="%d" height="%d" preserveAspectRatio="xMidYMid slice" href="%s"/>`, w, h, s.BgImg)
+	}
+}
+
+// recolorMatrix is the color matrix a recolor name stands for, in the order feColorMatrix reads it.
+var recolorMatrix = map[string]string{
+	"sepia":  "0.393 0.769 0.189 0 0  0.349 0.686 0.168 0 0  0.272 0.534 0.131 0 0  0 0 0 1 0",
+	"invert": "-1 0 0 0 1  0 -1 0 0 1  0 0 -1 0 1  0 0 0 1 0",
+	"blue":   "0.2 0.2 0.2 0 0  0.3 0.3 0.3 0 0.1  0.5 0.5 0.5 0 0.3  0 0 0 1 0",
+	"red":    "0.6 0.6 0.6 0 0.2  0.15 0.15 0.15 0 0  0.1 0.1 0.1 0 0  0 0 0 1 0",
+	"green":  "0.15 0.15 0.15 0 0  0.6 0.6 0.6 0 0.2  0.15 0.15 0.15 0 0  0 0 0 1 0",
+	"purple": "0.5 0.5 0.5 0 0.1  0.15 0.15 0.15 0 0  0.6 0.6 0.6 0 0.2  0 0 0 1 0",
+	"warm":   "1.1 0 0 0 0.05  0 1 0 0 0  0 0 0.85 0 0  0 0 0 1 0",
+	"cool":   "0.85 0 0 0 0  0 1 0 0 0  0 0 1.1 0 0.05  0 0 0 1 0",
 }
 
 func fnum(f float64) string {
@@ -100,9 +133,38 @@ func drawEl(b *strings.Builder, e El, slideNo int) {
 			stroke = ` stroke="#000000" stroke-width="2"`
 		}
 		fmt.Fprintf(b, `<line x1="%s" y1="%s" x2="%s" y2="%s"%s/>`, fnum(x1), fnum(y1), fnum(x2), fnum(y2), stroke)
+	case "elbow", "curve":
+		if stroke == "" {
+			stroke = ` stroke="#000000" stroke-width="2"`
+		}
+		pts := e.ConnectorPath()
+		d := fmt.Sprintf("M%s %s", fnum(pts[0][0]), fnum(pts[0][1]))
+		if e.T == "curve" {
+			d += fmt.Sprintf(" C%s %s %s %s %s %s", fnum(pts[1][0]), fnum(pts[1][1]), fnum(pts[2][0]), fnum(pts[2][1]), fnum(pts[3][0]), fnum(pts[3][1]))
+		} else {
+			for _, p := range pts[1:] {
+				d += fmt.Sprintf(" L%s %s", fnum(p[0]), fnum(p[1]))
+			}
+		}
+		fmt.Fprintf(b, `<path d="%s" fill="none"%s/>`, d, stroke)
 	case "img":
 		if dataImage.MatchString(e.Src) {
-			fmt.Fprintf(b, `<image x="%s" y="%s" width="%s" height="%s" preserveAspectRatio="xMidYMid slice" href="%s"/>`, fnum(e.X), fnum(e.Y), fnum(e.W), fnum(e.H), e.Src)
+			filter := ""
+			if m := recolorMatrix[e.Rc]; m != "" {
+				fmt.Fprintf(b, `<filter id="rc%s"><feColorMatrix type="matrix" values="%s"/></filter>`, strings.Map(func(r rune) rune {
+					if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+						return r
+					}
+					return -1
+				}, e.ID), m)
+				filter = fmt.Sprintf(` filter="url(#rc%s)"`, strings.Map(func(r rune) rune {
+					if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+						return r
+					}
+					return -1
+				}, e.ID))
+			}
+			fmt.Fprintf(b, `<image x="%s" y="%s" width="%s" height="%s" preserveAspectRatio="xMidYMid slice"%s href="%s"/>`, fnum(e.X), fnum(e.Y), fnum(e.W), fnum(e.H), filter, e.Src)
 		}
 	case "text":
 		if e.Fill != "" {

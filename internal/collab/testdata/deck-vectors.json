@@ -3147,6 +3147,2455 @@
      ]
     }
    }
+  },
+  {
+   "op": {
+    "t": "e",
+    "sid": "s1",
+    "el": {
+     "bl": "sup",
+     "fi": -15,
+     "id": "e1",
+     "li": 30,
+     "pa": 12,
+     "pb": 6
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1024,
+    "h": 768,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 64,
+        "y": 64,
+        "w": 480,
+        "h": 96,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "an": [
+       {
+        "id": "e1",
+        "fx": "fade",
+        "on": "click"
+       },
+       {
+        "id": "ln",
+        "fx": "fly",
+        "on": "with"
+       }
+      ],
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 80,
+        "y": 266.7,
+        "w": 864,
+        "h": 138.7,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "b": true,
+          "c": "#d9480f"
+         },
+         {
+          "s": 5,
+          "e": 8,
+          "i": true,
+          "size": 40,
+          "font": "Georgia"
+         }
+        ],
+        "g": "grp1",
+        "pb": 6,
+        "pa": 12,
+        "li": 30,
+        "fi": -15,
+        "bl": "sup"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 80,
+        "y": 533.3,
+        "w": 320,
+        "h": 4.3,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 32,
+        "y": 42.7,
+        "w": 160,
+        "h": 106.7,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 8,
+        "y": 10.7,
+        "w": 80,
+        "h": 106.7,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 48,
+        "y": 320,
+        "w": 480,
+        "h": 160,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
+       },
+       {
+        "id": "vd",
+        "t": "video",
+        "x": 16,
+        "y": 21.3,
+        "w": 256,
+        "h": 192,
+        "url": "https://www.youtube.com/watch?v=abc123",
+        "vs": 5,
+        "ve": 20,
+        "auto": true,
+        "loop": true
+       },
+       {
+        "id": "au",
+        "t": "audio",
+        "x": 16,
+        "y": 234.7,
+        "w": 256,
+        "h": 42.7,
+        "url": "/files/theme.mp3"
+       },
+       {
+        "id": "ch",
+        "t": "chart",
+        "x": 320,
+        "y": 21.3,
+        "w": 320,
+        "h": 266.7,
+        "sheet": "sheet1",
+        "cid": "c1",
+        "snap": "{\"type\":\"bar\",\"title\":\"Sales\",\"labels\":[\"Q1\",\"Q2\"],\"series\":[{\"name\":\"North\",\"v\":[3,5.5]},{\"name\":\"South\",\"v\":[2,4]}]}"
+       }
+      ]
+     }
+    ],
+    "master": {
+     "id": "master",
+     "bg": "#f1f3f5",
+     "els": [
+      {
+       "id": "ft",
+       "t": "text",
+       "x": 40,
+       "y": 650,
+       "w": 300,
+       "h": 40,
+       "text": "Hearth {n}",
+       "size": 18
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": {
+    "t": "e",
+    "sid": "s1",
+    "el": {
+     "id": "pic",
+     "rc": "sepia"
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1024,
+    "h": 768,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 64,
+        "y": 64,
+        "w": 480,
+        "h": 96,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "an": [
+       {
+        "id": "e1",
+        "fx": "fade",
+        "on": "click"
+       },
+       {
+        "id": "ln",
+        "fx": "fly",
+        "on": "with"
+       }
+      ],
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 80,
+        "y": 266.7,
+        "w": 864,
+        "h": 138.7,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "b": true,
+          "c": "#d9480f"
+         },
+         {
+          "s": 5,
+          "e": 8,
+          "i": true,
+          "size": 40,
+          "font": "Georgia"
+         }
+        ],
+        "g": "grp1",
+        "pb": 6,
+        "pa": 12,
+        "li": 30,
+        "fi": -15,
+        "bl": "sup"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 80,
+        "y": 533.3,
+        "w": 320,
+        "h": 4.3,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 32,
+        "y": 42.7,
+        "w": 160,
+        "h": 106.7,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 8,
+        "y": 10.7,
+        "w": 80,
+        "h": 106.7,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true,
+        "rc": "sepia"
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 48,
+        "y": 320,
+        "w": 480,
+        "h": 160,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
+       },
+       {
+        "id": "vd",
+        "t": "video",
+        "x": 16,
+        "y": 21.3,
+        "w": 256,
+        "h": 192,
+        "url": "https://www.youtube.com/watch?v=abc123",
+        "vs": 5,
+        "ve": 20,
+        "auto": true,
+        "loop": true
+       },
+       {
+        "id": "au",
+        "t": "audio",
+        "x": 16,
+        "y": 234.7,
+        "w": 256,
+        "h": 42.7,
+        "url": "/files/theme.mp3"
+       },
+       {
+        "id": "ch",
+        "t": "chart",
+        "x": 320,
+        "y": 21.3,
+        "w": 320,
+        "h": 266.7,
+        "sheet": "sheet1",
+        "cid": "c1",
+        "snap": "{\"type\":\"bar\",\"title\":\"Sales\",\"labels\":[\"Q1\",\"Q2\"],\"series\":[{\"name\":\"North\",\"v\":[3,5.5]},{\"name\":\"South\",\"v\":[2,4]}]}"
+       }
+      ]
+     }
+    ],
+    "master": {
+     "id": "master",
+     "bg": "#f1f3f5",
+     "els": [
+      {
+       "id": "ft",
+       "t": "text",
+       "x": 40,
+       "y": 650,
+       "w": 300,
+       "h": 40,
+       "text": "Hearth {n}",
+       "size": 18
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": {
+    "t": "e",
+    "sid": "s1",
+    "el": {
+     "ah": true,
+     "ca": "e3",
+     "cas": "r",
+     "cb": "pic",
+     "cbs": "t",
+     "h": 120,
+     "id": "cx",
+     "stroke": "#000000",
+     "sw": 3,
+     "t": "elbow",
+     "w": 200,
+     "x": 100,
+     "y": 100
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1024,
+    "h": 768,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 64,
+        "y": 64,
+        "w": 480,
+        "h": 96,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "an": [
+       {
+        "id": "e1",
+        "fx": "fade",
+        "on": "click"
+       },
+       {
+        "id": "ln",
+        "fx": "fly",
+        "on": "with"
+       }
+      ],
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 80,
+        "y": 266.7,
+        "w": 864,
+        "h": 138.7,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "b": true,
+          "c": "#d9480f"
+         },
+         {
+          "s": 5,
+          "e": 8,
+          "i": true,
+          "size": 40,
+          "font": "Georgia"
+         }
+        ],
+        "g": "grp1",
+        "pb": 6,
+        "pa": 12,
+        "li": 30,
+        "fi": -15,
+        "bl": "sup"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 80,
+        "y": 533.3,
+        "w": 320,
+        "h": 4.3,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 32,
+        "y": 42.7,
+        "w": 160,
+        "h": 106.7,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 8,
+        "y": 10.7,
+        "w": 80,
+        "h": 106.7,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true,
+        "rc": "sepia"
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 48,
+        "y": 320,
+        "w": 480,
+        "h": 160,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
+       },
+       {
+        "id": "vd",
+        "t": "video",
+        "x": 16,
+        "y": 21.3,
+        "w": 256,
+        "h": 192,
+        "url": "https://www.youtube.com/watch?v=abc123",
+        "vs": 5,
+        "ve": 20,
+        "auto": true,
+        "loop": true
+       },
+       {
+        "id": "au",
+        "t": "audio",
+        "x": 16,
+        "y": 234.7,
+        "w": 256,
+        "h": 42.7,
+        "url": "/files/theme.mp3"
+       },
+       {
+        "id": "ch",
+        "t": "chart",
+        "x": 320,
+        "y": 21.3,
+        "w": 320,
+        "h": 266.7,
+        "sheet": "sheet1",
+        "cid": "c1",
+        "snap": "{\"type\":\"bar\",\"title\":\"Sales\",\"labels\":[\"Q1\",\"Q2\"],\"series\":[{\"name\":\"North\",\"v\":[3,5.5]},{\"name\":\"South\",\"v\":[2,4]}]}"
+       },
+       {
+        "id": "cx",
+        "t": "elbow",
+        "x": 100,
+        "y": 100,
+        "w": 200,
+        "h": 120,
+        "stroke": "#000000",
+        "sw": 3,
+        "ah": true,
+        "ca": "e3",
+        "cas": "r",
+        "cb": "pic",
+        "cbs": "t"
+       }
+      ]
+     }
+    ],
+    "master": {
+     "id": "master",
+     "bg": "#f1f3f5",
+     "els": [
+      {
+       "id": "ft",
+       "t": "text",
+       "x": 40,
+       "y": 650,
+       "w": 300,
+       "h": 40,
+       "text": "Hearth {n}",
+       "size": 18
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": {
+    "t": "e",
+    "sid": "s1",
+    "el": {
+     "id": "e1",
+     "runs": [
+      {
+       "bl": "sub",
+       "e": 4,
+       "s": 0
+      }
+     ]
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1024,
+    "h": 768,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 64,
+        "y": 64,
+        "w": 480,
+        "h": 96,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#e7f5ff",
+      "notes": "Open with the numbers.",
+      "an": [
+       {
+        "id": "e1",
+        "fx": "fade",
+        "on": "click"
+       },
+       {
+        "id": "ln",
+        "fx": "fly",
+        "on": "with"
+       }
+      ],
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 80,
+        "y": 266.7,
+        "w": 864,
+        "h": 138.7,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "bl": "sub"
+         }
+        ],
+        "g": "grp1",
+        "pb": 6,
+        "pa": 12,
+        "li": 30,
+        "fi": -15,
+        "bl": "sup"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 80,
+        "y": 533.3,
+        "w": 320,
+        "h": 4.3,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 32,
+        "y": 42.7,
+        "w": 160,
+        "h": 106.7,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 8,
+        "y": 10.7,
+        "w": 80,
+        "h": 106.7,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true,
+        "rc": "sepia"
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 48,
+        "y": 320,
+        "w": 480,
+        "h": 160,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
+       },
+       {
+        "id": "vd",
+        "t": "video",
+        "x": 16,
+        "y": 21.3,
+        "w": 256,
+        "h": 192,
+        "url": "https://www.youtube.com/watch?v=abc123",
+        "vs": 5,
+        "ve": 20,
+        "auto": true,
+        "loop": true
+       },
+       {
+        "id": "au",
+        "t": "audio",
+        "x": 16,
+        "y": 234.7,
+        "w": 256,
+        "h": 42.7,
+        "url": "/files/theme.mp3"
+       },
+       {
+        "id": "ch",
+        "t": "chart",
+        "x": 320,
+        "y": 21.3,
+        "w": 320,
+        "h": 266.7,
+        "sheet": "sheet1",
+        "cid": "c1",
+        "snap": "{\"type\":\"bar\",\"title\":\"Sales\",\"labels\":[\"Q1\",\"Q2\"],\"series\":[{\"name\":\"North\",\"v\":[3,5.5]},{\"name\":\"South\",\"v\":[2,4]}]}"
+       },
+       {
+        "id": "cx",
+        "t": "elbow",
+        "x": 100,
+        "y": 100,
+        "w": 200,
+        "h": 120,
+        "stroke": "#000000",
+        "sw": 3,
+        "ah": true,
+        "ca": "e3",
+        "cas": "r",
+        "cb": "pic",
+        "cbs": "t"
+       }
+      ]
+     }
+    ],
+    "master": {
+     "id": "master",
+     "bg": "#f1f3f5",
+     "els": [
+      {
+       "id": "ft",
+       "t": "text",
+       "x": 40,
+       "y": 650,
+       "w": 300,
+       "h": 40,
+       "text": "Hearth {n}",
+       "size": 18
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": {
+    "t": "s~",
+    "id": "s1",
+    "bg": "#112233",
+    "bgimg": "data:image/png;base64,AAAA",
+    "bg2": "#aabbcc",
+    "bgk": "radial",
+    "bga": 45
+   },
+   "out": {
+    "v": 1,
+    "w": 1024,
+    "h": 768,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 64,
+        "y": 64,
+        "w": 480,
+        "h": 96,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#112233",
+      "notes": "Open with the numbers.",
+      "an": [
+       {
+        "id": "e1",
+        "fx": "fade",
+        "on": "click"
+       },
+       {
+        "id": "ln",
+        "fx": "fly",
+        "on": "with"
+       }
+      ],
+      "bgimg": "data:image/png;base64,AAAA",
+      "bg2": "#aabbcc",
+      "bgk": "radial",
+      "bga": 45,
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 80,
+        "y": 266.7,
+        "w": 864,
+        "h": 138.7,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "bl": "sub"
+         }
+        ],
+        "g": "grp1",
+        "pb": 6,
+        "pa": 12,
+        "li": 30,
+        "fi": -15,
+        "bl": "sup"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 80,
+        "y": 533.3,
+        "w": 320,
+        "h": 4.3,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 32,
+        "y": 42.7,
+        "w": 160,
+        "h": 106.7,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 8,
+        "y": 10.7,
+        "w": 80,
+        "h": 106.7,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true,
+        "rc": "sepia"
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 48,
+        "y": 320,
+        "w": 480,
+        "h": 160,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
+       },
+       {
+        "id": "vd",
+        "t": "video",
+        "x": 16,
+        "y": 21.3,
+        "w": 256,
+        "h": 192,
+        "url": "https://www.youtube.com/watch?v=abc123",
+        "vs": 5,
+        "ve": 20,
+        "auto": true,
+        "loop": true
+       },
+       {
+        "id": "au",
+        "t": "audio",
+        "x": 16,
+        "y": 234.7,
+        "w": 256,
+        "h": 42.7,
+        "url": "/files/theme.mp3"
+       },
+       {
+        "id": "ch",
+        "t": "chart",
+        "x": 320,
+        "y": 21.3,
+        "w": 320,
+        "h": 266.7,
+        "sheet": "sheet1",
+        "cid": "c1",
+        "snap": "{\"type\":\"bar\",\"title\":\"Sales\",\"labels\":[\"Q1\",\"Q2\"],\"series\":[{\"name\":\"North\",\"v\":[3,5.5]},{\"name\":\"South\",\"v\":[2,4]}]}"
+       },
+       {
+        "id": "cx",
+        "t": "elbow",
+        "x": 100,
+        "y": 100,
+        "w": 200,
+        "h": 120,
+        "stroke": "#000000",
+        "sw": 3,
+        "ah": true,
+        "ca": "e3",
+        "cas": "r",
+        "cb": "pic",
+        "cbs": "t"
+       }
+      ]
+     }
+    ],
+    "master": {
+     "id": "master",
+     "bg": "#f1f3f5",
+     "els": [
+      {
+       "id": "ft",
+       "t": "text",
+       "x": 40,
+       "y": 650,
+       "w": 300,
+       "h": 40,
+       "text": "Hearth {n}",
+       "size": 18
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": {
+    "t": "an",
+    "id": "s1",
+    "an": [
+     {
+      "id": "e1",
+      "fx": "fade",
+      "on": "click",
+      "bp": true
+     }
+    ]
+   },
+   "out": {
+    "v": 1,
+    "w": 1024,
+    "h": 768,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 64,
+        "y": 64,
+        "w": 480,
+        "h": 96,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#112233",
+      "notes": "Open with the numbers.",
+      "an": [
+       {
+        "id": "e1",
+        "fx": "fade",
+        "on": "click",
+        "bp": true
+       }
+      ],
+      "bgimg": "data:image/png;base64,AAAA",
+      "bg2": "#aabbcc",
+      "bgk": "radial",
+      "bga": 45,
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 80,
+        "y": 266.7,
+        "w": 864,
+        "h": 138.7,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "bl": "sub"
+         }
+        ],
+        "g": "grp1",
+        "pb": 6,
+        "pa": 12,
+        "li": 30,
+        "fi": -15,
+        "bl": "sup"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 80,
+        "y": 533.3,
+        "w": 320,
+        "h": 4.3,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 32,
+        "y": 42.7,
+        "w": 160,
+        "h": 106.7,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 8,
+        "y": 10.7,
+        "w": 80,
+        "h": 106.7,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true,
+        "rc": "sepia"
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 48,
+        "y": 320,
+        "w": 480,
+        "h": 160,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
+       },
+       {
+        "id": "vd",
+        "t": "video",
+        "x": 16,
+        "y": 21.3,
+        "w": 256,
+        "h": 192,
+        "url": "https://www.youtube.com/watch?v=abc123",
+        "vs": 5,
+        "ve": 20,
+        "auto": true,
+        "loop": true
+       },
+       {
+        "id": "au",
+        "t": "audio",
+        "x": 16,
+        "y": 234.7,
+        "w": 256,
+        "h": 42.7,
+        "url": "/files/theme.mp3"
+       },
+       {
+        "id": "ch",
+        "t": "chart",
+        "x": 320,
+        "y": 21.3,
+        "w": 320,
+        "h": 266.7,
+        "sheet": "sheet1",
+        "cid": "c1",
+        "snap": "{\"type\":\"bar\",\"title\":\"Sales\",\"labels\":[\"Q1\",\"Q2\"],\"series\":[{\"name\":\"North\",\"v\":[3,5.5]},{\"name\":\"South\",\"v\":[2,4]}]}"
+       },
+       {
+        "id": "cx",
+        "t": "elbow",
+        "x": 100,
+        "y": 100,
+        "w": 200,
+        "h": 120,
+        "stroke": "#000000",
+        "sw": 3,
+        "ah": true,
+        "ca": "e3",
+        "cas": "r",
+        "cb": "pic",
+        "cbs": "t"
+       }
+      ]
+     }
+    ],
+    "master": {
+     "id": "master",
+     "bg": "#f1f3f5",
+     "els": [
+      {
+       "id": "ft",
+       "t": "text",
+       "x": 40,
+       "y": 650,
+       "w": 300,
+       "h": 40,
+       "text": "Hearth {n}",
+       "size": 18
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": {
+    "t": "ly+",
+    "slide": {
+     "id": "l1",
+     "bg": "#ffffff",
+     "name": "Photo left",
+     "els": [
+      {
+       "id": "a",
+       "t": "text",
+       "x": 1,
+       "y": 1,
+       "w": 100,
+       "h": 50,
+       "text": "Title"
+      }
+     ]
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1024,
+    "h": 768,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 64,
+        "y": 64,
+        "w": 480,
+        "h": 96,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#112233",
+      "notes": "Open with the numbers.",
+      "an": [
+       {
+        "id": "e1",
+        "fx": "fade",
+        "on": "click",
+        "bp": true
+       }
+      ],
+      "bgimg": "data:image/png;base64,AAAA",
+      "bg2": "#aabbcc",
+      "bgk": "radial",
+      "bga": 45,
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 80,
+        "y": 266.7,
+        "w": 864,
+        "h": 138.7,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "bl": "sub"
+         }
+        ],
+        "g": "grp1",
+        "pb": 6,
+        "pa": 12,
+        "li": 30,
+        "fi": -15,
+        "bl": "sup"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 80,
+        "y": 533.3,
+        "w": 320,
+        "h": 4.3,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 32,
+        "y": 42.7,
+        "w": 160,
+        "h": 106.7,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 8,
+        "y": 10.7,
+        "w": 80,
+        "h": 106.7,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true,
+        "rc": "sepia"
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 48,
+        "y": 320,
+        "w": 480,
+        "h": 160,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
+       },
+       {
+        "id": "vd",
+        "t": "video",
+        "x": 16,
+        "y": 21.3,
+        "w": 256,
+        "h": 192,
+        "url": "https://www.youtube.com/watch?v=abc123",
+        "vs": 5,
+        "ve": 20,
+        "auto": true,
+        "loop": true
+       },
+       {
+        "id": "au",
+        "t": "audio",
+        "x": 16,
+        "y": 234.7,
+        "w": 256,
+        "h": 42.7,
+        "url": "/files/theme.mp3"
+       },
+       {
+        "id": "ch",
+        "t": "chart",
+        "x": 320,
+        "y": 21.3,
+        "w": 320,
+        "h": 266.7,
+        "sheet": "sheet1",
+        "cid": "c1",
+        "snap": "{\"type\":\"bar\",\"title\":\"Sales\",\"labels\":[\"Q1\",\"Q2\"],\"series\":[{\"name\":\"North\",\"v\":[3,5.5]},{\"name\":\"South\",\"v\":[2,4]}]}"
+       },
+       {
+        "id": "cx",
+        "t": "elbow",
+        "x": 100,
+        "y": 100,
+        "w": 200,
+        "h": 120,
+        "stroke": "#000000",
+        "sw": 3,
+        "ah": true,
+        "ca": "e3",
+        "cas": "r",
+        "cb": "pic",
+        "cbs": "t"
+       }
+      ]
+     }
+    ],
+    "master": {
+     "id": "master",
+     "bg": "#f1f3f5",
+     "els": [
+      {
+       "id": "ft",
+       "t": "text",
+       "x": 40,
+       "y": 650,
+       "w": 300,
+       "h": 40,
+       "text": "Hearth {n}",
+       "size": 18
+      }
+     ]
+    },
+    "layouts": [
+     {
+      "id": "l1",
+      "bg": "#ffffff",
+      "name": "Photo left",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 1,
+        "y": 1,
+        "w": 100,
+        "h": 50,
+        "text": "Title"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "e",
+    "sid": "ly:l1",
+    "el": {
+     "fill": "#ff0000",
+     "h": 20,
+     "id": "b",
+     "t": "rect",
+     "w": 20,
+     "x": 5,
+     "y": 5
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1024,
+    "h": 768,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 64,
+        "y": 64,
+        "w": 480,
+        "h": 96,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#112233",
+      "notes": "Open with the numbers.",
+      "an": [
+       {
+        "id": "e1",
+        "fx": "fade",
+        "on": "click",
+        "bp": true
+       }
+      ],
+      "bgimg": "data:image/png;base64,AAAA",
+      "bg2": "#aabbcc",
+      "bgk": "radial",
+      "bga": 45,
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 80,
+        "y": 266.7,
+        "w": 864,
+        "h": 138.7,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "bl": "sub"
+         }
+        ],
+        "g": "grp1",
+        "pb": 6,
+        "pa": 12,
+        "li": 30,
+        "fi": -15,
+        "bl": "sup"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 80,
+        "y": 533.3,
+        "w": 320,
+        "h": 4.3,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 32,
+        "y": 42.7,
+        "w": 160,
+        "h": 106.7,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 8,
+        "y": 10.7,
+        "w": 80,
+        "h": 106.7,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true,
+        "rc": "sepia"
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 48,
+        "y": 320,
+        "w": 480,
+        "h": 160,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
+       },
+       {
+        "id": "vd",
+        "t": "video",
+        "x": 16,
+        "y": 21.3,
+        "w": 256,
+        "h": 192,
+        "url": "https://www.youtube.com/watch?v=abc123",
+        "vs": 5,
+        "ve": 20,
+        "auto": true,
+        "loop": true
+       },
+       {
+        "id": "au",
+        "t": "audio",
+        "x": 16,
+        "y": 234.7,
+        "w": 256,
+        "h": 42.7,
+        "url": "/files/theme.mp3"
+       },
+       {
+        "id": "ch",
+        "t": "chart",
+        "x": 320,
+        "y": 21.3,
+        "w": 320,
+        "h": 266.7,
+        "sheet": "sheet1",
+        "cid": "c1",
+        "snap": "{\"type\":\"bar\",\"title\":\"Sales\",\"labels\":[\"Q1\",\"Q2\"],\"series\":[{\"name\":\"North\",\"v\":[3,5.5]},{\"name\":\"South\",\"v\":[2,4]}]}"
+       },
+       {
+        "id": "cx",
+        "t": "elbow",
+        "x": 100,
+        "y": 100,
+        "w": 200,
+        "h": 120,
+        "stroke": "#000000",
+        "sw": 3,
+        "ah": true,
+        "ca": "e3",
+        "cas": "r",
+        "cb": "pic",
+        "cbs": "t"
+       }
+      ]
+     }
+    ],
+    "master": {
+     "id": "master",
+     "bg": "#f1f3f5",
+     "els": [
+      {
+       "id": "ft",
+       "t": "text",
+       "x": 40,
+       "y": 650,
+       "w": 300,
+       "h": 40,
+       "text": "Hearth {n}",
+       "size": 18
+      }
+     ]
+    },
+    "layouts": [
+     {
+      "id": "l1",
+      "bg": "#ffffff",
+      "name": "Photo left",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 1,
+        "y": 1,
+        "w": 100,
+        "h": 50,
+        "text": "Title"
+       },
+       {
+        "id": "b",
+        "t": "rect",
+        "x": 5,
+        "y": 5,
+        "w": 20,
+        "h": 20,
+        "fill": "#ff0000"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "s~",
+    "id": "ly:l1",
+    "notes": "Photo right",
+    "bg2": "#00ff00",
+    "bgk": "linear"
+   },
+   "out": {
+    "v": 1,
+    "w": 1024,
+    "h": 768,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 64,
+        "y": 64,
+        "w": 480,
+        "h": 96,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#112233",
+      "notes": "Open with the numbers.",
+      "an": [
+       {
+        "id": "e1",
+        "fx": "fade",
+        "on": "click",
+        "bp": true
+       }
+      ],
+      "bgimg": "data:image/png;base64,AAAA",
+      "bg2": "#aabbcc",
+      "bgk": "radial",
+      "bga": 45,
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 80,
+        "y": 266.7,
+        "w": 864,
+        "h": 138.7,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "bl": "sub"
+         }
+        ],
+        "g": "grp1",
+        "pb": 6,
+        "pa": 12,
+        "li": 30,
+        "fi": -15,
+        "bl": "sup"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 80,
+        "y": 533.3,
+        "w": 320,
+        "h": 4.3,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 32,
+        "y": 42.7,
+        "w": 160,
+        "h": 106.7,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 8,
+        "y": 10.7,
+        "w": 80,
+        "h": 106.7,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true,
+        "rc": "sepia"
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 48,
+        "y": 320,
+        "w": 480,
+        "h": 160,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
+       },
+       {
+        "id": "vd",
+        "t": "video",
+        "x": 16,
+        "y": 21.3,
+        "w": 256,
+        "h": 192,
+        "url": "https://www.youtube.com/watch?v=abc123",
+        "vs": 5,
+        "ve": 20,
+        "auto": true,
+        "loop": true
+       },
+       {
+        "id": "au",
+        "t": "audio",
+        "x": 16,
+        "y": 234.7,
+        "w": 256,
+        "h": 42.7,
+        "url": "/files/theme.mp3"
+       },
+       {
+        "id": "ch",
+        "t": "chart",
+        "x": 320,
+        "y": 21.3,
+        "w": 320,
+        "h": 266.7,
+        "sheet": "sheet1",
+        "cid": "c1",
+        "snap": "{\"type\":\"bar\",\"title\":\"Sales\",\"labels\":[\"Q1\",\"Q2\"],\"series\":[{\"name\":\"North\",\"v\":[3,5.5]},{\"name\":\"South\",\"v\":[2,4]}]}"
+       },
+       {
+        "id": "cx",
+        "t": "elbow",
+        "x": 100,
+        "y": 100,
+        "w": 200,
+        "h": 120,
+        "stroke": "#000000",
+        "sw": 3,
+        "ah": true,
+        "ca": "e3",
+        "cas": "r",
+        "cb": "pic",
+        "cbs": "t"
+       }
+      ]
+     }
+    ],
+    "master": {
+     "id": "master",
+     "bg": "#f1f3f5",
+     "els": [
+      {
+       "id": "ft",
+       "t": "text",
+       "x": 40,
+       "y": 650,
+       "w": 300,
+       "h": 40,
+       "text": "Hearth {n}",
+       "size": 18
+      }
+     ]
+    },
+    "layouts": [
+     {
+      "id": "l1",
+      "bg": "#ffffff",
+      "name": "Photo right",
+      "bg2": "#00ff00",
+      "bgk": "linear",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 1,
+        "y": 1,
+        "w": 100,
+        "h": 50,
+        "text": "Title"
+       },
+       {
+        "id": "b",
+        "t": "rect",
+        "x": 5,
+        "y": 5,
+        "w": 20,
+        "h": 20,
+        "fill": "#ff0000"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "ly+",
+    "at": 1,
+    "slide": {
+     "id": "l2",
+     "name": "Gone soon",
+     "els": null
+    }
+   },
+   "out": {
+    "v": 1,
+    "w": 1024,
+    "h": 768,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 64,
+        "y": 64,
+        "w": 480,
+        "h": 96,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#112233",
+      "notes": "Open with the numbers.",
+      "an": [
+       {
+        "id": "e1",
+        "fx": "fade",
+        "on": "click",
+        "bp": true
+       }
+      ],
+      "bgimg": "data:image/png;base64,AAAA",
+      "bg2": "#aabbcc",
+      "bgk": "radial",
+      "bga": 45,
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 80,
+        "y": 266.7,
+        "w": 864,
+        "h": 138.7,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "bl": "sub"
+         }
+        ],
+        "g": "grp1",
+        "pb": 6,
+        "pa": 12,
+        "li": 30,
+        "fi": -15,
+        "bl": "sup"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 80,
+        "y": 533.3,
+        "w": 320,
+        "h": 4.3,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 32,
+        "y": 42.7,
+        "w": 160,
+        "h": 106.7,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 8,
+        "y": 10.7,
+        "w": 80,
+        "h": 106.7,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true,
+        "rc": "sepia"
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 48,
+        "y": 320,
+        "w": 480,
+        "h": 160,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
+       },
+       {
+        "id": "vd",
+        "t": "video",
+        "x": 16,
+        "y": 21.3,
+        "w": 256,
+        "h": 192,
+        "url": "https://www.youtube.com/watch?v=abc123",
+        "vs": 5,
+        "ve": 20,
+        "auto": true,
+        "loop": true
+       },
+       {
+        "id": "au",
+        "t": "audio",
+        "x": 16,
+        "y": 234.7,
+        "w": 256,
+        "h": 42.7,
+        "url": "/files/theme.mp3"
+       },
+       {
+        "id": "ch",
+        "t": "chart",
+        "x": 320,
+        "y": 21.3,
+        "w": 320,
+        "h": 266.7,
+        "sheet": "sheet1",
+        "cid": "c1",
+        "snap": "{\"type\":\"bar\",\"title\":\"Sales\",\"labels\":[\"Q1\",\"Q2\"],\"series\":[{\"name\":\"North\",\"v\":[3,5.5]},{\"name\":\"South\",\"v\":[2,4]}]}"
+       },
+       {
+        "id": "cx",
+        "t": "elbow",
+        "x": 100,
+        "y": 100,
+        "w": 200,
+        "h": 120,
+        "stroke": "#000000",
+        "sw": 3,
+        "ah": true,
+        "ca": "e3",
+        "cas": "r",
+        "cb": "pic",
+        "cbs": "t"
+       }
+      ]
+     }
+    ],
+    "master": {
+     "id": "master",
+     "bg": "#f1f3f5",
+     "els": [
+      {
+       "id": "ft",
+       "t": "text",
+       "x": 40,
+       "y": 650,
+       "w": 300,
+       "h": 40,
+       "text": "Hearth {n}",
+       "size": 18
+      }
+     ]
+    },
+    "layouts": [
+     {
+      "id": "l1",
+      "bg": "#ffffff",
+      "name": "Photo right",
+      "bg2": "#00ff00",
+      "bgk": "linear",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 1,
+        "y": 1,
+        "w": 100,
+        "h": 50,
+        "text": "Title"
+       },
+       {
+        "id": "b",
+        "t": "rect",
+        "x": 5,
+        "y": 5,
+        "w": 20,
+        "h": 20,
+        "fill": "#ff0000"
+       }
+      ]
+     },
+     {
+      "id": "l2",
+      "name": "Gone soon",
+      "els": []
+     }
+    ]
+   }
+  },
+  {
+   "op": {
+    "t": "ly-",
+    "id": "l2"
+   },
+   "out": {
+    "v": 1,
+    "w": 1024,
+    "h": 768,
+    "slides": [
+     {
+      "id": "s2",
+      "bg": "#fff3bf",
+      "tr": "fade",
+      "skip": true,
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 64,
+        "y": 64,
+        "w": 480,
+        "h": 96,
+        "text": "Why now\nTwo lines",
+        "size": 40,
+        "b": true,
+        "c": "#1c7ed6",
+        "al": "l"
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "bg": "#112233",
+      "notes": "Open with the numbers.",
+      "an": [
+       {
+        "id": "e1",
+        "fx": "fade",
+        "on": "click",
+        "bp": true
+       }
+      ],
+      "bgimg": "data:image/png;base64,AAAA",
+      "bg2": "#aabbcc",
+      "bgk": "radial",
+      "bga": 45,
+      "els": [
+       {
+        "id": "e1",
+        "t": "text",
+        "x": 80,
+        "y": 266.7,
+        "w": 864,
+        "h": 138.7,
+        "text": "Quarterly review",
+        "size": 64,
+        "b": true,
+        "i": true,
+        "u": true,
+        "al": "c",
+        "font": "Georgia",
+        "st": true,
+        "ls": 1.5,
+        "list": "ul",
+        "va": "m",
+        "link": "#slide:s2",
+        "runs": [
+         {
+          "s": 0,
+          "e": 4,
+          "bl": "sub"
+         }
+        ],
+        "g": "grp1",
+        "pb": 6,
+        "pa": 12,
+        "li": 30,
+        "fi": -15,
+        "bl": "sup"
+       },
+       {
+        "id": "ln",
+        "t": "arrow",
+        "x": 80,
+        "y": 533.3,
+        "w": 320,
+        "h": 4.3,
+        "stroke": "#1c7ed6",
+        "sw": 4,
+        "dash": "dash",
+        "ah": true
+       },
+       {
+        "id": "e3",
+        "t": "rect",
+        "x": 32,
+        "y": 42.7,
+        "w": 160,
+        "h": 106.7,
+        "fill": "#2f9e44",
+        "stroke": "#000000",
+        "sw": 3,
+        "rot": 15,
+        "op": 0.5,
+        "link": "https://hearth.example/x",
+        "alt": "A green box"
+       },
+       {
+        "id": "pic",
+        "t": "img",
+        "x": 8,
+        "y": 10.7,
+        "w": 80,
+        "h": 106.7,
+        "src": "data:image/png;base64,AAAA",
+        "cr": "0.1,0.1,0.2,0.2",
+        "mask": "ellipse",
+        "br": 0.2,
+        "ct": -0.3,
+        "gs": true,
+        "sh": true,
+        "rc": "sepia"
+       },
+       {
+        "id": "tb",
+        "t": "table",
+        "x": 48,
+        "y": 320,
+        "w": 480,
+        "h": 160,
+        "size": 22,
+        "tbl": "{\"rows\":[[\"Item\",\"Qty\"],[\"Pumps\",\"4\"]],\"head\":true,\"cw\":[2,1]}"
+       },
+       {
+        "id": "vd",
+        "t": "video",
+        "x": 16,
+        "y": 21.3,
+        "w": 256,
+        "h": 192,
+        "url": "https://www.youtube.com/watch?v=abc123",
+        "vs": 5,
+        "ve": 20,
+        "auto": true,
+        "loop": true
+       },
+       {
+        "id": "au",
+        "t": "audio",
+        "x": 16,
+        "y": 234.7,
+        "w": 256,
+        "h": 42.7,
+        "url": "/files/theme.mp3"
+       },
+       {
+        "id": "ch",
+        "t": "chart",
+        "x": 320,
+        "y": 21.3,
+        "w": 320,
+        "h": 266.7,
+        "sheet": "sheet1",
+        "cid": "c1",
+        "snap": "{\"type\":\"bar\",\"title\":\"Sales\",\"labels\":[\"Q1\",\"Q2\"],\"series\":[{\"name\":\"North\",\"v\":[3,5.5]},{\"name\":\"South\",\"v\":[2,4]}]}"
+       },
+       {
+        "id": "cx",
+        "t": "elbow",
+        "x": 100,
+        "y": 100,
+        "w": 200,
+        "h": 120,
+        "stroke": "#000000",
+        "sw": 3,
+        "ah": true,
+        "ca": "e3",
+        "cas": "r",
+        "cb": "pic",
+        "cbs": "t"
+       }
+      ]
+     }
+    ],
+    "master": {
+     "id": "master",
+     "bg": "#f1f3f5",
+     "els": [
+      {
+       "id": "ft",
+       "t": "text",
+       "x": 40,
+       "y": 650,
+       "w": 300,
+       "h": 40,
+       "text": "Hearth {n}",
+       "size": 18
+      }
+     ]
+    },
+    "layouts": [
+     {
+      "id": "l1",
+      "bg": "#ffffff",
+      "name": "Photo right",
+      "bg2": "#00ff00",
+      "bgk": "linear",
+      "els": [
+       {
+        "id": "a",
+        "t": "text",
+        "x": 1,
+        "y": 1,
+        "w": 100,
+        "h": 50,
+        "text": "Title"
+       },
+       {
+        "id": "b",
+        "t": "rect",
+        "x": 5,
+        "y": 5,
+        "w": 20,
+        "h": 20,
+        "fill": "#ff0000"
+       }
+      ]
+     }
+    ]
+   }
   }
  ],
  "start": {

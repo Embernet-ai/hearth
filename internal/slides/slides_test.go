@@ -43,6 +43,25 @@ func sampleOps() []Op {
 	}
 }
 
+// sampleOps2 are the edits of group 2 (paragraph spacing, baseline, connectors, backgrounds, layouts); they are in the vectors but not in the file round trips.
+func sampleOps2() []Op {
+	return []Op{
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "pb": 6.0, "pa": 12.0, "li": 30.0, "fi": -15.0, "bl": "sup"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "pic", "rc": "sepia"})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "cx", "t": "elbow", "x": 100.0, "y": 100.0, "w": 200.0, "h": 120.0, "ca": "e3", "cas": "r", "cb": "pic", "cbs": "t", "ah": true, "stroke": "#000000", "sw": 3.0})},
+		{T: "e", SID: "s1", El: el(map[string]any{"id": "e1", "runs": []any{map[string]any{"s": 0.0, "e": 4.0, "bl": "sub"}}})},
+		{T: "s~", ID: "s1", Bg: ptr("#112233"), Bg2: ptr("#aabbcc"), BgK: ptr("radial"), BgA: &ang, BgImg: ptr("data:image/png;base64,AAAA")},
+		{T: "an", ID: "s1", An: []Anim{{ID: "e1", Fx: "fade", On: "click", Bp: true}}},
+		{T: "ly+", At: 0, Slide: &Slide{ID: "l1", Name: "Photo left", Bg: "#ffffff", Els: []El{{ID: "a", T: "text", X: 1, Y: 1, W: 100, H: 50, Text: "Title"}}}},
+		{T: "e", SID: "ly:l1", El: el(map[string]any{"id": "b", "t": "rect", "x": 5.0, "y": 5.0, "w": 20.0, "h": 20.0, "fill": "#ff0000"})},
+		{T: "s~", ID: "ly:l1", Bg2: ptr("#00ff00"), BgK: ptr("linear"), Notes: ptr("Photo right")},
+		{T: "ly+", At: 1, Slide: &Slide{ID: "l2", Name: "Gone soon"}},
+		{T: "ly-", ID: "l2"},
+	}
+}
+
+var ang = 45.0
+
 func ptr(s string) *string { return &s }
 
 var yes = true
@@ -109,7 +128,7 @@ func TestVectors(t *testing.T) {
 	}
 	d := New("Deck")
 	var out []apply
-	for _, op := range sampleOps() {
+	for _, op := range append(sampleOps(), sampleOps2()...) {
 		if err := d.Apply(op); err != nil {
 			t.Fatal(err)
 		}

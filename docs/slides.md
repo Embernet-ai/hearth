@@ -18,8 +18,19 @@ people can work on the same deck at once; each sees the others' changes and whic
 * **Templates.** File > Templates opens a gallery of our own decks (pitch, project status, training, quarterly report, team intro). A new, empty deck becomes
   the template; any other deck gets the template's slides after its last slide.
 * **Present.** Full screen, arrow keys, space or a click to move, Esc to end.
-* **Files.** Import `.pptx` (text, shapes, pictures, backgrounds, and the positions that come from the slide layout). Tables, charts
-  and diagrams are not read. Download as PowerPoint; speaker notes stay in Hearth.
+* **Text.** Space before and after each paragraph, left indent, first line and hanging indents, superscript and subscript (Ctrl+. and Ctrl+,), all kept
+  in pptx files.
+* **Connectors.** Insert > Elbow connector or Curved connector. With two shapes selected it joins them, and its ends follow the shapes when they move; drag a
+  connector by hand and it lets go.
+* **Backgrounds.** Format > Background takes a color, a gradient between two colors (left to right, top to bottom, diagonal, radial) and a picture from the
+  computer or from Hearth files; All slides copies it to every slide.
+* **Pictures.** Insert > From Hearth files lists the pictures attached to documents you can open. Recolor gives a picture sepia, invert, blue, red, green,
+  purple, warm or cool.
+* **Animation by paragraph.** Turn on By paragraph for an animated text box and each paragraph arrives on its own click.
+* **Layouts.** View > Edit layouts makes a layout from the slide you are on or copies a built-in one; edit it on the stage like the master, rename it, delete
+  it, and start new slides from it.
+* **Files.** Import `.pptx` (text, shapes, groups, pictures, backgrounds, tables, charts, connectors, speaker notes, and the positions that come from the slide
+  layout). Download as PowerPoint with speaker notes, or as a PDF the server draws with real text.
 * **History, folders and archive** are the ones every document has.
 
 ## How it works
