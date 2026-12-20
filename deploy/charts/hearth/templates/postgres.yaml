@@ -51,7 +51,7 @@ metadata:
     app.kubernetes.io/component: postgres
 spec:
   serviceName: {{ include "hearth.postgres.fullname" . }}
-  replicas: 1
+  replicas: {{ if hasKey .Values.postgresql "replicas" }}{{ .Values.postgresql.replicas }}{{ else }}1{{ end }}
   selector:
     matchLabels:
       {{- include "hearth.componentSelectorLabels" (dict "root" . "component" "postgres") | nindent 6 }}
