@@ -25,6 +25,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 
@@ -76,7 +77,7 @@ func runCRMSync(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("discover the identity provider: %w", err)
 	}
-	client := emberops.New(emberops.Config{BaseURL: base, Service: &emberops.ClientCredentials{
+	client := emberops.New(emberops.Config{BaseURL: base, ReadRetryWait: crmReadRetryWait, Service: &emberops.ClientCredentials{
 		TokenURL: provider.Endpoint().TokenURL, ClientID: id, ClientSecret: secret, Scope: audience}})
 
 	orgID, ownerID, err := soleOwner(ctx, pools)
@@ -182,7 +183,7 @@ func runCRMTypesBackfill(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("discover the identity provider: %w", err)
 	}
-	client := emberops.New(emberops.Config{BaseURL: base, Service: &emberops.ClientCredentials{
+	client := emberops.New(emberops.Config{BaseURL: base, ReadRetryWait: crmReadRetryWait, Service: &emberops.ClientCredentials{
 		TokenURL: provider.Endpoint().TokenURL, ClientID: id, ClientSecret: secret, Scope: audience}})
 	orgID, ownerID, err := soleOwner(ctx, pools)
 	if err != nil {
@@ -224,3 +225,7 @@ func runCRMTypesBackfill(ctx context.Context, args []string) error {
 	}
 	return nil
 }
+
+// crmReadRetryWait is the first wait between the three tries of an EmberOPS read in the sync job: 4 s, then 8 s. One read that fails
+// because EmberOPS restarted under it no longer fails the hourly run; a failure that outlasts the waits still does.
+const crmReadRetryWait = 4 * time.Second

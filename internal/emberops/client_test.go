@@ -210,6 +210,49 @@ func TestReadsRetryTransientFailuresWritesDoNot(t *testing.T) {
 	}
 }
 
+// A read EmberOPS answers with 500, or whose answer is cut short, is tried again; a write is not. The wait comes from Config.ReadRetryWait.
+func TestReadsRetryAServerErrorAndACutShortAnswer(t *testing.T) {
+	var gets atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch gets.Add(1) {
+		case 1:
+			w.WriteHeader(http.StatusInternalServerError)
+		case 2:
+			w.Header().Set("Content-Length", "100")
+			_, _ = w.Write([]byte(`{"data"`))
+			// the handler returns with fewer bytes than promised: the client reads an unexpected EOF
+		default:
+			_, _ = w.Write([]byte(`{"data":[]}`))
+		}
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	c := emberops.New(emberops.Config{BaseURL: u, Service: emberops.StaticToken("t"), ReadRetryWait: time.Millisecond})
+	if _, err := c.List(context.Background(), emberops.ListQuery{Doctype: "Task", Fields: []string{"name"}}); err != nil {
+		t.Fatal(err)
+	}
+	if gets.Load() != 3 {
+		t.Fatalf("gets=%d, want 3", gets.Load())
+	}
+}
+
+func TestReadsGiveUpAfterThreeTries(t *testing.T) {
+	var gets atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gets.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	c := emberops.New(emberops.Config{BaseURL: u, Service: emberops.StaticToken("t"), ReadRetryWait: time.Millisecond})
+	if _, err := c.List(context.Background(), emberops.ListQuery{Doctype: "Task", Fields: []string{"name"}}); err == nil {
+		t.Fatal("a persistent failure must still be reported")
+	}
+	if gets.Load() != 3 {
+		t.Fatalf("gets=%d, want 3", gets.Load())
+	}
+}
+
 func TestClientCredentialsCachesUntilExpiry(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
