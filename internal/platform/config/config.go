@@ -649,7 +649,6 @@ func Load() (*Config, error) {
 
 	loadBackend(cfg, fail)
 	loadUniversity(cfg, fail)
-	cfg.EmbedOrigins = embedOrigins(cfg)
 	loadVordSync(cfg, fail)
 
 	d, err := time.ParseDuration(envOr("HEARTH_SHUTDOWN_TIMEOUT", "20s"))
@@ -788,6 +787,8 @@ func loadUniversity(cfg *Config, fail func(string, ...any)) {
 	}
 	cfg.UniversityTokenURL = strings.TrimSpace(os.Getenv("HEARTH_UNIVERSITY_TOKEN_URL"))
 	cfg.UniversityPublicURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_UNIVERSITY_PUBLIC_URL")), "/")
+	// Computed after the University address is read: the origins that may frame the chat and call the search include it.
+	cfg.EmbedOrigins = embedOrigins(cfg)
 	if raw == "" {
 		if cfg.UniversityClientID != "" || cfg.UniversityClientSecret != "" {
 			fail("HEARTH_UNIVERSITY_URL is required when HEARTH_UNIVERSITY_CLIENT_ID or HEARTH_UNIVERSITY_CLIENT_SECRET is set")
