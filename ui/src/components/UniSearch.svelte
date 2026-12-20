@@ -3,7 +3,7 @@
   // and type, then "See all results". Enter with nothing highlighted opens /search, where the filters are.
   import { router } from '../lib/router.svelte';
   import { usearch, openSearch, closeSearch } from '../lib/usearch.svelte';
-  import { run, ordered, status, toHits, quick, MIN_CHARS, searchURL, emptyFilters, type USearchState, type Hit } from '../lib/usearch';
+  import { runQuick, quickStatus, quick, MIN_CHARS, searchURL, emptyFilters, type QuickState, type Hit } from '../lib/usearch';
   import { iconPaths } from '../lib/usearchicons';
   import { searchHook } from '../lib/searchhook';
   import { layer } from '../lib/kbd';
@@ -14,7 +14,7 @@
   const ALL = '__all';
 
   let query = $state('');
-  let st = $state<USearchState | null>(null);
+  let st = $state<QuickState | null>(null);
   let activeId = $state('');
   let input = $state<HTMLInputElement | null>(null);
   let drop = $state<HTMLDivElement | null>(null);
@@ -24,11 +24,10 @@
   let recent = $state<string[]>(readRecent());
 
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
-  const all = $derived(st ? toHits(ordered(st)) : []);
-  const hits = $derived(quick(all));
+  const hits = $derived(st ? quick(st.hits) : []);
   const ready = $derived(query.trim().length >= MIN_CHARS);
   const searching = $derived(!!st && st.pending.length > 0);
-  const line = $derived(st ? status(st) : '');
+  const line = $derived(st ? quickStatus(st) : '');
   const nothing = $derived(ready && !!st && st.pending.length === 0 && hits.length === 0);
   // Rows in the order they are drawn: grouped by app then type, then the "See all" line.
   const groups = $derived.by(() => {
@@ -119,7 +118,7 @@
     if (!opened) return;
     if (q.length < MIN_CHARS) { st = null; return; }
     const ctl = new AbortController();
-    const t = setTimeout(() => void run(q, ctl.signal, (s) => (st = s)), 140);
+    const t = setTimeout(() => void runQuick(q, ctl.signal, (s) => (st = s)), 140);
     return () => { clearTimeout(t); ctl.abort(); };
   });
 

@@ -1,153 +1,42 @@
-// The top bar's search: what the panel asks the server, how the answers that arrive one at a time are put together, and the order
-// they are shown in. No DOM in here, so it runs under node's test runner.
-
-export interface UItem {
-  id: string;
-  /** Escaped text with <mark> around the matching words; drawn as HTML. */
-  title: string;
-  snippet?: string;
-  meta?: string;
-  href: string;
-  external?: boolean;
-  icon: string;
-  /** RFC 3339, when the source says. */
-  updated?: string;
-  owner?: string;
-  place?: string;
-  status?: string;
-  tags?: string[];
-}
-
-export interface UGroup {
-  key: string;
-  label: string;
-  system: 'hearth' | 'ops';
-  items: UItem[];
-}
-
-export interface UEvent {
-  source: string;
-  groups?: UGroup[];
-  error?: string;
-  unavailable?: string;
-  engine?: string;
-}
-
-/** What one request asks for. Hearth's quick sources go together, the mailbox and EmberOps each on their own so a slow one never holds the rest. */
-export const REQUESTS: { id: string; sources: string }[] = [
-  { id: 'local', sources: 'docs,chat,people' },
-  { id: 'mail', sources: 'mail' },
-  { id: 'ops', sources: 'ops' },
-];
-
-/** The sources a request covers, and what to call them when one is slow or down. */
-export const SOURCE_NAMES: Record<string, string> = { docs: 'Hearth', chat: 'Chat', people: 'People', mail: 'Mail', ops: 'EmberOps' };
-
-export const HEARTH_ORDER = ['task', 'document', 'contact', 'company', 'deal', 'note', 'file', 'chat', 'mail', 'person'];
+// The top field and the /search page: what they ask the one cross-app search (GET /api/search, the shape in codex
+// work/notes/2026-12-20-search-result-contract.md), how its answer becomes rows, and the filters kept in the address. No DOM in here,
+// so it runs under node's test runner.
 
 export const MIN_CHARS = 2;
+export const PAGE_SIZE = 10;
 
-export interface USearchState {
-  query: string;
-  /** Groups by key, as they arrived. */
-  groups: Record<string, UGroup>;
-  /** Requests still out. */
-  pending: string[];
-  /** Why a source has nothing to show: a sentence for a person, by source. */
-  notes: Record<string, string>;
-  errors: Record<string, string>;
+export interface ApiPerson { id: string; name: string }
+export interface ApiHit {
+  app: string;
+  type: string;
+  id: string;
+  /** Escaped text with <mark> around the matching words. */
+  title: string;
+  breadcrumb: string[];
+  /** Escaped text with <mark> around the matching words. */
+  snippet: string;
+  url: string;
+  external: boolean;
+  owner?: ApiPerson;
+  updated?: string;
+  status?: string;
+  tags: string[];
+  place?: ApiPerson;
 }
-
-export function begin(query: string): USearchState {
-  return { query, groups: {}, pending: REQUESTS.map((r) => r.id), notes: {}, errors: {} };
+export interface ApiFacet { key: string; label: string; n: number; app?: string }
+export interface ApiResponse {
+  q: string;
+  total: number;
+  page: number;
+  size: number;
+  hits: ApiHit[];
+  facets?: Partial<Record<'app' | 'type' | 'person' | 'place' | 'status' | 'tag', ApiFacet[]>>;
+  partial: { app: string; note: string }[];
+  tookMs?: number;
 }
-
-/** Put one event into the state. Returns a new state; the old one is left as it was. */
-export function merge(s: USearchState, e: UEvent): USearchState {
-  const groups = { ...s.groups };
-  for (const g of e.groups ?? []) {
-    const have = groups[g.key];
-    groups[g.key] = have ? { ...have, items: [...have.items, ...g.items.filter((i) => !have.items.some((h) => h.id === i.id))] } : g;
-  }
-  const notes = { ...s.notes };
-  const errors = { ...s.errors };
-  if (e.unavailable) notes[e.source] = e.unavailable;
-  if (e.error) errors[e.source] = e.error;
-  return { ...s, groups, notes, errors };
-}
-
-export function settle(s: USearchState, id: string): USearchState {
-  return { ...s, pending: s.pending.filter((p) => p !== id) };
-}
-
-/** Hearth's groups in the house order, then EmberOps' in the order they arrived. */
-export function ordered(s: USearchState): UGroup[] {
-  const all = Object.values(s.groups);
-  const rank = (g: UGroup) => (g.system === 'ops' ? 100 : HEARTH_ORDER.indexOf(g.key) >= 0 ? HEARTH_ORDER.indexOf(g.key) : 50);
-  return all.map((g, i) => ({ g, i })).sort((a, b) => rank(a.g) - rank(b.g) || a.i - b.i).map((x) => x.g);
-}
-
-export function flat(groups: UGroup[]): UItem[] {
-  return groups.flatMap((g) => g.items);
-}
-
-/** The one line under the results: what is still being searched, or what could not be. Empty when there is nothing to say. */
-export function status(s: USearchState): string {
-  const parts: string[] = [];
-  if (s.pending.includes('ops')) parts.push('Searching EmberOps…');
-  else if (s.pending.includes('mail')) parts.push('Searching mail…');
-  else if (s.pending.length) parts.push('Searching…');
-  for (const [src, msg] of Object.entries(s.errors)) parts.push(`${SOURCE_NAMES[src] ?? src} ${msg}.`);
-  for (const [src, msg] of Object.entries(s.notes)) if (src === 'ops') parts.push(`EmberOps: ${msg}.`);
-  return parts.join(' ');
-}
-
-export type Fetcher = (url: string, signal: AbortSignal) => Promise<{ events: UEvent[] }>;
-
-export const defaultFetcher: Fetcher = async (url, signal) => {
-  const r = await fetch(url, { signal, headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-  if (!r.ok) throw new Error(String(r.status));
-  return r.json();
-};
-
-/**
- * Ask every request at once and call onUpdate with the state each time one answers. Returns when all have. A request that fails
- * is a note in the state, not a thrown error; an aborted one says nothing.
- */
-export async function run(query: string, signal: AbortSignal, onUpdate: (s: USearchState) => void, fetcher: Fetcher = defaultFetcher): Promise<void> {
-  let state = begin(query);
-  onUpdate(state);
-  await Promise.all(
-    REQUESTS.map(async (r) => {
-      try {
-        const res = await fetcher(`/search/unified?q=${encodeURIComponent(query)}&source=${r.sources}`, signal);
-        if (signal.aborted) return;
-        for (const e of res.events ?? []) state = merge(state, e);
-      } catch {
-        if (signal.aborted) return;
-        state = merge(state, { source: r.id === 'local' ? 'docs' : r.id, error: 'could not be searched right now' });
-      }
-      if (signal.aborted) return;
-      state = settle(state, r.id);
-      onUpdate(state);
-    }),
-  );
-}
-
-/**
- * Text from the server is escaped with <mark> around matches and nothing else is HTML. This drops any other tag anyway, so a page
- * never draws markup that did not come from the search's own highlighter. (Text is escaped by the server, so a literal "<" in a
- * title arrives as &lt; and is untouched here.)
- */
-export function marked(s: string | undefined): string {
-  return (s ?? '').replace(/<(?!\/?mark>)[^>]*>/gi, '');
-}
-
-
-// ---- the one result shape both the dropdown and the /search page draw (work/notes/2026-12-20-search-result-contract.md) ----
 
 export interface Hit {
-  app: 'hearth' | 'ops';
+  app: string;
   appLabel: string;
   type: string;
   typeLabel: string;
@@ -165,21 +54,37 @@ export interface Hit {
   tags: string[];
 }
 
-export const APP_LABELS: Record<string, string> = { hearth: 'Hearth', ops: 'EmberOps' };
+export const APP_LABELS: Record<string, string> = { hearth: 'Hearth', thoth: 'Thoth', ops: 'EmberOps', university: 'University' };
 
-/** Groups from the server, flattened to hits in the house order. The server's group is the hit's type. */
-export function toHits(groups: UGroup[]): Hit[] {
-  const out: Hit[] = [];
-  for (const g of groups) {
-    for (const i of g.items) {
-      out.push({
-        app: g.system, appLabel: APP_LABELS[g.system] ?? g.system, type: g.key, typeLabel: g.label, id: i.id, title: i.title,
-        snippet: i.snippet ?? '', breadcrumb: i.meta ?? '', url: i.href, external: !!i.external, icon: i.icon,
-        updated: i.updated ?? '', owner: i.owner ?? '', place: i.place ?? '', status: i.status ?? '', tags: i.tags ?? [],
-      });
-    }
-  }
-  return out;
+/** The glyph for a kind of thing, from what the API calls its type. */
+export function iconFor(type: string): string {
+  const t = type.toLowerCase().replace(/[^a-z]+/g, '');
+  const known: Record<string, string> = { task: 'task', document: 'doc', wiki: 'doc', file: 'file', contact: 'contact', company: 'company', deal: 'deal', note: 'note', chat: 'chat', message: 'chat', channel: 'chat', mail: 'mail', person: 'person', event: 'plan', form: 'doc', ticket: 'task', article: 'doc', course: 'doc', lesson: 'doc' };
+  if (known[t]) return known[t];
+  if (/workorder/.test(t)) return 'workorder';
+  if (/asset/.test(t)) return 'asset';
+  if (/purchase|supplier/.test(t)) return 'purchase';
+  if (/item/.test(t)) return 'item';
+  if (/plan|inspection/.test(t)) return 'plan';
+  return 'doc';
+}
+
+/** A readable plural for a type key the API sends: "work_order" is "Work orders". */
+export function typeLabel(type: string, facets?: ApiFacet[]): string {
+  const f = facets?.find((x) => x.key === type);
+  if (f?.label) return plural(f.label);
+  return plural(type.charAt(0).toUpperCase() + type.slice(1).replace(/[_-]+/g, ' '));
+}
+function plural(s: string): string {
+  return /s$/i.test(s) ? s : /y$/i.test(s) ? s.slice(0, -1) + 'ies' : s + 's';
+}
+
+export function fromApi(h: ApiHit, typeFacets?: ApiFacet[]): Hit {
+  return {
+    app: h.app, appLabel: APP_LABELS[h.app] ?? h.app, type: h.type, typeLabel: typeLabel(h.type, typeFacets), id: h.id, title: h.title,
+    snippet: h.snippet ?? '', breadcrumb: (h.breadcrumb ?? []).join(' / '), url: h.url, external: !!h.external, icon: iconFor(h.type),
+    updated: h.updated ?? '', owner: h.owner?.name ?? '', place: h.place?.name ?? '', status: h.status ?? '', tags: h.tags ?? [],
+  };
 }
 
 export interface Filters {
@@ -194,13 +99,11 @@ export interface Filters {
 }
 
 export const emptyFilters = (): Filters => ({ app: [], type: [], person: [], place: [], status: [], tag: [], from: '', to: '' });
-const LISTS = ['app', 'type', 'person', 'place', 'status', 'tag'] as const;
+export const LISTS = ['app', 'type', 'person', 'place', 'status', 'tag'] as const;
+/** The API takes one person, one place and one status; the rest take several. */
+export const SINGLE: readonly string[] = ['person', 'place', 'status'];
 
-export interface SearchURL {
-  q: string;
-  filters: Filters;
-  page: number;
-}
+export interface SearchURL { q: string; filters: Filters; page: number }
 
 /** Every filter lives in the address: ?q=...&app=hearth&type=task&from=2026-01-01&page=2. */
 export function parseSearchURL(search: string): SearchURL {
@@ -213,73 +116,107 @@ export function parseSearchURL(search: string): SearchURL {
   return { q: (u.get('q') ?? '').trim(), filters: f, page };
 }
 
-export function searchURL(q: string, f: Filters, page = 1): string {
+function params(q: string, f: Filters): URLSearchParams {
   const u = new URLSearchParams();
   u.set('q', q);
   for (const k of LISTS) for (const v of f[k]) u.append(k, v);
   if (f.from) u.set('from', f.from);
   if (f.to) u.set('to', f.to);
+  return u;
+}
+
+/** The address of the search page. */
+export function searchURL(q: string, f: Filters, page = 1): string {
+  const u = params(q, f);
   if (page > 1) u.set('page', String(page));
   return '/search?' + u.toString();
+}
+
+/** The address of the API call for the page, or for the dropdown (quick). */
+export function apiURL(q: string, f: Filters, page: number, size: number, quickMode = false): string {
+  const u = params(q, f);
+  u.set('page', String(page));
+  u.set('size', String(size));
+  if (quickMode) u.set('quick', '1');
+  return '/api/search?' + u.toString();
 }
 
 export function activeCount(f: Filters): number {
   return LISTS.reduce((n, k) => n + f[k].length, 0) + (f.from ? 1 : 0) + (f.to ? 1 : 0);
 }
 
-function pass(h: Hit, f: Filters, skip?: keyof Filters): boolean {
-  const has = (k: (typeof LISTS)[number], v: string | string[]) => skip === k || !f[k].length || (Array.isArray(v) ? v.some((x) => f[k].includes(x)) : f[k].includes(v));
-  if (!has('app', h.app) || !has('type', h.type) || !has('person', h.owner) || !has('place', h.place) || !has('status', h.status) || !has('tag', h.tags)) return false;
-  if ((f.from || f.to) && skip !== 'from') {
-    const t = Date.parse(h.updated);
-    if (Number.isNaN(t)) return false;
-    if (f.from && t < Date.parse(f.from + 'T00:00:00')) return false;
-    if (f.to && t > Date.parse(f.to + 'T23:59:59')) return false;
-  }
-  return true;
+export type Fetcher = (url: string, signal: AbortSignal) => Promise<ApiResponse>;
+
+export const defaultFetcher: Fetcher = async (url, signal) => {
+  const r = await fetch(url, { signal, headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+  if (!r.ok) throw new Error(String(r.status));
+  return r.json();
+};
+
+/** The dropdown asks Hearth and the other apps separately, so a slow sibling never holds the quick answer back. */
+export const QUICK_REQUESTS: { id: string; apps: string[] }[] = [
+  { id: 'hearth', apps: ['hearth'] },
+  { id: 'others', apps: ['thoth', 'ops', 'university'] },
+];
+
+export interface QuickState {
+  query: string;
+  hits: Hit[];
+  pending: string[];
+  failed: string[];
+  notes: string[];
 }
 
-export function applyFilters(hits: Hit[], f: Filters): Hit[] {
-  return hits.filter((h) => pass(h, f));
+export function beginQuick(query: string): QuickState {
+  return { query, hits: [], pending: QUICK_REQUESTS.map((r) => r.id), failed: [], notes: [] };
 }
 
-export interface Facet {
-  key: string;
-  label: string;
-  n: number;
-}
-
-export type Facets = Record<(typeof LISTS)[number], Facet[]>;
-
-/** Counts for each filter, taken over the hits that pass every OTHER filter, so choosing one does not zero its siblings. */
-export function facets(hits: Hit[], f: Filters): Facets {
-  const out = {} as Facets;
-  const get: Record<(typeof LISTS)[number], (h: Hit) => { key: string; label: string }[]> = {
-    app: (h) => [{ key: h.app, label: h.appLabel }],
-    type: (h) => [{ key: h.type, label: h.typeLabel }],
-    person: (h) => (h.owner ? [{ key: h.owner, label: h.owner }] : []),
-    place: (h) => (h.place ? [{ key: h.place, label: h.place }] : []),
-    status: (h) => (h.status ? [{ key: h.status, label: h.status }] : []),
-    tag: (h) => h.tags.map((t) => ({ key: t, label: t })),
-  };
-  for (const k of LISTS) {
-    const m = new Map<string, Facet>();
-    for (const h of hits) {
-      if (!pass(h, f, k)) continue;
-      for (const v of get[k](h)) {
-        const have = m.get(v.key);
-        if (have) have.n += 1;
-        else m.set(v.key, { key: v.key, label: v.label, n: 1 });
+/**
+ * Ask every request at once and call onUpdate with the state each time one answers. A request that fails is a note in the state, not a
+ * thrown error; an aborted one says nothing.
+ */
+export async function runQuick(query: string, signal: AbortSignal, onUpdate: (s: QuickState) => void, fetcher: Fetcher = defaultFetcher): Promise<void> {
+  let state = beginQuick(query);
+  onUpdate(state);
+  await Promise.all(
+    QUICK_REQUESTS.map(async (r) => {
+      try {
+        const f = emptyFilters();
+        f.app = r.apps;
+        const res = await fetcher(apiURL(query, f, 1, 30, true), signal);
+        if (signal.aborted) return;
+        const got = (res.hits ?? []).map((h) => fromApi(h));
+        const have = new Set(state.hits.map((h) => h.app + ':' + h.url));
+        state = { ...state, hits: [...state.hits, ...got.filter((h) => !have.has(h.app + ':' + h.url))].sort((a, b) => APP_ORDER(a.app) - APP_ORDER(b.app)), notes: [...state.notes, ...(res.partial ?? []).map((p) => `${APP_LABELS[p.app] ?? p.app}: ${p.note}`)] };
+      } catch {
+        if (signal.aborted) return;
+        state = { ...state, failed: [...state.failed, r.id] };
       }
-    }
-    // A chosen value stays listed at zero so it can be unticked.
-    for (const v of f[k]) if (!m.has(v)) m.set(v, { key: v, label: v, n: 0 });
-    out[k] = [...m.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
-  }
-  return out;
+      if (signal.aborted) return;
+      state = { ...state, pending: state.pending.filter((p) => p !== r.id) };
+      onUpdate(state);
+    }),
+  );
 }
 
-export const PAGE_SIZE = 10;
+const APP_ORDER = (app: string) => ({ hearth: 0, thoth: 1, ops: 2, university: 3 })[app as 'hearth'] ?? 9;
+
+/** The one line under the dropdown: what is still being searched, or what could not be. Empty when there is nothing to say. */
+export function quickStatus(s: QuickState): string {
+  const parts: string[] = [];
+  if (s.pending.length) parts.push('Searching…');
+  if (s.failed.length) parts.push('Some results could not be searched right now.');
+  parts.push(...s.notes.map((n) => n + '.'));
+  return parts.join(' ');
+}
+
+/**
+ * Text from the server is escaped with <mark> around matches and nothing else is HTML. This drops any other tag anyway, so a page
+ * never draws markup that did not come from the search's own highlighter.
+ */
+export function marked(s: string | undefined): string {
+  return (s ?? '').replace(/<(?!\/?mark>)[^>]*>/gi, '');
+}
 
 /** The dropdown's rows: the best few of every app and type, best first, so one busy group never fills it. */
 export function quick(hits: Hit[], max = 8, perType = 3): Hit[] {

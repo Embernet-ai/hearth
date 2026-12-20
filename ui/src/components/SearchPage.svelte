@@ -2,8 +2,9 @@
   // @ts-nocheck
   // The search page: the cited answer on top, then every hit the person may open, across Hearth and EmberOps, with filters that live
   // in the address. The top field's dropdown sends Enter here.
+  import { untrack } from 'svelte';
   import { router } from '../lib/router.svelte';
-  import { run, ordered, toHits, status, applyFilters, facets, parseSearchURL, searchURL, activeCount, emptyFilters, dedupeBy, PAGE_SIZE, MIN_CHARS } from '../lib/usearch';
+  import { fromApi, apiURL, defaultFetcher, parseSearchURL, searchURL, activeCount, emptyFilters, SINGLE, APP_LABELS, PAGE_SIZE, MIN_CHARS, type ApiResponse, type ApiFacet, type Filters } from '../lib/usearch';
   import AskCard from './AskCard.svelte';
   import ResultRow from './ResultRow.svelte';
 
@@ -11,56 +12,66 @@
 
   const start = parseSearchURL(location.search);
   let q = $state(start.q);
-  let filters = $state(start.filters);
+  let filters = $state<Filters>(start.filters);
   let pageNo = $state(start.page);
-  let st = $state(null);
+  let res = $state<ApiResponse | null>(null);
+  let loading = $state(false);
+  let failed = $state(false);
   let panel = $state(typeof matchMedia === 'function' ? !matchMedia('(max-width: 860px)').matches : true);
   let sheet = $state(false);
-  let wrote = '';
 
-  // A new question arriving by the router (the top field) replaces this one; our own filter edits do not come back through it.
+  // A new question arriving by the router (the top field) replaces this one; our own filter edits only touch the address bar.
   $effect(() => {
     const cur = router.current;
-    if (cur === wrote) return;
     const p = parseSearchURL(new URL(cur, location.origin).search);
-    q = p.q; filters = p.filters; pageNo = p.page;
+    untrack(() => {
+      if (p.q === q && JSON.stringify(p.filters) === JSON.stringify(filters) && p.page === pageNo) return;
+      q = p.q; filters = p.filters; pageNo = p.page;
+    });
   });
 
-  function write(replacePage = true) {
-    const url = searchURL(q, filters, pageNo);
-    wrote = url;
-    history.replaceState(null, '', url);
+  function write() {
+    history.replaceState(null, '', searchURL(q, filters, pageNo));
   }
-  function setFilters(f) { filters = f; pageNo = 1; write(); }
-  function toggle(k, v) {
-    const on = filters[k].includes(v);
-    setFilters({ ...filters, [k]: on ? filters[k].filter((x) => x !== v) : [...filters[k], v] });
+  function setFilters(f: Filters) { filters = f; pageNo = 1; write(); }
+  function toggle(k: keyof Filters, v: string) {
+    const list = filters[k] as string[];
+    const on = list.includes(v);
+    const next = on ? list.filter((x) => x !== v) : SINGLE.includes(k) ? [v] : [...list, v];
+    setFilters({ ...filters, [k]: next });
   }
-  function setDate(k, v) { setFilters({ ...filters, [k]: v }); }
+  function setDate(k: 'from' | 'to', v: string) { setFilters({ ...filters, [k]: v }); }
   function clearAll() { setFilters(emptyFilters()); }
-  function goPage(n) { pageNo = n; write(); window.scrollTo({ top: 0 }); }
+  function goPage(n: number) { pageNo = n; write(); window.scrollTo({ top: 0 }); }
 
+  // Every change to the question, the filters or the page is one call to the shared search; the one before it is given up.
   $effect(() => {
     const text = q.trim();
-    if (text.length < MIN_CHARS) { st = null; return; }
+    const f = $state.snapshot(filters);
+    const n = pageNo;
+    if (text.length < MIN_CHARS) { res = null; return; }
     const ctl = new AbortController();
-    void run(text, ctl.signal, (s) => (st = s));
+    loading = true;
+    failed = false;
+    defaultFetcher(apiURL(text, f, n, PAGE_SIZE), ctl.signal)
+      .then((r) => { if (!ctl.signal.aborted) { res = r; loading = false; } })
+      .catch(() => { if (!ctl.signal.aborted) { failed = true; loading = false; } });
     return () => ctl.abort();
   });
 
-  const all = $derived(st ? dedupeBy(toHits(ordered(st)), (h) => h.app + ':' + h.url) : []);
-  const shown = $derived(applyFilters(all, filters));
-  const fac = $derived(facets(all, filters));
-  const pages = $derived(Math.max(1, Math.ceil(shown.length / PAGE_SIZE)));
+  const typeFacets = $derived(res?.facets?.type ?? []);
+  const hits = $derived((res?.hits ?? []).map((h) => fromApi(h, typeFacets)));
+  const total = $derived(res?.total ?? 0);
+  const pages = $derived(Math.max(1, Math.ceil(total / PAGE_SIZE)));
   const cur = $derived(Math.min(pageNo, pages));
-  const slice = $derived(shown.slice((cur - 1) * PAGE_SIZE, cur * PAGE_SIZE));
-  const searching = $derived(!!st && st.pending.length > 0);
-  const line = $derived(st ? status(st) : '');
   const n = $derived(activeCount(filters));
   const typed = $derived(q.trim().length >= MIN_CHARS);
-  const FACETS = [['type', 'Type'], ['person', 'Person'], ['place', 'Department, folder or space'], ['status', 'Status'], ['tag', 'Tags']];
-  const apps = $derived(fac.app);
-  const appTotal = $derived(apps.reduce((s, a) => s + a.n, 0));
+  const notes = $derived((res?.partial ?? []).map((p) => `${APP_LABELS[p.app] ?? p.app}: ${p.note}.`).join(' '));
+  const appFacets = $derived<ApiFacet[]>(res?.facets?.app ?? []);
+  const appTotal = $derived(appFacets.reduce((s, a) => s + a.n, 0));
+  const FACETS = [['type', 'Type'], ['person', 'Person'], ['place', 'Department, folder or space'], ['status', 'Status'], ['tag', 'Tags']] as const;
+  const fac = (k: string): ApiFacet[] => (res?.facets as any)?.[k] ?? [];
+  const chosen = (k: keyof Filters, v: string) => (filters[k] as string[]).includes(v);
 </script>
 
 {#snippet filterBody()}
@@ -69,15 +80,15 @@
     {#if n}<button type="button" class="sp-link" onclick={clearAll}>Clear all ({n})</button>{/if}
   </div>
   <fieldset class="sp-fs"><legend>App</legend>
-    {#each fac.app as f (f.key)}
-      <label class="sp-check"><input type="checkbox" checked={filters.app.includes(f.key)} onchange={() => toggle('app', f.key)}><span>{f.label}</span><em>{f.n}</em></label>
+    {#each appFacets as f (f.key)}
+      <label class="sp-check"><input type="checkbox" checked={chosen('app', f.key)} onchange={() => toggle('app', f.key)}><span>{f.label}</span><em>{f.n}</em></label>
     {/each}
   </fieldset>
   {#each FACETS as [k, label] (k)}
-    {#if fac[k].length}
+    {#if fac(k).length}
       <fieldset class="sp-fs"><legend>{label}</legend>
-        {#each fac[k].slice(0, 8) as f (f.key)}
-          <label class="sp-check"><input type="checkbox" checked={filters[k].includes(f.key)} onchange={() => toggle(k, f.key)}><span>{f.label}</span><em>{f.n}</em></label>
+        {#each fac(k).slice(0, 8) as f (f.key)}
+          <label class="sp-check"><input type="checkbox" checked={chosen(k, f.key)} onchange={() => toggle(k, f.key)}><span>{f.label}</span><em>{f.n}</em></label>
         {/each}
       </fieldset>
     {/if}
@@ -88,10 +99,10 @@
   </fieldset>
 {/snippet}
 
-<section class="sp" aria-busy={searching}>
+<section class="sp" aria-busy={loading}>
   <div class="sp-head">
     <h1>{#if typed}Results for “{q.trim()}”{:else}Search{/if}</h1>
-    {#if typed}<p class="sp-count" role="status">{#if searching && !all.length}Searching…{:else}{shown.length} {shown.length === 1 ? 'result' : 'results'}{#if searching} so far{/if}{/if}</p>{/if}
+    {#if typed}<p class="sp-count" role="status">{#if loading && !res}Searching…{:else}{total} {total === 1 ? 'result' : 'results'}{/if}</p>{/if}
   </div>
 
   {#if typed}
@@ -104,7 +115,7 @@
     <div class="sp-bar">
       <div class="sp-tabs" role="tablist" aria-label="App">
         <button type="button" role="tab" class="sp-tab" class:on={!filters.app.length} aria-selected={!filters.app.length} onclick={() => setFilters({ ...filters, app: [] })}>All <em>{appTotal}</em></button>
-        {#each apps as a (a.key)}
+        {#each appFacets as a (a.key)}
           <button type="button" role="tab" class="sp-tab" class:on={filters.app.length === 1 && filters.app[0] === a.key} aria-selected={filters.app.length === 1 && filters.app[0] === a.key} onclick={() => setFilters({ ...filters, app: [a.key] })}>{a.label} <em>{a.n}</em></button>
         {/each}
       </div>
@@ -116,20 +127,22 @@
     <div class="sp-cols" class:nopanel={!panel}>
       {#if panel}<aside class="sp-filters" aria-label="Filters">{@render filterBody()}</aside>{/if}
       <div class="sp-list" role="listbox" aria-label="Results">
-        {#if searching && !slice.length}
+        {#if loading && !hits.length}
           <div class="sp-skel" aria-hidden="true">{#each [0, 1, 2, 3, 4, 5] as k (k)}<div class="sp-skel-row"><i></i><div><b></b><u></u></div></div>{/each}</div>
-        {:else if !slice.length}
+        {:else if failed}
+          <div class="sp-empty"><strong>Search could not be reached</strong><span>Check the connection and try again.</span><button type="button" class="sp-link" onclick={() => location.reload()}>Try again</button></div>
+        {:else if !hits.length}
           <div class="sp-empty">
             <strong>{n ? 'No results with these filters' : 'Nothing found for “' + q.trim() + '”'}</strong>
             <span>{n ? 'Take a filter off, or clear them all.' : 'Try fewer words, or check the spelling.'}</span>
             {#if n}<button type="button" class="sp-link" onclick={clearAll}>Clear all filters</button>{/if}
           </div>
         {:else}
-          {#each slice as h (h.app + ':' + h.id)}
+          {#each hits as h (h.app + ':' + h.id)}
             <ResultRow hit={h} onopen={(e) => { if (!h.external && e.button === 0 && !e.ctrlKey && !e.metaKey) { e.preventDefault(); router.go(h.url); } }} />
           {/each}
         {/if}
-        {#if line}<p class="sp-status" role="status">{line}</p>{/if}
+        {#if notes}<p class="sp-status" role="status">{notes}</p>{/if}
         {#if pages > 1}
           <nav class="sp-pager" aria-label="Pages">
             <button type="button" disabled={cur <= 1} onclick={() => goPage(cur - 1)}>Previous</button>
@@ -146,7 +159,7 @@
       <button type="button" class="sp-scrim" aria-label="Close filters" onclick={() => (sheet = false)}></button>
       <div class="sp-sheet" role="dialog" aria-label="Filters">
         {@render filterBody()}
-        <button type="button" class="sp-done" onclick={() => (sheet = false)}>Show {shown.length} {shown.length === 1 ? 'result' : 'results'}</button>
+        <button type="button" class="sp-done" onclick={() => (sheet = false)}>Show {total} {total === 1 ? 'result' : 'results'}</button>
       </div>
     </div>
   {/if}
