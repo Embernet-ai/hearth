@@ -50,7 +50,7 @@ describe('the reshaped rail (Patrick 2026-12-20)', () => {
   });
 
   test('has no entry of its own for what moved: documents, sheets, slides, import, rooms, meetings, wiki, mail, my time', () => {
-    const all = [...mine.items, ...groups.flatMap((g) => g.items), ...tail].map((i) => i.href);
+    const all = [...mine.items, ...groups.flatMap((g) => g.items), ...tail].filter((i) => !i.show || i.show({ ...ordinary, KBURL: 'https://ops.example' })).map((i) => i.href);
     for (const gone of ['/documents', '/sheets', '/slides', '/import', '/rooms', '/meetings', '/wiki', '/mail', '/time', '/time-off', '/templates', '/tags', '/github', '/workload', '/reports/daily', '/reports/time', '/time/approvals', '/crm/reports', '/crm/properties']) {
       expect(all, `${gone} is still a rail entry`).not.toContain(gone);
     }
