@@ -260,6 +260,10 @@ type Config struct {
 	// emberops_vord addon to accept it. A signed-in person's token is requested
 	// with it, so their own permissions apply in EmberOPS.
 	EmberOPSAudience string
+	// ThothURL is the Thoth help desk's site root (HEARTH_THOTH_URL). With it the top bar's unified search asks Thoth as the person, and the
+	// sign-in asks Vord for ThothAudience (HEARTH_THOTH_AUDIENCE, default thoth-api) on the same access token. Empty means no Thoth.
+	ThothURL      string
+	ThothAudience string
 	// EmberOPSClientID and EmberOPSClientSecret are a Vord service client
 	// (client credentials) mapped to a Frappe service user. Used only where no
 	// person is present: importers, rules, scheduled work.
@@ -670,6 +674,8 @@ func loadBackend(cfg *Config, fail func(string, ...any)) {
 	cfg.Backend = strings.ToLower(strings.TrimSpace(envOr("HEARTH_BACKEND", BackendPostgres)))
 	raw := strings.TrimSpace(os.Getenv("HEARTH_EMBEROPS_URL"))
 	cfg.EmberOPSAudience = envOr("HEARTH_EMBEROPS_AUDIENCE", "emberops")
+	cfg.ThothURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_THOTH_URL")), "/")
+	cfg.ThothAudience = envOr("HEARTH_THOTH_AUDIENCE", "thoth-api")
 	cfg.EmberOPSClientID = strings.TrimSpace(os.Getenv("HEARTH_EMBEROPS_CLIENT_ID"))
 	cfg.EmberOPSClientSecret = os.Getenv("HEARTH_EMBEROPS_CLIENT_SECRET")
 

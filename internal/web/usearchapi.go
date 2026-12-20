@@ -58,6 +58,16 @@ func newUnifiedSearch(s *Server, d Deps) *usearch.Service {
 	if s.kbBase == "" {
 		u.Ops = nil
 	}
+	if d.Channels != nil {
+		u.Channels = channelListFinder{d.Channels}
+	}
+	if d.Calendar != nil {
+		u.Calendar = calendarFinder{d.Calendar}
+	}
+	if d.Forms.Enabled() {
+		u.Forms = formFinder{d.Forms}
+	}
+	u.Thoth = d.ThothSearch
 	return u
 }
 

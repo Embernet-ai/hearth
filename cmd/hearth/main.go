@@ -90,6 +90,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/slides"
 	"github.com/Embernet-ai/hearth/internal/social"
 	"github.com/Embernet-ai/hearth/internal/teams"
+	"github.com/Embernet-ai/hearth/internal/thothsearch"
 	"github.com/Embernet-ai/hearth/internal/timelog"
 	"github.com/Embernet-ai/hearth/internal/timeoff"
 	"github.com/Embernet-ai/hearth/internal/tools"
@@ -765,7 +766,7 @@ func run() error {
 		Mailbox: mailboxSvc, Assistant: aiSvc, Notebook: notebookSvc, AssistantKeySet: cfg.AssistantAPIKey != "", AssistantAudit: aiAudit,
 		Ops: opsLister(ops), Docs: set.Docs, Files: filesSvc, Auth: authSvc, Views: set.Views, Channels: channelsSvc, Machine: machineSvc, University: uniSvc, UniversityURL: cfg.UniversityPublicURL, Notify: notifySvc, Push: pushSvc, Rules: set.Rules, Engine: engine, Time: set.Time, Maint: set.Maint, PM: pm, Plant: set.Plant, CRM: set.CRM, Sales: salesFor(ops == nil || cfg.EmberOPSCRMParties != "emberops", crmSvc), CRMViews: crmviews.New(pools.Web), Mail: mailSvc, Blocks: blockSvc, Workspace: wsSvc, MailSettings: mailSettings, OrgMailer: orgMailer, Calls: callsSvc, Meetings: meetSvc,
 		Agents: agentsSvc, Connector: mcpSrv, Canvas: set.Canvas, API: apiSvc,
-		Offline: offlineSvc, Search: searchSvc, OpsSearch: opsSearcher(ops),
+		Offline: offlineSvc, Search: searchSvc, OpsSearch: opsSearcher(ops), ThothSearch: thothSearcher(cfg), SearchOrigins: cfg.EmbedOrigins,
 		Playground:   playground.New(pools.Web, azSvc, set.Plant, set.Docs, channelsSvc, set.Time, set.TimeOff),
 		TimeOff:      set.TimeOff,
 		Schedule:     schedSvc,
@@ -1129,12 +1130,24 @@ func oidcScopes(cfg *config.Config) []string {
 	if len(scopes) == 0 {
 		scopes = []string{"openid", "profile", "email"}
 	}
-	for _, sc := range scopes {
-		if sc == cfg.EmberOPSAudience {
-			return scopes
+	want := []string{cfg.EmberOPSAudience}
+	// The same access token also searches Thoth for the person, so it carries Thoth's audience too.
+	if cfg.ThothURL != "" && cfg.ThothAudience != "" {
+		want = append(want, cfg.ThothAudience)
+	}
+	out := append([]string(nil), scopes...)
+	for _, w := range want {
+		have := false
+		for _, sc := range out {
+			if sc == w {
+				have = true
+			}
+		}
+		if !have {
+			out = append(out, w)
 		}
 	}
-	return append(append([]string(nil), scopes...), cfg.EmberOPSAudience)
+	return out
 }
 
 // kickSpaceSync asks for a copy of Hearth's space structure into EmberOPS after
@@ -1273,6 +1286,14 @@ func opsSearcher(c *emberops.Client) usearch.OpsFinder {
 		return nil
 	}
 	return c
+}
+
+// thothSearcher is the Thoth search for the top bar, or a true nil when this install has no Thoth.
+func thothSearcher(cfg *config.Config) usearch.ThothFinder {
+	if c := thothsearch.New(cfg.ThothURL); c != nil {
+		return c
+	}
+	return nil
 }
 
 func opsLister(c *emberops.Client) crmops.Lister {

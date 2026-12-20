@@ -40,6 +40,11 @@ const (
 	SourceMail   = "mail"
 	SourcePeople = "people"
 	SourceOps    = "ops"
+	// SourceChannels, SourceCalendar and SourceForms are Hearth's own channels, events and forms; SourceThoth is the help desk.
+	SourceChannels = "channels"
+	SourceCalendar = "calendar"
+	SourceForms    = "forms"
+	SourceThoth    = "thoth"
 )
 
 // Item is one result.
@@ -57,6 +62,16 @@ type Item struct {
 	External bool   `json:"external,omitempty"`
 	// Icon names the glyph the client draws: task, doc, file, contact, company, deal, note, chat, mail, person, asset...
 	Icon string `json:"icon"`
+	// App and Type say where the result lives and what it is, for the one result list: app is hearth, thoth, ops or university,
+	// type is task, document, ticket, work_order, course and so on.
+	App  string `json:"app,omitempty"`
+	Type string `json:"type,omitempty"`
+	// Owner, Updated, Status and Place are what a source knows of the result, for the filters. Each is empty when the source does
+	// not say. Updated is RFC 3339.
+	Owner   string `json:"owner,omitempty"`
+	Updated string `json:"updated,omitempty"`
+	Status  string `json:"status,omitempty"`
+	Place   string `json:"place,omitempty"`
 }
 
 // Group is the results of one kind.
@@ -91,6 +106,15 @@ type Who struct {
 	Restricted bool
 	// CanPeople is whether they may open the people pages, which is what listing a person leads to.
 	CanPeople bool
+	// PerGroup is how many results a group keeps; zero means the dropdown's few.
+	PerGroup int
+}
+
+func (w Who) per() int {
+	if w.PerGroup > 0 {
+		return w.PerGroup
+	}
+	return perGroup
 }
 
 // DocFinder is Hearth's own search over documents, files and the CRM.
@@ -128,13 +152,49 @@ type OpsFinder interface {
 	GlobalSearch(ctx context.Context, text string, limit int) ([]emberops.SearchHit, error)
 }
 
+// EntryHit is one thing on the person's calendar, a channel or a form, in the plain shape the sources share.
+type EntryHit struct {
+	ID, Title, Detail, Href, Owner, Place, Status string
+	At                                            time.Time
+}
+
+// ChannelFinder lists the channels the person may see whose name or topic matches.
+type ChannelFinder interface {
+	Channels(ctx context.Context, orgID, principalID, q string, limit int) ([]EntryHit, error)
+}
+
+// CalendarFinder finds events on the person's own calendar, and the ones shared with them, whose title, notes or place match.
+type CalendarFinder interface {
+	Events(ctx context.Context, orgID, principalID, q string, limit int) ([]EntryHit, error)
+}
+
+// FormFinder finds forms whose name matches.
+type FormFinder interface {
+	Forms(ctx context.Context, q string, limit int) ([]EntryHit, error)
+}
+
+// ThothHit is one ticket, reply or knowledge article the person may open in Thoth.
+type ThothHit struct {
+	Type, ID, Title, Snippet, URL, Status, Owner, Place string
+	Updated                                             time.Time
+}
+
+// ThothFinder searches Thoth as the person on ctx, with their own token, so Thoth applies its own rules.
+type ThothFinder interface {
+	Search(ctx context.Context, text string, limit int) ([]ThothHit, error)
+}
+
 // Service runs searches.
 type Service struct {
-	Docs   DocFinder
-	Chat   ChatFinder
-	Mail   MailFinder
-	People PeopleFinder
-	Ops    OpsFinder
+	Channels ChannelFinder
+	Calendar CalendarFinder
+	Forms    FormFinder
+	Thoth    ThothFinder
+	Docs     DocFinder
+	Chat     ChatFinder
+	Mail     MailFinder
+	People   PeopleFinder
+	Ops      OpsFinder
 	// OpsBase is the EmberOps site root that result addresses are made from; empty means no EmberOps on this install.
 	OpsBase string
 	// DocTimeout and OpsTimeout bound a source. Zero means the defaults.
@@ -217,8 +277,20 @@ func (s *Service) Run(ctx context.Context, who Who, q string, only []string, emi
 		if s.People != nil && who.CanPeople {
 			run(SourcePeople, dt, func(c context.Context) (Event, error) { return s.people(c, who, q) })
 		}
+		if s.Channels != nil {
+			run(SourceChannels, dt, func(c context.Context) (Event, error) { return s.channels(c, who, q) })
+		}
+		if s.Calendar != nil {
+			run(SourceCalendar, dt, func(c context.Context) (Event, error) { return s.calendar(c, who, q) })
+		}
+		if s.Forms != nil {
+			run(SourceForms, dt, func(c context.Context) (Event, error) { return s.forms(c, who, q) })
+		}
+		if s.Thoth != nil {
+			run(SourceThoth, orDefault(s.OpsTimeout, defaultOpsTimeout), func(c context.Context) (Event, error) { return s.thoth(c, who, q) })
+		}
 		if s.Ops != nil && s.OpsBase != "" {
-			run(SourceOps, orDefault(s.OpsTimeout, defaultOpsTimeout), func(c context.Context) (Event, error) { return s.ops(c, q) })
+			run(SourceOps, orDefault(s.OpsTimeout, defaultOpsTimeout), func(c context.Context) (Event, error) { return s.ops(c, who, q) })
 		}
 	}
 	wg.Wait()
@@ -236,6 +308,9 @@ func orDefault(d, def time.Duration) time.Duration {
 
 // errUnavailable marks a source that does not apply, as opposed to one that failed.
 type errUnavailable struct{ why string }
+
+// Unavailable is the error a finder answers with when its source does not apply to this person right now (not a fault).
+func Unavailable(why string) error { return errUnavailable{why} }
 
 func (e errUnavailable) Error() string { return e.why }
 func (e errUnavailable) Is(t error) bool {
@@ -261,6 +336,9 @@ var hearthGroups = []struct {
 	{"chat", groupDef{"Messages", "chat"}},
 	{"mail", groupDef{"Mail", "mail"}},
 	{"person", groupDef{"People", "person"}},
+	{"channel", groupDef{"Channels", "chat"}},
+	{"event", groupDef{"Events", "task"}},
+	{"form", groupDef{"Forms", "doc"}},
 }
 
 func hearthGroup(key string) (string, string) {
@@ -302,7 +380,7 @@ func HitHref(h search.Hit) string {
 }
 
 func (s *Service) docs(ctx context.Context, who Who, q string) (Event, error) {
-	res, err := s.Docs.Search(ctx, who.OrgID, who.Subjects, search.Query{Text: q, Limit: 40})
+	res, err := s.Docs.Search(ctx, who.OrgID, who.Subjects, search.Query{Text: q, Limit: 40 + 5*who.per()})
 	if err != nil {
 		return Event{}, err
 	}
@@ -328,10 +406,17 @@ func (s *Service) docs(ctx context.Context, who Who, q string) (Event, error) {
 		_, icon := hearthGroup(key)
 		by[key] = append(by[key], Item{
 			ID: h.EntityType + ":" + h.EntityID, Title: Highlight(orUntitled(h.Title), terms), Snippet: fromEngine(h.Snippet, terms),
-			Meta: meta, Href: HitHref(h), Icon: icon,
+			Meta: meta, Href: HitHref(h), Icon: icon, Updated: rfc(h.UpdatedAt),
 		})
 	}
-	return Event{Groups: ordered(by, "hearth"), Engine: res.Engine}, nil
+	return Event{Groups: ordered(by, "hearth", who.per()), Engine: res.Engine}, nil
+}
+
+func rfc(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
 }
 
 func orUntitled(t string) string {
@@ -342,15 +427,18 @@ func orUntitled(t string) string {
 }
 
 // ordered turns buckets into groups in the house order, capped per group.
-func ordered(by map[string][]Item, system string) []Group {
+func ordered(by map[string][]Item, system string, n int) []Group {
 	var out []Group
 	for _, g := range hearthGroups {
 		items := by[g.key]
 		if len(items) == 0 {
 			continue
 		}
-		if len(items) > perGroup {
-			items = items[:perGroup]
+		if len(items) > n {
+			items = items[:n]
+		}
+		for i := range items {
+			items[i].App, items[i].Type = system, g.key
 		}
 		out = append(out, Group{Key: g.key, Label: g.label, System: system, Items: items})
 	}
@@ -360,7 +448,7 @@ func ordered(by map[string][]Item, system string) []Group {
 // ---- chat ----
 
 func (s *Service) chat(ctx context.Context, who Who, q string) (Event, error) {
-	hits, err := s.Chat.Messages(ctx, who.OrgID, who.PrincipalID, q, perGroup)
+	hits, err := s.Chat.Messages(ctx, who.OrgID, who.PrincipalID, q, who.per())
 	if err != nil {
 		return Event{}, err
 	}
@@ -372,9 +460,10 @@ func (s *Service) chat(ctx context.Context, who Who, q string) (Event, error) {
 			meta += " · archived"
 		}
 		items = append(items, Item{ID: fmt.Sprintf("message:%s:%d", h.ChannelID, i), Title: Highlight("#"+h.ChannelName, terms),
-			Snippet: Highlight(stripBold(h.Excerpt), terms), Meta: meta, Href: "/channels/" + h.ChannelID, Icon: "chat"})
+			Snippet: Highlight(stripBold(h.Excerpt), terms), Meta: meta, Href: "/channels/" + h.ChannelID, Icon: "chat",
+			Owner: h.AuthorName, Updated: rfc(h.At), Place: "#" + h.ChannelName})
 	}
-	return Event{Groups: ordered(map[string][]Item{"chat": items}, "hearth")}, nil
+	return Event{Groups: ordered(map[string][]Item{"chat": items}, "hearth", who.per())}, nil
 }
 
 var boldTags = strings.NewReplacer("<b>", "", "</b>", "")
@@ -384,7 +473,7 @@ func stripBold(s string) string { return boldTags.Replace(s) }
 // ---- mail ----
 
 func (s *Service) mail(ctx context.Context, who Who, q string) (Event, error) {
-	msgs, err := s.Mail.Search(ctx, who.OrgID, who.PrincipalID, "Inbox", q, time.Time{}, time.Time{}, perGroup)
+	msgs, err := s.Mail.Search(ctx, who.OrgID, who.PrincipalID, "Inbox", q, time.Time{}, time.Time{}, who.per())
 	if err != nil {
 		switch {
 		case errors.Is(err, mail.ErrNotConfigured), errors.Is(err, mail.ErrNoMailbox):
@@ -398,9 +487,9 @@ func (s *Service) mail(ctx context.Context, who Who, q string) (Event, error) {
 	var items []Item
 	for _, m := range msgs {
 		items = append(items, Item{ID: fmt.Sprintf("mail:%d", m.UID), Title: Highlight(orNoSubject(m.Subject), terms), Snippet: Highlight(m.From, terms),
-			Meta: m.Date.Format("2 Jan 2006"), Href: fmt.Sprintf("/mail/message?folder=Inbox&uid=%d", m.UID), Icon: "mail"})
+			Meta: m.Date.Format("2 Jan 2006"), Href: fmt.Sprintf("/mail/message?folder=Inbox&uid=%d", m.UID), Icon: "mail", Updated: rfc(m.Date)})
 	}
-	return Event{Groups: ordered(map[string][]Item{"mail": items}, "hearth")}, nil
+	return Event{Groups: ordered(map[string][]Item{"mail": items}, "hearth", who.per())}, nil
 }
 
 func orNoSubject(s string) string {
@@ -425,11 +514,11 @@ func (s *Service) people(ctx context.Context, who Who, q string) (Event, error) 
 			continue
 		}
 		items = append(items, Item{ID: "person:" + p.ID, Title: Highlight(p.Name, terms), Href: "/people/" + p.ID, Icon: "person"})
-		if len(items) == perGroup {
+		if len(items) == who.per() {
 			break
 		}
 	}
-	return Event{Groups: ordered(map[string][]Item{"person": items}, "hearth")}, nil
+	return Event{Groups: ordered(map[string][]Item{"person": items}, "hearth", who.per())}, nil
 }
 
 // ---- EmberOps ----
@@ -441,16 +530,17 @@ var opsLabels = map[string]groupDef{
 	"Customer": {"Customers", "company"}, "Item": {"Items", "item"}, "Maintenance Plan": {"Maintenance plans", "plan"},
 	"Sales Order": {"Sales orders", "purchase"}, "Project": {"Projects", "task"},
 	"Help Article": {"Knowledge base", "doc"}, "Wiki Page": {"Knowledge base", "doc"},
+	"Quality Inspection": {"Inspections", "plan"}, "LMS Course": {"Courses", "doc"}, "Course Lesson": {"Lessons", "doc"},
 }
 
 // opsOrder puts the first-look doctypes in a fixed order; anything else follows alphabetically.
 var opsOrder = []string{"Maintenance Work Order", "Asset", "Purchase Order", "Supplier", "Customer", "Item", "Maintenance Plan",
-	"Work Order", "Sales Order", "Project", "Help Article", "Wiki Page"}
+	"Work Order", "Sales Order", "Project", "Quality Inspection", "Help Article", "Wiki Page", "LMS Course", "Course Lesson"}
 
 // DeskURL builds the address of an EmberOps record from the site root and the route the addon answered. Only a Desk route is
 // accepted: an answer that names any other path is dropped rather than followed.
 func DeskURL(base, route string) (string, bool) {
-	if !strings.HasPrefix(route, "/app/") || strings.Contains(route, "..") || strings.ContainsAny(route, "?#\\\n\r") {
+	if !(strings.HasPrefix(route, "/app/") || route == "/lms" || strings.HasPrefix(route, "/lms/")) || strings.Contains(route, "..") || strings.ContainsAny(route, "?#\\\n\r") {
 		return "", false
 	}
 	b, err := url.Parse(strings.TrimRight(base, "/"))
@@ -464,8 +554,8 @@ func DeskURL(base, route string) (string, bool) {
 	return b.Scheme + "://" + b.Host + strings.TrimRight(b.Path, "/") + "/" + strings.Join(parts, "/"), true
 }
 
-func (s *Service) ops(ctx context.Context, q string) (Event, error) {
-	hits, err := s.Ops.GlobalSearch(ctx, q, perGroup)
+func (s *Service) ops(ctx context.Context, who Who, q string) (Event, error) {
+	hits, err := s.Ops.GlobalSearch(ctx, q, who.per())
 	if err != nil {
 		if errors.Is(err, emberops.ErrNoPerson) {
 			return Event{}, errUnavailable{"sign in with Vord to search EmberOps"}
@@ -484,8 +574,13 @@ func (s *Service) ops(ctx context.Context, q string) (Event, error) {
 			def = groupDef{h.Doctype, "doc"}
 		}
 		meta := h.Subtitle
+		app := "ops"
+		if h.Area == "university" {
+			app = "university"
+		}
 		byType[h.Doctype] = append(byType[h.Doctype], Item{ID: "ops:" + h.Doctype + ":" + h.Name, Title: Highlight(orName(h.Title, h.Name), terms),
-			Snippet: Highlight(h.Snippet, terms), Meta: meta, Href: href, External: true, Icon: def.icon})
+			Snippet: Highlight(h.Snippet, terms), Meta: meta, Href: href, External: true, Icon: def.icon,
+			App: app, Type: OpsType(h.Doctype), Status: h.Subtitle, Updated: opsTime(h.Modified)})
 	}
 	types := make([]string, 0, len(byType))
 	for t := range byType {
@@ -513,15 +608,48 @@ func (s *Service) ops(ctx context.Context, q string) (Event, error) {
 			def = groupDef{t, "doc"}
 		}
 		items := byType[t]
+		system := "ops"
+		if len(items) > 0 && items[0].App == "university" {
+			system = "university"
+		}
 		// Two doctypes can share a label (a help article and a wiki page are both the knowledge base).
 		if i, ok := merged[def.label]; ok {
 			groups[i].Items = append(groups[i].Items, items...)
 			continue
 		}
 		merged[def.label] = len(groups)
-		groups = append(groups, Group{Key: "ops:" + t, Label: def.label, System: "ops", Items: items})
+		groups = append(groups, Group{Key: "ops:" + t, Label: def.label, System: system, Items: items})
 	}
 	return Event{Groups: groups}, nil
+}
+
+// OpsType is the one-word type an EmberOps doctype goes by in the result list.
+func OpsType(doctype string) string {
+	switch doctype {
+	case "Maintenance Work Order":
+		return "work_order"
+	case "Work Order":
+		return "production_order"
+	case "Help Article", "Wiki Page":
+		return "article"
+	case "LMS Course":
+		return "course"
+	case "Course Lesson":
+		return "lesson"
+	case "Quality Inspection":
+		return "inspection"
+	}
+	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(doctype)), " ", "_")
+}
+
+// opsTime reads Frappe's "2006-01-02 15:04:05.999999" into RFC 3339, or nothing when it does not parse.
+func opsTime(v string) string {
+	for _, layout := range []string{"2006-01-02 15:04:05.999999", "2006-01-02 15:04:05", time.RFC3339} {
+		if t, err := time.Parse(layout, strings.TrimSpace(v)); err == nil {
+			return t.UTC().Format(time.RFC3339)
+		}
+	}
+	return ""
 }
 
 func orName(title, name string) string {
@@ -592,4 +720,73 @@ func clip(s string, n int) string {
 	}
 	r := []rune(s)
 	return strings.TrimSpace(string(r[:n])) + "…"
+}
+
+// ---- channels, calendar, forms ----
+
+func (s *Service) entries(hits []EntryHit, key, system, icon string, who Who, q string) Event {
+	terms := Terms(q)
+	items := make([]Item, 0, len(hits))
+	for _, h := range hits {
+		items = append(items, Item{ID: key + ":" + h.ID, Title: Highlight(orUntitled(h.Title), terms), Snippet: Highlight(h.Detail, terms),
+			Href: h.Href, Icon: icon, Owner: h.Owner, Place: h.Place, Status: h.Status, Updated: rfc(h.At)})
+	}
+	return Event{Groups: ordered(map[string][]Item{key: items}, system, who.per())}
+}
+
+func (s *Service) channels(ctx context.Context, who Who, q string) (Event, error) {
+	hits, err := s.Channels.Channels(ctx, who.OrgID, who.PrincipalID, q, who.per())
+	if err != nil {
+		return Event{}, err
+	}
+	return s.entries(hits, "channel", "hearth", "chat", who, q), nil
+}
+
+func (s *Service) calendar(ctx context.Context, who Who, q string) (Event, error) {
+	hits, err := s.Calendar.Events(ctx, who.OrgID, who.PrincipalID, q, who.per())
+	if err != nil {
+		return Event{}, err
+	}
+	return s.entries(hits, "event", "hearth", "task", who, q), nil
+}
+
+func (s *Service) forms(ctx context.Context, who Who, q string) (Event, error) {
+	hits, err := s.Forms.Forms(ctx, q, who.per())
+	if err != nil {
+		return Event{}, err
+	}
+	return s.entries(hits, "form", "hearth", "doc", who, q), nil
+}
+
+// ---- Thoth ----
+
+var thothGroups = []struct{ key, label string }{{"ticket", "Tickets"}, {"reply", "Ticket replies"}, {"article", "Knowledge base"}}
+
+// thoth asks Thoth as the person. Its address comes from the person's own answer, never from the query, and only a path on the
+// Thoth site's own origin is kept.
+func (s *Service) thoth(ctx context.Context, who Who, q string) (Event, error) {
+	hits, err := s.Thoth.Search(ctx, q, who.per())
+	if err != nil {
+		if errors.Is(err, emberops.ErrNoPerson) {
+			return Event{}, errUnavailable{"sign in with Vord to search Thoth"}
+		}
+		return Event{}, err
+	}
+	terms := Terms(q)
+	by := map[string][]Item{}
+	for _, h := range hits {
+		by[h.Type] = append(by[h.Type], Item{ID: "thoth:" + h.Type + ":" + h.ID, Title: Highlight(h.Title, terms), Snippet: Highlight(h.Snippet, terms),
+			Meta: h.Status, Href: h.URL, External: true, Icon: "doc", App: "thoth", Type: h.Type, Owner: h.Owner, Status: h.Status, Place: h.Place,
+			Updated: rfc(h.Updated)})
+	}
+	var groups []Group
+	for _, g := range thothGroups {
+		if items := by[g.key]; len(items) > 0 {
+			if len(items) > who.per() {
+				items = items[:who.per()]
+			}
+			groups = append(groups, Group{Key: "thoth:" + g.key, Label: g.label, System: "thoth", Items: items})
+		}
+	}
+	return Event{Groups: groups}, nil
 }

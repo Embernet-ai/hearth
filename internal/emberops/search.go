@@ -19,8 +19,10 @@ type SearchHit struct {
 	Title    string `json:"title"`
 	Subtitle string `json:"subtitle"`
 	Snippet  string `json:"snippet"`
-	// Route is the record's address in the Desk, "/app/<doctype>/<name>".
-	Route    string `json:"route"`
+	// Route is the record's address on the site: the Desk, "/app/<doctype>/<name>", or the University, "/lms/...".
+	Route string `json:"route"`
+	// Area is "ops" for the Desk and "university" for the LMS; an older addon sends none, which reads as ops.
+	Area     string `json:"area"`
 	Modified string `json:"modified"`
 }
 

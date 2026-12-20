@@ -266,3 +266,69 @@ func TestDeskURL(t *testing.T) {
 		}
 	}
 }
+
+type thothFake struct {
+	hits []ThothHit
+	err  error
+}
+
+func (t thothFake) Search(ctx context.Context, text string, n int) ([]ThothHit, error) {
+	return t.hits, t.err
+}
+
+func TestThothTicketsAndRepliesComeBackAsTheirOwnApp(t *testing.T) {
+	s := &Service{Docs: docsFake{}, Thoth: thothFake{hits: []ThothHit{
+		{Type: "ticket", ID: "t1", Title: "#12 Printer <b>jam</b>", Snippet: "jam in tray", URL: "https://help.example.com/tickets/t1", Status: "new", Place: "Acme"},
+		{Type: "reply", ID: "r1", Title: "#12 Printer jam", Snippet: "we cleared the jam", URL: "https://help.example.com/tickets/t1", Owner: "Sam"},
+		{Type: "article", ID: "a1", Title: "Clearing a jam", URL: "https://help.example.com/knowledge/a1"},
+	}}}
+	got, _ := collect(s, alice, "jam", SourceThoth)
+	ev := got[SourceThoth]
+	if len(ev.Groups) != 3 || ev.Groups[0].System != "thoth" || ev.Groups[0].Key != "thoth:ticket" {
+		t.Fatalf("groups %+v", ev.Groups)
+	}
+	it := ev.Groups[0].Items[0]
+	if it.App != "thoth" || it.Type != "ticket" || !it.External || strings.Contains(strings.ReplaceAll(strings.ReplaceAll(it.Title, "<mark>", ""), "</mark>", ""), "<b>") {
+		t.Fatalf("item %+v", it)
+	}
+}
+
+func TestThothNotSignedInIsUnavailableNotAnError(t *testing.T) {
+	s := &Service{Docs: docsFake{}, Thoth: thothFake{err: Unavailable("sign in again to search Thoth")}}
+	got, _ := collect(s, alice, "jam", SourceThoth)
+	if got[SourceThoth].Unavailable == "" || got[SourceThoth].Error != "" {
+		t.Fatalf("%+v", got[SourceThoth])
+	}
+}
+
+func TestTheUniversityIsItsOwnAppAndOpensInTheLMS(t *testing.T) {
+	s := &Service{Docs: docsFake{}, OpsBase: "https://ops.example.com", Ops: &opsFake{hits: []emberops.SearchHit{
+		{Doctype: "LMS Course", Name: "loto", Title: "Lockout tagout", Route: "/lms/courses/loto", Area: "university", Modified: "2026-12-05 10:00:00"},
+		{Doctype: "Maintenance Work Order", Name: "MWO-1", Title: "Press", Route: "/app/maintenance-work-order/MWO-1", Subtitle: "Open"},
+		{Doctype: "Quality Inspection", Name: "QI-1", Route: "/app/quality-inspection/QI-1"},
+	}}}
+	got, _ := collect(s, alice, "loto", SourceOps)
+	by := map[string]Item{}
+	sys := map[string]string{}
+	for _, g := range got[SourceOps].Groups {
+		by[g.Items[0].Type] = g.Items[0]
+		sys[g.Items[0].Type] = g.System
+	}
+	if by["course"].App != "university" || sys["course"] != "university" || by["course"].Href != "https://ops.example.com/lms/courses/loto" || by["course"].Updated != "2026-12-05T10:00:00Z" {
+		t.Fatalf("course %+v", by["course"])
+	}
+	if by["work_order"].App != "ops" || by["work_order"].Status != "Open" || by["inspection"].App != "ops" {
+		t.Fatalf("ops %+v", by)
+	}
+}
+
+func TestDeskURLRefusesOtherPaths(t *testing.T) {
+	for _, bad := range []string{"/lmsx", "/api/method/x", "/lms/../app/x", "/app/x?y=1", "//evil.example/lms"} {
+		if _, ok := DeskURL("https://ops.example.com", bad); ok {
+			t.Fatalf("%q was accepted", bad)
+		}
+	}
+	if u, ok := DeskURL("https://ops.example.com", "/lms"); !ok || u != "https://ops.example.com/lms" {
+		t.Fatalf("%q %v", u, ok)
+	}
+}

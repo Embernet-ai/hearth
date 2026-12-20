@@ -631,6 +631,15 @@ emberops:
 embed:
   origins: []
 
+# --- Thoth in the unified search ------------------------------------------------------
+# With url set, the top bar's one search also asks Thoth (tickets, replies, knowledge articles) as the signed-in person, with their own
+# Vord access token. Sign-in then asks Vord for the audience scope (Vord declares thoth-api, optional for the hearth client), and Thoth's
+# API (config.api.audience) accepts it. Needs the EmberOps back end, which is what keeps the session's tokens. The sites in embed.origins
+# may call GET /api/search with the person's Hearth session, which is how Thoth's and EmberOps' own search bars reach this search.
+thoth:
+  url: ""
+  audience: thoth-api
+
 # --- EmberNet University ------------------------------------------------------------
 # Training is taught on a learning platform (Frappe LMS, inside EmberOps) and assigned here: the person gets a task with a due date,
 # is enrolled, and the task closes when they finish. On whenever url is set. url is the EmberOps site the platform runs on, publicUrl

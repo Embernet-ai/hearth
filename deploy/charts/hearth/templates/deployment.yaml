@@ -358,6 +358,12 @@ spec:
                   name: {{ .Values.emberops.secretName }}
                   key: {{ .Values.emberops.clientSecretKey }}
             {{- end }}
+            {{- if .Values.thoth.url }}
+            - name: HEARTH_THOTH_URL
+              value: {{ .Values.thoth.url | quote }}
+            - name: HEARTH_THOTH_AUDIENCE
+              value: {{ .Values.thoth.audience | default "thoth-api" | quote }}
+            {{- end }}
             {{- if .Values.embed.origins }}
             - name: HEARTH_EMBED_ORIGINS
               value: {{ join "," .Values.embed.origins | quote }}
