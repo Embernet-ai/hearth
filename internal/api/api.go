@@ -159,6 +159,9 @@ type Service struct {
 	machine *machine.Service
 	// spaces is the space routes (WithSpaces). Nil leaves them 404.
 	spaces SpaceStore
+	// fileStore and attacher are WithFiles: the file routes. Nil leaves them 404.
+	fileStore FileStore
+	attacher  Attacher
 	// comments is the document comment thread (WithComments). Nil leaves those tools off.
 	comments Commenter
 	// calendar is the calendar tools' store (WithCalendar). Nil leaves them off.
@@ -367,6 +370,7 @@ func (s *Service) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/documents/{id}/replace", s.docReplace)
 	mux.HandleFunc("GET /v1/export", s.export)
 	mux.HandleFunc("GET /v1/whoami", s.whoami)
+	s.fileRoutes(mux)
 	s.crmRoutes(mux)
 	s.timeRoutes(mux)
 	s.timeOffRoutes(mux)
@@ -428,16 +432,22 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	list, err := s.docs.List(r.Context(), c.OrgID, c.Subjects, docs.ListParams{
-		Kind: r.URL.Query().Get("kind"), Limit: limit,
-	})
+	lp := docs.ListParams{Kind: r.URL.Query().Get("kind"), Limit: limit}
+	if sp := r.URL.Query().Get("space_id"); sp != "" {
+		lp.SpaceID = &sp
+	}
+	list, err := s.docs.List(r.Context(), c.OrgID, c.Subjects, lp)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "could not list")
 		return
 	}
+	names, sizes := s.authorsAndSizes(r.Context(), c.OrgID, list)
 	out := make([]map[string]any, 0, len(list))
 	for _, d := range list {
-		out = append(out, render(d))
+		m := render(d)
+		m["owner_id"], m["author"] = d.OwnerID, names[d.OwnerID]
+		m["size"] = sizes[d.ID]
+		out = append(out, m)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"documents": out})
 }

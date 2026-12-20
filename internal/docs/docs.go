@@ -784,7 +784,9 @@ func assigneeChange(t *TaskPatch, current *string) (*string, bool) {
 
 // ListParams filters a listing.
 type ListParams struct {
-	Kind      string
+	Kind string
+	// SpaceID narrows the list to the documents filed directly in that space (folder).
+	SpaceID   *string
 	ChannelID *string
 	Status    string
 	Limit     int
@@ -823,6 +825,10 @@ func (s *Service) List(ctx context.Context, orgID string, actor core.Subjects, p
 	if p.ChannelID != nil {
 		args = append(args, *p.ChannelID)
 		fmt.Fprintf(&sb, " AND d.channel_id = $%d", len(args))
+	}
+	if p.SpaceID != nil {
+		args = append(args, *p.SpaceID)
+		fmt.Fprintf(&sb, " AND d.space_id = $%d", len(args))
 	}
 	if p.Status != "" {
 		args = append(args, p.Status)

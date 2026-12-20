@@ -19,6 +19,7 @@ import (
 type SpaceStore interface {
 	CreateSpace(ctx context.Context, orgID string, actor core.Subjects, name, kind string, parentID *string) (*plant.Space, error)
 	SpaceTree(ctx context.Context, orgID string, actor core.Subjects) ([]*plant.Space, error)
+	MoveDocument(ctx context.Context, orgID string, actor core.Subjects, docID string, spaceID *string) error
 }
 
 // WithSpaces switches the space routes on. Nil leaves them answering 404.
