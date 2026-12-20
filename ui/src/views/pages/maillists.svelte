@@ -6,7 +6,7 @@
 </script>
 
 <section>
-  <div class="row spread"><h1>Group addresses</h1><a class="chip" href="/mail">Mail</a></div>
+  <div class="row spread"><h1>Group addresses</h1><a class="chip" href="/settings/mail">Mail settings</a></div>
   <p class="muted small">One address that reaches a whole team or audience: sales@, support@, a department. The mail server app serves them, and the members follow the team or list they come from.</p>
   {#if F.t(mx?.Notice)}<p class="muted" data-mail-notice>{mx?.Notice}</p>{/if}
   {#if F.t(mx?.Error)}<p class="error" data-mail-error>{mx?.Error}</p>{/if}

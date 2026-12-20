@@ -1,11 +1,11 @@
 <script lang="ts">
   // @ts-nocheck
-  import { F, S } from '../../lib/gofuncs';
-  let { pg }: { pg: any; onEnv?: any } = $props();
-  const dot: any = $derived(pg);
+  import { F, S } from '../lib/gofuncs';
+  // Meetings, inside Chat: start one, join one that is going, schedule one on the calendar.
+  let { dot }: { dot: any } = $props();
 </script>
 
-<section>
+<section class="chatpane">
   <div class="row spread"><h1 class="withicon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M22 8l-6 4 6 4z"/></svg>Meetings</h1><a class="chip" href="/calendar">Calendar</a></div>
   {#if !F.t(dot?.Meet?.On)}
     <p class="muted" data-meetings-off>Video meetings are not set up on this install yet. An admin installs the Video meetings app from the Store beside Hearth, and this page lights up.</p>
@@ -16,6 +16,15 @@
       <input name="title" placeholder="What is it about" aria-label="Meeting title" maxlength="200">
       <button type="submit">Start meeting</button>
     </form>
+    <details class="card" data-schedule-meeting>
+      <summary>Schedule a meeting</summary>
+      <form method="post" action="/calendar" class="stack">
+        <input name="title" required placeholder="What it is" aria-label="Title">
+        <div class="row wrap"><label for="sm-starts">From</label><input id="sm-starts" name="starts" type="datetime-local" required><label for="sm-ends">To</label><input id="sm-ends" name="ends" type="datetime-local"></div>
+        <p class="muted small">It goes on your calendar, and everyone on it gets a Join meeting button on the event.</p>
+        <div class="row"><button type="submit">Schedule</button></div>
+      </form>
+    </details>
     <h2>Going on now</h2>
     {#if F.len(dot?.Meet?.Open) === 0}
     <div class="card nomeet" data-no-meetings>

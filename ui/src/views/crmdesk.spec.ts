@@ -5,25 +5,25 @@ import { draw, page, text } from './testing/draw';
 const labels = (g: string, pg: any) => visibleItems(groups.find((x) => x.heading === g)!.items, pg).map((i) => i.label);
 
 describe('the top group of the rail', () => {
-  test('has no Inbox or Outbox: notifications are the bell, and the outbox is a Mail folder', () => {
+  test('has no Inbox and no Mail: notifications are the bell, and the Outbox is the offline queue, not mail', () => {
     const top = visibleItems(mine.items, page()).map((i) => i.label);
     expect(top).not.toContain('Inbox');
-    expect(top).not.toContain('Outbox');
-    expect(top).toContain('Mail');
-    expect(mine.items.find((i) => i.label === 'Mail')!.on!('/outbox')).toBe(true);
+    expect(top).not.toContain('Mail');
+    expect(top).toContain('Outbox');
+    expect(mine.items.find((i) => i.label === 'Outbox')!.on!('/outbox')).toBe(true);
   });
 });
 
 describe('the CRM group of the rail', () => {
-  test('is called CRM, and team chat sits in the top group right under Dashboard', () => {
+  test('is called CRM, and Calendar sits right under Dashboard and team chat right after it', () => {
     expect(groups.map((g) => g.heading)).not.toContain('Conversation');
     expect(groups.map((g) => g.heading)).not.toContain('Chat');
     expect(groups[0].heading).toBe('CRM');
     const top = visibleItems(mine.items, page()).map((i) => i.label);
-    expect(top.slice(0, 2)).toEqual(['Dashboard', 'Chat']);
+    expect(top.slice(0, 3)).toEqual(['Dashboard', 'Calendar', 'Chat']);
   });
   test('offers the sales pages to a person who works sales', () => {
-    expect(labels('CRM', page({ SalesNav: true }))).toEqual(['Contacts', 'Companies', 'Deals', 'Follow-ups', 'Forecast', 'Sales reports', 'Unassigned', 'Duplicates', 'Custom fields']);
+    expect(labels('CRM', page({ SalesNav: true }))).toEqual(['Contacts', 'Companies', 'Deals', 'Follow-ups', 'Forecast', 'Unassigned', 'Duplicates']);
   });
   test('offers a person outside sales only the contacts and companies they always had', () => {
     expect(labels('CRM', page({ SalesNav: false }))).toEqual(['Contacts', 'Companies']);

@@ -45,7 +45,8 @@ func (s *Server) meetErr(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func (s *Server) getMeetings(w http.ResponseWriter, r *http.Request) {
+// meetData reads what the meetings screen shows. False means an error was already answered.
+func (s *Server) meetData(w http.ResponseWriter, r *http.Request) (*MeetPage, bool) {
 	id := auth.From(r.Context())
 	pg := MeetPage{On: s.meetOn(), Me: id.PrincipalID, Notice: r.URL.Query().Get("notice")}
 	if pg.On {
@@ -53,14 +54,23 @@ func (s *Server) getMeetings(w http.ResponseWriter, r *http.Request) {
 		var err error
 		if pg.Open, err = s.meet.Open(r.Context(), id.OrgID, id.PrincipalID); err != nil {
 			s.meetErr(w, r, err)
-			return
+			return nil, false
 		}
 		if pg.Recent, err = s.meet.Recent(r.Context(), id.OrgID, id.PrincipalID); err != nil {
 			s.meetErr(w, r, err)
-			return
+			return nil, false
 		}
 	}
-	s.render(w, r, "meetings", page{Title: "Meetings", Meet: &pg})
+	return &pg, true
+}
+
+// getMeetings sends the old Meetings address to the meetings inside Chat.
+func (s *Server) getMeetings(w http.ResponseWriter, r *http.Request) {
+	to := "/chat/meetings"
+	if n := r.URL.Query().Get("notice"); n != "" {
+		to += "?notice=" + url.QueryEscape(n)
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 // postMeetingStart starts a meeting from the Meetings page (a title), from an event (event) or from a chat room (channel), and
@@ -125,7 +135,7 @@ func (s *Server) postMeetingVerb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.PathValue("verb") == "end" {
-		http.Redirect(w, r, "/meetings?notice="+url.QueryEscape(notice), http.StatusSeeOther)
+		http.Redirect(w, r, "/chat/meetings?notice="+url.QueryEscape(notice), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/meetings/"+url.PathEscape(mid), http.StatusSeeOther)

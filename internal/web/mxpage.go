@@ -202,7 +202,7 @@ func (s *Server) postMailArchiveMX(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, "webmail", page{Title: "Mail", MX: &pg})
 		return
 	}
-	http.Redirect(w, r, "/mail?folder="+r.FormValue("folder"), http.StatusSeeOther)
+	http.Redirect(w, r, "/mail/box?folder="+r.FormValue("folder"), http.StatusSeeOther)
 }
 
 func (s *Server) postMailConnect(w http.ResponseWriter, r *http.Request) {
@@ -216,7 +216,7 @@ func (s *Server) postMailConnect(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, "webmail", page{Title: "Mail", MX: &pg})
 		return
 	}
-	http.Redirect(w, r, "/mail", http.StatusSeeOther)
+	http.Redirect(w, r, "/mail/box", http.StatusSeeOther)
 }
 
 func (s *Server) postMailDisconnect(w http.ResponseWriter, r *http.Request) {
@@ -230,7 +230,7 @@ func (s *Server) postMailDisconnect(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, "webmail", page{Title: "Mail", MX: &pg})
 		return
 	}
-	http.Redirect(w, r, "/mail", http.StatusSeeOther)
+	http.Redirect(w, r, "/mail/box", http.StatusSeeOther)
 }
 
 func (s *Server) getMailServer(w http.ResponseWriter, r *http.Request) {

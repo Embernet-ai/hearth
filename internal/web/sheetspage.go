@@ -34,25 +34,12 @@ type SheetsPage struct {
 
 const maxSheetFile = 20 << 20
 
+// sheetsList draws the one Files list, with the reason a form was not taken.
 func (s *Server) sheetsList(w http.ResponseWriter, r *http.Request, problem string) {
-	id := auth.From(r.Context())
-	list, err := s.docs.List(r.Context(), id.OrgID, id.Subjects, docs.ListParams{Kind: docs.KindSheet, Limit: 200})
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "list sheets", "error", err)
-		s.fail(w, r, http.StatusInternalServerError, "could not load the sheets")
-		return
-	}
-	for _, d := range list {
-		d.Body = "" // the list needs no cells
-	}
-	var spaces []*plant.Space
-	if s.plant != nil {
-		spaces, _ = s.plant.SpaceTree(r.Context(), id.OrgID, id.Subjects)
-	}
-	s.render(w, r, "sheets", page{Title: "Sheets", Sheets: &SheetsPage{List: list, Spaces: spaces, Error: problem}})
+	s.filesList(w, r, problem)
 }
 
-func (s *Server) getSheets(w http.ResponseWriter, r *http.Request) { s.sheetsList(w, r, "") }
+func (s *Server) getSheets(w http.ResponseWriter, r *http.Request) { filesRedirect("sheet")(w, r) }
 
 func (s *Server) postSheetCreate(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())

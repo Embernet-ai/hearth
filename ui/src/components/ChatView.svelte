@@ -4,6 +4,8 @@
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { layer, pasteTarget, shortcut } from '../lib/kbd';
   import EmojiPicker from './EmojiPicker.svelte';
+  import ChatMeetings from './ChatMeetings.svelte';
+  import ChatBooking from './ChatBooking.svelte';
   import { renderChat, wrapSelection, sizeSelection, SIZES, type Mark } from '../lib/chatfmt';
   import { withEmoji, emojiImg, emojiOnly, textWithEmoji } from '../lib/emojiimg';
 
@@ -103,7 +105,7 @@
   let lastRead: string | null = $state(null);
   let emojiOpen = $state(false);
   let chip = $state('all');
-  const listOnly = $derived(!chId);
+  const listOnly = $derived(!chId && !dot?.ChatPane);
   let scroller: HTMLElement | undefined = $state();
   let fileInput: HTMLInputElement | undefined = $state();
   let ta: HTMLTextAreaElement | undefined = $state();
@@ -420,6 +422,10 @@
       <h1>Chat</h1>
       <button type="button" class="ib" aria-label="New message" aria-expanded={newDM} onclick={() => (newDM = !newDM)}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button>
     </header>
+    <nav class="cpanes" aria-label="Meetings and rooms">
+      <a class="crow" class:on={dot?.ChatPane === 'meetings'} href="/chat/meetings" data-chat-pane="meetings"><span class="nm">Meetings</span></a>
+      <a class="crow" class:on={dot?.ChatPane === 'booking'} href="/chat/booking" data-chat-pane="booking"><span class="nm">Room booking</span></a>
+    </nav>
     {#if newDM}
       <div class="dmnew">
         <div class="pend">{#each dmPick as p}<span class="pchip">{p.name}<button type="button" aria-label={'Remove ' + p.name} onclick={() => (dmPick = dmPick.filter((x) => x.id !== p.id))}>×</button></span>{/each}</div>
@@ -499,7 +505,11 @@
   </aside>
 
   <section class="cv" aria-label="Conversation">
-    {#if !chId}
+    {#if !chId && dot?.ChatPane === 'meetings'}
+      <div class="panewrap"><a class="paneback" href="/chat?list=1">‹ Chat</a><ChatMeetings {dot} /></div>
+    {:else if !chId && dot?.ChatPane === 'booking'}
+      <div class="panewrap"><a class="paneback" href="/chat?list=1">‹ Chat</a><ChatBooking {dot} /></div>
+    {:else if !chId}
       <div class="nothing"><p>Pick a conversation, or start one with the pencil.</p></div>
     {:else}
       <header class="cvhead">

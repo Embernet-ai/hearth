@@ -49,7 +49,7 @@ func TestMailPagesConnectReadArchiveAndSendOnARealServer(t *testing.T) {
 		_, _ = f.pool.Exec(c, `SELECT audit_purge_org($1)`, f.org)
 	})
 
-	if w := f.do(f.member, "GET", "/mail", nil); w.Code != 200 || !strings.Contains(w.Body.String(), `"Configured":false`) {
+	if w := f.do(f.member, "GET", "/mail/box", nil); w.Code != 200 || !strings.Contains(w.Body.String(), `"Configured":false`) {
 		t.Fatalf("not set up: %d", w.Code)
 	}
 	server := url.Values{"imap_host": {host}, "imap_port": {"1143"}, "imap_security": {"none"}, "smtp_host": {host}, "smtp_port": {"1587"}, "smtp_security": {"none"}}
@@ -94,7 +94,7 @@ func TestMailPagesConnectReadArchiveAndSendOnARealServer(t *testing.T) {
 	_ = c.Logout().Wait()
 	_ = c.Close()
 
-	w = f.do(f.member, "GET", "/mail", nil)
+	w = f.do(f.member, "GET", "/mail/box", nil)
 	body := w.Body.String()
 	if w.Code != 200 || !strings.Contains(body, tag) || !strings.Contains(body, `"Connected":true`) || strings.Contains(body, "proofpass") {
 		t.Fatalf("the list: %d connected? %v", w.Code, strings.Contains(body, `"Connected":true`))
@@ -119,7 +119,7 @@ func TestMailPagesConnectReadArchiveAndSendOnARealServer(t *testing.T) {
 	if w := f.do(f.member, "POST", "/mail/disconnect", nil); w.Code != http.StatusSeeOther {
 		t.Fatalf("disconnect: %d", w.Code)
 	}
-	if w := f.do(f.member, "GET", "/mail", nil); !strings.Contains(w.Body.String(), `"Connected":false`) {
+	if w := f.do(f.member, "GET", "/mail/box", nil); !strings.Contains(w.Body.String(), `"Connected":false`) {
 		t.Fatal("still connected after disconnecting")
 	}
 }

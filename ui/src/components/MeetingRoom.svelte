@@ -89,7 +89,7 @@
   {#if phase === 'failed'}
     <p class="muted" role="alert">Could not join the meeting: {err}</p>
   {:else if phase === 'left'}
-    <p class="muted">You left the meeting. <a href="/meetings">Back to meetings</a></p>
+    <p class="muted">You left the meeting. <a href="/chat/meetings">Back to meetings</a></p>
   {:else}
     <div class="mr-room" class:withside={side}>
       <div class="mr-stage" style={'--cols:' + cols} data-stage>

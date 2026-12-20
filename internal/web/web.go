@@ -1022,6 +1022,10 @@ type page struct {
 	AI *AIPage
 	// WS is the data of the workspace pages.
 	WS *WSPage
+	// ChatPane is the pane the chat screen draws in place of a conversation: meetings or booking.
+	ChatPane string `json:",omitempty"`
+	// Files is the data of the Files page.
+	Files *FilesPage
 	// Sheets is the data of the sheets pages.
 	Sheets *SheetsPage
 	// Decks is the data of the slides pages.
@@ -1477,8 +1481,12 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /documents/{id}/export/{format}", s.getExport)
 	authed.HandleFunc("POST /documents/{id}/export/{format}", s.postExport)
 	authed.HandleFunc("POST /documents/import", s.postImport)
+	authed.HandleFunc("GET /files", s.getFiles)
+	authed.HandleFunc("GET /admin", s.getAdmin)
+	authed.HandleFunc("POST /files/new", s.postFileNew)
+	authed.HandleFunc("POST /files/import", s.postFileImport)
 	authed.HandleFunc("GET /documents/import", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/documents?kind=doc", http.StatusSeeOther)
+		http.Redirect(w, r, "/files?kind=doc", http.StatusSeeOther)
 	})
 	authed.HandleFunc("POST /documents/{id}/versions", s.saveVersion)
 	authed.HandleFunc("GET /documents/{id}/versions/{version}/json", s.versionJSON)
@@ -1595,7 +1603,10 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /mail/templates", s.postMailTemplate)
 	authed.HandleFunc("POST /mail/templates/{id}/archive", s.postMailTemplateArchive)
 	authed.HandleFunc("POST /mail/merge", s.postMailMerge)
-	authed.HandleFunc("GET /mail", s.getMail)
+	// Mail is not managed from here (Patrick 2026-12-20): the old address goes to the dashboard. The mail underneath stays: sending
+	// from CRM and Marketing, the lists and templates, the mailbox connectors, notifications and the offline Outbox.
+	authed.HandleFunc("GET /mail", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/", http.StatusSeeOther) })
+	authed.HandleFunc("GET /mail/box", s.getMail)
 	authed.HandleFunc("GET /mail/message", s.getMailMessage)
 	authed.HandleFunc("GET /mail/write", s.getMailCompose)
 	authed.HandleFunc("POST /mail/send", s.postMailSendMX)
@@ -1826,6 +1837,8 @@ func (s *Server) Routes() http.Handler {
 
 	// Conversation. A comment is a message on an entity rather than a second
 	// system, so both go through the same service and the same permissions.
+	authed.HandleFunc("GET /chat/meetings", s.getChatMeetings)
+	authed.HandleFunc("GET /chat/booking", s.getChatBooking)
 	authed.HandleFunc("GET /chat", s.listChannels)
 	authed.HandleFunc("GET /channels", s.oldChannelURL)
 	// There is no page for it any more (departments are the channels); the route stays for a client that makes a channel.

@@ -6,7 +6,7 @@
 </script>
 
 <section>
-  <div class="row spread"><h1>Mail templates and merge</h1><a class="chip" href="/mail">Mail</a></div>
+  <div class="row spread"><h1>Mail templates and merge</h1><a class="chip" href="/settings/mail">Mail settings</a></div>
   <p class="muted small">Save the mail you write again and again, and send one to many people with each person's own name in it. Use {"{{first_name}}"}, {"{{name}}"} and {"{{email}}"}. A merge sends from your own mailbox, one message each, to 1,500 people at most.</p>
   {#if F.t(mx?.Notice)}<p class="muted" data-mail-notice>{mx?.Notice}</p>{/if}
   {#if F.t(mx?.Error)}<p class="error" data-mail-error>{mx?.Error}</p>{/if}

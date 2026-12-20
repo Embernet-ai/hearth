@@ -34,13 +34,17 @@ export const mine: RailGroup = {
   dot: 'work',
   items: [
     { label: 'Dashboard', href: '/' },
-    { label: 'Chat', href: '/chat', badge: (pg) => pg.ChatUnread, on: (p) => p.startsWith('/chat') || p.startsWith('/channels') },
+    // Calendar sits directly under Dashboard (Patrick 2026-12-20).
+    { label: 'Calendar', href: '/calendar' },
+    // Chat holds the rooms people talk in, Meetings (start, join, schedule) and Room booking: /chat/meetings and /chat/booking.
+    { label: 'Chat', href: '/chat', badge: (pg) => pg.ChatUnread, on: (p) => p.startsWith('/chat') || p.startsWith('/channels') || p.startsWith('/meetings') },
     { label: 'Tools', href: '/tools', show: (pg) => !!pg.ToolsOn },
-    { label: 'Schedule & Time', href: '/schedule', badge: (pg) => pg.SchedulePending, on: pre('/schedule') },
+    // Schedule & Time holds My time (/time) and Time off (/time-off) as its own tabs.
+    { label: 'Schedule & Time', href: '/schedule', badge: (pg) => pg.SchedulePending, on: (p) => p.startsWith('/schedule') || p === '/time' || p === '/time-off' },
     { label: 'Assistant', href: '/assistant' },
     { label: 'University', href: '/university', show: (pg) => !!pg.UniversityOn, on: pre('/university') },
-    // Mail is the one email place: its folders include Sent and the Outbox (what is still waiting to send), and the count of what is waiting shows here.
-    { label: 'Mail', href: '/mail', badge: (pg) => pg.Undecided, on: (p) => p === '/mail' || p.startsWith('/mail/') || p === '/outbox' },
+    // Not mail: what was done away from a signal and what waits for a decision. It was listed under Mail, so it keeps its count here.
+    { label: 'Outbox', href: '/outbox', badge: (pg) => pg.Undecided, on: eq('/outbox') },
   ],
 };
 
@@ -55,10 +59,8 @@ export const groups: RailGroup[] = [
       { label: 'Deals', href: '/deals', on: pre('/deals'), show: (pg) => !!pg.SalesNav },
       { label: 'Follow-ups', href: '/crm/followups', show: (pg) => !!pg.SalesNav },
       { label: 'Forecast', href: '/crm/forecast', show: (pg) => !!pg.SalesNav },
-      { label: 'Sales reports', href: '/crm/reports', show: (pg) => !!pg.SalesNav },
       { label: 'Unassigned', href: '/crm/unassigned', show: (pg) => !!pg.SalesNav },
       { label: 'Duplicates', href: '/crm/duplicates', show: (pg) => !!pg.SalesNav },
-      { label: 'Custom fields', href: '/crm/properties', show: (pg) => !!pg.SalesNav },
     ],
   },
   {
@@ -67,31 +69,14 @@ export const groups: RailGroup[] = [
     dot: 'know',
     items: [
       { label: 'Tasks', href: '/tasks' },
-      { label: 'All documents', href: '/documents' },
-      { label: 'Sheets', href: '/sheets', on: pre('/sheets') },
-      { label: 'Slides', href: '/slides', on: pre('/slides') },
+      // One Files list for Documents, Sheets and Slides, with the New / import launcher on it.
+      { label: 'Files', href: '/files', on: (p) => p.startsWith('/files') || p.startsWith('/sheets') || p.startsWith('/slides') || p.startsWith('/write') },
       { label: 'Projects', href: '/projects' },
       { label: 'Spaces & folders', href: '/spaces' },
       { label: 'Views', href: '/views' },
-      { label: 'My time', href: '/time' },
-      { label: 'Daily reports', href: '/reports/daily', on: eq('/reports/daily', '/reports/daily/new') },
-      { label: 'Templates', href: '/templates' },
-      { label: 'Tags', href: '/tags' },
-      { label: 'Calendar', href: '/calendar' },
-      { label: 'Rooms', href: '/rooms' },
-      { label: 'Meetings', href: '/meetings', on: pre('/meetings'), show: (pg) => !!pg.MeetingsOn },
-      { label: 'Wiki', href: '/wiki', on: pre('/wiki') },
+      // The wiki and the knowledge base are one thing, and it lives in EmberOps. An install with no EmberOps keeps its own wiki here.
+      { label: 'Wiki', href: '/wiki', on: pre('/wiki'), show: (pg) => !pg.KBURL },
       { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/app/help-article' : ''), show: (pg) => !!pg.KBURL },
-      { label: 'GitHub', href: '/github' },
-      { label: 'Workload', href: '/workload', show: can('time_all') },
-      { label: 'Time report', href: '/reports/time', show: can('finance') },
-      { label: 'Time off', href: '/time-off', badge: (pg) => pg.TimeOffPending },
-      {
-        label: 'Approvals',
-        href: '/time/approvals',
-        show: (pg) => !!pg.ApprovalsWaiting || pg.Path === '/time/approvals',
-        badge: (pg) => pg.ApprovalsWaiting,
-      },
     ],
   },
   {
@@ -109,9 +94,33 @@ export const groups: RailGroup[] = [
 const settingsPaths = ['/settings', '/account', '/people', '/teams', '/rules', '/agents', '/settings/mail', '/integrations',
   '/audit', '/ops/jobs', '/settings/retention', '/settings/ediscovery', '/settings/matters', '/settings/usage', '/settings/devices', '/settings/assistant', '/settings/mailserver', '/settings/booking', '/time/imported', '/settings/tutorial', '/departments/request', '/archive'];
 
+/**
+ * Admin: the management pages that used to sit in Work, CRM, Marketing and the foot of the rail. Every item keeps the gate it had.
+ * The Admin page (/admin) draws this same list, so the rail and the page cannot disagree.
+ */
+export interface AdminItem extends RailItem {
+  group: string;
+  about: string;
+  /** Where the entry lived before the rail was reshaped. */
+  was: string;
+}
+
+export const adminItems: AdminItem[] = [
+  { group: 'Reports', label: 'Daily reports', href: '/reports/daily', on: eq('/reports/daily', '/reports/daily/new'), about: 'The reports people file each working day.', was: 'Work > Daily reports' },
+  { group: 'Reports', label: 'Time report', href: '/reports/time', show: can('finance'), about: 'Hours by person, job and day, with export.', was: 'Work > Time report' },
+  { group: 'Reports', label: 'Sales reports', href: '/crm/reports', show: (pg) => !!pg.SalesNav, about: 'Pipeline, wins and activity.', was: 'CRM > Sales reports' },
+  { group: 'Approvals and load', label: 'Approvals', href: '/time/approvals', show: (pg) => !!pg.ApprovalsWaiting || pg.Path === '/time/approvals', badge: (pg) => pg.ApprovalsWaiting, about: 'Timesheets waiting for a decision.', was: 'Work > Approvals' },
+  { group: 'Approvals and load', label: 'Workload', href: '/workload', show: can('time_all'), about: 'Who has how much on their plate.', was: 'Work > Workload' },
+  { group: 'Setup', label: 'Templates', href: '/templates', about: 'Starting points for documents and tasks.', was: 'Work > Templates' },
+  { group: 'Setup', label: 'Tags', href: '/tags', about: 'The labels items carry.', was: 'Work > Tags' },
+  { group: 'Setup', label: 'Custom fields', href: '/crm/properties', show: (pg) => !!pg.SalesNav, about: 'Extra fields on contacts, companies and deals.', was: 'CRM > Custom fields' },
+  { group: 'Setup', label: 'GitHub', href: '/github', about: 'Repositories and pull requests linked to work.', was: 'Work > GitHub' },
+  { group: 'Setup', label: 'Import from ClickUp', href: '/import', about: 'Bring ClickUp tasks in as tasks or work orders.', was: 'the foot of the rail > Import' },
+];
+
 export const tail: RailItem[] = [
+  { label: 'Admin', href: '/admin', on: (p) => p === '/admin' || adminItems.some((i) => isOn(i, p)), badge: (pg) => pg.ApprovalsWaiting, show: (pg) => adminItems.some((i) => !i.show || i.show(pg)) },
   { label: 'Settings', href: '/settings', on: (p) => settingsPaths.includes(p) },
-  { label: 'Import', href: '/import' },
 ];
 
 export function isOn(item: RailItem, path: string): boolean {
@@ -123,7 +132,7 @@ export function isOn(item: RailItem, path: string): boolean {
  * refuses every other address to such an account (internal/web/contractorgate.go), so this is only the rail not offering
  * what would answer "no such page".
  */
-export const contractorHrefs = new Set(['/inbox', '/tasks', '/documents', '/write', '/sheets', '/slides', '/projects', '/spaces', '/views']);
+export const contractorHrefs = new Set(['/inbox', '/tasks', '/files', '/documents', '/write', '/sheets', '/slides', '/projects', '/spaces', '/views']);
 
 /** The items of a group this page's reader is offered: a contractor account only the work, everybody else by their capabilities. */
 export function visibleItems(items: RailItem[], pg: Page): RailItem[] {

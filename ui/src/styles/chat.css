@@ -327,3 +327,9 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .pop.members .rm { margin-left: auto; width: auto; flex: none; padding: 2px 10px; font-size: 12px; height: auto; }
 .pop.members li { white-space: nowrap; }
 .crow.archived { opacity: 0.75; }
+
+/* Meetings and room booking, the two panes of Chat that stand in the place of a conversation. */
+.cpanes { display: flex; flex-direction: column; padding: 0 6px 6px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.cv .panewrap { flex: 1; overflow: auto; padding: 16px 20px; }
+.cv .paneback { display: none; margin-bottom: 8px; color: var(--muted); text-decoration: none; }
+@media (max-width: 800px) { .cv .paneback { display: inline-block; } }

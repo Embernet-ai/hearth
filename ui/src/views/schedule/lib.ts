@@ -8,6 +8,8 @@ export interface Section {
   path: string;
   /** Who may open it: everybody, managers, or admins. */
   who: 'all' | 'manage' | 'admin';
+  /** A page of its own outside the tool (My time, Time off): the link is the plain address. */
+  plain?: boolean;
 }
 
 export const sections: Section[] = [
@@ -15,7 +17,9 @@ export const sections: Section[] = [
   { key: 'shifts', label: 'Shifts and open shifts', path: '/schedule/shifts', who: 'all' },
   { key: 'requests', label: 'Swaps and drops', path: '/schedule/requests', who: 'all' },
   { key: 'availability', label: 'Availability', path: '/schedule/availability', who: 'all' },
+  { key: 'timeoff', label: 'Time off', path: '/time-off', who: 'all', plain: true },
   { key: 'clock', label: 'Time clock and punches', path: '/schedule/clock', who: 'all' },
+  { key: 'mytime', label: 'My time', path: '/time', who: 'all', plain: true },
   { key: 'approvals', label: 'Approvals', path: '/schedule/approvals', who: 'all' },
   { key: 'positions', label: 'Positions', path: '/schedule/positions', who: 'manage' },
   { key: 'locations', label: 'Locations and geofence', path: '/schedule/locations', who: 'manage' },
