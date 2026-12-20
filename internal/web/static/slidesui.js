@@ -11,8 +11,8 @@
 
   var FONTS = ["Calibri", "Arial", "Georgia", "Times New Roman", "Verdana", "Trebuchet MS", "Courier New", "Comic Sans MS", "Impact", "Roboto", "Open Sans", "Lato"];
   var TRANS = [["none", "No transition"], ["fade", "Fade"], ["slide", "Slide in"], ["zoom", "Zoom"], ["flip", "Flip"], ["cube", "Cube"], ["gallery", "Gallery"], ["dissolve", "Dissolve"]];
-  var SHAPES = [["rect", "Rectangle"], ["round", "Rounded rectangle"], ["ellipse", "Ellipse"], ["tri", "Triangle"], ["diamond", "Diamond"], ["star", "Star"], ["rarrow", "Right arrow"], ["larrow", "Left arrow"]];
-  var SIZES = [["1280x720", "Widescreen 16:9"], ["1024x768", "Standard 4:3"], ["1280x800", "Widescreen 16:10"], ["1600x900", "Large 16:9"]];
+  var SHAPES = [["rect", "Rectangle"], ["round", "Rounded rectangle"], ["ellipse", "Ellipse"], ["tri", "Triangle"], ["diamond", "Diamond"], ["star", "Star"], ["rarrow", "Right arrow"], ["larrow", "Left arrow"], ["pent", "Pentagon"], ["hex", "Hexagon"], ["oct", "Octagon"], ["plus", "Cross"], ["chev", "Chevron"], ["uarrow", "Up arrow"], ["darrow", "Down arrow"], ["lrarrow", "Left and right arrow"], ["trap", "Trapezoid"], ["para", "Parallelogram"], ["rtri", "Right triangle"], ["star4", "4-point star"], ["star6", "6-point star"], ["call", "Speech bubble"]];
+  var SIZES = [["1280x720", "Widescreen 16:9"], ["1024x768", "Standard 4:3"], ["1280x800", "Widescreen 16:10"], ["1600x900", "Large 16:9"], ["custom", "Custom size..."]];
   var LAYOUTS = {
     title: [["text", 100, 250, 1080, 130, "Click to add title", 64, true, "c"], ["text", 100, 400, 1080, 70, "Click to add a subtitle", 28, false, "c", "#666666"]],
     body: [["text", 80, 50, 1120, 100, "Click to add title", 44, true, "l"], ["text", 80, 180, 1120, 480, "Click to add text", 28, false, "l", "", "ul"]],
@@ -37,7 +37,7 @@
     for (i = 0; i < 10; i++) { r = i % 2 ? 19 : 50; a = -Math.PI / 2 + i * Math.PI / 5; p.push((50 + r * Math.cos(a)).toFixed(1) + "," + (52 + r * Math.sin(a)).toFixed(1)); }
     return p.join(" ");
   }
-  var POLY = { tri: "50,0 100,100 0,100", diamond: "50,0 100,50 50,100 0,50", star: starPoints(), rarrow: "0,25 60,25 60,0 100,50 60,100 60,75 0,75", larrow: "100,25 40,25 40,0 0,50 40,100 40,75 100,75" };
+  var POLY = { tri: "50,0 100,100 0,100", diamond: "50,0 100,50 50,100 0,50", star: starPoints(), rarrow: "0,25 60,25 60,0 100,50 60,100 60,75 0,75", larrow: "100,25 40,25 40,0 0,50 40,100 40,75 100,75", pent: "50.0,0.0 97.6,34.5 79.4,90.5 20.6,90.5 2.4,34.5", hex: "25,0 75,0 100,50 75,100 25,100 0,50", oct: "30,0 70,0 100,30 100,70 70,100 30,100 0,70 0,30", plus: "35,0 65,0 65,35 100,35 100,65 65,65 65,100 35,100 35,65 0,65 0,35 35,35", chev: "0,0 70,0 100,50 70,100 0,100 30,50", uarrow: "25,100 25,40 0,40 50,0 100,40 75,40 75,100", darrow: "25,0 75,0 75,60 100,60 50,100 0,60 25,60", lrarrow: "0,50 30,0 30,25 70,25 70,0 100,50 70,100 70,75 30,75 30,100", trap: "20,0 80,0 100,100 0,100", para: "25,0 100,0 75,100 0,100", rtri: "0,0 100,100 0,100", star4: "50.0,0.0 64.1,35.9 100.0,50.0 64.1,64.1 50.0,100.0 35.9,64.1 0.0,50.0 35.9,35.9", star6: "50.0,0.0 64.0,25.8 93.3,25.0 78.0,50.0 93.3,75.0 64.0,74.2 50.0,100.0 36.0,74.2 6.7,75.0 22.0,50.0 6.7,25.0 36.0,25.8", call: "0,0 100,0 100,75 40,75 20,100 25,75 0,75" };
   function rgba(hex, op) {
     if (!hex || !op || op >= 1 || !/^#[0-9a-f]{6}$/i.test(hex)) { return hex; }
     return "rgba(" + parseInt(hex.slice(1, 3), 16) + "," + parseInt(hex.slice(3, 5), 16) + "," + parseInt(hex.slice(5, 7), 16) + "," + op + ")";
@@ -390,7 +390,7 @@
         mgs.forEach(function (m) { opens[m[0] + "," + m[1]] = m; for (var rr = m[0]; rr < m[0] + m[2]; rr++) { for (var cc = m[1]; cc < m[1] + m[3]; cc++) { if (rr !== m[0] || cc !== m[1]) { covered[rr + "," + cc] = 1; } } } });
         tb.rows.forEach(function (r, ri) {
           var tr = el("tr");
-          r.forEach(function (c, ci) { if (covered[ri + "," + ci]) { return; } var td = el(tb.head && ri === 0 ? "th" : "td", "", c); var mo = opens[ri + "," + ci]; if (mo) { if (mo[2] > 1) { td.rowSpan = mo[2]; } if (mo[3] > 1) { td.colSpan = mo[3]; } } td.dataset.r = ri; td.dataset.c = ci; td.style.border = "1px solid " + line; td.style.padding = "4px 8px"; td.style.whiteSpace = "pre-wrap"; if (tb.head && ri === 0) { td.style.background = e.fill || "#e9ecef"; td.style.textAlign = "left"; } tr.appendChild(td); });
+          r.forEach(function (c, ci) { if (covered[ri + "," + ci]) { return; } var td = el(tb.head && ri === 0 ? "th" : "td", "", c); var mo = opens[ri + "," + ci]; if (mo) { if (mo[2] > 1) { td.rowSpan = mo[2]; } if (mo[3] > 1) { td.colSpan = mo[3]; } } td.dataset.r = ri; td.dataset.c = ci; td.style.border = "1px solid " + line; td.style.padding = "4px 8px"; td.style.whiteSpace = "pre-wrap"; if (tb.head && ri === 0) { td.style.background = e.fill || "#e9ecef"; td.style.textAlign = "left"; } if (tb.fl && tb.fl[ri + "," + ci]) { td.style.background = tb.fl[ri + "," + ci]; } tr.appendChild(td); });
           tab.appendChild(tr);
         });
       }
@@ -836,7 +836,18 @@
       run([{ t: "e", sid: "master", el: e }]); st.ids = [e.id]; draw();
     });
     pick(tools, "Theme", Object.keys(THEMES).map(function (k) { return [k, THEMES[k].name]; }), function (v) { applyTheme(v); });
-    pick(tools, "Slide size", SIZES, function (v) { var p = v.split("x"); run([{ t: "sz", w: +p[0], h: +p[1] }]); });
+    pick(tools, "Slide size", SIZES, function (v) {
+      if (v === "custom") {
+        // Google asks for inches; the deck is 128 pixels to the inch, so 10 by 5.625 is the 1280 by 720 widescreen
+        var a = window.prompt("Custom slide size in inches, width by height (for example 10 x 5.625). Width 3.2 to 31, height 2.4 to 31.", (Math.round(deck.w / 128 * 1000) / 1000) + " x " + (Math.round(deck.h / 128 * 1000) / 1000));
+        if (!a) { return; }
+        var m = /^\s*([0-9]*\.?[0-9]+)\s*(?:x|by|,|\u00d7)\s*([0-9]*\.?[0-9]+)\s*$/i.exec(a);
+        var cw = m ? Math.round(+m[1] * 128) : 0, ch = m ? Math.round(+m[2] * 128) : 0;
+        if (!m || cw < 400 || cw > 4000 || ch < 300 || ch > 4000) { st.status = "That size does not fit. Use inches, width 3.2 to 31 and height 2.4 to 31, like 10 x 5.625."; draw(); return; }
+        run([{ t: "sz", w: cw, h: ch }]); st.status = "Slide size is " + (cw / 128) + " by " + (ch / 128) + " inches."; draw(); return;
+      }
+      var p = v.split("x"); run([{ t: "sz", w: +p[0], h: +p[1] }]);
+    });
     pick(tools, "Transition", TRANS, function (v) { run([{ t: "s~", id: slide().id, tr: v === "none" ? "" : v }]); });
     sep(tools);
     tools = grp(bar1, "Show");
@@ -1001,6 +1012,11 @@
     }
     // merged cells follow the rows and columns that are added and taken away
     function mgShift(t, axis, at, by) {
+      if (t.fl) {
+        var nf = {}, ix = axis === "r" ? 0 : 1;
+        Object.keys(t.fl).forEach(function (k) { var q = k.split(",").map(Number); if (by > 0) { if (q[ix] >= at) { q[ix] += by; } } else if (q[ix] === at) { return; } else if (q[ix] > at) { q[ix] -= 1; } nf[q[0] + "," + q[1]] = t.fl[k]; });
+        t.fl = Object.keys(nf).length ? nf : undefined;
+      }
       if (!t.mg) { return; }
       var out = [];
       t.mg.forEach(function (m) {
@@ -1036,6 +1052,7 @@
     btn(tools2, "Column right", "Insert a column right of the selected cell", function () { tableEdit(function (t, c) { if (t.rows[0].length < 20) { t.rows.forEach(function (r) { r.splice(c.c + 1, 0, ""); }); mgShift(t, "c", c.c + 1, 1); if (t.cw) { t.cw.splice(c.c + 1, 0, t.cw[c.c] || 1); } } }); });
     btn(tools2, "Delete row", "Delete the selected cell's row", function () { tableEdit(function (t, c) { if (t.rows.length > 1) { t.rows.splice(c.r, 1); mgShift(t, "r", c.r, -1); } }); });
     btn(tools2, "Delete column", "Delete the selected cell's column", function () { tableEdit(function (t, c) { if (t.rows[0].length > 1) { t.rows.forEach(function (r) { r.splice(c.c, 1); }); mgShift(t, "c", c.c, -1); if (t.cw) { t.cw.splice(c.c, 1); } } }); });
+    color("Cell fill ", function (v) { tableEdit(function (t, cell) { t.fl = t.fl || {}; t.fl[cell.r + "," + cell.c] = v; }); }, "#ffe066");
     btn(tools2, "Header row", "Style the first row as a header, or not", function () { tableEdit(function (t) { t.head = !t.head; }); });
     tools2 = grp(bar2, "Picture");
     pick(tools2, "Image mask", [["none", "None"], ["ellipse", "Ellipse"], ["round", "Rounded"], ["tri", "Triangle"], ["diamond", "Diamond"], ["star", "Star"]], function (v) { putSel({ mask: v === "none" ? "" : v }); });
@@ -1094,16 +1111,19 @@
     btn(tools2, "Underline misspellings", "Show or hide the red marks under misspelled words", function () { spell.on = !spell.on; try { window.localStorage.setItem("hearth.spell", spell.on ? "1" : "0"); } catch (x) { /* storage off */ } st.status = spell.on ? "Misspelled words are underlined." : "Spelling marks are off."; draw(); }, "", true);
     pick(tools2, "Download", [["pptx", "PowerPoint (.pptx)"], ["odp", "OpenDocument (.odp)"], ["png", "This slide as PNG"], ["jpg", "This slide as JPEG"], ["allpng", "Every slide as PNG (zip)"], ["svg", "This slide as SVG"], ["txt", "Plain text (.txt)"], ["pdf", "PDF (print every slide)"], ["notes", "Slides with notes"], ["h2", "Handout, 2 per page"], ["h4", "Handout, 4 per page"], ["h6", "Handout, 6 per page"]], function (v) { exportAs(v); }, true);
     // ---- the menu bar and the one context toolbar: every control above is moved into one of them, so every action stays reachable ----
+    // Items: a control's name, "|" for a divider, "@Name" for a second way to the toolbar control Name, "!Name" for an action listed in ACTS.
     var MENUS = [
-      ["File", ["Templates", "Publish to the web", "Download"]],
-      ["Edit", ["Copy", "Cut", "Paste", "Remove", "Find"]],
-      ["View", ["Comments", "Sorter", "Master", "From start", "Presenter view", "Questions", "Suggesting", "Review suggestions", "High contrast"]],
-      ["Insert", ["Comment", "Text", "Shape", "Line", "Arrow", "Picture", "By link", "Video", "Audio", "Insert table", "From Sheets", "Diagram", "Word art", "Equation", "Special characters", "Slide number"]],
-      ["Format", ["Top", "Middle", "Bottom", "Text fit", "Spacing", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "Gradient", "L:Gradient end", "L:Background", "All slides", "Image mask", "Crop", "Crop handles", "Brightness", "Contrast", "Gray", "Alt text", "Edit equation", "Autoplay", "Loop", "Start/stop", "Merge right", "Merge down", "Unmerge", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row"]],
-      ["Slide", ["+ Slide", "New slide with layout", "Duplicate", "Delete slide", "Move up", "Move down", "Skip", "Theme", "Slide size", "Transition", "Animation", "Start"]],
-      ["Arrange", ["Rotate", "Flip", "Flip down", "Front", "Forward", "Backward", "Back", "Align", "Group", "Ungroup"]],
-      ["Tools", ["Accessibility check", "Spelling", "Underline misspellings", "Update charts", "Shortcuts"]]
+      ["File", ["!Rename", "!All presentations", "|", "Templates", "|", "Download", "Publish to the web", "|", "!Version history", "!Move to trash", "|", "!Print"]],
+      ["Edit", ["@Undo", "@Redo", "|", "Cut", "Copy", "Paste", "!Select all", "Remove", "|", "Find"]],
+      ["View", ["@Present", "From start", "Presenter view", "|", "Sorter", "Master", "Comments", "Questions", "|", "Suggesting", "Review suggestions", "|", "High contrast"]],
+      ["Insert", ["+ Slide", "New slide with layout", "Slide number", "|", "Text", "Shape", "Line", "Arrow", "Insert table", "Diagram", "Word art", "|", "Picture", "By link", "Video", "Audio", "From Sheets", "|", "@Link", "Comment", "|", "Equation", "Special characters"]],
+      ["Format", ["@Bold", "@Italic", "@Underline", "@Strikethrough", "|", "@Bullets", "@Numbers", "@Align left", "@Align center", "@Align right", "Top", "Middle", "Bottom", "|", "Text fit", "Spacing", "|", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "Gradient", "L:Gradient end", "|", "L:Background", "All slides", "|", "Image mask", "Crop", "Crop handles", "Brightness", "Contrast", "Gray", "|", "Alt text", "Edit equation", "Autoplay", "Loop", "Start/stop", "|", "Merge right", "Merge down", "Unmerge", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row", "L:Cell fill"]],
+      ["Slide", ["Duplicate", "Delete slide", "Skip", "|", "Move up", "Move down", "|", "Theme", "Slide size", "|", "Transition", "Animation", "Start"]],
+      ["Arrange", ["Front", "Forward", "Backward", "Back", "|", "Align", "Rotate", "Flip", "Flip down", "|", "Group", "Ungroup"]],
+      ["Tools", ["Spelling", "Underline misspellings", "Accessibility check", "|", "Update charts", "|", "Shortcuts"]]
     ];
+    // Google Slides' keys where they exist, and Hearth's own where the key was already taken
+    var KEYS = { "+ Slide": "Ctrl+M", "Duplicate": "Ctrl+D", "Cut": "Ctrl+X", "Copy": "Ctrl+C", "Paste": "Ctrl+V", "!Select all": "Ctrl+A", "Remove": "Delete", "Find": "Ctrl+H", "@Undo": "Ctrl+Z", "@Redo": "Ctrl+Y", "@Link": "Ctrl+K", "@Bold": "Ctrl+B", "@Italic": "Ctrl+I", "@Underline": "Ctrl+U", "@Strikethrough": "Alt+Shift+5", "@Bullets": "Ctrl+Shift+8", "@Numbers": "Ctrl+Shift+7", "@Align left": "Ctrl+Shift+L", "@Align center": "Ctrl+Shift+E", "@Align right": "Ctrl+Shift+R", "@Present": "Ctrl+F5", "From start": "Ctrl+Shift+F5", "Group": "Ctrl+Alt+G", "Ungroup": "Ctrl+Alt+Shift+G", "Front": "Ctrl+Shift+Up", "Forward": "Ctrl+Up", "Backward": "Ctrl+Down", "Back": "Ctrl+Shift+Down", "Comment": "Ctrl+Alt+M", "Shortcuts": "Ctrl+/", "!Print": "Ctrl+P" };
     var CTX = ["Undo", "Redo", "|", "Font", "Text size", "B", "I", "U", "S", "L:Text", "L:Fill", "L:Line", "|", "Left", "Center", "Right", "Bullets", "Numbers", "Link"];
     var CTXSLIDE = ["L:Background"], CTXIMAGE = ["Image mask", "Crop", "Crop handles"];
     var pool = {};
@@ -1119,6 +1139,25 @@
         Array.prototype.slice.call(row.children).forEach(function (n) { var k = keyOf(n); if (k && !pool[k]) { pool[k] = n; } });
       });
     });
+    var ctl = {}; Object.keys(pool).forEach(function (k) { ctl[k] = pool[k]; });
+    var PROXY = { "Undo": "Undo", "Redo": "Redo", "Link": "Link", "Bold": "B", "Italic": "I", "Underline": "U", "Strikethrough": "S", "Bullets": "Bullets", "Numbers": "Numbers", "Align left": "Left", "Align center": "Center", "Align right": "Right", "Present": "Present" };
+    var ACTS = { "Select all": function () { var sl = slide(); if (sl) { select(sl.els.map(function (x) { return x.id; })); draw(); } }, "Print": function () { exportAs("pdf"); },
+      "Rename": function () { var t = document.querySelector(".deck-title"); if (t) { t.focus(); t.select(); } },
+      "All presentations": function () { window.location.href = "/files?kind=deck"; },
+      "Version history": function () { window.location.href = "/documents/" + root.dataset.deck + "/history"; },
+      "Move to trash": function () { var f = document.createElement("form"); f.method = "post"; f.action = "/documents/" + root.dataset.deck + "/delete"; document.body.appendChild(f); f.submit(); } };
+    var VIEWONLY = { "Print": 1, "Select all": 1, "All presentations": 1, "Version history": 1 };
+    // a menu row that is not the control itself: it presses the toolbar control, or runs an action
+    function proxyRow(k) {
+      var name = k.slice(1), b = el("button", "ghost small", name === "Present" ? "Present" : name); b.type = "button"; b.setAttribute("data-menu-ref", k);
+      b.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      b.addEventListener("click", function () {
+        closeMenus();
+        if (k.charAt(0) === "!") { if (VIEWONLY[name] || canEdit) { ACTS[name](); } return; }
+        var t = ctl[PROXY[name]]; if (t && !t.disabled) { t.click(); }
+      });
+      return b;
+    }
     var menubar = el("div", "dk-menubar"), ctxbar = el("div", "dk-ctxbar sheet-tools"), openMenu = null;
     // on a phone the bar scrolls sideways, so a panel opens fixed under its button, across the screen
     function placePanel(panel, b) {
@@ -1130,12 +1169,15 @@
       var wrap = el("div", "dk-menu"), b = el("button", "ghost small dk-menubtn", m[0]); b.type = "button"; b.setAttribute("aria-haspopup", "true");
       var panel = el("div", "dk-menupanel"); panel.hidden = true; panel.setAttribute("role", "menu");
       m[1].forEach(function (k) {
-        var n = pool[k]; if (!n) { return; }
+        if (k === "|") { if (panel.lastChild && !panel.lastChild.classList.contains("dk-msep")) { panel.appendChild(el("div", "dk-msep")); } return; }
+        var n = (k.charAt(0) === "@" || k.charAt(0) === "!") ? proxyRow(k) : pool[k]; if (!n) { return; }
+        if (KEYS[k] && n.tagName === "BUTTON") { n.setAttribute("data-key", KEYS[k]); }
         var row = el("div", "dk-mi"); n.classList.add("dk-ctl");
         if (n.tagName === "LABEL") { row.classList.add("lbl"); }
-        row.appendChild(n); panel.appendChild(row); delete pool[k];
-        if (n.tagName === "BUTTON") { n.addEventListener("click", function () { closeMenus(); }); }
+        row.appendChild(n); panel.appendChild(row); if (k.charAt(0) !== "@" && k.charAt(0) !== "!") { delete pool[k]; }
+        if (n.tagName === "BUTTON" && !n.getAttribute("data-menu-ref")) { n.addEventListener("click", function () { closeMenus(); }); }
       });
+      while (panel.lastChild && panel.lastChild.classList.contains("dk-msep")) { panel.removeChild(panel.lastChild); }
       b.addEventListener("mousedown", function (e) { e.preventDefault(); });
       b.addEventListener("click", function (e) {
         e.stopPropagation();
@@ -1161,6 +1203,84 @@
     });
     document.addEventListener("click", function (e) { if (openMenu && !menubar.contains(e.target)) { closeMenus(); } });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && openMenu) { closeMenus(); } });
+    // Alt+/ searches every menu command by name, the way Slides' own menu search does
+    function menuSearch() {
+      var items = [];
+      Array.prototype.forEach.call(menubar.querySelectorAll(".dk-menu"), function (w) {
+        var mn = w.querySelector(".dk-menubtn").textContent;
+        Array.prototype.forEach.call(w.querySelectorAll(".dk-mi > button, .dk-mi > select, .dk-mi.lbl > label"), function (n) {
+          var label = n.tagName === "SELECT" ? (n.title || "") : n.textContent.trim(); if (label) { items.push({ menu: mn, label: label, n: n }); }
+        });
+      });
+      var o = el("div", "dk-help"), box = el("div", "dk-helpbox dk-finder"), inp = el("input"), list = el("ul", "dk-finder-list"), at = 0, shown = [];
+      inp.type = "search"; inp.placeholder = "Search the menus"; inp.setAttribute("aria-label", "Search the menus"); list.setAttribute("role", "listbox");
+      box.appendChild(inp); box.appendChild(list); o.appendChild(box);
+      function shut() { o.remove(); }
+      function run(x) { shut(); var n = x.n; if (n.tagName === "BUTTON") { n.click(); } else if (n.tagName === "SELECT") { n.focus(); try { n.showPicker(); } catch (e) { /* the select opens by keyboard */ } } else { var i2 = n.querySelector("input"); if (i2) { i2.focus(); i2.click(); } } }
+      function drawList() {
+        var t = inp.value.trim().toLowerCase(); shown = items.filter(function (x) { return !t || (x.label + " " + x.menu).toLowerCase().indexOf(t) >= 0; }).slice(0, 14); at = Math.min(at, Math.max(0, shown.length - 1)); list.textContent = "";
+        shown.forEach(function (x, i) { var li = el("li", i === at ? "on" : "", x.label); li.setAttribute("role", "option"); li.appendChild(el("span", "muted small", "  " + x.menu)); li.addEventListener("click", function () { run(x); }); list.appendChild(li); });
+      }
+      inp.addEventListener("input", function () { at = 0; drawList(); });
+      inp.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); at = Math.max(0, Math.min(shown.length - 1, at + (e.key === "ArrowDown" ? 1 : -1))); drawList(); }
+        else if (e.key === "Enter" && shown[at]) { e.preventDefault(); run(shown[at]); } else if (e.key === "Escape") { shut(); }
+      });
+      o.addEventListener("click", function (e) { if (e.target === o) { shut(); } });
+      document.body.appendChild(o); drawList(); inp.focus();
+    }
+    // right-click menus, as Slides has them: the commands that apply to what was clicked
+    var ctxMenu = null;
+    function closeCtx() { if (ctxMenu) { ctxMenu.remove(); ctxMenu = null; } }
+    function showCtx(e, rows) {
+      closeCtx(); closeMenus(); e.preventDefault();
+      var m = el("div", "dk-menupanel dk-ctxmenu"); m.setAttribute("role", "menu"); m.style.position = "fixed"; m.style.left = Math.min(e.clientX, window.innerWidth - 250) + "px"; m.style.top = Math.min(e.clientY, window.innerHeight - 40 - rows.length * 28) + "px";
+      rows.forEach(function (r) {
+        if (r === "|") { if (m.lastChild && !m.lastChild.classList.contains("dk-msep")) { m.appendChild(el("div", "dk-msep")); } return; }
+        var t = r[0].charAt(0) === "@" || r[0].charAt(0) === "!" ? null : ctl[r[0]];
+        var row = el("div", "dk-mi"), b = el("button", "ghost small", r[1] || r[0].replace(/^[@!]/, "")); b.type = "button"; b.setAttribute("role", "menuitem");
+        var key = KEYS[r[0]]; if (key) { b.setAttribute("data-key", key); }
+        b.addEventListener("click", function () { closeCtx(); if (r[2]) { r[2](); } else if (t) { t.click(); } else if (r[0].charAt(0) === "@") { var c = ctl[PROXY[r[0].slice(1)]]; if (c) { c.click(); } } else if (r[0].charAt(0) === "!") { ACTS[r[0].slice(1)](); } });
+        if (!canEdit && ["Cut", "Paste", "Remove", "Duplicate", "Delete slide", "Move up", "Move down", "Skip", "+ Slide", "Group", "Ungroup", "Front", "Forward", "Backward", "Back", "Alt text", "Merge right", "Merge down", "Unmerge"].indexOf(r[0]) >= 0) { b.disabled = true; }
+        row.appendChild(b); m.appendChild(row);
+      });
+      while (m.lastChild && m.lastChild.classList.contains("dk-msep")) { m.removeChild(m.lastChild); }
+      document.body.appendChild(m); ctxMenu = m; var f = m.querySelector("button:not([disabled])"); if (f) { f.focus(); }
+      m.addEventListener("keydown", function (ev) {
+        var its = Array.prototype.slice.call(m.querySelectorAll("button:not([disabled])")), k = its.indexOf(document.activeElement);
+        if (ev.key === "ArrowDown") { ev.preventDefault(); its[(k + 1) % its.length].focus(); } else if (ev.key === "ArrowUp") { ev.preventDefault(); its[(k + its.length - 1) % its.length].focus(); } else if (ev.key === "Escape") { closeCtx(); }
+      });
+    }
+    document.addEventListener("click", function (e) { if (ctxMenu && !ctxMenu.contains(e.target)) { closeCtx(); } });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && ctxMenu) { closeCtx(); } });
+    window.addEventListener("scroll", closeCtx, true);
+    strip.addEventListener("contextmenu", function (e) {
+      var t = e.target.closest ? e.target.closest(".dk-tile") : null; if (!t) { return; }
+      var i = Array.prototype.indexOf.call(strip.children, t); if (i < 0) { return; }
+      st.cur = i; st.master = false; st.ids = []; draw();
+      showCtx(e, [["+ Slide", "New slide"], ["Duplicate", "Duplicate slide"], ["Delete slide", "Delete slide"], "|", ["Move up", "Move slide up"], ["Move down", "Move slide down"], "|", ["Skip", "Skip slide"], ["Transition", "Transition"], ["Theme", "Change theme"], ["L:Background", "Change background"], "|", ["Comment", "Comment"]]);
+    });
+    stageBox.addEventListener("contextmenu", function (e) {
+      if (e.target.closest && e.target.closest("input, textarea, [contenteditable=true]")) { return; }
+      var n = e.target.closest ? e.target.closest(".dk-el:not(.dk-m)") : null;
+      if (n && n.dataset.id) {
+        if (st.ids.indexOf(n.dataset.id) < 0) { st.ids = [n.dataset.id]; draw(); }
+        var it = find(n.dataset.id), rows = [["Cut"], ["Copy"], ["Paste"], ["Duplicate", "Duplicate", function () { copySel(); pasteClip(); }], ["Remove", "Delete"], "|", ["Front", "Bring to front"], ["Forward", "Bring forward"], ["Backward", "Send backward"], ["Back", "Send to back"], "|", ["Group"], ["Ungroup"], "|", ["@Link", "Link"], ["Alt text"], ["Comment"]];
+        if (it && it.t === "img") { rows.splice(rows.length - 3, 0, ["Crop"], ["Image mask", "Mask image"], "|"); }
+        if (it && it.t === "table") { rows.splice(rows.length - 3, 0, ["Row above", "Insert row above"], ["Row below", "Insert row below"], ["Column left", "Insert column left"], ["Column right", "Insert column right"], ["Delete row"], ["Delete column"], ["Merge right"], ["Merge down"], ["Unmerge"], "|"); }
+        showCtx(e, rows); return;
+      }
+      st.ids = []; draw();
+      showCtx(e, [["Paste"], ["!Select all", "Select all"], "|", ["+ Slide", "New slide"], ["L:Background", "Change background"], ["Theme", "Change theme"], ["Slide size", "Slide size"], "|", ["Comment"]]);
+    });
+    var findBtn = el("button", "ghost small dk-menubtn dk-menusearch", "Search the menus"); findBtn.type = "button"; findBtn.title = "Search the menus (Alt+/)"; findBtn.setAttribute("aria-label", "Search the menus (Alt+/)");
+    findBtn.addEventListener("click", function () { menuSearch(); }); menubar.appendChild(findBtn);
+    document.addEventListener("keydown", function (e) {
+      if (!root.isConnected) { return; }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === "/") { e.preventDefault(); menuSearch(); }
+      else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "/") { var tg = (e.target.tagName || "").toLowerCase(); if (tg !== "input" && tg !== "textarea" && !e.target.isContentEditable) { e.preventDefault(); shortcuts(); } }
+      else if ((e.ctrlKey || e.metaKey) && e.key === "F5") { e.preventDefault(); present(e.shiftKey ? 0 : st.cur, {}); }
+    });
     var ctxNodes = [];
     function ctxAdd(keys, cls) {
       keys.forEach(function (k) {
@@ -1172,6 +1292,9 @@
       });
     }
     ctxAdd(CTX); ctxAdd(CTXSLIDE, "ctx-slide"); ctxAdd(CTXIMAGE, "ctx-image");
+    // the common commands are small icons, named for screen readers and in a tooltip; the words are in the menus
+    var ICONS = { "Undo": "undo", "Redo": "redo", "Left": "al", "Center": "ac", "Right": "ar", "Bullets": "ul", "Numbers": "ol", "Link": "link" };
+    ctxNodes.forEach(function (n) { var ic = n.tagName === "BUTTON" && ICONS[n.textContent]; if (ic) { n.classList.add("dk-ico", "dk-ico-" + ic); } });
     // controls the menus did not name stay reachable under Tools
     var toolsPanel = menubar.lastChild.querySelector(".dk-menupanel");
     Object.keys(pool).forEach(function (k) { if (k === "Present" || k === "Questions") { return; } var row = el("div", "dk-mi"); pool[k].classList.add("dk-ctl"); row.appendChild(pool[k]); toolsPanel.appendChild(row); });
@@ -1183,7 +1306,7 @@
     function updateCtx() {
       var es = selEls(), kinds = {};
       es.forEach(function (e) { kinds[e.t] = 1; });
-      var none = !es.length, textual = es.some(function (e) { return e.t === "text" || e.t === "table" || e.text !== undefined && e.t !== "img"; }) || es.some(function (e) { return ["rect", "ellipse", "round", "tri", "diamond", "star", "rarrow", "larrow"].indexOf(e.t) >= 0; });
+      var none = !es.length, textual = es.some(function (e) { return e.t === "text" || e.t === "table" || e.text !== undefined && e.t !== "img"; }) || es.some(function (e) { return e.t === "rect" || e.t === "ellipse" || e.t === "round" || !!POLY[e.t]; });
       var shapeish = es.some(function (e) { return e.t !== "img" && e.t !== "video" && e.t !== "audio" && e.t !== "chart" && e.t !== "table"; });
       ctxNodes.forEach(function (n) {
         var show = true;
@@ -1564,7 +1687,7 @@
       box.appendChild(el("h3", "", "Slides keyboard shortcuts"));
       [["Ctrl+Z, Ctrl+Y", "Undo, redo"], ["Double-click a table cell", "Edit it"], ["Ctrl+C, Ctrl+X, Ctrl+V", "Copy, cut, paste items"], ["Ctrl+D", "Duplicate the selected items"], ["Ctrl+A", "Select every item on the slide"], ["Shift+click", "Add an item to the selection"],
         ["Ctrl+G, Ctrl+Shift+G", "Group, ungroup"], ["Ctrl+B, Ctrl+I, Ctrl+U", "Bold, italic, underline"], ["Ctrl+K", "Link"], ["Ctrl+H", "Find and replace"], ["Ctrl+M", "New slide"], ["Ctrl+Up, Ctrl+Down", "Bring forward, send backward"],
-        ["Arrows, Shift+arrows", "Nudge 1 or 10 pixels"], ["Delete", "Remove the selection"], ["Esc", "Clear the selection"], ["Ctrl+Enter", "Present"], ["In present: arrows, space, click", "Move"], ["In present: B, W", "Black screen, white screen"], ["In present: L", "Laser pointer"], ["In present: P", "Presenter window"], ["In present: R", "Record the screen and microphone"], ["In present: Q", "Show the audience questions"], ["In present: a number, then Enter", "Go to that slide"], ["In present: Esc", "End the presentation"]].forEach(function (r) {
+        ["Arrows, Shift+arrows", "Nudge 1 or 10 pixels"], ["Delete", "Remove the selection"], ["Esc", "Clear the selection"], ["Ctrl+Enter", "Present"], ["In present: arrows, space, click", "Move"], ["In present: B, W", "Black screen, white screen"], ["In present: L", "Laser pointer"], ["In present: D, then E", "Pen on or off, erase the pen marks"], ["In present: P", "Presenter window"], ["In present: R", "Record the screen and microphone"], ["In present: Q", "Show the audience questions"], ["In present: a number, then Enter", "Go to that slide"], ["In present: Esc", "End the presentation"]].forEach(function (r) {
         var p = el("p", "small"); p.appendChild(el("b", "", r[0] + "  ")); p.appendChild(document.createTextNode(r[1])); box.appendChild(p);
       });
       var c = el("button", "ghost small", "Close"); c.type = "button"; c.addEventListener("click", function () { o.remove(); }); box.appendChild(c); o.appendChild(box);
@@ -1773,7 +1896,7 @@
     // a slide's name for a screen reader: its first line of text
     function slideTitle(sl) { var e = (sl.els || []).filter(function (x) { return typeof x.text === "string" && x.text.trim() && !/^Click to add/.test(x.text); })[0]; return e ? e.text.split("\n")[0].slice(0, 60) : ""; }
     function itemLabel(e) {
-      var kind = { text: "Text box", rect: "Rectangle", ellipse: "Ellipse", round: "Rounded rectangle", tri: "Triangle", diamond: "Diamond", star: "Star", rarrow: "Right arrow", larrow: "Left arrow", line: "Line", arrow: "Arrow", img: "Picture", table: "Table", video: "Video", audio: "Audio", chart: "Chart", eq: "Equation" }[e.t] || "Item";
+      var kind = { text: "Text box", rect: "Rectangle", ellipse: "Ellipse", round: "Rounded rectangle", tri: "Triangle", diamond: "Diamond", star: "Star", rarrow: "Right arrow", larrow: "Left arrow", pent: "Pentagon", hex: "Hexagon", oct: "Octagon", plus: "Cross", chev: "Chevron", uarrow: "Up arrow", darrow: "Down arrow", lrarrow: "Left and right arrow", trap: "Trapezoid", para: "Parallelogram", rtri: "Right triangle", star4: "4-point star", star6: "6-point star", call: "Speech bubble", line: "Line", arrow: "Arrow", img: "Picture", table: "Table", video: "Video", audio: "Audio", chart: "Chart", eq: "Equation" }[e.t] || "Item";
       var what = e.alt || (typeof e.text === "string" ? e.text.split("\n")[0].slice(0, 60) : "");
       return kind + (what ? ": " + what : "") + (e.t === "img" && !e.alt ? " (no description)" : "");
     }
@@ -1877,6 +2000,13 @@
       if (mod && k === "x") { e.preventDefault(); copySel(); removeSel(); return; }
       if (mod && k === "d") { e.preventDefault(); copySel(); pasteClip(); return; }
       if (mod && k === "g") { e.preventDefault(); group(!e.shiftKey); return; }
+      if (mod && e.altKey && k === "g") { e.preventDefault(); group(!e.shiftKey); return; }
+      if (mod && e.shiftKey && !e.altKey && ["8", "*"].indexOf(e.key) >= 0) { e.preventDefault(); if (ctl["Bullets"]) { ctl["Bullets"].click(); } return; }
+      if (mod && e.shiftKey && !e.altKey && ["7", "&"].indexOf(e.key) >= 0) { e.preventDefault(); if (ctl["Numbers"]) { ctl["Numbers"].click(); } return; }
+      if (mod && e.shiftKey && !e.altKey && k === "l") { e.preventDefault(); if (ctl["Left"]) { ctl["Left"].click(); } return; }
+      if (mod && e.shiftKey && !e.altKey && k === "e") { e.preventDefault(); if (ctl["Center"]) { ctl["Center"].click(); } return; }
+      if (mod && e.shiftKey && !e.altKey && k === "r") { e.preventDefault(); if (ctl["Right"]) { ctl["Right"].click(); } return; }
+      if (e.altKey && e.shiftKey && !mod && e.code === "Digit5") { e.preventDefault(); tog("st")(); return; }
       if (mod && k === "b") { e.preventDefault(); tog("b")(); return; }
       if (mod && k === "i") { e.preventDefault(); tog("i")(); return; }
       if (mod && k === "u") { e.preventDefault(); tog("u")(); return; }
@@ -1897,9 +2027,17 @@
     // present
     function present(from, opts) {
       var i = Math.max(0, Math.min(from, deck.slides.length - 1));
-      var over = el("div", "dk-present"), stage = el("div", "dk-pstage"), hint = el("div", "dk-hint small"), laser = el("div", "dk-laser"), cover = el("div", "dk-cover");
+      var over = el("div", "dk-present"), stage = el("div", "dk-pstage"), hint = el("div", "dk-hint small"), laser = el("div", "dk-laser"), cover = el("div", "dk-cover"), pen = el("canvas", "dk-pen"), penOn = false, penDown = false;
       laser.hidden = true; cover.hidden = true;
-      over.appendChild(stage); over.appendChild(cover); over.appendChild(laser); over.appendChild(hint); document.body.appendChild(over);
+      over.appendChild(stage); over.appendChild(pen); over.appendChild(cover); over.appendChild(laser); over.appendChild(hint);
+      // the pen draws on the slide while presenting, as Slides' does, and the marks go when the slide changes
+      function penSize() { var r = over.getBoundingClientRect(); if (pen.width !== Math.round(r.width) || pen.height !== Math.round(r.height)) { pen.width = Math.round(r.width); pen.height = Math.round(r.height); } }
+      function penClear() { var c = pen.getContext("2d"); c.clearRect(0, 0, pen.width, pen.height); }
+      function penToggle() { penOn = !penOn; penSize(); pen.style.pointerEvents = penOn ? "auto" : "none"; over.style.cursor = penOn ? "crosshair" : (laser.hidden ? "pointer" : "none"); hint.textContent = penOn ? "Pen on. Draw on the slide. D turns it off, E erases." : "Pen off."; }
+      pen.addEventListener("pointerdown", function (e) { if (!penOn) { return; } e.stopPropagation(); penDown = true; penSize(); var r = pen.getBoundingClientRect(), c = pen.getContext("2d"); c.strokeStyle = "#e03131"; c.lineWidth = 5; c.lineCap = "round"; c.lineJoin = "round"; c.beginPath(); c.moveTo(e.clientX - r.left, e.clientY - r.top); c.lineTo(e.clientX - r.left + 0.1, e.clientY - r.top); c.stroke(); try { pen.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ } });
+      pen.addEventListener("pointermove", function (e) { if (!penDown) { return; } var r = pen.getBoundingClientRect(), c = pen.getContext("2d"); c.lineTo(e.clientX - r.left, e.clientY - r.top); c.stroke(); c.beginPath(); c.moveTo(e.clientX - r.left, e.clientY - r.top); });
+      pen.addEventListener("pointerup", function () { penDown = false; }); pen.addEventListener("pointercancel", function () { penDown = false; });
+      pen.addEventListener("click", function (e) { e.stopPropagation(); }); document.body.appendChild(over);
       var jump = "", jumpTimer, pw = null, t0 = Date.now(), timerOn = true, paused = 0, pausedAt = 0, ticker = null, pnodes = null;
       var groups = [], at = 0, pframe = null;
       function groupsOf(s) {
@@ -1916,9 +2054,11 @@
           if (a.fx !== "appear") { n.style.animation = "dk-fx-" + a.fx + " .6s ease " + (delay / 1000) + "s both"; } else if (delay) { n.style.visibility = "hidden"; setTimeout(function () { n.style.visibility = "visible"; }, delay); }
         });
       }
+      var penSlide = -1;
       function show(dir, done) {
         stage.textContent = "";
         var s = deck.slides[i]; if (!s) { return; }
+        if (penSlide !== i) { if (penSlide >= 0) { penSize(); penClear(); } penSlide = i; }
         var k = Math.min(window.innerWidth / deck.w, window.innerHeight / deck.h);
         var c = drawSlide(deck, s, true); c.style.transform = "scale(" + k + ")"; c.style.transformOrigin = "0 0";
         var f = el("div", "dk-pframe"); f.style.width = (deck.w * k) + "px"; f.style.height = (deck.h * k) + "px"; f.appendChild(c);
@@ -1954,6 +2094,8 @@
         else if (/^[0-9]$/.test(k)) { jump += k; clearTimeout(jumpTimer); hint.textContent = "Go to slide " + jump; jumpTimer = setTimeout(function () { jump = ""; show(0); }, 3000); }
         else if (k === "Enter" && jump) { var n = Math.max(1, Math.min(deck.slides.length, +jump)); jump = ""; i = n - 1; show(0, true); }
         else if (k.toLowerCase() === "l") { laser.hidden = !laser.hidden; over.style.cursor = laser.hidden ? "pointer" : "none"; }
+        else if (k.toLowerCase() === "d") { penToggle(); }
+        else if (k.toLowerCase() === "e" && penOn) { penClear(); }
         else if (k.toLowerCase() === "b") { cover.style.background = "#000"; cover.hidden = !cover.hidden; }
         else if (k.toLowerCase() === "w") { cover.style.background = "#fff"; cover.hidden = !cover.hidden; }
         else if (k.toLowerCase() === "p") { openPresenter(); }

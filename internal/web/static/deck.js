@@ -20,7 +20,7 @@
       { id: "e1", t: "text", x: 100, y: 250, w: 1080, h: 130, text: title, size: 64, b: true, al: "c" },
       { id: "e2", t: "text", x: 100, y: 400, w: 1080, h: 70, text: "Click to add a subtitle", size: 28, c: "#666666", al: "c" }] }] };
   }
-  var TYPES = { text: 1, rect: 1, ellipse: 1, img: 1, round: 1, tri: 1, diamond: 1, star: 1, rarrow: 1, larrow: 1, line: 1, arrow: 1, table: 1, video: 1, audio: 1, chart: 1, eq: 1 };
+  var TYPES = { text: 1, rect: 1, ellipse: 1, img: 1, round: 1, tri: 1, diamond: 1, star: 1, rarrow: 1, larrow: 1, pent: 1, hex: 1, oct: 1, plus: 1, chev: 1, uarrow: 1, darrow: 1, lrarrow: 1, trap: 1, para: 1, rtri: 1, star4: 1, star6: 1, call: 1, line: 1, arrow: 1, table: 1, video: 1, audio: 1, chart: 1, eq: 1 };
   var FX = { appear: 1, fade: 1, fly: 1, zoom: 1, spin: 1 };
   var TRANS = { "": 1, none: 1, fade: 1, slide: 1, zoom: 1, flip: 1, cube: 1, gallery: 1, dissolve: 1 };
   function validLink(s) { return s === "" || (s.length <= 2000 && /^(https:\/\/|http:\/\/|mailto:|#slide:)/.test(s) && !/[\\"<> \n]/.test(s)); }
@@ -50,6 +50,13 @@
     if (ok && t.cw !== undefined && t.cw !== null) {
       if (!Array.isArray(t.cw) || t.cw.length !== cols) { return false; }
       t.cw.forEach(function (w) { if (!(typeof w === "number" && w > 0 && w < 1000)) { ok = false; } });
+    }
+    if (ok && t.fl !== undefined && t.fl !== null) {
+      if (typeof t.fl !== "object" || Array.isArray(t.fl) || Object.keys(t.fl).length > t.rows.length * cols) { return false; }
+      Object.keys(t.fl).forEach(function (k) {
+        var m = /^(\d+),(\d+)$/.exec(k);
+        if (!m || +m[1] >= t.rows.length || +m[2] >= cols || String(+m[1]) !== m[1] || String(+m[2]) !== m[2] || !colorRE.test(t.fl[k])) { ok = false; }
+      });
     }
     if (ok && t.mg !== undefined && t.mg !== null) {
       if (!Array.isArray(t.mg) || t.mg.length > 200) { return false; }

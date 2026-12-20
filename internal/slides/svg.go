@@ -83,6 +83,11 @@ func drawEl(b *strings.Builder, e El, slideNo int) {
 		fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>`, fnum(e.X), fnum(e.Y), fnum(e.W), fnum(e.H), fill, stroke)
 	case "ellipse":
 		fmt.Fprintf(b, `<ellipse cx="%s" cy="%s" rx="%s" ry="%s" fill="%s"%s/>`, fnum(e.X+e.W/2), fnum(e.Y+e.H/2), fnum(e.W/2), fnum(e.H/2), fill, stroke)
+	case "round":
+		rr := math.Min(e.W, e.H) * 0.16
+		fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s"%s/>`, fnum(e.X), fnum(e.Y), fnum(e.W), fnum(e.H), fnum(rr), fill, stroke)
+	case "tri", "diamond", "star", "rarrow", "larrow", "pent", "hex", "oct", "plus", "chev", "uarrow", "darrow", "lrarrow", "trap", "para", "rtri", "star4", "star6", "call":
+		fmt.Fprintf(b, `<polygon points="%s" fill="%s"%s/>`, polyPoints(e.T, e.X, e.Y, e.W, e.H), fill, stroke)
 	case "line":
 		x1, y1, x2, y2 := e.X, e.Y, e.X+e.W, e.Y+e.H
 		if e.FX {

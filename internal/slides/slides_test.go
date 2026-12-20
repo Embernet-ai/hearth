@@ -681,3 +681,71 @@ func TestSuggestionsAreProposalsUntilAccepted(t *testing.T) {
 		t.Fatalf("rejecting or accepting left %+v", d.Slides[0].Sg)
 	}
 }
+
+// every shape of the larger gallery is accepted, drawn by the server, and kept through pptx and odp
+func TestMoreShapesTravel(t *testing.T) {
+	d := New("Shapes")
+	for i, sd := range shapeDefs {
+		op := Op{T: "e", SID: d.Slides[0].ID, El: el(map[string]any{"id": "sh" + sd.ID, "t": sd.ID, "x": 20.0 + float64(i)*40, "y": 20.0, "w": 100.0, "h": 80.0, "fill": "#1c7ed6"})}
+		if err := d.Apply(op); err != nil {
+			t.Fatalf("%s refused: %v", sd.ID, err)
+		}
+	}
+	svg, err := d.SlideSVG(1)
+	if err != nil || strings.Count(svg, "<polygon") != len(shapeDefs) {
+		t.Fatalf("svg has %d polygons, want %d (%v)", strings.Count(svg, "<polygon"), len(shapeDefs), err)
+	}
+	for name, mk := range map[string]func() ([]byte, error){"pptx": d.PPTX, "odp": d.ODP} {
+		data, err := mk()
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		var back *Deck
+		if name == "pptx" {
+			back, _, err = FromPPTX(data)
+		} else {
+			back, _, err = FromODP(data)
+		}
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		seen := map[string]bool{}
+		for _, e := range back.Slides[0].Els {
+			seen[e.T] = true
+		}
+		for _, sd := range shapeDefs {
+			if !seen[sd.ID] {
+				t.Errorf("%s lost the %s shape", name, sd.ID)
+			}
+		}
+	}
+}
+
+func TestCellFillTravels(t *testing.T) {
+	d := New("x")
+	tbl := `{"rows":[["Item","Qty"],["Pumps","4"],["Valves","12"]],"head":true,"fl":{"1,1":"#ffe066","2,0":"#b2f2bb"}}`
+	if err := d.Apply(Op{T: "e", SID: "s1", El: el(map[string]any{"id": "tb", "t": "table", "x": 60.0, "y": 300.0, "w": 600.0, "h": 150.0, "size": 22.0, "tbl": tbl})}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Apply(Op{T: "e", SID: "s1", El: el(map[string]any{"id": "tb", "t": "table", "x": 60.0, "y": 300.0, "w": 600.0, "h": 150.0, "size": 22.0, "tbl": `{"rows":[["a"]],"fl":{"3,3":"#ffe066"}}`})}); err == nil {
+		t.Error("a fill outside the table was accepted")
+	}
+	data, err := d.PPTX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, _, err := FromPPTX(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range back.Slides[0].Els {
+		if e.T == "table" {
+			a, _ := ParseTable(e.Tbl)
+			if a.FL["1,1"] != "#ffe066" || a.FL["2,0"] != "#b2f2bb" || len(a.FL) != 2 {
+				t.Fatalf("fills came back as %v", a.FL)
+			}
+			return
+		}
+	}
+	t.Fatal("no table came back")
+}

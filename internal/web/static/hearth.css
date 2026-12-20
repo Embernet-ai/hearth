@@ -1980,3 +1980,42 @@ main .sheet-colorico input[type=color] { position: absolute; inset: 0; width: 10
 .sheet-ctx .dk-mi > button { padding: .2rem .6rem; min-height: 0; }
 .sheet-chrome .dk-menupanel, .sheet-ctx { padding: .2rem; }
 .sheet-icosel { min-width: 1.9rem; } .sheet-chrome .sheet-sep { margin: 0; }
+
+
+/* Slides menus: a key hint at the right of a row, the menu search, the right-click menu */
+.dk-mi > button[data-key]::after { content: attr(data-key); color: #8a8f98; font-size: .8rem; white-space: nowrap; margin-left: auto; padding-left: 1.5rem; }
+.dk-menupanel .dk-mi > button:disabled { opacity: .45; }
+.dk-menusearch { margin-left: auto; font-size: .8rem; opacity: .8; }
+.dk-ctxmenu { position: fixed; min-width: 14rem; z-index: 60; }
+.dk-finder { min-width: min(30rem, 92vw); }
+.dk-finder input { width: 100%; }
+.dk-finder-list { list-style: none; margin: .4rem 0 0; padding: 0; max-height: 18rem; overflow: auto; }
+.dk-finder-list li { padding: .35rem .6rem; border-radius: 4px; cursor: pointer; }
+.dk-finder-list li.on, .dk-finder-list li:hover { background: #1c7ed61f; }
+
+/* Slides toolbar icons */
+.dk-ctxbar button.dk-ico { font-size: 0; width: 1.9rem; min-width: 1.9rem; height: 1.9rem; padding: 0; position: relative; }
+.dk-ctxbar button.dk-ico::before { content: ''; position: absolute; inset: .3rem; background-color: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+.dk-ico-undo { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=' M9 8h6a5 5 0 010 10H8 M9 4L5 8l4 4'/%3E%3C/svg%3E"); }
+.dk-ico-redo { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=' M15 8H9a5 5 0 000 10h7 M15 4l4 4-4 4'/%3E%3C/svg%3E"); }
+.dk-ico-al { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 5h18v2H3zM3 9h12v2H3zM3 13h18v2H3zM3 17h12v2H3z'/%3E%3C/svg%3E"); }
+.dk-ico-ac { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 5h18v2H3zM6 9h12v2H6zM3 13h18v2H3zM6 17h12v2H6z'/%3E%3C/svg%3E"); }
+.dk-ico-ar { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 5h18v2H3zM9 9h12v2H9zM3 13h18v2H3zM9 17h12v2H9z'/%3E%3C/svg%3E"); }
+.dk-ico-ul { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 5h3v3H3zM8 5.5h13v2H8zM3 10.5h3v3H3zM8 11h13v2H8zM3 16h3v3H3zM8 16.5h13v2H8z'/%3E%3C/svg%3E"); }
+.dk-ico-ol { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 4h2v5H4V5H3zM8 5.5h13v2H8zM3 11h3v1H4v1h2v3H3v-1h2v-1H3zM8 11h13v2H8zM3 18h3v1H4v1h2v-1H4v-1h2v-1H3zM8 16.5h13v2H8z'/%3E%3C/svg%3E"); }
+.dk-ico-link { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1 M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1'/%3E%3C/svg%3E"); }
+
+/* Slides chrome the way Google Slides draws it: a flat menu bar, one icon toolbar, the slide taking the rest */
+.deck-page { display: flex; flex-direction: column; gap: .15rem; }
+.deck-head { margin: 0; }
+.deck-title { font-size: 1.15rem; font-weight: 500; border-color: transparent; background: transparent; padding: .2rem .4rem; width: min(30rem, 92vw); }
+.deck-title:hover { border-color: #8886; } .deck-title:focus { border-color: #1c7ed6; background: var(--bg, #fff); }
+[data-deck] > .dk-menubar { gap: 0; border-bottom: 0; padding: 0; }
+[data-deck] .dk-menubar .dk-menubtn { border-radius: 4px; border-color: transparent; background: transparent; box-shadow: none; padding: .2rem .6rem; font-weight: 400; font-size: .85rem; }
+[data-deck] .dk-menubar .dk-menubtn:hover, [data-deck] .dk-menubar .dk-menubtn.on { background: #1c7ed61f; }
+[data-deck] > .dk-ctxbar { border: 0; border-top: 1px solid #8884; border-bottom: 1px solid #8884; border-radius: 0; padding: .15rem 0; min-height: 2.4rem; gap: .15rem; background: transparent; }
+[data-deck] .dk-ctxbar button.ghost:not(.primary) { border-color: transparent; background: transparent; box-shadow: none; border-radius: 4px; }
+[data-deck] .dk-ctxbar button.ghost:not(.primary):hover { background: #1c7ed61f; }
+[data-deck] .dk-ctxbar .dk-glyph { min-width: 1.9rem; padding: .2rem .35rem; }
+[data-deck] .dk-ctxbar .sheet-sep { margin: 0 .2rem; }
+.dk-pen { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; touch-action: none; z-index: 4; }
