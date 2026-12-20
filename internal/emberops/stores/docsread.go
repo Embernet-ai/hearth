@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/docs"
@@ -217,7 +218,11 @@ func (s *Docs) overlay(ctx context.Context, orgID string, ds []*docs.Document, w
 		if t := r.S(spec.title); t != "" {
 			d.Title = t
 		}
-		if withBody {
+		// The body is Hearth's to keep when the editor wrote it last: edits through the editor are not sent to EmberOps one by one, so
+		// EmberOps' copy lags them, and a rich body is never edited in EmberOps at all. Reading the lagging copy served stale text to
+		// translate, publish, email, export and signing, and let an unrelated EmberOps change copy it back over the editor's.
+		keepBody := d.BodyFormat == docs.BodyRich || s.spineIsNewer(d, r.S("modified"))
+		if withBody && !keepBody {
 			d.Body = r.S(spec.body)
 		}
 		var ext *docs.ExternalTask
@@ -261,7 +266,7 @@ func (s *Docs) overlay(ctx context.Context, orgID string, ds []*docs.Document, w
 		if !withBody {
 			body = bodies[strings.ToLower(d.ID)]
 		}
-		c := docs.ExternalChange{Title: d.Title, Body: body, Task: ext, Modified: r.S("modified")}
+		c := docs.ExternalChange{Title: d.Title, Body: body, KeepBody: keepBody, Task: ext, Modified: r.S("modified")}
 		if spec.tasky {
 			c.AssigneeIDs = assignees
 			if c.AssigneeIDs == nil {
@@ -295,4 +300,17 @@ func assignList(raw string) []string {
 		return nil
 	}
 	return out
+}
+
+// spineIsNewer is true when Hearth's document was written after EmberOps' stamp on its copy, so the spine's body is the newer one. A stamp that
+// cannot be read counts as not newer, which keeps the old behaviour for it.
+func (s *Docs) spineIsNewer(d *docs.Document, modified string) bool {
+	if modified == "" || d.UpdatedAt.IsZero() {
+		return false
+	}
+	t, err := time.ParseInLocation("2006-01-02 15:04:05", modified, s.loc())
+	if err != nil {
+		return false
+	}
+	return d.UpdatedAt.After(t)
 }

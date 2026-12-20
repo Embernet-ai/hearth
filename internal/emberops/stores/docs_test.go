@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/docs"
@@ -834,5 +835,34 @@ func TestAWorkOrderMadeFromATemplateIsMadeInEmberOPS(t *testing.T) {
 	}
 	if len(e.f.All("Maintenance Work Order")) != 2 || len(pg.rows) != 1 {
 		t.Fatalf("system work order: %v rows=%d", e.f.All("Maintenance Work Order"), len(pg.rows))
+	}
+}
+
+// The editor's body is not overwritten by EmberOps' copy: a rich body is never edited in EmberOps, and a body Hearth wrote after EmberOps'
+// stamp is the newer one. An EmberOps edit that is newer still wins, as TestDocsGetReadsTheBodyFromEmberOPS shows.
+func TestDocsGetKeepsTheEditorsBodyWhenEmberOPSLags(t *testing.T) {
+	e := newEnv(t)
+	pg := newSpine()
+	s := &stores.Docs{Store: pg, Base: e.base, Dir: e.dir}
+	ctx := e.as("ann-tok")
+	d, _ := s.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindDoc, Title: "Agreement", Body: "old"})
+	for _, h := range e.f.All("Hearth Document") {
+		h["body"], h["modified"] = "the copy EmberOps holds", "2026-12-20 10:00:00"
+	}
+	pg.rows[d.ID].Body, pg.rows[d.ID].BodyFormat = `{"type":"doc","content":[]}`, docs.BodyRich
+	pg.rows[d.ID].UpdatedAt = time.Date(2026, 12, 20, 11, 0, 0, 0, time.UTC)
+	got, err := s.Get(ctx, org, actor(ann), d.ID)
+	if err != nil || got.Body != `{"type":"doc","content":[]}` {
+		t.Fatalf("a rich body was read from EmberOps: %+v %v", got, err)
+	}
+	pg.rows[d.ID].Body, pg.rows[d.ID].BodyFormat = "typed in Hearth", "markdown"
+	if got, _ = s.Get(ctx, org, actor(ann), d.ID); got.Body != "typed in Hearth" {
+		t.Fatalf("a newer Hearth body was replaced by EmberOps' older copy: %q", got.Body)
+	}
+	for _, h := range e.f.All("Hearth Document") {
+		h["body"], h["modified"] = "edited in EmberOps later", "2026-12-20 12:00:00"
+	}
+	if got, _ = s.Get(ctx, org, actor(ann), d.ID); got.Body != "edited in EmberOps later" {
+		t.Fatalf("a newer EmberOps edit was not read: %q", got.Body)
 	}
 }
