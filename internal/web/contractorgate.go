@@ -25,7 +25,7 @@ import (
 // handlers behind them left to decide what its grants cover.
 var contractorPrefixes = []string{
 	"/documents", "/files", "/write", "/comments", "/sheets", "/slides", "/collab", "/tasks", "/work-orders", "/projects", "/spaces", "/views",
-	"/search", "/inbox", "/account", "/events", "/push/", "/preview",
+	"/search", "/api/search", "/inbox", "/account", "/events", "/push/", "/preview",
 	"/offline/",
 }
 

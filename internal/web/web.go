@@ -2058,7 +2058,11 @@ func (s *Server) Routes() http.Handler {
 	// session, which is what makes the offline write path and the online one
 	// the same code rather than two that have to be kept in step.
 	s.authed = authed
-	mux.Handle("/", auth.Require(s.mustChangeGate(s.contractorGate(s.playgroundGuard(s.spaceMoved(authed))))))
+	session := auth.Require(s.mustChangeGate(s.contractorGate(s.playgroundGuard(s.spaceMoved(authed)))))
+	mux.Handle("/", session)
+	// The cross-app search answers to the person's session. It is named here because "/api/" above is the token API and would
+	// otherwise take it, answering "no valid token" to a signed-in browser.
+	mux.Handle("GET /api/search", session)
 
 	return mux
 }
