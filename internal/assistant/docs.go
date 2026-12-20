@@ -28,7 +28,7 @@ func (c *Client) Image(ctx context.Context, prompt string) ([]byte, string, erro
 		}
 		return nil, "", ErrNoImageModel
 	}
-	resp, err := c.do(ctx, http.MethodPost, "/images/generations", map[string]any{"model": c.cfg.ImageModel, "prompt": prompt, "n": 1, "response_format": "b64_json"})
+	resp, err := c.doBase(ctx, c.mediaBase(), http.MethodPost, "/images/generations", map[string]any{"model": c.cfg.ImageModel, "prompt": prompt, "n": 1, "response_format": "b64_json"})
 	if err != nil {
 		return nil, "", err
 	}

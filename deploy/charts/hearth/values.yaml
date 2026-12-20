@@ -178,6 +178,12 @@ assistant:
   # The model Documents draws pictures with (Insert, Image, Generate an image), on the same server. Empty and Documents says no picture
   # model is connected; writing, rewriting, translating and reply drafts only need the model above.
   imageModel: ""
+  # The model Documents reads aloud with (Tools, Audio, Listen, and the Listen buttons Insert, Audio puts in the text), in seven named
+  # narrator voices. Empty and Documents reads with the voices on the person's own device.
+  speechModel: ""
+  # Where pictures and speech are asked for when that is not the chat server's root, for example http://media.ns.svc:8085/v1. Empty is
+  # the chat server's own root.
+  mediaBaseUrl: ""
   # The model server is on ANOTHER cluster and is reached as a Flux service. The Secret holds the enrolled Flux identity JSON (key identityKey) for an
   # identity that may dial the service. A Flux tunneler runs beside Hearth in proxy mode and listens on 127.0.0.1:port; set baseUrl to
   # http://127.0.0.1:<port>/v1. Nothing is opened on either cluster: it is Flux on TLS 443. Empty identitySecret means the plain network, as before.
@@ -198,6 +204,10 @@ assistant:
     service: ""
     port: 11434
     model: llama3.1:8b
+    # The Private AI app's second port, which draws pictures and reads aloud, and the models it carries for them.
+    mediaPort: 8085
+    imageModel: flux.2-klein-4b
+    speechModel: kokoros
 
 # ─── Companion apps from the Store ──────────────────────────────────────────────
 # Video meetings (the livekit app) and the mail server (the mox app) are installed from the Store in the same namespace. Hearth finds

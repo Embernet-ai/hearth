@@ -4,6 +4,7 @@
 // the company connected to Hearth's assistant, over Hearth's own server: nothing is sent to an outside service. With no model connected each of these says so
 // in plain words and the rest of the editor carries on.
 import { markdownToRich } from './convert.js'
+import { Reader, narrationInfo, savedNarrator, saveNarrator } from './narrate.js'
 
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 const json = (url) => fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
@@ -262,10 +263,15 @@ export function installAssist(Session) {
           img.src = src
           img.alt = p
           fig.appendChild(img)
+          // the picture is turned into a file from its own bytes: the page may not fetch a data address
+          const bytes = Uint8Array.from(atob(r.json.data), (c) => c.charCodeAt(0))
           fig.addEventListener('click', async () => {
-            const blob = await (await fetch(src)).blob()
-            const ext = blob.type.split('/')[1] || 'png'
-            await this.addImages([new File([blob], `${p.slice(0, 80)}.${ext}`, { type: blob.type })])
+            const ext = (r.json.type.split('/')[1] || 'png').replace('jpeg', 'jpg')
+            try {
+              await this.addImages([new File([bytes], `${p.slice(0, 80)}.${ext}`, { type: r.json.type })])
+            } catch (e) {
+              say.textContent = 'The picture could not be added to the document.'
+            }
           })
           grid.appendChild(fig)
         }
@@ -278,12 +284,13 @@ export function installAssist(Session) {
     })
   }
 
-  // ---- Tools, Listen to this tab / Listen to document summary --------------------------------------------------------
-  // The voice is the device's own (the browser's speech synthesis): the words are spoken on the person's machine and go nowhere.
+  // ---- Tools, Audio: Listen to this tab / Listen to document summary, and Insert, Audio ---------------------------------------
+  // With a speech model connected the narrators below read it from Hearth's own server; without one the voices on this device do. Either way
+  // the words go nowhere else.
   P.listenPanel = function (summary) {
     return this.sidePanel('listen', summary ? 'Listen to document summary' : 'Listen to this tab', async (a) => {
-      const synth = window.speechSynthesis
-      if (!synth) return a.appendChild(el('p', 'rd-assist-off', 'This browser has no speech voices, so it cannot read the document aloud. Another browser on this device may.'))
+      const narr = await narrationInfo(this.id, true)
+      if (!narr.speech && !window.speechSynthesis) return a.appendChild(el('p', 'rd-assist-off', 'This browser has no speech voices and no speech model is connected, so it cannot read the document aloud. Another browser on this device may.'))
       let text = this.documentText()
       if (!text.trim()) return a.appendChild(el('p', 'muted small', 'The document is empty, so there is nothing to listen to.'))
       if (summary) {
@@ -298,54 +305,81 @@ export function installAssist(Session) {
         shown.dataset.f = 'listen-summary'
         a.appendChild(shown)
       }
-      const parts = text.match(/[^.!?\n]+[.!?]*\s*/g) || [text]
-      const chunks = []
-      let cur = ''
-      for (const p of parts) {
-        if ((cur + p).length > 220 && cur) { chunks.push(cur); cur = '' }
-        cur += p
-      }
-      if (cur) chunks.push(cur)
-      let i = 0
-      let rate = 1
-      let voice = null
+      if (this.reader) this.reader.stop()
       const status = el('div', 'muted small')
       status.setAttribute('aria-live', 'polite')
-      const say = () => {
-        if (i >= chunks.length) { status.textContent = 'Finished'; return }
-        const u = new SpeechSynthesisUtterance(chunks[i])
-        u.rate = rate
-        if (voice) u.voice = voice
-        u.onend = () => { if (!this.listenStop) { i++; say() } }
-        u.onerror = () => { status.textContent = 'The voice stopped' }
-        status.textContent = `Reading part ${i + 1} of ${chunks.length}`
-        synth.speak(u)
-      }
-      const start = () => { this.listenStop = false; synth.cancel(); say() }
+      status.dataset.f = 'listen-status'
+      const reader = new Reader(this.id, {
+        narrator: savedNarrator(),
+        onState: (s, d) => {
+          status.textContent = { loading: 'Getting the voice ready\u2026', playing: d && d.of > 1 ? `Reading part ${d.part} of ${d.of}` : 'Reading', paused: 'Paused', done: 'Finished', stopped: 'Stopped', error: d || 'The voice stopped' }[s] || ''
+        },
+      })
+      this.reader = reader
       const speed = document.createElement('select')
       speed.setAttribute('aria-label', 'Speed')
       for (const v of [0.75, 1, 1.25, 1.5, 2]) { const o = el('option', '', v + 'x'); o.value = v; speed.appendChild(o) }
       speed.value = '1'
-      speed.addEventListener('change', () => { rate = +speed.value; if (!synth.paused && synth.speaking) { this.listenStop = true; synth.cancel(); this.listenStop = false; say() } })
+      speed.addEventListener('change', () => reader.setRate(+speed.value))
       const vsel = document.createElement('select')
-      vsel.setAttribute('aria-label', 'Voice')
-      const loadVoices = () => {
-        vsel.textContent = ''
-        for (const v of synth.getVoices()) { const o = el('option', '', `${v.name} (${v.lang})`); o.value = v.voiceURI; vsel.appendChild(o) }
-        voice = synth.getVoices().find((v) => v.voiceURI === vsel.value) || null
+      vsel.setAttribute('aria-label', narr.speech ? 'Narrator' : 'Voice')
+      vsel.dataset.f = 'listen-voice'
+      if (narr.speech) {
+        for (const n of narr.narrators) { const o = el('option', '', `${n.name}, ${n.style.toLowerCase()}`); o.value = n.id; vsel.appendChild(o) }
+        vsel.value = reader.narrator && narr.narrators.some((n) => n.id === reader.narrator) ? reader.narrator : narr.narrators[0].id
+        reader.narrator = vsel.value
+        vsel.addEventListener('change', () => { saveNarrator(vsel.value); if (reader.state === 'playing' || reader.state === 'paused') { reader.narrator = vsel.value; reader.start(text) } else reader.narrator = vsel.value })
+      } else {
+        const synth = window.speechSynthesis
+        const loadVoices = () => {
+          vsel.textContent = ''
+          for (const v of synth.getVoices()) { const o = el('option', '', `${v.name} (${v.lang})`); o.value = v.voiceURI; vsel.appendChild(o) }
+          reader.voice = synth.getVoices().find((v) => v.voiceURI === vsel.value) || null
+        }
+        loadVoices()
+        synth.addEventListener && synth.addEventListener('voiceschanged', loadVoices)
+        vsel.addEventListener('change', () => { reader.voice = synth.getVoices().find((v) => v.voiceURI === vsel.value) || null })
+        if (!synth.getVoices().length) status.textContent = 'This device has no voices installed yet.'
       }
-      loadVoices()
-      synth.addEventListener && synth.addEventListener('voiceschanged', loadVoices)
-      vsel.addEventListener('change', () => { voice = synth.getVoices().find((v) => v.voiceURI === vsel.value) || null })
       const row = el('div', 'row')
       row.append(
-        gbtn('Play', () => (synth.paused ? synth.resume() : start())),
-        gbtn('Pause', () => synth.pause()),
-        gbtn('Stop', () => { this.listenStop = true; synth.cancel(); i = 0; status.textContent = 'Stopped' }),
+        gbtn('Play', () => { reader.narrator = narr.speech ? vsel.value : reader.narrator; if (reader.state === 'paused') reader.resume(); else reader.start(text) }),
+        gbtn('Pause', () => reader.pause()),
+        gbtn('Stop', () => reader.stop()),
       )
-      a.append(row, field('Speed', speed), field('Voice', vsel), status)
-      if (!synth.getVoices().length) status.textContent = 'This device has no voices installed yet.'
+      a.append(row, field(narr.speech ? 'Narrator' : 'Voice', vsel), field('Speed', speed), status)
     })
+  }
+
+  // Insert, Audio: a Listen button with the words it reads. Select words first and they become the narration; with nothing selected the button
+  // comes with a line to type over. The narrator is the reader's own choice unless one is named here.
+  P.insertAudio = async function () {
+    const e = this.editor
+    const { from, to, empty } = e.state.selection
+    const picked = empty ? '' : e.state.doc.textBetween(from, to, ' ').trim()
+    const info = await narrationInfo(this.id, true)
+    const body = el('div', 'rd-fields')
+    const words = document.createElement('textarea')
+    words.rows = 4
+    words.value = picked
+    words.placeholder = 'What the button reads aloud'
+    words.dataset.f = 'audio-text'
+    const who = document.createElement('select')
+    who.dataset.f = 'audio-narrator'
+    const none = el('option', '', 'Each reader\'s own choice')
+    none.value = ''
+    who.appendChild(none)
+    for (const n of info.narrators) { const o = el('option', '', `${n.name}, ${n.style.toLowerCase()}`); o.value = n.id; who.appendChild(o) }
+    body.append(field('Narration', words), info.speech ? field('Narrator', who) : el('p', 'muted small', 'No speech model is connected, so each reader hears the voice on their own device.'))
+    this.dialog('Insert audio', body, () => {
+      const t = words.value.trim()
+      if (!t) return
+      const node = { type: 'listen', attrs: { narrator: who.value || '' }, content: [{ type: 'text', text: t }] }
+      const c = e.chain().focus()
+      if (!empty) c.deleteRange({ from, to })
+      c.insertContent([node, { type: 'text', text: ' ' }]).run()
+    }, 'Insert')
+    setTimeout(() => words.focus(), 0)
   }
 
   // ---- a drafted reply in a comment thread -------------------------------------------------------------------------------

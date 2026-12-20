@@ -24,6 +24,11 @@ dv=$(awk '/- name: hearth$/{f=1;next} f&&/version:/{print $2; exit}' "$chart/Cha
 
 out=$(render)
 expect "Hearth's assistant points at the model server's fixed Service in this namespace" "$out" 'http://private-model\.tenant\.svc\.cluster\.local:11434/v1'
+expect "Documents draws pictures and reads aloud through the model server's second port" "$out" 'HEARTH_ASSISTANT_MEDIA_BASE_URL'
+expect "the picture model is named" "$out" 'value: "flux\.2-klein-4b"'
+expect "the speech model is named" "$out" 'value: "kokoros?"'
+expect "the media address is the model server's port 8085" "$out" 'http://private-model\.tenant\.svc\.cluster\.local:8085/v1'
+expect "the model server serves pictures and speech beside the language model" "$out" 'name: media'
 expect "and uses the key Secret the model server makes" "$out" 'name: "private-model-key"'
 expect "the model server is installed beside it" "$out" 'name: private-model$'
 expect "it asks for a GPU" "$out" 'nvidia\.com/gpu'

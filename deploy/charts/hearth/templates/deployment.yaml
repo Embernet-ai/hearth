@@ -237,9 +237,20 @@ spec:
             - name: HEARTH_ASSISTANT_EMBED_MODEL
               value: {{ .Values.assistant.embedModel | default "nomic-embed-text" | quote }}
             {{- end }}
-            {{- if and $aiURL .Values.assistant.imageModel }}
+            {{- $imgModel := include "hearth.assistant.imageModel" . }}
+            {{- if and $aiURL $imgModel }}
             - name: HEARTH_ASSISTANT_IMAGE_MODEL
-              value: {{ .Values.assistant.imageModel | quote }}
+              value: {{ $imgModel | quote }}
+            {{- end }}
+            {{- $spModel := include "hearth.assistant.speechModel" . }}
+            {{- if and $aiURL $spModel }}
+            - name: HEARTH_ASSISTANT_SPEECH_MODEL
+              value: {{ $spModel | quote }}
+            {{- end }}
+            {{- $mediaURL := include "hearth.assistant.mediaBaseUrl" . }}
+            {{- if and $aiURL $mediaURL (or $imgModel $spModel) }}
+            - name: HEARTH_ASSISTANT_MEDIA_BASE_URL
+              value: {{ $mediaURL | quote }}
             {{- end }}
             {{- $lk := include "hearth.companion" (dict "ctx" . "app" "livekit") | fromJson }}
             {{- if and .Values.meetings.enabled $lk.name }}

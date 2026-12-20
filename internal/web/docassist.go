@@ -36,6 +36,8 @@ func (s *Server) assistFail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, assistant.ErrOff):
 		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": noModelText, "off": true})
+	case errors.Is(err, assistant.ErrNoSpeechModel):
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "No speech model is connected, so the document is read with the voices on this device.", "off": true})
 	case errors.Is(err, assistant.ErrNoImageModel):
 		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "No picture model is connected. An admin names one for the assistant's model server (the chart's assistant.imageModel).", "off": true})
 	case errors.Is(err, context.DeadlineExceeded):
@@ -64,7 +66,7 @@ func (s *Server) getDocAssist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	off := s.docAssistOff()
-	s.writeJSON(w, http.StatusOK, map[string]any{"on": off == "", "message": off, "images": off == "" && s.ai.ImageEnabled(), "languages": docassist.Languages})
+	s.writeJSON(w, http.StatusOK, map[string]any{"on": off == "", "message": off, "images": off == "" && s.ai.ImageEnabled(), "speech": off == "" && s.ai.SpeechEnabled(), "narrators": assistant.Narrators, "languages": docassist.Languages})
 }
 
 // postDocTranslate makes a translated copy of the document and answers with where it is. The original is never touched.
@@ -192,6 +194,40 @@ func (s *Server) postDocAssistImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeJSON(w, http.StatusOK, map[string]string{"type": ct, "data": base64.StdEncoding.EncodeToString(img)})
+}
+
+// postDocAssistSpeech reads a piece of the document aloud in a named narrator's voice and returns the audio. Anyone who can open the
+// document may have it read to them, so a reader can press play on a narration block.
+func (s *Server) postDocAssistSpeech(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if _, _, ok := s.canEditDoc(r, id, r.PathValue("id")); !ok {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such document"})
+		return
+	}
+	var b struct{ Text, Narrator string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&b); err != nil || strings.TrimSpace(b.Text) == "" {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "there is nothing to read"})
+		return
+	}
+	if len([]rune(b.Text)) > assistant.MaxSpeechChars {
+		s.writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "read a few sentences at a time"})
+		return
+	}
+	if off := s.docAssistOff(); off != "" {
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": off, "off": true})
+		return
+	}
+	ctx, stop := s.assistContext(r)
+	defer stop()
+	audio, ct, err := s.ai.Speak(ctx, id.OrgID, id.PrincipalID, b.Text, b.Narrator)
+	if err != nil {
+		s.assistFail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(audio)
 }
 
 // postDocAssistReply drafts a reply to a comment thread. Anyone who can open the document may ask for one; the person sends it.
