@@ -50,6 +50,8 @@ const (
 	// nothing here is ever written back, and it is marked so the page can say
 	// where it came from rather than implying Hearth owns it.
 	KindGoogle Kind = "google"
+	// KindHoliday is a day off from a built-in holiday calendar (holidays.go), read only.
+	KindHoliday Kind = "holiday"
 )
 
 // Entry is one thing on the calendar, whatever it came from.
@@ -76,6 +78,8 @@ type Entry struct {
 	Private bool
 	// Masked says the words were taken out because the viewer may not read them: it is a busy block.
 	Masked bool
+	// Key names the calendar this entry sits on, for its colour and for the list that shows or hides it: "me", a person's id, a department's id or a holiday calendar.
+	Key string
 	// Link is an address somewhere else, for an entry Hearth does not own.
 	Link string
 	// Shared is an event on a colleague's calendar shared with the viewer, and Editable says they may remove it.

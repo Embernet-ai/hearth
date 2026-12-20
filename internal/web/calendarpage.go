@@ -9,9 +9,11 @@ package web
 // password. So the URL carries a token and the handler resolves it itself.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,67 +25,48 @@ import (
 	"github.com/Embernet-ai/hearth/internal/plant"
 )
 
-// monthOf reads the month being viewed, defaulting to the one containing today.
-func monthOf(r *http.Request) time.Time {
-	now := time.Now()
-	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
-	if v := r.URL.Query().Get("month"); v != "" {
-		if d, err := time.ParseInLocation("2006-01", v, time.Local); err == nil {
-			first = d
-		}
-	}
-	return first
-}
-
 func (s *Server) getCalendar(w http.ResponseWriter, r *http.Request) { s.calendarPage(w, r, nil) }
 
 // calendarPage draws the calendar. fresh is an app password just made, shown once on this render and nowhere else.
 func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAVNew) {
 	id := auth.From(r.Context())
 
-	from := monthOf(r)
-	to := from.AddDate(0, 1, 0)
+	now := time.Now()
+	vw, focus := calView(r, now)
+	from, to := calWindow(vw, focus)
 
-	// The Executive Calendar, the company view and one employee's calendar are for the Executive team and super admins. A person
-	// who asks for one and is not is refused here, on the server, whatever the page showed them.
+	// The Executive Calendar and the company view are for super admins. A person who asks for one and is not is refused here, on the
+	// server, whatever the page showed them.
 	view, person := strings.TrimSpace(r.URL.Query().Get("view")), strings.TrimSpace(r.URL.Query().Get("person"))
 	acc, ex := s.execAccess(r)
-	if (view == "exec" || view == "all" || person != "") && (!acc.All || (view == "exec" && acc.SpaceID == "")) {
-		s.fail(w, r, http.StatusForbidden, "that calendar is for the Executive team")
+	if (view == "exec" || view == "all") && (!acc.All || (view == "exec" && acc.SpaceID == "")) {
+		s.fail(w, r, http.StatusForbidden, "that calendar is for super admins")
 		return
+	}
+	sh, _ := s.calendar.(cal.Sharing)
+	// One colleague's calendar opens for a super admin, and for anybody it is shared with or who is on a team or in a department with
+	// them. Anybody else is refused.
+	var open *cal.Shared
+	if person != "" && person != id.PrincipalID && !acc.All {
+		if sh != nil {
+			if others, err := sh.SharedWithMe(r.Context(), id.OrgID, id.PrincipalID); err == nil {
+				for i := range others {
+					if others[i].OwnerID == person {
+						open = &others[i]
+					}
+				}
+			}
+		}
+		if open == nil {
+			s.fail(w, r, http.StatusForbidden, "that calendar is not shared with you")
+			return
+		}
 	}
 
 	entries, err := s.calendar.Between(r.Context(), id.OrgID, id.PrincipalID, from, to)
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "calendar", "error", err)
 		s.fail(w, r, http.StatusInternalServerError, "could not read the calendar")
-		return
-	}
-
-	// Colleagues' calendars shared with this person, drawn over their own when ticked. Sharing is the Postgres calendar's; a
-	// deployment whose calendar is kept elsewhere simply has no sharing section.
-	sharing := s.calendarSharing(r, from, to, &entries, view == "" && person == "")
-	var execPage *ExecPage
-	if ex != nil {
-		execPage = &ExecPage{On: acc.All, View: view, Person: person, SpaceID: acc.SpaceID, SpaceName: acc.SpaceName, PrivateOn: ex.PrivateEvents()}
-		if acc.All {
-			var perr error
-			if entries, perr = s.execEntries(r, ex, acc, execPage, entries, from, to); perr != nil {
-				s.log.ErrorContext(r.Context(), "calendar executive", "error", perr)
-				s.fail(w, r, http.StatusInternalServerError, "could not read the calendar")
-				return
-			}
-		}
-	}
-	s.linkEventNotes(r, id.OrgID, entries)
-
-	// Whether they already have a feed. The token itself is never shown again,
-	// because only its hash is stored, so the page offers to replace rather
-	// than to reveal.
-	hasFeed, feedMade, err := s.calendar.HasFeed(r.Context(), id.PrincipalID)
-	if err != nil {
-		s.log.ErrorContext(r.Context(), "calendar feed state", "error", err)
-		s.fail(w, r, http.StatusInternalServerError, "could not read your feed")
 		return
 	}
 
@@ -111,13 +94,215 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 		}
 	}
 
-	s.render(w, r, "calendar", page{
+	// Colleagues' calendars: the ones shared with this person and their teammates'. Sharing is the Postgres calendar's; a deployment whose
+	// calendar is kept elsewhere simply has no such lists.
+	sharing := s.calendarSharing(r, nil)
+	pr, _ := s.calendar.(cal.Prefs)
+	var prefs map[string]cal.Pref
+	if pr != nil {
+		if p, err := pr.CalendarPrefs(r.Context(), id.PrincipalID); err == nil {
+			prefs = p
+		}
+	}
+	if prefs == nil {
+		prefs = map[string]cal.Pref{}
+	}
+
+	// The left list.
+	var inDepts map[string]bool
+	if sp, ok := s.calendar.(interface {
+		SpacesOf(context.Context, string) ([]string, error)
+	}); ok {
+		if ids, err := sp.SpacesOf(r.Context(), id.PrincipalID); err == nil {
+			inDepts = map[string]bool{}
+			for _, d := range ids {
+				inDepts[d] = true
+			}
+		}
+	}
+	present := map[string]bool{}
+	for _, e := range entries {
+		present[entryKey(e, id.PrincipalID, false)] = true
+	}
+	var deptItems []CalItem
+	var defaults = []string{"me"}
+	for _, d := range departments {
+		if inDepts != nil && !inDepts[d.ID] && !present[d.ID] {
+			continue
+		}
+		deptItems = append(deptItems, CalItem{Key: d.ID, Name: d.Name})
+		defaults = append(defaults, d.ID)
+	}
+	shown := s.shownCalendars(r, pr, prefs, defaults)
+	lists := []CalList{{Title: "My calendars", Items: []CalItem{{Key: "me", Name: "My calendar"}}}}
+	var mates, shared []CalItem
+	if sharing != nil {
+		for _, o := range sharing.Others {
+			switch {
+			case o.Mate:
+				mates = append(mates, CalItem{Key: o.OwnerID, Name: o.OwnerName, Group: o.Group})
+			case !o.Implicit:
+				shared = append(shared, CalItem{Key: o.OwnerID, Name: o.OwnerName})
+			}
+		}
+	}
+	sort.SliceStable(mates, func(i, j int) bool {
+		if mates[i].Group != mates[j].Group {
+			return mates[i].Group < mates[j].Group
+		}
+		return mates[i].Name < mates[j].Name
+	})
+	if len(mates) > 0 {
+		lists = append(lists, CalList{Title: "My team", Items: mates})
+	}
+	if len(shared) > 0 {
+		lists = append(lists, CalList{Title: "Shared with me", Items: shared})
+	}
+	if len(deptItems) > 0 {
+		lists = append(lists, CalList{Title: "Departments", Items: deptItems})
+	}
+	var hols []CalItem
+	for _, h := range cal.HolidayCalendars {
+		hols = append(hols, CalItem{Key: h.Key, Name: h.Name})
+	}
+	lists = append(lists, CalList{Title: "Holidays", Items: hols})
+	known := map[string]bool{}
+	for li := range lists {
+		for i := range lists[li].Items {
+			lists[li].Items[i].On = shown[lists[li].Items[i].Key]
+			known[lists[li].Items[i].Key] = true
+		}
+	}
+
+	var execPage *ExecPage
+	byPerson := view == "all" || person != ""
+	switch {
+	case ex != nil && acc.All:
+		execPage = &ExecPage{On: true, View: view, Person: person, SpaceID: acc.SpaceID, SpaceName: acc.SpaceName, PrivateOn: ex.PrivateEvents()}
+		if entries, err = s.execEntries(r, ex, acc, execPage, entries, from, to); err != nil {
+			s.log.ErrorContext(r.Context(), "calendar executive", "error", err)
+			s.fail(w, r, http.StatusInternalServerError, "could not read the calendar")
+			return
+		}
+	case open != nil:
+		execPage = &ExecPage{PrivateOn: true}
+		if entries, err = sh.SharedBetween(r.Context(), id.OrgID, id.PrincipalID, []string{person}, from, to); err != nil {
+			s.log.ErrorContext(r.Context(), "calendar person", "error", err)
+			s.fail(w, r, http.StatusInternalServerError, "could not read the calendar")
+			return
+		}
+		execPage.Legend = []docsPerson{{ID: person, Name: open.OwnerName}}
+	case ex != nil:
+		execPage = &ExecPage{PrivateOn: ex.PrivateEvents()}
+	}
+	if view == "" && person == "" {
+		// the ticked colleagues' events, then the ticked holiday calendars, then whatever is not ticked comes off
+		if sharing != nil && sh != nil {
+			var with []string
+			for _, o := range sharing.Others {
+				if shown[o.OwnerID] {
+					with = append(with, o.OwnerID)
+				}
+			}
+			sharing.With = with
+			if len(with) > 0 {
+				if extra, err := sh.SharedBetween(r.Context(), id.OrgID, id.PrincipalID, with, from, to); err == nil {
+					entries = append(entries, extra...)
+				}
+			}
+		}
+		for _, h := range cal.HolidayCalendars {
+			if shown[h.Key] {
+				entries = append(entries, cal.HolidayEntries(h.Key, from, to)...)
+			}
+		}
+		var kept []cal.Entry
+		for _, e := range entries {
+			k := entryKey(e, id.PrincipalID, false)
+			if known[k] && !shown[k] {
+				continue
+			}
+			kept = append(kept, e)
+		}
+		entries = kept
+	}
+	sort.SliceStable(entries, func(i, j int) bool { return entries[i].StartsAt.Before(entries[j].StartsAt) })
+	var keys []string
+	for i := range entries {
+		entries[i].Key = entryKey(entries[i], id.PrincipalID, byPerson)
+		keys = append(keys, entries[i].Key)
+	}
+	for _, l := range lists {
+		for _, it := range l.Items {
+			keys = append(keys, it.Key)
+		}
+	}
+	colors := calColors(prefs, uniq(append(keys, "me")))
+	for li := range lists {
+		for i := range lists[li].Items {
+			lists[li].Items[i].Color = colors[lists[li].Items[i].Key]
+		}
+	}
+	s.linkEventNotes(r, id.OrgID, entries)
+
+	// Whether they already have a feed. The token itself is never shown again,
+	// because only its hash is stored, so the page offers to replace rather
+	// than to reveal.
+	hasFeed, feedMade, err := s.calendar.HasFeed(r.Context(), id.PrincipalID)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "calendar feed state", "error", err)
+		s.fail(w, r, http.StatusInternalServerError, "could not read your feed")
+		return
+	}
+
+	keep := ""
+	if view != "" {
+		keep += "&view=" + url.QueryEscape(view)
+	}
+	if person != "" {
+		keep += "&person=" + url.QueryEscape(person)
+	}
+	today := startOfDay(now)
+	cp := &CalPage{
+		View: vw, Date: focus.Format("2006-01-02"), Heading: calHeading(vw, focus, from),
+		Prev: calQuery(vw, calStep(vw, focus, -1, today), keep), Next: calQuery(vw, calStep(vw, focus, 1, today), keep), Today: calQuery(vw, today, keep),
+		Month: int(focus.Month()), Year: focus.Year(),
+		Views: map[string]string{"month": calQuery("month", focus, keep), "week": calQuery("week", focus, keep), "day": calQuery("day", focus, keep)},
+		Lists: lists, Colors: colors, Me: id.PrincipalID, Here: r.URL.RequestURI(), Person: person,
+		Agenda: agendaOf(entries, focus),
+	}
+	for y := focus.Year() - 5; y <= focus.Year()+5; y++ {
+		cp.Years = append(cp.Years, y)
+	}
+	cp.Mini, cp.MiniHeading = calMini(vw, focus, keep)
+	mp := time.Date(focus.Year(), focus.Month()-1, 1, 0, 0, 0, 0, time.Local)
+	mn := time.Date(focus.Year(), focus.Month()+1, 1, 0, 0, 0, 0, time.Local)
+	cp.MiniPrev, cp.MiniNext = calQuery(vw, onceInMonth(mp, today), keep), calQuery(vw, onceInMonth(mn, today), keep)
+	switch {
+	case person != "" && open != nil:
+		cp.AgendaOf = open.OwnerName
+	case person != "" && execPage != nil:
+		for _, p := range execPage.People {
+			if p.ID == person {
+				cp.AgendaOf = p.Name
+			}
+		}
+	}
+	if vw != "month" {
+		cp.Cols = calDays(from, to, entries)
+	}
+	if people, err := s.assignable(r); err == nil {
+		for _, p := range people {
+			if p.ID != id.PrincipalID {
+				cp.Guests = append(cp.Guests, docsPerson{ID: p.ID, Name: p.Name})
+			}
+		}
+	}
+
+	pgd := page{
 		Title:       "Calendar",
 		Entries:     entries,
-		Month:       from,
-		Days:        monthGrid(from, entries),
-		PrevMonth:   from.AddDate(0, -1, 0).Format("2006-01"),
-		NextMonth:   from.AddDate(0, 1, 0).Format("2006-01"),
+		Month:       focus,
 		Departments: departments,
 		HasFeed:     hasFeed,
 		FeedMadeAt:  feedMade,
@@ -129,7 +314,14 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 		Sharing:   sharing,
 		Exec:      execPage,
 		DAV:       s.davPage(r, fresh),
-	})
+		Cal:       cp,
+	}
+	if vw == "month" {
+		pgd.Days = monthGrid(time.Date(focus.Year(), focus.Month(), 1, 0, 0, 0, 0, time.Local), entries)
+		pgd.PrevMonth = focus.AddDate(0, -1, 0).Format("2006-01")
+		pgd.NextMonth = focus.AddDate(0, 1, 0).Format("2006-01")
+	}
+	s.render(w, r, "calendar", pgd)
 }
 
 // calendarDay is one cell of the month grid.
@@ -230,7 +422,7 @@ func (s *Server) postCalendarEvent(w http.ResponseWriter, r *http.Request) {
 		Private: r.FormValue("private") != "",
 	}
 	// The Executive Calendar takes events from the Executive team and super admins only.
-	back := "/calendar?month=" + start.Format("2006-01")
+	back := "/calendar?date=" + start.Format("2006-01-02")
 	if params.SpaceID != "" {
 		if ex, ok := s.calendar.(cal.Executive); ok {
 			if space, _ := ex.ExecutiveSpace(r.Context(), id.OrgID); space != "" && space == params.SpaceID {
@@ -248,7 +440,12 @@ func (s *Server) postCalendarEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	params.Rule, params.TZ = rule, start.Location().String()
+	guests := s.eventGuests(r, id.PrincipalID, r.Form["guests"])
+	if len(guests) > 0 {
+		params.Notes = strings.TrimSpace(params.Notes + "\nGuests: " + guestNames(guests))
+	}
 	var err2 error
+	var made *cal.Entry
 	// An event for a colleague whose calendar was shared with edit rights goes on their calendar.
 	if owner := strings.TrimSpace(r.FormValue("calendar")); owner != "" && owner != id.PrincipalID {
 		sh, ok := s.calendar.(cal.Sharing)
@@ -256,14 +453,17 @@ func (s *Server) postCalendarEvent(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, http.StatusNotFound, "calendars are not shared on this deployment")
 			return
 		}
-		_, err2 = sh.CreateOn(r.Context(), id.OrgID, id.PrincipalID, owner, params)
+		made, err2 = sh.CreateOn(r.Context(), id.OrgID, id.PrincipalID, owner, params)
 	} else {
-		_, err2 = s.calendar.Create(r.Context(), id.OrgID, id.PrincipalID, params)
+		made, err2 = s.calendar.Create(r.Context(), id.OrgID, id.PrincipalID, params)
 	}
 	if err := err2; err != nil {
 		s.log.WarnContext(r.Context(), "create event refused", "error", err)
 		s.fail(w, r, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "calendar: "))
 		return
+	}
+	if err2 == nil && len(guests) > 0 {
+		s.inviteGuests(r, made, params, guests)
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
@@ -437,29 +637,21 @@ type CalSharePage struct {
 type docsPerson struct{ ID, Name string }
 type calTeam struct{ ID, Name string }
 
-// calendarSharing reads the sharing section and adds the ticked colleagues' events to the entries.
-func (s *Server) calendarSharing(r *http.Request, from, to time.Time, entries *[]cal.Entry, draw bool) *CalSharePage {
+// calendarSharing reads the sharing section: the calendars shared with this person or open to them as a teammate, the grants they have made, and
+// the people and teams to give theirs to. It adds nothing to the page's entries: the page decides which calendars are ticked.
+func (s *Server) calendarSharing(r *http.Request, with []string) *CalSharePage {
 	sh, ok := s.calendar.(cal.Sharing)
 	if !ok {
 		return nil
 	}
 	id := auth.From(r.Context())
-	pg := &CalSharePage{With: r.URL.Query()["with"]}
+	pg := &CalSharePage{With: with}
 	var err error
 	if pg.Others, err = sh.SharedWithMe(r.Context(), id.OrgID, id.PrincipalID); err != nil {
 		s.log.WarnContext(r.Context(), "shared calendars", "error", err)
 		return nil
 	}
 	pg.Mine, _ = sh.MyShares(r.Context(), id.OrgID, id.PrincipalID)
-	if !draw {
-		pg.With = nil
-	}
-	if len(pg.With) > 0 {
-		if extra, err := sh.SharedBetween(r.Context(), id.OrgID, id.PrincipalID, pg.With, from, to); err == nil {
-			*entries = append(*entries, extra...)
-			sort.SliceStable(*entries, func(i, j int) bool { return (*entries)[i].StartsAt.Before((*entries)[j].StartsAt) })
-		}
-	}
 	if people, err := s.assignable(r); err == nil {
 		for _, p := range people {
 			if p.ID != id.PrincipalID {

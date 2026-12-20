@@ -220,3 +220,40 @@ func (r *Recurring) PrivateEvents() bool {
 }
 
 var _ Executive = (*Recurring)(nil)
+
+// The list of calendars a person ticked and their colours (prefs.go) belong to Postgres too. A store without them answers that nothing was
+// chosen, so the page draws its default list.
+func (r *Recurring) prefs() (Prefs, bool) { p, ok := r.Store.(Prefs); return p, ok }
+
+func (r *Recurring) CalendarPrefs(ctx context.Context, principalID string) (map[string]Pref, error) {
+	if p, ok := r.prefs(); ok {
+		return p.CalendarPrefs(ctx, principalID)
+	}
+	return map[string]Pref{}, nil
+}
+
+func (r *Recurring) SetShown(ctx context.Context, orgID, principalID string, targets []string) error {
+	if p, ok := r.prefs(); ok {
+		return p.SetShown(ctx, orgID, principalID, targets)
+	}
+	return nil
+}
+
+func (r *Recurring) SetColor(ctx context.Context, orgID, principalID, target, color string) error {
+	if p, ok := r.prefs(); ok {
+		return p.SetColor(ctx, orgID, principalID, target, color)
+	}
+	return errors.New("calendar: colours are not kept by this calendar")
+}
+
+// SpacesOf is the departments whose events the person sees, when the store knows.
+func (r *Recurring) SpacesOf(ctx context.Context, principalID string) ([]string, error) {
+	if s, ok := r.Store.(interface {
+		SpacesOf(context.Context, string) ([]string, error)
+	}); ok {
+		return s.SpacesOf(ctx, principalID)
+	}
+	return nil, nil
+}
+
+var _ Prefs = (*Recurring)(nil)

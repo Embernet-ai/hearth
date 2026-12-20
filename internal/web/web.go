@@ -1030,6 +1030,8 @@ type page struct {
 	Sharing *CalSharePage
 	// Exec is the calendar's Executive side: the tabs, the picker and the legend. Nil when this deployment has none.
 	Exec *ExecPage
+	// Cal is the calendar's view, left list and agenda.
+	Cal *CalPage `json:",omitempty"`
 	// DAV is the calendar's section for a phone or desktop app: the addresses and the app passwords.
 	DAV *DAVPage
 	// AI is the data of the assistant pages.
@@ -1817,6 +1819,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /calendar/dav", s.postCalendarDAV)
 	authed.HandleFunc("POST /calendar/dav/{id}/remove", s.postCalendarDAVRemove)
 	authed.HandleFunc("POST /calendar/share", s.postCalendarShare)
+	authed.HandleFunc("POST /calendar/color", s.postCalendarColor)
 	authed.HandleFunc("POST /calendar/share/{id}/remove", s.postCalendarUnshare)
 	authed.HandleFunc("GET /time/approvals", s.getApprovals)
 	authed.HandleFunc("POST /time/approvals/bulk", s.postApprovalsBulk)

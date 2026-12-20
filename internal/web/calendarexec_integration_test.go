@@ -79,18 +79,18 @@ func TestTheExecutiveCalendarAndTheCompanyViewAreForSuperAdminsOnly(t *testing.T
 	if w := f.do(eve, "POST", "/calendar", url.Values{"title": {"Sneak"}, "starts": {start.Format("2006-01-02T15:04")}, "department": {space}}); w.Code != http.StatusForbidden {
 		t.Errorf("a non-super member of the Executive area posted to the Executive Calendar: %d", w.Code)
 	}
-	// An ordinary employee: the plain page, and a 403 for each of the three Executive views, whatever the address says.
-	if code, env := f.calendar(f.other, month); code != http.StatusOK || (env.Page.Exec != nil && env.Page.Exec.On) {
+	// An employee outside the team: the plain page, and a 403 for each of the three Executive views, whatever the address says.
+	if code, env := f.calendar(f.out, month); code != http.StatusOK || (env.Page.Exec != nil && env.Page.Exec.On) {
 		t.Fatalf("an ordinary employee's own calendar: %d %+v", code, env.Page.Exec)
 	}
 	for _, q := range []string{"&view=all", "&view=exec", "&person=" + f.member, "&person=" + eve} {
-		if code, _ := f.calendar(f.other, month+q); code != http.StatusForbidden {
+		if code, _ := f.calendar(f.out, month+q); code != http.StatusForbidden {
 			t.Errorf("an ordinary employee asked for %s and got %d, want 403", q, code)
 		}
 	}
 	// Nor can they put an event on the Executive Calendar.
 	form := url.Values{"title": {"Sneak"}, "starts": {start.Format("2006-01-02T15:04")}, "department": {space}}
-	if w := f.do(f.other, "POST", "/calendar", form); w.Code != http.StatusForbidden {
+	if w := f.do(f.out, "POST", "/calendar", form); w.Code != http.StatusForbidden {
 		t.Errorf("an ordinary employee posted to the Executive Calendar: %d", w.Code)
 	}
 
@@ -135,7 +135,7 @@ func TestTheExecutiveCalendarAndTheCompanyViewAreForSuperAdminsOnly(t *testing.T
 			t.Errorf("the Executive Calendar for %s: %+v", who, env.Page.Entries)
 		}
 	}
-	if _, env = f.calendar(f.other, month); func() bool {
+	if _, env = f.calendar(f.out, month); func() bool {
 		for _, e := range env.Page.Entries {
 			if e.Title == "Board prep" {
 				return true
