@@ -136,6 +136,30 @@ Your company's work is not a "workspace" you're renting by the seat. It's your c
 
 ---
 
+## 🔥 What Your Monday Looks Like Now
+
+I got tired of apps that need a map. So the menu is one short column: Dashboard, Calendar right under it, Chat, Files, the
+Knowledge base, Admin. Files has one **New** button and an **Import** beside it. That's the whole tour. Your new hire finds
+everything on day one, and you stop being the human search engine.
+
+- **Chat starts the meeting.** Open a channel, hit meet, and the people in it are in a video room on *your* server. Book a
+  room for the weekly the same way. No third party watches your Tuesday.
+- **Docs, Sheets and Slides that don't make you miss the other guys.** Pivot tables, filters, named ranges, comments,
+  suggesting mode, citations, PDF and EPUB import, publish to the web, and a deck builder with animations and a master.
+  Five people can type in the same file at once and nobody's words get eaten.
+- **One search bar that answers.** Find the task, the contact, the file, the message. Then ask it a *question* and it
+  answers from your own documents with every source numbered. It cites. Your last intern did not.
+- **Schedule & Time.** Build the week, publish shifts, run the clock, approve swaps, export to payroll. **My time** shows
+  every human their own hours, so nobody walks into the office to ask what they worked.
+- **The University.** Assign a course, the task shows up, finishing it closes the task and keeps the certificate. The
+  Machine names whoever is late at 08:05. Shame, but automated.
+- **A CRM that works end to end,** and **Departments** your admins shape however the company actually looks.
+- **Hearth with Private AI.** Same Hearth, plus a model on your own GPU. Your prompts stay in the building.
+
+Still free. Still one tier. Still the source, right here. Pull it, run it, break it, tell me.
+
+---
+
 ## ✅ Status
 
 **2.22.12. In production. Carrying a real company's work. Every day.**
