@@ -4,6 +4,7 @@
   import Embedded from '../../components/Embedded.svelte';
   import Loader from '../../components/Loader.svelte';
   import Directory from '../../components/Directory.svelte';
+  import DeptFilter from '../../components/DeptFilter.svelte';
   // The quick view of a task, and the new panel: each is another page of the interface drawn inside a popover when its button is
   // pressed. n makes a second press on the same task fetch again.
   let peek = $state(null);
@@ -146,6 +147,7 @@
     </div>
 
     
+    <DeptFilter pg={dot} />
     <a  class={"chip tb " + S((F.t(dot?.Query?.Closed) ? ("on") : ""))}         href={(S(dot?.Base) + S(F.toggleClosed(dot?.Query, dot?.ViewKind)))}>Show closed</a>
 
     <button  type="button"  class="chip tb"  popovertarget="pop-save"><svg  viewBox="0 0 16 16"  width="14"  height="14"  aria-hidden="true"  fill="none"  stroke="currentColor"  stroke-width="1.4"  stroke-linecap="round"  stroke-linejoin="round"><path d="M4 2.5h8v11L8 10.5l-4 3z"/></svg>Save view</button>
