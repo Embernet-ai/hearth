@@ -866,3 +866,41 @@ func TestDocsGetKeepsTheEditorsBodyWhenEmberOPSLags(t *testing.T) {
 		t.Fatalf("a newer EmberOps edit was not read: %q", got.Body)
 	}
 }
+
+// An edit made in the editor reaches EmberOps' copy: PushBody sends the body as Hearth holds it, and EmberOps down does not lose it, because the
+// copy is queued and the body that is read is Hearth's.
+func TestDocsPushBodyBringsEmberOPSUpToTheEditor(t *testing.T) {
+	e := newEnv(t)
+	pg := newSpine()
+	s := &stores.Docs{Store: pg, Base: e.base, Dir: e.dir}
+	ctx := e.as("ann-tok")
+	d, _ := s.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindDoc, Title: "Agreement", Body: "first"})
+	copyOf := func() string {
+		for _, h := range e.f.All("Hearth Document") {
+			if h["hearth_id"] == d.ID {
+				b, _ := h["body"].(string)
+				return b
+			}
+		}
+		return "(no copy)"
+	}
+	if copyOf() != "first" {
+		t.Fatalf("the first copy: %q", copyOf())
+	}
+	// The editor writes without telling EmberOps: the copy lags.
+	pg.rows[d.ID].Body = "typed in the editor"
+	if copyOf() != "first" {
+		t.Fatal("the test setup should leave EmberOps behind")
+	}
+	s.PushBody(ctx, org, actor(ann), d.ID)
+	if copyOf() != "typed in the editor" {
+		t.Fatalf("EmberOps' copy after the push: %q", copyOf())
+	}
+	// A sheet or a deck is not copied.
+	pg.rows[d.ID].Kind = docs.KindSheet
+	pg.rows[d.ID].Body = "not sent"
+	s.PushBody(ctx, org, actor(ann), d.ID)
+	if copyOf() != "typed in the editor" {
+		t.Fatalf("a sheet's body was sent: %q", copyOf())
+	}
+}

@@ -110,3 +110,20 @@ func (s *Docs) RetryPush(ctx context.Context, j *jobs.Job) error {
 	}
 	return s.push(ctx, j.OrgID, nil, d)
 }
+
+// PushBody sends a document to EmberOps as the editor left it. The editor's edits go to Hearth one at a time and are not sent to
+// EmberOps as they happen, so EmberOps' copy of the body lags until something sends it; the web layer calls this a few seconds after the last
+// edit. A copy EmberOps does not take is queued to be sent again (pushSoft), so an EmberOps that is down loses nothing: Hearth's body is the
+// one that is read, and the queue catches EmberOps up when it is back. Only documents go: sheets and slides have no EmberOps copy of a body.
+func (s *Docs) PushBody(ctx context.Context, orgID string, actor core.Subjects, id string) {
+	d, err := s.Store.Get(ctx, orgID, actor, id)
+	if err != nil {
+		s.log().Warn("emberops: could not read an edited document to copy it", "id", id, "error", err)
+		s.requeue(ctx, orgID, id)
+		return
+	}
+	if d.Kind != docs.KindDoc {
+		return
+	}
+	s.pushSoft(ctx, orgID, &actor, d)
+}
