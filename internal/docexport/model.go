@@ -33,7 +33,30 @@ func Parse(body string) (*Node, error) {
 	if d.Type != "doc" {
 		return nil, fmt.Errorf("docexport: not a document")
 	}
+	tabsAsHeadings(&d)
 	return &d, nil
+}
+
+// tabsAsHeadings writes each document tab marker as a heading carrying the tab's name (a sub-tab one level down), so a file that has no tabs still shows
+// where each tab began.
+func tabsAsHeadings(n *Node) {
+	for _, c := range n.Content {
+		if c.Type == "docTab" {
+			level := float64(1)
+			if c.str("parent") != "" {
+				level = 2
+			}
+			title := c.str("title")
+			if title == "" {
+				title = "Untitled tab"
+			}
+			c.Type = "heading"
+			c.Attrs = map[string]any{"level": level}
+			c.Content = []*Node{{Type: "text", Text: title}}
+			continue
+		}
+		tabsAsHeadings(c)
+	}
 }
 
 // JSON writes the document the way the editor stores it.

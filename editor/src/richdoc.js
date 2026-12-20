@@ -17,6 +17,7 @@ import { headings, findState, findSet, findStep, replaceOne, replaceAll } from '
 import { pageOf, PAPER, PAGE_DEFAULT } from './layout-nodes.js'
 import { TYPES as PARA_TYPES, snap, cleanTabs, stopsOf, LEADERS } from './indent.js'
 import { Marks, marksKey } from './marks.js'
+import { installExtras } from './extras-ui.js'
 import { LayoutPlugin, layoutState, geometry, redraw, GAP, rectOf, zoomOf } from './pages.js'
 
 const carets = new PluginKey('hearthCarets')
@@ -1846,6 +1847,8 @@ async function uploadImage(id, file) {
   return r.json()
 }
 
+installExtras(Session)
+
 function btn(label, title, cmd, active) {
   const b = document.createElement('button')
   b.type = 'button'
@@ -1966,13 +1969,12 @@ function toolbar(s) {
     btn('&rarr;', 'Increase indent (Ctrl+], or Tab in a list)', () => (s.editor.isActive('listItem') ? e().sinkListItem('listItem').run() : e().changeIndent(0.5).run())),
     btn('&larr;', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', () => (s.editor.isActive('listItem') ? e().liftListItem('listItem').run() : e().changeIndent(-0.5).run())),
     sep(),
-    btn('Link', 'Insert link (Ctrl+K)', () => {
-      const prev = s.editor.getAttributes('link').href || ''
-      const url = window.prompt('Link address', prev)
-      if (url === null) return
-      if (url === '') e().unsetLink().run()
-      else e().setLink({ href: url }).run()
-    }, 'link'),
+    btn('Link', 'Insert link (Ctrl+K)', () => s.linkDialog(), 'link'),
+    btn('Bookmark', 'Insert a bookmark', () => s.bookmarkDialog()),
+    btn('Tab', 'Add a document tab', () => s.addTab('')),
+    btn('List style', 'List style and start at', () => s.listStyleDialog()),
+    btn('Styles', 'Paragraph styles: update to match, defaults', () => s.stylesDialog()),
+    btn('Preferences', 'Autocorrect preferences', () => s.autocorrectDialog()),
     btn('Image', 'Insert image', () => s.pickImage()),
     btn('Outline', 'Show or hide the outline', () => s.toggleOutline(), 'outline-toggle'),
     btn('Comment', 'Comment on the selected words (Ctrl+Alt+M)', () => s.startComment()),
@@ -2094,9 +2096,9 @@ function arrange(flat, s) {
     ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', '|', 'Make a copy', '|', 'Page setup', 'Print (Ctrl+P)']],
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)', 'Paint format']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
-    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers']],
-    ['Format', ['One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
-    ['Tools', ['Line numbers', 'Search the menus (Alt+/)']],
+    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers']],
+    ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
+    ['Tools', ['Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
   ]
   const panels = menus.map(([name, keys]) => {
     const wrap = el('div', 'dk-menu')
@@ -2341,6 +2343,7 @@ export function mount(host) {
       s.applyZoom()
       s.drawLines()
       if (!canEdit) host.insertBefore(viewBar(s), host.querySelector('.rd-body'))
+      s.extrasStart()
       s.outline()
       s.editor.on('update', () => s.outlineSoon())
       s.loadComments()

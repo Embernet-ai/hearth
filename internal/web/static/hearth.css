@@ -1854,3 +1854,21 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .sheet-hist-line { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 .sheet-cm-panel { max-height: 18rem; overflow: auto; } .sheet-cm-thread { border: 1px solid #8884; border-radius: 6px; padding: .4rem; display: flex; flex-direction: column; gap: .3rem; } .sheet-cm-thread.done { opacity: .65; }
 .sheet-cm-new { display: flex; flex-direction: column; gap: .3rem; } .sheet-cm-assigned { color: #1971c2; } .sheet-cm-panel[hidden] { display: none; }
+
+/* ---- Documents: link card, bookmarks, tabs, TOC page numbers, list styles (DOCSPAR6) ---- */
+.rd-linkcard { position: absolute; z-index: 30; width: 17rem; padding: .5rem .6rem; border: 1px solid var(--line, #d0d4da); border-radius: .5rem; background: var(--panel, #fff); box-shadow: 0 4px 16px #0003; }
+.rd-linkcard[hidden] { display: none; }
+.rd-linkcard-url { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: .35rem; }
+.rd-linkcard-row { display: flex; gap: .3rem; }
+.rd-bookmark::before { content: "\2691"; color: var(--accent, #3b6fd1); font-size: .8em; opacity: .75; }
+.rd-bm-row { display: flex; gap: .3rem; align-items: center; }
+.rd-tabs { width: 12rem; flex: none; padding: .75rem; border: 1px solid var(--line, #d0d4da); border-radius: .5rem; background: var(--panel, #fff); max-height: 70vh; overflow: auto; position: sticky; top: 3.5rem; align-self: flex-start; }
+.rd-tabs[hidden] { display: none; }
+.rd-tab-row { display: flex; flex-wrap: wrap; gap: .15rem; align-items: center; }
+.rd-tab.on { font-weight: 700; background: var(--accent-soft, #e7eefc); }
+.rd-tabmark { display: none; }
+.rd-toc a { display: flex; gap: .3rem; align-items: baseline; }
+.rd-toc .rd-toc-leader { flex: 1; border-bottom: 1px dotted currentColor; opacity: .5; transform: translateY(-.25em); min-width: 1rem; }
+.rd-toc .rd-toc-page { flex: none; }
+.rd-toc .rd-toc-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .rd-tabs { width: auto; max-height: 30vh; position: static; } }
