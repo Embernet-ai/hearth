@@ -62,6 +62,10 @@ func rels(items ...[3]string) string {
 	var b strings.Builder
 	b.WriteString(hdr + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`)
 	for _, it := range items {
+		if strings.HasPrefix(it[2], "ext:") {
+			fmt.Fprintf(&b, `<Relationship Id="%s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/%s" Target="%s" TargetMode="External"/>`, it[0], it[1], esc(it[2][4:]))
+			continue
+		}
 		fmt.Fprintf(&b, `<Relationship Id="%s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/%s" Target="%s"/>`, it[0], it[1], it[2])
 	}
 	b.WriteString(`</Relationships>`)
@@ -103,8 +107,33 @@ func (d *Deck) PPTX() ([]byte, error) {
 		fmt.Fprintf(&presRels, `<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide%d.xml"/>`, n+2, n)
 		fmt.Fprintf(&pres, `<p:sldId id="%d" r:id="rId%d"/>`, 255+n, n+2)
 		var sb strings.Builder
-		sb.WriteString(hdr + `<p:sld ` + nsA + ` ` + nsR + ` ` + nsP + `><p:cSld>`)
+		show := ""
+		if s.Skip {
+			show = ` show="0"`
+		}
+		sb.WriteString(hdr + `<p:sld ` + nsA + ` ` + nsR + ` ` + nsP + show + `><p:cSld>`)
 		srels := [][3]string{{"rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"}}
+		// linkXML is the click link of a shape or picture: an address (an external relationship) or a jump to another slide
+		linkXML := func(e El) string {
+			if e.Link == "" {
+				return ""
+			}
+			rid := fmt.Sprintf("rId%d", len(srels)+1)
+			if id, ok := strings.CutPrefix(e.Link, "#slide:"); ok {
+				for j, o := range d.Slides {
+					if o.ID == id {
+						srels = append(srels, [3]string{rid, "slide", fmt.Sprintf("slide%d.xml", j+1)})
+						return `<a:hlinkClick r:id="` + rid + `" action="ppaction://hlinksldjump"/>`
+					}
+				}
+				return ""
+			}
+			if !(strings.HasPrefix(e.Link, "http://") || strings.HasPrefix(e.Link, "https://") || strings.HasPrefix(e.Link, "mailto:")) {
+				return ""
+			}
+			srels = append(srels, [3]string{rid, "hyperlink", "ext:" + e.Link})
+			return `<a:hlinkClick r:id="` + rid + `"/>`
+		}
 		if bg := bgXML(s, func(mime string, data []byte) string {
 			ext := map[string]string{"image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif"}[mime]
 			if ext == "" {
@@ -144,7 +173,7 @@ func (d *Deck) PPTX() ([]byte, error) {
 				}
 				rid := fmt.Sprintf("rId%d", len(srels)+1)
 				srels = append(srels, [3]string{rid, "image", "../media/" + name})
-				fmt.Fprintf(&sb, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d"%s/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="%s">%s</a:blip>%s<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>%s<a:prstGeom prst="%s"><a:avLst/></a:prstGeom></p:spPr></p:pic>`, id, id, descr(e), rid, duotoneXML(e.Rc), srcRect(e.Cr), xfrmOf(e, scale), maskGeom(e.Mask))
+				fmt.Fprintf(&sb, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d"%s>%s</p:cNvPr><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="%s">%s</a:blip>%s<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>%s<a:prstGeom prst="%s"><a:avLst/></a:prstGeom></p:spPr></p:pic>`, id, id, descr(e), linkXML(e), rid, duotoneXML(e.Rc), srcRect(e.Cr), xfrmOf(e, scale), maskGeom(e.Mask))
 			case "table":
 				fmt.Fprintf(&sb, `%s`, tableXML(e, id, scale))
 			case "elbow", "curve":
@@ -209,7 +238,7 @@ func (d *Deck) PPTX() ([]byte, error) {
 				if e.T == "text" {
 					box = ` txBox="1"`
 				}
-				fmt.Fprintf(&sb, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Shape %d"%s/><p:cNvSpPr%s/><p:nvPr/></p:nvSpPr><p:spPr>%s<a:prstGeom prst="%s"><a:avLst/></a:prstGeom>%s%s</p:spPr>`, id, id, descr(e), box, off, geom, fill, line)
+				fmt.Fprintf(&sb, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Shape %d"%s>%s</p:cNvPr><p:cNvSpPr%s/><p:nvPr/></p:nvSpPr><p:spPr>%s<a:prstGeom prst="%s"><a:avLst/></a:prstGeom>%s%s</p:spPr>`, id, id, descr(e), linkXML(e), box, off, geom, fill, line)
 				sb.WriteString(`<p:txBody><a:bodyPr wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" rtlCol="0" anchor="` + anchorOf(e) + `">` + map[bool]string{true: `<a:normAutofit/>`, false: ""}[e.Fit == "shrink"] + `</a:bodyPr><a:lstStyle/>`)
 				algn := map[string]string{"c": "ctr", "r": "r"}[e.Al]
 				if algn == "" {
@@ -347,6 +376,7 @@ type xRel struct {
 	ID     string `xml:"Id,attr"`
 	Type   string `xml:"Type,attr"`
 	Target string `xml:"Target,attr"`
+	Mode   string `xml:"TargetMode,attr"`
 }
 
 type xColor struct {
@@ -419,11 +449,18 @@ type xCxn struct {
 	} `xml:"spPr"`
 }
 
+// xHlink is a click link on a whole shape or picture: a web or mail address, or a jump to another slide.
+type xHlink struct {
+	RID    string `xml:"id,attr"`
+	Action string `xml:"action,attr"`
+}
+
 type xSp struct {
 	NV struct {
 		C struct {
-			ID    string `xml:"id,attr"`
-			Descr string `xml:"descr,attr"`
+			ID    string  `xml:"id,attr"`
+			Descr string  `xml:"descr,attr"`
+			Hl    *xHlink `xml:"hlinkClick"`
 		} `xml:"cNvPr"`
 		PH *struct {
 			Type string `xml:"type,attr"`
@@ -500,8 +537,9 @@ type xSp struct {
 type xPic struct {
 	NV struct {
 		C struct {
-			ID    string `xml:"id,attr"`
-			Descr string `xml:"descr,attr"`
+			ID    string  `xml:"id,attr"`
+			Descr string  `xml:"descr,attr"`
+			Hl    *xHlink `xml:"hlinkClick"`
 		} `xml:"cNvPr"`
 	} `xml:"nvPicPr"`
 	Blip struct {
@@ -522,7 +560,8 @@ type xPic struct {
 }
 
 type xSlide struct {
-	Bg struct {
+	Show string `xml:"show,attr"`
+	Bg   struct {
 		Solid *struct {
 			C xColor `xml:"srgbClr"`
 		} `xml:"bgPr>solidFill"`
@@ -642,7 +681,29 @@ func FromPPTX(data []byte) (*Deck, []string, error) {
 		}
 		var sl xSlide
 		_ = xml.Unmarshal(sb, &sl)
-		slide := Slide{ID: "s" + strconv.Itoa(si+1), Els: []El{}}
+		slide := Slide{ID: "s" + strconv.Itoa(si+1), Els: []El{}, Skip: sl.Show == "0"}
+		// hl turns a click link on a shape or picture into ours: an address, or a jump to another slide of this file
+		hl := func(h *xHlink) string {
+			if h == nil {
+				return ""
+			}
+			r, ok := srels[h.RID]
+			if !ok {
+				return ""
+			}
+			if strings.Contains(h.Action, "hlinksldjump") {
+				for j, other := range pres.IDs {
+					if o, ok := prels[other.RID]; ok && target("ppt/presentation.xml", o.Target) == target(spath, r.Target) {
+						return "#slide:s" + strconv.Itoa(j+1)
+					}
+				}
+				return ""
+			}
+			if l := strings.TrimSpace(r.Target); strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://") || strings.HasPrefix(l, "mailto:") {
+				return l
+			}
+			return ""
+		}
 		if sl.Bg.Solid != nil && len(sl.Bg.Solid.C.Val) == 6 {
 			slide.Bg = "#" + strings.ToLower(sl.Bg.Solid.C.Val)
 		}
@@ -731,6 +792,7 @@ func FromPPTX(data []byte) (*Deck, []string, error) {
 					}
 					n++
 					e.ID = "e" + strconv.Itoa(n)
+					e.Link = hl(sp.NV.C.Hl)
 					ids[sp.NV.C.ID] = e.ID
 					if len(slide.Els) < maxEls {
 						slide.Els = append(slide.Els, e)
@@ -811,7 +873,7 @@ func FromPPTX(data []byte) (*Deck, []string, error) {
 					x := pic.SP.Xfrm
 					n++
 					ids[pic.NV.C.ID] = "e" + strconv.Itoa(n)
-					pe := El{ID: "e" + strconv.Itoa(n), T: "img", X: round1(float64(x.Off.X) * k), Y: round1(float64(x.Off.Y) * k), W: round1(float64(x.Ext.CX) * k), H: round1(float64(x.Ext.CY) * k), Src: src, Alt: pic.NV.C.Descr}
+					pe := El{ID: "e" + strconv.Itoa(n), T: "img", X: round1(float64(x.Off.X) * k), Y: round1(float64(x.Off.Y) * k), W: round1(float64(x.Ext.CX) * k), H: round1(float64(x.Ext.CY) * k), Src: src, Alt: pic.NV.C.Descr, Link: hl(pic.NV.C.Hl)}
 					pe.Rot, pe.FX, pe.FY = rotOf(x)
 					if pic.Src != nil {
 						pe.Cr = cropOf(pic.Src.LS, pic.Src.TS, pic.Src.RS, pic.Src.BS)
