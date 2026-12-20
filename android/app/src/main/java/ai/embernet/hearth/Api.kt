@@ -59,6 +59,9 @@ class Api(private val store: Store) {
     fun approvals(): JSONArray = get("/app/approvals").optJSONArray("time") ?: JSONArray()
     fun decide(entry: String, decision: String, note: String = ""): JSONObject = post("/app/approvals/$entry", JSONObject().put("decision", decision).put("note", note))
 
+    /** The person's own open work: tasks and work orders assigned to them. */
+    fun myTasks(): JSONArray = get("/api/v1/documents?assignee=me&limit=100").optJSONArray("documents") ?: JSONArray()
+
     fun signOut() { runCatching { post("/app/signout") }; store.signOutLocal() }
 
     companion object {

@@ -53,6 +53,7 @@ import java.time.format.DateTimeFormatter
 class MainActivity : ComponentActivity() {
     private lateinit var store: Store
     private lateinit var api: Api
+    private lateinit var queue: OfflineQueue
     /** Whether this phone has a token. Read again whenever the app comes back to the front, because the browser's sign-in ends in SignInActivity, not here. */
     private val signed = mutableStateOf(false)
 
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(b)
         store = Store(this)
         api = Api(store)
+        queue = OfflineQueue(this, api)
         Notifier.channels(this)
         if (store.signedIn) StreamService.start(this)
         openItem(intent)
@@ -121,14 +123,15 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Home(onOut: () -> Unit) {
         var tab by remember { mutableStateOf(0) }
-        val titles = listOf("Today", "Time", "Calendar", "Chat", "Settings")
+        val titles = listOf("Today", "Tasks", "Time", "Calendar", "Chat", "Settings")
         Column(Modifier.fillMaxSize()) {
             ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) { titles.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) } }
             when (tab) {
                 0 -> Today()
-                1 -> TimeTab()
-                2 -> CalendarTab()
-                3 -> ChatTab()
+                1 -> TasksTab()
+                2 -> TimeTab()
+                3 -> CalendarTab()
+                4 -> ChatTab()
                 else -> SettingsTab(onOut)
             }
         }
@@ -232,6 +235,82 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    /** The person's assigned tasks and work orders; opening one shows its status, notes and photographs, all of which work with no signal and send when it returns. */
+    @Composable
+    private fun TasksTab() {
+        val scope = rememberCoroutineScope()
+        var open by remember { mutableStateOf<JSONObject?>(null) }
+        var list by remember { mutableStateOf(listOf<JSONObject>()) }
+        var err by remember { mutableStateOf("") }
+        var waiting by remember { mutableStateOf(queue.size) }
+        fun load() = scope.launch {
+            runCatching { withContext(Dispatchers.IO) { runCatching { queue.flush() }; api.myTasks().let { a -> (0 until a.length()).map { a.getJSONObject(it) } } } }
+                .onSuccess { list = it; err = "" }.onFailure { err = (it.message ?: "Could not read your tasks") + if (list.isNotEmpty()) " Showing what was loaded." else "" }
+            waiting = queue.size
+        }
+        LaunchedEffect(Unit) { while (true) { load().join(); kotlinx.coroutines.delay(20_000) } }
+        val o = open
+        if (o != null) {
+            TaskDetail(o, onBack = { open = null; load() }) { waiting = queue.size }
+            return
+        }
+        LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (waiting > 0) item { Text("$waiting waiting to send", color = MaterialTheme.colorScheme.primary) }
+            if (err.isNotEmpty()) item { Text(err) }
+            if (err.isEmpty() && list.isEmpty()) item { Text("Nothing is assigned to you.") }
+            items(list) { t ->
+                val st = t.optJSONObject("task")?.optString("status").orEmpty()
+                Card(Modifier.fillMaxWidth().clickable { open = t }) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(t.optString("title"), style = MaterialTheme.typography.titleMedium)
+                        Text(st.replace('_', ' '))
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun TaskDetail(t: JSONObject, onBack: () -> Unit, onQueued: () -> Unit) {
+        val scope = rememberCoroutineScope()
+        val id = t.optString("id")
+        var status by remember { mutableStateOf(t.optJSONObject("task")?.optString("status").orEmpty()) }
+        var note by remember { mutableStateOf("") }
+        var msg by remember { mutableStateOf("") }
+        val version = t.optLong("version")
+        fun send() = scope.launch { withContext(Dispatchers.IO) { runCatching { queue.flush() } }; onQueued() }
+        val shot = remember { java.io.File(cacheDir, "photos").apply { mkdirs() }.let { java.io.File(it, "next.jpg") } }
+        val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+            if (ok) { queue.add("/documents/$id/files", mapOf("caption" to "From the phone"), photo = shot); msg = "Photo kept. It sends when there is a signal."; onQueued(); send() }
+        }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onBack) { Text("Back") }
+            Text(t.optString("title"), style = MaterialTheme.typography.titleLarge)
+            if (t.optString("body").isNotBlank()) Text(t.optString("body").take(600))
+            Text("Status: ${status.replace('_', ' ')}")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("todo" to "To do", "in_progress" to "Doing", "blocked" to "Blocked", "done" to "Done").forEach { (k, label) ->
+                    if (status == k) Button(onClick = {}, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) { Text(label) }
+                    else OutlinedButton(onClick = {
+                        queue.add("/documents/$id/status", mapOf("status" to k, "version" to version.toString()))
+                        status = k; msg = "Saved. It sends when there is a signal."; onQueued(); send()
+                    }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) { Text(label) }
+                }
+            }
+            OutlinedTextField(note, { note = it }, label = { Text("Add a note") }, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = note.isNotBlank(), onClick = {
+                    queue.add("/documents/$id/comments", mapOf("body" to note)); note = ""; msg = "Note kept. It sends when there is a signal."; onQueued(); send()
+                }) { Text("Save note") }
+                OutlinedButton(onClick = {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.photos", shot)
+                    take.launch(uri)
+                }) { Text("Take photo") }
+            }
+            if (msg.isNotEmpty()) Text(msg)
         }
     }
 

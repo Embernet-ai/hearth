@@ -442,6 +442,16 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request) {
 	if sp := r.URL.Query().Get("space_id"); sp != "" {
 		lp.SpaceID = &sp
 	}
+	// assignee=me is the caller's own work, which is what a phone asks for first.
+	if a := r.URL.Query().Get("assignee"); a != "" {
+		if a == "me" {
+			a = c.PrincipalID
+		}
+		lp.AssigneeID = &a
+	}
+	if st := r.URL.Query().Get("status"); st != "" {
+		lp.Status = st
+	}
 	list, err := s.docs.List(r.Context(), c.OrgID, c.Subjects, lp)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "could not list")

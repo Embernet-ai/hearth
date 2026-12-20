@@ -789,7 +789,9 @@ type ListParams struct {
 	SpaceID   *string
 	ChannelID *string
 	Status    string
-	Limit     int
+	// AssigneeID narrows the list to the tasks and work orders assigned to that person.
+	AssigneeID *string
+	Limit      int
 }
 
 // List returns documents the caller can see, and nothing else.
@@ -833,6 +835,10 @@ func (s *Service) List(ctx context.Context, orgID string, actor core.Subjects, p
 	if p.Status != "" {
 		args = append(args, p.Status)
 		fmt.Fprintf(&sb, " AND t.status = $%d", len(args))
+	}
+	if p.AssigneeID != nil {
+		args = append(args, *p.AssigneeID)
+		fmt.Fprintf(&sb, " AND t.assignee_id = $%d", len(args))
 	}
 	args = append(args, p.Limit)
 	fmt.Fprintf(&sb, " ORDER BY d.updated_at DESC LIMIT $%d", len(args))
