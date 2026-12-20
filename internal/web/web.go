@@ -221,7 +221,10 @@ type Server struct {
 	relay         *jobs.Relay
 	hub           *realtime.Hub
 	collab        *collab.Engine
-	comments      *comments.Service
+	// bodyPush sends an edited document's body to the system that keeps a copy (EmberOps) a few seconds after the last edit.
+	bodyPush *debouncedPush
+	pushOnce sync.Once
+	comments *comments.Service
 	// deckqa keeps a presentation's audience questions in the database. Nil keeps them in memory (a server built without one).
 	deckqa *deckqa.Service
 	// deckpub keeps the public links of published presentations. Nil leaves publishing off the server.

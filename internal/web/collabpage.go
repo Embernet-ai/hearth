@@ -92,6 +92,7 @@ func (s *Server) collabSubmit(w http.ResponseWriter, r *http.Request) {
 		s.collabErr(w, err)
 		return
 	}
+	s.noteEdited(id.OrgID, id.Subjects, r.PathValue("id"))
 	s.writeJSON(w, http.StatusOK, res)
 }
 
@@ -113,6 +114,7 @@ func (s *Server) collabConvert(w http.ResponseWriter, r *http.Request) {
 		s.collabErr(w, err)
 		return
 	}
+	s.noteEdited(id.OrgID, id.Subjects, r.PathValue("id"))
 	s.writeJSON(w, http.StatusOK, st)
 }
 
