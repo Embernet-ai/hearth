@@ -26,7 +26,7 @@ export const Listen = Node.create({
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.contentEditable = 'false'
-      btn.className = 'rd-listen-btn'
+      btn.className = 'rd-listen-btn hc-listen'
       btn.setAttribute('aria-label', 'Listen')
       btn.title = 'Listen'
       const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
