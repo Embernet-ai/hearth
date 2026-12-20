@@ -78,3 +78,41 @@ test('only the highlighter\'s own markup is drawn', () => {
   assert.equal(marked('x <img src=x onerror=alert(1)> <mark onclick=bad>y</mark> <script>z</script>'), 'x  y</mark> z'); // a mark that carries an attribute is dropped, its stray closer is inert
   assert.equal(marked(undefined), '');
 });
+
+import { toHits, parseSearchURL, searchURL, emptyFilters, applyFilters, facets, quick, dedupeBy } from './usearch.ts';
+
+const mk = (key, system, id, extra = {}) => ({ key, label: key + 's', system, items: [{ id, title: id, href: '/x/' + id, icon: 'doc', ...extra }] });
+
+test('filters round trip through the address', () => {
+  const f = emptyFilters();
+  f.app = ['hearth']; f.type = ['task', 'file']; f.from = '2026-01-01';
+  const url = searchURL('bolt torque', f, 3);
+  const back = parseSearchURL(url.slice(url.indexOf('?')));
+  assert.equal(back.q, 'bolt torque');
+  assert.deepEqual(back.filters, f);
+  assert.equal(back.page, 3);
+});
+
+test('facet counts ignore their own filter but honor the others', () => {
+  const hits = toHits([mk('task', 'hearth', 't1'), mk('task', 'hearth', 't2'), mk('ops:Asset', 'ops', 'a1')]);
+  const f = emptyFilters();
+  f.app = ['hearth'];
+  const fa = facets(hits, f);
+  assert.deepEqual(fa.app.map((x) => [x.key, x.n]), [['hearth', 2], ['ops', 1]]);
+  assert.deepEqual(fa.type.map((x) => [x.key, x.n]), [['task', 2]]);
+  assert.equal(applyFilters(hits, f).length, 2);
+});
+
+test('date filters keep only hits inside the range', () => {
+  const hits = toHits([mk('task', 'hearth', 't1', { updated: '2026-02-01T10:00:00Z' }), mk('doc', 'hearth', 'd1', { updated: '2025-02-01T10:00:00Z' })]);
+  const f = emptyFilters();
+  f.from = '2026-01-01';
+  assert.deepEqual(applyFilters(hits, f).map((h) => h.id), ['t1']);
+});
+
+test('the dropdown shows the best few of each type and the page drops repeats', () => {
+  const items = Array.from({ length: 6 }, (_, i) => ({ id: 'd' + i, title: 'd', href: '/d/' + i, icon: 'doc' }));
+  const hits = toHits([{ key: 'document', label: 'Documents', system: 'hearth', items }, mk('task', 'hearth', 't1')]);
+  assert.equal(quick(hits).filter((h) => h.type === 'document').length, 3);
+  assert.equal(dedupeBy([{ u: 'a' }, { u: 'a' }, { u: 'b' }], (x) => x.u).length, 2);
+});

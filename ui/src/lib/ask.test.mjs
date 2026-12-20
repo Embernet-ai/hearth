@@ -30,3 +30,11 @@ test('the history read is null when it cannot be read, and never a null list', a
   assert.equal(await asked(new AbortController().signal, async () => { throw new Error('404'); }), null);
   assert.deepEqual(await asked(new AbortController().signal, async () => ({ On: true, History: null })), { On: true, History: [] });
 });
+
+import { looksLikeQuestion } from './ask.ts';
+test('the answer card is offered for questions only', () => {
+  assert.equal(looksLikeQuestion('press'), false);
+  assert.equal(looksLikeQuestion('press brake cooler'), false);
+  assert.equal(looksLikeQuestion('who owns the press brake contract'), true);
+  assert.equal(looksLikeQuestion('torque spec?'), true);
+});
