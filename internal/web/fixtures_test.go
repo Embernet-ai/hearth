@@ -16,7 +16,6 @@ import (
 	"flag"
 	"fmt"
 	"github.com/Embernet-ai/hearth/internal/github"
-	"github.com/Embernet-ai/hearth/internal/notebook"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -503,12 +502,6 @@ func fixtures() map[string]page {
 		"mail-write":      {Title: "Write mail", MX: &MXPage{Configured: true, Connected: true, Address: "sam@example.com", Compose: true, To: "ada@example.com", Subject: "Re: Slab pour on Friday"}},
 		"mailserver-form": {Title: "Mail server", MX: &MXPage{Admin: true, Configured: true, Server: mail.Server{IMAPHost: "mail.example.com", IMAPPort: 993, IMAPSecurity: "tls", SMTPHost: "mail.example.com", SMTPPort: 465, SMTPSecurity: "tls"}}},
 		"assistant-off":   {Title: "Assistant", AI: &AIPage{History: "[]"}},
-		"notebook-off":    {Title: "Notebook", Notebook: &NotebookPage{}},
-		"notebook-empty":  {Title: "Notebook", Notebook: &NotebookPage{On: true}},
-		"notebook-answer": {Title: "Notebook", Notebook: &NotebookPage{On: true, Answer: &notebook.Answer{Question: "What torque check does the line three gearbox need?", Text: "A torque check of 85 Nm every shift [1]. Record it on the shift sheet [2].", Ranked: "meaning", Model: "llama3.1:8b",
-			Sources: []notebook.Source{{N: 1, EntityType: "document", EntityID: "d1", Title: "Gearbox runbook", Link: "/documents/d1", Excerpt: "The gearbox on line three takes a torque check of 85 Nm every shift.", Cited: true},
-				{N: 2, EntityType: "file", EntityID: "f1", Title: "shift-sheet.pdf", Link: "/documents/d2", Excerpt: "Record the torque reading in the Gearbox row.", Cited: true}}},
-			History: []notebook.Answer{{ID: "h1", Question: "Who signs the shift sheet?", Text: "The shift lead signs it [1].", Ranked: "words", Sources: []notebook.Source{{N: 1, EntityType: "document", EntityID: "d2", Title: "Shift handover", Link: "/documents/d2", Excerpt: "The shift lead signs the sheet.", Cited: true}}}}}},
 		"assistant-chat": {Title: "Assistant", AI: &AIPage{On: true, Admin: true, Model: "llama3.1:8b", History: `[{"r":"user","t":"What is open on the slab job?"},{"r":"assistant","t":"Task 42: pour the slab."}]`,
 			Turns: []AITurn{{Role: "user", Text: "What is open on the slab job?"}, {Role: "assistant", Text: "Task 42: pour the slab."}}}},
 		"assistantsettings-ok": {Title: "Assistant settings", AI: &AIPage{On: true, Admin: true, Endpoint: "http://model.ns.svc.cluster.local:11434/v1", Model: "llama3.1:8b", KeySet: true,

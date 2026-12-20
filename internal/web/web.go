@@ -292,7 +292,7 @@ type Deps struct {
 	// Assistant is the assistant inside Hearth. Nil leaves its pages out. AssistantKeySet says whether the model server needs a key, for
 	// the admin page; the key itself never reaches a page. AssistantAudit writes the admin's test to the audit log.
 	Assistant *assistant.Service
-	// Notebook answers a question from the documents and files a person may open. Nil leaves its page out.
+	// Notebook answers a question from the documents and files a person may open. Nil leaves its answers out of the search bar.
 	Notebook        *notebook.Service
 	AssistantKeySet bool
 	AssistantAudit  assistant.AuditFunc
@@ -1024,8 +1024,6 @@ type page struct {
 	WS *WSPage
 	// Sheets is the data of the sheets pages.
 	Sheets *SheetsPage
-	// Notebook is the data of the Notebook page.
-	Notebook *NotebookPage
 	// Decks is the data of the slides pages.
 	Decks *DecksPage
 	// Write is the data of the Documents editor page.
@@ -1607,8 +1605,10 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /settings/mailserver", s.getMailServer)
 	authed.HandleFunc("POST /settings/mailserver", s.postMailServer)
 	authed.HandleFunc("GET /assistant", s.getAssistant)
-	authed.HandleFunc("GET /notebook", s.getNotebook)
-	authed.HandleFunc("POST /notebook", s.postNotebook)
+	authed.HandleFunc("GET /notebook", s.getNotebookMoved)
+	authed.HandleFunc("POST /notebook", s.getNotebookMoved)
+	authed.HandleFunc("GET /search/asked", s.getSearchAsked)
+	authed.HandleFunc("POST /search/ask", s.postSearchAsk)
 	authed.HandleFunc("POST /assistant", s.postAssistant)
 	authed.HandleFunc("GET /settings/assistant", s.getAssistantSettings)
 	authed.HandleFunc("POST /settings/assistant/test", s.postAssistantTest)
