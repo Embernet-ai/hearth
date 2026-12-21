@@ -2027,7 +2027,7 @@
       var focusId = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("dk-el") && stageBox.contains(document.activeElement) ? document.activeElement.dataset.id : "";
       stageBox.textContent = "";
       if (!s) { stageBox.appendChild(el("p", "muted", canEdit ? "No slides. Add one." : "This deck has no slides.")); notes.value = ""; return; }
-      var avail = Math.max(240, Math.min(stageBox.clientWidth || 880, 1280));
+      var avail = Math.max(240, stageBox.clientWidth || 880); if (stageBox.clientHeight > 120 && stageBox.closest("main.ed")) { avail = Math.max(240, Math.min(avail, Math.floor(stageBox.clientHeight * deck.w / deck.h))); } else { avail = Math.min(avail, 1280); }
       stageScale = avail / deck.w;
       var frame = el("div", "dk-frame"); frame.style.width = avail + "px"; frame.style.height = (deck.h * stageScale) + "px";
       var canvas = drawSlide(deck, s); canvas.style.transform = "scale(" + stageScale + ")"; canvas.style.transformOrigin = "0 0";
@@ -2067,7 +2067,7 @@
       if (fid) { var fn = canvas.querySelector('[data-id="' + fid + '"]'); if (fn && !st.busy) { fn.focus({ preventScroll: true }); } }
       spellPass(canvas); sgRender();
     }
-    window.addEventListener("resize", draw);
+    window.addEventListener("resize", draw); if (window.ResizeObserver) { var roW = 0, roH = 0; new ResizeObserver(function () { if (Math.abs(stageBox.clientWidth - roW) > 1 || Math.abs(stageBox.clientHeight - roH) > 1) { roW = stageBox.clientWidth; roH = stageBox.clientHeight; draw(); } }).observe(stageBox); }
 
     function snapTargets(excl) {
       var xs = [0, deck.w / 2, deck.w], ys = [0, deck.h / 2, deck.h];

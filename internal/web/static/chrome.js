@@ -289,7 +289,7 @@
       if (!panel.firstChild) { more.hidden = true; panel.hidden = true; }
     }
     function soon() { if (!raf) { raf = requestAnimationFrame(layout); } }
-    t.hcLayout = soon; new ResizeObserver(soon).observe(t); window.addEventListener("resize", soon); if (document.fonts && document.fonts.ready) { document.fonts.ready.then(soon); }
+    t.hcLayout = soon; new ResizeObserver(soon).observe(t); var mo = window.MutationObserver ? new MutationObserver(function () { soon(); }) : null; if (mo) { mo.observe(t, { childList: true }); var run = layout; layout = function () { run(); mo.takeRecords(); }; } window.addEventListener("resize", soon); if (document.fonts && document.fonts.ready) { document.fonts.ready.then(soon); }
     document.addEventListener("mousedown", function (e) { if (!panel.hidden && !panel.contains(e.target) && !more.contains(e.target) && !(pop && pop.panel.contains(e.target))) { panel.hidden = true; more.classList.remove("on"); } }, true);
     soon(); return soon;
   };

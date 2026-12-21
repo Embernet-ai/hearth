@@ -2556,7 +2556,7 @@
       var h = a.getAttribute("href") || "";
       if (h.charAt(0) === "#") { e.preventDefault(); gotoLink(h); } else if (!(e.ctrlKey || e.metaKey)) { e.preventDefault(); }
     });
-    var holder = el("div", "sheet-chrome hc-chrome"); holder.appendChild(menubar); holder.appendChild(ctxbar);
+    var holder = el("div", "sheet-chrome hc-chrome"); holder.appendChild(menubar); holder.appendChild(ctxbar); HC.fit(ctxbar);
     root.insertBefore(holder, tools); root.removeChild(tools);
     document.addEventListener("mouseup", function (e) {
       if (!paintSrc || !root.isConnected || !(e.target.closest && e.target.closest(".sheet-grid"))) { return; }
