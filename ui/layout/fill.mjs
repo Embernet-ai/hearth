@@ -24,7 +24,7 @@ for (const f of fs.readdirSync(path.join(root, 'dist/_astro')).filter((f) => f.e
 const style = css.join('\n').replace(/url\(\/_astro\/[^)]*\)/g, 'url()');
 
 const SCREENS = new Set(['dashboard', 'inbox', 'outbox', 'settings', 'unassigned', 'channels', 'contacts',
-  'social', 'forms', 'marketing', 'companies', 'contact', 'company', 'deals', 'deal', 'crmimport', 'imported', 'import', 'crmfavorites', 'followups']);
+  'social', 'forms', 'marketing', 'companies', 'contact', 'company', 'deals', 'deal', 'crmimport', 'imported', 'import', 'crmfavorites', 'followups', 'sites', 'siteeditor']);
 const base = {
   Title: '', Path: '/', Version: '', Message: '', Today: '2026-11-21',
   Identity: { PrincipalID: 'me', OrgID: 'o', DisplayName: 'Me', Subjects: [], MustChangePassword: false },
