@@ -539,7 +539,7 @@ func (s *Server) postFileNew(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.notify(id.OrgID, "documents")
-		http.Redirect(w, r, "/documents/"+d.ID, http.StatusSeeOther)
+		http.Redirect(w, r, "/write/"+d.ID, http.StatusSeeOther) // a new Document opens in its editor, as a new Sheet and a new deck do
 	}
 }
 

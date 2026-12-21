@@ -459,11 +459,21 @@
     return kit;
   };
 
+  // ---------------------------------------------------------------- Back
+  // The arrow at the start of an editor's header goes back to where the person came from. The app keeps how many of its own pages sit behind the one
+  // on screen in history.state.d (ui/src/lib/router.svelte.ts); at 0 the file was opened straight from a link, so Back goes to the editor's own list,
+  // through a link click so the app moves there without a reload.
+  HC.goBack = function (list) {
+    var st = window.history.state, d = st && typeof st.d === "number" ? st.d : 0;
+    if (d > 0) { window.history.back(); return; }
+    var a = el("a"); a.href = list; a.hidden = true; document.body.appendChild(a); a.click(); a.remove();
+  };
+
   // ---------------------------------------------------------------- the header: the title edited where it is, and the small actions beside it
   // head: the editor's own header element (its form and links are read, then hidden); o: {home:{href,tip}, form, input, left:[btn], right:[btn], share:{href}, readonly title}
   HC.header = function (head, o) {
     var bar = el("div", "hc-head"); head.classList.add("hc-head-old");
-    if (o.home) { var h = HC.btn({ icon: "back", tip: o.home.tip, run: function () { window.location.href = o.home.href; }, cls: "hc-head-home" }); bar.appendChild(h); }
+    if (o.home) { var h = HC.btn({ icon: "back", tip: "Back", run: function () { HC.goBack(o.home.href); }, cls: "hc-head-home" }); h.setAttribute("data-editor-back", ""); h.setAttribute("data-list", o.home.href); bar.appendChild(h); }
     var tw = el("div", "hc-titlewrap");
     if (o.input) {
       var inp = o.input; inp.classList.add("hc-title"); inp.classList.remove("sheet-title", "write-title", "deck-title"); if (o.form) { var rb = o.form.querySelector("button"); if (rb) { rb.hidden = true; } }
