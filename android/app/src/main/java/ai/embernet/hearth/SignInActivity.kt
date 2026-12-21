@@ -27,10 +27,15 @@ class SignInActivity : Activity() {
         if (err != null) { Toast.makeText(this, err, Toast.LENGTH_LONG).show(); finish(); return }
         val store = Store(this)
         CoroutineScope(Dispatchers.IO).launch {
-            val r = runCatching { Api.exchange(Api(store).http, store.server, code!!, verifier, android.os.Build.MODEL) }
+            val r = runCatching {
+                val token = Api.exchange(Api(store).http, store.server, code!!, verifier, android.os.Build.MODEL)
+                store.token = token
+                store.me = Api(store).whoami().optString("principal_id")
+                token
+            }
             withContext(Dispatchers.Main) {
                 r.onFailure { Toast.makeText(this@SignInActivity, it.message ?: "Sign-in failed", Toast.LENGTH_LONG).show() }
-                r.onSuccess { store.token = it; store.lastEvent = -1; StreamService.start(this@SignInActivity) }
+                r.onSuccess { store.lastEvent = -1; StreamService.start(this@SignInActivity) }
                 startActivity(Intent(this@SignInActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                 finish()
             }

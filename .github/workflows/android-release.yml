@@ -47,7 +47,7 @@ jobs:
           sudo -E "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36"
           sudo chmod -R a+rwX "$ANDROID_HOME" || true
           export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"; mkdir -p "$ANDROID_USER_HOME"
-          gradle -p android bundleRelease --stacktrace \
+          gradle -p android bundleRelease assembleRelease --stacktrace \
             -PhearthVersionCode="$VCODE" -PhearthVersionName="$VNAME"
           AAB=$(find android/app/build/outputs/bundle/release -name '*.aab' | head -1)
           test -n "$AAB"
@@ -55,6 +55,12 @@ jobs:
           jarsigner -storetype PKCS12 -keystore "$RUNNER_TEMP/upload.p12" -storepass:env KS_PASS -sigalg SHA256withRSA -digestalg SHA-256 "$AAB" hearth-upload
           jarsigner -verify -certs "$AAB" | sed -n '1,6p'
           cp "$AAB" hearth-release.aab
+          # The same build as a signed APK, for the Samsung Galaxy Store and the Amazon Appstore, which take an APK.
+          APK=$(find android/app/build/outputs/apk/release -name '*.apk' | head -1)
+          test -n "$APK"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/upload.p12" --ks-pass env:KS_PASS --ks-key-alias hearth-upload --out hearth-release.apk "$APK"
+          "$BT/apksigner" verify --print-certs hearth-release.apk | sed -n '1,3p'
           rm -f "$RUNNER_TEMP/upload.p12"
 
       - name: Read back the upload certificate fingerprint
@@ -62,6 +68,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: hearth-release-aab
-          path: hearth-release.aab
+          name: hearth-release
+          path: |
+            hearth-release.aab
+            hearth-release.apk
           retention-days: 30
