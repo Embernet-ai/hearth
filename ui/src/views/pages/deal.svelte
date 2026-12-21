@@ -4,14 +4,17 @@
   import { fieldspanel, emberopspanel, followupspanel, mailpanel, timeline, addactivity, ownerselect, favstar } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
+  let side = $state(typeof localStorage === 'undefined' ? true : localStorage.getItem('hearth-recside') !== '0');
+  const flip = () => { side = !side; try { localStorage.setItem('hearth-recside', side ? '1' : '0'); } catch { /* the toggle still works for this page */ } };
 </script>
 
 {#snippet content(dot: any)}
-<article  class="card">
+<article  class="card rec">
   <div  class="row spread">
     <h1>{dot?.Deal?.Name}</h1>
     <div  class="row">
       <span  class="tag">{F.stageName(dot?.Deal?.Stage)}</span>
+      <button  type="button"  class="chip"  data-recside-toggle  aria-expanded={side}  onclick={flip}>{side ? 'Hide details' : 'Show details'}</button>
       {@render favstar(dot, "deal", dot?.Deal?.ID)}
       <a  class="chip"  href={("/deals")}>All deals</a>
     </div>
@@ -22,6 +25,8 @@
   {#if F.t(dot?.EmberOps)}
   <p  class="row wrap small"  data-emberops>In EmberOps: {#each F.rng(dot?.EmberOps) as [ke, de]}<a  class="chip"  href={S(de?.URL)}  target="_blank"  rel="noopener">{de?.Label}</a>{/each}</p>
   {/if}
+  <div  class="recgrid"  class:sidehidden={!side}>
+  <aside  class="recside">
   <form  class="fields"  method="post"  action={"/deals/" + S(dot?.Deal?.ID)}  data-deal-form>
     <label  for="name">Name</label>
     <input  id="name"  name="name"  value={S(dot?.Deal?.Name)}  required>
@@ -55,17 +60,23 @@
     <textarea  id="notes"  name="notes"  rows="3">{dot?.Deal?.Notes}</textarea>
     <div  class="row"><button  type="submit"  class="primary">Save</button></div>
   </form>
+  </aside>
+  <div  class="recpanes">
 
   {@render fieldspanel(dot)}
   {@render emberopspanel(dot)}
   {@render followupspanel(dot)}
   {@render mailpanel(dot)}
+  <div  class="rectimeline">
   {@render timeline(dot)}
   {@render addactivity(F.dict("Type", "deal", "ID", dot?.Deal?.ID))}
+  </div>
 
   <form  method="post"  action={"/deals/" + S(dot?.Deal?.ID) + "/delete"}  class="row">
     <button  type="submit"  class="ghost small"  data-confirm="Remove this deal?">Remove this deal</button>
   </form>
+  </div>
+  </div>
 </article>
 {/snippet}
 {@render content(dot)}
