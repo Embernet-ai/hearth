@@ -44,8 +44,6 @@ export const mine: RailGroup = {
     { label: 'Assistant', href: '/assistant' },
     // Quick notes and checklists of your own, as Keep has them.
     { label: 'Notes', href: '/notes', on: pre('/notes') },
-    // Small team websites built from blocks, as Google Sites does.
-    { label: 'Sites', href: '/sites', on: pre('/sites') },
     { label: 'University', href: '/university', show: (pg) => !!pg.UniversityOn, on: pre('/university') },
     // Not mail: what was done away from a signal and what waits for a decision. It was listed under Mail, so it keeps its count here.
     { label: 'Outbox', href: '/outbox', badge: (pg) => pg.Undecided, on: eq('/outbox') },
@@ -77,6 +75,8 @@ export const groups: RailGroup[] = [
       { label: 'Files', href: '/files', on: (p) => p.startsWith('/files') || p.startsWith('/sheets') || p.startsWith('/slides') || p.startsWith('/write') },
       { label: 'Projects', href: '/projects' },
       { label: 'Views', href: '/views' },
+      // Small team websites built from blocks, as Google Sites does. Moved out of Mine into Work (Patrick 2026-12-21).
+      { label: 'Sites', href: '/sites', on: pre('/sites') },
       // The wiki and the knowledge base are one thing, and it lives in EmberOps. An install with no EmberOps keeps its own wiki here.
       // Hearth's own wiki, only where there is no EmberOps. With EmberOps, the Knowledge base entry sits above Settings (tail).
       { label: 'Wiki', href: '/wiki', on: pre('/wiki'), show: (pg) => !pg.KBURL },
