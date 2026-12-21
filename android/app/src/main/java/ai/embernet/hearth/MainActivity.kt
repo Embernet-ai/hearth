@@ -521,6 +521,10 @@ class MainActivity : ComponentActivity() {
                     Column {
                         Text(m.optString("author") + "  " + m.optString("createdAt").take(16).replace('T', ' '), style = MaterialTheme.typography.labelSmall)
                         Text(m.optString("body").replace("\u200b", ""))
+                        // A huddle's line carries the meeting's address: one tap joins it in the native room.
+                        Regex("/meetings/([0-9A-Za-z-]+)").find(m.optString("body"))?.let { hit ->
+                            OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, MeetingRoomActivity::class.java).putExtra("id", hit.groupValues[1]).putExtra("title", "Huddle")) }) { Text("Join the huddle") }
+                        }
                     }
                 }
             }

@@ -118,7 +118,7 @@ func (s *Server) postMeetingStart(w http.ResponseWriter, r *http.Request) {
 	if huddle {
 		to += "?audio=1"
 		if fresh && s.channels != nil {
-			if _, err := s.channels.Post(r.Context(), id.OrgID, id.Subjects, channels.PostParams{ChannelID: m.ChannelID, Body: "started a huddle. Join: " + to}); err != nil {
+			if _, err := s.channels.Post(r.Context(), id.OrgID, id.Subjects, channels.PostParams{ChannelID: m.ChannelID, Body: "started a huddle. Join: " + s.publicBase(r) + to}); err != nil {
 				s.log.WarnContext(r.Context(), "huddle notice", "error", err)
 			}
 		}
