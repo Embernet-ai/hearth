@@ -66,6 +66,8 @@ describe('the duplicates page', () => {
     expect(d.querySelectorAll('[data-dup-group] input[name="merge"]').length).toBe(2);
     expect(d.querySelector('input[name="survivor"][value="a"]')).not.toBeNull();
     expect(d.querySelector('a[href="/contacts/b"]')).not.toBeNull();
+    // A merge from this page comes back to the list, so the next group is the next click.
+    expect(d.querySelector('[data-dup-group] input[name="back"][value="duplicates"]')).not.toBeNull();
   });
   test('says so when there are none', () => {
     expect(text(draw('duplicates', page({ Desk: { DupType: 'company', Dups: [] } })))).toContain('No duplicates found.');

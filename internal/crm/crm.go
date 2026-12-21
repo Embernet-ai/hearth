@@ -78,9 +78,11 @@ type Company struct {
 	Contacts int
 	// TaxID is the company's tax id (an EIN), when this store knows it. The list of companies carries it so a purchase order's supplier
 	// picker can say which ones EmberOPS will not make a supplier of.
-	TaxID     string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	TaxID string
+	// AllowDuplicate makes CreateCompany add the firm even when one with the same name is already here.
+	AllowDuplicate bool `json:"-"`
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 func (c *Company) Ref() core.Ref { return core.Ref{Type: core.EntityCompany, ID: c.ID} }
@@ -96,8 +98,10 @@ type Contact struct {
 	Phone       string
 	Title       string
 	Notes       string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// AllowDuplicate makes CreateContact add the person even when somebody of that name is already at that company.
+	AllowDuplicate bool `json:"-"`
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 func (c *Contact) Ref() core.Ref { return core.Ref{Type: core.EntityContact, ID: c.ID} }
@@ -144,6 +148,11 @@ func (s *Service) CreateCompany(ctx context.Context, orgID string, actor core.Su
 		return nil, fmt.Errorf("%w: %q is not a kind of company", ErrInvalid, c.Kind)
 	}
 
+	if !c.AllowDuplicate {
+		if err := s.probableCompany(ctx, orgID, c.Name); err != nil {
+			return nil, err
+		}
+	}
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("crm: begin: %w", err)
@@ -369,6 +378,11 @@ func (s *Service) CreateContact(ctx context.Context, orgID string, actor core.Su
 		}
 	}
 
+	if !c.AllowDuplicate {
+		if err := s.probableContact(ctx, orgID, c.Name, c.Email, c.CompanyID); err != nil {
+			return nil, err
+		}
+	}
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("crm: begin: %w", err)

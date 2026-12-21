@@ -467,7 +467,7 @@ func TestDuplicateContactsAreFoundAndMergedWithoutLosingAnything(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dupe, err := f.svc.CreateContact(ctx, f.org, alice, crm.Contact{Name: "dana whitfield", Email: "dana.w@dup.example", Phone: "(216) 555-0142", Title: "Buyer", Notes: "met at the expo", CompanyID: &co.ID})
+	dupe, err := f.svc.CreateContact(ctx, f.org, alice, crm.Contact{AllowDuplicate: true, Name: "dana whitfield", Email: "dana.w@dup.example", Phone: "(216) 555-0142", Title: "Buyer", Notes: "met at the expo", CompanyID: &co.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -554,7 +554,7 @@ func TestDuplicateCompaniesAreMergedWithTheirPeopleAndDeals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dupe, err := f.svc.CreateCompany(ctx, f.org, alice, crm.Company{Name: "ACME  Rewinds", Domain: "acme.example", Kind: crm.KindProspect, Notes: "the old record"})
+	dupe, err := f.svc.CreateCompany(ctx, f.org, alice, crm.Company{AllowDuplicate: true, Name: "ACME  Rewinds", Domain: "acme.example", Kind: crm.KindProspect, Notes: "the old record"})
 	if err != nil {
 		t.Fatal(err)
 	}

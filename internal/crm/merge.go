@@ -33,10 +33,13 @@ type DupRecord struct {
 	Detail    string
 	Owner     string
 	Deals     int
+	Notes     int
+	Score     int
 	UpdatedAt time.Time
+	CreatedAt time.Time
 }
 
-// DupGroup is records that look like one.
+// DupGroup is records that look like one. Records are ordered most complete first, so the first is the one to keep.
 type DupGroup struct {
 	Reason  string
 	Records []DupRecord
@@ -57,133 +60,226 @@ func normWebsite(w string) string {
 	return strings.TrimPrefix(u.Hostname(), "www.")
 }
 
-func groupsFrom(buckets map[string][]DupRecord, reasonOf func(key string) string) []DupGroup {
-	seen := map[string]bool{}
-	var out []DupGroup
-	keys := make([]string, 0, len(buckets))
-	for k := range buckets {
-		keys = append(keys, k)
+// maxDupGroups is how many groups the page lists at once. Merging a page's worth shows the next.
+const maxDupGroups = 400
+
+// cluster turns the edges found between records into groups: every record joined to another by any rule lands in one group, so a
+// person who matches one record by address and another by phone is one group of three, not two groups that fight over her.
+func cluster(recs map[string]DupRecord, order []string, edges dsu, why map[string]map[string]bool) []DupGroup {
+	byRoot := map[string][]DupRecord{}
+	reasons := map[string]map[string]bool{}
+	for _, id := range order {
+		root := edges.find(id)
+		byRoot[root] = append(byRoot[root], recs[id])
+		for r := range why[id] {
+			if reasons[root] == nil {
+				reasons[root] = map[string]bool{}
+			}
+			reasons[root][r] = true
+		}
 	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		recs := buckets[k]
-		if len(recs) < 2 {
+	var out []DupGroup
+	for root, g := range byRoot {
+		if len(g) < 2 {
 			continue
 		}
-		ids := make([]string, len(recs))
-		for i, r := range recs {
-			ids[i] = r.ID
+		sort.SliceStable(g, func(i, j int) bool {
+			if g[i].Score != g[j].Score {
+				return g[i].Score > g[j].Score
+			}
+			if !g[i].CreatedAt.Equal(g[j].CreatedAt) {
+				return g[i].CreatedAt.Before(g[j].CreatedAt)
+			}
+			return g[i].ID < g[j].ID
+		})
+		var rs []string
+		for r := range reasons[root] {
+			rs = append(rs, r)
 		}
-		sort.Strings(ids)
-		sig := strings.Join(ids, ",")
-		if seen[sig] {
-			continue
+		sort.Strings(rs)
+		out = append(out, DupGroup{Reason: strings.Join(rs, " and "), Records: g})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if len(out[i].Records) != len(out[j].Records) {
+			return len(out[i].Records) > len(out[j].Records)
 		}
-		seen[sig] = true
-		sort.Slice(recs, func(i, j int) bool { return recs[i].UpdatedAt.After(recs[j].UpdatedAt) })
-		out = append(out, DupGroup{Reason: reasonOf(k), Records: recs})
-		if len(out) >= 200 {
-			break
-		}
+		return out[i].Records[0].ID < out[j].Records[0].ID
+	})
+	if len(out) > maxDupGroups {
+		out = out[:maxDupGroups]
 	}
 	return out
+}
+
+type contactRow struct {
+	rec                DupRecord
+	email, phone, comp string
+	extraE             []string
 }
 
 // Duplicates finds probable duplicates among the contacts or the companies the caller may see.
 func (s *Service) Duplicates(ctx context.Context, orgID string, actor core.Subjects, t core.EntityType) ([]DupGroup, error) {
 	keys := keysOf(actor)
-	buckets := map[string][]DupRecord{}
-	add := func(k string, r DupRecord) {
-		for _, x := range buckets[k] {
-			if x.ID == r.ID {
-				return
-			}
+	edges := dsu{}
+	why := map[string]map[string]bool{}
+	note := func(id, reason string) {
+		if why[id] == nil {
+			why[id] = map[string]bool{}
 		}
-		buckets[k] = append(buckets[k], r)
+		why[id][reason] = true
 	}
+	join := func(a, b, reason string) {
+		edges.union(a, b)
+		note(a, reason)
+		note(b, reason)
+	}
+	recs := map[string]DupRecord{}
+	var order []string
 	switch t {
 	case core.EntityContact:
 		rows, err := s.db.Query(ctx, `
-			SELECT c.id::text, c.name, c.email, c.extra_emails, coalesce(phone_e164(c.phone), ''), c.extra_phones,
+			SELECT c.id::text, c.name, c.email, c.extra_emails, coalesce(phone_e164(c.phone), ''),
 			       coalesce(c.company_id::text, ''), coalesce(co.name, ''), coalesce(op.display_name, ''),
-			       (SELECT count(*) FROM deals d WHERE d.contact_id = c.id AND d.deleted_at IS NULL)::int, c.updated_at
+			       (SELECT count(*) FROM deals d WHERE d.contact_id = c.id AND d.deleted_at IS NULL)::int, c.updated_at, c.created_at,
+			       ((c.email <> '')::int + (c.phone <> '')::int + (c.title <> '')::int + (c.notes <> '')::int + (c.linkedin_url <> '')::int
+			        + (c.company_id IS NOT NULL)::int + (c.owner_id IS NOT NULL)::int + coalesce(cardinality(c.extra_emails), 0)
+			        + coalesce(cardinality(c.extra_phones), 0))::int,
+			       coalesce(a.n, 0)::int
 			FROM contacts c
 			LEFT JOIN companies co ON co.id = c.company_id AND co.deleted_at IS NULL
 			LEFT JOIN principals op ON op.id = c.owner_id
+			LEFT JOIN (SELECT target_id, count(*) AS n FROM crm_activity_targets WHERE target_type = 'contact' GROUP BY 1) a ON a.target_id = c.id
 			WHERE c.org_id = $1 AND c.deleted_at IS NULL AND `+visible("contact", "c", 2), orgID, keys)
 		if err != nil {
 			return nil, fmt.Errorf("crm: duplicate contacts: %w", err)
 		}
 		defer rows.Close()
+		var all []contactRow
 		for rows.Next() {
 			var id, name, email, p164, comp, compName, owner string
-			var extraE, extraP []string
-			var deals int
-			var upd time.Time
-			if err := rows.Scan(&id, &name, &email, &extraE, &p164, &extraP, &comp, &compName, &owner, &deals, &upd); err != nil {
+			var extraE []string
+			var deals, fields, acts int
+			var upd, created time.Time
+			if err := rows.Scan(&id, &name, &email, &extraE, &p164, &comp, &compName, &owner, &deals, &upd, &created, &fields, &acts); err != nil {
 				return nil, err
 			}
-			rec := DupRecord{ID: id, Name: name, Detail: strings.Trim(strings.Join([]string{email, compName}, " · "), " ·"), Owner: owner, Deals: deals, UpdatedAt: upd}
-			if n := strings.ToLower(strings.TrimSpace(name)); n != "" {
-				add("n:"+n+"|"+comp, rec)
-			}
-			if p164 != "" {
-				add("p:"+p164, rec)
-			}
-			for _, e := range append([]string{email}, extraE...) {
+			rec := DupRecord{ID: id, Name: name, Detail: strings.Trim(strings.Join([]string{email, compName}, " · "), " ·"), Owner: owner, Deals: deals,
+				Notes: acts, UpdatedAt: upd, CreatedAt: created, Score: fields + 3*deals + min(acts, 10)}
+			recs[id] = rec
+			order = append(order, id)
+			all = append(all, contactRow{rec: rec, email: strings.ToLower(strings.TrimSpace(email)), phone: p164, comp: comp, extraE: extraE})
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		byEmail := map[string]string{}
+		byPhone := map[string][]int{}
+		byNameCo := map[string]string{}
+		byName := map[string][]int{}
+		for i, r := range all {
+			for _, e := range append([]string{r.email}, r.extraE...) {
 				if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
-					add("e:"+e, rec)
+					if first, ok := byEmail[e]; ok {
+						join(first, r.rec.ID, "Same email address")
+					} else {
+						byEmail[e] = r.rec.ID
+					}
+				}
+			}
+			if r.phone != "" {
+				byPhone[r.phone] = append(byPhone[r.phone], i)
+			}
+			if k := personKey(r.rec.Name); k != "" {
+				if r.comp != "" {
+					if first, ok := byNameCo[k+"|"+r.comp]; ok {
+						join(first, r.rec.ID, "Same name at the same company")
+					} else {
+						byNameCo[k+"|"+r.comp] = r.rec.ID
+					}
+				}
+				byName[k] = append(byName[k], i)
+			}
+		}
+		// A phone number joins two people only when their names could be one person: a switchboard is shared by everybody at the firm.
+		for _, ix := range byPhone {
+			for x := 0; x < len(ix); x++ {
+				for y := x + 1; y < len(ix); y++ {
+					a, b := all[ix[x]], all[ix[y]]
+					if compatibleNames(a.rec.Name, b.rec.Name) {
+						join(a.rec.ID, b.rec.ID, "Same phone number")
+					}
+				}
+			}
+		}
+		// The same full name where one record has no company: the same person when their addresses are at one firm, or one has no address.
+		for _, ix := range byName {
+			for x := 0; x < len(ix); x++ {
+				for y := x + 1; y < len(ix); y++ {
+					a, b := all[ix[x]], all[ix[y]]
+					if a.comp != "" && b.comp != "" {
+						continue
+					}
+					da, db := mailDomain(a.email), mailDomain(b.email)
+					if (da != "" && da == db) || a.email == "" || b.email == "" {
+						join(a.rec.ID, b.rec.ID, "Same name, one with no company")
+					}
+				}
+			}
+		}
+	case core.EntityCompany:
+		rows, err := s.db.Query(ctx, `
+			SELECT c.id::text, c.name, c.domain, c.website, coalesce(op.display_name, ''),
+			       (SELECT count(*) FROM deals d WHERE d.company_id = c.id AND d.deleted_at IS NULL)::int, c.updated_at, c.created_at,
+			       ((c.domain <> '')::int + (c.website <> '')::int + (coalesce(c.kind, '') <> '')::int + (c.notes <> '')::int + (c.linkedin_url <> '')::int
+			        + (c.address_street <> '')::int + (c.address_city <> '')::int + (c.owner_id IS NOT NULL)::int
+			        + (c.annual_revenue_cents IS NOT NULL)::int)::int,
+			       (SELECT count(*) FROM contacts p WHERE p.company_id = c.id AND p.deleted_at IS NULL)::int,
+			       coalesce(a.n, 0)::int
+			FROM companies c LEFT JOIN principals op ON op.id = c.owner_id
+			LEFT JOIN (SELECT target_id, count(*) AS n FROM crm_activity_targets WHERE target_type = 'company' GROUP BY 1) a ON a.target_id = c.id
+			WHERE c.org_id = $1 AND c.deleted_at IS NULL AND `+visible("company", "c", 2), orgID, keys)
+		if err != nil {
+			return nil, fmt.Errorf("crm: duplicate companies: %w", err)
+		}
+		defer rows.Close()
+		byName, byHost := map[string]string{}, map[string]string{}
+		for rows.Next() {
+			var id, name, domain, website, owner string
+			var deals, fields, people, acts int
+			var upd, created time.Time
+			if err := rows.Scan(&id, &name, &domain, &website, &owner, &deals, &upd, &created, &fields, &people, &acts); err != nil {
+				return nil, err
+			}
+			recs[id] = DupRecord{ID: id, Name: name, Detail: strings.Trim(strings.Join([]string{domain, website}, " · "), " ·"), Owner: owner, Deals: deals,
+				Notes: acts, UpdatedAt: upd, CreatedAt: created, Score: fields + 3*deals + min(people, 20) + min(acts, 10)}
+			order = append(order, id)
+			if k := companyKey(name); k != "" {
+				if first, ok := byName[k]; ok {
+					join(first, id, "Same company name")
+				} else {
+					byName[k] = id
+				}
+			}
+			for _, h := range []string{normWebsite(website), normWebsite(domain)} {
+				if h == "" {
+					continue
+				}
+				if first, ok := byHost[h]; ok {
+					if first != id {
+						join(first, id, "Same website")
+					}
+				} else {
+					byHost[h] = id
 				}
 			}
 		}
 		if err := rows.Err(); err != nil {
 			return nil, err
 		}
-		return groupsFrom(buckets, func(k string) string {
-			switch k[0] {
-			case 'n':
-				return "Same name at the same company"
-			case 'p':
-				return "Same phone number"
-			}
-			return "One person's address is another's other address"
-		}), nil
-	case core.EntityCompany:
-		rows, err := s.db.Query(ctx, `
-			SELECT c.id::text, c.name, c.domain, c.website, coalesce(op.display_name, ''),
-			       (SELECT count(*) FROM deals d WHERE d.company_id = c.id AND d.deleted_at IS NULL)::int, c.updated_at
-			FROM companies c LEFT JOIN principals op ON op.id = c.owner_id
-			WHERE c.org_id = $1 AND c.deleted_at IS NULL AND `+visible("company", "c", 2), orgID, keys)
-		if err != nil {
-			return nil, fmt.Errorf("crm: duplicate companies: %w", err)
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id, name, domain, website, owner string
-			var deals int
-			var upd time.Time
-			if err := rows.Scan(&id, &name, &domain, &website, &owner, &deals, &upd); err != nil {
-				return nil, err
-			}
-			rec := DupRecord{ID: id, Name: name, Detail: strings.Trim(strings.Join([]string{domain, website}, " · "), " ·"), Owner: owner, Deals: deals, UpdatedAt: upd}
-			if n := strings.ToLower(strings.Join(strings.Fields(name), " ")); n != "" {
-				add("n:"+n, rec)
-			}
-			if h := normWebsite(website); h != "" {
-				add("w:"+h, rec)
-			}
-		}
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-		return groupsFrom(buckets, func(k string) string {
-			if k[0] == 'n' {
-				return "Same company name"
-			}
-			return "Same website"
-		}), nil
+	default:
+		return nil, fmt.Errorf("%w: duplicates are found among contacts and companies", ErrInvalid)
 	}
-	return nil, fmt.Errorf("%w: duplicates are found among contacts and companies", ErrInvalid)
+	return cluster(recs, order, edges, why), nil
 }
 
 func unionFold(first []string, more ...[]string) []string {
@@ -212,6 +308,40 @@ func without(list []string, drop string) []string {
 	return out
 }
 
+// maxMerge is how many records fold into one in a single call.
+const maxMerge = 200
+
+// stillLive drops the ids that are archived already. An id that is no record at all stays in the list, so it is refused as unknown.
+func (s *Service) stillLive(ctx context.Context, orgID string, t core.EntityType, ids []string) ([]string, error) {
+	table := "contacts"
+	if t == core.EntityCompany {
+		table = "companies"
+	}
+	rows, err := s.db.Query(ctx, `SELECT id::text FROM `+table+` WHERE org_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NOT NULL`, orgID, ids)
+	if err != nil {
+		return nil, fmt.Errorf("crm: check the records to merge: %w", err)
+	}
+	defer rows.Close()
+	gone := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		gone[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, id := range ids {
+		if !gone[id] {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
 // Merge folds the loser records into the survivor, all of one kind. The caller needs edit on all of them: nothing is
 // destroyed, because what each removed record held is kept in crm_merges, so this is not the admin act a delete is.
 func (s *Service) Merge(ctx context.Context, orgID string, actor core.Subjects, t core.EntityType, survivor string, losers []string) error {
@@ -237,11 +367,20 @@ func (s *Service) Merge(ctx context.Context, orgID string, actor core.Subjects, 
 	if survivor == "" || len(ls) == 0 {
 		return fmt.Errorf("%w: pick the record to keep and at least one to fold into it", ErrInvalid)
 	}
-	if len(ls) > 20 {
-		return fmt.Errorf("%w: at most 20 at a time", ErrInvalid)
+	if len(ls) > maxMerge {
+		return fmt.Errorf("%w: at most %d at a time", ErrInvalid, maxMerge)
 	}
 	if err := s.authz.Require(ctx, actor, core.Ref{Type: t, ID: survivor}, core.AccessEdit); err != nil {
 		return ErrNotFound
+	}
+	// A record that an earlier merge already folded away is not a failure: the page the person was looking at is older than the data,
+	// and the merge they asked for is done as far as that record goes.
+	ls, err := s.stillLive(ctx, orgID, t, ls)
+	if err != nil {
+		return err
+	}
+	if len(ls) == 0 {
+		return nil
 	}
 	for _, l := range ls {
 		if err := s.authz.Require(ctx, actor, core.Ref{Type: t, ID: l}, core.AccessEdit); err != nil {
@@ -306,15 +445,41 @@ func repoint(ctx context.Context, tx pgx.Tx, t core.EntityType, survivor, loser 
 		   AND NOT EXISTS (SELECT 1 FROM entity_links x WHERE x.to_type = entity_links.to_type AND x.to_id = $2::uuid
 		       AND x.from_type = entity_links.from_type AND x.from_id = entity_links.from_id AND x.kind = entity_links.kind)`,
 	}
+	// Everything a record carries besides its own columns: mail filed against it, the rows that tie it to the system it was imported from
+	// (so the next import updates the survivor instead of making the record again), its watchers, and its custom fields. A field the
+	// survivor has stays; one it lacks comes across; the mailing lists a person is on are the union of both.
+	stmts = append(stmts,
+		`UPDATE email_messages SET entity_id = $2::uuid WHERE entity_type = $1 AND entity_id = $3::uuid`,
+		`UPDATE external_refs SET entity_id = $2::uuid WHERE entity_type = $1 AND entity_id = $3::uuid`,
+		`UPDATE hubspot_import_records SET entity_id = $2::uuid WHERE object = CASE WHEN $1 = 'company' THEN 'companies' ELSE 'contacts' END AND entity_id = $3::uuid`,
+		`UPDATE connector_links SET entity_id = $2::uuid WHERE entity_type = $1 AND entity_id = $3::uuid`,
+		`UPDATE watches SET entity_id = $2::uuid WHERE entity_type = $1 AND entity_id = $3::uuid
+		   AND NOT EXISTS (SELECT 1 FROM watches w WHERE w.principal_id = watches.principal_id AND w.entity_type = $1 AND w.entity_id = $2::uuid)`,
+		`UPDATE property_values v SET value = to_jsonb(coalesce((SELECT string_agg(k, ',' ORDER BY ord) FROM (
+		     SELECT k, min(ord) AS ord FROM (
+		       SELECT btrim(x) AS k, o AS ord FROM regexp_split_to_table(coalesce(v.value #>> '{}', ''), ',') WITH ORDINALITY AS a(x, o)
+		       UNION ALL
+		       SELECT btrim(x), o + 100000 FROM regexp_split_to_table(coalesce(l.value #>> '{}', ''), ',') WITH ORDINALITY AS b(x, o)) u
+		     WHERE k <> '' GROUP BY k) m), '')), updated_at = now()
+		   FROM property_values l JOIN property_defs d ON d.id = l.def_id AND d.key = 'notify_lists'
+		   WHERE v.entity_type = $1 AND v.entity_id = $2::uuid AND l.entity_type = $1 AND l.entity_id = $3::uuid AND l.def_id = v.def_id`,
+		`UPDATE property_values SET entity_id = $2::uuid, updated_at = now() WHERE entity_type = $1 AND entity_id = $3::uuid
+		   AND NOT EXISTS (SELECT 1 FROM property_values x WHERE x.entity_type = $1 AND x.entity_id = $2::uuid AND x.def_id = property_values.def_id)`)
 	switch t {
 	case core.EntityContact:
 		stmts = append(stmts,
+			`INSERT INTO contact_type_links (contact_id, type_id) SELECT $2::uuid, type_id FROM contact_type_links WHERE $1 = 'contact' AND contact_id = $3::uuid ON CONFLICT DO NOTHING`,
+			`UPDATE mautic_links SET contact_id = $2::uuid WHERE $1 = 'contact' AND contact_id = $3::uuid
+			   AND NOT EXISTS (SELECT 1 FROM mautic_links x WHERE x.contact_id = $2::uuid)`,
 			`UPDATE deals SET contact_id = $2::uuid, updated_at = now() WHERE $1 = 'contact' AND contact_id = $3::uuid`,
 			`UPDATE calls SET contact_id = $2::uuid WHERE $1 = 'contact' AND contact_id = $3::uuid`,
 			`UPDATE connector_mail SET contact_id = $2::uuid WHERE $1 = 'contact' AND contact_id = $3::uuid`,
 			`INSERT INTO contact_tags (contact_id, tag) SELECT $2::uuid, tag FROM contact_tags WHERE $1 = 'contact' AND contact_id = $3::uuid ON CONFLICT DO NOTHING`)
 	case core.EntityCompany:
 		stmts = append(stmts,
+			`UPDATE contacts SET archived_company_id = $2::uuid WHERE $1 = 'company' AND archived_company_id = $3::uuid`,
+			`UPDATE mautic_company_links SET company_id = $2::uuid WHERE $1 = 'company' AND company_id = $3::uuid
+			   AND NOT EXISTS (SELECT 1 FROM mautic_company_links x WHERE x.company_id = $2::uuid)`,
 			`UPDATE deals SET company_id = $2::uuid, updated_at = now() WHERE $1 = 'company' AND company_id = $3::uuid`,
 			`UPDATE contacts SET company_id = $2::uuid, updated_at = now() WHERE $1 = 'company' AND company_id = $3::uuid`,
 			`UPDATE parts SET supplier_id = $2::uuid WHERE $1 = 'company' AND supplier_id = $3::uuid`,
