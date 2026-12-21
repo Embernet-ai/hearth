@@ -77,5 +77,5 @@ console.log('pages: page setup steps, defaults, columns, footnotes and Markdown 
   assert.equal(sec.child(1).attrs.footer, null)
   assert.equal(sec.child(1).attrs.restart, 1)
   assert.deepEqual(schema.nodeFromJSON(sec.toJSON()).toJSON(), sec.toJSON())
-  assert.ok(richToMarkdown(sec).includes('$x^2$'), richToMarkdown(sec))
+  assert.ok(richToMarkdown(sec.toJSON()).includes('$x^2$'), richToMarkdown(sec.toJSON()))
 }

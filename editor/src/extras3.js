@@ -511,7 +511,7 @@ export const Linked = Node.create({
 // An equation is LaTeX the person typed, drawn by KaTeX. The drawing code (static/math.js and katex/katex.css) loads the first time a document holds a
 // formula, so a document without one opens as fast as before. Until it arrives, and in any file that cannot typeset, the formula reads as its LaTeX.
 // where this bundle was loaded from, so math.js and the katex files come from the same versioned folder
-const MATHBASE = document.currentScript && document.currentScript.src ? document.currentScript.src.replace(/[^/]*$/, '') : '/static/'
+const MATHBASE = typeof document !== 'undefined' && document.currentScript && document.currentScript.src ? document.currentScript.src.replace(/[^/]*$/, '') : '/static/'
 let mathWait = []
 let mathState = ''
 export function needMath(fn) {
