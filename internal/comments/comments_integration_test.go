@@ -101,6 +101,29 @@ func TestAnchoredThread(t *testing.T) {
 	if _, err := svc.Create(ctx, org, bs, d.ID, comments.NewParams{AnchorKind: "page", Body: "x"}); !errors.Is(err, comments.ErrBad) {
 		t.Fatalf("unknown kind: %v", err)
 	}
+	// reactions: put on, seen by name, taken off by pressing again; a viewer may not react
+	if c, err := svc.React(ctx, org, bs, d.ID, root.ID, "\U0001F44D"); err != nil || len(c.Reactions) != 1 || c.Reactions[0].Count != 1 || !c.Reactions[0].Mine {
+		t.Fatalf("react: %v %+v", err, c)
+	}
+	if c, err := svc.React(ctx, org, as, d.ID, root.ID, "\U0001F44D"); err != nil || c.Reactions[0].Count != 2 {
+		t.Fatalf("a second person: %v %+v", err, c)
+	}
+	if l, _ := svc.List(ctx, org, vs, d.ID); len(l) == 0 || len(l[0].Reactions) != 1 || l[0].Reactions[0].Mine || len(l[0].Reactions[0].Names) != 2 {
+		t.Fatalf("a viewer sees the reactions, none of them theirs: %+v", l[0].Reactions)
+	}
+	if c, err := svc.React(ctx, org, bs, d.ID, root.ID, "\U0001F44D"); err != nil || c.Reactions[0].Count != 1 || c.Reactions[0].Mine {
+		t.Fatalf("pressing again takes it off: %v %+v", err, c)
+	}
+	if _, err := svc.React(ctx, org, vs, d.ID, root.ID, "x"); err == nil {
+		t.Fatal("a viewer reacted")
+	}
+	// @ names: whole names, longest first, never the writer, never half a word
+	if got, err := svc.Mentioned(ctx, org, bob, "@Alice please look, and @alicexyz is nobody, cc @bob @vera."); err != nil || len(got) != 2 {
+		t.Fatalf("mentioned: %v %+v", err, got)
+	}
+	if got, _ := svc.Mentioned(ctx, org, bob, "@Alicia no"); len(got) != 0 {
+		t.Fatalf("half a name matched: %+v", got)
+	}
 	if err := svc.Delete(ctx, org, as, d.ID, root.ID); err != nil { // the document's editor may delete another's thread
 		t.Fatal(err)
 	}

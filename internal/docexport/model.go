@@ -48,6 +48,33 @@ func tabsAsHeadings(n *Node) {
 			c.Attrs = nil
 			continue
 		}
+		if c.Type == "equation" {
+			// a formula reads as its LaTeX between dollar signs in a file that cannot typeset it (display math between two)
+			tex := strings.TrimSpace(c.str("tex"))
+			c.Type = "text"
+			c.Text = "$" + tex + "$"
+			if c.flag("display") {
+				c.Text = "$$" + tex + "$$"
+			}
+			c.Attrs = nil
+			continue
+		}
+		if c.Type == "sectionBreak" {
+			// a file with no sections starts the next section on a new page
+			c.Type = "pageBreak"
+			c.Attrs = nil
+			continue
+		}
+		if c.Type == "chip" {
+			// a chip keeps the words it shows
+			c.Type = "text"
+			c.Text = strings.TrimSpace(c.str("label"))
+			if c.Text == "" {
+				c.Text = c.str("value")
+			}
+			c.Attrs = nil
+			continue
+		}
 		if c.Type == "docTab" {
 			level := float64(1)
 			if c.str("parent") != "" {

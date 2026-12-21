@@ -64,3 +64,18 @@ assert.match(md, /Right column/)
 assert.match(md, /Next page/)
 assert.doesNotMatch(md, /Page break/)
 console.log('pages: page setup steps, defaults, columns, footnotes and Markdown export hold')
+
+// a section break and an equation are real nodes: they survive JSON, and a Markdown copy keeps the formula as its LaTeX
+{
+  const sec = schema.nodeFromJSON({ type: 'doc', content: [
+    para(t('One '), { type: 'equation', attrs: { tex: 'x^2', display: false } }),
+    { type: 'sectionBreak', attrs: { header: 'Appendix', footer: null, restart: 1 } },
+    para(t('Two')),
+  ] })
+  assert.equal(sec.child(1).type.name, 'sectionBreak')
+  assert.equal(sec.child(1).attrs.header, 'Appendix')
+  assert.equal(sec.child(1).attrs.footer, null)
+  assert.equal(sec.child(1).attrs.restart, 1)
+  assert.deepEqual(schema.nodeFromJSON(sec.toJSON()).toJSON(), sec.toJSON())
+  assert.ok(richToMarkdown(sec.toJSON()).includes('$x^2$'), richToMarkdown(sec.toJSON()))
+}

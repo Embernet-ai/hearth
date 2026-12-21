@@ -129,11 +129,54 @@ function editable(cls, shown, raw, placeholder, canEdit, commit) {
   return box
 }
 
-function bar(kind, page, n, total, canEdit, ctx) {
+// The sections of a document: each section break starts one on the next page. For a page number this answers which section the page is in, the header or
+// footer that section has of its own (or the closest earlier one it is linked to), and the number the page shows when a section restarts the count.
+function sectionsOf(doc) {
+  const out = []
+  doc.descendants((n, pos) => {
+    if (n.type.name === 'sectionBreak') out.push({ pos, header: n.attrs.header, footer: n.attrs.footer, restart: n.attrs.restart })
+    return n.type.name !== 'sectionBreak'
+  })
+  return out
+}
+function sectionInfo(doc, st) {
+  const secs = sectionsOf(doc)
+  if (!secs.length) return null
+  const at = { 1: 0 }
+  for (const b of st.breaks) at[b.page + 1] = b.pos
+  const per = []
+  const first = {}
+  let here = 0
+  for (let n = 1; n <= st.total; n++) {
+    if (at[n] !== undefined) here = at[n]
+    const c = secs.filter((x) => x.pos < here).length
+    per[n] = c
+    if (first[c] === undefined) first[c] = n
+  }
+  return (n) => {
+    const c = per[Math.min(Math.max(1, n), st.total)] || 0
+    const out = { c, header: null, footer: null, num: null }
+    for (const kind of ['header', 'footer']) {
+      for (let i = c; i >= 1; i--) if (secs[i - 1][kind] != null) { out[kind] = { text: secs[i - 1][kind], pos: secs[i - 1].pos }; break }
+    }
+    for (let i = c; i >= 1; i--) if (secs[i - 1].restart != null) { out.num = secs[i - 1].restart + (n - first[i]); break }
+    return out
+  }
+}
+
+function bar(kind, page, n, total, canEdit, ctx, si) {
   const b = page[kind]
-  const which = b.diffFirst && n === 1 ? 'first' : b.oddEven && n % 2 === 0 ? 'even' : 'text'
-  const raw = b[which]
-  const cell = editable('rd-hf rd-hf-' + kind, fill(raw, n, total, page.start), raw, kind === 'header' ? 'Header' : 'Footer', canEdit, (v) => ctx.setBar(kind, which, v))
+  let which = b.diffFirst && n === 1 ? 'first' : b.oddEven && n % 2 === 0 ? 'even' : 'text'
+  let raw = b[which]
+  let commit = (v) => ctx.setBar(kind, which, v)
+  const sec = si ? si(n) : null
+  if (sec && sec[kind]) {
+    raw = sec[kind].text
+    const pos = sec[kind].pos
+    commit = (v) => ctx.setSectionBar(pos, kind, v)
+  }
+  const shownN = sec && sec.num != null ? sec.num : n
+  const cell = editable('rd-hf rd-hf-' + kind, fill(raw, shownN, total, sec && sec.num != null ? 1 : page.start), raw, kind === 'header' ? 'Header' : 'Footer', canEdit, commit)
   cell.style.textAlign = b.align
   cell.dataset.page = String(n)
   return cell
@@ -153,7 +196,7 @@ function notes(list, canEdit, ctx) {
 }
 
 // the spacer between two pages: the end of the one that is closing, then the next one's top
-function breakWidget(b, page, g, total, fns, canEdit, ctx, view) {
+function breakWidget(b, page, g, total, fns, canEdit, ctx, view, si) {
   const w = el('div', 'rd-pgw rd-pgbreak')
   w.contentEditable = 'false'
   w.style.height = b.S + 'px'
@@ -167,13 +210,13 @@ function breakWidget(b, page, g, total, fns, canEdit, ctx, view) {
     f.style.right = g.MR + 'px'
     w.appendChild(f)
   }
-  const foot = bar('footer', page, b.page, total, canEdit, ctx)
+  const foot = bar('footer', page, b.page, total, canEdit, ctx, si)
   Object.assign(foot.style, { bottom: g.MT + GAP + 'px', height: g.MB + 'px', paddingLeft: g.ML + 'px', paddingRight: g.MR + 'px' })
   w.appendChild(foot)
   const gap = el('div', 'rd-pg-gap')
   Object.assign(gap.style, { bottom: g.MT + 'px', height: GAP + 'px' })
   w.appendChild(gap)
-  const head = bar('header', page, b.page + 1, total, canEdit, ctx)
+  const head = bar('header', page, b.page + 1, total, canEdit, ctx, si)
   Object.assign(head.style, { bottom: '0px', height: g.MT + 'px', paddingLeft: g.ML + 'px', paddingRight: g.MR + 'px' })
   w.appendChild(head)
   if (b.kind === 'row') {
@@ -205,17 +248,17 @@ function fitX(w, view, g) {
 }
 
 // the header of the first page, which sits in the top margin above the first block
-function topWidget(page, g, total, canEdit, ctx) {
+function topWidget(page, g, total, canEdit, ctx, si) {
   const w = el('div', 'rd-pgw rd-pgtop')
   w.contentEditable = 'false'
-  const head = bar('header', page, 1, total, canEdit, ctx)
+  const head = bar('header', page, 1, total, canEdit, ctx, si)
   Object.assign(head.style, { top: -g.MT + 'px', height: g.MT + 'px', paddingLeft: g.ML + 'px', paddingRight: g.MR + 'px' })
   w.appendChild(head)
   return w
 }
 
 // the end of the last page: whatever is left of it, the footnotes cited on it, and its footer
-function endWidget(page, g, total, endS, list, canEdit, ctx) {
+function endWidget(page, g, total, endS, list, canEdit, ctx, si) {
   const w = el('div', 'rd-pgw rd-pgend')
   w.contentEditable = 'false'
   w.style.height = endS + 'px'
@@ -226,7 +269,7 @@ function endWidget(page, g, total, endS, list, canEdit, ctx) {
     f.style.right = g.MR + 'px'
     w.appendChild(f)
   }
-  const foot = bar('footer', page, total, total, canEdit, ctx)
+  const foot = bar('footer', page, total, total, canEdit, ctx, si)
   Object.assign(foot.style, { bottom: -g.MB + 'px', height: g.MB + 'px', paddingLeft: g.ML + 'px', paddingRight: g.MR + 'px' })
   w.appendChild(foot)
   return w
@@ -258,16 +301,17 @@ function build(doc, page, paged, st, ctx) {
   }
   const g = geometry(page)
   const total = st.total
-  const s = sig(page, total)
-  decos.push(widget(0, () => topWidget(page, g, total, canEdit, ctx), 'top-' + s, -1))
+  const si = sectionInfo(doc, st)
+  const s = sig(page, total) + (si ? JSON.stringify(sectionsOf(doc)) : '')
+  decos.push(widget(0, () => topWidget(page, g, total, canEdit, ctx, si), 'top-' + s, -1))
   for (const b of st.breaks) {
     if (b.pos < 0 || b.pos > doc.content.size) continue
     const key = `b-${innerKind(b.kind)}${b.page}-${b.S}-${b.fns.join(',')}-${b.fns.map((i) => (fns[i] ? fns[i].text : '')).join('|')}-${s}`
-    decos.push(widget(b.pos, (view) => breakWidget(b, page, g, total, fns, canEdit, ctx, view), key, -1))
+    decos.push(widget(b.pos, (view) => breakWidget(b, page, g, total, fns, canEdit, ctx, view, si), key, -1))
   }
   const last = st.endFns.map((i) => fns[i]).filter(Boolean)
   const key = `end-${st.endS}-${last.map((f) => f.text).join('|')}-${s}`
-  decos.push(widget(doc.content.size, () => endWidget(page, g, total, st.endS, last, canEdit, ctx), key, 1))
+  decos.push(widget(doc.content.size, () => endWidget(page, g, total, st.endS, last, canEdit, ctx, si), key, 1))
   return DecorationSet.create(doc, decos)
 }
 
@@ -464,7 +508,7 @@ function measure(view) {
     const bt = r.top - origin - shift
     const bb = r.bottom - origin - shift - inner
     // the places a block may be split at (between two lines, rows or items) are measured only for a block a page ends in, and kept for as long as the block and the page width stay the same
-    prev = { t: bt, b: bb, mt, mb, pos, heading: node.type.name === 'heading', brk: node.type.name === 'pageBreak', fns: mine, fnH, nf: lk.nf, node, e, ws, rtop: r.top, lk, key: contentW + '|' + k + '|' + (np ? 1 : 0) + '|' + epoch, split: undefined }
+    prev = { t: bt, b: bb, mt, mb, pos, heading: node.type.name === 'heading', brk: node.type.name === 'pageBreak' || node.type.name === 'sectionBreak', fns: mine, fnH, nf: lk.nf, node, e, ws, rtop: r.top, lk, key: contentW + '|' + k + '|' + (np ? 1 : 0) + '|' + epoch, split: undefined }
     shift += inner
     blocks.push(prev)
   })

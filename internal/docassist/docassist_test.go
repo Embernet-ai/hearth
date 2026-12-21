@@ -125,3 +125,33 @@ func TestLanguages(t *testing.T) {
 		t.Error("xx")
 	}
 }
+
+// Smart Compose gives the next few words, never what is already written, and nothing for a sentence just begun.
+func TestComplete(t *testing.T) {
+	var gotUser string
+	say := func(a string) Complete {
+		return func(_ context.Context, p, sys, user string) (string, error) {
+			gotUser = user
+			if p != "assist.complete" {
+				t.Errorf("purpose %q", p)
+			}
+			return a, nil
+		}
+	}
+	out, err := Assist(context.Background(), say("the end of the quarter."), Request{Action: "complete", Text: "We expect to ship the new line by"})
+	if err != nil || out != "the end of the quarter." || !strings.Contains(gotUser, "ship the new line by") {
+		t.Fatalf("%q %v | %s", out, err, gotUser)
+	}
+	if out, _ := Assist(context.Background(), say("ship the new line by Friday"), Request{Action: "complete", Text: "We expect to ship the new line by"}); out != "Friday" {
+		t.Errorf("a repeated tail is cut: %q", out)
+	}
+	if out, _ := Assist(context.Background(), say("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen"), Request{Action: "complete", Text: "Here is a long sentence that"}); len(strings.Fields(out)) != MaxCompletionWords {
+		t.Errorf("long answers are cut: %q", out)
+	}
+	if out, err := Assist(context.Background(), say("never asked"), Request{Action: "complete", Text: "Hello"}); out != "" || err != nil {
+		t.Errorf("too little to go on: %q %v", out, err)
+	}
+	if out, _ := Assist(context.Background(), say("first line\nsecond line"), Request{Action: "complete", Text: "Here is some text that"}); out != "first line" {
+		t.Errorf("one line only: %q", out)
+	}
+}

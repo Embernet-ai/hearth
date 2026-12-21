@@ -23,6 +23,7 @@ type Store interface {
 	EventOf(ctx context.Context, orgID, docID string) (string, error)
 	LastEdit(ctx context.Context, orgID, docID string) (string, time.Time, error)
 	AccessRequestInfo(ctx context.Context, orgID, docID string) (*AccessInfo, error)
+	OwnedDocumentIDs(ctx context.Context, orgID, principal string, limit int) ([]string, error)
 	Web(ctx context.Context, orgID, docID string) (WebSettings, error)
 	SetWeb(ctx context.Context, orgID, docID, principalID string, p WebPatch) (WebSettings, error)
 	ByWebToken(ctx context.Context, token string) (*PublishedDoc, error)

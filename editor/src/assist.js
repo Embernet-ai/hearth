@@ -3,6 +3,8 @@
 // Insert, Generate an image; Tools, Listen to this tab and Listen to document summary; and a drafted reply in a comment thread. Everything goes to the model
 // the company connected to Hearth's assistant, over Hearth's own server: nothing is sent to an outside service. With no model connected each of these says so
 // in plain words and the rest of the editor carries on.
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { markdownToRich } from './convert.js'
 import { Reader, narrationInfo, savedNarrator, saveNarrator } from './narrate.js'
 
@@ -48,6 +50,15 @@ export function installAssist(Session) {
       this.assistCache = r.status === 200 ? r.json : { on: false, message: NO_MODEL, images: false, languages: [] }
     }
     return this.assistCache
+  }
+
+  P.toggleCompose = function () {
+    const on = !composeOn()
+    try {
+      window.localStorage.setItem('hearth.compose', on ? '1' : '0')
+    } catch (_) { /* a browser that keeps nothing keeps it on */ }
+    this.setSaved(on ? 'Smart Compose is on' : 'Smart Compose is off')
+    for (const b of this.host.querySelectorAll('[data-active="compose-toggle"]')) b.setAttribute('aria-pressed', String(on))
   }
 
   P.documentText = function () {
@@ -395,4 +406,97 @@ export function installAssist(Session) {
     input.value = r.json.text
     input.focus()
   }
+}
+
+// ---- Smart Compose: the next few words in grey at the end of what you are typing; Tab or the right arrow takes them, anything else drops them. -----------
+// It asks the company's own assistant model after a pause in typing, only at the end of a paragraph, only while the person can edit, and only when a
+// model is connected. Turned on for everyone; Tools, Smart Compose switches it off for this browser.
+export const composeOn = () => {
+  try {
+    return window.localStorage.getItem('hearth.compose') !== '0'
+  } catch (_) {
+    return true
+  }
+}
+const composeKey = new PluginKey('hearthCompose')
+export function composePlugin(s) {
+  let timer = null
+  let ctl = null
+  let stamp = 0
+  const clear = () => {
+    if (timer) clearTimeout(timer)
+    timer = null
+    if (ctl) ctl.abort()
+    ctl = null
+  }
+  const ask = async (view) => {
+    const { state } = view
+    const sel = state.selection
+    if (!sel.empty || !s.canEdit || s.mode === 'view' || !composeOn()) return
+    const $f = sel.$from
+    if ($f.parent.type.name !== 'paragraph' || $f.parentOffset !== $f.parent.content.size || $f.parent.textContent.trim().length < 12) return
+    const info = await s.assistInfo()
+    if (!info.on) return
+    const mine = ++stamp
+    const before = state.doc.textBetween(Math.max(0, $f.start() - 1200), sel.from, '\n\n', ' ')
+    ctl = new AbortController()
+    let r
+    try {
+      r = await fetch(`/documents/${s.id}/assist`, { method: 'POST', credentials: 'same-origin', signal: ctl.signal, headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'complete', text: before }) })
+    } catch (_) {
+      return
+    }
+    if (mine !== stamp || !r.ok) return
+    const j = await r.json().catch(() => ({}))
+    const text = String(j.text || '').trim()
+    if (!text || view.state.selection.from !== sel.from || view.state.doc !== state.doc) return
+    view.dispatch(view.state.tr.setMeta(composeKey, { text, pos: sel.from }))
+  }
+  return new Plugin({
+    key: composeKey,
+    state: {
+      init: () => null,
+      apply: (tr, v) => {
+        const m = tr.getMeta(composeKey)
+        if (m) return m
+        // typing, moving the caret or any other change drops the suggestion
+        return tr.docChanged || tr.selectionSet ? null : v
+      },
+    },
+    props: {
+      decorations(state) {
+        const v = composeKey.getState(state)
+        if (!v) return null
+        const w = document.createElement('span')
+        w.className = 'rd-ghost'
+        w.setAttribute('aria-hidden', 'true')
+        const lead = /\s$/.test(state.doc.textBetween(Math.max(0, v.pos - 1), v.pos)) || /^[.,;:!?)]/.test(v.text) ? '' : ' '
+        w.textContent = lead + v.text
+        return DecorationSet.create(state.doc, [Decoration.widget(v.pos, w, { side: 1, key: 'compose' })])
+      },
+      handleKeyDown(view, ev) {
+        const v = composeKey.getState(view.state)
+        if (v && v.pos === view.state.selection.from && (ev.key === 'Tab' || ev.key === 'ArrowRight') && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+          const lead = /\s$/.test(view.state.doc.textBetween(Math.max(0, v.pos - 1), v.pos)) || /^[.,;:!?)]/.test(v.text) ? '' : ' '
+          view.dispatch(view.state.tr.insertText(lead + v.text, v.pos))
+          ev.preventDefault()
+          return true
+        }
+        if (v && ev.key === 'Escape') {
+          view.dispatch(view.state.tr.setMeta(composeKey, null).setSelection(view.state.selection))
+          return false
+        }
+        return false
+      },
+    },
+    view: () => ({
+      update: (view, prev) => {
+        if (view.state.doc === prev.doc && view.state.selection.eq(prev.selection)) return
+        clear()
+        if (!composeOn()) return
+        timer = setTimeout(() => ask(view), 900)
+      },
+      destroy: clear,
+    }),
+  })
 }

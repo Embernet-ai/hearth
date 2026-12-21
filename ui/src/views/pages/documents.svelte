@@ -326,6 +326,7 @@
         <input  id="docimport"  type="file"  name="file"  accept=".docx,.odt,.rtf,.epub,.pdf,.html,.htm,.md,.markdown,.txt">
         <button  type="submit"  hidden>Import</button>
       </form>
+      <a  class="ghost small chip"  href="/documents/export-all?format=docx"  data-export-all  title="Download every document you own as one zip of Word files">Download all my documents</a>
     {/if}
   </div>
 

@@ -4,7 +4,7 @@ import { suggestKey } from './suggest.js'
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 const json = (url) => fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 import { WRAPS, cropOf } from './extras2.js'
-import { drawingSvg, captionsOf, sourcesOf, CITE_STYLES, youtubeId } from './extras3.js'
+import { drawMath, drawingSvg, captionsOf, sourcesOf, CITE_STYLES, youtubeId } from './extras3.js'
 import { headings } from './features.js'
 import {
   BULLETS, NUMBERS, uid, bookmarks, targetPos, slug, tabsOf, tabsKey, MAIN_TAB, STYLE_KEYS, STYLE_NAMES, stylesCss, AUTO_DEFAULT, autoPrefs,
@@ -737,6 +737,91 @@ export function installExtras(Session) {
     const t = today()
     this.editor.chain().focus().insertChip({ kind: 'date', label: t.text, value: t.iso }).run()
   }
+  // ---- equations: LaTeX with a live preview, display or in the line ------------------------------------------------------------
+  const SAMPLES = [['x^2 + y^2 = z^2', 'Pythagoras'], ['\\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}', 'Quadratic'], ['\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}', 'Sum'], ['\\int_a^b f(x)\\,dx', 'Integral'], ['e^{i\\pi} + 1 = 0', 'Euler'], ['\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}', 'Matrix']]
+  P.equationDialog = function (pos, node) {
+    const tex = el('textarea')
+    tex.rows = 3
+    tex.dataset.f = 'tex'
+    tex.setAttribute('aria-label', 'LaTeX')
+    tex.placeholder = 'x^2 + y^2 = z^2'
+    tex.value = node ? node.attrs.tex : ''
+    const disp = el('input')
+    disp.type = 'checkbox'
+    disp.dataset.f = 'display'
+    disp.checked = node ? !!node.attrs.display : false
+    const prev = el('div', 'rd-eq-preview')
+    prev.setAttribute('aria-live', 'polite')
+    const redraw = () => (tex.value.trim() ? drawMath(prev, tex.value.trim(), disp.checked) : (prev.textContent = ''))
+    tex.addEventListener('input', redraw)
+    disp.addEventListener('change', redraw)
+    const sel = selectOf([['', 'Start from an example']].concat(SAMPLES), '')
+    sel.dataset.f = 'sample'
+    sel.addEventListener('change', () => {
+      if (sel.value) tex.value = sel.value
+      redraw()
+    })
+    const dl = el('label', 'rd-field')
+    dl.append(disp, el('span', '', 'Show on its own line'))
+    const body = el('div', 'rd-fields')
+    body.append(field('Example', sel), field('LaTeX', tex), dl, el('div', 'muted small', 'Preview'), prev)
+    redraw()
+    this.dialog(node ? 'Edit equation' : 'Equation', body, () => {
+      const t = tex.value.trim().slice(0, 2000)
+      if (!t) return
+      const attrs = { tex: t, display: disp.checked }
+      if (node) this.editor.view.dispatch(this.editor.state.tr.setNodeMarkup(pos, undefined, attrs))
+      else this.editor.chain().focus().insertEquation(attrs).run()
+    })
+    setTimeout(() => tex.focus(), 0)
+  }
+  // ---- section breaks: each section may have its own header, footer and page numbers, or stay linked to the one before ------------------------------
+  P.sectionDialog = function (pos, node) {
+    const row = (label, val, ph) => {
+      const link = el('input')
+      link.type = 'checkbox'
+      link.checked = val == null
+      const t = el('input')
+      t.type = 'text'
+      t.maxLength = 500
+      t.placeholder = ph
+      t.value = val == null ? '' : val
+      t.disabled = link.checked
+      link.addEventListener('change', () => (t.disabled = link.checked))
+      const lb = el('label', 'rd-field')
+      lb.append(link, el('span', '', 'Link ' + label.toLowerCase() + ' to previous section'))
+      return { link, t, nodes: [lb, field(label + ' for this section', t)] }
+    }
+    const h = row('Header', node.attrs.header, 'Header, {page} and {pages} work here')
+    const f = row('Footer', node.attrs.footer, 'Footer, {page} and {pages} work here')
+    h.t.dataset.f = 'header'
+    f.t.dataset.f = 'footer'
+    h.link.dataset.f = 'header-link'
+    f.link.dataset.f = 'footer-link'
+    const rs = el('input')
+    rs.type = 'checkbox'
+    rs.checked = node.attrs.restart != null
+    rs.dataset.f = 'restart'
+    const at = el('input')
+    at.type = 'number'
+    at.min = '0'
+    at.max = '100000'
+    at.value = node.attrs.restart == null ? '1' : String(node.attrs.restart)
+    at.dataset.f = 'restart-at'
+    at.disabled = !rs.checked
+    rs.addEventListener('change', () => (at.disabled = !rs.checked))
+    const rl = el('label', 'rd-field')
+    rl.append(rs, el('span', '', 'Restart page numbers in this section at'))
+    const body = el('div', 'rd-fields')
+    body.append(...h.nodes, ...f.nodes, rl, at)
+    this.dialog('Section', body, () => {
+      this.setSectionAttrs(pos, {
+        header: h.link.checked ? null : h.t.value,
+        footer: f.link.checked ? null : f.t.value,
+        restart: rs.checked ? Math.max(0, Math.min(100000, parseInt(at.value, 10) || 0)) : null,
+      })
+    })
+  }
   P.insertDropdownChip = function () {
     const opts = el('input')
     opts.type = 'text'
@@ -1214,6 +1299,16 @@ export function installExtras(Session) {
       },
       true,
     )
+    s.pageEl.addEventListener('dblclick', (ev) => {
+      const b = ev.target.closest && ev.target.closest('.rd-sectionbreak')
+      if (!b || !s.canEdit || s.mode === 'view') return
+      const pos = s.editor.view.posAtDOM(b, 0)
+      const node = s.editor.state.doc.nodeAt(pos) || s.editor.state.doc.nodeAt(pos - 1)
+      const at = node && node.type.name === 'sectionBreak' ? pos : pos - 1
+      const n2 = s.editor.state.doc.nodeAt(at)
+      if (n2 && n2.type.name === 'sectionBreak') s.sectionDialog(at, n2)
+    })
+    s.pageEl.addEventListener('equation-edit', (ev) => s.canEdit && s.mode !== 'view' && s.equationDialog(ev.detail.pos, ev.detail.node))
     s.pageEl.addEventListener('chip-edit', (ev) => s.canEdit && s.mode !== 'view' && s.chipEdit(ev.detail.pos, ev.detail.node))
     s.pageEl.addEventListener('drawing-edit', (ev) => {
       if (!s.canEdit || s.mode === 'view') return

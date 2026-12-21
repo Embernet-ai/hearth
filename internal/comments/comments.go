@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -63,6 +64,15 @@ type Comment struct {
 	ResolvedBy   *string         `json:"resolved_by"`
 	CreatedAt    time.Time       `json:"created_at"`
 	UpdatedAt    time.Time       `json:"updated_at"`
+	Reactions    []Reaction      `json:"reactions"`
+}
+
+// Reaction is one emoji on a comment: how many people put it there, who, and whether the reader is one of them.
+type Reaction struct {
+	Emoji string   `json:"emoji"`
+	Count int      `json:"count"`
+	Mine  bool     `json:"mine"`
+	Names []string `json:"names"`
 }
 
 func docRef(id string) core.Ref { return core.Ref{Type: core.EntityDocument, ID: id} }
@@ -119,7 +129,149 @@ func (s *Service) List(ctx context.Context, orgID string, actor core.Subjects, d
 		}
 		out = append(out, c)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if err := s.fillReactions(ctx, actor.Principal(), docID, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// fillReactions puts each comment's reactions on it, in the order they were first given.
+func (s *Service) fillReactions(ctx context.Context, me, docID string, list []*Comment) error {
+	by := map[string]*Comment{}
+	for _, c := range list {
+		c.Reactions = []Reaction{}
+		by[c.ID] = c
+	}
+	rs, err := s.db.Query(ctx, `SELECT r.comment_id::text, r.emoji, r.principal_id::text, coalesce(nullif(p.display_name,''), 'Someone')
+		FROM comment_reactions r JOIN document_comments c ON c.id = r.comment_id JOIN principals p ON p.id = r.principal_id
+		WHERE c.document_id=$1 AND c.deleted_at IS NULL ORDER BY r.created_at`, docID)
+	if err != nil {
+		return err
+	}
+	defer rs.Close()
+	for rs.Next() {
+		var cid, emoji, who, name string
+		if err := rs.Scan(&cid, &emoji, &who, &name); err != nil {
+			return err
+		}
+		c := by[cid]
+		if c == nil {
+			continue
+		}
+		i := -1
+		for k := range c.Reactions {
+			if c.Reactions[k].Emoji == emoji {
+				i = k
+			}
+		}
+		if i < 0 {
+			c.Reactions = append(c.Reactions, Reaction{Emoji: emoji})
+			i = len(c.Reactions) - 1
+		}
+		c.Reactions[i].Count++
+		c.Reactions[i].Names = append(c.Reactions[i].Names, name)
+		if who == me {
+			c.Reactions[i].Mine = true
+		}
+	}
+	return rs.Err()
+}
+
+// React puts the actor's emoji on a comment, or takes it off when it is already there. Anyone who may comment may react.
+func (s *Service) React(ctx context.Context, orgID string, actor core.Subjects, docID, id, emoji string) (*Comment, error) {
+	if _, err := s.load(ctx, orgID, actor, docID, id); err != nil {
+		return nil, err
+	}
+	emoji = strings.TrimSpace(emoji)
+	if n := len([]rune(emoji)); n == 0 || n > 8 || len(emoji) > 32 {
+		return nil, ErrBad
+	}
+	me := actor.Principal()
+	ct, err := s.db.Exec(ctx, `DELETE FROM comment_reactions WHERE comment_id=$1 AND principal_id=$2 AND emoji=$3`, id, me, emoji)
+	if err != nil {
+		return nil, err
+	}
+	if ct.RowsAffected() == 0 {
+		if _, err := s.db.Exec(ctx, `INSERT INTO comment_reactions (comment_id, principal_id, emoji) VALUES ($1,$2,$3)`, id, me, emoji); err != nil {
+			return nil, err
+		}
+	}
+	s.changed(docID)
+	c, err := s.one(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+	one := []*Comment{c}
+	return c, s.fillReactions(ctx, me, docID, one)
+}
+
+// Mentioned finds the people a comment names with @ and their full display name, longest names first so "@Ann Lee" is not read as "@Ann".
+// A name must end at a word edge. Only people of the organization can be found, and the writer is never in the answer.
+func (s *Service) Mentioned(ctx context.Context, orgID, writer, body string) ([]Person, error) {
+	if !strings.Contains(body, "@") {
+		return nil, nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT id::text, display_name FROM principals WHERE org_id=$1 AND kind='user' AND coalesce(display_name,'') <> '' AND id::text <> $2`, orgID, writer)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var all []Person
+	for rows.Next() {
+		var p Person
+		if err := rows.Scan(&p.ID, &p.Name); err != nil {
+			return nil, err
+		}
+		all = append(all, p)
+	}
+	sort.Slice(all, func(i, j int) bool { return len(all[i].Name) > len(all[j].Name) })
+	low := strings.ToLower(body)
+	var out []Person
+	seen := map[string]bool{}
+	for _, p := range all {
+		needle := "@" + strings.ToLower(p.Name)
+		for from := 0; ; {
+			i := strings.Index(low[from:], needle)
+			if i < 0 {
+				break
+			}
+			end := from + i + len(needle)
+			if end >= len(low) || !isNameRune(rune(low[end])) {
+				if !seen[p.ID] {
+					seen[p.ID] = true
+					out = append(out, p)
+				}
+				break
+			}
+			from = end
+		}
+	}
 	return out, rows.Err()
+}
+
+func isNameRune(r rune) bool {
+	return r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 0x80
+}
+
+// AuthorOf is who wrote a comment, or nobody when it is gone.
+func (s *Service) AuthorOf(ctx context.Context, orgID, id string) string {
+	var a string
+	_ = s.db.QueryRow(ctx, `SELECT author_id::text FROM document_comments WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, id, orgID).Scan(&a)
+	return a
+}
+
+// DocTitle is the name of the document a comment sits on, for the line a notification shows.
+func (s *Service) DocTitle(ctx context.Context, orgID, docID string) string {
+	var t string
+	_ = s.db.QueryRow(ctx, `SELECT title FROM documents WHERE id=$1 AND org_id=$2`, docID, orgID).Scan(&t)
+	if strings.TrimSpace(t) == "" {
+		return "a document"
+	}
+	return t
 }
 
 // NewParams is what a new comment needs. A reply names its thread's root in ParentID and takes the root's anchor.
@@ -190,6 +342,9 @@ func (s *Service) one(ctx context.Context, orgID, id string) (*Comment, error) {
 	c, err := scan(s.db.QueryRow(ctx, `SELECT `+cols+from+` WHERE c.id=$1 AND c.org_id=$2 AND c.deleted_at IS NULL`, id, orgID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
+	}
+	if c != nil {
+		c.Reactions = []Reaction{}
 	}
 	return c, err
 }
