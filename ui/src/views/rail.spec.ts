@@ -69,15 +69,26 @@ describe('the reshaped rail (Patrick 2026-12-20)', () => {
     expect(hrefs(without)).not.toContain('/kb');
   });
 
-  test('the Knowledge base entry opens EmberOps and sits directly above Settings, at the foot of the rail', () => {
-    const withOps: any = page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' }, SalesNav: true, KBURL: 'https://ops.example' });
-    const foot = visibleItems(tail, withOps);
-    const labels = foot.map((i) => i.label);
-    expect(labels.slice(-2)).toEqual(['Knowledge base', 'Settings']);
-    expect(foot.find((i) => i.label === 'Knowledge base')?.external?.(withOps)).toBe('https://ops.example/knowledge-base');
+  test('the Knowledge base entry opens EmberOps and sits directly above University (Patrick 2026-12-21)', () => {
+    const withOps: any = page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' }, SalesNav: true, KBURL: 'https://ops.example', UniversityOn: true });
+    const top = visibleItems(mine.items, withOps);
+    const labels = top.map((i) => i.label);
+    expect(labels[labels.indexOf('University') - 1]).toBe('Knowledge base');
+    expect(top.find((i) => i.label === 'Knowledge base')?.external?.(withOps)).toBe('https://ops.example/knowledge-base');
+    expect(visibleItems(tail, withOps).map((i) => i.label)).not.toContain('Knowledge base');
     expect(groups.flatMap((g) => g.items).map((i) => i.label)).not.toContain('Knowledge base');
-    expect(visibleItems(tail, page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' } }) as any).map((i) => i.label)).not.toContain('Knowledge base');
+    expect(visibleItems(mine.items, page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' }, UniversityOn: true }) as any).map((i) => i.label)).not.toContain('Knowledge base');
   });
+
+  test('Assistant, Notes and Outbox are off the rail: the top bar and Settings hold them (Patrick 2026-12-21)', () => {
+    const withOps: any = page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' }, SalesNav: true, KBURL: 'https://ops.example', UniversityOn: true, ToolsOn: true });
+    for (const gone of ['/assistant', '/notes', '/outbox']) expect(hrefs(withOps), `${gone} is still a rail entry`).not.toContain(gone);
+    // the Outbox keeps its count: it rides on Settings
+    const settings = tail.find((i) => i.label === 'Settings')!;
+    expect(settings.badge?.({ ...withOps, Undecided: 3 })).toBe(3);
+    expect(settings.on!('/outbox')).toBe(true);
+  });
+
 
   test('Admin holds every page that left, behind the gate it had', () => {
     const at = (pg: any) => adminItems.filter((i) => !i.show || i.show(pg)).map((i) => i.href);

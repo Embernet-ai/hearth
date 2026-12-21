@@ -111,8 +111,20 @@ func (s *Server) getSitesAPI(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, out)
 }
 
+// postSitesAPI makes a site. Only an admin (the owner or a super admin, the same check the rail's Admin entry uses) makes one: the departments and
+// projects have theirs made for them, and everybody else reads and edits the sites they were given.
 func (s *Server) postSitesAPI(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
+	admin, err := s.auth.IsAdmin(r.Context(), id.OrgID, id.PrincipalID)
+	if err != nil {
+		s.log.Error("sites: resolve admin", "error", err)
+		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not check who may make a site"})
+		return
+	}
+	if !admin {
+		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin makes a new site, so ask one of them"})
+		return
+	}
 	var in struct {
 		Title       string `json:"title"`
 		Slug        string `json:"slug"`

@@ -4,10 +4,13 @@
   import { F } from '../lib/gofuncs';
   import { post } from '../lib/api';
   import UniSearch from './UniSearch.svelte';
+  import NotesMenu from './NotesMenu.svelte';
   import Avatar from './Avatar.svelte';
 
   let { pg, onMenu, onSignOut, onEnv, railHidden = false, onRail = () => {} }: { pg: Page; onMenu: () => void; onSignOut: () => void; onEnv: (e: any, url: string) => void; railHidden?: boolean; onRail?: () => void } = $props();
   let theme = $state(currentTheme());
+  // A contractor account is offered the work in its folder and nothing else (lib/rail.ts contractorHrefs), so no Assistant or Notes button.
+  const contractor = $derived(!!pg.Identity?.Contractor);
   const name = $derived(pg.Identity?.DisplayName || pg.Identity?.PrincipalID?.slice(0, 8) || '');
 
   async function stopTimer(e: SubmitEvent) {
@@ -31,6 +34,11 @@
     {/if}
     <h1 class="pagetitle">{pg.Title}</h1>
   </div>
+  {#if !contractor}
+    <a class="ib ghost assistbtn" href={'/assistant'} aria-label="Assistant" data-tip="Assistant" title="Assistant">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/></svg>
+    </a>
+  {/if}
   <div class="topsearch"><UniSearch /></div>
   {#if pg.Timer}
     <form class="timer" onsubmit={stopTimer}>
@@ -39,10 +47,7 @@
       <button type="submit">Stop</button>
     </form>
   {/if}
-  <a class="bell chatbell" href={'/chat'} aria-label={pg.ChatUnread ? `Chat, ${pg.ChatUnread} unread` : 'Chat'} title="Chat">
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/></svg>
-    {#if pg.ChatUnread}<span class="unread bellbadge">{pg.ChatUnread > 99 ? '99+' : pg.ChatUnread}</span>{/if}
-  </a>
+  {#if !contractor}<NotesMenu />{/if}
   <a class="bell" href={'/inbox'} aria-label={pg.Unread ? `Alerts, ${pg.Unread} unread` : 'Alerts'} title="Alerts">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8M10.3 21a1.9 1.9 0 003.4 0"/></svg>
     {#if pg.Unread}<span class="unread bellbadge">{pg.Unread > 99 ? '99+' : pg.Unread}</span>{/if}

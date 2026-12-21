@@ -19,11 +19,25 @@ describe('Sites in Work', () => {
   });
 
   it('the list keeps every site with its publish state, and the make form', () => {
-    const d = draw('sites', page({"Title": "Sites", "Path": "/sites", "SitesSeed": [{"id": "s1", "title": "Fireball Customers", "slug": "customers", "published": true}, {"id": "s2", "title": "Open House", "slug": "open-house", "published": false}]}));
+    const d = draw('sites', page({"IsAdmin": true, "Title": "Sites", "Path": "/sites", "SitesSeed": [{"id": "s1", "title": "Fireball Customers", "slug": "customers", "published": true}, {"id": "s2", "title": "Open House", "slug": "open-house", "published": false}]}));
     const t = d.body.textContent ?? '';
     expect(t).toContain('Published at /s/customers');
     expect(t).toContain('Draft, not published');
     for (const sel of ['[data-site-title]', '[data-site-slug]', '[data-site-make]']) expect(d.querySelector(sel), sel).toBeTruthy();
+  });
+
+  // Only an admin makes a site (the server refuses everybody else); the rest read and open the sites they can already see.
+  it('offers the create button and form to an admin and to nobody else', () => {
+    const seed = [{ id: 's1', title: 'Fireball Customers', slug: 'customers', published: true }];
+    const base = { Title: 'Sites', Path: '/sites', SitesSeed: seed };
+    for (const admin of [{ IsAdmin: true }, { Can: { super_admin: true } }]) {
+      const d = draw('sites', page({ ...base, ...admin }));
+      for (const sel of ['[data-site-new]', '[data-site-make-panel]', '[data-site-make]']) expect(d.querySelector(sel), sel).toBeTruthy();
+    }
+    const d = draw('sites', page(base));
+    for (const sel of ['[data-site-new]', '[data-site-make-panel]', '[data-site-make]']) expect(d.querySelector(sel), sel + ' shown to a non-admin').toBeNull();
+    expect(d.body.textContent).toContain('Fireball Customers');
+    expect(d.querySelector('a[href="/sites/s1"]')).toBeTruthy();
   });
 
   it('the builder keeps every control: pages, publish, preview, save, look, and every block', () => {
@@ -78,7 +92,7 @@ describe('Sites in Work', () => {
   });
 
   it('the start page keeps the make form and groups the sites', () => {
-    const d = draw('sites', page({ "Title": "Sites", "Path": "/sites", "SitesSeed": [{ "id": "a", "title": "Plant Engineering", "slug": "pe", "kind": "team", "level": "admin", "following": true, "visits": 3, "published": false, "owner_id": "me", "theme": {} }], "NewsSeed": [{ "site_id": "a", "slug": "x", "title": "Shutdown", "site_title": "Plant Engineering", "summary": "Friday" }] }));
+    const d = draw('sites', page({ "IsAdmin": true, "Title": "Sites", "Path": "/sites", "SitesSeed": [{ "id": "a", "title": "Plant Engineering", "slug": "pe", "kind": "team", "level": "admin", "following": true, "visits": 3, "published": false, "owner_id": "me", "theme": {} }], "NewsSeed": [{ "site_id": "a", "slug": "x", "title": "Shutdown", "site_title": "Plant Engineering", "summary": "Friday" }] }));
     for (const sel of ['[data-sites-following]', '[data-sites-frequent]', '[data-sites-mine]', '[data-sites-all]', '[data-sites-news]', '[data-sites-search]', '[data-site-new]']) expect(d.querySelector(sel), sel).toBeTruthy();
     expect(d.body.textContent).toContain('Shutdown');
     expect(d.body.textContent).toContain('Team site');

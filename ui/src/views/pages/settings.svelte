@@ -25,6 +25,7 @@
     { id: 'account', label: 'Account', on: true },
     { id: 'connections', label: 'Connections', on: F.t(dot?.ConnectorsOn) },
     { id: 'notifications', label: 'Notifications', on: true },
+    { id: 'outbox', label: 'Outbox', on: true },
     { id: 'phone', label: 'Phone app', on: true },
     { id: 'blocklist', label: 'Block list', on: true },
     { id: 'booking', label: 'Booking and devices', on: true },
@@ -107,6 +108,10 @@
       <div  class="settingspanel card"  role="tabpanel"  id="settab-notifications"  aria-labelledby="settabl-notifications"  hidden={active !== 'notifications'}>
         <h3>Notifications</h3>
         <a  class="settinglink"  href={("/inbox#notifications")}><span  class="sl-title">Email, digest and quiet hours</span><span  class="sl-note">How often email reaches you, and when it stays quiet.</span></a>
+      </div>
+      <div  class="settingspanel card"  role="tabpanel"  id="settab-outbox"  aria-labelledby="settabl-outbox"  hidden={active !== 'outbox'}>
+        <h3>Outbox</h3>
+        <a  class="settinglink"  href={("/outbox")}><span  class="sl-title">Not sent yet, and waiting on you</span><span  class="sl-note">What you did away from a signal, and anything that needs you to decide. It works with no connection.</span></a>
       </div>
       <div  class="settingspanel card"  role="tabpanel"  id="settab-phone"  aria-labelledby="settabl-phone"  hidden={active !== 'phone'}>
         <h3>Phone app</h3>
