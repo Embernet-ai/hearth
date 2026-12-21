@@ -156,6 +156,10 @@ type SchedShift struct {
 	Mine          bool
 	Draft         bool
 	HoursText     string
+	// Series is true when this day belongs to a long-term (repeating) shift; Repeats says how, in words, and the first and last
+	// day of the series on this person's row bound the date range a manager can remove.
+	Series  bool
+	Repeats string
 }
 
 type SchedCell struct {
@@ -625,7 +629,29 @@ func schedShift(sh schedule.Shift, me string, loc *time.Location) SchedShift {
 		PositionColor: sh.PositionColor, PersonID: sh.PersonID, PersonName: sh.PersonName, Notes: sh.Notes, BreakMinutes: sh.BreakMinutes,
 		Status: sh.Status, Open: sh.Open(), Date: st.Format("2006-01-02"), Start: st.Format("15:04"), End: en.Format("15:04"),
 		Label: clock12(st) + " to " + clock12(en), DayLabel: st.Format("Mon 2 Jan"), Mine: sh.PersonID == me, Draft: sh.PublishedAt == nil,
-		HoursText: strconv.FormatFloat(sh.Hours(), 'f', -1, 64) + " h"}
+		HoursText: strconv.FormatFloat(sh.Hours(), 'f', -1, 64) + " h", Series: sh.SeriesID != "", Repeats: repeatWords(sh.RepeatRule)}
+}
+
+// repeatWords says a stored repeat rule in plain words: "weekdays:until:2027-04-02" is "Every weekday until 2 Apr 2027".
+func repeatWords(rule string) string {
+	parts := strings.Split(rule, ":")
+	until := func(v string) string {
+		if t, err := time.Parse("2006-01-02", v); err == nil {
+			return " until " + t.Format("2 Jan 2006")
+		}
+		return ""
+	}
+	switch {
+	case len(parts) == 3 && parts[0] == "weekdays":
+		return "Every weekday" + until(parts[2])
+	case len(parts) == 4 && parts[0] == "weeks":
+		n, _ := strconv.Atoi(parts[1])
+		if n <= 1 {
+			return "Every week" + until(parts[3])
+		}
+		return "Every " + strconv.Itoa(n) + " weeks" + until(parts[3])
+	}
+	return ""
 }
 
 func schedRequest(x schedule.Request, loc *time.Location, me string) SchedRequest {
@@ -981,15 +1007,30 @@ func (s *Server) postScheduleShiftArchive(w http.ResponseWriter, r *http.Request
 		return
 	}
 	archive := r.FormValue("restore") == ""
-	if err := s.schedule.ArchiveShift(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), archive); err != nil {
+	rm := schedule.Removal{Scope: r.FormValue("scope")}
+	if rm.Scope == schedule.RemoveRange {
+		from, e1 := time.Parse("2006-01-02", r.FormValue("from"))
+		to, e2 := time.Parse("2006-01-02", r.FormValue("to"))
+		if e1 != nil || e2 != nil {
+			s.fail(w, r, http.StatusBadRequest, "Pick the first and last day to remove.")
+			return
+		}
+		rm.From, rm.To = from, to
+	}
+	n, err := s.schedule.ArchiveShifts(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), archive, rm)
+	if err != nil {
 		s.schedFail(w, r, err)
 		return
 	}
+	days := "1 day"
+	if n != 1 {
+		days = strconv.Itoa(n) + " days"
+	}
 	if archive {
-		s.schedBack(w, r, "Shift removed from the schedule. It can be restored from the archive.")
+		s.schedBack(w, r, "Removed "+days+" from the schedule. They can be restored from the archive.")
 		return
 	}
-	s.schedBack(w, r, "Shift restored.")
+	s.schedBack(w, r, "Restored "+days+".")
 }
 
 func (s *Server) postScheduleShiftRespond(w http.ResponseWriter, r *http.Request) {

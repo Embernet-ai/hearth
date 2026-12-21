@@ -16,6 +16,8 @@
 .sched-kpis li:has(> span) { padding: 0.5rem 0.75rem; }
 
 .sched-main { min-width: 0; overflow-x: auto; }
+/* An open shift's popover hangs below its chip, so the grid lets it show in full instead of clipping the form and the remove choices. */
+@media (min-width: 721px) { .sched-main:has(.sched-chip[open]) { overflow: visible; } }
 
 .sched-daytabs { display: none; gap: 0.25rem; margin-bottom: 0.5rem; }
 .sched-daytabs a { padding: 0.35rem 0.6rem; border: 1px solid var(--en-border, #eaecf0); border-radius: 0.4rem; text-decoration: none; color: inherit; }
@@ -56,6 +58,11 @@
 
 .sched-detail { padding: 0.5rem; border: 1px solid var(--en-border, #eaecf0); border-radius: 0.5rem; background: var(--en-card, #fff); box-shadow: 0 6px 20px rgba(16, 24, 40, 0.12); min-width: 16rem; max-width: 22rem; }
 .sched-chip .sched-detail, .sched-add .sched-detail { position: absolute; z-index: 5; left: 0; top: 100%; }
+.sched-remove { margin-top: 0.5rem; }
+.sched-remove > summary { cursor: pointer; display: inline-block; list-style: none; padding: 0.25rem 0.6rem; border: 1px solid var(--en-border, #eaecf0); border-radius: 0.4rem; }
+.sched-remove > summary::-webkit-details-marker { display: none; }
+.sched-remove form { margin-top: 0.5rem; padding: 0.5rem; border: 1px solid var(--en-border, #eaecf0); border-radius: 0.5rem; }
+.sched-remove input[type=date] { max-width: 100%; }
 .sched-actions .sched-pop { position: relative; }
 .sched-actions .sched-pop > form { position: absolute; z-index: 5; padding: 0.75rem; border: 1px solid var(--en-border, #eaecf0); border-radius: 0.5rem; background: var(--en-card, #fff); min-width: 15rem; box-shadow: 0 6px 20px rgba(16, 24, 40, 0.12); }
 

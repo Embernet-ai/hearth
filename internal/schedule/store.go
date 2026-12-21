@@ -32,6 +32,8 @@ type Store interface {
 	CreateShifts(ctx context.Context, orgID, actorID string, p ShiftParams) ([]Shift, []Warning, error)
 	ChangeShift(ctx context.Context, orgID, actorID, id string, c ShiftChange) (*Shift, []Warning, error)
 	ArchiveShift(ctx context.Context, orgID, actorID, id string, archive bool) error
+	// ArchiveShifts removes or restores a long-term shift by scope: this day, this and following, the whole shift or a range.
+	ArchiveShifts(ctx context.Context, orgID, actorID, id string, archive bool, r Removal) (int, error)
 	Publish(ctx context.Context, orgID, actorID string, from, to time.Time, siteID string) (int, error)
 	Respond(ctx context.Context, orgID, actorID, shiftID string, confirm bool) error
 	Templates(ctx context.Context, orgID, actorID string) ([]string, error)
