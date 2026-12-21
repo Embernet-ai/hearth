@@ -173,3 +173,16 @@ func legendOf(es []cal.Entry, legend []docsPerson) []docsPerson {
 	sort.SliceStable(legend, func(i, j int) bool { return legend[i].Name < legend[j].Name })
 	return legend
 }
+
+// inCompanyZone puts every entry's times in the company zone (the process's local zone). EmberOPS hands times back as UTC instants, and the
+// page sends them as RFC 3339 text that the browser reads the clock from, so an event at 10:00 Eastern was drawn as 15:00Z.
+func inCompanyZone(es []cal.Entry) {
+	for i := range es {
+		if !es[i].StartsAt.IsZero() {
+			es[i].StartsAt = es[i].StartsAt.In(time.Local)
+		}
+		if !es[i].EndsAt.IsZero() {
+			es[i].EndsAt = es[i].EndsAt.In(time.Local)
+		}
+	}
+}

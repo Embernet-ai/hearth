@@ -117,3 +117,32 @@ func TestASharedCalendarIsReadAndEditedThroughEmberOPS(t *testing.T) {
 		t.Fatalf("after unshare: %v", err)
 	}
 }
+
+// Live 2.56.29: the Executive Calendar showed only the viewer's own events with EmberOPS connected, because this store did not pass on
+// who the Executive team is, so the page found nobody else to gather.
+type teamGrants struct {
+	grants
+	team []calendar.Person
+}
+
+func (g *teamGrants) ExecutiveTeam(context.Context, string) ([]calendar.Person, error) {
+	return g.team, nil
+}
+
+func TestTheExecutiveTeamIsPassedOnWithEmberOPSConnected(t *testing.T) {
+	e := newEnv(t)
+	want := []calendar.Person{{ID: ann, Name: "Ann"}}
+	s := &stores.Calendar{Store: &teamGrants{team: want}, Base: e.base, Dir: e.dir, PG: calPeople{}}
+	tm, ok := any(s).(calendar.ExecutiveTeam)
+	if !ok {
+		t.Fatal("the EmberOPS calendar store does not offer the Executive team")
+	}
+	got, err := tm.ExecutiveTeam(e.as("svc-tok"), org)
+	if err != nil || len(got) != 1 || got[0].ID != ann {
+		t.Fatalf("team = %v, %v", got, err)
+	}
+	bare := &stores.Calendar{Store: &grants{}, Base: e.base, Dir: e.dir, PG: calPeople{}}
+	if got, err := any(bare).(calendar.ExecutiveTeam).ExecutiveTeam(e.as("svc-tok"), org); err != nil || len(got) != 0 {
+		t.Fatalf("a store with no team answered %v, %v", got, err)
+	}
+}

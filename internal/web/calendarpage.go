@@ -247,6 +247,7 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 		}
 		entries = kept
 	}
+	inCompanyZone(entries)
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].StartsAt.Before(entries[j].StartsAt) })
 	var keys []string
 	for i := range entries {
