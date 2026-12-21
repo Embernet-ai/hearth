@@ -315,6 +315,15 @@
         {#if F.t(F.lt(dot?.Shown, dot?.Total))}{dot?.Shown} of {dot?.Total}{:else}{dot?.Total}{/if}
       </span>
       {#if dot?.ClosedHidden}<a  class="muted small"  data-closed-hidden  href={(S(dot?.Base) + S(F.toggleClosed(dot?.Query, dot?.ViewKind)))}>{dot?.ClosedHidden} closed</a>{/if}
+      {#if dot?.Viewing}
+        <button  type="button"  class="chip tb"  popovertarget="pop-viewing"  data-viewing>Viewing: {dot?.Viewing?.Label}</button>
+        <div  id="pop-viewing"  popover class="popover">
+          <p  class="muted small">Whose tasks</p>
+          <nav  class="filters">
+            {#each F.rng(dot?.Viewing?.Options) as [kw, dw]}<a  class={"chip " + S((F.t(dw?.On) ? ("on") : ""))}  href={(S(dw?.Href))}>{dw?.Label}</a>{/each}
+          </nav>
+        </div>
+      {/if}
       <nav  class="viewtabs">
         {#each F.rng(dot?.Tabs) as [k18, d18]}<a  class={"chip " + S((F.t(d18?.On) ? ("on") : ""))}  href={(S(d18?.Href))}>{d18?.Label}</a>{/each}
       </nav>

@@ -145,6 +145,11 @@ const (
 	// Resolved once, in SubjectsFor, so the bypass costs one query per request
 	// rather than one per permission check.
 	SubjectSuper SubjectKind = "super"
+
+	// SubjectService marks a caller that is not a person: an agent, a bot or a system account. It is not a grant either and is
+	// never stored. It exists for one reason: the rule that a person who is not an admin sees only the tasks assigned to them
+	// (TaskScoped) is about people, and an agent doing work on the company's behalf must keep seeing the tasks it is given.
+	SubjectService SubjectKind = "service"
 )
 
 // Subject is one entry in a caller's subject set: something they are, or
@@ -187,7 +192,7 @@ type Subjects []Subject
 func (s Subjects) Keys() []string {
 	keys := make([]string, 0, len(s))
 	for _, sub := range s {
-		if sub.Kind == SubjectSuper {
+		if sub.Kind == SubjectSuper || sub.Kind == SubjectService {
 			continue
 		}
 		keys = append(keys, sub.Key())
@@ -250,6 +255,9 @@ func (s Subjects) GrantsExists(entityType EntityType, entityID string, arg func(
 	if entityType == EntityDocument || entityType == EntitySpace {
 		only = " AND " + RestrictedOK(entityType, entityID, arg(s.Principal()))
 	}
+	if s.TaskScoped() {
+		only += " AND " + TaskScopeOK(entityID, arg(s.Principal()))
+	}
 	if s.Super() {
 		return "(TRUE" + only + ")"
 	}
@@ -259,6 +267,51 @@ func (s Subjects) GrantsExists(entityType EntityType, entityID string, arg func(
 	         AND g.entity_id = ` + entityID + `
 	         AND g.subject_key = ANY(` + arg(s.Keys()) + `)
 	         AND (g.expires_at IS NULL OR g.expires_at > now()))` + only + `)`
+}
+
+// TaskScoped reports whether this caller sees only the tasks assigned to them: a person who is not an admin. Admins (super admin,
+// which the owner holds too) and service accounts see tasks as before.
+func (s Subjects) TaskScoped() bool {
+	if len(s) == 0 {
+		return false
+	}
+	for _, sub := range s {
+		if sub.Kind == SubjectSuper || sub.Kind == SubjectService {
+			return false
+		}
+	}
+	return true
+}
+
+// TaskScopeOK is the filter that keeps a task to the people it concerns, for a row whose id is idExpr and whose caller is
+// principalExpr (a placeholder or a quoted literal, as text). It is true for anything that is not a task.
+//
+// A task is the caller's when any of these holds, and for nobody else who is not an admin:
+//   - they are an assignee (the primary or any extra one);
+//   - they made it, and keep it after handing it to somebody else;
+//   - they manage the department it is filed in, or one above it;
+//   - it was shared with them by name (a grant made through a share, grants.shared);
+//   - it is a subtask of a task that is assigned to them.
+func TaskScopeOK(idExpr, principalExpr string) string {
+	me := "NULLIF(" + principalExpr + "::text, '')::uuid"
+	return "NOT EXISTS (SELECT 1 FROM documents tsd WHERE tsd.id = " + idExpr + " AND tsd.kind = 'task' AND NOT (" +
+		// assigned
+		"EXISTS (SELECT 1 FROM task_fields tsf WHERE tsf.document_id = tsd.id AND tsf.assignee_id = " + me + ")" +
+		" OR EXISTS (SELECT 1 FROM document_assignees tsa WHERE tsa.document_id = tsd.id AND tsa.principal_id = " + me + ")" +
+		// made by them
+		" OR tsd.created_by = " + me +
+		// a manager of its department or any above it
+		" OR EXISTS (SELECT 1 FROM space_managers tsm WHERE tsm.principal_id = " + me + " AND tsm.space_id IN (" +
+		"WITH RECURSIVE tsup AS (SELECT tsd.space_id AS id WHERE tsd.space_id IS NOT NULL" +
+		" UNION ALL SELECT tss.parent_id FROM spaces tss JOIN tsup ON tss.id = tsup.id WHERE tss.parent_id IS NOT NULL)" +
+		" SELECT id FROM tsup))" +
+		// shared with them by name
+		" OR EXISTS (SELECT 1 FROM grants tsg WHERE tsg.entity_type = 'document' AND tsg.entity_id = tsd.id AND tsg.shared" +
+		" AND tsg.subject_key = 'principal:' || " + me + "::text AND (tsg.expires_at IS NULL OR tsg.expires_at > now()))" +
+		// a subtask of a task assigned to them
+		" OR EXISTS (SELECT 1 FROM task_fields tsp WHERE tsp.document_id = tsd.parent_id AND (tsp.assignee_id = " + me +
+		" OR EXISTS (SELECT 1 FROM document_assignees tspa WHERE tspa.document_id = tsp.document_id AND tspa.principal_id = " + me + ")))" +
+		"))"
 }
 
 // Super reports whether this caller may reach everything.

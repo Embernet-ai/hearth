@@ -382,6 +382,7 @@
   "Closed": false,
   "Columns": null,
   "Direct": true,
+  "Everyone": false,
   "Filters": null,
   "GroupBy": {
    "Column": "",
@@ -393,6 +394,7 @@
   "Offset": 0,
   "Sorts": null,
   "SpaceID": "e-eng",
+  "TaskAssignee": "",
   "Ungrouped": false
  },
  "Readings": null,
@@ -555,6 +557,7 @@
  "Version": "",
  "ViewKind": "table",
  "ViewMode": "",
+ "Viewing": null,
  "WS": null,
  "WSImport": null,
  "Watching": false,

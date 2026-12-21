@@ -49,7 +49,10 @@ func TestASubtaskLivesInsideItsParent(t *testing.T) {
 
 	// Dave owns a subtask of his own under the same parent (filed by Alice,
 	// then handed to him by a grant -- the member case).
-	daves, err := f.svc.Create(ctx, f.org, alice, docs.CreateParams{Kind: docs.KindTask, Title: "Dave", ParentID: &parent.ID})
+	// Assigned to him, because a person who is not an admin sees only the tasks assigned to them.
+	davesID := f.dave
+	daves, err := f.svc.Create(ctx, f.org, alice, docs.CreateParams{Kind: docs.KindTask, Title: "Dave", ParentID: &parent.ID,
+		Task: &docs.TaskFields{Status: docs.StatusTodo, AssigneeID: &davesID}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,6 +454,10 @@ func TestClosePermissionIsTheParents(t *testing.T) {
 	if _, err := f.pools.Web.Exec(ctx, `INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by)
 		VALUES (gen_random_uuid(), $1, 'document', $2, $3, 'edit', $4)`,
 		f.org, c.parent, core.Subject{Kind: core.SubjectPrincipal, ID: f.dave}.Key(), f.alice); err != nil {
+		t.Fatal(err)
+	}
+	// Edit on the parent is not enough to see it any more: it has to be assigned to him.
+	if _, err := f.pools.Web.Exec(ctx, `UPDATE task_fields SET assignee_id=$2 WHERE document_id=$1`, c.parent, f.dave); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.svc.Update(ctx, f.org, dave, c.parent, docs.UpdateParams{Task: &docs.TaskPatch{Status: &done}}); err != nil {

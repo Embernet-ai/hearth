@@ -87,6 +87,8 @@ function encodeQuery(q: Any): Map<string, string[]> {
   if (q?.Kind) set('kind', q.Kind);
   if (q?.SpaceID != null) { set('space', q.SpaceID); if (!q?.Direct) set('inside', '1'); }
   if (q?.Closed) set('closed', '1');
+  if (q?.Everyone) set('who', 'all');
+  if (q?.TaskAssignee) set('tasksof', q.TaskAssignee);
   for (const f of q?.Filters ?? []) {
     let s = fieldKey(f.Field) + ':' + f.Op;
     if ((f.Values ?? []).length > 0) s += ':' + f.Values.join(',');

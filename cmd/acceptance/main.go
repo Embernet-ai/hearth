@@ -320,6 +320,9 @@ func (r *runner) signIn(email, password string) bool {
 	return ok
 }
 
+// createdIDRe also matches the editor address a new document opens at.
+var createdIDRe = regexp.MustCompile(`/(?:documents|write)/([0-9a-f-]{36})`)
+
 var docIDRe = regexp.MustCompile(`/documents/([0-9a-f-]{36})`)
 
 // A document made as kind doc opens on the editor, /write/<id>; its card is /documents/<id>?card=1.
@@ -529,14 +532,20 @@ func (r *runner) views() {
 
 // createFiltered raises a work order with a known status and priority.
 func (r *runner) createFiltered(title, status, priority string) string {
+	return r.createFilteredKind("task", title, status, priority)
+}
+
+// createFilteredKind is createFiltered for a kind that is not scoped to its assignees. The checks about access through a channel or
+// a team use a work order, because a person who is not an admin sees a task only when it is theirs.
+func (r *runner) createFilteredKind(kind, title, status, priority string) string {
 	resp, err := r.client.PostForm(r.base+"/documents", url.Values{
-		"kind": {"task"}, "title": {title}, "priority": {priority},
+		"kind": {kind}, "title": {title}, "priority": {priority},
 	})
 	if err != nil {
 		return ""
 	}
 	defer resp.Body.Close()
-	m := docIDRe.FindStringSubmatch(resp.Request.URL.Path)
+	m := createdIDRe.FindStringSubmatch(resp.Request.URL.Path)
 	if len(m) != 2 {
 		return ""
 	}
@@ -584,10 +593,10 @@ func listCount(body string) (shown, total int, ok bool) {
 
 // filtersCompose is the check that two conditions narrow rather than replace.
 func (r *runner) filtersCompose() {
-	one := r.get("/tasks?f=" + url.QueryEscape("status:is:todo"))
+	one := r.get("/tasks?who=all&f=" + url.QueryEscape("status:is:todo"))
 	shownOne, _, okOne := listCount(one)
 
-	both := r.get("/tasks?f=" + url.QueryEscape("status:is:todo") +
+	both := r.get("/tasks?who=all&f=" + url.QueryEscape("status:is:todo") +
 		"&f=" + url.QueryEscape("priority:is:3"))
 	shownBoth, totalBoth, okBoth := listCount(both)
 
@@ -625,7 +634,7 @@ var viewIDRe = regexp.MustCompile(`/views/([0-9a-f-]{36})`)
 // not granted.
 func (r *runner) savedViewOpensForSomebodyElse() {
 	resp, err := r.client.PostForm(r.base+"/views", url.Values{
-		"from":   {"/tasks?f=" + url.QueryEscape("status:is:todo")},
+		"from":   {"/tasks?who=all&f=" + url.QueryEscape("status:is:todo")},
 		"name":   {"Acceptance shared"},
 		"shared": {"on"},
 	})
@@ -850,7 +859,7 @@ func (r *runner) conversation() {
 		return
 	}
 
-	docID := r.createFiltered("Acceptance: attached to a channel", "todo", "1")
+	docID := r.createFilteredKind("doc", "Acceptance: attached to a channel", "todo", "1")
 	if docID == "" {
 		r.fail("attach a document to a channel", "could not create the work order")
 		return
@@ -912,7 +921,18 @@ func (r *runner) membershipIsAccess(channelID, docID string) {
 
 // mentionLandsOnTheThingItNamed posts a message referring to a work order and
 // then reads the work order to see whether it knows.
-func (r *runner) mentionLandsOnTheThingItNamed(channelID, docID string) {
+func (r *runner) mentionLandsOnTheThingItNamed(channelID, _ string) {
+	// A task, because this is the page a task shows; the document the channel checks use is a plain one.
+	docID := r.createFiltered("Acceptance: mention target", "todo", "1")
+	if docID == "" {
+		r.fail("a mention appears on the mentioned entity", "could not create the task")
+		return
+	}
+	defer func() {
+		if !r.keep {
+			_, _ = r.client.PostForm(r.base+"/documents/"+docID+"/delete", url.Values{})
+		}
+	}()
 	marker := nonce()
 	body := "Handover: /documents/" + docID + " still open. " + marker
 	resp, err := r.client.PostForm(r.base+"/channels/"+channelID+"/messages",
@@ -3061,7 +3081,7 @@ func (r *runner) exportReimports(token, stamp string) {
 }
 
 func (r *runner) countWorkOrders() int {
-	_, total, ok := listCount(r.get("/tasks"))
+	_, total, ok := listCount(r.get("/tasks?who=all"))
 	if !ok {
 		return -1
 	}
@@ -3667,7 +3687,7 @@ func (r *runner) aTeamIsHowAccessIsGivenAndTakenAway(stamp string) {
 	}
 
 	// Something the owner can see and the second account cannot.
-	docID := r.createFiltered("Acceptance: team access "+stamp, "todo", "1")
+	docID := r.createFilteredKind("doc", "Acceptance: team access "+stamp, "todo", "1")
 	if docID == "" {
 		r.fail("a team grants what it was granted", "could not create it")
 		return

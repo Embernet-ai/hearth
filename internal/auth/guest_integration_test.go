@@ -179,8 +179,13 @@ func TestAGuestSeesOnlyWhatWasSharedWithThemAndAnOutsiderSeesNothing(t *testing.
 		}
 	})
 	owner := subj(f.owner)
+	// Work orders, so the member half of this test is about sharing and not about the task rule; the guest half runs on a task below.
 	mk := func(title string) *docs.Document {
-		d, err := ds.Create(ctx, f.org, owner, docs.CreateParams{Kind: docs.KindTask, Title: title})
+		kind := docs.KindWorkOrder
+		if title == "Shared with Anand" {
+			kind = docs.KindTask // a guest reaches a task shared with them by name, whoever it is assigned to
+		}
+		d, err := ds.Create(ctx, f.org, owner, docs.CreateParams{Kind: kind, Title: title})
 		if err != nil {
 			t.Fatal(err)
 		}

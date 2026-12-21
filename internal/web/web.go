@@ -683,11 +683,13 @@ type page struct {
 	// ClosedHidden is how many done and cancelled items the default view leaves out, so the count on the page and the side
 	// panel's count (every live document at that level) can be read together.
 	ClosedHidden int
-	Tabs         []ViewTab
-	GroupBy      string
-	GroupOpts    []FieldOption
-	ColumnOpts   []FieldOption
-	Columns      []docs.Field
+	// Viewing is the task list's "whose tasks" picker, drawn for an admin only.
+	Viewing    *TaskViewing
+	Tabs       []ViewTab
+	GroupBy    string
+	GroupOpts  []FieldOption
+	ColumnOpts []FieldOption
+	Columns    []docs.Field
 	// GroupedTable is Table's rows arranged the same way Board's Groups are --
 	// Table always groups now (defaulted to status, same as Board), so this
 	// replaced the old flat TableRows entirely rather than sitting alongside it.
@@ -2464,6 +2466,14 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notify(id.OrgID, "documents")
+	// A task handed to somebody else is theirs and no longer the creator's to open (a person who is not an admin sees only the
+	// tasks assigned to them), so opening it would be a 404. Land on the list instead.
+	if p.Kind == docs.KindTask && id.Subjects.TaskScoped() {
+		if _, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, d.ID); err != nil {
+			http.Redirect(w, r, "/tasks", http.StatusSeeOther)
+			return
+		}
+	}
 	// Opens the new document by default -- what the "New" panel form wants,
 	// since making one there is usually the start of filling it in. A
 	// grouped list's inline per-group Add row wants the opposite: stay on

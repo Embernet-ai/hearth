@@ -336,6 +336,9 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 	id := auth.From(r.Context())
 	ctx := r.Context()
 
+	// An admin's task list opens on their own tasks, with a picker for anybody else's.
+	viewing := s.taskViewing(r, id, &req)
+
 	// A board needs something to group by, and status is what a board is for.
 	// Table gets the same default now -- an ungrouped table was the biggest
 	// gap between the two views (Board already grouped, Table just listed
@@ -432,6 +435,7 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 		Base:         req.base,
 		Total:        total,
 		ClosedHidden: closedHidden,
+		Viewing:      viewing,
 		Shown:        len(rows),
 		Statuses:     docs.Statuses,
 		People:       s.onlyReachable(r, people),

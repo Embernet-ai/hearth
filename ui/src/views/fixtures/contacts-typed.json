@@ -357,6 +357,7 @@
   "Closed": false,
   "Columns": null,
   "Direct": false,
+  "Everyone": false,
   "Filters": null,
   "GroupBy": {
    "Column": "",
@@ -368,6 +369,7 @@
   "Offset": 0,
   "Sorts": null,
   "SpaceID": null,
+  "TaskAssignee": "",
   "Ungrouped": false
  },
  "Readings": null,
@@ -537,6 +539,7 @@
  "Version": "",
  "ViewKind": "",
  "ViewMode": "",
+ "Viewing": null,
  "WS": null,
  "WSImport": null,
  "Watching": false,

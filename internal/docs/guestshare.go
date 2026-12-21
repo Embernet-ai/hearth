@@ -66,7 +66,7 @@ func (s *Service) ShareWithUntil(ctx context.Context, orgID string, actor core.S
 	if !exists {
 		return fmt.Errorf("%w: person", ErrNotFound)
 	}
-	return s.authz.GrantUntil(ctx, orgID, core.Ref{Type: core.EntityDocument, ID: docID},
+	return s.authz.GrantShared(ctx, orgID, core.Ref{Type: core.EntityDocument, ID: docID},
 		core.Subject{Kind: core.SubjectPrincipal, ID: personID}, level, actor.Principal(), expires)
 }
 
