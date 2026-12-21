@@ -314,7 +314,7 @@
   .nt-grid.list .nt-card { margin: 0; }
   .nt-card.drag { opacity: 0.4; }
   .nt-card h2 { margin: 0 0 0.3rem; font-size: 1rem; }
-  .nt-open { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
+  .nt-open { display: block; width: 100%; min-height: 0; text-align: left; background: none !important; border: 0 !important; padding: 0 !important; box-shadow: none; color: inherit; cursor: pointer; }
   .nt-body { white-space: pre-wrap; margin: 0.2rem 0; overflow-wrap: anywhere; }
   .nt-items { list-style: none; margin: 0.2rem 0; padding: 0; }
   .nt-items .done label { text-decoration: line-through; }
@@ -352,7 +352,7 @@
   :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) { background: var(--nb) !important; color: var(--nf); }
   :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) :is(h2, p, label, .chip, .muted, input, textarea, li, span) { color: var(--nf); }
   :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) button:not(.nt-dot):not(.nt-open) { background: var(--nbtn); color: var(--nf); border: 1px solid var(--nbd); }
-  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) .nt-open { background: transparent; border: 0; }
+  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) .nt-open { background: transparent !important; border: 0 !important; }
   :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) .chip { border-color: var(--nbd); }
   :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) :is(input, textarea)::placeholder { color: var(--nf); opacity: 0.75; }
   :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) .done { opacity: 0.82; }
