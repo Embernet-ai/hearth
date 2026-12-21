@@ -141,6 +141,17 @@
   // Who is in the room, kept fresh after an add or a remove without reloading the page.
   let memberNow: any[] | null = $state(null);
   $effect(() => { chId; memberNow = null; renaming = false; });
+  // a huddle going on in this conversation, looked for when it opens and every twenty seconds while it stays open
+  let huddle: any = $state(null);
+  $effect(() => {
+    const id = chId;
+    huddle = null;
+    if (!id || !settings.meetings) return;
+    const look = async () => { try { const r = await fetch('/meetings/channel/' + id, { credentials: 'same-origin', headers: { Accept: 'application/json' } }); if (r.ok && id === chId) huddle = await r.json(); } catch { /* the next look tries again */ } };
+    look();
+    const t = setInterval(look, 20000);
+    return () => clearInterval(t);
+  });
   const memberList = $derived(memberNow ?? dot?.ChannelMembers ?? []);
   let addPick = $state('');
   let renaming = $state(false);
@@ -519,7 +530,9 @@
         <div class="ttl"><h2>{#if locked}<span class="mico lg" aria-hidden="true">{@render robot()}</span>{:else if !isDM}# {/if}{title}{#if locked}<span class="lockic" title="Locked: only the system posts here" aria-label="Locked">{@render lock()}</span>{/if}</h2>{#if ch.Topic && !isDM}<p class="muted">{ch.Topic}</p>{/if}</div>
         {#if archived}<span class="tag">archived</span>{/if}
         <span class="grow"></span>
-        {#if settings.meetings && ch.Member && !archived && !locked}<form method="post" action="/meetings" class="inline" data-room-meeting><input type="hidden" name="channel" value={chId}><button type="submit" class="ghost small" title="Start a video meeting with this conversation">Meeting</button></form>{/if}
+        {#if settings.meetings && ch.Member && !archived && !locked}<form method="post" action="/meetings" class="inline" data-room-meeting><input type="hidden" name="channel" value={chId}><button type="submit" class="ghost small" title="Start a video meeting with this conversation">Meeting</button></form>
+        <form method="post" action="/meetings" class="inline" data-room-huddle><input type="hidden" name="channel" value={chId}><input type="hidden" name="huddle" value="1"><button type="submit" class="ghost small" title="Start a quick voice call in this conversation">Huddle</button></form>
+        {#if huddle?.id}<a class="chip on" href={'/meetings/' + huddle.id + '?audio=1'} data-huddle-live title={'Started by ' + huddle.by}>In a huddle. Join</a>{/if}{/if}
         <div class="memwrap">
           <button type="button" class="mstack" aria-expanded={membersOpen} aria-label={'Members, ' + memberNames.length} onclick={() => (membersOpen = !membersOpen)}>
             {#each memberList.slice(0, 3) as p}<Avatar id={p.PrincipalID} name={p.Name} cls="sm" />{/each}
