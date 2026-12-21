@@ -162,6 +162,8 @@ type SchedCell struct {
 	Date   string
 	Shifts []SchedShift
 	Hours  float64
+	// Off is who is out on this day, from approved time off: "Out" on a person's own row, names on the month block.
+	Off []string
 }
 
 type SchedRow struct {
@@ -401,8 +403,11 @@ func (s *Server) getSchedule(w http.ResponseWriter, r *http.Request) {
 			pg.Picker = append(pg.Picker, p)
 		}
 		switch pick := q.Get("person"); {
-		case pick == "all":
+		case pick == "all" || pick == "":
+			// The main view is everybody's assigned schedule; a person is shown only when somebody is picked.
 			pg.PersonID, pg.Everyone = "", true
+		case pick == "me":
+			pg.PersonID = id.PrincipalID
 		case pick != "" && known[pick]:
 			pg.PersonID = pick
 			pg.Narrowed = pick != id.PrincipalID
@@ -437,6 +442,11 @@ func (s *Server) getSchedule(w http.ResponseWriter, r *http.Request) {
 		pg.Unpublishable = pg.Unpublished
 	}
 	pg.build(shifts, id.PrincipalID, loc, start, end)
+	if offs, oerr := s.schedule.ApprovedOff(ctx, id.OrgID, start, end); oerr == nil {
+		pg.markOff(offs)
+	} else {
+		s.log.WarnContext(ctx, "schedule: approved time off", "error", oerr)
+	}
 
 	// The rail: time off, swaps, drops and claims, and availability, for whoever decides them.
 	if s.timeoff != nil {
@@ -787,6 +797,38 @@ func (pg *SchedulePage) build(shifts []schedule.Shift, me string, loc *time.Loca
 	}
 	for i, d := range pg.Days {
 		pg.Foot = append(pg.Foot, SchedFoot{Date: d.Date, Hours: strconv.FormatFloat(hours[i], 'f', 1, 64), Heads: len(heads[i])})
+	}
+}
+
+// markOff puts approved time off on the grid: the same time off Time off and the calendars show, wherever it is kept.
+func (pg *SchedulePage) markOff(offs []schedule.Off) {
+	names := map[string]string{}
+	for _, p := range pg.People {
+		names[p.ID] = p.Name
+	}
+	for ri := range pg.Rows {
+		row := &pg.Rows[ri]
+		if row.Open {
+			continue
+		}
+		for ci := range row.Cells {
+			day, err := time.Parse("2006-01-02", row.Cells[ci].Date)
+			if err != nil {
+				continue
+			}
+			for _, o := range offs {
+				if day.Before(o.StartsOn) || day.After(o.EndsOn) {
+					continue
+				}
+				switch {
+				case row.Key == "e:"+o.PersonID:
+					row.Cells[ci].Off = []string{"Out"}
+				case strings.HasPrefix(row.Key, "e:"):
+				case names[o.PersonID] != "" && row.Key == "all":
+					row.Cells[ci].Off = append(row.Cells[ci].Off, names[o.PersonID])
+				}
+			}
+		}
 	}
 }
 

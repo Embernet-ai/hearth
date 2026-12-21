@@ -33,6 +33,7 @@ type Service struct {
 	now    func() time.Time
 	mirror Mirror
 	events Events
+	off    OffLookup
 	// noBackgroundStop is true where a timer can only be stopped by its own person (EmberOPS), so the automatic clock-out
 	// flags a punch that ran long and leaves the timer for the person or their approver.
 	noBackgroundStop bool

@@ -86,6 +86,7 @@ func (s *Server) postDecideTimeOff(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusInternalServerError, "could not save the decision")
 		return
 	}
+	s.caches().cal.forget()
 	http.Redirect(w, r, "/time-off#to-decide", http.StatusSeeOther)
 }
 
@@ -136,6 +137,7 @@ func (s *Server) postChangeTimeOff(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusInternalServerError, "could not change the request")
 		return
 	}
+	s.caches().cal.forget()
 	http.Redirect(w, r, "/time-off?done=Request+changed.+The+person+has+been+told.#to-decide", http.StatusSeeOther)
 }
 
@@ -156,6 +158,7 @@ func (s *Server) postCancelForTimeOff(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusInternalServerError, "could not cancel the request")
 		return
 	}
+	s.caches().cal.forget()
 	http.Redirect(w, r, "/time-off?done=Request+cancelled.+The+person+has+been+told.#to-decide", http.StatusSeeOther)
 }
 

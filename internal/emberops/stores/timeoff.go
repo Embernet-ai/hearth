@@ -12,6 +12,7 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/emberops"
+	"github.com/Embernet-ai/hearth/internal/schedule"
 	"github.com/Embernet-ai/hearth/internal/timeoff"
 )
 
@@ -622,4 +623,19 @@ func (s *TimeOff) CancelFor(ctx context.Context, orgID, actorID, id, note string
 		s.Notify.TimeOffChanged(ctx, orgID, actorID, &after, note)
 	}
 	return nil
+}
+
+// ApprovedBetween is everybody's approved time off overlapping the window, for the schedule grid and its shift checks.
+func (s *TimeOff) ApprovedBetween(ctx context.Context, from, to time.Time) ([]schedule.Off, error) {
+	rs, err := s.list(ctx, []emberops.Filter{emberops.F("status", "approved"),
+		{Field: "ends_on", Op: ">=", Value: from.Format("2006-01-02")},
+		{Field: "starts_on", Op: "<=", Value: to.Format("2006-01-02")}}, 1000)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]schedule.Off, 0, len(rs))
+	for _, r := range rs {
+		out = append(out, schedule.Off{PersonID: r.RequesterID, Name: r.RequesterName, StartsOn: r.StartsOn, EndsOn: r.EndsOn})
+	}
+	return out, nil
 }

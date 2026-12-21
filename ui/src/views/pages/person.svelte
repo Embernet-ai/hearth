@@ -311,6 +311,14 @@
           <button  type="submit"  class="small">Reinstate</button>
         {/if}
       </form>
+      {#if F.t(F.eq(v_p?.Status, "active"))}
+      <form  method="post"  action={"/people/" + S(v_id) + "/status"}  class="row"  data-delete-person  data-confirm={"Delete " + S(v_p?.DisplayName) + "? They are archived: they can't sign in and drop off every roster and picker. Reinstate brings them back."}>
+        <input  type="hidden"  name="back"  value={S(v_back)}>
+        <input  type="hidden"  name="status"  value="suspended">
+        <button  type="submit"  class="ghost small">Delete</button>
+        <span  class="muted small">Archives them and takes them off the active roster, schedule, chat and every picker. Nothing is erased, and Reinstate restores them.</span>
+      </form>
+      {/if}
       <form  method="post"  action={"/people/" + S(v_id) + "/password-link"}  class="row"              data-confirm={"Make a new set-password link for " + S(v_p?.DisplayName) + "? Any link they already have stops working."}>
         <input  type="hidden"  name="back"  value={S(v_back)}>
         <button  type="submit"  class="ghost small">Reset password</button>

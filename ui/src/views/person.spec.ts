@@ -27,7 +27,15 @@ describe('a person\'s page', () => {
   test('does not offer to suspend to somebody who cannot, or to anybody on the owner\'s own account', () => {
     expect(forms(draw('person', fixture('person-not-admin')), '/people/p1/status')).toHaveLength(0);
     expect(forms(draw('person', fixture('person-of-the-owner')), '/people/p1/status')).toHaveLength(0);
-    expect(forms(draw('person', fixture('person-everything')), '/people/p1/status')).toHaveLength(1);
+    expect(forms(draw('person', fixture('person-everything')), '/people/p1/status')).toHaveLength(2);
+  });
+
+  // Delete archives the person (the same restorable status as Suspend) and is offered only on an active account.
+  test('offers Delete on an active account, which archives rather than erases', () => {
+    const del = forms(draw('person', fixture('person-everything')), '/people/p1/status').filter((f) => f.hasAttribute('data-delete-person'));
+    expect(del).toHaveLength(1);
+    expect(del[0].querySelector('input[name=status]')?.getAttribute('value')).toBe('suspended');
+    expect(del[0].textContent).toContain('Reinstate restores');
   });
 
   // Somebody who is not an admin (HR holding People, say) reads the same facts about a person and gets no control that moves them.

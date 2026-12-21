@@ -256,3 +256,43 @@ func (s *Service) Resync(ctx context.Context) error {
 	}
 	return firstErr
 }
+
+// Off is one stretch of approved time off, whole days, both ends included.
+type Off struct {
+	PersonID string
+	Name     string
+	StartsOn time.Time
+	EndsOn   time.Time
+}
+
+// OffLookup reads approved time off overlapping [from, to] (dates) for everybody. The EmberOPS back end sets it, because time
+// off is kept there and Postgres holds none of it; nil reads Postgres.
+type OffLookup func(ctx context.Context, orgID string, from, to time.Time) ([]Off, error)
+
+// WithOff switches schedule onto a back end that keeps time off elsewhere.
+func (s *Service) WithOff(o OffLookup) *Service { s.off = o; return s }
+
+// ApprovedOff is who is out, and when, over a window. The schedule grid and the shift checks both read it, so what a manager
+// sees on the grid and what warns them on a shift are the same answer, wherever time off is kept.
+func (s *Service) ApprovedOff(ctx context.Context, orgID string, from, to time.Time) ([]Off, error) {
+	if s.off != nil {
+		return s.off(ctx, orgID, from, to)
+	}
+	rows, err := s.db.Query(ctx, `SELECT r.requester_id::text, COALESCE(p.display_name, ''), r.starts_on, r.ends_on FROM time_off_requests r
+		LEFT JOIN principals p ON p.id = r.requester_id
+		WHERE r.org_id = $1 AND r.status = 'approved' AND r.starts_on <= $3::date AND r.ends_on >= $2::date`,
+		orgID, from.Format("2006-01-02"), to.Format("2006-01-02"))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Off
+	for rows.Next() {
+		var o Off
+		if err := rows.Scan(&o.PersonID, &o.Name, &o.StartsOn, &o.EndsOn); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
