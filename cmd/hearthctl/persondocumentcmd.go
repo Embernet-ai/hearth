@@ -5,6 +5,7 @@ package main
 //
 //	hearthctl person-document -as ADMIN -person EMAIL -name NAME -file PATH [-description D] [-expires YYYY-MM-DD]   what would be filed
 //	hearthctl person-document -as ADMIN -person EMAIL -name NAME -file PATH ... -apply                               file it
+//	hearthctl person-document ... -filename NAME.pdf   the name the file downloads as (default: the base name of -file)
 //	hearthctl person-document ... -replace -apply   when a live document of that name exists, file the new one and archive the old
 //
 // -replace archives the old document through schedule.Service.ArchiveDocument, the call POST /v1/schedule/documents/{id}/archive
@@ -146,6 +147,15 @@ func replacePersonDocument(ctx context.Context, d personDocDeps, orgID, actorID,
 	return nil
 }
 
+// personDocFilename is the name the stored file downloads as: -filename when given (its base name only, so it cannot carry a path),
+// otherwise the base name of the file read, which is "file" when the file is mounted by hearthctl-job.sh.
+func personDocFilename(flagName, path string) string {
+	if n := strings.TrimSpace(flagName); n != "" {
+		return filepath.Base(n)
+	}
+	return filepath.Base(path)
+}
+
 func runPersonDocument(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("person-document", flag.ExitOnError)
 	dsn := envFlag(fs, "dsn", "HEARTH_DATABASE_URL", "Postgres URL, or HEARTH_DATABASE_URL")
@@ -153,6 +163,7 @@ func runPersonDocument(ctx context.Context, args []string) error {
 	person := fs.String("person", "", "email of the person whose profile it goes on (required)")
 	name := fs.String("name", "", "the document's name on the profile (required)")
 	file := fs.String("file", "", "the PDF to file (required)")
+	filename := fs.String("filename", "", "the name the stored file downloads as, for example Cybersecurity-Awareness-Certificate-Eric-Seme.pdf (default: the base name of -file)")
 	desc := fs.String("description", "", "a line about it")
 	expires := fs.String("expires", "", "when it runs out, YYYY-MM-DD (empty for never)")
 	replace := fs.Bool("replace", false, "when a live document of that name exists, archive it and file this one in its place")
@@ -166,7 +177,7 @@ func runPersonDocument(ctx context.Context, args []string) error {
 	if strings.TrimSpace(*dsn) == "" {
 		return errors.New("a database is required: -dsn or HEARTH_DATABASE_URL")
 	}
-	in := personDocInput{Name: *name, Description: *desc, Filename: filepath.Base(*file), Replace: *replace}
+	in := personDocInput{Name: *name, Description: *desc, Filename: personDocFilename(*filename, *file), Replace: *replace}
 	if *expires != "" {
 		t, err := time.Parse("2006-01-02", *expires)
 		if err != nil {
