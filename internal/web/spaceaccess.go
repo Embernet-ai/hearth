@@ -119,6 +119,29 @@ func (s *Server) postReportsExempt(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// postPhone: POST /people/{id}/phone, the number on somebody's profile. A person sets their own and an owner or super admin anybody's.
+func (s *Server) postPhone(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	err := s.auth.SetPhone(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), r.FormValue("phone"))
+	switch {
+	case err == nil:
+		http.Redirect(w, r, backTo(r, "/people/"+r.PathValue("id")), http.StatusSeeOther)
+	case errors.Is(err, auth.ErrPhone):
+		s.fail(w, r, http.StatusBadRequest, "that does not look like a phone number: use digits, spaces, dashes and a leading plus")
+	case errors.Is(err, auth.ErrNotOwner):
+		s.fail(w, r, http.StatusForbidden, "only the person, the owner or a super admin can change that")
+	case errors.Is(err, auth.ErrNoPerson):
+		s.fail(w, r, http.StatusNotFound, "no such person")
+	default:
+		s.log.ErrorContext(r.Context(), "set phone", "error", err)
+		s.fail(w, r, http.StatusInternalServerError, "could not change that")
+	}
+}
+
 func (s *Server) postContractor(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	if err := r.ParseForm(); err != nil {

@@ -74,6 +74,10 @@ class Api(private val store: Store) {
         post("/app/time-off", JSONObject().put("starts_on", startsOn).put("ends_on", endsOn).put("kind", kind).put("reason", reason))
     fun decideTimeOff(id: String, approve: Boolean): JSONObject = post("/app/time-off/$id/decide", JSONObject().put("approve", approve))
     fun checklist(docId: String): JSONArray = get("/app/documents/$docId/checklist").optJSONArray("steps") ?: JSONArray()
+    /** The forms taking answers, one form with its questions, and one finished set of answers (question id to value). */
+    fun forms(): JSONArray = get("/app/forms").optJSONArray("forms") ?: JSONArray()
+    fun form(id: String): JSONObject = get("/app/forms/$id")
+    fun answerForm(id: String, answers: JSONObject): JSONObject = post("/app/forms/$id/responses", JSONObject().put("answers", answers))
     fun people(q: String): JSONArray = get("/app/people?q=${Uri.encode(q)}").optJSONArray("people") ?: JSONArray()
     fun search(q: String): JSONArray = get("/api/search?q=${Uri.encode(q)}&size=20").optJSONArray("hits") ?: JSONArray()
     fun contacts(q: String): JSONArray = get("/api/v1/contacts?q=${Uri.encode(q)}").optJSONArray("contacts") ?: JSONArray()

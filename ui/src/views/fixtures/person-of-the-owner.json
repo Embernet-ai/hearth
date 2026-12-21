@@ -403,6 +403,7 @@
   "Guest": false,
   "IsOwner": true,
   "LastLoginAt": null,
+  "Phone": "",
   "PrincipalID": "p1",
   "ReportsExempt": false,
   "Status": "active"
@@ -422,6 +423,7 @@
    "Guest": false,
    "IsOwner": false,
    "LastLoginAt": null,
+   "Phone": "",
    "PrincipalID": "p1",
    "ReportsExempt": false,
    "Status": "active"
@@ -434,6 +436,7 @@
    "Guest": false,
    "IsOwner": false,
    "LastLoginAt": null,
+   "Phone": "",
    "PrincipalID": "p2",
    "ReportsExempt": false,
    "Status": "active"

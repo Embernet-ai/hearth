@@ -30,7 +30,17 @@
   <p  class="muted small">
     {#if F.t(v_p?.Email)}{v_p?.Email}{:else}Signs in with single sign-on{/if} &middot;
     last seen {#if F.t(v_p?.LastLoginAt)}{F.ago(v_p?.LastLoginAt)}{:else}never{/if}
+    {#if F.t(v_p?.Phone)} &middot; <a  href={"tel:" + S(v_p?.Phone)}>{v_p?.Phone}</a>{/if}
   </p>
+  {#if v_id === dot?.Identity?.PrincipalID || F.t(dot?.IsAdmin)}
+    <form  method="post"  action={"/people/" + S(v_id) + "/phone"}  class="row">
+      <input  type="hidden"  name="back"  value={S(v_back)}>
+      <label  for="pphone"  class="muted">Phone number</label>
+      <input  id="pphone"  type="tel"  name="phone"  value={S(v_p?.Phone)}  maxlength="32"  autocomplete="tel"  placeholder="+1 216 555 0100">
+      <button  type="submit"  class="ghost small">Save</button>
+      <span  class="muted small">Shown to everyone on staff in the phone and tablet app, with a Call button. Leave it empty to take it off.</span>
+    </form>
+  {/if}
   {#if v_id !== dot?.Identity?.PrincipalID && F.t(F.eq(v_p?.Status, "active"))}
     <form  method="post"  action="/dm"  class="inline"><input  type="hidden"  name="people"  value={S(v_id)}><button  type="submit"  class="primary small">Message</button></form>
   {/if}

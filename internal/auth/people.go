@@ -63,7 +63,9 @@ type Person struct {
 	// do file still counts as filed.
 	ReportsExempt bool
 	// Guest marks somebody from outside the company who signed in with the guest role.
-	Guest       bool
+	Guest bool
+	// Phone is the number on file for reaching them, empty when there is none.
+	Phone       string
 	LastLoginAt *time.Time
 	CreatedAt   time.Time
 }
@@ -394,7 +396,7 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT p.id::text, p.display_name, p.status, p.created_at,
 		       COALESCE(lc.email::text, ui.email::text, ''),
-		       GREATEST(lc.last_login_at, ui.last_seen), p.contractor, p.guest, p.reports_exempt
+		       GREATEST(lc.last_login_at, ui.last_seen), p.contractor, p.guest, p.reports_exempt, p.phone
 		FROM principals p
 		LEFT JOIN local_credentials lc ON lc.principal_id = p.id
 		LEFT JOIN (
@@ -413,7 +415,7 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 	for rows.Next() {
 		var p Person
 		if err := rows.Scan(&p.PrincipalID, &p.DisplayName, &p.Status,
-			&p.CreatedAt, &p.Email, &p.LastLoginAt, &p.Contractor, &p.Guest, &p.ReportsExempt); err != nil {
+			&p.CreatedAt, &p.Email, &p.LastLoginAt, &p.Contractor, &p.Guest, &p.ReportsExempt, &p.Phone); err != nil {
 			return nil, fmt.Errorf("auth: scan person: %w", err)
 		}
 		p.IsOwner = p.PrincipalID == owner
@@ -525,6 +527,82 @@ func (s *Service) SetReportsExempt(ctx context.Context, orgID, actorID, principa
 		OrgID: orgID, ActorID: actorID, Action: audit.ActionPersonReportsExempt,
 		EntityType: "principal", EntityID: principalID,
 		Before: map[string]any{"reports_exempt": before}, After: map[string]any{"reports_exempt": on},
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ErrPhone is a phone number that cannot be one.
+var ErrPhone = errors.New("auth: that is not a phone number")
+
+// TidyPhone keeps the digits and the marks people write numbers with (a leading plus, spaces, dashes, dots, brackets and an x for an extension),
+// collapses the spaces, and refuses anything with fewer than seven or more than twenty digits (an extension counts). Empty is allowed and means no number.
+func TidyPhone(in string) (string, error) {
+	in = strings.TrimSpace(in)
+	if in == "" {
+		return "", nil
+	}
+	var b strings.Builder
+	digits := 0
+	for i, r := range in {
+		switch {
+		case r >= '0' && r <= '9':
+			digits++
+			b.WriteRune(r)
+		case r == '+' && i == 0, r == ' ', r == '-', r == '.', r == '(', r == ')', r == 'x', r == 'X':
+			b.WriteRune(r)
+		default:
+			return "", ErrPhone
+		}
+	}
+	if digits < 7 || digits > 20 || b.Len() > 32 {
+		return "", ErrPhone
+	}
+	return strings.Join(strings.Fields(b.String()), " "), nil
+}
+
+// SetPhone puts a phone number on somebody's profile, or takes it off when phone is empty. A person sets their own; an owner or super admin sets anybody's.
+func (s *Service) SetPhone(ctx context.Context, orgID, actorID, principalID, phone string) error {
+	phone, err := TidyPhone(phone)
+	if err != nil {
+		return err
+	}
+	if principalID != actorID {
+		admin, err := s.IsAdmin(ctx, orgID, actorID)
+		if err != nil {
+			return err
+		}
+		if !admin {
+			return ErrNotOwner
+		}
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("auth: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var before string
+	err = tx.QueryRow(ctx, `
+		SELECT phone FROM principals
+		 WHERE id = $1::uuid AND org_id = $2 AND kind = 'user' FOR UPDATE`,
+		principalID, orgID).Scan(&before)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNoPerson
+	}
+	if err != nil {
+		return fmt.Errorf("auth: read phone: %w", err)
+	}
+	if before == phone {
+		return tx.Commit(ctx)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE principals SET phone = $3, updated_at = now() WHERE id = $1::uuid AND org_id = $2`, principalID, orgID, phone); err != nil {
+		return fmt.Errorf("auth: set phone: %w", err)
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{
+		OrgID: orgID, ActorID: actorID, Action: audit.ActionPersonPhone,
+		EntityType: "principal", EntityID: principalID,
+		Before: map[string]any{"phone": before}, After: map[string]any{"phone": phone},
 	}); err != nil {
 		return err
 	}
