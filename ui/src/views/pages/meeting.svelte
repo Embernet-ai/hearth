@@ -11,7 +11,7 @@
   {#if j}
     {#key j.Room}
       <MeetingRoom url={S(j.URL)} token={S(j.Token)} name={S(pg?.Identity?.DisplayName)} host={!!j.Host} recording={!!j.Recording}
-        dialIn={S(j.DialIn)} pin={S(j.Pin)} meetingId={S(j.ID)} captions={!!pg?.Meet?.Captions} seed={pg?.Meet?.Seed ?? null} />
+        dialIn={S(j.DialIn)} pin={S(j.Pin)} meetingId={S(j.ID)} captions={!!pg?.Meet?.Captions} audioOnly={!!pg?.Meet?.AudioOnly} seed={pg?.Meet?.Seed ?? null} />
     {/key}
   {/if}
 </section>

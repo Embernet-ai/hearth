@@ -1697,6 +1697,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /settings/blocklist/{id}/remove", s.postBlocklistRemove)
 	authed.HandleFunc("GET /meetings", s.getMeetings)
 	authed.HandleFunc("POST /meetings", s.postMeetingStart)
+	authed.HandleFunc("GET /meetings/channel/{cid}", s.getMeetingOfChannel)
 	authed.HandleFunc("GET /meetings/{id}", s.getMeeting)
 	authed.HandleFunc("POST /meetings/{id}/breakout/{n}", s.postMeetingBreakout)
 	authed.HandleFunc("POST /meetings/{id}/breakouts/close", s.postMeetingBreakoutsClose)

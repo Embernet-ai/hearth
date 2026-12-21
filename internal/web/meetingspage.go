@@ -13,6 +13,7 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/assistant"
 	"github.com/Embernet-ai/hearth/internal/auth"
+	"github.com/Embernet-ai/hearth/internal/channels"
 	"github.com/Embernet-ai/hearth/internal/meetings"
 )
 
@@ -32,6 +33,8 @@ type MeetPage struct {
 	Admin bool
 	// Captions says a transcription model is connected, so the room can write live captions.
 	Captions bool
+	// AudioOnly joins with the camera off, as a huddle does.
+	AudioOnly bool
 }
 
 func (s *Server) meetOn() bool { return s.meet != nil && s.meet.On() }
@@ -93,14 +96,34 @@ func (s *Server) postMeetingStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := auth.From(r.Context())
+	// A huddle is a quick voice call in a conversation: the same meeting, joined with the camera off, with a line in the conversation so the others can
+	// join with a click. Pressing it while a call is already going on in that conversation joins that call and says nothing more.
+	huddle := r.FormValue("huddle") == "1" && r.FormValue("channel") != ""
+	title := r.FormValue("title")
+	fresh := false
+	if huddle {
+		if title == "" {
+			title = "Huddle"
+		}
+		fresh = s.meet.ForChannel(r.Context(), id.OrgID, r.FormValue("channel")) == nil
+	}
 	m, err := s.meet.Start(r.Context(), id.OrgID, id.PrincipalID, meetings.StartParams{
-		Title: r.FormValue("title"), EventID: r.FormValue("event"), ChannelID: r.FormValue("channel"),
+		Title: title, EventID: r.FormValue("event"), ChannelID: r.FormValue("channel"),
 	})
 	if err != nil {
 		s.meetErr(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/meetings/"+url.PathEscape(m.ID), http.StatusSeeOther)
+	to := "/meetings/" + url.PathEscape(m.ID)
+	if huddle {
+		to += "?audio=1"
+		if fresh && s.channels != nil {
+			if _, err := s.channels.Post(r.Context(), id.OrgID, id.Subjects, channels.PostParams{ChannelID: m.ChannelID, Body: "started a huddle. Join: " + to}); err != nil {
+				s.log.WarnContext(r.Context(), "huddle notice", "error", err)
+			}
+		}
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 func (s *Server) getMeeting(w http.ResponseWriter, r *http.Request) {
@@ -114,7 +137,7 @@ func (s *Server) getMeeting(w http.ResponseWriter, r *http.Request) {
 		s.meetErr(w, r, err)
 		return
 	}
-	s.render(w, r, "meeting", page{Title: j.Title, Meet: &MeetPage{On: true, Join: j, Me: id.PrincipalID, DialIn: j.DialIn, Captions: s.ai != nil && s.ai.TranscribeEnabled()}})
+	s.render(w, r, "meeting", page{Title: j.Title, Meet: &MeetPage{On: true, Join: j, Me: id.PrincipalID, DialIn: j.DialIn, Captions: s.ai != nil && s.ai.TranscribeEnabled(), AudioOnly: r.URL.Query().Get("audio") == "1"}})
 }
 
 // postMeetingVerb is end, record and record-stop on a meeting the person started.
@@ -215,4 +238,25 @@ func (s *Server) postMeetingBreakoutsClose(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	s.writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// getMeetingOfChannel says which meeting is going on in a conversation the person is in, so the conversation can show a huddle in progress.
+func (s *Server) getMeetingOfChannel(w http.ResponseWriter, r *http.Request) {
+	if !s.meetOn() {
+		s.writeJSON(w, http.StatusOK, map[string]string{"id": ""})
+		return
+	}
+	id := auth.From(r.Context())
+	open, err := s.meet.Open(r.Context(), id.OrgID, id.PrincipalID)
+	if err != nil {
+		s.writeJSON(w, http.StatusOK, map[string]string{"id": ""})
+		return
+	}
+	for _, m := range open {
+		if m.ChannelID == r.PathValue("cid") {
+			s.writeJSON(w, http.StatusOK, map[string]string{"id": m.ID, "title": m.Title, "by": m.StartedByName})
+			return
+		}
+	}
+	s.writeJSON(w, http.StatusOK, map[string]string{"id": ""})
 }

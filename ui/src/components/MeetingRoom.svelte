@@ -6,8 +6,8 @@
 
   type Tile = { id: string; name: string; me: boolean; camOn: boolean; micOn: boolean; speaking: boolean; screen: boolean; hand?: boolean; el?: HTMLElement };
   type Poll = { id: string; q: string; opts: string[]; by: string; open: boolean };
-  let { url, token, name, host = false, recording = false, title = '', dialIn = '', pin = '', meetingId = '', captions = false, seed = null }:
-    { url: string; token: string; name: string; host?: boolean; recording?: boolean; title?: string; dialIn?: string; pin?: string; meetingId?: string; captions?: boolean; seed?: Tile[] | null } = $props();
+  let { url, token, name, host = false, recording = false, title = '', dialIn = '', pin = '', meetingId = '', captions = false, audioOnly = false, seed = null }:
+    { url: string; token: string; name: string; host?: boolean; recording?: boolean; title?: string; dialIn?: string; pin?: string; meetingId?: string; captions?: boolean; audioOnly?: boolean; seed?: Tile[] | null } = $props();
 
   let room: Room | null = null;
   // The recording state is held here so the button and the badge change the moment the server says yes, whatever the page does with its own data.
@@ -33,7 +33,8 @@
   let phase = $state<'joining' | 'live' | 'left' | 'failed'>(seed ? 'live' : 'joining');
   let err = $state('');
   let mic = $state(true);
-  let cam = $state(true);
+  // svelte-ignore state_referenced_locally
+  let cam = $state(!audioOnly);
   let sharing = $state(false);
   // the side panel: who is here, the poll, or the breakout rooms
   let panel = $state<'' | 'people' | 'poll' | 'rooms'>('');
