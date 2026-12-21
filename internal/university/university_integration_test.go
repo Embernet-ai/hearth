@@ -323,3 +323,41 @@ func TestTrainingAdminFollowsExecutiveBothWays(t *testing.T) {
 		t.Errorf("an empty Executive changed a grant")
 	}
 }
+
+func TestRescheduleMovesTheAssignmentTheTaskAndTellsThePerson(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	_ = f.svc.SeedAssigners(ctx, f.org, []string{"boss@example.invalid"})
+	old := time.Date(2027, 1, 18, 23, 59, 0, 0, time.UTC)
+	in := university.AssignInput{OrgID: f.org, AssignerID: f.boss, People: []string{f.emp}, Course: "safety-101", CourseTitle: "Safety 101", DueAt: &old}
+	if _, err := f.svc.Assign(ctx, in, f.task(t)); err != nil {
+		t.Fatal(err)
+	}
+	nd := time.Date(2027, 1, 29, 23, 59, 0, 0, time.UTC)
+	var movedDoc string
+	var moved, told int
+	move := func(_ context.Context, doc string, d *time.Time) error { moved++; movedDoc = doc; return nil }
+	note := func(_ context.Context, _, title string, d *time.Time) error { told++; return nil }
+
+	if _, err := f.svc.Reschedule(ctx, f.org, f.emp, f.emp, "safety-101", &nd, move, note); err != university.ErrNotAssigner {
+		t.Fatalf("a person who is not an assigner got %v, want ErrNotAssigner", err)
+	}
+	changed, err := f.svc.Reschedule(ctx, f.org, f.boss, f.emp, "safety-101", &nd, move, note)
+	if err != nil || !changed {
+		t.Fatalf("changed %v err %v", changed, err)
+	}
+	var got time.Time
+	if err := f.pools.Web.QueryRow(ctx, `SELECT due_at FROM university_assignments WHERE org_id=$1 AND principal_id=$2`, f.org, f.emp).Scan(&got); err != nil || !got.Equal(nd) {
+		t.Fatalf("due_at %v, want %v (%v)", got, nd, err)
+	}
+	if moved != 1 || told != 1 || movedDoc == "" {
+		t.Fatalf("task moved %d, person told %d, doc %q", moved, told, movedDoc)
+	}
+	// The same date again is left alone: no second move, no second note.
+	if changed, err := f.svc.Reschedule(ctx, f.org, f.boss, f.emp, "safety-101", &nd, move, note); err != nil || changed || moved != 1 || told != 1 {
+		t.Fatalf("a date already set must be left alone: %v %v moved %d told %d", changed, err, moved, told)
+	}
+	if _, err := f.svc.Reschedule(ctx, f.org, f.boss, f.emp, "no-such-course", &nd, move, note); err == nil {
+		t.Fatal("a person with no open assignment of the course must be refused")
+	}
+}
