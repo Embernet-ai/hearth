@@ -33,3 +33,7 @@ test('the composer wraps, unwraps, and sets sizes', () => {
   assert.equal(sizeSelection('hello [size=large]world[/size]', 18, 23, 'huge').text, 'hello [size=huge]world[/size]');
   assert.equal(sizeSelection('hello [size=large]world[/size]', 18, 23, '').text, 'hello world');
 });
+test('a huddle join line becomes one link that opens the meeting', () => {
+  assert.equal(renderChat('started a huddle. Join: https://hearth.fireballz.ai/meetings/ab12-cd?audio=1'), 'started a huddle. Join: <a href="https://hearth.fireballz.ai/meetings/ab12-cd?audio=1" class="huddle-join">Join the huddle</a>');
+  assert.equal(renderChat('started a huddle. Join: /meetings/ab12-cd?audio=1'), 'started a huddle. Join: <a href="/meetings/ab12-cd?audio=1" class="huddle-join">Join the huddle</a>');
+});

@@ -126,3 +126,23 @@ func TestA200IsLeftAloneWithNoVordTokenOrOnAWrite(t *testing.T) {
 		t.Fatalf("a POST: got %d, want 200", rec.Code)
 	}
 }
+
+// wrapOnly is a middleware writer: it unwraps to the real one and has no Flush of its own, as the access log and metrics writers do.
+type wrapOnly struct{ http.ResponseWriter }
+
+func (w wrapOnly) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// An event stream behind the expiry writer must still reach the client at once: a flush goes down the wrapped writers to the real one.
+func TestFlushReachesTheClientThroughWrappedWriters(t *testing.T) {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/events", nil)
+	ctx, watch := emberops.WithAuthWatch(req.Context())
+	e := &expiryWriter{ResponseWriter: wrapOnly{rec}, s: &Service{}, r: req.WithContext(ctx), watch: watch}
+	_, _ = e.Write([]byte("event: message\n\n"))
+	if err := http.NewResponseController(e).Flush(); err != nil {
+		t.Fatalf("flush: %v", err)
+	}
+	if !rec.Flushed {
+		t.Fatal("the flush never reached the real writer, so a live event would sit in the buffer")
+	}
+}

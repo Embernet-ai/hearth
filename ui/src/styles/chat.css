@@ -179,6 +179,10 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
   .chatapp, .chatapp.hasthread { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - var(--topbar)); font-size: 16px; }
   .chatapp:not(.listonly) .cl { display: none; }
   .chatapp.listonly .cv { display: none; }
+  .chatapp.listonly:has(.sres) { grid-template-rows: auto minmax(0, 1fr); }
+  .chatapp.listonly:has(.sres) .cv { display: flex; }
+  .chatapp.listonly:has(.sres) .cl { min-height: 0; border-right: 0; }
+  .chatapp.listonly:has(.sres) .cl .cllist, .chatapp.listonly:has(.sres) .cl .chips, .chatapp.listonly:has(.sres) .cl .cpanes { display: none; }
   .chips { display: flex; }
   .crow { min-height: 48px; }
   .crow.dm { min-height: 64px; }
@@ -338,3 +342,23 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .cv .panewrap { flex: 1; overflow: auto; padding: 16px 20px; }
 .cv .paneback { display: none; margin-bottom: 8px; color: var(--muted); text-decoration: none; }
 @media (max-width: 800px) { .cv .paneback { display: inline-block; } }
+
+/* search results: the whole conversation pane, one dense row per message */
+.sres { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.shead { display: flex; align-items: baseline; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.shead h2 { margin: 0; font-size: 17px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shead .q { color: var(--accent); }
+.shead .ghost { margin-left: auto; }
+.slist { flex: 1; overflow-y: auto; }
+.shit { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; padding: 10px 20px; color: var(--fg); text-decoration: none; border-bottom: 1px solid var(--line); }
+.shit:hover, .shit:focus-visible { background: var(--hover); outline: 0; }
+.shit .sb { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.shit .sm { display: flex; align-items: baseline; gap: 10px; font-size: 13px; color: var(--muted); min-width: 0; }
+.shit .sm strong { color: var(--fg); font-size: 14px; }
+.shit .sch { background: var(--tint); color: var(--accent); border-radius: 999px; padding: 0 8px; font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+.shit .sm time { margin-left: auto; white-space: nowrap; font-size: 12px; }
+.shit .sx { font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.shit mark { background: color-mix(in srgb, var(--accent-dim) 28%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.msg.flash { animation: hitflash 2.5s ease-out; }
+@keyframes hitflash { 0%, 40% { background: color-mix(in srgb, var(--accent-dim) 22%, transparent); } 100% { background: transparent; } }
+@media (max-width: 720px) { .shit { padding: 10px 12px; } .shead { padding: 10px 12px; } }

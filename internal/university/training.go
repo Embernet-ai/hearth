@@ -67,7 +67,9 @@ func (s *Service) staff(ctx context.Context, orgID string) ([]Owing, error) {
 		SELECT p.id::text, COALESCE(NULLIF(p.display_name, ''), p.handle::text, ''), COALESCE(p.handle::text, ''), min(i.email)
 		  FROM principals p JOIN `+signins+` i ON i.principal_id = p.id
 		 WHERE p.org_id = $1 AND p.kind = 'user' AND p.status = 'active' AND NOT p.guest AND NOT p.contractor AND NOT p.automation
-		 GROUP BY p.id ORDER BY 2, 1`, orgID)
+		 GROUP BY p.id
+		 HAVING bool_and(i.email !~ '^(account|proof)\+') -- proof accounts (account+...@, proof+...@) are never staff: never owed, never pinged
+		 ORDER BY 2, 1`, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("university: staff: %w", err)
 	}
