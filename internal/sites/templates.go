@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -211,9 +212,59 @@ func (s *Service) EnsureForSpaces(ctx context.Context, orgID string) error {
 				break
 			}
 		}
-		if lastErr != nil && !errors.Is(lastErr, ErrTaken) {
+		// ErrBad here is another replica having made this department's site a moment before: the next department is next.
+		if lastErr != nil && !errors.Is(lastErr, ErrTaken) && !errors.Is(lastErr, ErrBad) {
 			return lastErr
 		}
 	}
 	return nil
+}
+
+// EnsureAll makes the sites every organization's departments and projects are due.
+func (s *Service) EnsureAll(ctx context.Context) error {
+	rows, err := s.db.Query(ctx, `SELECT id::text FROM orgs`)
+	if err != nil {
+		return err
+	}
+	var orgs []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		orgs = append(orgs, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var first error
+	for _, o := range orgs {
+		if err := s.EnsureForSpaces(ctx, o); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+// Keep gives every department and project its site at startup and then every few minutes, so a team has its intranet without anybody opening Sites first,
+// whoever made the department (the page, an import, an agent). It stops when ctx ends.
+func (s *Service) Keep(ctx context.Context, every time.Duration, log *slog.Logger) {
+	run := func() {
+		if err := s.EnsureAll(ctx); err != nil && ctx.Err() == nil {
+			log.Warn("sites for departments", "error", err)
+		}
+	}
+	run()
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			run()
+		}
+	}
 }

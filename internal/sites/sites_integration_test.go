@@ -361,3 +361,23 @@ func TestNewsVersionsApprovalAndSocial(t *testing.T) {
 		t.Fatalf("hub news: %d", len(hn))
 	}
 }
+
+// Every department and project has its site with nobody opening Sites: the startup sweep makes them for every organization, a project under a
+// department included, and running it again changes nothing.
+func TestEnsureAllMakesSitesForEveryDepartmentAndProject(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	project := uuid.NewString()
+	if _, err := f.pools.Web.Exec(ctx, `INSERT INTO spaces (id, org_id, parent_id, name, kind, created_by) VALUES ($1,$2,$3,'Line 4 rebuild','project',$4)`, project, f.org, f.space, f.owner); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := f.s.EnsureAll(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var n int
+	if err := f.pools.Web.QueryRow(ctx, `SELECT count(*) FROM sites WHERE org_id=$1 AND space_id = ANY($2::uuid[]) AND archived_at IS NULL`, f.org, []string{f.space, project}).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("a site for the department and for its project: %d %v", n, err)
+	}
+}

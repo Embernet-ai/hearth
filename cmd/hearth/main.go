@@ -173,6 +173,7 @@ func run() error {
 		"endpoint", store.InternalEndpoint())
 
 	azSvc := authz.New(pools.Web)
+	sitesSvc := sites.New(pools.Web, azSvc)
 	calendarSvc := calendar.New(pools.Web)
 
 	// Encryption, for the few values that must be read back rather than hashed.
@@ -814,7 +815,7 @@ func run() error {
 		Teams:        set.Teams, Audit: auditSvc, SCIM: scimSvc, Authz: azSvc,
 		CRMForms: crmFormsFor(formsClient), CRMMarketing: crmMarketingFor(pools, marketingClient), Audience: audSvc, MailTools: mailToolsSvc, Marketing: marketingClient, Remote: remoteArchive, Forms: formsClient, Social: socialClient, GitHub: github.NewService(pools.Web, githubSealer(box), nil), Tools: toolCards, PhoneURL: tools.PhoneBase(cfg.PhoneURL),
 		Calendar: set.Calendar, DAV: davPW, DAVServer: davServer, Google: googleSvc, Microsoft: msSvc, Connect: connectSvc, Box: sealerOf(box),
-		Queue: queue, Relay: relay, Hub: hub, Collab: collabEngine, Comments: commentSvc, Notes: quicknotes.New(pools.Web), Sites: sites.New(pools.Web, azSvc), DLP: dlp.New(pools.Web), DeckQA: deckQASvc, DeckPub: deckPubSvc, ESign: esignSvc, OIDC: oidcRP,
+		Queue: queue, Relay: relay, Hub: hub, Collab: collabEngine, Comments: commentSvc, Notes: quicknotes.New(pools.Web), Sites: sitesSvc, DLP: dlp.New(pools.Web), DeckQA: deckQASvc, DeckPub: deckPubSvc, ESign: esignSvc, OIDC: oidcRP,
 		OIDCName: cfg.OIDCName, HideLocalLogin: !cfg.LocalLoginForm,
 		NotifyDB: pools.Web, WorkerOn: cfg.WorkerEnabled,
 		Version:    cfg.Version,
@@ -990,6 +991,7 @@ func run() error {
 	// Shut down on SIGINT/SIGTERM. Kubernetes sends SIGTERM and then waits;
 	// draining in-flight requests here is what makes a rollout not drop them.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	go sitesSvc.Keep(ctx, 10*time.Minute, log)
 	defer stop()
 
 	// Background work runs in this process, under the same shutdown signal, so
