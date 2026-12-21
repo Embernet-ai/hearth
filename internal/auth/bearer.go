@@ -11,7 +11,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Embernet-ai/hearth/internal/core"
+	"github.com/Embernet-ai/hearth/internal/emberops"
 )
 
 // BearerResolver turns an Authorization header into a person. Declared here, by the consumer, so auth does not import api.
@@ -95,11 +98,28 @@ func (s *Service) identityFor(ctx context.Context, orgID, principalID string) (*
 }
 
 // ActAs returns ctx carrying the identity a session of this person would have, for a request a trusted caller signed for them. Nothing is made or
-// stored: the identity is built fresh from the person's own record and grants.
+// stored: the identity is built fresh from the person's own record and grants. With the EmberOPS back end the person's own Vord tokens come too, from
+// their newest live session that holds some, so a search of EmberOps and Thoth is made as them and never as a service account; a person with no such
+// session gets no token, and those two sources answer "sign in with Vord" for them, as they do in a browser with no session.
 func (s *Service) ActAs(ctx context.Context, orgID, principalID string) (context.Context, error) {
 	id, err := s.identityFor(ctx, orgID, principalID)
 	if err != nil {
 		return nil, err
 	}
-	return context.WithValue(ctx, identityKey, id), nil
+	ctx = context.WithValue(ctx, identityKey, id)
+	if s.vord != nil && !id.Guest {
+		var sid []byte
+		err := s.db.QueryRow(ctx, `
+			SELECT id FROM sessions
+			WHERE principal_id = $1 AND org_id = $2 AND expires_at > now() AND vord_tokens IS NOT NULL AND impersonated_by IS NULL
+			ORDER BY last_seen_at DESC LIMIT 1`, principalID, orgID).Scan(&sid)
+		switch {
+		case err == nil:
+			ctx = emberops.WithRequestMemo(emberops.WithUser(ctx, s.vord.TokenSource(sid)))
+		case errors.Is(err, pgx.ErrNoRows):
+		default:
+			return nil, err
+		}
+	}
+	return ctx, nil
 }
