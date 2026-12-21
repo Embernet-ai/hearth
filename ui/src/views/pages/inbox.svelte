@@ -14,7 +14,7 @@
 {#snippet content(dot: any)}
 <section>
   <div  class="row spread">
-    <h1>Inbox</h1>
+    <h1>Alerts</h1>
     {#if F.t(dot?.Notifications)}
       <form  method="post"  action="/inbox/read"  class="inline">
         <button  type="submit">Mark all read</button>

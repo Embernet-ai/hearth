@@ -200,7 +200,7 @@
         </li>
       {/each}
     </ul>
-    <p class="muted small">Quiet hours above hold these too. The notification is still in your inbox.</p>
+    <p class="muted small">Quiet hours above hold these too. The notification is still in your Alerts.</p>
 
     {#if phones.length}
       <h4>Your phones with the Hearth app</h4>

@@ -23,6 +23,10 @@ describe('screens that fill the width keep everything', () => {
     for (const n of ['email', 'digest_at', 'quiet_from', 'quiet_to', 'timezone']) expect(d.querySelector(`[name="${n}"]`), n).not.toBeNull();
     expect(d.querySelector('#notifications')).not.toBeNull();
     expect(text(d)).toContain('Everything');
+    expect(d.querySelector('h1')?.textContent).toBe('Alerts');
+    // the preferences are the third tab beside Unread and Everything, and nothing floats beside the list
+    expect(d.querySelector('nav.filters [data-tab-prefs]')?.textContent).toContain('How often you hear from this');
+    expect(d.querySelector('aside')).toBeNull();
   });
   test('outbox: the three sections', () => {
     const d = draw('outbox', fixture('outbox-full'));

@@ -22,7 +22,7 @@ func (s *Server) getInbox(w http.ResponseWriter, r *http.Request) {
 	list, err := s.inbox.InboxFor(r.Context(), id.Subjects, unreadOnly, 100)
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "inbox", "error", err)
-		s.fail(w, r, http.StatusInternalServerError, "could not load your inbox")
+		s.fail(w, r, http.StatusInternalServerError, "could not load your alerts")
 		return
 	}
 	prefs, err := s.inbox.Prefs(r.Context(), id.PrincipalID)
@@ -30,7 +30,7 @@ func (s *Server) getInbox(w http.ResponseWriter, r *http.Request) {
 		s.log.ErrorContext(r.Context(), "prefs", "error", err)
 	}
 	s.render(w, r, "inbox", page{
-		Title: "Inbox", Notifications: list, Prefs: prefs, UnreadOnly: unreadOnly,
+		Title: "Alerts", Notifications: list, Prefs: prefs, UnreadOnly: unreadOnly,
 	})
 }
 
@@ -106,7 +106,7 @@ func (s *Server) saveNotificationPrefs(w http.ResponseWriter, r *http.Request) {
 		list, _ := s.inbox.InboxFor(r.Context(), id.Subjects, false, 100)
 		w.WriteHeader(http.StatusBadRequest)
 		s.render(w, r, "inbox", page{
-			Title: "Inbox", Notifications: list, Prefs: p,
+			Title: "Alerts", Notifications: list, Prefs: p,
 			Message: strings.TrimPrefix(err.Error(), "notify: "),
 		})
 		return
