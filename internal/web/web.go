@@ -2016,6 +2016,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /people", s.getPeople)
 	authed.HandleFunc("GET /people/{id}", s.getPerson)
 	authed.HandleFunc("POST /people", s.addPerson)
+	authed.HandleFunc("POST /people/bulk", s.postPeopleBulk)
 	authed.HandleFunc("POST /people/{id}/password-link", s.postPasswordLink)
 	authed.HandleFunc("POST /people/{id}/status", s.setPersonStatus)
 	authed.HandleFunc("POST /people/{id}/contractor", s.postContractor)
