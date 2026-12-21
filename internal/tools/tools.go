@@ -67,7 +67,7 @@ func WithPhone(cards []Tool, base string) ([]Tool, error) {
 		Name:        PhoneName,
 		Description: "Calls, voicemail and your extension.",
 		Href:        href,
-		Icon:        "phone",
+		Icon:        "",
 		Note:        "Signs in with Vord.",
 	}), nil
 }
