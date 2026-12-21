@@ -42,8 +42,11 @@ func TestOnlyAnAdminMakesASite(t *testing.T) {
 		}
 	}
 	exec(`INSERT INTO orgs (id, slug, name) VALUES ($1,$2,'Sites Web')`, org, "ss-"+org[:8])
-	for id, n := range map[string]string{boss: "Yessid", ana: "Ana Alvarez"} {
-		exec(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user',$3)`, id, org, n)
+	// The owner is the earliest user in the org (auth.OwnerID), and the owner counts as an admin. Ana has to be neither, so a founder is made
+	// first, on purpose and in order: a map here made Ana the owner on some runs, and the test failed on those.
+	owner := uuid.NewString()
+	for _, p := range [][2]string{{owner, "Founder"}, {boss, "Yessid"}, {ana, "Ana Alvarez"}} {
+		exec(`INSERT INTO principals (id, org_id, kind, display_name, created_at) VALUES ($1,$2,'user',$3, now() + $4::interval)`, p[0], org, p[1], map[string]string{owner: "0s", boss: "1s", ana: "2s"}[p[0]])
 	}
 	exec(`INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,'super_admin',$2)`, org, boss)
 	t.Cleanup(func() { _, _ = pools.Web.Exec(context.Background(), `SELECT audit_purge_org($1)`, org) })
@@ -77,7 +80,9 @@ func TestOnlyAnAdminMakesASite(t *testing.T) {
 		return n
 	}
 
-	w := do(ana, http.MethodPost, `{"title":"Ana's site","slug":"made-by-ana","kind":"team"}`)
+	// An address is unique across the database and the purge below leaves sites behind, so each run uses its own.
+	tag := org[:8]
+	w := do(ana, http.MethodPost, `{"title":"Ana's site","slug":"made-by-ana-`+tag+`","kind":"team"}`)
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("a non-admin made a site: %d %s", w.Code, w.Body.String())
 	}
@@ -88,7 +93,7 @@ func TestOnlyAnAdminMakesASite(t *testing.T) {
 	if w := do(ana, http.MethodGet, ""); w.Code != http.StatusOK {
 		t.Fatalf("a non-admin could not read the sites: %d %s", w.Code, w.Body.String())
 	}
-	w = do(boss, http.MethodPost, `{"title":"Boss site","slug":"made-by-boss","kind":"team"}`)
+	w = do(boss, http.MethodPost, `{"title":"Boss site","slug":"made-by-boss-`+tag+`","kind":"team"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("an admin could not make a site: %d %s", w.Code, w.Body.String())
 	}
