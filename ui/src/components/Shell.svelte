@@ -41,6 +41,8 @@
   });
   const embed = $derived(editorOnly || (framed && (env.template === 'channel' || env.template === 'channels' || env.template === 'calendar')));
   const fill = $derived(fills(env.template));
+  // Documents, Sheets and Slides take everything below the top bar and right of the rail (editors.css).
+  const ed = $derived(env.template === 'write' || env.template === 'sheet' || env.template === 'slide');
 
   let mainEl = $state<HTMLElement | null>(null);
   // After each page is drawn, tell the behavior scripts there is new markup to set up.
@@ -129,7 +131,7 @@
   }
 </script>
 
-<div class="app" class:railhidden={railHidden} class:embed={embed}>
+<div class="app" class:railhidden={railHidden} class:embed={embed} class:edfit={ed}>
   {#if !embed}<Rail {pg} bind:open={menuOpen} {onSignOut} />{/if}
   <div class="workspace">
     {#if !embed}<Topbar {pg} onMenu={() => (menuOpen = true)} {onSignOut} {onEnv} {railHidden} onRail={toggleRail} />{/if}
@@ -140,12 +142,12 @@
         <form class="inline" onsubmit={leavePlayground}><button type="submit" class="small">Back to Hearth</button></form>
       </div>
     {/if}
-    <main class:wide={pg.Wide || fill} class:fill class:chat={env.template === 'channel' || env.template === 'channels'} data-screen={env.template === 'channels' && pg.ChatPane ? 'channels-pane' : env.template} bind:this={mainEl}>
-      {#if pg.NeedsDepartment && !editorOnly}
+    <main class:wide={pg.Wide || fill} class:ed class:fill class:chat={env.template === 'channel' || env.template === 'channels'} data-screen={env.template === 'channels' && pg.ChatPane ? 'channels-pane' : env.template} bind:this={mainEl}>
+      {#if pg.NeedsDepartment && !editorOnly && !ed}
         <p class="notice">Which department are you in? Tell us, and a manager or an admin will confirm it.
           <a class="chip" href={'/departments/request'}>Choose my department</a></p>
       {/if}
-      {#if crmBarOn(pg)}<CrmBar {pg} />{/if}
+      {#if crmBarOn(pg) && !ed}<CrmBar {pg} />{/if}
       {#key epoch}<View {pg} {onEnv} />{/key}
     </main>
     <footer>
