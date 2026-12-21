@@ -46,6 +46,8 @@ const (
 	KindPrompt       = "prompt"
 	// KindTrainingOverdue names who is past due on assigned training (EmberNet University).
 	KindTrainingOverdue = "training_overdue"
+	// KindTrainingRoster is the noon record of who still owes the required security training, and the noon Alert to each of them.
+	KindTrainingRoster = "training_roster"
 )
 
 // DailyReportsKey is the job every install starts with.
@@ -53,6 +55,15 @@ const DailyReportsKey = "daily-reports"
 
 // TrainingOverdueKey is the job that chases overdue University training, added when the University is on.
 const TrainingOverdueKey = "training-overdue"
+
+// TrainingRosterKey is the noon job for the required security training, added when the University is on.
+const TrainingRosterKey = "training-roster"
+
+// Trainer does the University's side of the noon job: it Alerts each person who still owes the required course, records the day's
+// roster, and answers with the post for the channel (empty when nobody owes it). The University implements it.
+type Trainer interface {
+	DailyRoster(ctx context.Context, orgID string, day time.Time) (string, error)
+}
 
 var (
 	ErrInvalid  = errors.New("machine: invalid request")
@@ -73,6 +84,26 @@ type Service struct {
 	now func() time.Time
 	// posted tells open browsers a message arrived in the channel. Optional.
 	posted func(channelID string)
+	// trainer runs the noon training roster. Set when the University is on.
+	trainer Trainer
+}
+
+// SetTrainer says who does the noon training roster.
+func (s *Service) SetTrainer(t Trainer) { s.trainer = t }
+
+// Say posts one message in the channel as the system, for the University's congratulations.
+func (s *Service) Say(ctx context.Context, orgID, body string) error {
+	info, err := s.Ensure(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	if _, err := s.chat.PostAsMachine(ctx, orgID, info.PrincipalID, info.ChannelID, body); err != nil {
+		return err
+	}
+	if s.posted != nil {
+		s.posted(info.ChannelID)
+	}
+	return nil
 }
 
 // New builds the service. baseURL is the deployment's public address, for the link in a post.
@@ -183,6 +214,15 @@ func (s *Service) EnsureTrainingJob(ctx context.Context, orgID string) error {
 		orgID, uuid.NewString(), TrainingOverdueKey)
 	if err != nil {
 		return fmt.Errorf("machine: training job: %w", err)
+	}
+	// Every day of the week at 12:00 in the org's zone, so the clock follows daylight saving.
+	_, err = s.db.Exec(ctx, `
+		INSERT INTO machine_jobs (id, org_id, key, name, kind, run_at, days, body)
+		SELECT $2, $1, $3, 'Security training roster', 'training_roster', '12:00', '{0,1,2,3,4,5,6}', ''
+		 WHERE NOT EXISTS (SELECT 1 FROM machine_jobs WHERE org_id = $1 AND key = $3)`,
+		orgID, uuid.NewString(), TrainingRosterKey)
+	if err != nil {
+		return fmt.Errorf("machine: training roster job: %w", err)
 	}
 	return nil
 }
@@ -447,9 +487,9 @@ func (s *Service) AddJob(ctx context.Context, orgID, actorID string, p JobParams
 		if p.Body == "" {
 			return nil, invalid("a %s job needs its text", p.Kind)
 		}
-	case KindDailyReports, KindTrainingOverdue:
+	case KindDailyReports, KindTrainingOverdue, KindTrainingRoster:
 	default:
-		return nil, invalid("kind is post, prompt, daily_reports or training_overdue")
+		return nil, invalid("kind is post, prompt, daily_reports, training_overdue or training_roster")
 	}
 	if p.RunAt == "" {
 		p.RunAt = "08:00"
@@ -513,7 +553,7 @@ func (s *Service) ChangeJob(ctx context.Context, orgID, actorID, id string, p Jo
 	if p.Body != nil {
 		j.Body = strings.TrimSpace(*p.Body)
 	}
-	if j.Kind != KindDailyReports && j.Kind != KindTrainingOverdue && j.Body == "" {
+	if j.Kind != KindDailyReports && j.Kind != KindTrainingOverdue && j.Kind != KindTrainingRoster && j.Body == "" {
 		return nil, invalid("a %s job needs its text", j.Kind)
 	}
 	if p.Enabled != nil {

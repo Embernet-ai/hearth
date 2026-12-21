@@ -106,6 +106,8 @@ type Service struct {
 	log      *slog.Logger
 	keep     map[string]bool
 	now      func() time.Time
+	// training is the required-training roster; nil until SetTraining.
+	training *Training
 }
 
 // Config builds a Service. Platform may be nil on a deployment with no learning platform; the pages then say so.

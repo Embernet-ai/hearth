@@ -51,6 +51,8 @@ const (
 	EntityShiftRequest EntityType = "shift_request"
 	// EntityCalendarEvent is an event somebody invited a person to, so the invitation can open the calendar on it.
 	EntityCalendarEvent EntityType = "calendar_event"
+	// EntityTraining is required training (EmberNet University): the Alert that names it opens the University page.
+	EntityTraining EntityType = "training"
 )
 
 // Ref points at one specific thing.
