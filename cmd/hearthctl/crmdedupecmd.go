@@ -4,6 +4,7 @@ package main
 //
 //	hearthctl crm-dedupe -as ADMIN [-type contact|company|both]           the plan: which record is kept and which fold into it, nothing changed
 //	hearthctl crm-dedupe -as ADMIN [-type contact|company|both] -apply    do it, one group at a time
+//	hearthctl crm-dedupe -as ADMIN -type contact|company -into ID -from ID -apply    fold that one record into the other, archived or not, and print the rows that moved
 //
 // Detection and the merge are the service's own (crm.Duplicates and crm.Merge), so what this does is what a person pressing Merge on
 // the Duplicates page would do, with the same access rules: the records that fold in are archived and restorable, and everything that
@@ -16,6 +17,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/Embernet-ai/hearth/internal/authz"
@@ -77,10 +79,12 @@ func runCRMDedupe(ctx context.Context, args []string) error {
 		if *into == "" || *from == "" || len(kinds) != 1 || !*apply {
 			return errors.New("-into and -from go together with -type contact or company and -apply")
 		}
-		if err := svc.Merge(ctx, orgID, actor, kinds[0], *into, []string{*from}); err != nil {
+		// The record named with -from is folded even when it is archived already: everything still pointing at it moves.
+		res, err := svc.MergeExact(ctx, orgID, actor, kinds[0], *into, []string{*from})
+		if err != nil {
 			return err
 		}
-		fmt.Printf("MERGED\t%s\t%s\tinto\t%s\n", kinds[0], *from, *into)
+		fmt.Println(foldLine(kinds[0], *from, *into, res))
 		return nil
 	}
 	for _, k := range kinds {
@@ -89,6 +93,19 @@ func runCRMDedupe(ctx context.Context, args []string) error {
 		}
 	}
 	return nil
+}
+
+// foldLine says what a -into/-from fold did: MERGED with the rows that moved, or NOTHING MOVED when no row pointed at the record.
+func foldLine(k core.EntityType, from, into string, res crm.MergeResult) string {
+	if res.Total() == 0 {
+		return fmt.Sprintf("NOTHING MOVED\t%s\t%s\tinto\t%s\tnothing pointed at it", k, from, into)
+	}
+	var parts []string
+	for t, n := range res.Moved {
+		parts = append(parts, fmt.Sprintf("%s=%d", t, n))
+	}
+	sort.Strings(parts)
+	return fmt.Sprintf("MERGED\t%s\t%s\tinto\t%s\tmoved %d rows: %s", k, from, into, res.Total(), strings.Join(parts, " "))
 }
 
 func dedupeKind(ctx context.Context, svc *crm.Service, orgID string, actor core.Subjects, k core.EntityType, apply bool, limit int) error {
