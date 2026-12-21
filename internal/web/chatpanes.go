@@ -43,3 +43,11 @@ func (s *Server) getChatBooking(w http.ResponseWriter, r *http.Request) {
 		return ok
 	})
 }
+
+// getChatBadge is the hidden page EmberOps and Thoth keep in a frame to learn the person's unread count live (static/chatbadge.js). It is under
+// /chat so those sites may frame it, shows nothing and holds no data beyond the one number the signed-in person already sees on their own Chat entry.
+func (s *Server) getChatBadge(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte(`<!doctype html><meta charset="utf-8"><title>Chat</title><script src="/static/` + assetVersion() + `/chatbadge.js" defer></script>`))
+}

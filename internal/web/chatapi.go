@@ -148,11 +148,18 @@ func (s *Server) chatMessages(w http.ResponseWriter, r *http.Request) {
 	// Opening the newest page is what marks the channel read; paging backwards is not. Where the person had read to is sent first, so the
 	// page can draw its "New" line there.
 	var lastRead *time.Time
+	hadUnread := false
 	if c, err := s.channels.Get(r.Context(), id.OrgID, id.PrincipalID, chID); err == nil {
 		lastRead = c.LastRead
+		hadUnread = c.Unread > 0
 	}
 	if before.IsZero() {
 		_ = s.channels.MarkRead(r.Context(), chID, id.PrincipalID)
+		// Reading in one window clears the badge in the person's other windows and in EmberOps and Thoth. Only when something was unread, so
+		// the refresh this event causes finds nothing new to say and the two do not chase each other.
+		if hadUnread {
+			s.hub.Publish(realtime.PersonTopic(id.PrincipalID), realtime.Event{Name: "inbox", Data: "read"})
+		}
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"messages": chatDTO(id.PrincipalID, list), "more": len(list) == limit, "lastRead": lastRead})
 }

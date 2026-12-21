@@ -1966,6 +1966,7 @@ func (s *Server) Routes() http.Handler {
 
 	// Conversation. A comment is a message on an entity rather than a second
 	// system, so both go through the same service and the same permissions.
+	authed.HandleFunc("GET /chat/badge", s.getChatBadge)
 	authed.HandleFunc("GET /chat/meetings", s.getChatMeetings)
 	authed.HandleFunc("GET /chat/booking", s.getChatBooking)
 	authed.HandleFunc("GET /chat", s.listChannels)
