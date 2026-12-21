@@ -921,7 +921,18 @@ func (r *runner) membershipIsAccess(channelID, docID string) {
 
 // mentionLandsOnTheThingItNamed posts a message referring to a work order and
 // then reads the work order to see whether it knows.
-func (r *runner) mentionLandsOnTheThingItNamed(channelID, docID string) {
+func (r *runner) mentionLandsOnTheThingItNamed(channelID, _ string) {
+	// A task, because this is the page a task shows; the document the channel checks use is a plain one.
+	docID := r.createFiltered("Acceptance: mention target", "todo", "1")
+	if docID == "" {
+		r.fail("a mention appears on the mentioned entity", "could not create the task")
+		return
+	}
+	defer func() {
+		if !r.keep {
+			_, _ = r.client.PostForm(r.base+"/documents/"+docID+"/delete", url.Values{})
+		}
+	}()
 	marker := nonce()
 	body := "Handover: /documents/" + docID + " still open. " + marker
 	resp, err := r.client.PostForm(r.base+"/channels/"+channelID+"/messages",
