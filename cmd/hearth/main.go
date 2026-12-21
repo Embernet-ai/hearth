@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -689,6 +690,33 @@ func run() error {
 			CloseTask: func(ctx context.Context, orgID, assignerID, documentID string) error {
 				return docsSvc.SetFieldAsRule(ctx, orgID, docs.RuleActor{PrincipalID: assignerID}, documentID, docs.Col("status"), docs.StatusDone)
 			},
+		})
+		// A finished course files its certificate on the person's profile: a PDF document that owns the stored file, the person given view, and the
+		// profile document added through the scheduling service (the same calls hearthctl person-document makes).
+		uniSvc.SetCertificateFiler(func(ctx context.Context, c university.CertFile) (string, error) {
+			actor, err := azSvc.SubjectsFor(ctx, c.OrgID, c.ActorID)
+			if err != nil {
+				return "", err
+			}
+			doc, err := docsSvc.Create(ctx, c.OrgID, actor, docs.CreateParams{Kind: docs.KindPDF, Title: c.Name, BodyFormat: docs.FormatPlain})
+			if err != nil {
+				return "", err
+			}
+			up, err := filesSvc.Upload(ctx, c.OrgID, c.ActorID, c.Filename, "application/pdf", int64(len(c.PDF)), bytes.NewReader(c.PDF))
+			if err != nil {
+				return "", err
+			}
+			if err := docsSvc.Attach(ctx, c.OrgID, actor, doc.ID, up.ID); err != nil {
+				return "", err
+			}
+			if err := azSvc.Grant(ctx, c.OrgID, core.Ref{Type: core.EntityDocument, ID: doc.ID},
+				core.Subject{Kind: core.SubjectPrincipal, ID: c.PersonID}, core.AccessView, c.ActorID); err != nil {
+				return "", err
+			}
+			if _, err := schedSvc.AddDocument(ctx, c.OrgID, c.ActorID, c.PersonID, schedule.Document{Name: c.Name, Description: c.Description, FileKey: doc.ID}); err != nil {
+				return "", err
+			}
+			return doc.ID, nil
 		})
 		log.Info("university enabled", "platform", cfg.UniversityURL.String())
 	} else if cfg.UniversityURL != nil {
