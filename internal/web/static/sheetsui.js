@@ -315,7 +315,7 @@
       var frN = frozenRows.length;
       var first = Math.max(frN, Math.floor(state.scrollTop / ROW_H) - 6 + frN), last = Math.min(nVis - 1, first + Math.ceil(h / ROW_H) + 12);
       spacer.style.height = (nVis * ROW_H + ROW_H) + "px";
-      table.style.transform = "translateY(" + (Math.max(0, first - frN) * ROW_H) + "px)";
+      table.style.top = (Math.max(0, first - frN) * ROW_H) + "px"; // a layout offset, not a transform: sticky headers and frozen rows are measured from the laid-out position, and a transform would shift them a second time
       var s = norm(state.sel);
       var peerCells = {};
       state.peers.forEach(function (p) { if (p.id !== state.me && p.cell) { peerCells[p.cell] = p; } });
