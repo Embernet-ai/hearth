@@ -270,7 +270,9 @@ func TestCommentsAssignAndTimeTools(t *testing.T) {
 
 	// Assigning: the owner may, somebody with no rights may not.
 	f.refused(bob, "assign", map[string]any{"id": d.ID, "assignees": []string{f.bob}})
-	f.ok(alice, "assign", map[string]any{"id": d.ID, "assignees": []string{f.bob}})
+	// Alice names herself too: a task handed only to Bob would leave her sight, because a person who is not an admin sees only
+	// the tasks assigned to them.
+	f.ok(alice, "assign", map[string]any{"id": d.ID, "assignees": []string{f.bob, f.alice}})
 	var primary *string
 	if err := f.pools.Web.QueryRow(ctx, `SELECT assignee_id::text FROM task_fields WHERE document_id=$1`, d.ID).Scan(&primary); err != nil {
 		t.Fatal(err)

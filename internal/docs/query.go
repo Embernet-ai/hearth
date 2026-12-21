@@ -139,6 +139,10 @@ type Query struct {
 	// Filter popover's status chips: picking "Done" there still means "only
 	// done", not "done as well as everything else".
 	Closed bool `json:"closed,omitempty"`
+	// Everyone is an admin's choice, on the task list, to look at everybody's tasks and not their own. It changes nothing in
+	// the query itself (the permission filter decides what anybody may see); the web layer reads it to know whether to
+	// default the list to the admin's own tasks.
+	Everyone bool `json:"everyone,omitempty"`
 	// Direct narrows SpaceID to the space itself, the level somebody is standing on, where the default is everything
 	// beneath it. A department page opens on its own level, with its folders drawn above, and "everything inside" asks for
 	// the subtree. Left false by every caller that builds a Query itself (the API, the agents), so they keep the subtree.
@@ -250,6 +254,7 @@ func ParseQuery(v url.Values) Query {
 		q.Filters = append(q.Filters, Filter{Field: Col("status"), Op: OpIs, Values: []string{s}})
 	}
 	q.Closed = v.Get("closed") == "1"
+	q.Everyone = v.Get("who") == "all"
 
 	for _, raw := range v["f"] {
 		if f, ok := parseFilter(raw); ok {
@@ -324,6 +329,9 @@ func (q Query) Encode() url.Values {
 	}
 	if q.Closed {
 		v.Set("closed", "1")
+	}
+	if q.Everyone {
+		v.Set("who", "all")
 	}
 	for _, f := range q.Filters {
 		s := f.Field.Key() + ":" + f.Op

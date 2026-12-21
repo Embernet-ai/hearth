@@ -633,3 +633,40 @@ func TestASuperAdminOutsideSalesFindsEveryCRMRecord(t *testing.T) {
 		t.Errorf("verify for a stranger kept %d, want 0", len(kept))
 	}
 }
+
+// A person who is not an admin finds only the tasks assigned to them, even when the task was shared with them: the assignment is the
+// rule, the grant is not.
+func TestSearchFindsANonAdminOnlyTheirAssignedTasks(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	bob := f.bob
+	assigned, err := f.docs.Create(ctx, f.org, f.aliceS, docs.CreateParams{
+		Kind: docs.KindTask, Title: "Calibrate the tarpaulin press", Task: &docs.TaskFields{Status: docs.StatusTodo, AssigneeID: &bob},
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	alice := f.alice
+	notBobs, err := f.docs.Create(ctx, f.org, f.aliceS, docs.CreateParams{
+		Kind: docs.KindTask, Title: "Order tarpaulin rolls", Task: &docs.TaskFields{Status: docs.StatusTodo, AssigneeID: &alice},
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	for _, d := range []*docs.Document{assigned, notBobs} {
+		if err := f.az.Grant(ctx, f.org, d.Ref(), core.Subject{Kind: core.SubjectPrincipal, ID: f.bob}, core.AccessView, f.alice); err != nil {
+			t.Fatalf("grant: %v", err)
+		}
+	}
+	bobNow, err := f.az.SubjectsFor(ctx, f.org, f.bob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := search.New(nil, f.pg).Search(ctx, f.org, bobNow, search.Query{Text: "tarpaulin"})
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	if len(got.Hits) != 1 || got.Hits[0].EntityID != assigned.ID {
+		t.Fatalf("bob found %d hits %+v, want only the task assigned to him", len(got.Hits), got.Hits)
+	}
+}

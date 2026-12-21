@@ -145,6 +145,11 @@ const (
 	// Resolved once, in SubjectsFor, so the bypass costs one query per request
 	// rather than one per permission check.
 	SubjectSuper SubjectKind = "super"
+
+	// SubjectService marks a caller that is not a person: an agent, a bot or a system account. It is not a grant either and is
+	// never stored. It exists for one reason: the rule that a person who is not an admin sees only the tasks assigned to them
+	// (TaskScoped) is about people, and an agent doing work on the company's behalf must keep seeing the tasks it is given.
+	SubjectService SubjectKind = "service"
 )
 
 // Subject is one entry in a caller's subject set: something they are, or
@@ -187,7 +192,7 @@ type Subjects []Subject
 func (s Subjects) Keys() []string {
 	keys := make([]string, 0, len(s))
 	for _, sub := range s {
-		if sub.Kind == SubjectSuper {
+		if sub.Kind == SubjectSuper || sub.Kind == SubjectService {
 			continue
 		}
 		keys = append(keys, sub.Key())
@@ -250,6 +255,9 @@ func (s Subjects) GrantsExists(entityType EntityType, entityID string, arg func(
 	if entityType == EntityDocument || entityType == EntitySpace {
 		only = " AND " + RestrictedOK(entityType, entityID, arg(s.Principal()))
 	}
+	if s.TaskScoped() {
+		only += " AND " + TaskScopeOK(entityID, arg(s.Principal()))
+	}
 	if s.Super() {
 		return "(TRUE" + only + ")"
 	}
@@ -259,6 +267,36 @@ func (s Subjects) GrantsExists(entityType EntityType, entityID string, arg func(
 	         AND g.entity_id = ` + entityID + `
 	         AND g.subject_key = ANY(` + arg(s.Keys()) + `)
 	         AND (g.expires_at IS NULL OR g.expires_at > now()))` + only + `)`
+}
+
+// TaskScoped reports whether this caller sees only the tasks assigned to them: a person who is not an admin. Admins (super admin,
+// which the owner holds too) and service accounts see tasks as before.
+func (s Subjects) TaskScoped() bool {
+	if len(s) == 0 {
+		return false
+	}
+	for _, sub := range s {
+		if sub.Kind == SubjectSuper || sub.Kind == SubjectService {
+			return false
+		}
+	}
+	return true
+}
+
+// TaskScopeOK is the filter that keeps a task to the people it is assigned to, for a row whose id is idExpr and whose caller is
+// principalExpr (a placeholder or a quoted literal, as text). It is true for anything that is not a task.
+//
+// A task is the caller's when they are its assignee (the primary or any of the extra ones), or when it has no assignee at all and
+// they made it: a task nobody has been given yet belongs to whoever filed it, so making one and assigning it later is not a trip
+// to a 404. Once it is assigned to somebody else it is that person's and the creator no longer sees it.
+func TaskScopeOK(idExpr, principalExpr string) string {
+	me := "NULLIF(" + principalExpr + "::text, '')::uuid"
+	return "NOT EXISTS (SELECT 1 FROM documents tsd WHERE tsd.id = " + idExpr + " AND tsd.kind = 'task' AND NOT (" +
+		"EXISTS (SELECT 1 FROM task_fields tsf WHERE tsf.document_id = tsd.id AND tsf.assignee_id = " + me + ")" +
+		" OR EXISTS (SELECT 1 FROM document_assignees tsa WHERE tsa.document_id = tsd.id AND tsa.principal_id = " + me + ")" +
+		" OR (tsd.created_by = " + me +
+		" AND NOT EXISTS (SELECT 1 FROM task_fields tsg WHERE tsg.document_id = tsd.id AND tsg.assignee_id IS NOT NULL)" +
+		" AND NOT EXISTS (SELECT 1 FROM document_assignees tsb WHERE tsb.document_id = tsd.id))))"
 }
 
 // Super reports whether this caller may reach everything.

@@ -98,6 +98,7 @@ CurrentURL
 Total
 Shown
 ClosedHidden
+Viewing
 Tabs
 GroupBy
 GroupOpts

@@ -356,7 +356,7 @@ func (s *Service) Between(ctx context.Context, orgID, principalID string,
 		  FROM task_fields t
 		  JOIN documents d ON d.id = t.document_id
 		 WHERE d.org_id = $1 AND d.deleted_at IS NULL
-		   AND t.assignee_id = $4
+		   AND (t.assignee_id = $4 OR EXISTS (SELECT 1 FROM document_assignees da WHERE da.document_id = d.id AND da.principal_id = $4))
 		   AND t.status NOT IN ('done','cancelled')
 		   AND t.due_at >= $2 AND t.due_at < $3
 		 ORDER BY t.due_at`, orgID, from, to, principalID)

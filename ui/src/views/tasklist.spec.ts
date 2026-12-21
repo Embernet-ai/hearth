@@ -77,3 +77,27 @@ describe('an empty task list', () => {
     expect(d.querySelector('form.quickadd')).not.toBeNull();
   });
 });
+
+describe('the viewing picker on the task list', () => {
+  const viewing = {
+    Label: 'Me',
+    Options: [
+      { Label: 'Me', Href: '/tasks?f=assignee%3Ais%3Ame1', On: true },
+      { Label: 'Everyone', Href: '/tasks?who=all', On: false },
+      { Label: 'Ana Field', Href: '/tasks?f=assignee%3Ais%3Aana1', On: false },
+    ],
+  };
+  test('an admin sees it, defaulting to Me, with a link to everyone and to each person', () => {
+    const d = draw('documents', fixture('documents-dept', { ...base, Viewing: viewing }));
+    expect(d.querySelector('button[data-viewing]')?.textContent?.trim()).toBe('Viewing: Me');
+    const links = [...d.querySelectorAll('#pop-viewing a.chip')];
+    expect(links.map((a) => a.textContent?.trim())).toEqual(['Me', 'Everyone', 'Ana Field']);
+    expect(links[0].className).toContain('on');
+    expect(links[1].getAttribute('href')).toBe('/tasks?who=all');
+  });
+  test('anybody else sees no picker', () => {
+    const d = draw('documents', fixture('documents-dept', base));
+    expect(d.querySelector('button[data-viewing]')).toBeNull();
+    expect(d.querySelector('#pop-viewing')).toBeNull();
+  });
+});

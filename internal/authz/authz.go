@@ -74,6 +74,12 @@ func (s *Service) SubjectsFor(ctx context.Context, orgID, principalID string) (c
 	if super {
 		subjects = append(subjects, core.Subject{Kind: core.SubjectSuper, ID: principalID})
 	}
+	// The task rule (a person sees only what is assigned to them) is about the company's own people browsing. An agent, a bot or a
+	// system account is not one, and a guest reaches only what was shared with them by name, so neither is held to it.
+	var person bool
+	if err := s.db.QueryRow(ctx, `SELECT kind = 'user' FROM principals WHERE id = $1`, principalID).Scan(&person); err == nil && (!person || guest) {
+		subjects = append(subjects, core.Subject{Kind: core.SubjectService, ID: principalID})
+	}
 
 	rows, err := s.db.Query(ctx, `
 		SELECT cm.channel_id::text
@@ -168,6 +174,17 @@ func (s *Service) LevelFor(ctx context.Context, subjects core.Subjects, ref core
 		var ok bool
 		if err := s.db.QueryRow(ctx, `SELECT hearth_restricted_ok($1, $2::uuid, $3)`, string(ref.Type), ref.ID, subjects.Principal()).Scan(&ok); err != nil {
 			return core.AccessNone, fmt.Errorf("authz: members only: %w", err)
+		}
+		if !ok {
+			return core.AccessNone, nil
+		}
+	}
+	// A person who is not an admin reaches only the tasks assigned to them, whatever grant they hold on the row. The answer is
+	// none, which every caller turns into a 404.
+	if ref.Type == core.EntityDocument && subjects.TaskScoped() {
+		var ok bool
+		if err := s.db.QueryRow(ctx, `SELECT `+core.TaskScopeOK("$1::uuid", "$2"), ref.ID, subjects.Principal()).Scan(&ok); err != nil {
+			return core.AccessNone, fmt.Errorf("authz: task scope: %w", err)
 		}
 		if !ok {
 			return core.AccessNone, nil
@@ -564,6 +581,9 @@ func VisibleFilter(idColumn string, entityType core.EntityType, subjects core.Su
 	only := ""
 	if p := subjects.Principal(); p != "" && (entityType == core.EntityDocument || entityType == core.EntitySpace) {
 		only = " AND " + core.RestrictedOK(entityType, idColumn, "'"+p+"'")
+	}
+	if p := subjects.Principal(); p != "" && entityType == core.EntityDocument && subjects.TaskScoped() {
+		only += " AND " + core.TaskScopeOK(idColumn, "'"+p+"'")
 	}
 	if subjects.Super() {
 		return "(TRUE" + only + ")", []any{string(entityType), subjects.Keys()}

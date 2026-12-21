@@ -23,6 +23,9 @@ func (s *Service) fill(ctx context.Context, orgID string, people map[string]stri
 	if err != nil {
 		return fmt.Errorf("playground: you: %w", err)
 	}
+	// This builds the sandbox's content on the learner's behalf; it is not the learner browsing. The rule that a person sees only the
+	// tasks assigned to them is about browsing, so the builder is not held to it (tasks for colleagues, checklists on them).
+	actor = append(append(core.Subjects{}, actor...), core.Subject{Kind: core.SubjectService, ID: self})
 	as := map[string]core.Subjects{"you": actor}
 	subjectsOf := func(key string) (core.Subjects, error) {
 		if sub, ok := as[key]; ok {
@@ -32,6 +35,7 @@ func (s *Service) fill(ctx context.Context, orgID string, people map[string]stri
 		if err != nil {
 			return core.Subjects{}, fmt.Errorf("playground: %s: %w", key, err)
 		}
+		sub = append(append(core.Subjects{}, sub...), core.Subject{Kind: core.SubjectService, ID: people[key]})
 		as[key] = sub
 		return sub, nil
 	}

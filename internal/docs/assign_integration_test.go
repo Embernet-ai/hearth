@@ -79,7 +79,9 @@ func TestOnlyTheRightPeopleAssign(t *testing.T) {
 		}
 	}
 	// The primary mirrors into the field the board groups by.
-	got, err := f.svc.Get(ctx, f.org, f.subj(t, f.alice), task.ID)
+	// (Read as an assignee: handing a task to others takes it out of the creator's sight, because a person who is not an admin
+	// sees only the tasks assigned to them.)
+	got, err := f.svc.Get(ctx, f.org, f.subj(t, fay), task.ID)
 	if err != nil || got.Task == nil || got.Task.AssigneeID == nil || *got.Task.AssigneeID != fay {
 		t.Fatalf("primary did not mirror into task_fields: %+v", got.Task)
 	}

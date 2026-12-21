@@ -352,7 +352,7 @@ func TestGrantSpaceReachesWhatAlreadyExists(t *testing.T) {
 	// has to reach.
 	if _, err := f.pools.Web.Exec(ctx,
 		`INSERT INTO documents (id, org_id, space_id, kind, title, owner_id, created_by, updated_by)
-		 VALUES ($1,$2,$3,'task','Existing work',$4,$4,$4)`,
+		 VALUES ($1,$2,$3,'work_order','Existing work',$4,$4,$4)`,
 		preexisting, f.org, parent, f.alice); err != nil {
 		t.Fatalf("create pre-existing document: %v", err)
 	}

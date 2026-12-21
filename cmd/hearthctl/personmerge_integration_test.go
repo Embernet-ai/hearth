@@ -76,11 +76,11 @@ func TestPersonMergeMovesEverythingAndSuspendsTheOldAccount(t *testing.T) {
 		}
 	})
 	// Work the old account made and owns, and one the kept account made that the old account was also shared on, higher.
-	mine, err := ds.Create(ctx, org, subj(old), docs.CreateParams{Kind: docs.KindTask, Title: "Made by the old account"})
+	mine, err := ds.Create(ctx, org, subj(old), docs.CreateParams{Kind: docs.KindWorkOrder, Title: "Made by the old account"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	both, err := ds.Create(ctx, org, subj(keep), docs.CreateParams{Kind: docs.KindTask, Title: "Made by the kept account"})
+	both, err := ds.Create(ctx, org, subj(keep), docs.CreateParams{Kind: docs.KindWorkOrder, Title: "Made by the kept account"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestPersonMergeMovesEverythingAndSuspendsTheOldAccount(t *testing.T) {
 	if err := ds.Share(ctx, org, subj(keep), both.ID, core.Subject{Kind: core.SubjectPrincipal, ID: old}, core.AccessEdit, keep); err != nil {
 		t.Fatal(err)
 	}
-	third, err := ds.Create(ctx, org, subj(old), docs.CreateParams{Kind: docs.KindTask, Title: "Old admin, kept view"})
+	third, err := ds.Create(ctx, org, subj(old), docs.CreateParams{Kind: docs.KindWorkOrder, Title: "Old admin, kept view"})
 	if err != nil {
 		t.Fatal(err)
 	}

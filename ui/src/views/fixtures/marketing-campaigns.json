@@ -309,6 +309,7 @@
   "Closed": false,
   "Columns": null,
   "Direct": false,
+  "Everyone": false,
   "Filters": null,
   "GroupBy": {
    "Column": "",
@@ -452,6 +453,7 @@
  "Version": "",
  "ViewKind": "",
  "ViewMode": "",
+ "Viewing": null,
  "WS": null,
  "WSImport": null,
  "Watching": false,

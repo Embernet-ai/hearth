@@ -113,7 +113,7 @@ func (p *Postgres) Search(ctx context.Context, orgID string, subjects core.Subje
 		FROM documents d
 		WHERE d.org_id = $1 AND d.deleted_at IS NULL
 		  AND d.search_tsv @@ websearch_to_tsquery('english', $3)`+kindClause+`
-		  AND `+grantFilterFor(super, subjects.Principal(), "document", "d.id"))
+		  AND `+grantFilterFor(super, subjects, "document", "d.id"))
 	}
 
 	if wantFiles {
@@ -130,7 +130,7 @@ func (p *Postgres) Search(ctx context.Context, orgID string, subjects core.Subje
 		  ON l.to_type = 'file' AND l.to_id = f.id AND l.from_type = 'document'
 		WHERE f.org_id = $1 AND f.deleted_at IS NULL
 		  AND f.search_tsv @@ websearch_to_tsquery('english', $3)
-		  AND `+grantFilterFor(super, subjects.Principal(), "document", "l.from_id"))
+		  AND `+grantFilterFor(super, subjects, "document", "l.from_id"))
 	}
 
 	// Contacts and companies, on the same generated tsvector and the same
@@ -285,15 +285,20 @@ func SnippetHTML(s string) template.HTML { return template.HTML(s) }
 // admin saw nothing while its creator found it. $2 is still referenced on the
 // super path so the statement uses every parameter it was given.
 func grantFilter(super bool, entityType, idExpr string) string {
-	return grantFilterFor(super, "", entityType, idExpr)
+	return grantFilterFor(super, nil, entityType, idExpr)
 }
 
 // grantFilterFor is grantFilter that also keeps a members_only space (Executive) closed to a super admin who is not filed under it.
 // principal is the caller's id; it is written into the statement only when it parses as a uuid.
-func grantFilterFor(super bool, principal, entityType, idExpr string) string {
+func grantFilterFor(super bool, subjects core.Subjects, entityType, idExpr string) string {
+	principal := subjects.Principal()
 	only := ""
 	if _, err := uuid.Parse(principal); err == nil && entityType == "document" {
 		only = " AND " + core.RestrictedOK(core.EntityDocument, idExpr, "'"+principal+"'")
+		// A person who is not an admin finds only the tasks assigned to them.
+		if subjects.TaskScoped() {
+			only += " AND " + core.TaskScopeOK(idExpr, "'"+principal+"'")
+		}
 	}
 	if super {
 		return "(($2::text[] IS NOT NULL OR TRUE)" + only + ")"
@@ -322,7 +327,7 @@ func (p *Postgres) Verify(ctx context.Context, subjects core.Subjects, hits []Hi
 	}
 	rows, err := p.db.Query(ctx, `
 		SELECT d.id::text FROM documents d
-		 WHERE d.id::text = ANY($1) AND `+grantFilterFor(subjects.Super(), subjects.Principal(), "document", "d.id"),
+		 WHERE d.id::text = ANY($1) AND `+grantFilterFor(subjects.Super(), subjects, "document", "d.id"),
 		docIDs, subjects.Keys())
 	if err != nil {
 		return nil, fmt.Errorf("verify hits: %w", err)
