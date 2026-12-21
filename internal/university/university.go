@@ -525,6 +525,50 @@ func (s *Service) assignOne(ctx context.Context, in AssignInput, personID string
 	return r
 }
 
+// Reschedule moves the due date of a person's open assignment of a course. Only an assigner may. It changes the assignment's due_at, then calls move
+// to change the Training task's due date as that assigner (the task's own history names who moved it), then calls note so the person is told in their
+// Alerts. A person with no open assignment of the course, or a date already set, is reported and left alone. due must be set.
+func (s *Service) Reschedule(ctx context.Context, orgID, assignerID, personID, course string, due *time.Time,
+	move func(ctx context.Context, documentID string, due *time.Time) error,
+	note func(ctx context.Context, assignmentID, courseTitle string, due *time.Time) error) (changed bool, err error) {
+	if ok, err := s.IsAssigner(ctx, orgID, assignerID); err != nil {
+		return false, err
+	} else if !ok {
+		return false, ErrNotAssigner
+	}
+	if due == nil || strings.TrimSpace(course) == "" {
+		return false, fmt.Errorf("%w: a course and a due date are required", ErrInvalid)
+	}
+	var id, doc, title string
+	var cur *time.Time
+	err = s.db.QueryRow(ctx, `SELECT id::text, COALESCE(document_id::text, ''), course_title, due_at FROM university_assignments
+		WHERE org_id = $1 AND principal_id = $2 AND course = $3 AND status <> 'completed' ORDER BY created_at DESC LIMIT 1`,
+		orgID, personID, course).Scan(&id, &doc, &title, &cur)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, fmt.Errorf("%w: that person has no open assignment of %s", ErrInvalid, course)
+	}
+	if err != nil {
+		return false, err
+	}
+	if cur != nil && cur.Equal(*due) {
+		return false, nil
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE university_assignments SET due_at = $2 WHERE id = $1`, id, due); err != nil {
+		return false, err
+	}
+	if doc != "" && move != nil {
+		if err := move(ctx, doc, due); err != nil {
+			return true, fmt.Errorf("the assignment moved but its task did not: %w", err)
+		}
+	}
+	if note != nil {
+		if err := note(ctx, id, title, due); err != nil {
+			return true, fmt.Errorf("the assignment and task moved but the person was not told: %w", err)
+		}
+	}
+	return true, nil
+}
+
 // enroll enrolls the person on the platform and records the result either way.
 func (s *Service) enroll(ctx context.Context, orgID, assignmentID, personID, course string) error {
 	email, err := s.emailOf(ctx, personID)

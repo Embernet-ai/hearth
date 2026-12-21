@@ -113,6 +113,8 @@ func main() {
 		err = runPersonDocument(ctx, os.Args[2:])
 	case "university-assign":
 		err = runUniversityAssign(ctx, os.Args[2:])
+	case "university-due":
+		err = runUniversityDue(ctx, os.Args[2:])
 	case "person-suspend":
 		err = runPersonSuspend(ctx, os.Args[2:])
 	case "person-merge":
@@ -183,6 +185,7 @@ func usage() {
   time-approve -person EMAIL -reason WHY [-apply] [-limit N]  approve a salaried person's waiting time by their auto-approve, audited, dry run by default
   person-document -as ADMIN -person EMAIL -name NAME -file PATH [-description D] [-expires YYYY-MM-DD] [-apply]  file a PDF as a document on a person's profile (certification, training certificate), audited, dry run by default
   university-assign -as ASSIGNER -person EMAIL[,EMAIL] -course SLUG [-due YYYY-MM-DD] [-apply]  assign a University course from that assigner (a task with the due date, a bell, and the enrollment), dry run by default
+  university-due -as ASSIGNER -person EMAIL[,EMAIL] -course SLUG -due YYYY-MM-DD [-apply]  move the due date of training already assigned (the assignment and its task, with an Alert to the person), dry run by default
   person-suspend -as ADMIN -email A,B -reason WHY [-apply]  suspend accounts (off their teams, sessions ended), audited, dry run by default
   person-merge -as ADMIN -from ID -into ID -reason WHY [-apply]  move everything one account holds onto another and suspend the emptied one, audited, dry run by default
   task-update -as EMAIL -ids A,B -note TEXT [-close] [-apply]  add a dated note to tasks as that person, optionally set them done (dry run by default)
