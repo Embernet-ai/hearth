@@ -181,8 +181,8 @@ assistant:
   # The model Documents reads aloud with (Tools, Audio, Listen, and the Listen buttons Insert, Audio puts in the text), in seven named
   # narrator voices. Empty and Documents reads with the voices on the person's own device.
   speechModel: ""
-  # The model meetings write live captions with (POST /audio/transcriptions on the media server), so speech never leaves the building. Empty and the
-  # captions button says no transcription model is connected.
+  # The model meetings write live captions with (POST /audio/transcriptions on the media server), so speech never leaves the building. With Private AI on
+  # it is whisper-small without any setting here; with another model server, name its transcription model. Empty and the captions button says so.
   transcribeModel: ""
   # Where pictures and speech are asked for when that is not the chat server's root, for example http://media.ns.svc:8085/v1. Empty is
   # the chat server's own root.
@@ -211,8 +211,8 @@ assistant:
     mediaPort: 8085
     imageModel: flux.2-klein-4b
     speechModel: kokoros
-    # Empty until the Private AI app carries a speech-to-text model; set it here and captions turn on.
-    transcribeModel: ""
+    # Meeting captions: the Private AI app's whisper-small (chart 0.4.0), MIT and multilingual, writes the words of a recording on the same media port.
+    transcribeModel: whisper-small
 
 # ─── Companion apps from the Store ──────────────────────────────────────────────
 # Video meetings (the livekit app) and the mail server (the mox app) are installed from the Store in the same namespace. Hearth finds
