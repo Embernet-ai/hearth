@@ -29,9 +29,6 @@ import (
 // ErrReportExists is returned when somebody files a second report for a day.
 var ErrReportExists = errors.New("you already filed a daily report for that day")
 
-// ReportSpaceName is the department every account can file under.
-const ReportSpaceName = "Daily reports"
-
 // reportZoneName is the office's time zone. A report filed at 9pm Eastern is
 // that day's report, not tomorrow's, whatever the server's clock says.
 const reportZoneName = "America/New_York"
@@ -60,45 +57,28 @@ func isReportDayTaken(err error) bool {
 		pg.ConstraintName == "documents_one_report_per_person_per_day"
 }
 
-// EnsureReportSpace returns the org's open "Daily reports" department, making
-// it if the org has none yet. Migration 00044 makes it for real orgs; this
-// covers personal playgrounds and organisations created later, so nobody ever
-// has to set it up by hand.
-func (s *Service) EnsureReportSpace(ctx context.Context, orgID, creatorID string) (string, error) {
-	var id string
-	err := s.db.QueryRow(ctx, `
-		SELECT id::text FROM spaces
-		 WHERE org_id = $1 AND open_to_all AND name = $2 AND deleted_at IS NULL
-		 ORDER BY created_at LIMIT 1`, orgID, ReportSpaceName).Scan(&id)
-	if err == nil {
-		return id, nil
-	}
-	err = s.db.QueryRow(ctx, `
-		INSERT INTO spaces (id, org_id, parent_id, name, kind, created_by, open_to_all)
-		VALUES (gen_random_uuid(), $1, NULL, $2, 'area', $3, true)
-		RETURNING id::text`, orgID, ReportSpaceName, creatorID).Scan(&id)
-	if err != nil {
-		return "", fmt.Errorf("docs: make the daily reports department: %w", err)
-	}
-	return id, nil
-}
-
 // DefaultReportSpace is where a person's report is filed unless they choose
-// otherwise: their own department if they have one, else the open "Daily
-// reports" department that every account can use.
+// otherwise: their own department, by the one rule in the database
+// (hearth_report_home, migration 00151). Their chosen home comes first, then
+// the department they already file into most, then the first department they
+// belong to. There is no shared Daily reports workspace any more (Patrick
+// 2026-12-21). A person in no department gets "": the report is filed with no
+// department, theirs alone, and still counts as filed.
 func (s *Service) DefaultReportSpace(ctx context.Context, orgID, principalID string) (string, error) {
-	var id string
+	var id *string
 	err := s.db.QueryRow(ctx, `
-		SELECT space_id::text FROM principal_departments
-		 WHERE org_id = $1 AND principal_id = $2
-		 ORDER BY created_at LIMIT 1`, orgID, principalID).Scan(&id)
-	if err == nil {
-		return id, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
+		SELECT hearth_report_home(p.id)::text FROM principals p
+		 WHERE p.org_id = $1 AND p.id = $2`, orgID, principalID).Scan(&id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", nil
+		}
 		return "", fmt.Errorf("docs: default report space: %w", err)
 	}
-	return s.EnsureReportSpace(ctx, orgID, principalID)
+	if id == nil {
+		return "", nil
+	}
+	return *id, nil
 }
 
 // ReportOn returns the id of the caller's own report for a day, or "".

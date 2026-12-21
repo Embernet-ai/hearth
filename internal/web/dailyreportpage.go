@@ -91,8 +91,7 @@ func (s *Server) getDailyReportNew(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderReportForm(w http.ResponseWriter, r *http.Request, p page) {
 	id := auth.From(r.Context())
-	// Make sure the open department exists before the picker is built, so the
-	// first person to open this on a new install still has somewhere to file.
+	// The picker starts on the person's own department.
 	def, err := s.docs.DefaultReportSpace(r.Context(), id.OrgID, id.PrincipalID)
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "default report space", "error", err)
@@ -172,13 +171,17 @@ func (s *Server) postDailyReport(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
+	// A person in no department files with none: theirs alone, and it still counts as filed.
+	if home, herr := s.docs.DefaultReportSpace(ctx, id.OrgID, id.PrincipalID); space == "" && herr == nil && home == "" {
+		allowed = true
+	}
 	if !allowed {
 		again("Choose a department from the list.")
 		return
 	}
 
 	d, err := s.docs.Create(ctx, id.OrgID, id.Subjects, docs.CreateParams{
-		Kind: docs.KindDailyReport, Title: "Daily report — " + day, Body: body, SpaceID: &space, ReportDate: reportAt,
+		Kind: docs.KindDailyReport, Title: "Daily report — " + day, Body: body, SpaceID: reportSpaceArg(space), ReportDate: reportAt,
 	})
 	if errors.Is(err, docs.ErrReportExists) {
 		if existing, e2 := s.docs.ReportOn(ctx, id.OrgID, id.PrincipalID, day); e2 == nil && existing != "" {
@@ -447,3 +450,11 @@ func (s *Server) getReportPDF(w http.ResponseWriter, r *http.Request) {
 // reportpdfWrite draws a document; a seam so the service history and the daily
 // reports share one writer.
 func reportpdfWrite(w io.Writer, d reportpdf.Doc) error { return reportpdf.Write(w, d) }
+
+// reportSpaceArg is the department for Create: nil when the report goes with none.
+func reportSpaceArg(space string) *string {
+	if space == "" {
+		return nil
+	}
+	return &space
+}

@@ -61,7 +61,7 @@ func TestReadReportDirRejectsStrayNamesAndSortsByDay(t *testing.T) {
 }
 
 // The filer against a real Postgres: the report is the person's, on the day
-// asked for, in the open department, once, with an audit row.
+// asked for, in the person's own department, once, with an audit row.
 func TestDailyReportFilerAgainstPostgres(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
@@ -86,9 +86,12 @@ func TestDailyReportFilerAgainstPostgres(t *testing.T) {
 	}
 	exec(`INSERT INTO orgs (id, slug, name) VALUES ($1,$2,'Report Test')`, org, "rep-"+org[:8])
 	exec(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user','Pat Test')`, pat, org)
+	dept := uuid.NewString()
+	exec(`INSERT INTO spaces (id, org_id, name, kind, created_by) VALUES ($1,$2,'Red Team','area',$3)`, dept, org, pat)
+	exec(`INSERT INTO principal_departments (org_id, principal_id, space_id) VALUES ($1,$2,$3)`, org, pat, dept)
 	t.Cleanup(func() {
 		for _, q := range []string{
-			`SELECT audit_purge_org($1)`,
+			`SELECT audit_purge_org($1)`, `DELETE FROM principal_departments WHERE org_id=$1`,
 			`DELETE FROM time_entries WHERE org_id=$1`, `DELETE FROM external_refs WHERE org_id=$1`,
 			`DELETE FROM grants WHERE org_id=$1`, `DELETE FROM document_assignees WHERE document_id IN (SELECT id FROM documents WHERE org_id=$1)`,
 			`DELETE FROM document_versions WHERE document_id IN (SELECT id FROM documents WHERE org_id=$1)`,

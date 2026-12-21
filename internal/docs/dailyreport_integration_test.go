@@ -54,46 +54,53 @@ func TestOneDailyReportPerPersonPerDay(t *testing.T) {
 	}
 }
 
-// The open department: everybody in the org can see it and file under it, with
-// no grant and no department row, and sees only their own reports there.
-func TestTheOpenDailyReportsDepartmentLetsEveryoneFile(t *testing.T) {
+// There is no shared Daily reports workspace: a report goes to its person's own department. A chosen home wins, then the
+// department they file into most, then the first they belong to. Somebody in none gets no department, and can still file.
+func TestADailyReportGoesToThePersonsOwnDepartment(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
+	mk := func(name string, parent *string) string {
+		var id string
+		if err := f.pools.Web.QueryRow(ctx, `
+			INSERT INTO spaces (id, org_id, parent_id, name, kind, created_by)
+			VALUES (gen_random_uuid(), $1, $2, $3, 'area', $4) RETURNING id::text`, f.org, parent, name, f.alice).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	eng := mk("Engineering", nil)
+	red := mk("Red Team", &eng)
+	ops := mk("Operations", nil)
+	for _, sp := range []string{eng, ops} {
+		if _, err := f.pools.Web.Exec(ctx, `INSERT INTO principal_departments (org_id, principal_id, space_id) VALUES ($1, $2, $3)`, f.org, f.bob, sp); err != nil {
+			t.Fatal(err)
+		}
+	}
 
-	space, err := f.svc.EnsureReportSpace(ctx, f.org, f.alice)
-	if err != nil {
+	// Bob belongs to two: the first, top level, is his.
+	if got, err := f.svc.DefaultReportSpace(ctx, f.org, f.bob); err != nil || got != eng {
+		t.Fatalf("bob's default = %q, %v; want Engineering %q", got, err, eng)
+	}
+	// A chosen home beats everything.
+	if _, err := f.pools.Web.Exec(ctx, `UPDATE principals SET report_space_id = $2 WHERE id = $1`, f.bob, red); err != nil {
 		t.Fatal(err)
 	}
-	again, err := f.svc.EnsureReportSpace(ctx, f.org, f.bob)
-	if err != nil || again != space {
-		t.Fatalf("EnsureReportSpace is not idempotent: %q then %q (%v)", space, again, err)
+	if got, _ := f.svc.DefaultReportSpace(ctx, f.org, f.bob); got != red {
+		t.Fatalf("bob's chosen home = %q, want Red Team %q", got, red)
 	}
-
-	// Dave is in nothing: no grants, no department, no channel.
-	dave := f.subj(t, f.dave)
-	lvl, err := f.az.LevelFor(ctx, dave, core.Ref{Type: core.EntitySpace, ID: space})
-	if err != nil || !lvl.AtLeast(core.AccessView) {
-		t.Fatalf("dave on the open department: %q, %v; want at least view", lvl, err)
-	}
-
-	mine, err := mkReport(t, f, f.dave, &space, nil, "dave's day")
-	if err != nil {
-		t.Fatalf("dave could not file: %v", err)
-	}
-	if _, err := mkReport(t, f, f.bob, &space, nil, "bob's day"); err != nil {
+	// An archived home falls through to the departments.
+	if _, err := f.pools.Web.Exec(ctx, `UPDATE spaces SET deleted_at = now() WHERE id = $1`, red); err != nil {
 		t.Fatal(err)
 	}
-
-	// Dave sees his own and not Bob's.
-	seen, err := f.svc.Reports(ctx, f.org, dave, docs.ReportFilter{SpaceID: space})
-	if err != nil {
-		t.Fatal(err)
+	if got, _ := f.svc.DefaultReportSpace(ctx, f.org, f.bob); got != eng {
+		t.Fatalf("with the home archived bob's default = %q, want Engineering %q", got, eng)
 	}
-	if len(seen) != 1 || seen[0].ID != mine.ID || seen[0].Author != "Dave" {
-		t.Fatalf("dave sees %d reports, want only his own: %+v", len(seen), seen)
+	// Dave is in nothing: no department, and he can still file one.
+	if got, err := f.svc.DefaultReportSpace(ctx, f.org, f.dave); err != nil || got != "" {
+		t.Fatalf("dave's default = %q, %v; want none", got, err)
 	}
-	if seen[0].SpacePath != docs.ReportSpaceName || seen[0].Day != docs.ReportDay(time.Now()) {
-		t.Fatalf("entry path/day = %q / %q", seen[0].SpacePath, seen[0].Day)
+	if _, err := mkReport(t, f, f.dave, nil, nil, "dave's day"); err != nil {
+		t.Fatalf("dave could not file with no department: %v", err)
 	}
 }
 

@@ -129,7 +129,6 @@ type Store interface {
 	Update(ctx context.Context, orgID string, actor core.Subjects, id string, p UpdateParams) (*Document, error)
 	UpsertImportedProperty(ctx context.Context, orgID string, d ImportedProperty) (string, error)
 	DefaultReportSpace(ctx context.Context, orgID, principalID string) (string, error)
-	EnsureReportSpace(ctx context.Context, orgID, creatorID string) (string, error)
 	Reassign(ctx context.Context, orgID, actorID string, plan []Reassignment, apply, restore bool) (*ReassignReport, error)
 	ReportOn(ctx context.Context, orgID, principalID, day string) (string, error)
 	Reports(ctx context.Context, orgID string, actor core.Subjects, f ReportFilter) ([]*ReportEntry, error)

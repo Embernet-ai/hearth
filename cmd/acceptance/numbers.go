@@ -250,12 +250,14 @@ func (r *runner) dailyReportNumber(stamp string, before map[string]numbersTile, 
 	}
 	_ = json.NewDecoder(resp.Body).Decode(&form)
 	resp.Body.Close()
-	if len(form.Page.RepTree) == 0 {
-		return "no department to file a daily report in"
+	// A runner in no department files with none: there is no shared Daily reports workspace to fall back on any more.
+	space := ""
+	if len(form.Page.RepTree) > 0 {
+		space = form.Page.RepTree[0].ID
 	}
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
-	_ = mw.WriteField("space", form.Page.RepTree[0].ID)
+	_ = mw.WriteField("space", space)
 	_ = mw.WriteField("body", "Acceptance numbers report "+stamp)
 	_ = mw.Close()
 	resp, err = r.client.Post(r.base+"/reports/daily", mw.FormDataContentType(), &buf)
