@@ -132,6 +132,9 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 	}
 	var deptItems []CalItem
 	var defaults = []string{"me"}
+	if s.schedule != nil {
+		defaults = append(defaults, vacationsKey)
+	}
 	for _, d := range departments {
 		if inDepts != nil && !inDepts[d.ID] && !present[d.ID] {
 			continue
@@ -141,6 +144,10 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 	}
 	shown := s.shownCalendars(r, pr, prefs, defaults)
 	lists := []CalList{{Title: "My calendars", Items: []CalItem{{Key: "me", Name: "My calendar"}}}}
+	// Vacations is everybody's approved time off, visible to the whole company, listed under My calendar.
+	if s.schedule != nil {
+		lists = append(lists, CalList{Title: "Vacations", Items: []CalItem{{Key: vacationsKey, Name: "Vacations"}}})
+	}
 	var mates, shared []CalItem
 	if sharing != nil {
 		for _, o := range sharing.Others {
@@ -215,6 +222,14 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 				if extra, err := sh.SharedBetween(r.Context(), id.OrgID, id.PrincipalID, with, from, to); err == nil {
 					entries = append(entries, extra...)
 				}
+			}
+		}
+		// Approved time off is one calendar for the company. The "Out" events the approval also files on a department's calendar
+		// are the same days, so they come off the department lists and show here once, under Vacations.
+		entries = dropOutEvents(entries)
+		if shown[vacationsKey] && s.schedule != nil {
+			if offs, err := s.schedule.ApprovedOff(r.Context(), id.OrgID, from, to); err == nil {
+				entries = append(entries, vacationEntries(offs)...)
 			}
 		}
 		for _, h := range cal.HolidayCalendars {

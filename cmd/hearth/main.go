@@ -628,6 +628,13 @@ func run() error {
 	if ops != nil {
 		schedSync = &stores.ScheduleSync{Base: stores.Base{C: ops, Loc: cfg.EmberOPSTimezone}, Dir: stores.Directory{C: ops}, Log: log}
 		schedSvc.WithMirror(schedSync.Write).WithEvents(schedSync).WithoutBackgroundStop()
+		if eoff, ok := set.TimeOff.(interface {
+			ApprovedBetween(context.Context, time.Time, time.Time) ([]schedule.Off, error)
+		}); ok {
+			schedSvc.WithOff(func(ctx context.Context, _ string, from, to time.Time) ([]schedule.Off, error) {
+				return eoff.ApprovedBetween(ctx, from, to)
+			})
+		}
 	}
 	// With EmberOPS holding the records, a person has to exist there before their first page works: their User, their
 	// Employee and the approver link. emberops-migrate made them once; this makes them for whoever signs in next.

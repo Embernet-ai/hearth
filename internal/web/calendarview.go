@@ -18,6 +18,7 @@ import (
 	cal "github.com/Embernet-ai/hearth/internal/calendar"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/notify"
+	"github.com/Embernet-ai/hearth/internal/schedule"
 )
 
 // CalItem is one calendar in the left list.
@@ -476,4 +477,32 @@ func (c calendarNotifier) Tell(ctx context.Context, note cal.Note) {
 		Ref:       core.Ref{Type: core.EntityCalendarEvent, ID: note.EventKey},
 		DedupeKey: "cal-" + note.Kind + ":" + note.EventKey + ":" + note.To + ":" + stamp,
 	})
+}
+
+// vacationsKey is the calendar of everybody's approved time off.
+const vacationsKey = "vacations"
+
+// outPrefix is how the approval titles the event it files on a department's calendar.
+const outPrefix = "Out: "
+
+func dropOutEvents(in []cal.Entry) []cal.Entry {
+	out := in[:0:0]
+	for _, e := range in {
+		if e.Kind == cal.KindEvent && strings.HasPrefix(e.Title, outPrefix) {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// vacationEntries turns approved time off into all-day entries on the Vacations calendar, read only.
+func vacationEntries(offs []schedule.Off) []cal.Entry {
+	var out []cal.Entry
+	for _, o := range offs {
+		out = append(out, cal.Entry{ID: "vacation:" + o.PersonID + ":" + o.StartsOn.Format("2006-01-02"), Kind: cal.KindHoliday,
+			Title: "Out: " + o.Name, AllDay: true, Key: vacationsKey,
+			StartsAt: o.StartsOn, EndsAt: o.EndsOn.AddDate(0, 0, 1)})
+	}
+	return out
 }

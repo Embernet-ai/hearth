@@ -57,6 +57,7 @@
         {#each row.Cells ?? [] as cell}
           <div class={'sched-cell' + (cell.Date === s?.SelectedDay ? ' sel' : '')} data-date={cell.Date} data-row={row.Key}>
             {#if s?.View === 'month'}<span class="sched-dnum">{cell.Date.slice(8)}</span>{/if}
+            {#each cell.Off ?? [] as o}<span class="sched-off" title="Approved time off">{s?.View === 'month' ? o + ' out' : o}</span>{/each}
             {#each cell.Shifts ?? [] as sh}
               <details class={'sched-chip' + (sh.Draft ? ' draft' : '') + (sh.Mine ? ' mine' : '')} id={'s-' + sh.ID} data-shift={sh.ID} draggable={manage ? 'true' : 'false'}
                 style={'--chip:' + sh.PositionColor}>

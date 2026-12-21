@@ -165,10 +165,14 @@ func (s *Service) check(ctx context.Context, q queryRower, orgID, personID strin
 
 	// Approved time off over any of the shift's local days.
 	var off bool
-	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM time_off_requests WHERE org_id = $1 AND requester_id = $2 AND status = 'approved'
-		AND starts_on <= $4::date AND ends_on >= $3::date)`, orgID, personID,
-		ls.Format("2006-01-02"), le.Format("2006-01-02")).Scan(&off); err != nil {
+	offs, err := s.ApprovedOff(ctx, orgID, ls, le)
+	if err != nil {
 		return nil, fmt.Errorf("schedule: check: %w", err)
+	}
+	for _, o := range offs {
+		if o.PersonID == personID {
+			off = true
+		}
 	}
 	if off {
 		add("time_off", name+" has approved time off on this day.")

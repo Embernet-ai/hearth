@@ -11,6 +11,8 @@ import (
 type Store interface {
 	Caps(ctx context.Context, orgID, actorID string) (Capabilities, error)
 	Settings(ctx context.Context, orgID string) (Settings, error)
+	// ApprovedOff is who is out, and when, over a window of dates, wherever time off is kept.
+	ApprovedOff(ctx context.Context, orgID string, from, to time.Time) ([]Off, error)
 	SetSettings(ctx context.Context, orgID, actorID string, s Settings) error
 
 	// Locations.

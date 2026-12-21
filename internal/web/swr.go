@@ -106,7 +106,8 @@ func (e swrError) Error() string { return string(e) }
 
 const errSWRLoad = swrError("the value could not be read")
 
-// forget drops everything, for tests.
+// forget drops everything: for tests, and for a write that changes what the page would show (a decision on time off), so the
+// person who made the change never sees their own old answer.
 func (c *swr[K, T]) forget() {
 	c.mu.Lock()
 	clear(c.m)
