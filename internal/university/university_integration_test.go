@@ -19,9 +19,10 @@ import (
 
 // fakePlatform stands in for the learning platform: it remembers who was enrolled and who has finished.
 type fakePlatform struct {
-	down     bool
-	enrolled map[string]bool
-	done     map[string]university.Progress
+	down      bool
+	statusErr error
+	enrolled  map[string]bool
+	done      map[string]university.Progress
 }
 
 func key(u, c string) string { return u + "|" + c }
@@ -37,6 +38,9 @@ func (f *fakePlatform) Enroll(_ context.Context, u, c string) error {
 	return nil
 }
 func (f *fakePlatform) Status(_ context.Context, pairs []university.Pair) ([]university.Progress, error) {
+	if f.statusErr != nil {
+		return nil, f.statusErr
+	}
 	var out []university.Progress
 	for _, p := range pairs {
 		if d, ok := f.done[key(p.User, p.Course)]; ok {

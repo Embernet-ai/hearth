@@ -2,6 +2,7 @@ package university_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -204,5 +205,49 @@ func TestAFinishedPersonStaysFinishedIfThePlatformForgets(t *testing.T) {
 	}
 	if got := f.alerts(t, f.emp); len(got) != 1 {
 		t.Fatalf("the person who owes it got %d Alerts, want 1", len(got))
+	}
+}
+
+// When the platform cannot be read, the noon run pings nobody, posts nothing and records no snapshot, and a person who finished is not put on the list.
+func TestAFailedProgressReadPingsNobody(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	f.wire(t)
+	done := f.staffer(t, "Done Person", "done@fireballz.invalid", "")
+	owes := f.staffer(t, "Owes Person", "owes@fireballz.invalid", "")
+	f.finish("done@fireballz.invalid")
+	f.pl.statusErr = errors.New("university: read progress: 403 PermissionError")
+
+	day := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+	msg, err := f.svc.DailyRoster(ctx, f.org, day)
+	if err == nil || msg != "" {
+		t.Fatalf("a failed read gave %q, %v; it must fail with no post", msg, err)
+	}
+	for name, id := range map[string]string{"done": done, "owes": owes, "boss": f.boss, "emp": f.emp} {
+		if got := f.alerts(t, id); len(got) != 0 {
+			t.Errorf("%s was pinged on a failed read: %q", name, got)
+		}
+	}
+	if hist, err := f.svc.RosterHistory(ctx, f.org, 10); err != nil || len(hist) != 0 {
+		t.Fatalf("a failed read left a snapshot: %+v, %v", hist, err)
+	}
+	// The sweep fails the same way and writes no baseline.
+	if err := f.svc.SweepTraining(ctx, f.org); err == nil {
+		t.Fatal("the sweep did not fail on a failed read")
+	}
+	var n int
+	if err := f.pools.Web.QueryRow(ctx, `SELECT count(*) FROM training_watch WHERE org_id = $1`, f.org).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("a failed read wrote a baseline: %d, %v", n, err)
+	}
+	// Once the platform answers again, noon works as before.
+	f.pl.statusErr = nil
+	if _, err := f.svc.DailyRoster(ctx, f.org, day); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.alerts(t, owes); len(got) != 1 {
+		t.Fatalf("after the platform came back the person who owes got %d Alerts", len(got))
+	}
+	if got := f.alerts(t, done); len(got) != 0 {
+		t.Fatalf("the person who finished was pinged: %q", got)
 	}
 }
