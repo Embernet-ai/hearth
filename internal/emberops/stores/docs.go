@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/docexport"
 	"github.com/google/uuid"
 
 	"github.com/Embernet-ai/hearth/internal/emberops"
@@ -76,8 +77,17 @@ func (s *Docs) log() *slog.Logger {
 // record builds the mapping row for a document from its spine and the
 // operational pieces Hearth holds in Postgres.
 func (s *Docs) record(ctx context.Context, orgID string, actor *core.Subjects, d *docs.Document) (mapping.Rec, error) {
+	body, format := d.Body, d.BodyFormat
+	if format == docs.BodyRich {
+		// EmberOps' Hearth Document takes markdown or plain text only ("Body Format cannot be rich"), so its copy of a rich document is the
+		// document read as Markdown. Hearth keeps the rich body and never reads this copy back over it (docsread.go keepBody).
+		body, format = "", "markdown"
+		if doc, err := docexport.Parse(d.Body); err == nil {
+			body = docexport.Markdown(doc)
+		}
+	}
 	rec := mapping.Rec{
-		"id": d.ID, "kind": d.Kind, "title": d.Title, "body": d.Body, "body_format": d.BodyFormat,
+		"id": d.ID, "kind": d.Kind, "title": d.Title, "body": body, "body_format": format,
 		"space_id": deref(d.SpaceID), "parent_id": deref(d.ParentID),
 	}
 	if d.Task != nil {
