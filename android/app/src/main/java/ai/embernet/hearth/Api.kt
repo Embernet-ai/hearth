@@ -78,6 +78,8 @@ class Api(private val store: Store) {
     fun forms(): JSONArray = get("/app/forms").optJSONArray("forms") ?: JSONArray()
     fun form(id: String): JSONObject = get("/app/forms/$id")
     fun answerForm(id: String, answers: JSONObject): JSONObject = post("/app/forms/$id/responses", JSONObject().put("answers", answers))
+    /** The signed-in person's own training: course, who assigned it, due date, progress percent, status, completion date and certificate link. */
+    fun university(): JSONArray = get("/app/university").optJSONArray("assignments") ?: JSONArray()
     fun people(q: String): JSONArray = get("/app/people?q=${Uri.encode(q)}").optJSONArray("people") ?: JSONArray()
     fun search(q: String): JSONArray = get("/api/search?q=${Uri.encode(q)}&size=20").optJSONArray("hits") ?: JSONArray()
     fun contacts(q: String): JSONArray = get("/api/v1/contacts?q=${Uri.encode(q)}").optJSONArray("contacts") ?: JSONArray()

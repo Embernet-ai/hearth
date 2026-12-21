@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** The screens, in the order a field day goes. Phones show five of them along the bottom and the rest under More; a tablet shows every one down the side. */
-    private val screens = listOf("Today", "Tasks", "Schedule", "Time", "Calendar", "Chat", "Meetings", "Files", "People", "Forms", "CRM", "Search", "Settings")
+    private val screens = listOf("Today", "Tasks", "Schedule", "Time", "Calendar", "Chat", "Meetings", "Files", "People", "Forms", "University", "CRM", "Search", "Settings")
     private val primary = listOf("Today", "Tasks", "Chat", "Calendar", "More")
 
     @Composable
@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
                 "Files" -> FilesTab(this, api)
                 "People" -> PeopleTab(this, api) { who -> scope0.launch { runCatching { withContext(Dispatchers.IO) { api.openDm(who) } }.onSuccess { dm = it; screen = "Chat" } } }
                 "Forms" -> FormsTab(api)
+                "University" -> UniversityTab(this, api)
                 "CRM" -> CrmTab(this, api)
                 "Search" -> SearchTab(this, api, store)
                 else -> SettingsTab(onOut)

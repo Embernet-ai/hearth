@@ -331,6 +331,42 @@ fun FormsTab(api: Api) {
     }
 }
 
+/**
+ * University: the person's own training, as on the web screen. Each course shows who assigned it, when it is due, how far along they are, its
+ * status, the day they finished and their certificate, with a button that opens the course on the University through Vord. Nothing of
+ * anybody else's is here; a manager's view of their people is on the web screen.
+ */
+@Composable
+fun UniversityTab(act: ComponentActivity, api: Api) {
+    fun open(url: String) { if (url.isNotEmpty()) act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    Loaded(load = { api.university().objects() }) { list, reload ->
+        Text("University", style = MaterialTheme.typography.titleLarge)
+        if (list.isEmpty()) Text("Nothing is assigned to you.")
+        OutlinedButton(onClick = reload) { Text("Refresh") }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(list) { a ->
+                val done = a.optString("status") == "completed"
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(a.optString("title"), style = MaterialTheme.typography.titleMedium)
+                        Text("Assigned by ${a.optString("assigned_by")}" + (if (a.optString("due").isNotEmpty()) ", due ${a.optString("due")}" else ""))
+                        androidx.compose.material3.LinearProgressIndicator(progress = { a.optInt("progress") / 100f }, modifier = Modifier.fillMaxWidth())
+                        Text("${a.optInt("progress")}%, ${a.optString("status_label")}" + (if (a.optString("completed_on").isNotEmpty()) ", finished ${a.optString("completed_on")}" else ""),
+                            color = if (a.optBoolean("overdue")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (a.optString("open_url").isNotEmpty()) {
+                                if (done) OutlinedButton(onClick = { open(a.optString("open_url")) }) { Text("Open course") }
+                                else Button(onClick = { open(a.optString("open_url")) }) { Text(if (a.optInt("progress") > 0) "Continue" else "Open course") }
+                            }
+                            if (a.optString("certificate_url").isNotEmpty()) OutlinedButton(onClick = { open(a.optString("certificate_url")) }) { Text("Certificate") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun FormFill(api: Api, id: String, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()

@@ -45,6 +45,8 @@ const (
 	SourceChannels = "channels"
 	SourceCalendar = "calendar"
 	SourceForms    = "forms"
+	// SourceTraining is the training assigned to the person, and to the people they manage.
+	SourceTraining = "training"
 	SourceThoth    = "thoth"
 )
 
@@ -187,6 +189,12 @@ type FormFinder interface {
 	Forms(ctx context.Context, q string, limit int) ([]EntryHit, error)
 }
 
+// TrainingFinder finds training assignments the person may see on the University screen (their own, and their people's for a manager)
+// whose course or person matches.
+type TrainingFinder interface {
+	Training(ctx context.Context, orgID, principalID, q string, limit int) ([]EntryHit, error)
+}
+
 // ThothHit is one ticket, reply or knowledge article the person may open in Thoth.
 type ThothHit struct {
 	Type, ID, Title, Snippet, URL, Status, Owner, Place string
@@ -205,6 +213,7 @@ type Service struct {
 	Channels ChannelFinder
 	Calendar CalendarFinder
 	Forms    FormFinder
+	Training TrainingFinder
 	Thoth    ThothFinder
 	Docs     DocFinder
 	Chat     ChatFinder
@@ -394,6 +403,9 @@ func (s *Service) Run(ctx context.Context, who Who, q string, only []string, emi
 		if s.Forms != nil {
 			run(SourceForms, dt, func(c context.Context) (Event, error) { return s.forms(c, who, q) })
 		}
+		if s.Training != nil {
+			run(SourceTraining, dt, func(c context.Context) (Event, error) { return s.training(c, who, q) })
+		}
 		if s.Thoth != nil {
 			run(SourceThoth, orDefault(s.OpsTimeout, defaultOpsTimeout), func(c context.Context) (Event, error) { return s.thoth(c, who, q) })
 		}
@@ -447,6 +459,7 @@ var hearthGroups = []struct {
 	{"channel", groupDef{"Channels", "chat"}},
 	{"event", groupDef{"Events", "task"}},
 	{"form", groupDef{"Forms", "doc"}},
+	{"training", groupDef{"Training", "task"}},
 }
 
 func hearthGroup(key string) (string, string) {
@@ -884,6 +897,14 @@ func (s *Service) forms(ctx context.Context, who Who, q string) (Event, error) {
 		return Event{}, err
 	}
 	return s.entries(hits, "form", "hearth", "doc", who, q), nil
+}
+
+func (s *Service) training(ctx context.Context, who Who, q string) (Event, error) {
+	hits, err := s.Training.Training(ctx, who.OrgID, who.PrincipalID, q, who.per())
+	if err != nil {
+		return Event{}, err
+	}
+	return s.entries(hits, "training", "hearth", "task", who, q), nil
 }
 
 // ---- Thoth ----

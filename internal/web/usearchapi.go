@@ -67,6 +67,9 @@ func newUnifiedSearch(s *Server, d Deps) *usearch.Service {
 	if d.Forms.Enabled() {
 		u.Forms = formFinder{d.Forms}
 	}
+	if s.uni != nil {
+		u.Training = trainingFinder{s}
+	}
 	u.Thoth = d.ThothSearch
 	u.Labels = d.SearchLabels
 	return u

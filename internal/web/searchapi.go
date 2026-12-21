@@ -158,7 +158,7 @@ func sourcesFor(apps []string) []string {
 		switch a {
 		case "hearth":
 			out = append(out, usearch.SourceDocs, usearch.SourceChat, usearch.SourceMail, usearch.SourcePeople, usearch.SourceChannels,
-				usearch.SourceCalendar, usearch.SourceForms)
+				usearch.SourceCalendar, usearch.SourceForms, usearch.SourceTraining)
 		case "thoth":
 			out = append(out, usearch.SourceThoth)
 		case "ops", "university":
