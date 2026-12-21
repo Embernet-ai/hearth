@@ -21,6 +21,13 @@ android {
     buildFeatures { compose = true; buildConfig = true }
 
     buildTypes {
+        // The release configuration (R8 on, not debuggable) signed with the debug key and allowed to reach a lab Hearth over plain http, so the build
+        // that ships can be run against a real server. Never uploaded anywhere.
+        create("releaseLab") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
