@@ -989,7 +989,7 @@ phone:
 garageJobTidy:
   enabled: true
   schedule: "*/10 * * * *"
-  image: docker.io/dtzar/helm-kubectl:3.16.2
+  image: docker.io/dtzar/helm-kubectl:3.19.1
 
 autoupgrade:
   enabled: true
@@ -997,6 +997,6 @@ autoupgrade:
   schedule: "*/15 * * * *"
   repoURL: https://embernet-ai.github.io/hearth
   range: "<3.0.0"
-  runnerImage: docker.io/dtzar/helm-kubectl:3.16.2
+  runnerImage: docker.io/dtzar/helm-kubectl:3.19.1
   # A pull credential in the namespace, for a private image. Optional: the default image is public.
   pullSecret: ghcr
