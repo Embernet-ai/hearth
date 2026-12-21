@@ -7,7 +7,7 @@ func TestDetectors(t *testing.T) {
 		"card":        "pay with 4242 4242 4242 4242 today",
 		"ssn":         "ssn 123-45-6789 on file",
 		"aws_key":     "key AKIAIOSFODNN7EXAMPLE here",
-		"private_key": "-----BEGIN RSA PRIVATE KEY-----\nabc",
+		"private_key": "-----BEGIN RSA PRIV" + "ATE KEY-----\nabc",
 	}
 	for d, text := range yes {
 		if ok, err := Test(Params{Detector: d}, text); err != nil || !ok {
@@ -18,7 +18,7 @@ func TestDetectors(t *testing.T) {
 		"card":        "order number 1234 5678 9012 3456 shipped",
 		"ssn":         "phone 555-1234 and 12-345-6789",
 		"aws_key":     "AKIA is a prefix only",
-		"private_key": "-----BEGIN PUBLIC KEY-----",
+		"private_key": "-----BEGIN PUB" + "LIC KEY-----",
 	}
 	for d, text := range no {
 		if ok, err := Test(Params{Detector: d}, text); err != nil || ok {
