@@ -1032,6 +1032,7 @@ func run() error {
 			go keepUniversity(ctx, uniSvc, machineSvc, vordSyncSvc, cfg.UniversityAssigners, cfg.UniversityPoll, log)
 		}
 		go keepRetention(ctx, wsSvc, log)
+		go keepBlankSwept(ctx, docsSvc, log)
 		if schedSync != nil {
 			go schedSync.ResyncLoop(ctx, schedSvc)
 		}
@@ -1290,6 +1291,27 @@ func keepRetention(ctx context.Context, svc *workspace.Service, log *slog.Logger
 			}
 			cancel()
 			t.Reset(6 * time.Hour)
+		}
+	}
+}
+
+// keepBlankSwept archives the empty Documents, Sheets and decks nobody has had open for a few hours, every 15 minutes. The editors
+// archive their own on the way out; this catches a browser that closed first. Archiving is idempotent, so every replica may run it.
+func keepBlankSwept(ctx context.Context, svc *docs.Service, log *slog.Logger) {
+	t := time.NewTicker(15 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			c, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			if n, err := svc.SweepBlank(c, docs.BlankGrace); err != nil {
+				log.WarnContext(ctx, "empty file sweep", "archived", n, "error", err)
+			} else if n > 0 {
+				log.InfoContext(ctx, "empty file sweep", "archived", n)
+			}
+			cancel()
 		}
 	}
 }

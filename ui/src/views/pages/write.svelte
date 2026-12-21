@@ -1,6 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S } from '../../lib/gofuncs';
+  import EditorLeave from '../../components/EditorLeave.svelte';
   import { shortcut } from '../../lib/kbd';
   // The editor keeps Tab for tabs, so the way out is listed on the "?" sheet. The editor answers these keys itself (editor/src/indent.js).
   $effect(() => {
@@ -32,6 +33,7 @@
     </span>
   </div>
   <div  class="rd"  data-richdoc={S(dot?.Write?.Doc?.ID)}  data-edit={F.t(dot?.Write?.CanEdit) ? "1" : "0"}  data-comment={F.t(dot?.Write?.CanComment) ? "1" : "0"}  aria-label="Document"></div>
+  <EditorLeave id={S(dot?.Write?.Doc?.ID)} host=".rd" />
 </section>
 {/snippet}
 {@render content(dot)}

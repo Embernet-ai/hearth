@@ -2232,3 +2232,6 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .rd-assist-pick:hover, .rd-assist-pick:focus-visible { border-color: var(--accent, #1a73e8); }
 .rd-assist-pick img { display: block; width: 100%; border-radius: .3rem; }
 .rd-ghost { color: var(--muted, #8a9099); opacity: .75; pointer-events: none; user-select: none; }
+
+/* Back, the first control in an editor header: a full-size tap target on a phone as well as a desk. */
+:root .hc-head button.hc-head-home { min-width: 2.25rem; min-height: 2.25rem; justify-content: center; }

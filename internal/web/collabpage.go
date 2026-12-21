@@ -134,5 +134,8 @@ func (s *Server) collabPresence(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rev, _ := s.collab.Rev(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"))
+	if !id.Guest {
+		_ = s.docs.TouchOpen(r.Context(), id.PrincipalID, r.PathValue("id")) // an open editor is a file in use, so the empty-file sweep leaves it
+	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"peers": peers, "me": id.PrincipalID, "rev": rev})
 }

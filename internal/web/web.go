@@ -2172,6 +2172,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /documents/{id}", s.getDocument)
 	authed.HandleFunc("POST /documents/{id}", s.updateDocument)
 	authed.HandleFunc("POST /documents/{id}/delete", s.deleteDocument)
+	authed.HandleFunc("POST /documents/{id}/discard-empty", s.postDiscardEmpty)
 	authed.HandleFunc("POST /documents/{id}/status", s.updateTask)
 	authed.HandleFunc("POST /documents/{id}/properties", s.updateProperties)
 	authed.HandleFunc("POST /documents/{id}/comments", s.postComment)

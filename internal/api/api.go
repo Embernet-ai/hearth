@@ -127,6 +127,7 @@ type Spine interface {
 	CreateAsAgent(ctx context.Context, orgID string, actor core.Subjects, p docs.CreateParams) (*docs.Document, error)
 	Update(ctx context.Context, orgID string, actor core.Subjects, id string, p docs.UpdateParams) (*docs.Document, error)
 	Delete(ctx context.Context, orgID string, actor core.Subjects, id string) error
+	DiscardIfBlank(ctx context.Context, orgID string, actor core.Subjects, id string) (bool, error)
 	Unarchive(ctx context.Context, orgID string, actor core.Subjects, id string) (string, error)
 	ArchivedList(ctx context.Context, orgID string, actor core.Subjects, kind string, limit int) ([]docs.Archived, error)
 	Assign(ctx context.Context, orgID string, actor core.Subjects, docID string, assigneeIDs []string, primary string) error
@@ -371,6 +372,7 @@ func (s *Service) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/documents/{id}", s.get)
 	mux.HandleFunc("PATCH /v1/documents/{id}", s.update)
 	mux.HandleFunc("DELETE /v1/documents/{id}", s.remove)
+	mux.HandleFunc("POST /v1/documents/{id}/discard-empty", s.discardEmpty)
 	mux.HandleFunc("GET /v1/documents/{id}/text", s.docText)
 	mux.HandleFunc("POST /v1/documents/{id}/append", s.docAppend)
 	mux.HandleFunc("POST /v1/documents/{id}/replace", s.docReplace)
@@ -629,6 +631,18 @@ func (s *Service) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// discardEmpty archives a Document, Sheet or Slides deck that has nothing in it and nobody else on it, for a client that made one
+// and was left without writing anything (internal/docs, blank.go). It answers {"discarded": true|false} and never an error for a file
+// that has content, so a client may call it on every exit.
+func (s *Service) discardEmpty(w http.ResponseWriter, r *http.Request) {
+	c := from(r)
+	ok, err := s.docs.DiscardIfBlank(r.Context(), c.OrgID, c.Subjects, r.PathValue("id"))
+	if err != nil {
+		ok = false
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"discarded": ok})
 }
 
 // -----------------------------------------------------------------------------

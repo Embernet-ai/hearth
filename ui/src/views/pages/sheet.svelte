@@ -1,6 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import EditorLeave from '../../components/EditorLeave.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 </script>
@@ -26,6 +27,7 @@
     </span>
   </div>
   <div  class="sheet"  data-sheet={S(dot?.Sheets?.Doc?.ID)}  data-edit={F.t(dot?.Sheets?.CanEdit) ? "1" : "0"}  aria-label="Spreadsheet"></div>
+  <EditorLeave id={S(dot?.Sheets?.Doc?.ID)} host=".sheet" />
 </section>
 {/snippet}
 {@render content(dot)}

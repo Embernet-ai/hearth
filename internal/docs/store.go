@@ -60,6 +60,8 @@ type Store interface {
 	CreateAsSystem(ctx context.Context, orgID string, actor RuleActor,
 		p CreateParams, linkTo core.Ref) (*Document, error)
 	Delete(ctx context.Context, orgID string, actor core.Subjects, id string) error
+	DiscardIfBlank(ctx context.Context, orgID string, actor core.Subjects, id string) (bool, error)
+	TouchOpen(ctx context.Context, personID, docID string) error
 	Unarchive(ctx context.Context, orgID string, actor core.Subjects, id string) (kind string, err error)
 	ArchivedList(ctx context.Context, orgID string, actor core.Subjects, kind string, limit int) ([]Archived, error)
 	EnsureAssetProperties(ctx context.Context, orgID string) error
