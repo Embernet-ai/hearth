@@ -230,6 +230,8 @@ type Config struct {
 	// that reads text aloud. Empty media base means the chat server's own root; empty speech model means the device's own voices.
 	AssistantMediaBaseURL string
 	AssistantSpeechModel  string
+	// AssistantTranscribeModel is the model that writes meeting captions from audio, on the same media server.
+	AssistantTranscribeModel string
 	// AssistantEmbedModel is the model the Notebook embeds with, on the same server.
 	AssistantEmbedModel string
 	AssistantModel      string
@@ -601,6 +603,7 @@ func Load() (*Config, error) {
 	cfg.MoxDomain = strings.TrimSpace(os.Getenv("HEARTH_MOX_DOMAIN"))
 	cfg.AssistantImageModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_IMAGE_MODEL"))
 	cfg.AssistantSpeechModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_SPEECH_MODEL"))
+	cfg.AssistantTranscribeModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_TRANSCRIBE_MODEL"))
 	cfg.AssistantMediaBaseURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_MEDIA_BASE_URL")), "/")
 	if cfg.AssistantMediaBaseURL != "" {
 		if u, err := url.Parse(cfg.AssistantMediaBaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

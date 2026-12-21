@@ -39,6 +39,8 @@ type Config struct {
 	// SpeechModel is the model that reads text aloud for Documents (POST {media}/audio/speech). Empty means Documents reads with the
 	// voices on the person's own device.
 	SpeechModel string
+	// TranscribeModel is the model that turns meeting audio into live captions (POST {media}/audio/transcriptions). Empty means no captions.
+	TranscribeModel string
 	// APIKey is sent as a bearer token when set.
 	APIKey string
 	// Timeout bounds one call. A model on a GPU that is loading it can take minutes on its first answer.
