@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/Embernet-ai/hearth/internal/emberops"
 )
@@ -53,7 +54,26 @@ func (f *Frappe) Status(ctx context.Context, pairs []Pair) ([]Progress, error) {
 		if err := f.ops.Call(ctx, apiPrefix+"enrollment_status", map[string]any{"pairs": string(b)}, &page); err != nil {
 			return nil, fmt.Errorf("university: read progress: %w", err)
 		}
+		// A platform that answers with fewer rows than it was asked about (an empty answer, a cut-off one) has not said who is finished.
+		// Reading that as "nobody finished" would put finished people on the noon roster, so a short answer is a failed read.
+		if err := answeredAll(pairs[start:end], page); err != nil {
+			return nil, err
+		}
 		out = append(out, page...)
 	}
 	return out, nil
+}
+
+// answeredAll checks the platform gave one answer for every pair asked about.
+func answeredAll(asked []Pair, got []Progress) error {
+	seen := make(map[Pair]bool, len(got))
+	for _, p := range got {
+		seen[Pair{User: strings.ToLower(p.User), Course: p.Course}] = true
+	}
+	for _, p := range asked {
+		if !seen[Pair{User: strings.ToLower(p.User), Course: p.Course}] {
+			return fmt.Errorf("university: read progress: the platform answered %d of %d people, so it did not say where %s stands", len(got), len(asked), p.User)
+		}
+	}
+	return nil
 }
