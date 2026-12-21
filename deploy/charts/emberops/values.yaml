@@ -120,5 +120,5 @@ autoupgrade:
   schedule: "*/15 * * * *"
   repoURL: https://embernet-ai.github.io/hearth
   range: "<1.0.0"
-  runnerImage: docker.io/dtzar/helm-kubectl:3.16.2
+  runnerImage: docker.io/dtzar/helm-kubectl:3.19.1
   pullSecret: ghcr-secret
