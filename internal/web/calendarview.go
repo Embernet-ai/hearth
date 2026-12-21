@@ -266,12 +266,16 @@ func (s *Server) shownCalendars(r *http.Request, pr cal.Prefs, prefs map[string]
 // calColors gives every key its colour: the person's choice, else the colour the key always has.
 func calColors(prefs map[string]cal.Pref, keys []string) map[string]string {
 	out := map[string]string{}
+	var free []string
 	for _, k := range keys {
 		if c := prefs[k].Color; c != "" {
 			out[k] = c
 		} else {
-			out[k] = cal.DefaultColor(k)
+			free = append(free, k)
 		}
+	}
+	for k, c := range cal.DistinctColors(free) {
+		out[k] = c
 	}
 	return out
 }
