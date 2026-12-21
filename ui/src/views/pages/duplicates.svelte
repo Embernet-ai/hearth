@@ -13,13 +13,14 @@
       <a class={'chip' + (d.DupType === 'company' ? ' on' : '')} href="/crm/duplicates?type=company">Companies</a>
     </div>
   </div>
-  <p class="muted small">Records that look like one. Pick the one to keep and merge the rest into it: their deals, notes, follow-ups, people and tags move across, blanks are filled in, and nobody who unsubscribed is ever re-subscribed.</p>
+  <p class="muted small">Records that look like one. The most complete record is marked Keep. Pick another if you prefer, and merge the rest into it: their deals, notes, follow-ups, people and tags move across, blanks are filled in, and nobody who unsubscribed is ever re-subscribed.</p>
   {#each d.Dups || [] as g, i}
     <form method="post" action="/crm/merge" class="card" data-dup-group>
+      <input type="hidden" name="back" value="duplicates" />
       <input type="hidden" name="type" value={d.DupType === 'company' ? 'company' : 'contact'} />
       <h3>{g.Reason}</h3>
       <table class="list">
-        <thead><tr><th>Keep</th><th>Merge in</th><th>Name</th><th>Detail</th><th>Owner</th><th>Deals</th></tr></thead>
+        <thead><tr><th>Keep</th><th>Merge in</th><th>Name</th><th>Detail</th><th>Owner</th><th>Deals</th><th>Notes</th></tr></thead>
         <tbody>
           {#each g.Records as r, j (r.ID)}
             <tr>
@@ -29,6 +30,7 @@
               <td class="muted small">{r.Detail}</td>
               <td class="muted small">{r.Owner}</td>
               <td class="muted small">{r.Deals}</td>
+              <td class="muted small">{r.Notes}</td>
             </tr>
           {/each}
         </tbody>

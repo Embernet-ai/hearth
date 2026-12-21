@@ -350,12 +350,16 @@ func TestMergeThroughTheRoutes(t *testing.T) {
 	if w := f.do(f.other, "POST", "/crm/merge", url.Values{"type": {"contact"}, "survivor": {a.ID}}); w.Code != http.StatusBadRequest {
 		t.Errorf("a merge with nothing to merge = %d, want 400", w.Code)
 	}
-	w := f.do(f.other, "POST", "/crm/merge", url.Values{"type": {"contact"}, "survivor": {a.ID}, "merge": {b.ID}})
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/contacts/"+a.ID {
+	w := f.do(f.other, "POST", "/crm/merge", url.Values{"type": {"contact"}, "survivor": {a.ID}, "merge": {b.ID}, "back": {"duplicates"}})
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/crm/duplicates" {
 		t.Fatalf("merge = %d to %q", w.Code, w.Header().Get("Location"))
 	}
 	if _, err := svc.GetContact(ctx, f.org, f.subj(f.member), b.ID); err == nil {
 		t.Error("the merged contact still opens")
+	}
+	// The same page posted again after the merge (a second tab, a double click) is done, not an error.
+	if w := f.do(f.other, "POST", "/crm/merge", url.Values{"type": {"contact"}, "survivor": {a.ID}, "merge": {b.ID}}); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/contacts/"+a.ID {
+		t.Errorf("a merge repeated = %d to %q, want it to land on the survivor", w.Code, w.Header().Get("Location"))
 	}
 }
 

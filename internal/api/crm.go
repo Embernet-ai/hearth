@@ -205,17 +205,19 @@ type address struct {
 }
 
 type companyBody struct {
-	Name         *string  `json:"name"`
-	Domain       *string  `json:"domain"`
-	Kind         *string  `json:"kind"`
-	Notes        *string  `json:"notes"`
-	Website      *string  `json:"website"`
-	LinkedIn     *string  `json:"linkedin_url"`
-	TaxID        *string  `json:"tax_id"`
-	Address      *address `json:"address"`
-	RevenueCents *int64   `json:"annual_revenue_cents"`
-	Currency     *string  `json:"revenue_currency"`
-	OwnerID      *string  `json:"owner_id"`
+	// AllowDuplicate adds the company even when one of that name is here; without it the answer is a 409 naming the existing one.
+	AllowDuplicate *bool    `json:"allow_duplicate"`
+	Name           *string  `json:"name"`
+	Domain         *string  `json:"domain"`
+	Kind           *string  `json:"kind"`
+	Notes          *string  `json:"notes"`
+	Website        *string  `json:"website"`
+	LinkedIn       *string  `json:"linkedin_url"`
+	TaxID          *string  `json:"tax_id"`
+	Address        *address `json:"address"`
+	RevenueCents   *int64   `json:"annual_revenue_cents"`
+	Currency       *string  `json:"revenue_currency"`
+	OwnerID        *string  `json:"owner_id"`
 	// Types are type keys from GET /v1/company-types, and Tags are free. Either
 	// replaces what is there when sent, and is left alone when not.
 	Types *[]string `json:"types"`
@@ -369,6 +371,7 @@ func (s *Service) createCompany(w http.ResponseWriter, r *http.Request) {
 	id, replay, err := s.once(r.Context(), c.OrgID, b.Source, b.ExternalID, "company", func() (string, error) {
 		made, err := s.crmStore.CreateCompany(r.Context(), c.OrgID, c.Subjects, crm.Company{
 			Name: str(b.Name, ""), Domain: str(b.Domain, ""), Kind: str(b.Kind, ""), Notes: str(b.Notes, ""),
+			AllowDuplicate: b.AllowDuplicate != nil && *b.AllowDuplicate,
 		})
 		if err != nil {
 			return "", err
@@ -486,16 +489,18 @@ func (s *Service) patchCompany(w http.ResponseWriter, r *http.Request) {
 // -----------------------------------------------------------------------------
 
 type contactBody struct {
-	Name        *string   `json:"name"`
-	Email       *string   `json:"email"`
-	Phone       *string   `json:"phone"`
-	Title       *string   `json:"title"`
-	Notes       *string   `json:"notes"`
-	CompanyID   *string   `json:"company_id"`
-	LinkedIn    *string   `json:"linkedin_url"`
-	ExtraEmails *[]string `json:"extra_emails"`
-	ExtraPhones *[]string `json:"extra_phones"`
-	OwnerID     *string   `json:"owner_id"`
+	// AllowDuplicate adds the person even when somebody of that name is at that company; without it the answer is a 409 naming the existing one.
+	AllowDuplicate *bool     `json:"allow_duplicate"`
+	Name           *string   `json:"name"`
+	Email          *string   `json:"email"`
+	Phone          *string   `json:"phone"`
+	Title          *string   `json:"title"`
+	Notes          *string   `json:"notes"`
+	CompanyID      *string   `json:"company_id"`
+	LinkedIn       *string   `json:"linkedin_url"`
+	ExtraEmails    *[]string `json:"extra_emails"`
+	ExtraPhones    *[]string `json:"extra_phones"`
+	OwnerID        *string   `json:"owner_id"`
 	// Tags replace the person's whole tag set when sent, and are left alone when not. POST /v1/contacts/{id}/tags adds and removes by name.
 	Tags *[]string `json:"tags"`
 	// Types are relationship type keys from GET /v1/company-types (customer, vendor, partner and the rest), the same list companies use.
@@ -638,7 +643,7 @@ func (s *Service) createContact(w http.ResponseWriter, r *http.Request) {
 	}
 	id, replay, err := s.once(r.Context(), c.OrgID, b.Source, b.ExternalID, "contact", func() (string, error) {
 		in := crm.Contact{Name: str(b.Name, ""), Email: str(b.Email, ""), Phone: str(b.Phone, ""),
-			Title: str(b.Title, ""), Notes: str(b.Notes, "")}
+			Title: str(b.Title, ""), Notes: str(b.Notes, ""), AllowDuplicate: b.AllowDuplicate != nil && *b.AllowDuplicate}
 		if v := str(b.CompanyID, ""); v != "" {
 			in.CompanyID = &v
 		}
@@ -671,6 +676,11 @@ func (s *Service) createContact(w http.ResponseWriter, r *http.Request) {
 		// Tell the caller who already has the address, if they may see them: a
 		// find-then-create flow carries on with that id.
 		body := map[string]any{"error": strings.TrimPrefix(err.Error(), "crm: ")}
+		if ex := crm.ExistingRecord(err); ex != "" {
+			if _, gerr := s.crmStore.GetContact(r.Context(), c.OrgID, c.Subjects, ex); gerr == nil {
+				body["existing_id"] = ex
+			}
+		}
 		if email := strings.ToLower(str(b.Email, "")); email != "" {
 			if f, ferr := s.crmStore.ByEmail(r.Context(), c.OrgID, email); ferr == nil {
 				if _, gerr := s.crmStore.GetContact(r.Context(), c.OrgID, c.Subjects, f.ID); gerr == nil {

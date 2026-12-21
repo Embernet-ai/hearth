@@ -389,7 +389,7 @@ func (s *Service) duplicates(w http.ResponseWriter, r *http.Request, d crm.Desk)
 	for _, g := range groups {
 		recs := make([]map[string]any, 0, len(g.Records))
 		for _, x := range g.Records {
-			recs = append(recs, map[string]any{"id": x.ID, "name": x.Name, "detail": x.Detail, "owner_name": x.Owner, "deals": x.Deals, "updated_at": x.UpdatedAt})
+			recs = append(recs, map[string]any{"id": x.ID, "name": x.Name, "detail": x.Detail, "owner_name": x.Owner, "deals": x.Deals, "notes": x.Notes, "score": x.Score, "updated_at": x.UpdatedAt, "created_at": x.CreatedAt})
 		}
 		out = append(out, map[string]any{"reason": g.Reason, "records": recs})
 	}

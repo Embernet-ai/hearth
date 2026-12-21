@@ -48,7 +48,7 @@ func (s *Server) createCompany(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := s.crm.CreateCompany(r.Context(), id.OrgID, id.Subjects, crm.Company{
 		Name: r.FormValue("name"), Domain: r.FormValue("domain"),
-		Kind: r.FormValue("kind"), Notes: r.FormValue("notes"),
+		Kind: r.FormValue("kind"), Notes: r.FormValue("notes"), AllowDuplicate: r.FormValue("allow_duplicate") != "",
 	})
 	if err != nil {
 		s.crmFail(w, r, err, "you cannot add a company")
@@ -156,7 +156,7 @@ func (s *Server) createContact(w http.ResponseWriter, r *http.Request) {
 	c := crm.Contact{
 		Name: r.FormValue("name"), Email: r.FormValue("email"),
 		Phone: r.FormValue("phone"), Title: r.FormValue("title"),
-		Notes: r.FormValue("notes"),
+		Notes: r.FormValue("notes"), AllowDuplicate: r.FormValue("allow_duplicate") != "",
 	}
 	if v := strings.TrimSpace(r.FormValue("company")); v != "" {
 		c.CompanyID = &v

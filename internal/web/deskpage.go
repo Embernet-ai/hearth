@@ -766,6 +766,15 @@ func (s *Server) mergeRecords(w http.ResponseWriter, r *http.Request) {
 		s.crmFail(w, r, err, "you cannot merge those")
 		return
 	}
+	if r.FormValue("back") == "duplicates" {
+		// Merged from the Duplicates page: back to the list, which is the next thing a person wants.
+		back := "/crm/duplicates"
+		if typ == core.EntityCompany {
+			back += "?type=company"
+		}
+		http.Redirect(w, r, back, http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, recordPath(core.Ref{Type: typ, ID: survivor}), http.StatusSeeOther)
 }
 

@@ -146,6 +146,11 @@ func (s *Server) runCRMImport(r *http.Request, id *auth.Identity, sheet *csvimpo
 			return stand, nil
 		}
 		made, err := s.crm.CreateCompany(ctx, id.OrgID, id.Subjects, crm.Company{Name: name, Kind: crm.KindOther})
+		if ex := crm.ExistingRecord(err); ex != "" {
+			// The firm is here under a spelling the index did not match: the row joins that one.
+			res.CompaniesCreated--
+			return ex, nil
+		}
 		if err != nil {
 			res.CompaniesCreated--
 			return "", err
@@ -202,6 +207,11 @@ func (s *Server) runCRMImport(r *http.Request, id *auth.Identity, sheet *csvimpo
 				continue
 			}
 			made, err := s.crm.CreateCompany(ctx, id.OrgID, id.Subjects, c)
+			if errors.Is(err, crm.ErrDuplicate) {
+				// A firm that is already here is not an error in the file: it is skipped, the way a repeat name or domain is.
+				res.Skipped++
+				continue
+			}
 			if err != nil {
 				problem(row.Line, importErr(err))
 				continue
@@ -240,6 +250,10 @@ func (s *Server) runCRMImport(r *http.Request, id *auth.Identity, sheet *csvimpo
 				continue
 			}
 			made, err := s.crm.CreateContact(ctx, id.OrgID, id.Subjects, c)
+			if errors.Is(err, crm.ErrDuplicate) {
+				res.Skipped++
+				continue
+			}
 			if err != nil {
 				problem(row.Line, importErr(err))
 				continue
