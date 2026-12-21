@@ -25,13 +25,13 @@ describe('wide layout markup', () => {
     expect(dl.querySelector('.recgrid > .recpanes form[action$="/delete"]')).toBeTruthy();
   });
 
-  it('contacts and companies keep the add form beside the list, with a button that folds it away', () => {
+  it('contacts and companies keep the add form beside the list, folded behind one button', () => {
     for (const [t, f] of [['contacts', 'contacts-full'], ['companies', 'companies-grouped']] as const) {
       const d = draw(t, fixture(f));
       expect(d.querySelector('.cpage > .clist')).toBeTruthy();
       expect(d.querySelector('.cpage > aside.cadd form[action="/' + t + '"]')).toBeTruthy();
       expect(d.querySelector('button[data-cadd-toggle]')).toBeTruthy();
-      expect(d.querySelector('.cpage.addhidden')).toBeNull();
+      expect(d.querySelector('.cpage.addhidden')).toBeTruthy(); // the add form starts folded behind its button
     }
   });
 

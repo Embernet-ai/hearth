@@ -18,22 +18,26 @@
 :is(main[data-screen='social'], main[data-screen='forms'], main[data-screen='marketing'], main[data-screen='companies'], main[data-screen='contact'], main[data-screen='company'], main[data-screen='deals'], main[data-screen='deal'], main[data-screen='crmimport'], main[data-screen='imported'], main[data-screen='import'], main[data-screen='crmfavorites'], main[data-screen='followups'], main[data-screen='forecast'], main[data-screen='salesreports'], main[data-screen='duplicates'], main[data-screen='audiences'], main[data-screen='properties'], main[data-screen='companytypes'], main[data-screen='views'], main[data-screen='maillists'], main[data-screen='contacts']) > section.card.stack { max-width: none; }
 
 /* a panel beside a list or a canvas folds away with its own button and the list takes the room */
-.caddbar { display: none; margin: var(--s-2) 0 0; text-align: right; }
+.caddbar { margin: var(--s-2) 0; text-align: right; }
 .tabsend { margin-left: auto; }
 main[data-screen='social'] nav.tabs, main[data-screen='marketing'] nav.tabs { align-items: center; margin-bottom: var(--s-3); }
-@media (min-width: 1100px) { .caddbar { display: block; } }
 
 /* ---- Contacts and Companies: the list, with the add form beside it ------------------------------------------------------------------- */
 main[data-screen='companies'] .cpage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); align-items: start; }
 main[data-screen='companies'] .clist { min-width: 0; }
 main[data-screen='companies'] .cadd h2 { margin: 0 0 var(--s-3); }
-@media (min-width: 1100px) {
-  :is(main[data-screen='contacts'], main[data-screen='companies']) .cpage { grid-template-columns: minmax(0, 1fr) var(--wide-side); }
-  :is(main[data-screen='contacts'], main[data-screen='companies']) .cpage.addhidden { grid-template-columns: minmax(0, 1fr); }
-  :is(main[data-screen='contacts'], main[data-screen='companies']) .cpage.addhidden > .cadd { display: none; }
-  :is(main[data-screen='contacts'], main[data-screen='companies']) .cadd { position: sticky; top: var(--wide-sticky); }
-  :is(main[data-screen='contacts'], main[data-screen='companies']) .cadd form.row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
-  :is(main[data-screen='contacts'], main[data-screen='companies']) .cadd form.row > * { width: 100% !important; max-width: 100%; flex: none; }
+/* The list keeps its whole width so every column stays on one line. The add form starts folded behind one button; opened, it is a panel in a row above
+   the list, and it only sits beside the table where the table still has room for every column (about 1800px and up). */
+:is(main[data-screen='contacts'], main[data-screen='companies']) .cpage { grid-template-columns: minmax(0, 1fr); }
+:is(main[data-screen='contacts'], main[data-screen='companies']) .cpage > .cadd { order: -1; position: static; }
+:is(main[data-screen='contacts'], main[data-screen='companies']) .cpage.addhidden > .cadd { display: none; }
+:is(main[data-screen='contacts'], main[data-screen='companies']) .cadd form.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--s-2); align-items: end; }
+:is(main[data-screen='contacts'], main[data-screen='companies']) .cadd form.row > * { width: 100% !important; max-width: 100%; flex: none; }
+:is(main[data-screen='contacts'], main[data-screen='companies']) .cadd h2 { margin: 0 0 var(--s-3); }
+@media (min-width: 1800px) {
+  :is(main[data-screen='contacts'], main[data-screen='companies']) .cpage:not(.addhidden) { grid-template-columns: minmax(0, 1fr) var(--wide-side); }
+  :is(main[data-screen='contacts'], main[data-screen='companies']) .cpage > .cadd { order: 0; position: sticky; top: var(--wide-sticky); }
+  :is(main[data-screen='contacts'], main[data-screen='companies']) .cadd form.row { grid-template-columns: minmax(0, 1fr); }
 }
 main[data-screen='companies'] .cadd, main[data-screen='contacts'] .cadd {
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--en-r-card, 16px); box-shadow: var(--shadow); padding: var(--s-4) var(--s-5); margin: 0; min-width: 0;

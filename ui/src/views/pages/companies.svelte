@@ -4,7 +4,7 @@
   import { fieldfilter, bulkbar, pager, groupselect, grouprow, crmviewsbar, typechips, crmmore, crmsearch } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
-  let addOpen = $state(typeof localStorage === 'undefined' ? true : localStorage.getItem('hearth-cadd') !== '0');
+  let addOpen = $state(typeof localStorage === 'undefined' ? false : localStorage.getItem('hearth-cadd') === '1');
   const flipAdd = () => { addOpen = !addOpen; try { localStorage.setItem('hearth-cadd', addOpen ? '1' : '0'); } catch { /* the toggle still works for this page */ } };
 </script>
 
