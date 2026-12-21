@@ -2,6 +2,7 @@ package university
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -76,4 +77,20 @@ func answeredAll(asked []Pair, got []Progress) error {
 		}
 	}
 	return nil
+}
+
+// CertificatePDF reads a certificate as the platform prints it, with the file name the platform chose for it.
+func (f *Frappe) CertificatePDF(ctx context.Context, certificate string) (*CertificatePDF, error) {
+	var out struct {
+		Filename string `json:"filename"`
+		PDF      string `json:"pdf"` // base64
+	}
+	if err := f.ops.Call(ctx, apiPrefix+"certificate_pdf", map[string]any{"certificate": certificate}, &out); err != nil {
+		return nil, err
+	}
+	b, err := base64.StdEncoding.DecodeString(out.PDF)
+	if err != nil {
+		return nil, fmt.Errorf("university: certificate %s: %w", certificate, err)
+	}
+	return &CertificatePDF{Filename: out.Filename, PDF: b}, nil
 }

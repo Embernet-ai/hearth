@@ -361,3 +361,83 @@ func TestRescheduleMovesTheAssignmentTheTaskAndTellsThePerson(t *testing.T) {
 		t.Fatal("a person with no open assignment of the course must be refused")
 	}
 }
+
+// certPlatform is the fake platform that can also print a certificate.
+type certPlatform struct {
+	*fakePlatform
+	printed []string
+}
+
+func (c *certPlatform) CertificatePDF(_ context.Context, cert string) (*university.CertificatePDF, error) {
+	c.printed = append(c.printed, cert)
+	return &university.CertificatePDF{Filename: "Safety-101-Certificate-Emp-Example.pdf", PDF: []byte("%PDF-1.7\nx")}, nil
+}
+
+func TestAFinishedCourseFilesItsCertificateOnceUnderARealFileName(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	cp := &certPlatform{fakePlatform: f.pl}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	svc := university.New(university.Config{DB: f.pools.Web, Platform: cp, WebhookSecret: "s3cret", Log: log,
+		CloseTask: func(context.Context, string, string, string) error { return nil }})
+	var filed []university.CertFile
+	fail := true
+	svc.SetCertificateFiler(func(_ context.Context, c university.CertFile) (string, error) {
+		if fail {
+			return "", context.DeadlineExceeded
+		}
+		filed = append(filed, c)
+		return "file-" + c.PersonID[:8], nil
+	})
+	_ = svc.SeedAssigners(ctx, f.org, []string{"boss@example.invalid"})
+	in := university.AssignInput{OrgID: f.org, AssignerID: f.boss, People: []string{f.emp}, Course: "safety-101", CourseTitle: "Safety 101"}
+	if _, err := svc.Assign(ctx, in, f.task(t)); err != nil {
+		t.Fatal(err)
+	}
+	// The certificate comes with the finish. The filer fails once: the finish stands and nothing is filed.
+	if n, err := svc.Complete(ctx, "emp@example.invalid", "safety-101", "CERT-7", time.Now()); err != nil || n != 1 {
+		t.Fatalf("complete: %d %v", n, err)
+	}
+	if len(filed) != 0 {
+		t.Fatalf("filed despite the failure: %v", filed)
+	}
+	// The next poll retries and files it, once, with the platform's file name, on the right person, as the assigner.
+	fail = false
+	if err := svc.Poll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(filed) != 1 || filed[0].Filename != "Safety-101-Certificate-Emp-Example.pdf" || filed[0].PersonID != f.emp || filed[0].ActorID != f.boss || filed[0].Name != "Safety 101 certificate" {
+		t.Fatalf("filed: %+v", filed)
+	}
+	for i := 0; i < 2; i++ {
+		_ = svc.Poll(ctx)
+		_, _ = svc.Complete(ctx, "emp@example.invalid", "safety-101", "CERT-7", time.Now())
+	}
+	if len(filed) != 1 || len(cp.printed) != 2 {
+		t.Fatalf("a second sweep filed again: filed %d, printed %v", len(filed), cp.printed)
+	}
+}
+
+func TestACertificateThatArrivesAfterTheFinishIsRecordedAndFiled(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	cp := &certPlatform{fakePlatform: f.pl}
+	svc := university.New(university.Config{DB: f.pools.Web, Platform: cp, WebhookSecret: "s3cret", Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		CloseTask: func(context.Context, string, string, string) error { return nil }})
+	var filed int
+	svc.SetCertificateFiler(func(context.Context, university.CertFile) (string, error) { filed++; return "file-1", nil })
+	_ = svc.SeedAssigners(ctx, f.org, []string{"boss@example.invalid"})
+	in := university.AssignInput{OrgID: f.org, AssignerID: f.boss, People: []string{f.emp}, Course: "safety-101", CourseTitle: "Safety 101"}
+	if _, err := svc.Assign(ctx, in, f.task(t)); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = svc.Complete(ctx, "emp@example.invalid", "safety-101", "", time.Now()) // finished by progress, no certificate yet
+	if filed != 0 {
+		t.Fatal("filed with no certificate")
+	}
+	_, _ = svc.Complete(ctx, "emp@example.invalid", "safety-101", "CERT-8", time.Now()) // the certificate arrives
+	rows, _ := svc.ForPerson(ctx, f.org, f.emp)
+	if filed != 1 || rows[0].Certificate != "CERT-8" {
+		t.Fatalf("filed %d, certificate %q", filed, rows[0].Certificate)
+	}
+}

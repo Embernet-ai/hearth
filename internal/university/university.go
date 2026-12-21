@@ -111,6 +111,8 @@ type Service struct {
 	now      func() time.Time
 	// training is the required-training roster; nil until SetTraining.
 	training *Training
+	// filer files a finished course's certificate on the person's profile; nil until SetCertificateFiler.
+	filer CertificateFiler
 }
 
 // Config builds a Service. Platform may be nil on a deployment with no learning platform; the pages then say so.
@@ -604,6 +606,32 @@ func trunc(s string, n int) string {
 // Complete records that a person finished a course and closes their task. Called by the signed message and by Poll; finishing twice
 // is harmless. email is what the person signs in with.
 func (s *Service) Complete(ctx context.Context, email, course, certificate string, completedOn time.Time) (int, error) {
+	if certificate != "" {
+		// A person finished first and the certificate came after: it is recorded on the finished assignment and filed.
+		late, err := s.db.Query(ctx, `
+			UPDATE university_assignments a SET certificate = $3
+			 WHERE a.course = $1 AND a.status = 'completed' AND a.certificate = ''
+			   AND EXISTS (SELECT 1 FROM `+signins+` i WHERE i.principal_id = a.principal_id AND i.email = lower($2))
+			RETURNING a.id::text`, course, email, certificate)
+		if err != nil {
+			return 0, err
+		}
+		var ids []string
+		for late.Next() {
+			var id string
+			if err := late.Scan(&id); err != nil {
+				late.Close()
+				return 0, err
+			}
+			ids = append(ids, id)
+		}
+		late.Close()
+		for _, id := range ids {
+			if err := s.fileCertificate(ctx, id); err != nil {
+				s.log.WarnContext(ctx, "university: could not file the certificate", "assignment", id, "error", err)
+			}
+		}
+	}
 	rows, err := s.db.Query(ctx, `
 		SELECT a.id::text, a.org_id::text, a.assigned_by::text, COALESCE(a.document_id::text, '')
 		  FROM university_assignments a
@@ -638,6 +666,12 @@ func (s *Service) Complete(ctx context.Context, email, course, certificate strin
 				s.log.WarnContext(ctx, "university: could not close the task", "assignment", o.id, "error", err)
 			}
 		}
+		if certificate != "" {
+			if err := s.fileCertificate(ctx, o.id); err != nil {
+				// The finish is recorded; the next poll files the certificate through fileCertificates.
+				s.log.WarnContext(ctx, "university: could not file the certificate", "assignment", o.id, "error", err)
+			}
+		}
 		n++
 	}
 	return n, nil
@@ -649,6 +683,7 @@ func (s *Service) Poll(ctx context.Context) error {
 	if !s.Available() {
 		return nil
 	}
+	defer s.fileCertificates(ctx) // retries any finished course whose certificate is not on the profile yet
 	rows, err := s.db.Query(ctx, `
 		SELECT a.id::text, a.org_id::text, a.principal_id::text, a.course, a.status,
 		       COALESCE((SELECT min(i.email) FROM `+signins+` i WHERE i.principal_id = a.principal_id), '')
