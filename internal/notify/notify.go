@@ -133,8 +133,9 @@ func DefaultPrefs() Prefs {
 }
 
 type Service struct {
-	db     *pgxpool.Pool
-	pusher Pusher
+	db        *pgxpool.Pool
+	pusher    Pusher
+	delivered func(principalID string)
 	// emailer queues the immediate email a person asked for, when a delivery wants one (DeliverAndMail).
 	emailer func(ctx context.Context, orgID, principalID string)
 }
@@ -164,6 +165,10 @@ func (s *Service) DeliverAndMail(ctx context.Context, d Delivery) (bool, error) 
 // SetPusher makes every notification that reaches an inbox also ring the person's devices. Called once at
 // start, before anything is delivered.
 func (s *Service) SetPusher(p Pusher) { s.pusher = p }
+
+// OnDelivered is told, once per new inbox row, whose inbox it landed in: the web layer turns it into a live event so the bell moves the
+// moment the row exists.
+func (s *Service) OnDelivered(fn func(principalID string)) { s.delivered = fn }
 
 // pushKind files a notification under the kind a person chooses between. Requests that wait on a decision
 // (time off, departments) and the answers to them are approvals; the rest keep the reason the inbox gave.
@@ -340,6 +345,9 @@ func (s *Service) Deliver(ctx context.Context, d Delivery) (bool, error) {
 	}
 	created := ct.RowsAffected() > 0
 	if created {
+		if s.delivered != nil {
+			s.delivered(d.PrincipalID)
+		}
 		s.ring(ctx, d)
 	}
 	return created, nil

@@ -188,7 +188,7 @@ func (s *Server) getAppStream(w http.ResponseWriter, r *http.Request) {
 	if rc.Flush() != nil {
 		return
 	}
-	poll := time.NewTicker(2 * time.Second)
+	poll := time.NewTicker(time.Second)
 	defer poll.Stop()
 	quiet := time.NewTicker(20 * time.Second)
 	defer quiet.Stop()
