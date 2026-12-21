@@ -35,6 +35,9 @@ func (s *Server) shareGuest(w http.ResponseWriter, r *http.Request) {
 		end := d.AddDate(0, 0, 1).Add(-time.Second)
 		expires = &end
 	}
+	if d, derr := s.docs.Get(r.Context(), id.OrgID, id.Subjects, docID); derr == nil && s.dlpCheck(w, r, id, d, "share") {
+		return
+	}
 	err := s.docs.ShareWithUntil(r.Context(), id.OrgID, id.Subjects, docID,
 		r.FormValue("person"), core.AccessLevel(r.FormValue("level")), expires)
 	s.afterGuestChange(w, r, docID, err)
