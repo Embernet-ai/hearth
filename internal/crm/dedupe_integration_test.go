@@ -201,7 +201,7 @@ func TestMergeCompaniesThatHaveNoKind(t *testing.T) {
 	b, _ := f.svc.CreateCompany(ctx, f.org, alice, crm.Company{Name: "Kindless Works", Kind: crm.KindProspect, AllowDuplicate: true})
 	for _, c := range []*crm.Company{a, b} {
 		f.svc.Share(ctx, f.org, alice, c.Ref())
-		if _, err := f.pools.Web.Exec(ctx, `UPDATE companies SET kind = NULL WHERE id = $1`, c.ID); err != nil {
+		if _, err := f.pools.Web.Exec(ctx, `UPDATE companies SET kind = '' WHERE id = $1`, c.ID); err != nil {
 			t.Skipf("kind cannot be empty here: %v", err)
 		}
 	}
