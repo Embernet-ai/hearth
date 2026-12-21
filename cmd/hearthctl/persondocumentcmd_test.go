@@ -15,6 +15,7 @@ type docRun struct {
 	manage, have     bool
 	stored, added    int
 	addedDoc         schedule.Document
+	live, archived   []string
 	storeErr, addErr error
 }
 
@@ -22,6 +23,8 @@ func (r *docRun) deps() personDocDeps {
 	return personDocDeps{
 		manages:  func(context.Context, string, string) (bool, error) { return r.manage, nil },
 		existing: func(context.Context, string, string) (bool, error) { return r.have, nil },
+		liveIDs:  func(context.Context, string, string) ([]string, error) { return r.live, nil },
+		archive:  func(_ context.Context, _, _, id string) error { r.archived = append(r.archived, id); return nil },
 		store: func(context.Context, string, string, string, personDocInput) (string, error) {
 			r.stored++
 			return "file-1", r.storeErr
@@ -119,5 +122,56 @@ func TestPersonDocumentReportsAStoredFileWhoseProfileRowFailed(t *testing.T) {
 	err := filePersonDocument(context.Background(), r.deps(), "o", "a", "p", "p@x", pdfInput, true, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "file-1") {
 		t.Fatalf("the stored file id should be in the error so nothing is lost: %v", err)
+	}
+}
+
+func TestPersonDocumentReplaceFilesTheNewOneAndArchivesTheOld(t *testing.T) {
+	r := &docRun{manage: true, have: true, live: []string{"old-1"}}
+	in := pdfInput
+	in.Replace = true
+	var out bytes.Buffer
+	if err := filePersonDocument(context.Background(), r.deps(), "o", "a", "p", "p@x", in, true, &out); err != nil {
+		t.Fatal(err)
+	}
+	if r.stored != 1 || r.added != 1 || len(r.archived) != 1 || r.archived[0] != "old-1" {
+		t.Fatalf("stored %d, added %d, archived %v", r.stored, r.added, r.archived)
+	}
+	if !strings.Contains(out.String(), "replaced") {
+		t.Errorf("output: %q", out.String())
+	}
+}
+
+func TestPersonDocumentWithoutReplaceLeavesAnExistingOneAlone(t *testing.T) {
+	r := &docRun{manage: true, have: true, live: []string{"old-1"}}
+	if err := filePersonDocument(context.Background(), r.deps(), "o", "a", "p", "p@x", pdfInput, true, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if r.stored != 0 || r.added != 0 || len(r.archived) != 0 {
+		t.Fatalf("it wrote without -replace: stored %d, added %d, archived %v", r.stored, r.added, r.archived)
+	}
+}
+
+func TestPersonDocumentReplaceDryRunWritesNothing(t *testing.T) {
+	r := &docRun{manage: true, have: true, live: []string{"old-1"}}
+	in := pdfInput
+	in.Replace = true
+	var out bytes.Buffer
+	if err := filePersonDocument(context.Background(), r.deps(), "o", "a", "p", "p@x", in, false, &out); err != nil {
+		t.Fatal(err)
+	}
+	if r.stored != 0 || r.added != 0 || len(r.archived) != 0 || !strings.Contains(out.String(), "would replace") {
+		t.Fatalf("dry run: %d %d %v %q", r.stored, r.added, r.archived, out.String())
+	}
+}
+
+func TestPersonDocumentReplaceKeepsTheOldWhenFilingTheNewFails(t *testing.T) {
+	r := &docRun{manage: true, have: true, live: []string{"old-1"}, addErr: errors.New("boom")}
+	in := pdfInput
+	in.Replace = true
+	if err := filePersonDocument(context.Background(), r.deps(), "o", "a", "p", "p@x", in, true, &bytes.Buffer{}); err == nil {
+		t.Fatal("expected the add failure")
+	}
+	if len(r.archived) != 0 {
+		t.Fatalf("the old one was archived though the new was not filed: %v", r.archived)
 	}
 }
