@@ -320,6 +320,9 @@ func (r *runner) signIn(email, password string) bool {
 	return ok
 }
 
+// createdIDRe also matches the editor address a new document opens at.
+var createdIDRe = regexp.MustCompile(`/(?:documents|write)/([0-9a-f-]{36})`)
+
 var docIDRe = regexp.MustCompile(`/documents/([0-9a-f-]{36})`)
 
 // A document made as kind doc opens on the editor, /write/<id>; its card is /documents/<id>?card=1.
@@ -542,7 +545,7 @@ func (r *runner) createFilteredKind(kind, title, status, priority string) string
 		return ""
 	}
 	defer resp.Body.Close()
-	m := docIDRe.FindStringSubmatch(resp.Request.URL.Path)
+	m := createdIDRe.FindStringSubmatch(resp.Request.URL.Path)
 	if len(m) != 2 {
 		return ""
 	}
