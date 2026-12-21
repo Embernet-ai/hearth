@@ -1458,6 +1458,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /avatars/{sub}", s.getPublicAvatar)
 	// EmberOps changing a picture from its own profile page; signed, so it needs no session.
 	mux.HandleFunc("POST /api/avatar", s.postAvatarHook)
+	// The University's host cannot use a Hearth session (another site), so its search arrives signed and runs as the named person, read only.
+	mux.HandleFunc("POST /api/university/search", s.postUniversitySearchHook)
 	mux.HandleFunc("GET /p/docs/{token}", s.getPublicDoc)
 	mux.HandleFunc("GET /p/slides/{token}", s.getPublicDeck)
 	mux.HandleFunc("GET /p/slides/{token}/deck.json", s.getPublicDeckJSON)
