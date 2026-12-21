@@ -6,7 +6,9 @@
 -- report goes when none is picked: the chosen home, else the department or project they file into most (a project space is a
 -- tracker, never a home), else the first department they belong to, top level before a sub-section. The web form, hearthctl and the
 -- move below all read it, so they cannot disagree.
-ALTER TABLE principals ADD COLUMN report_space_id uuid REFERENCES spaces (id) ON DELETE SET NULL;
+ALTER TABLE principals ADD COLUMN report_space_id uuid;
+-- No foreign key on purpose: principals and spaces already point at each other, and a loop here would stop the backup ordering its tables. A home that
+-- is archived or gone is skipped by hearth_report_home.
 
 -- +goose StatementBegin
 CREATE FUNCTION hearth_report_home(who uuid) RETURNS uuid AS $$
