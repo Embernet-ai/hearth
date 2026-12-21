@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -24,7 +25,9 @@ func TestVerifyCountsDistinctFilesNotLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pools.Close()
+	// Closed by a cleanup registered first, so it runs after the cleanup below that removes this test's rows; a defer closed the pool
+	// first, that cleanup failed unseen, and the leftover rows made the next run count no new file.
+	t.Cleanup(pools.Close)
 	if err := pg.Migrate(ctx, pools, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatal(err)
 	}
@@ -46,9 +49,10 @@ func TestVerifyCountsDistinctFilesNotLinks(t *testing.T) {
 	var before int
 	_ = db.QueryRow(ctx, hearthFilesOnMovedWork).Scan(&before)
 	f1, f2 := uuid.NewString(), uuid.NewString()
+	sum := strings.ReplaceAll(uuid.NewString()+uuid.NewString(), "-", "") // the same bytes under both files, and a hash no other run has used
 	for _, f := range []string{f1, f2} {
 		// the same bytes under two files
-		exec(`INSERT INTO files (id, org_id, storage_key, filename, content_type, size_bytes, sha256, status, uploaded_by) VALUES ($1,$2,$3,'a.pdf','application/pdf',3,decode(repeat('ab',32),'hex'),'ready',$4)`, f, org, "k-"+f, who)
+		exec(`INSERT INTO files (id, org_id, storage_key, filename, content_type, size_bytes, sha256, status, uploaded_by) VALUES ($1,$2,$3,'a.pdf','application/pdf',3,decode($5,'hex'),'ready',$4)`, f, org, "k-"+f, who, sum)
 	}
 	for i := 0; i < 2; i++ {
 		d := uuid.NewString()
