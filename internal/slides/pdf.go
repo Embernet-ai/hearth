@@ -328,10 +328,22 @@ func (o *pdfDraw) table(e El) {
 	if size <= 0 {
 		size = 20
 	}
-	rh := e.H / float64(rows)
-	r, g, b := rgb(e.Stroke, "#868e96")
+	rhs := make([]float64, rows)
+	var rtot float64
+	for i := range rhs {
+		rhs[i] = 1
+		if len(t.RH) == rows {
+			rhs[i] = t.RH[i]
+		}
+		rtot += rhs[i]
+	}
+	for i := range rhs {
+		rhs[i] = e.H * rhs[i] / rtot
+	}
+	bcol, bw, _ := t.borders(orStr(e.Stroke, "#868e96"))
+	r, g, b := rgb(bcol, "#868e96")
 	p.SetDrawColor(r, g, b)
-	p.SetLineWidth(pxPt)
+	p.SetLineWidth(math.Max(bw, 0.01) * pxPt)
 	y := e.Y
 	for ri, row := range t.Rows {
 		x := e.X
@@ -341,28 +353,36 @@ func (o *pdfDraw) table(e El) {
 				x += w
 				continue
 			}
-			cwid, chgt := w, rh
+			cwid, chgt := w, rhs[ri]
 			if m, opens, _ := t.mergeAt(ri, ci); opens {
-				cwid, chgt = 0, rh*float64(m[2])
+				cwid, chgt = 0, 0
+				for k := ri; k < ri+m[2]; k++ {
+					chgt += rhs[k]
+				}
 				for k := ci; k < ci+m[3]; k++ {
 					cwid += e.W * cw[k] / tot
 				}
 			}
 			style := "D"
+			if bw <= 0 {
+				style = ""
+			}
 			if f, ok := t.FL[fmt.Sprintf("%d,%d", ri, ci)]; ok {
 				fr, fg, fb := rgb(f, "#ffffff")
 				p.SetFillColor(fr, fg, fb)
-				style = "FD"
+				style = map[bool]string{true: "FD", false: "F"}[bw > 0]
 			} else if t.Head && ri == 0 {
 				p.SetFillColor(233, 236, 239)
-				style = "FD"
+				style = map[bool]string{true: "FD", false: "F"}[bw > 0]
 			}
-			p.Rect(x*pxPt, y*pxPt, cwid*pxPt, chgt*pxPt, style)
-			cell := El{T: "text", X: x + 8, Y: y + 4, W: cwid - 16, H: chgt - 8, Text: row[ci], Size: size, C: e.C, B: t.Head && ri == 0, Font: e.Font}
+			if style != "" {
+				p.Rect(x*pxPt, y*pxPt, cwid*pxPt, chgt*pxPt, style)
+			}
+			cell := El{T: "text", X: x + 8, Y: y + 4, W: cwid - 16, H: chgt - 8, Text: row[ci], Size: size, C: e.C, B: t.Head && ri == 0, Font: e.Font, VA: t.VA[fmt.Sprintf("%d,%d", ri, ci)]}
 			o.text(cell, 0)
 			x += w
 		}
-		y += rh
+		y += rhs[ri]
 	}
 }
 

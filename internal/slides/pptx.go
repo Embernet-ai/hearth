@@ -1551,10 +1551,24 @@ type xFrame struct {
 						T string `xml:"t"`
 					} `xml:"r"`
 				} `xml:"txBody>p"`
-				Fill struct {
-					Val string `xml:"val,attr"`
-				} `xml:"tcPr>solidFill>srgbClr"`
+				TcPr struct {
+					Anchor string `xml:"anchor,attr"`
+					Fill   struct {
+						Val string `xml:"val,attr"`
+					} `xml:"solidFill>srgbClr"`
+					LnL struct {
+						W    int64     `xml:"w,attr"`
+						No   *struct{} `xml:"noFill"`
+						Fill struct {
+							Val string `xml:"val,attr"`
+						} `xml:"solidFill>srgbClr"`
+						Dash struct {
+							Val string `xml:"val,attr"`
+						} `xml:"prstDash"`
+					} `xml:"lnL"`
+				} `xml:"tcPr"`
 			} `xml:"tc"`
+			H int64 `xml:"h,attr"`
 		} `xml:"tr"`
 	} `xml:"graphic>graphicData>tbl"`
 }
@@ -1587,11 +1601,33 @@ func tableEl(f xFrame, k float64) El {
 				}
 				lines = append(lines, sb.String())
 			}
-			if v := "#" + strings.ToLower(c.Fill.Val); len(v) == 7 && colorRE.MatchString(v) && !(t.Head && len(t.Rows) == 0) {
+			if v := "#" + strings.ToLower(c.TcPr.Fill.Val); len(v) == 7 && colorRE.MatchString(v) && !(t.Head && len(t.Rows) == 0) {
 				if t.FL == nil {
 					t.FL = map[string]string{}
 				}
 				t.FL[fmt.Sprintf("%d,%d", len(t.Rows), i)] = v
+			}
+			if a := map[string]string{"t": "t", "ctr": "m", "b": "b"}[c.TcPr.Anchor]; a != "" {
+				if t.VA == nil {
+					t.VA = map[string]string{}
+				}
+				t.VA[fmt.Sprintf("%d,%d", len(t.Rows), i)] = a
+			}
+			if len(t.Rows) == 0 && i == 0 { // the first cell's left line stands for the table's borders
+				l := c.TcPr.LnL
+				if l.No != nil {
+					zero := 0.0
+					t.BW = &zero
+				} else if l.Fill.Val != "" {
+					if v := "#" + strings.ToLower(l.Fill.Val); colorRE.MatchString(v) {
+						t.BC = v
+					}
+					if l.W > 0 && k > 0 {
+						bw := math.Max(0.5, math.Min(12, round1(float64(l.W)*k)))
+						t.BW = &bw
+					}
+					t.BD = map[string]string{"sysDot": "dot", "dot": "dot", "dash": "dash", "sysDash": "dash"}[l.Dash.Val]
+				}
 			}
 			row[i] = strings.TrimRight(strings.Join(lines, "\n"), "\n")
 			if len(row[i]) > maxTblCell {
@@ -1621,6 +1657,23 @@ func tableEl(f xFrame, k float64) El {
 		}
 		for _, c := range f.Tbl.Cols {
 			t.CW = append(t.CW, math.Round(math.Max(1, float64(c.W))/sum*10000)/100)
+		}
+	}
+	if n := len(f.Tbl.Rows); n == len(t.Rows) && n > 0 {
+		var sum float64
+		for _, r := range f.Tbl.Rows {
+			sum += math.Max(1, float64(r.H))
+		}
+		uniform := true
+		for _, r := range f.Tbl.Rows {
+			if math.Abs(math.Max(1, float64(r.H))-sum/float64(n)) > sum/float64(n)*0.02 {
+				uniform = false
+			}
+		}
+		if !uniform {
+			for _, r := range f.Tbl.Rows {
+				t.RH = append(t.RH, math.Round(math.Max(1, float64(r.H))/sum*10000)/100)
+			}
 		}
 	}
 	b, _ := json.Marshal(t)
@@ -1662,10 +1715,24 @@ func tableXML(e El, id int, scale float64) string {
 		fmt.Fprintf(&sb, `<a:gridCol w="%d"/>`, emu(e.W*scale*w/total))
 	}
 	sb.WriteString(`</a:tblGrid>`)
-	line := hex6(orStr(e.Stroke, "#868e96"))
-	rowH := emu(e.H * scale / float64(len(t.Rows)))
+	bcol, bw, bdash := t.borders(orStr(e.Stroke, "#868e96"))
+	line := hex6(bcol)
+	var rsum float64
+	for range t.Rows {
+		rsum++
+	}
+	if len(t.RH) == len(t.Rows) {
+		rsum = 0
+		for _, h := range t.RH {
+			rsum += h
+		}
+	}
 	for ri, r := range t.Rows {
-		fmt.Fprintf(&sb, `<a:tr h="%d">`, rowH)
+		rh := 1.0
+		if len(t.RH) == len(t.Rows) {
+			rh = t.RH[ri]
+		}
+		fmt.Fprintf(&sb, `<a:tr h="%d">`, emu(e.H*scale*rh/rsum))
 		for ci, c := range r {
 			span := ""
 			if m, opens, covered := t.mergeAt(ri, ci); opens {
@@ -1706,9 +1773,21 @@ func tableXML(e El, id int, scale float64) string {
 			if cf := t.FL[fmt.Sprintf("%d,%d", ri, ci)]; cf != "" {
 				fill = `<a:solidFill><a:srgbClr val="` + hex6(cf) + `"/></a:solidFill>`
 			}
-			sb.WriteString(`</a:txBody><a:tcPr>`)
+			anchor := ""
+			if v := t.VA[fmt.Sprintf("%d,%d", ri, ci)]; v != "" {
+				anchor = ` anchor="` + map[string]string{"t": "t", "m": "ctr", "b": "b"}[v] + `"`
+			}
+			fmt.Fprintf(&sb, `</a:txBody><a:tcPr%s>`, anchor)
 			for _, side := range []string{"lnL", "lnR", "lnT", "lnB"} {
-				fmt.Fprintf(&sb, `<a:%s w="12700"><a:solidFill><a:srgbClr val="%s"/></a:solidFill></a:%s>`, side, line, side)
+				if bw <= 0 {
+					fmt.Fprintf(&sb, `<a:%s w="0"><a:noFill/></a:%s>`, side, side)
+					continue
+				}
+				dash := ""
+				if bdash == "dot" || bdash == "dash" {
+					dash = `<a:prstDash val="` + map[string]string{"dot": "sysDot", "dash": "dash"}[bdash] + `"/>`
+				}
+				fmt.Fprintf(&sb, `<a:%s w="%d"><a:solidFill><a:srgbClr val="%s"/></a:solidFill>%s</a:%s>`, side, emu(bw*scale), line, dash, side)
 			}
 			sb.WriteString(fill + `</a:tcPr></a:tc>`)
 		}

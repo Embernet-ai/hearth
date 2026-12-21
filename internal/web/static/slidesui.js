@@ -429,15 +429,15 @@
       try { tb = JSON.parse(e.tbl || ""); } catch (x) { tb = null; }
       var tab = el("table", "dk-table"); tab.style.width = "100%"; tab.style.height = "100%"; tab.style.fontSize = (e.size || 20) + "px"; tab.style.color = e.c || "#000000";
       if (e.font) { tab.style.fontFamily = '"' + e.font + '", Calibri, Carlito, Arial, sans-serif'; }
-      var line = (e.stroke || "#868e96");
+      var line = tb && tb.bc ? tb.bc : (e.stroke || "#868e96"), bdw = tb && typeof tb.bw === "number" ? tb.bw : 1;
       var tot = 0, cw = tb && tb.cw && tb.cw.length ? tb.cw : null;
       if (tb && tb.rows.length) {
         if (cw) { cw.forEach(function (w) { tot += w; }); var cg = el("colgroup"); cw.forEach(function (w) { var c = el("col"); c.style.width = (100 * w / tot) + "%"; cg.appendChild(c); }); tab.appendChild(cg); }
         var mgs = tb.mg || [], covered = {}, opens = {};
         mgs.forEach(function (m) { opens[m[0] + "," + m[1]] = m; for (var rr = m[0]; rr < m[0] + m[2]; rr++) { for (var cc = m[1]; cc < m[1] + m[3]; cc++) { if (rr !== m[0] || cc !== m[1]) { covered[rr + "," + cc] = 1; } } } });
         tb.rows.forEach(function (r, ri) {
-          var tr = el("tr");
-          r.forEach(function (c, ci) { if (covered[ri + "," + ci]) { return; } var td = el(tb.head && ri === 0 ? "th" : "td", "", c); var mo = opens[ri + "," + ci]; if (mo) { if (mo[2] > 1) { td.rowSpan = mo[2]; } if (mo[3] > 1) { td.colSpan = mo[3]; } } td.dataset.r = ri; td.dataset.c = ci; td.style.border = "1px solid " + line; td.style.padding = "4px 8px"; td.style.whiteSpace = "pre-wrap"; if (tb.head && ri === 0) { td.style.background = e.fill || "#e9ecef"; td.style.textAlign = "left"; } if (tb.fl && tb.fl[ri + "," + ci]) { td.style.background = tb.fl[ri + "," + ci]; } tr.appendChild(td); });
+          var tr = el("tr"); if (tb.rh && tb.rh.length === tb.rows.length) { var rsum = 0; tb.rh.forEach(function (h) { rsum += h; }); tr.style.height = (100 * tb.rh[ri] / rsum) + "%"; } else { tr.style.height = (100 / tb.rows.length) + "%"; }
+          r.forEach(function (c, ci) { if (covered[ri + "," + ci]) { return; } var td = el(tb.head && ri === 0 ? "th" : "td", "", c); var mo = opens[ri + "," + ci]; if (mo) { if (mo[2] > 1) { td.rowSpan = mo[2]; } if (mo[3] > 1) { td.colSpan = mo[3]; } } td.dataset.r = ri; td.dataset.c = ci; td.style.border = bdw > 0 ? bdw + "px " + (tb.bd === "dot" ? "dotted" : tb.bd === "dash" ? "dashed" : "solid") + " " + line : "none"; if (tb.va && tb.va[ri + "," + ci]) { td.style.verticalAlign = { t: "top", m: "middle", b: "bottom" }[tb.va[ri + "," + ci]]; } td.style.padding = "4px 8px"; td.style.whiteSpace = "pre-wrap"; if (tb.head && ri === 0) { td.style.background = e.fill || "#e9ecef"; td.style.textAlign = "left"; } if (tb.fl && tb.fl[ri + "," + ci]) { td.style.background = tb.fl[ri + "," + ci]; } tr.appendChild(td); });
           tab.appendChild(tr);
         });
       }
@@ -1066,9 +1066,10 @@
     btn(tools2, "Left", "Align left", function () { putSel({ al: "l" }); });
     btn(tools2, "Center", "Center", function () { putSel({ al: "c" }); });
     btn(tools2, "Right", "Align right", function () { putSel({ al: "r" }); });
-    btn(tools2, "Top", "Align text to the top", function () { putSel({ va: "t" }); });
-    btn(tools2, "Middle", "Align text to the middle", function () { putSel({ va: "m" }); });
-    btn(tools2, "Bottom", "Align text to the bottom", function () { putSel({ va: "b" }); });
+    btn(tools2, "Top", "Align text to the top", function () { cellVA("t"); });
+    btn(tools2, "Middle", "Align text to the middle", function () { cellVA("m"); });
+    btn(tools2, "Bottom", "Align text to the bottom", function () { cellVA("b"); });
+    function cellVA(v) { var e = selEls()[0]; if (e && e.t === "table") { tableEdit(function (t, c) { t.va = t.va || {}; t.va[c.r + "," + c.c] = v; }); } else { putSel({ va: v }); } }
     tools2 = grp(bar2, "Paragraph");
     btn(tools2, "Bullets", "Bulleted list", function () { var e = selEls()[0]; putSel({ list: e && e.list === "ul" ? "" : "ul" }); });
     btn(tools2, "Numbers", "Numbered list", function () { var e = selEls()[0]; putSel({ list: e && e.list === "ol" ? "" : "ol" }); });
@@ -1208,13 +1209,53 @@
       if (patch.tbl.length > 60000) { st.status = "That table is too large."; draw(); return; }
       run([put(e.id, patch)]);
     }
+    // dragging the line between two columns or two rows of a selected table moves it
+    function tableBorderDrag(item, tc, axis, e0) {
+      var t; try { t = JSON.parse(item.tbl); } catch (x) { return; }
+      var tabNode = tc.closest("table"), rows = t.rows.length, cols = t.rows[0].length;
+      var k = axis === "c" ? (+tc.dataset.c + (tc.colSpan || 1) - 1) : (+tc.dataset.r + (tc.rowSpan || 1) - 1);
+      if (axis === "c" && k >= cols - 1) { return; }
+      st.busy = true;
+      var trs = tabNode.querySelectorAll("tr"), hs = [], i;
+      for (i = 0; i < trs.length; i++) { hs.push(trs[i].getBoundingClientRect().height / stageScale); }
+      var cwd = t.cw && t.cw.length === cols ? t.cw.slice() : t.rows[0].map(function () { return 1; }), csum = cwd.reduce(function (a, b) { return a + b; }, 0);
+      var guide = el("div", "dk-marquee"); st.canvas.appendChild(guide);
+      var base = st.canvas.getBoundingClientRect();
+      function place(ev) {
+        var dx = (ev.clientX - e0.clientX) / stageScale, dy = (ev.clientY - e0.clientY) / stageScale, nb = tc.getBoundingClientRect();
+        if (axis === "c") { guide.style.left = ((nb.right - base.left) / stageScale + dx) + "px"; guide.style.top = ((tabNode.getBoundingClientRect().top - base.top) / stageScale) + "px"; guide.style.width = "1px"; guide.style.height = item.h + "px"; }
+        else { guide.style.top = ((nb.bottom - base.top) / stageScale + dy) + "px"; guide.style.left = ((tabNode.getBoundingClientRect().left - base.left) / stageScale) + "px"; guide.style.height = "1px"; guide.style.width = item.w + "px"; }
+      }
+      place(e0);
+      var mv = function (ev) { place(ev); };
+      var up = function (ev) {
+        document.removeEventListener("mousemove", mv); document.removeEventListener("mouseup", up); st.busy = false; guide.remove();
+        var dx = (ev.clientX - e0.clientX) / stageScale, dy = (ev.clientY - e0.clientY) / stageScale, patch = {};
+        if (axis === "c") {
+          var unit = csum / item.w, d = Math.max(-(cwd[k] - csum * 0.03), Math.min(cwd[k + 1] - csum * 0.03, dx * unit));
+          if (Math.abs(dx) < 1) { draw(); return; }
+          cwd[k] += d; cwd[k + 1] -= d; t.cw = cwd.map(function (w) { return Math.round(w * 10000) / 10000; });
+        } else {
+          if (Math.abs(dy) < 1) { draw(); return; }
+          var minH = 18, nh = hs.slice(), last = k >= rows - 1;
+          if (last) { nh[k] = Math.max(minH, nh[k] + dy); } else { var dd = Math.max(minH - nh[k], Math.min(nh[k + 1] - minH, dy)); nh[k] += dd; nh[k + 1] -= dd; }
+          var tot = nh.reduce(function (a, b) { return a + b; }, 0);
+          t.rh = nh.map(function (h) { return Math.round(h / tot * 10000) / 100; });
+          patch.h = Math.round(tot);
+        }
+        patch.tbl = JSON.stringify(t); run([put(item.id, patch)]);
+      };
+      document.addEventListener("mousemove", mv); document.addEventListener("mouseup", up);
+    }
     // merged cells follow the rows and columns that are added and taken away
     function mgShift(t, axis, at, by) {
-      if (t.fl) {
+      ["fl", "va"].forEach(function (key) {
+        if (!t[key]) { return; }
         var nf = {}, ix = axis === "r" ? 0 : 1;
-        Object.keys(t.fl).forEach(function (k) { var q = k.split(",").map(Number); if (by > 0) { if (q[ix] >= at) { q[ix] += by; } } else if (q[ix] === at) { return; } else if (q[ix] > at) { q[ix] -= 1; } nf[q[0] + "," + q[1]] = t.fl[k]; });
-        t.fl = Object.keys(nf).length ? nf : undefined;
-      }
+        Object.keys(t[key]).forEach(function (k) { var q = k.split(",").map(Number); if (by > 0) { if (q[ix] >= at) { q[ix] += by; } } else if (q[ix] === at) { return; } else if (q[ix] > at) { q[ix] -= 1; } nf[q[0] + "," + q[1]] = t[key][k]; });
+        t[key] = Object.keys(nf).length ? nf : undefined;
+      });
+      if (axis === "r" && t.rh) { if (by > 0) { var avg = t.rh.reduce(function (a, b) { return a + b; }, 0) / t.rh.length; t.rh.splice(at, 0, avg); } else { t.rh.splice(at, 1); } if (t.rh.length !== t.rows.length) { t.rh = undefined; } }
       if (!t.mg) { return; }
       var out = [];
       t.mg.forEach(function (m) {
@@ -1251,6 +1292,11 @@
     btn(tools2, "Delete row", "Delete the selected cell's row", function () { tableEdit(function (t, c) { if (t.rows.length > 1) { t.rows.splice(c.r, 1); mgShift(t, "r", c.r, -1); } }); });
     btn(tools2, "Delete column", "Delete the selected cell's column", function () { tableEdit(function (t, c) { if (t.rows[0].length > 1) { t.rows.forEach(function (r) { r.splice(c.c, 1); }); mgShift(t, "c", c.c, -1); if (t.cw) { t.cw.splice(c.c, 1); } } }); });
     color("Cell fill ", function (v) { tableEdit(function (t, cell) { t.fl = t.fl || {}; t.fl[cell.r + "," + cell.c] = v; }); }, "#ffe066");
+    color("Border color ", function (v) { tableEdit(function (t) { t.bc = v; }); }, "#868e96");
+    pick(tools2, "Border weight", [["0", "No borders"], ["0.5", "0.5 px"], ["1", "1 px"], ["2", "2 px"], ["3", "3 px"], ["4", "4 px"], ["6", "6 px"]], function (v) { tableEdit(function (t) { t.bw = +v; }); });
+    pick(tools2, "Border dash", [["solid", "Solid"], ["dash", "Dashed"], ["dot", "Dotted"]], function (v) { tableEdit(function (t) { t.bd = v === "solid" ? undefined : v; }); });
+    btn(tools2, "Distribute rows", "Make every row the same height", function () { tableEdit(function (t) { t.rh = undefined; }); });
+    btn(tools2, "Distribute columns", "Make every column the same width", function () { tableEdit(function (t) { t.cw = undefined; }); });
     btn(tools2, "Header row", "Style the first row as a header, or not", function () { tableEdit(function (t) { t.head = !t.head; }); });
     tools2 = grp(bar2, "Picture");
     pick(tools2, "Image mask", [["none", "None"], ["ellipse", "Ellipse"], ["round", "Rounded"], ["tri", "Triangle"], ["diamond", "Diamond"], ["star", "Star"]], function (v) { putSel({ mask: v === "none" ? "" : v }); });
@@ -1404,7 +1450,7 @@
       ["Edit", ["@Undo", "@Redo", "|", "Cut", "Copy", "Paste", "!Select all", "Remove", "|", "Find"]],
       ["View", ["@Present", "From start", "Presenter view", "|", "Sorter", "Master", "Edit layouts", "Comments", "Questions", "|", "Suggesting", "Review suggestions", "|", "High contrast"]],
       ["Insert", ["+ Slide", "New slide with layout", "Slide number", "|", "Text", "Shape", "Line", "Arrow", "Elbow connector", "Curved connector", "Insert table", "Diagram", "Word art", "|", "Picture", "From Hearth files", "By link", "Video", "Audio", "From Sheets", "|", "@Link", "Comment", "|", "Equation", "Special characters"]],
-      ["Format", ["@Bold", "@Italic", "@Underline", "@Strikethrough", "|", "@Bullets", "@Numbers", "@Align left", "@Align center", "@Align right", "Top", "Middle", "Bottom", "|", "Text fit", "Spacing", "Space before", "Space after", "Increase indent", "Decrease indent", "First line indent", "Superscript", "Subscript", "|", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "Gradient", "L:Gradient end", "|", "L:Background", "Background gradient", "L:Background end", "Background image", "Background from files", "Remove background image", "All slides", "|", "Image mask", "Crop", "Crop handles", "Brightness", "Contrast", "Gray", "Recolor", "|", "Connector start side", "Connector end side", "Attach connector", "Detach connector", "|", "|", "Alt text", "Edit equation", "Autoplay", "Loop", "Start/stop", "|", "Merge right", "Merge down", "Unmerge", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row", "L:Cell fill"]],
+      ["Format", ["@Bold", "@Italic", "@Underline", "@Strikethrough", "|", "@Bullets", "@Numbers", "@Align left", "@Align center", "@Align right", "Top", "Middle", "Bottom", "|", "Text fit", "Spacing", "Space before", "Space after", "Increase indent", "Decrease indent", "First line indent", "Superscript", "Subscript", "|", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "Gradient", "L:Gradient end", "|", "L:Background", "Background gradient", "L:Background end", "Background image", "Background from files", "Remove background image", "All slides", "|", "Image mask", "Crop", "Crop handles", "Brightness", "Contrast", "Gray", "Recolor", "|", "Connector start side", "Connector end side", "Attach connector", "Detach connector", "|", "|", "Alt text", "Edit equation", "Autoplay", "Loop", "Start/stop", "|", "Merge right", "Merge down", "Unmerge", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row", "L:Cell fill", "L:Border color", "Border weight", "Border dash", "Distribute rows", "Distribute columns"]],
       ["Slide", ["Duplicate", "Delete slide", "Skip", "|", "Move up", "Move down", "|", "Theme", "Slide size", "|", "Transition", "Animation", "Start", "By paragraph"]],
       ["Arrange", ["Front", "Forward", "Backward", "Back", "|", "Align", "Rotate", "Flip", "Flip down", "|", "Group", "Ungroup"]],
       ["Tools", ["Spelling", "Underline misspellings", "Accessibility check", "|", "Update charts", "|", "Shortcuts"]]
@@ -2111,6 +2157,10 @@
       ping();
       var item = find(id);
       if (!item || !canEdit) { draw(); return; }
+      if (item.t === "table" && tc && tc.dataset.r !== undefined && st.ids.length === 1 && !(e.target.dataset && e.target.dataset.h)) {
+        var tcr = tc.getBoundingClientRect(), hitR = tcr.right - e.clientX < 5 && e.clientX <= tcr.right + 3, hitB = tcr.bottom - e.clientY < 5 && e.clientY <= tcr.bottom + 3;
+        if (hitR || hitB) { e.preventDefault(); tableBorderDrag(item, tc, hitR ? "c" : "r", e); return; }
+      }
       var handle = e.target.dataset && e.target.dataset.h, x0 = e.clientX, y0 = e.clientY;
       var group = selEls(), o = group.map(function (g) { return { id: g.id, x: g.x, y: g.y, w: g.w, h: g.h }; }), bb = bounds(group), T = snapTargets(st.ids);
       st.busy = true; e.preventDefault();

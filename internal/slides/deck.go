@@ -220,6 +220,11 @@ type Table struct {
 	CW   []float64         `json:"cw,omitempty"` // column widths as proportions
 	MG   [][4]int          `json:"mg,omitempty"` // merged cells: row, column, rows spanned, columns spanned
 	FL   map[string]string `json:"fl,omitempty"` // cell fill colors, keyed "row,column"
+	VA   map[string]string `json:"va,omitempty"` // cell vertical alignment, "t", "m" or "b", keyed "row,column"
+	BC   string            `json:"bc,omitempty"` // border color
+	BW   *float64          `json:"bw,omitempty"` // border weight in px, 0 for no borders
+	BD   string            `json:"bd,omitempty"` // border dash: solid, dot or dash
+	RH   []float64         `json:"rh,omitempty"` // row heights as proportions
 }
 
 const (
@@ -260,6 +265,32 @@ func validFills(fl map[string]string, rows, cols int) bool {
 		}
 	}
 	return true
+}
+
+// validCellKeys checks that every key names a cell of the table and every value passes ok.
+func validCellKeys(m map[string]string, rows, cols int, ok func(string) bool) bool {
+	if len(m) > rows*cols {
+		return false
+	}
+	for k, v := range m {
+		var r, c int
+		if n, err := fmt.Sscanf(k, "%d,%d", &r, &c); n != 2 || err != nil || k != fmt.Sprintf("%d,%d", r, c) || r < 0 || c < 0 || r >= rows || c >= cols || !ok(v) {
+			return false
+		}
+	}
+	return true
+}
+
+// borders says the table's border color, weight in px and dash, with the defaults when the table names none.
+func (t *Table) borders(defColor string) (color string, weight float64, dash string) {
+	color, weight, dash = defColor, 1, t.BD
+	if t.BC != "" {
+		color = t.BC
+	}
+	if t.BW != nil {
+		weight = *t.BW
+	}
+	return
 }
 
 // mergeAt says whether the cell at r, c opens a merge (and which), or sits under one.
@@ -311,6 +342,22 @@ func validTable(s string) bool {
 	}
 	if !validMerges(t.MG, len(t.Rows), cols) || !validFills(t.FL, len(t.Rows), cols) {
 		return false
+	}
+	if !validCellKeys(t.VA, len(t.Rows), cols, func(v string) bool { return v == "t" || v == "m" || v == "b" }) {
+		return false
+	}
+	if (t.BC != "" && !colorRE.MatchString(t.BC)) || (t.BW != nil && !(*t.BW >= 0 && *t.BW <= 12)) || (t.BD != "" && t.BD != "solid" && t.BD != "dot" && t.BD != "dash") {
+		return false
+	}
+	if len(t.RH) != 0 {
+		if len(t.RH) != len(t.Rows) {
+			return false
+		}
+		for _, h := range t.RH {
+			if !(h > 0 && h < 1000) {
+				return false
+			}
+		}
 	}
 	if len(t.CW) != 0 {
 		if len(t.CW) != cols {
