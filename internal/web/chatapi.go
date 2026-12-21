@@ -803,8 +803,8 @@ func (s *Server) kbRedirect(w http.ResponseWriter, r *http.Request, docID string
 	if err := s.searchDB.QueryRow(r.Context(), `SELECT article FROM kb_moves WHERE document_id::text = $1`, docID).Scan(&article); err != nil {
 		return false
 	}
-	// The articles are not published to the website, so staff read them in the EmberOps desk, signed in through Vord.
-	http.Redirect(w, r, s.kbBase+"/app/help-article/"+url.PathEscape(article), http.StatusMovedPermanently)
+	// The articles are not published to the website, so staff read them in EmberOps' knowledge base front, signed in through Vord. Writing stays in the desk.
+	http.Redirect(w, r, s.kbBase+"/knowledge-base/"+url.PathEscape(article), http.StatusMovedPermanently)
 	return true
 }
 

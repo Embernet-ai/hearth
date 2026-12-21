@@ -589,7 +589,7 @@ func (s *Server) wikiToKB(w http.ResponseWriter, r *http.Request, slug string) b
 		AND NOT EXISTS (SELECT 1 FROM kb_wiki_moves m WHERE m.page_id = p.id)`).Scan(&unmoved); err != nil || unmoved > 0 {
 		return false
 	}
-	to := s.kbBase + "/app/help-article"
+	to := s.kbBase + "/knowledge-base"
 	if slug != "" {
 		var article string
 		if err := s.searchDB.QueryRow(r.Context(), `SELECT article FROM kb_wiki_moves WHERE slug = $1 ORDER BY moved_at DESC LIMIT 1`, slug).Scan(&article); err == nil {
