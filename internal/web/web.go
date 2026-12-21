@@ -2468,8 +2468,17 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 	// grouped list's inline per-group Add row wants the opposite: stay on
 	// the list and see the new row appear in its group, not get pulled away
 	// after typing one title. It sends its own back field for that.
+	// A document opens in the editor, the white page, never the card around it.
+	if d.Kind == docs.KindDoc {
+		http.Redirect(w, r, backTo(r, "/write/"+d.ID), http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, backTo(r, "/documents/"+d.ID), http.StatusSeeOther)
 }
+
+// docOpensInEditor says whether a document of this kind opens on the white-page editor. A plain document does; ?card=1 asks
+// for the card around it (comments, attachments, links) instead.
+func docOpensInEditor(kind string, wantCard bool) bool { return kind == docs.KindDoc && !wantCard }
 
 func (s *Server) getDocument(w http.ResponseWriter, r *http.Request) {
 	// A sheet opens in its own editor.
@@ -2482,6 +2491,9 @@ func (s *Server) getDocument(w http.ResponseWriter, r *http.Request) {
 			return
 		} else if err == nil && d.Kind == docs.KindPDF {
 			http.Redirect(w, r, "/pdf/"+d.ID, http.StatusSeeOther)
+			return
+		} else if err == nil && docOpensInEditor(d.Kind, r.URL.Query().Get("card") != "") {
+			http.Redirect(w, r, "/write/"+d.ID, http.StatusSeeOther)
 			return
 		}
 	}
