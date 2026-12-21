@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
 )
@@ -31,7 +32,7 @@ func (s *Server) showLink(w http.ResponseWriter, r *http.Request, l *auth.Passwo
 	url := s.linkBase(r) + "/set-password?t=" + l.Token
 	p := page{
 		Title: "Set-password link", LinkURL: url, LinkEmail: l.Email, LinkName: name,
-		LinkExpires: l.ExpiresAt.UTC().Format("2006-01-02 15:04 UTC"),
+		LinkExpires: l.ExpiresAt.In(time.Local).Format("2006-01-02 15:04 MST"),
 	}
 	id := auth.From(r.Context())
 	if s.orgMail != nil && s.orgMail.Configured(r.Context(), id.OrgID) {

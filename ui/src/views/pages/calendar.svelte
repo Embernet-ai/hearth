@@ -2,7 +2,7 @@
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
   import { shortcut, isEditable } from '../../lib/kbd';
-  import { box, hours, isAllDay, monthNames, place, when, HOUR_PX } from '../calendar/lib';
+  import { box, describe, hours, isAllDay, linkLabel, monthNames, place, when, HOUR_PX } from '../calendar/lib';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
   const cp: any = $derived(dot?.Cal);
@@ -255,8 +255,15 @@
   <div  popover="auto"  id={"ev-" + ctx + "-" + S(e?.ID)}  class="evpop"  style={"--c:" + colorFor(e)}>
     <h4>{e?.Title}</h4>
     <p  class="muted small">{F.date(e?.StartsAt)}{#if !F.t(e?.AllDay) && S(e?.Kind) !== "holiday"}, {F.timeofday(e?.StartsAt)} to {F.timeofday(e?.EndsAt)}{/if}{#if F.t(e?.OwnerName)}<br>{e?.OwnerName}{/if}{#if F.t(e?.Place)}<br>{e?.Place}{/if}</p>
-    {#if F.t(e?.Notes)}<p  class="small notes">{e?.Notes}</p>{/if}
+    {#if F.t(e?.Notes)}
+    {@const ds = describe(S(e?.Notes))}
+    {#if ds.place && !F.t(e?.Place)}<p  class="muted small"  data-place>{ds.place}</p>{/if}
+    {#if ds.join}<p><a  class="button primary small"  href={ds.join}  target="_blank"  rel="noopener noreferrer"  data-join>Join the meeting</a></p>{/if}
+    {#if ds.summary}<p  class="small notes">{ds.summary}</p>{/if}
+    {#if ds.original}<details  class="small"  data-original><summary>The original invitation</summary><pre  class="notes">{ds.original}</pre></details>{/if}
+    {/if}
     {@render guestbox(e)}
+    {#if F.t(e?.Link)}<p  class="small"><a  href={S(e?.Link)}  target="_blank"  rel="noopener noreferrer"  data-source>{linkLabel(S(e?.Link))}</a></p>{/if}
     {#if F.t(e?.Repeats)}<p  class="muted small"  data-repeats>{e?.Repeats}{#if F.t(e?.Changed)} &middot; this one was changed{/if}</p>{/if}
     {#if F.t(e?.ID) && S(e?.Kind) === "event" && !S(e?.Title).startsWith("Out: ") && !e?.Masked}
     {@render actions(e)}
@@ -267,8 +274,6 @@
 {#snippet chip(e, ctx, timed)}
   {#if F.t(e?.DocumentID)}
     <a  class="tag"  href={("/documents/" + S(e?.DocumentID))}>{e?.Title}</a>
-  {:else if F.t(e?.Link)}
-    <a  class="tag"  href={(S(e?.Link))}  title="from Google">{e?.Title}</a>
   {:else}
     <button  type="button"  class={"evchip hc-ev" + (e?.Masked ? " busy" : "") + (S(e?.Kind) === "holiday" ? " hol" : "")}  popovertarget={"ev-" + ctx + "-" + S(e?.ID)}  style={"--c:" + colorFor(e)}  title={S(e?.Title)}>{#if timed && short(e)}<span  class="tm">{short(e)}</span> {/if}{#if named && e?.OwnerName}<b>{S(e?.OwnerName).split(" ")[0]}</b> {/if}{e?.Title}</button>
     {@render evpop(e, ctx)}
@@ -388,11 +393,18 @@
 
       {#if dot?.Sharing && !view && !person}
       <details  class="card sharing"  data-sharing>
-        <summary>Share my calendar <span  class="muted small">{#if F.len(dot?.Sharing?.Mine) > 0}with {F.len(dot?.Sharing?.Mine)} {F.len(dot?.Sharing?.Mine) === 1 ? "person or team" : "people and teams"}{:else}only you{/if}</span></summary>
+        <summary>Share my calendar</summary>
         <ul  data-my-shares  class="shares">
           {#each F.rng(dot?.Sharing?.Mine) as [km, m]}
-          <li><span>{m?.GranteeName}{#if F.eq(m?.Kind, "team")} <span  class="tag">team</span>{/if} <span  class="muted small">{#if F.t(m?.CanEdit)}can add and remove events{:else}can see it{/if}</span></span>
-            <form  method="post"  action={"/calendar/share/" + S(m?.ID) + "/remove"}><button  type="submit"  class="ghost small">Stop sharing</button></form></li>
+          <li>
+            <span  class="who"><span  class="nm">{m?.GranteeName}</span>{#if F.eq(m?.Kind, "team")} <span  class="tag">team</span>{/if}
+              {#if F.t(m?.CanEdit)}
+              <span  class="acc"  role="img"  data-access="edit"  title="Can read and write: add and remove events"  aria-label="Can read and write: add and remove events"><svg  viewBox="0 0 24 24"  width="16"  height="16"  fill="none"  stroke="currentColor"  stroke-width="2"  stroke-linecap="round"  stroke-linejoin="round"  aria-hidden="true"><path  d="M12 20h9"/><path  d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
+              {:else}
+              <span  class="acc"  role="img"  data-access="view"  title="Can view only"  aria-label="Can view only"><svg  viewBox="0 0 24 24"  width="16"  height="16"  fill="none"  stroke="currentColor"  stroke-width="2"  stroke-linecap="round"  stroke-linejoin="round"  aria-hidden="true"><path  d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle  cx="12"  cy="12"  r="3"/></svg></span>
+              {/if}
+            </span>
+            <form  method="post"  action={"/calendar/share/" + S(m?.ID) + "/remove"}><button  type="submit"  class="ghost iconbtn stopshare"  title="Stop sharing"  aria-label={"Stop sharing with " + S(m?.GranteeName)}><svg  viewBox="0 0 24 24"  width="16"  height="16"  fill="none"  stroke="currentColor"  stroke-width="2"  stroke-linecap="round"  aria-hidden="true"><circle  cx="12"  cy="12"  r="9"/><path  d="m5.6 5.6 12.8 12.8"/></svg></button></form></li>
           {:else}
           <li  class="muted">Your calendar is only yours.</li>
           {/each}
@@ -722,7 +734,12 @@
   .sharing { padding: 0.5rem 0.7rem; }
   .sharing summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
   .sharing .shares { list-style: none; padding: 0; margin: 0.6rem 0; display: grid; gap: 0.4rem; }
-  .sharing .shares li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+  .sharing .shares li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; min-width: 0; }
+  .sharing .shares .who { display: flex; align-items: center; gap: 0.4rem; min-width: 0; flex: 1 1 auto; flex-wrap: wrap; }
+  .sharing .shares .nm { min-width: 0; overflow-wrap: anywhere; }
+  .sharing .shares .acc { display: inline-flex; color: var(--muted, inherit); }
+  .sharing .shares form { flex: 0 0 auto; margin: 0; }
+  .sharing .shares .stopshare { flex: 0 0 auto; padding: 0.2rem; line-height: 0; }
   :global(table.calendar td.calcell) { vertical-align: top; padding: 0.35rem 0.4rem; height: 6.5rem; min-width: 0; }
   :global(table.calendar td.calcell .daynum) { display: inline-block; margin-bottom: 0.2rem; color: inherit; text-decoration: none; }
   :global(table.calendar td.calcell.on .daynum) { background: var(--accent); color: var(--accent-fg, #fff); border-radius: 50%; padding: 0.05rem 0.4rem; font-weight: 700; }

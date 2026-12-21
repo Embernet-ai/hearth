@@ -49,3 +49,57 @@ describe('events that overlap share the width', () => {
     expect(box({ start: 60, end: 61 }).height).toBe(24);
   });
 });
+
+import { describe as describeEvent, linkLabel, unwrap } from './lib';
+
+const invite = `------------------------------
+From: Chris Schulze
+Sent: Thursday, April 24, 2025 4:27:20 PM
+To: Chris Schulze &lt;C.Schulze@codesys.com&gt;; ttriplett@coherent-tech.com
+&lt;ttriplett@coherent-tech.com&gt;
+Subject: CODESYS online System Partner meeting
+When: Occurs every 3 months on the third Monday of the month from 3:00 PM
+to 4:00 PM effective 6/16/2025. (UTC-05:00) Eastern Time (US &amp; Canada)
+Where: Microsoft Teams meeting
+
+
+Hello CODESYS System Partner Team,
+
+We would like to invite you to a quarterly online meeting.
+
+Chris | c.schulze@codesys.com &lt;@EMAIL@&gt; | us.codesys.com
+&lt;https://nam11.safelinks.protection.outlook.com/?url=https%3A%2F%2Fus.codesys.com%2F&amp;data=05&gt;
+________________________________________________________________________________
+
+Microsoft Teams Need help?
+
+Join the meeting now
+&lt;https://nam11.safelinks.protection.outlook.com/ap/t-59584e83/?url=https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F19%253ameeting_OGRk%2540thread.v2%2F0&amp;data=05&gt;
+
+Meeting ID: 325 481 714 791 4`;
+
+describe('an event that came from an invitation email', () => {
+  const d = describeEvent(invite);
+  it('shows what the event is, not the headers or the tracked links', () => {
+    expect(d.summary).toContain('quarterly online meeting');
+    expect(d.summary).not.toMatch(/From:|Subject:|safelinks|https?:/);
+    expect(d.place).toBe('Microsoft Teams meeting');
+  });
+  it('finds the join link behind the tracking wrapper', () => {
+    expect(d.join).toBe('https://teams.microsoft.com/l/meetup-join/19%3ameeting_OGRk%40thread.v2/0');
+  });
+  it('keeps the whole text one click away', () => {
+    expect(d.original).toContain('Subject: CODESYS online System Partner meeting');
+    expect(d.original).toContain('<ttriplett@coherent-tech.com>');
+  });
+  it('leaves a plain note alone', () => {
+    const n = describeEvent('Bring the badge.');
+    expect(n).toEqual({ summary: 'Bring the badge.', join: '', original: '', place: '' });
+  });
+  it('names the link out by where it goes', () => {
+    expect(linkLabel('https://www.google.com/calendar/event?eid=x')).toBe('Open the original');
+    expect(linkLabel('https://calendar.google.com/calendar/event?eid=x')).toBe('Open in Google Calendar');
+    expect(linkLabel('https://mail.google.com/mail/u/0/#all/1')).toBe('Open the email it came from');
+    expect(unwrap('https://example.com/a')).toBe('https://example.com/a');
+  });
+});

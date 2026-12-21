@@ -299,7 +299,7 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 	}
 	if people, err := s.assignable(r); err == nil {
 		for _, p := range people {
-			if p.ID != id.PrincipalID {
+			if p.ID != id.PrincipalID && !p.Automation {
 				cp.Guests = append(cp.Guests, docsPerson{ID: p.ID, Name: p.Name})
 			}
 		}
@@ -701,7 +701,7 @@ func (s *Server) calendarSharing(r *http.Request, with []string) *CalSharePage {
 	pg.Mine, _ = sh.MyShares(r.Context(), id.OrgID, id.PrincipalID)
 	if people, err := s.assignable(r); err == nil {
 		for _, p := range people {
-			if p.ID != id.PrincipalID {
+			if p.ID != id.PrincipalID && !p.Automation {
 				pg.People = append(pg.People, docsPerson{ID: p.ID, Name: p.Name})
 			}
 		}

@@ -38,6 +38,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/channels"
 	"github.com/Embernet-ai/hearth/internal/collab"
 	"github.com/Embernet-ai/hearth/internal/comments"
+	"github.com/Embernet-ai/hearth/internal/companyzone"
 	"github.com/Embernet-ai/hearth/internal/connect"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/crm"
@@ -121,12 +122,19 @@ func run() error {
 		return fmt.Errorf("configuration:\n%w", err)
 	}
 
+	// Every page, report and digest reads the company's clock, Eastern. Stored times stay UTC.
+	zone, err := companyzone.Apply()
+	if err != nil {
+		return err
+	}
+
 	log := newLogger(cfg)
 	b := buildinfo.Get()
 	log.Info("starting",
 		"env", cfg.Env,
 		"addr", cfg.Addr,
 		"public_base_url", cfg.PublicBaseURL.String(),
+		"timezone", zone.String(),
 		"revision", b.Revision,
 		"profile", b.Profile,
 		"dirty", b.Dirty,

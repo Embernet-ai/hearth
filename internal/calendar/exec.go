@@ -95,7 +95,7 @@ func (s *Service) PrivateEvents() bool { return true }
 // Employees are the active people, by name.
 func (s *Service) Employees(ctx context.Context, orgID string) ([]Person, error) {
 	rows, err := s.db.Query(ctx, `SELECT id::text, COALESCE(NULLIF(display_name,''), 'Unnamed') FROM principals
-		WHERE org_id = $1 AND kind = 'user' AND status = 'active' ORDER BY 2`, orgID)
+		WHERE org_id = $1 AND kind = 'user' AND status = 'active' AND NOT automation ORDER BY 2`, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("calendar: employees: %w", err)
 	}
