@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  // A tab opened from the keyboard draws the page again, so the tab that was focused is named here and focused once the page is back.
+  let refocus = '';
+</script>
+
 <script lang="ts">
   // @ts-nocheck
   import { onMount } from 'svelte';
@@ -9,7 +14,10 @@
   // a new tab, reads in the address bar, and Back goes to the tab before. The router is only loaded in the browser: it reads the
   // address at once, and a page drawn on the server (or read without scripts) shows the first tab.
   let router: any = $state(null);
-  onMount(() => { import('../../lib/router.svelte').then((m) => { router = m.router; }); });
+  onMount(() => {
+    import('../../lib/router.svelte').then((m) => { router = m.router; });
+    if (refocus) { document.getElementById(refocus)?.focus(); refocus = ''; }
+  });
 
   const personalOn = true;
   const adminOn = $derived(F.t(F.or(dot?.IsAdmin, F.m(dot?.Can, "Has", "people"), F.m(dot?.Can, "Has", "agents"), F.m(dot?.Can, "Has", "audit"), F.m(dot?.Can, "Has", "finance"))));
@@ -48,6 +56,8 @@
     const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (at + 1) % all.length : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (at - 1 + all.length) % all.length : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1;
     if (to < 0) return;
     e.preventDefault();
+    refocus = all[to].id;
+    setTimeout(() => { refocus = ''; }, 3000);
     all[to].focus();
     all[to].click();
   }
