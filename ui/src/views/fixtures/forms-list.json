@@ -175,7 +175,9 @@
       "Choices": null,
       "Headline": "Anything else?",
       "ID": "q1",
+      "Keys": null,
       "Required": false,
+      "Skips": null,
       "Type": "openText"
      }
     ],
@@ -209,6 +211,7 @@
   "Notice": "",
   "Order": null,
   "Questions": "",
+  "Quiz": 0,
   "Results": null
  },
  "From": null,

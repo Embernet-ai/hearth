@@ -126,3 +126,60 @@ func TestDeleteResponseAndAllResponses(t *testing.T) {
 		t.Fatalf("AllResponses: %d answers over %d pages, %v; want 203 over 2", len(all), pages, err)
 	}
 }
+
+// A form can send people on by their answer and keep a score: the text says so, the forms app gets rules it accepts (ids of lowercase letters and digits, a
+// choice told by its id, the running score a number), and reading the form back gives the same text.
+func TestBranchingAndQuizRoundTrip(t *testing.T) {
+	text := "[choice] Do you work on site? :: Yes; No\n-> No: 3\n[choice] Which lock-out comes first? :: Tag; Lock; Test\n== Lock\n[text] Name the pump\n== P-101; p101\n"
+	qs := ParseQuestions(text)
+	if len(qs) != 3 || qs[0].Skips["No"] != 3 || !reflect.DeepEqual(qs[1].Keys, []string{"Lock"}) || len(qs[2].Keys) != 2 {
+		t.Fatalf("parsed %+v", qs)
+	}
+	if back := QuestionsText(qs); back != text {
+		t.Fatalf("text changed:\n%s\nwant\n%s", back, text)
+	}
+	body := Input{Name: "Quiz", Questions: qs}.body("env1")
+	raw, _ := json.Marshal(body)
+	js := string(raw)
+	for _, want := range []string{`"jumpToQuestion"`, `"target":"q3"`, `"q1-c2"`, `"q2-c2"`, `"calculate"`, `"variableId":"hearthscore"`, `"variables"`} {
+		if !strings.Contains(js, want) {
+			t.Errorf("the body lacks %s: %s", want, js)
+		}
+	}
+	// every id the forms app checks is lowercase letters and digits
+	var parsed struct {
+		Questions []struct {
+			Logic []struct {
+				ID         string `json:"id"`
+				Conditions struct {
+					ID string `json:"id"`
+				} `json:"conditions"`
+			} `json:"logic"`
+		} `json:"questions"`
+	}
+	_ = json.Unmarshal(raw, &parsed)
+	n := 0
+	for _, q := range parsed.Questions {
+		for _, l := range q.Logic {
+			n++
+			for _, id := range []string{l.ID, l.Conditions.ID} {
+				if len(id) != 24 || strings.Trim(id, "abcdefghijklmnopqrstuvwxyz0123456789") != "" {
+					t.Errorf("id %q is not a forms-app id", id)
+				}
+			}
+		}
+	}
+	if n != 4 {
+		t.Errorf("%d rules, want 4 (one jump, one key on the choice, two on the text)", n)
+	}
+	// reading it back: the survey the forms app returns holds the questions with their logic
+	qraw, _ := json.Marshal(body["questions"])
+	back := rawSurvey{ID: "f1", Name: "Quiz", Questions: qraw}.form()
+	if got := QuestionsText(back.Questions); got != text {
+		t.Errorf("reading the form back changed the text:\n%s\nwant\n%s", got, text)
+	}
+	plain := Input{Name: "Plain", Questions: ParseQuestions("[text] Hello")}.body("")
+	if _, ok := plain["variables"]; ok {
+		t.Error("a form with no answer key has no score")
+	}
+}

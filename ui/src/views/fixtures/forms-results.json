@@ -186,6 +186,7 @@
    "q1"
   ],
   "Questions": "",
+  "Quiz": 0,
   "Results": {
    "Finished": 1,
    "Responses": [
@@ -195,7 +196,8 @@
      },
      "Created": "2026-11-20T10:00:00Z",
      "Finished": true,
-     "ID": "r1"
+     "ID": "r1",
+     "Score": null
     }
    ],
    "Total": 2

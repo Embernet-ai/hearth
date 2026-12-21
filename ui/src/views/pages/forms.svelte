@@ -29,6 +29,9 @@
       <p  class="muted small">One question per line. Start a line with [text], [choice], [multi], [rating] or [nps] (no tag is a text question), add
         <code>::</code> and choices separated by <code>;</code> after a choice question, and end with <code>*</code> to require it.
         Example: <code>[choice] How did you hear about us? * :: A friend; Search; An event</code></p>
+      <p  class="muted small">Under a question, a line starting <code>-></code> sends people on by their answer: <code>-> No: 3</code> jumps to question 3 when they pick No.
+        A line starting <code>==</code> names the answer that scores a point, which makes the form a quiz: <code>== Lock</code> (more than one right answer, separated by
+        <code>;</code>; on a multiple-choice question the person has to pick them all). Every quiz keeps a score for each person and shows it with the answers.</p>
       <div  class="row"><button  type="submit"  class="primary">Save</button><a  class="ghost small"  href="/forms">Cancel</a></div>
     </form>
 
@@ -55,8 +58,8 @@
       <h2>Answers ({v.Results.Total}, {v.Results.Finished} finished) <a  class="chip"  href={"/forms/" + v.Form.ID + "/answers.csv"}>Download as a spreadsheet</a></h2>
       {#if v.Results.Responses && v.Results.Responses.length}
         <table  class="list small"  data-results>
-          <thead><tr><th>When</th>{#each v.Order as id}<th>{v.Headings[id]}</th>{/each}<th></th></tr></thead>
-          <tbody>{#each v.Results.Responses as r}<tr><td>{F.date(r.Created)}</td>{#each v.Order as id}<td>{cell(r.Answers?.[id])}</td>{/each}<td><form  method="post"  action={"/forms/" + v.Form.ID + "/answers/" + r.ID + "/delete"}  class="inline"  data-confirm="Delete this person's answers?"><button  class="ghost small">Delete</button></form></td></tr>{/each}</tbody>
+          <thead><tr><th>When</th>{#each v.Order as id}<th>{v.Headings[id]}</th>{/each}{#if v.Quiz}<th>Score (of {v.Quiz})</th>{/if}<th></th></tr></thead>
+          <tbody>{#each v.Results.Responses as r}<tr><td>{F.date(r.Created)}</td>{#each v.Order as id}<td>{cell(r.Answers?.[id])}</td>{/each}{#if v.Quiz}<td data-quiz-score>{r.Score ?? ''}</td>{/if}<td><form  method="post"  action={"/forms/" + v.Form.ID + "/answers/" + r.ID + "/delete"}  class="inline"  data-confirm="Delete this person's answers?"><button  class="ghost small">Delete</button></form></td></tr>{/each}</tbody>
         </table>
       {:else}<p  class="muted">No answers yet.</p>{/if}
     {/if}

@@ -72,3 +72,26 @@ func TestLiveForms(t *testing.T) {
 	}
 	t.Logf("forms: made with five question types, read back, edited, scheduled, published, paused, closed, listed (%d forms), results read", len(all))
 }
+
+// The forms app accepts a quiz with branching, keeps it, and gives it back as the text it was written from.
+func TestLiveQuizAndBranching(t *testing.T) {
+	base := os.Getenv("HEARTH_LIVE_FORMS_URL")
+	if base == "" {
+		t.Skip("HEARTH_LIVE_FORMS_URL not set: this talks to the real forms app")
+	}
+	ctx := context.Background()
+	c := New(base, os.Getenv("HEARTH_LIVE_FORMS_API_KEY"))
+	text := "[choice] On site? :: Yes; No\n-> No: 3\n[choice] First step? :: Tag; Lock\n== Lock\n[text] Pump name\n== P-101\n"
+	id, err := c.Create(ctx, Input{Name: "Hearth quiz proof " + time.Now().UTC().Format("150405"), Questions: ParseQuestions(text)})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	defer func() { _ = c.Delete(ctx, id) }()
+	got, err := c.Get(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back := QuestionsText(got.Questions); back != text {
+		t.Errorf("the forms app gave back:\n%s\nwant\n%s", back, text)
+	}
+}
