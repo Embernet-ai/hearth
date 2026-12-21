@@ -105,7 +105,7 @@ func (s *Calendar) SharedBetween(ctx context.Context, orgID, viewerID string, ow
 			}
 			out = append(out, calendar.Entry{ID: idOf(r), Kind: calendar.KindEvent, Title: r.S("subject"), Notes: r.S("description"),
 				Place: r.S("hearth_location"), StartsAt: r.T("starts_on", s.loc()), EndsAt: r.T("ends_on", s.loc()), AllDay: r.B("all_day"),
-				OwnerName: g.OwnerName, Shared: true, Editable: g.CanEdit})
+				OwnerName: g.OwnerName, OwnerID: owner, Shared: true, Editable: g.CanEdit})
 		}
 	}
 	return out, nil

@@ -66,7 +66,7 @@ func TestASharedCalendarIsReadAndEditedThroughEmberOPS(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := win(bob)
-	if len(got) != 1 || got[0].Title != "Dentist" || !got[0].Shared || got[0].Editable || got[0].OwnerName != "Ann" {
+	if len(got) != 1 || got[0].Title != "Dentist" || !got[0].Shared || got[0].Editable || got[0].OwnerName != "Ann" || got[0].OwnerID != ann {
 		t.Fatalf("view-only share = %+v", got)
 	}
 	// Not the owner's own Private event beyond the owner: Bob's own events never ride in on Ann's calendar.
