@@ -86,6 +86,7 @@
       {/each}
     {/if}
     <span class="grow"></span>
+    <a class="small" href="/templates" data-files-templates>Templates</a>
     {#if f?.All}<a class="small" href={url({ all: '' })}>Back to folders</a>{:else}
       {#if f?.Space}<a class="small" href={url({ inside: f?.Inside ? '' : '1' })} data-files-inside>{f?.Inside ? 'Only this folder' : 'Everything inside'}</a>{/if}
       <a class="small" href={url({ all: '1', space: '', inside: '' })} data-files-all>All files, one list</a>

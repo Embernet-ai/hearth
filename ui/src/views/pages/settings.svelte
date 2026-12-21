@@ -28,6 +28,7 @@
     { id: 'phone', label: 'Phone app', on: true },
     { id: 'blocklist', label: 'Block list', on: true },
     { id: 'booking', label: 'Booking and devices', on: true },
+    { id: 'worktools', label: 'Work tools', on: true },
     { id: 'archive', label: 'Archive', on: true },
     { id: 'tutorial', label: 'Tutorial', on: true },
   ].filter((t) => t.on));
@@ -119,6 +120,13 @@
         <h3>Booking and devices</h3>
         <a  class="settinglink"  href={("/settings/booking")}><span  class="sl-title">Booking pages</span><span  class="sl-note">A public link where anybody picks a time with you, no account needed.</span></a>
         <a  class="settinglink"  href={("/settings/devices")}><span  class="sl-title">Devices</span><span  class="sl-note">The browsers and phones signed in as you. Sign out any you do not use.</span></a>
+      </div>
+      <div  class="settingspanel card"  role="tabpanel"  id="settab-worktools"  aria-labelledby="settabl-worktools"  hidden={active !== 'worktools'}>
+        <h3>Work tools</h3>
+        <a  class="settinglink"  href={("/tags")}><span  class="sl-title">Tags</span><span  class="sl-note">The labels items carry.</span></a>
+        <a  class="settinglink"  href={("/github")}><span  class="sl-title">GitHub</span><span  class="sl-note">Repositories and pull requests linked to work.</span></a>
+        <a  class="settinglink"  href={("/import")}><span  class="sl-title">Import from ClickUp</span><span  class="sl-note">Bring ClickUp tasks in as tasks or work orders.</span></a>
+        {#if F.t(dot?.CanManageSpaces)}<a  class="settinglink"  href={("/admin/departments")}><span  class="sl-title">Departments</span><span  class="sl-note">Make, rename, move and archive departments and their folders, and say who belongs to each.</span></a>{/if}
       </div>
       <div  class="settingspanel card"  role="tabpanel"  id="settab-archive"  aria-labelledby="settabl-archive"  hidden={active !== 'archive'}>
         <h3>Archive</h3>

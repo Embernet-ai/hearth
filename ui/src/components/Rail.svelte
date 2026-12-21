@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Page } from '../lib/types';
-  import { groups, mine, tail, isOn, visibleItems, type RailItem, type RailGroup } from '../lib/rail';
+  import { groups, mine, tail, isOn, visibleItems, projectsUnderEngineering, engineeringDepartment, type RailItem, type RailGroup } from '../lib/rail';
     import { navOpen, setNavOpen, currentTheme, toggleTheme } from '../lib/store';
 
   let { pg, open = $bindable(false), onSignOut }: { pg: Page; open: boolean; onSignOut: () => void } = $props();
@@ -40,6 +40,9 @@
           aria-label={node.Documents ? `${node.Name}, ${node.Documents}` : node.Name} data-dept={node.ID}>
           <span class="dname">{node.Name}</span>{#if node.Documents}<span class="ncount">{node.Documents}</span>{/if}
         </a>
+        {#if projectsUnderEngineering(pg) && node.ID === engineeringDepartment(pg.Org)?.ID}
+          <a class="navitem deptsub" class:on={pg.Path.startsWith('/projects')} href="/projects" data-dept-projects style="padding-left:1.6rem">Projects</a>
+        {/if}
       {/each}
     </details>
   {/if}

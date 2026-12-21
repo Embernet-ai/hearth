@@ -1,12 +1,14 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import Tabs from '../schedule/Tabs.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 </script>
 
 {#snippet content(dot: any)}
 <section>
+  <Tabs path="/workload" {pg} />
   <div  class="row spread">
     <h1>Workload</h1>
     <div  class="row">

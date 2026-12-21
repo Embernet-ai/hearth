@@ -90,6 +90,18 @@ describe('the sub-navigation', () => {
   });
 });
 
+describe('the time pages that left Admin (Patrick 2026-12-21)', () => {
+  test('a person who has approvals waiting, finance or time_all finds them in Schedule & Time', () => {
+    const d = draw('schedule', page({ Schedule: schedule({ Section: 'schedule', ...employee }), Can: { finance: true, time_all: true }, ApprovalsWaiting: 2, Identity: { PrincipalID: 'me', OrgID: 'o', DisplayName: 'Yessid', Subjects: [], MustChangePassword: false } }));
+    const hrefs = [...d.querySelectorAll('.sched-subnav a')].map((a) => (a.getAttribute('href') ?? '').split('?')[0]);
+    expect(hrefs.slice(-3)).toEqual(['/time/approvals', '/reports/time', '/workload']);
+  });
+  test('an employee holding none of them is offered none', () => {
+    const hrefs = [...on('schedule', employee).querySelectorAll('.sched-subnav a')].map((a) => (a.getAttribute('href') ?? '').split('?')[0]);
+    for (const gone of ['/time/approvals', '/reports/time', '/workload']) expect(hrefs).not.toContain(gone);
+  });
+});
+
 describe('the person picker', () => {
   test('lets a manager pick anybody they manage or the whole team, starting on themselves', () => {
     const d = on('schedule');
