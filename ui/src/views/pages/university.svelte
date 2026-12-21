@@ -10,6 +10,11 @@
   const sees = $derived((u?.Team ?? []).length > 0 || u?.CanAssign);
   const mineRows = $derived(u?.Mine ?? []);
   const pct = (r: any) => `${r.Progress ?? 0}%`;
+  const certs = $derived(mineRows.filter((r: any) => r.CertView));
+  const nextDue = $derived(
+    mineRows.filter((r: any) => r.Status !== 'completed' && r.Due).map((r: any) => r.Due).sort()[0] ?? '',
+  );
+  const hasSide = $derived(!!u?.CanAssign || certs.length > 0);
   const tone = (r: any) => (r.Status === 'completed' ? 'ok' : r.Overdue ? 'bad' : 'plain');
 </script>
 
@@ -29,7 +34,18 @@
   </div>
   {#if u?.Notice}<p class="notice" role="status" data-university-notice>{u.Notice}</p>{/if}
 
-  <div class="uni-grid" class:alone={!u?.CanAssign}>
+  <div class="uni-tiles" data-university-tiles aria-label="Summary">
+    <div class="uni-tile"><span class="uni-n">{u?.MineOpen ?? 0}</span><span class="small muted">open</span></div>
+    <div class="uni-tile" class:hot={u?.MineOverdue}><span class="uni-n">{u?.MineOverdue ?? 0}</span><span class="small muted">overdue</span></div>
+    <div class="uni-tile"><span class="uni-n">{u?.MineDone ?? 0}</span><span class="small muted">done</span></div>
+    <div class="uni-tile"><span class="uni-n uni-d">{nextDue || 'None'}</span><span class="small muted">next due</span></div>
+    {#if sees}
+      <div class="uni-tile" class:hot={u?.TeamOverdue}><span class="uni-n">{u?.TeamOverdue ?? 0}</span><span class="small muted">{u?.Level === 'executive' ? 'overdue company wide' : 'overdue in your people'}</span></div>
+      <div class="uni-tile"><span class="uni-n">{(u?.Team ?? []).length}</span><span class="small muted">people</span></div>
+    {/if}
+  </div>
+
+  <div class="uni-grid" class:alone={!hasSide}>
     <div class="uni-main">
       <section class="uni-block" aria-label="My training">
         <div class="row spread">
@@ -38,7 +54,10 @@
             {u?.MineOpen ?? 0} open{#if u?.MineOverdue}, <strong class="bad">{u.MineOverdue} overdue</strong>{/if}, {u?.MineDone ?? 0} done
           </p>
         </div>
-        <div class="uni-scroll">
+        {#if mineRows.length === 0}
+          <p class="muted uni-empty" data-university-mine-empty>Nothing is assigned to you.</p>
+        {/if}
+        <div class="uni-scroll" hidden={mineRows.length === 0}>
           <table class="list uni-table" data-university-mine>
             <thead><tr><th>Course</th><th>Assigned by</th><th>Due</th><th>Progress</th><th>Status</th><th>Completed</th><th>Certificate</th><th></th></tr></thead>
             <tbody>
@@ -65,8 +84,6 @@
                     {#if r.TaskHref}<a class="chip small" href={r.TaskHref}>Task</a>{/if}
                   </td>
                 </tr>
-              {:else}
-                <tr><td colspan="8" class="muted">Nothing is assigned to you.</td></tr>
               {/each}
             </tbody>
           </table>
@@ -172,8 +189,22 @@
       {/if}
     </div>
 
-    {#if u?.CanAssign}
+    {#if hasSide}
       <aside class="uni-side" id="assign">
+        {#if certs.length}
+          <details open class="uni-panel" data-university-certificates>
+            <summary><h2>My certificates</h2></summary>
+            <ul class="uni-certs">
+              {#each certs as r (r.ID)}
+                <li>
+                  <span><strong>{r.CourseTitle}</strong><span class="muted small"> {r.CompletedOn}</span></span>
+                  <span class="uni-certact"><a class="chip small" href={r.CertView} target="_blank" rel="noopener">View</a> <a class="chip small" href={r.CertDownload} download>Download</a></span>
+                </li>
+              {/each}
+            </ul>
+          </details>
+        {/if}
+        {#if u?.CanAssign}
         <details open class="uni-panel" data-university-panel>
           <summary><h2>Assign a course</h2></summary>
           {#if !u?.Available}
@@ -202,6 +233,7 @@
             </form>
           {/if}
         </details>
+        {/if}
 
         {#if u?.CanName}
           <details open class="uni-panel">
@@ -237,6 +269,14 @@
   .uni-head h1 { margin: 0; }
   .uni-sub { margin: var(--s-1) 0 0; }
   .uni h2 { margin: 0 0 var(--s-2); font-size: 1.05rem; }
+  .uni-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: var(--s-3); margin-bottom: var(--s-4); }
+  .uni-tile { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); padding: var(--s-2) var(--s-4); display: flex; flex-direction: column; }
+  .uni-tile.hot { border-color: var(--warn); background: var(--warn-tint); }
+  .uni-n { font-size: 1.6rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .uni-n.uni-d { font-size: 1.15rem; line-height: 1.9rem; }
+  .uni-empty { margin: 0; }
+  .uni-certs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+  .uni-certs li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-2); }
   .uni-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); align-items: start; }
   .uni-main { min-width: 0; display: grid; gap: var(--s-4); }
   .uni-block { min-width: 0; }

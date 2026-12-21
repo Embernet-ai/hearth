@@ -19,6 +19,8 @@ describe('the University', () => {
     expect(d.querySelector('[data-certificate-download]')?.hasAttribute('download')).toBe(true);
     expect(d.querySelector('[data-university-all], [data-university-courses], form')).toBeNull();
     expect(d.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')).toBe('40');
+    expect([...d.querySelectorAll('[data-university-tiles] .uni-tile')].map((t) => words(t))).toEqual(['2open', '1overdue', '1done', '2026-12-01next due']);
+    expect(words(d.querySelector('[data-university-certificates]')!)).toBe('My certificates HotLoop 101 2026-11-28 View Download');
   });
 
   it('a manager sees their people, per person and per course, and who is overdue, and cannot assign', () => {
