@@ -42,6 +42,8 @@ export const mine: RailGroup = {
     // Schedule & Time holds My time (/time) and Time off (/time-off) as its own tabs.
     { label: 'Schedule & Time', href: '/schedule', badge: (pg) => pg.SchedulePending, on: (p) => p.startsWith('/schedule') || p === '/time' || p === '/time-off' },
     { label: 'Assistant', href: '/assistant' },
+    // Quick notes and checklists of your own, as Keep has them.
+    { label: 'Notes', href: '/notes', on: pre('/notes') },
     { label: 'University', href: '/university', show: (pg) => !!pg.UniversityOn, on: pre('/university') },
     // Not mail: what was done away from a signal and what waits for a decision. It was listed under Mail, so it keeps its count here.
     { label: 'Outbox', href: '/outbox', badge: (pg) => pg.Undecided, on: eq('/outbox') },
