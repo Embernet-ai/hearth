@@ -8,10 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
+	"github.com/Embernet-ai/hearth/internal/meetings"
 	"github.com/Embernet-ai/hearth/internal/timelog"
+	"github.com/Embernet-ai/hearth/internal/timeoff"
 )
 
 type appTimeEntry struct {
@@ -146,4 +149,185 @@ func trimPrefixErr(err error) string {
 		}
 	}
 	return m
+}
+
+// getAppChecklist: GET /app/documents/{id}/checklist, the steps of a job (an inspection is a checklist on a work order), so the phone can show
+// them and tick them off with no signal through the replayable POST /documents/{id}/checklist/{item}.
+func (s *Server) getAppChecklist(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	items, err := s.docs.Checklist(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"))
+	if err != nil {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such job"})
+		return
+	}
+	out := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		out = append(out, map[string]any{"id": it.ID, "text": it.Text, "description": it.Description, "done": it.Done(), "done_by": it.DoneName})
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"steps": out})
+}
+
+// getAppMeetings: GET /app/meetings, the meetings running now and the recent ones, for the phone's Meetings list.
+func (s *Server) getAppMeetings(w http.ResponseWriter, r *http.Request) {
+	if !s.meetOn() {
+		s.writeJSON(w, http.StatusOK, map[string]any{"on": false, "open": []any{}, "recent": []any{}})
+		return
+	}
+	id := auth.From(r.Context())
+	row := func(m *meetings.Meeting) map[string]any {
+		return map[string]any{"id": m.ID, "title": m.Title, "started_by": m.StartedByName, "started": m.StartedAt, "ended": m.EndedAt, "recording": m.Recording}
+	}
+	open, _ := s.meet.Open(r.Context(), id.OrgID, id.PrincipalID)
+	recent, _ := s.meet.Recent(r.Context(), id.OrgID, id.PrincipalID)
+	o, rc := make([]map[string]any, 0, len(open)), make([]map[string]any, 0, len(recent))
+	for _, m := range open {
+		o = append(o, row(m))
+	}
+	for _, m := range recent {
+		rc = append(rc, row(m))
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"on": true, "open": o, "recent": rc})
+}
+
+// postAppMeetingJoin: POST /app/meetings/{id}/join gives the phone what the LiveKit mobile SDK needs to enter the room: the server address and a
+// join token for this person, from the same call the browser's meeting page makes.
+func (s *Server) postAppMeetingJoin(w http.ResponseWriter, r *http.Request) {
+	if !s.meetOn() {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "meetings are not on"})
+		return
+	}
+	id := auth.From(r.Context())
+	j, err := s.meet.Join(r.Context(), id.OrgID, id.PrincipalID, id.DisplayName, r.PathValue("id"))
+	if err != nil {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "that meeting is not open to you"})
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	s.writeJSON(w, http.StatusOK, map[string]any{"id": j.ID, "title": j.Title, "url": j.URL, "token": j.Token, "room": j.Room, "host": j.Host, "dial_in": j.DialIn, "pin": j.Pin})
+}
+
+// postAppMeetingStart: POST /app/meetings {title} starts a meeting (or joins the one already running for that title) and returns its id.
+func (s *Server) postAppMeetingStart(w http.ResponseWriter, r *http.Request) {
+	if !s.meetOn() {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "meetings are not on"})
+		return
+	}
+	var in struct {
+		Title   string `json:"title"`
+		Event   string `json:"event"`
+		Channel string `json:"channel"`
+	}
+	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in)
+	id := auth.From(r.Context())
+	m, err := s.meet.Start(r.Context(), id.OrgID, id.PrincipalID, meetings.StartParams{Title: in.Title, EventID: in.Event, ChannelID: in.Channel})
+	if err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "could not start a meeting"})
+		return
+	}
+	s.writeJSON(w, http.StatusCreated, map[string]any{"id": m.ID, "title": m.Title})
+}
+
+// getAppPeople: GET /app/people?q=, the company directory for the phone: active staff with their mail address, so a name can be tapped to write
+// to or to message. Not the account list the People page manages (that needs the People capability): a directory every staff member may read, as
+// the chat's people picker already is. Contractors and guests do not get it, and neither are listed.
+func (s *Server) getAppPeople(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if id.Contractor || id.Guest {
+		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "the directory is for staff"})
+		return
+	}
+	list, err := s.auth.People(r.Context(), id.OrgID)
+	if err != nil {
+		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not read the directory"})
+		return
+	}
+	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	out := make([]map[string]any, 0, len(list))
+	for _, p := range list {
+		if p.Status != "active" || p.Guest || p.Contractor {
+			continue
+		}
+		if q != "" && !strings.Contains(strings.ToLower(p.DisplayName), q) && !strings.Contains(strings.ToLower(p.Email), q) {
+			continue
+		}
+		out = append(out, map[string]any{"id": p.PrincipalID, "name": p.DisplayName, "email": p.Email})
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"people": out})
+}
+
+func appTimeOff(x *timeoff.Request) map[string]any {
+	return map[string]any{"id": x.ID, "person": x.RequesterName, "starts_on": x.StartsOn.Format("2006-01-02"), "ends_on": x.EndsOn.Format("2006-01-02"),
+		"days": x.Days, "half_day": x.HalfDay, "kind": x.Kind, "kind_label": timeoff.KindLabel(x.Kind), "reason": x.Reason, "status": x.Status}
+}
+
+// getAppTimeOff: GET /app/time-off, the person's own requests, the ones waiting on their decision, and the kinds they can ask for.
+func (s *Server) getAppTimeOff(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	mine, err := s.timeoff.Mine(r.Context(), id.OrgID, id.PrincipalID)
+	if err != nil {
+		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not load your time off"})
+		return
+	}
+	decide, err := s.timeoff.ToDecide(r.Context(), id.OrgID, id.PrincipalID)
+	if err != nil {
+		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not load the requests to decide"})
+		return
+	}
+	m, d, k := make([]map[string]any, 0, len(mine)), make([]map[string]any, 0, len(decide)), make([]map[string]string, 0, len(timeoff.Kinds))
+	for i := range mine {
+		m = append(m, appTimeOff(mine[i]))
+	}
+	for i := range decide {
+		d = append(d, appTimeOff(decide[i]))
+	}
+	for _, x := range timeoff.Kinds {
+		k = append(k, map[string]string{"key": x.Key, "label": x.Label})
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"mine": m, "to_decide": d, "kinds": k})
+}
+
+// postAppTimeOff: POST /app/time-off {starts_on, ends_on, kind, reason, half_day}, the page's own request.
+func (s *Server) postAppTimeOff(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	var raw struct {
+		StartsOn string `json:"starts_on"`
+		EndsOn   string `json:"ends_on"`
+		Kind     string `json:"kind"`
+		Reason   string `json:"reason"`
+		HalfDay  bool   `json:"half_day"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&raw); err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed"})
+		return
+	}
+	date := func(v string) time.Time { d, _ := time.Parse("2006-01-02", strings.TrimSpace(v)); return d }
+	req, err := s.timeoff.Ask(r.Context(), id.OrgID, id.PrincipalID, timeoff.Params{StartsOn: date(raw.StartsOn), EndsOn: date(raw.EndsOn), Kind: raw.Kind, Reason: raw.Reason, HalfDay: raw.HalfDay, Acknowledged: true})
+	if errors.Is(err, timeoff.ErrInvalid) {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": strings.TrimPrefix(err.Error(), "timeoff: invalid request: ")})
+		return
+	}
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "app ask time off", "error", err)
+		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not send your request"})
+		return
+	}
+	s.writeJSON(w, http.StatusCreated, appTimeOff(req))
+}
+
+// postAppTimeOffDecide: POST /app/time-off/{id}/decide {approve, note}.
+func (s *Server) postAppTimeOffDecide(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	var in struct {
+		Approve bool   `json:"approve"`
+		Note    string `json:"note"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed"})
+		return
+	}
+	if err := s.timeoff.Decide(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), in.Approve, in.Note); err != nil {
+		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "that request is not yours to decide"})
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
