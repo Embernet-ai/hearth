@@ -904,3 +904,33 @@ func TestDocsPushBodyBringsEmberOPSUpToTheEditor(t *testing.T) {
 		t.Fatalf("a sheet's body was sent: %q", copyOf())
 	}
 }
+
+// EmberOps' Hearth Document refuses a body format of "rich" (417 "Body Format cannot be rich"), which made every push of a rich document fail
+// and queue for a day. The copy it gets is the document read as Markdown, and the format says so.
+func TestDocsPushOfARichDocumentSendsMarkdownNotRich(t *testing.T) {
+	e := newEnv(t)
+	pg := newSpine()
+	s := &stores.Docs{Store: pg, Base: e.base, Dir: e.dir}
+	ctx := e.as("ann-tok")
+	d, _ := s.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindDoc, Title: "Agreement", Body: "first"})
+	pg.rows[d.ID].BodyFormat = docs.BodyRich
+	pg.rows[d.ID].Body = `{"type":"doc","content":[{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Agreement"}]},{"type":"paragraph","content":[{"type":"text","text":"I agree to the terms."}]}]}`
+	s.PushBody(ctx, org, actor(ann), d.ID)
+	found := false
+	for _, h := range e.f.All("Hearth Document") {
+		if h["hearth_id"] != d.ID {
+			continue
+		}
+		found = true
+		if f, _ := h["body_format"].(string); f == "rich" {
+			t.Fatalf("EmberOps was sent a rich body format")
+		}
+		b, _ := h["body"].(string)
+		if !strings.Contains(b, "# Agreement") || !strings.Contains(b, "I agree to the terms.") || strings.Contains(b, `"type":"doc"`) {
+			t.Fatalf("EmberOps' copy is not the document as Markdown: %q", b)
+		}
+	}
+	if !found {
+		t.Fatal("no copy reached EmberOps")
+	}
+}
