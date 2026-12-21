@@ -45,6 +45,7 @@ func runNightly(ctx context.Context, args []string) error {
 	dir := fs.String("dir", "", "the directory to write archives into")
 	keep := fs.Int("keep", 14, "how many archives to keep")
 	poolDir := fs.String("pool", "", "the object pool, default <dir>/pool: files are kept once there and an archive holds the database")
+	second := fs.String("second", "", "a second location, on another volume: every verified archive is copied there too, and kept the same number of times")
 	selfContained := fs.Bool("self-contained", false, "put every file in every archive, as before the pool (needs a volume of keep times the object store)")
 	_ = fs.Parse(args)
 	if *dir == "" {
@@ -152,6 +153,11 @@ func runNightly(ctx context.Context, args []string) error {
 		}
 	}
 	fmt.Printf("%d archives kept in %s\n", *keep, *dir)
+	if *second != "" {
+		if err := mirrorSecond(*dir, *second, pool, *keep, filepath.Base(name)); err != nil {
+			return err
+		}
+	}
 	// An object the store listed and could not give back, even after the retries. The archive is kept either way. The run fails
 	// when one of them is a file Hearth holds a row for, because that is user data this backup does not protect. One the database
 	// does not name (the raw ClickUp pull's task and manifest files are the case that stopped the nightly three nights running)

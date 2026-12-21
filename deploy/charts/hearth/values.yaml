@@ -772,6 +772,15 @@ backup:
   # this looked like before last Tuesday.
   keep: 14
   historyLimit: 3
+  # A second location. Every night's verified archive is copied to a volume of its own as well, and kept the same number of times, so
+  # losing the first volume does not lose the backups. Use a different storageClass for it (a disk on another node, or another site's
+  # storage), or set existingClaim to a claim you made on an NFS share or another cluster's disk.
+  second:
+    enabled: true
+    existingClaim: ""
+    persistence:
+      size: 100Gi
+      storageClass: ""
   # The last three failed runs stay, each with its pod and log, so a failure can be read the morning after.
   failedHistoryLimit: 3
   # Owns the backup volume, and the job cannot write without it.

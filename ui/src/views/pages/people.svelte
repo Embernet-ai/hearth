@@ -82,6 +82,23 @@
       <div  class="row"><button  type="submit"  class="primary">Add</button></div>
     </form>
   </details>
+
+  <details  class="card">
+    <summary>Add or remove a whole list</summary>
+    <p  class="muted small">
+      One person a line: an email, or a name then a comma then the email. Add makes every account and gives you a file with
+      each person's set-password link (mailed to them when your own mail is set up). Suspend and restore move every listed
+      account in one step, which is how a season ends. Each line gets its own answer in the file, so one bad address never
+      stops the rest.
+    </p>
+    <form  method="post"  action="/people/bulk"  class="stack">
+      <label  for="bulk-list">The list</label>
+      <textarea  id="bulk-list"  name="list"  rows="8"  required placeholder="Dana Whitfield, dana@example.com&#10;sam@example.com"></textarea>
+      <label  for="bulk-action">What to do</label>
+      <select  id="bulk-action"  name="action"><option  value="add">Add them all</option><option  value="suspend">Suspend them all</option><option  value="restore">Restore them all</option></select>
+      <div  class="row"><button  type="submit"  class="primary">Do it</button></div>
+    </form>
+  </details>
 </section>
 {/snippet}
 {@render content(dot)}

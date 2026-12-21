@@ -2026,6 +2026,9 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /people", s.getPeople)
 	authed.HandleFunc("GET /people/{id}", s.getPerson)
 	authed.HandleFunc("POST /people", s.addPerson)
+	authed.HandleFunc("POST /people/bulk", s.postPeopleBulk)
+	// A refresh or the back button on the bulk form lands on the people page, not on a person called "bulk".
+	authed.HandleFunc("GET /people/bulk", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/people", http.StatusSeeOther) })
 	authed.HandleFunc("POST /people/{id}/password-link", s.postPasswordLink)
 	authed.HandleFunc("POST /people/{id}/status", s.setPersonStatus)
 	authed.HandleFunc("POST /people/{id}/contractor", s.postContractor)
@@ -2136,7 +2139,7 @@ func (s *Server) Routes() http.Handler {
 	// session, which is what makes the offline write path and the online one
 	// the same code rather than two that have to be kept in step.
 	s.authed = authed
-	session := auth.Require(s.mustChangeGate(s.contractorGate(s.playgroundGuard(s.spaceMoved(authed)))))
+	session := auth.Require(s.mustChangeGate(s.contractorGate(s.playgroundGuard(s.spaceMoved(s.accessLog(authed))))))
 	mux.Handle("/", session)
 	// The cross-app search answers to the person's session. It is named here because "/api/" above is the token API and would
 	// otherwise take it, answering "no valid token" to a signed-in browser.

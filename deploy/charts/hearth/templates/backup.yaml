@@ -87,6 +87,10 @@ spec:
                 - /backups
                 - -keep
                 - {{ .Values.backup.keep | quote }}
+                {{- if .Values.backup.second.enabled }}
+                - -second
+                - /backups-second
+                {{- end }}
               env:
                 {{- include "hearth.database.env" . | nindent 16 }}
                 {{- include "hearth.storage.env" . | nindent 16 }}
@@ -100,6 +104,10 @@ spec:
               volumeMounts:
                 - name: backups
                   mountPath: /backups
+                {{- if .Values.backup.second.enabled }}
+                - name: backups-second
+                  mountPath: /backups-second
+                {{- end }}
                 {{/*
                   Writable scratch, required because securityContext sets
                   readOnlyRootFilesystem: true and hearthctl stages each table
@@ -121,6 +129,11 @@ spec:
             - name: backups
               persistentVolumeClaim:
                 claimName: {{ include "hearth.fullname" . }}-backups
+            {{- if .Values.backup.second.enabled }}
+            - name: backups-second
+              persistentVolumeClaim:
+                claimName: {{ .Values.backup.second.existingClaim | default (printf "%s-backups-second" (include "hearth.fullname" .)) }}
+            {{- end }}
             # See the /tmp mount above. Scratch only, never the archive itself.
             - name: tmp
               emptyDir: {}
@@ -146,4 +159,29 @@ spec:
   resources:
     requests:
       storage: {{ .Values.backup.persistence.size }}
+{{- if and .Values.backup.second.enabled (not .Values.backup.second.existingClaim) }}
+---
+# The second location for the nightly archive: a volume of its own, so losing the first one does not lose the backups. Point it at a
+# different storage class (or a disk on another node, or an NFS share through existingClaim) and the copy lands outside the first volume's
+# failure. Kept when the release goes, for the same reason as the first.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "hearth.fullname" . }}-backups-second
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "hearth.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if .Values.backup.second.persistence.storageClass }}
+  storageClassName: {{ .Values.backup.second.persistence.storageClass }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backup.second.persistence.size }}
+{{- end }}
 {{- end }}
