@@ -343,6 +343,15 @@ func (r *Recurring) PrivateEvents() bool {
 	return e != nil && e.PrivateEvents()
 }
 
+// ExecutiveTeam is who the Executive Calendar gathers; a store without it has none.
+func (r *Recurring) ExecutiveTeam(ctx context.Context, orgID string) ([]Person, error) {
+	if t, ok := r.Store.(ExecutiveTeam); ok {
+		return t.ExecutiveTeam(ctx, orgID)
+	}
+	return nil, nil
+}
+
+var _ ExecutiveTeam = (*Recurring)(nil)
 var _ Executive = (*Recurring)(nil)
 
 // The list of calendars a person ticked and their colours (prefs.go) belong to Postgres too. A store without them answers that nothing was

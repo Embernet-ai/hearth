@@ -128,3 +128,32 @@ func Mask(e Entry, viewerID string, super bool) Entry {
 	e.Title, e.Notes, e.Place, e.Link, e.DocumentID, e.Repeats, e.Masked = "Busy", "", "", "", "", "", true
 	return e
 }
+
+// ExecutiveTeam is who the Executive Calendar gathers: the people in the Executive area (Patrick, Eric and Yessid), not every super
+// admin. Their own events show on it beside the ones filed to the area, so the calendar the three of them share is never empty while
+// any of them has a day planned.
+type ExecutiveTeam interface {
+	ExecutiveTeam(ctx context.Context, orgID string) ([]Person, error)
+}
+
+// ExecutiveTeam are the active people in the Executive area, by name.
+func (s *Service) ExecutiveTeam(ctx context.Context, orgID string) ([]Person, error) {
+	rows, err := s.db.Query(ctx, `SELECT p.id::text, COALESCE(NULLIF(p.display_name,''), 'Unnamed') FROM principals p
+		JOIN principal_departments d ON d.principal_id = p.id AND d.org_id = p.org_id
+		JOIN spaces ex ON ex.id = d.space_id AND ex.org_id = p.org_id AND lower(ex.name) = 'executive' AND ex.parent_id IS NULL AND ex.deleted_at IS NULL
+		WHERE p.org_id = $1 AND p.kind = 'user' AND p.status = 'active' AND NOT p.automation
+		ORDER BY 2`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("calendar: executive team: %w", err)
+	}
+	defer rows.Close()
+	var out []Person
+	for rows.Next() {
+		var p Person
+		if err := rows.Scan(&p.ID, &p.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
