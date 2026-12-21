@@ -214,9 +214,12 @@ func entryKey(e cal.Entry, me string, byPerson bool) string {
 	switch {
 	case e.Key != "":
 		return e.Key
+	case byPerson && e.OwnerID != "":
+		// the company view and a picked person's view colour by person, even for an event filed under a department
+		return e.OwnerID
 	case e.SpaceID != "":
 		return e.SpaceID
-	case e.OwnerID != "" && (byPerson || e.OwnerID != me):
+	case e.OwnerID != "" && e.OwnerID != me:
 		return e.OwnerID
 	}
 	if byPerson {
