@@ -66,6 +66,8 @@ class MeetingRoomActivity : ComponentActivity() {
                 room.connect(j.getString("url"), j.getString("token"))
                 room.localParticipant.setMicrophoneEnabled(true)
                 room.localParticipant.setCameraEnabled(true)
+                // The person's own picture first, so they see what the others see.
+                (room.localParticipant.getTrackPublication(io.livekit.android.room.track.Track.Source.CAMERA)?.track as? VideoTrack)?.let { if (it !in tracks) tracks.add(0, it) }
                 status = "In the meeting"
             }.onFailure { status = it.message ?: "Could not join" }
         }
