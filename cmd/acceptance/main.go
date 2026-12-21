@@ -856,7 +856,7 @@ func (r *runner) conversation() {
 		return
 	}
 
-	docID := r.createFilteredKind("work_order", "Acceptance: attached to a channel", "todo", "1")
+	docID := r.createFilteredKind("doc", "Acceptance: attached to a channel", "todo", "1")
 	if docID == "" {
 		r.fail("attach a document to a channel", "could not create the work order")
 		return
@@ -3673,7 +3673,7 @@ func (r *runner) aTeamIsHowAccessIsGivenAndTakenAway(stamp string) {
 	}
 
 	// Something the owner can see and the second account cannot.
-	docID := r.createFilteredKind("work_order", "Acceptance: team access "+stamp, "todo", "1")
+	docID := r.createFilteredKind("doc", "Acceptance: team access "+stamp, "todo", "1")
 	if docID == "" {
 		r.fail("a team grants what it was granted", "could not create it")
 		return
