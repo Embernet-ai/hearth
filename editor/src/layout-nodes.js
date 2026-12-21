@@ -95,7 +95,7 @@ export const PageBreak = Node.create({
   // a Markdown copy has no pages
   renderMarkdown: () => '',
   addCommands() {
-    return { insertPageBreak: () => ({ commands }) => commands.insertContent({ type: this.name }) }
+    return { insertPageBreak: () => ({ commands }) => commands.insertContent([{ type: this.name }, { type: 'paragraph' }]) }
   },
 })
 
@@ -118,7 +118,7 @@ export const SectionBreak = Node.create({
   renderHTML: () => ['div', { class: 'rd-pagebreak rd-sectionbreak', 'data-section-break': '', contenteditable: 'false', title: 'Double-click to set this section\'s header, footer and page numbers' }, ['span', {}, 'Section break (next page)']],
   renderMarkdown: () => '',
   addCommands() {
-    return { insertSectionBreak: () => ({ commands }) => commands.insertContent({ type: this.name }) }
+    return { insertSectionBreak: () => ({ commands }) => commands.insertContent([{ type: this.name }, { type: 'paragraph' }]) }
   },
 })
 

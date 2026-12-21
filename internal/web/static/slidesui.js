@@ -2308,7 +2308,7 @@
         }
       });
       t.addEventListener("keydown", function (ev) {
-        if (ev.key === "Escape") { ev.preventDefault(); finished = true; t.removeEventListener("blur", onBlur); document.removeEventListener("selectionchange", remember); document.removeEventListener("mousedown", outside, true); st.busy = false; st.edit = null; t.removeAttribute("contenteditable"); draw(); }
+        if (ev.key === "Escape") { ev.preventDefault(); done(); }
       });
     }
     document.addEventListener("keydown", function (e) {

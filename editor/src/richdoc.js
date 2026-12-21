@@ -22,6 +22,7 @@ import { installExtras } from './extras-ui.js'
 import { installPanels } from './panels.js'
 import { installEsign } from './esign.js'
 import { installAssist, composePlugin, composeOn } from './assist.js'
+import { cleanPastedHTML } from './paste.js'
 import { LayoutPlugin, layoutState, geometry, redraw, GAP, rectOf, zoomOf } from './pages.js'
 
 const carets = new PluginKey('hearthCarets')
@@ -241,6 +242,7 @@ class Session {
       ],
       content: doc,
       editorProps: {
+        transformPastedHTML: (h) => cleanPastedHTML(h),
         handlePaste: (_v, ev) => {
           const fs = [...(ev.clipboardData ? ev.clipboardData.files : [])].filter((f) => f.type.startsWith('image/'))
           if (!fs.length || !s.canEdit) return false
