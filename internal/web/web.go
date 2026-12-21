@@ -81,6 +81,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/platform/buildinfo"
 	"github.com/Embernet-ai/hearth/internal/playground"
 	"github.com/Embernet-ai/hearth/internal/push"
+	"github.com/Embernet-ai/hearth/internal/quicknotes"
 	"github.com/Embernet-ai/hearth/internal/realtime"
 	"github.com/Embernet-ai/hearth/internal/rules"
 	"github.com/Embernet-ai/hearth/internal/schedule"
@@ -225,6 +226,8 @@ type Server struct {
 	bodyPush *debouncedPush
 	pushOnce sync.Once
 	comments *comments.Service
+	// notes is a person's own quick notes and checklists.
+	notes *quicknotes.Service
 	// deckqa keeps a presentation's audience questions in the database. Nil keeps them in memory (a server built without one).
 	deckqa *deckqa.Service
 	// deckpub keeps the public links of published presentations. Nil leaves publishing off the server.
@@ -326,6 +329,8 @@ type Deps struct {
 	// Collab lets several people edit one document at once. Nil switches it off.
 	Collab   *collab.Engine
 	Comments *comments.Service
+	// Notes is quick notes.
+	Notes    *quicknotes.Service
 	DeckQA   *deckqa.Service
 	DeckPub  *deckpub.Service
 	ESign    *esign.Service
@@ -447,7 +452,7 @@ func New(d Deps) (*Server, error) {
 		scim:       d.SCIM,
 		inboundKey: d.InboundKey, mailReady: d.MailReady, baseURL: d.BaseURL,
 		version: d.Version,
-		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, comments: d.Comments, deckqa: d.DeckQA, deckpub: d.DeckPub, esign: d.ESign, oidc: d.OIDC,
+		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, comments: d.Comments, notes: d.Notes, deckqa: d.DeckQA, deckpub: d.DeckPub, esign: d.ESign, oidc: d.OIDC,
 		oidcName: d.OIDCName, hideLocalLogin: d.HideLocalLogin,
 		notifyDB: d.NotifyDB, searchDB: d.NotifyDB, workerOn: d.WorkerOn, log: d.Log,
 	}
@@ -1996,6 +2001,12 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /collab/{id}/ops", s.collabSubmit)
 	authed.HandleFunc("POST /collab/{id}/presence", s.collabPresence)
 	authed.HandleFunc("POST /collab/{id}/convert", s.collabConvert)
+	authed.HandleFunc("GET /notes", s.getNotesPage)
+	authed.HandleFunc("GET /notes/api", s.getNotesAPI)
+	authed.HandleFunc("POST /notes/api", s.postNotesAPI)
+	authed.HandleFunc("POST /notes/api/{id}", s.postNoteAct)
+	authed.HandleFunc("POST /notes/api/{id}/file", s.postNoteFile)
+	authed.HandleFunc("GET /notes/api/{id}/file/{fid}", s.getNoteFile)
 	authed.HandleFunc("GET /comments/{id}", s.commentsList)
 	authed.HandleFunc("POST /comments/{id}", s.commentsCreate)
 	authed.HandleFunc("POST /comments/{id}/{cid}", s.commentsAct)
