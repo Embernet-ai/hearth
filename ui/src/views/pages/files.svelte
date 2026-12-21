@@ -10,6 +10,11 @@
     { key: 'sheet', label: 'Sheets' },
     { key: 'deck', label: 'Slides' },
     { key: 'pdf', label: 'PDFs' },
+    { key: 'image', label: 'Images' },
+    { key: 'video', label: 'Video' },
+    { key: 'page', label: 'Web pages' },
+    { key: 'other', label: 'Other files' },
+    { key: 'standin', label: 'Import stand-ins' },
   ];
   let kind = $state('doc');
   // This view's address with some of it changed: '' takes a parameter off.
@@ -19,6 +24,7 @@
     if (f?.Space) o.space = f.Space;
     if (f?.Inside) o.inside = '1';
     if (f?.All) o.all = '1';
+    if (f?.Query) o.q = f.Query;
     if (f?.Sort && !(f.Sort === 'updated' && f.Desc)) { o.sort = f.Sort; o.dir = f.Desc ? 'desc' : 'asc'; }
     return o;
   });
@@ -27,6 +33,7 @@
     const q = new URLSearchParams(Object.entries(o).filter(([, v]) => v));
     return '/files' + (q.size ? '?' + q : '');
   }
+  const pages = $derived(Array.from({ length: f?.Pages ?? 1 }, (_, i) => i + 1));
   const cols = [
     { key: 'name', label: 'Name', cls: '' }, { key: 'author', label: 'Author', cls: '' }, { key: 'kind', label: 'Type', cls: '' },
     { key: 'folder', label: 'Folder', cls: '' }, { key: 'updated', label: 'Updated', cls: '' }, { key: 'size', label: 'Size', cls: 'num' },
@@ -99,6 +106,15 @@
     </form>
   </nav>
 
+  <form method="get" class="filesearch row" data-files-search>
+    {#each Object.entries(keep) as [k, v]}{#if k !== 'q'}<input type="hidden" name={k} value={v}>{/if}{/each}
+    {#if f?.Author}<input type="hidden" name="author" value={f.Author}>{/if}
+    <label class="small" for="file-q">Find</label>
+    <input id="file-q" type="search" name="q" value={f?.Query ?? ''} placeholder="A file name, a task, a folder or an author">
+    <button type="submit" class="ghost small">Search</button>
+    <span class="muted small grow num" data-files-total>{f?.Total} file{f?.Total === 1 ? '' : 's'}</span>
+  </form>
+
   <div class="card filelist">
     {#if (f?.Folders ?? []).length}
       <ul class="folderlist" data-folder-list>
@@ -120,7 +136,13 @@
       <tbody>
         {#each F.rng(f?.List) as [k3, d3]}
         <tr data-file={S(d3?.ID)}>
-          <td><a href={d3?.Href}>{d3?.Title}</a></td>
+          <td class="namecell">
+            {#if d3?.Thumb}<a class="thumb" href={d3?.Href} aria-hidden="true" tabindex="-1"><img src={d3?.Thumb} alt="" loading="lazy" width="36" height="36"></a>{/if}
+            <span>
+              <a href={d3?.Href} data-file-open={d3?.Preview}>{d3?.Title}</a>
+              {#if d3?.Attached && d3?.ParentTitle}<span class="muted small attached" data-attached-to>attached to <a href={d3?.ParentHref}>{d3?.ParentTitle}</a></span>{/if}
+            </span>
+          </td>
           <td>{d3?.Author}</td>
           <td><span class="tag">{d3?.KindLabel}</span></td>
           <td class="muted">{#if d3?.FolderID}<a href={url({ space: d3?.FolderID, inside: '', all: '' })}>{d3?.Folder}</a>{:else}Not filed{/if}</td>
@@ -128,7 +150,7 @@
           <td class="muted num">{d3?.SizeLabel}</td>
           {#if f?.CanMove}
             <td>
-              <details class="rowedit"><summary class="ghost small">Move</summary>
+              {#if !d3?.Attached}<details class="rowedit"><summary class="ghost small">Move</summary>
                 <form method="post" action={`/documents/${d3?.ID}/space`} class="row">
                   <input type="hidden" name="back" value={f?.Here}>
                   <select name="space" aria-label={`Move ${d3?.Title} to`}>
@@ -137,13 +159,20 @@
                   </select>
                   <button type="submit" class="ghost small">Move</button>
                 </form>
-              </details>
+              </details>{/if}
             </td>
           {/if}
         </tr>
         {/each}
       </tbody>
     </table>
+    {#if (f?.Pages ?? 1) > 1}
+    <nav class="pager row small" data-files-pager aria-label="Pages">
+      {#if f.Page > 1}<a href={url({ page: String(f.Page - 1) })}>Previous</a>{/if}
+      <span class="muted">Page {f.Page} of {f.Pages}</span>
+      {#if f.Page < f.Pages}<a href={url({ page: String(f.Page + 1) })}>Next</a>{/if}
+    </nav>
+    {/if}
     {:else if !(f?.Folders ?? []).length}
     <p class="muted">No files here yet. Make one above, or bring in a Word, Excel, PowerPoint or PDF file. Several people can work in a file at the same time, and folder access works the way it does for every document.</p>
     {/if}
@@ -165,6 +194,13 @@
   .folderlist .num { margin-left: auto; }
   .dirglyph { flex: none; width: 1.1rem; height: 0.85rem; border: 1.5px solid currentColor; border-radius: 2px 2px 3px 3px; position: relative; opacity: 0.7; }
   .dirglyph::before { content: ''; position: absolute; left: -1.5px; top: -4px; width: 0.55rem; height: 3px; border: 1.5px solid currentColor; border-bottom: 0; border-radius: 2px 2px 0 0; }
+  .filesearch { align-items: center; gap: var(--s-2); margin: 0 0 var(--s-2); flex-wrap: wrap; }
+  .filesearch input[type='search'] { flex: 1 1 14rem; min-width: 0; }
+  .namecell { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+  .namecell .attached { display: block; }
+  .thumb { flex: none; width: 36px; height: 36px; border-radius: 4px; overflow: hidden; background: var(--line); }
+  .thumb img { width: 36px; height: 36px; object-fit: cover; display: block; }
+  .pager { justify-content: center; gap: var(--s-3); padding: var(--s-2); }
   th a { color: inherit; text-decoration: none; }
   th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .filelist :global(button), .authorfilter select { border-radius: 4px; }

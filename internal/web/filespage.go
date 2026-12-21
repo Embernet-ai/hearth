@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
@@ -34,7 +35,21 @@ type FileRow struct {
 	// SizeLabel is the size read by a person, "48 KB".
 	SizeLabel string
 	stamp     int64
+	// A stored file seen through the thing it is attached to (a task, a work order, a page, a report) has Attached set: Title is its
+	// name, ParentTitle and ParentHref say what it hangs on, Thumb is a small picture for an image, and Preview says how it opens
+	// (pdf in the viewer, image or video in the browser, or nothing, a download).
+	Attached    bool
+	ParentTitle string
+	ParentHref  string
+	Thumb       string
+	Preview     string
 }
+
+// unfiledFolder is the id of the folder that holds files with no parent. Only administrators are offered it.
+const unfiledFolder = "unfiled"
+
+// filesPerPage is how many rows one page of the list carries.
+const filesPerPage = 200
 
 // FolderRow is a folder (a department, or a folder inside one) offered as a row to open.
 type FolderRow struct {
@@ -74,6 +89,12 @@ type FilesPage struct {
 	Desc    bool
 	Author  string
 	Authors []FileAuthor
+	// Query narrows the list to names (and what a file is attached to) holding these words. Total is how many rows match before
+	// the list is cut into pages, Page is the one shown and Pages how many there are.
+	Query string
+	Total int
+	Page  int
+	Pages int
 	// CanMove is true for somebody who may reshape the folders, who is offered Move on each row.
 	CanMove bool
 	// Here is the URL of this view, so a Move returns to it.
@@ -105,6 +126,67 @@ func fileRow(d *docs.Document) FileRow {
 		}
 	}
 	r.UpdatedAt = d.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z")
+	return r
+}
+
+// fileTypes are the Type filters that pick stored files rather than documents.
+var fileTypes = map[string]bool{"image": true, "video": true, "page": true, "standin": true, "other": true}
+
+// fileType says what a stored file is: image, video, pdf, page (a web page somebody attached), standin (a web page stored where a
+// file should be, see docs.AttachedFile) or other, with the label a person reads.
+func fileType(a docs.AttachedFile) (key, label string) {
+	ct := strings.ToLower(a.ContentType)
+	switch {
+	case a.StandIn:
+		return "standin", "Web page (not the file)"
+	case strings.HasPrefix(ct, "image/"):
+		return "image", "Image"
+	case strings.HasPrefix(ct, "video/"):
+		return "video", "Video"
+	case ct == "application/pdf":
+		return "pdf", "PDF"
+	case strings.HasPrefix(ct, "text/html"):
+		return "page", "Web page"
+	}
+	switch strings.ToLower(path.Ext(a.Filename)) {
+	case ".docx", ".doc", ".odt", ".rtf":
+		return "other", "Word"
+	case ".xlsx", ".xls", ".csv", ".ods":
+		return "other", "Excel"
+	case ".pptx", ".ppt", ".odp":
+		return "other", "PowerPoint"
+	}
+	return "other", "File"
+}
+
+// attachedRow turns a stored file into a row of the list.
+func attachedRow(a docs.AttachedFile, unfiled bool) FileRow {
+	key, label := fileType(a)
+	r := FileRow{ID: a.FileID, Title: a.Filename, Kind: key, KindLabel: label, Attached: true, Size: a.Size,
+		AuthorID: a.UploadedBy, UpdatedAt: a.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"), stamp: a.CreatedAt.UnixNano()}
+	if r.Title == "" {
+		r.Title = "Untitled file"
+	}
+	raw := "/files/raw/" + a.FileID
+	if !unfiled {
+		raw = "/documents/" + a.ParentID + "/files/" + a.FileID
+		r.ParentTitle, r.ParentHref = a.ParentTitle, "/documents/"+a.ParentID
+		if r.ParentTitle == "" {
+			r.ParentTitle = "Untitled"
+		}
+	}
+	r.Href = raw
+	switch key {
+	case "pdf":
+		r.Preview = "pdf"
+		if !unfiled {
+			r.Href = "/pdf/" + a.ParentID + "?file=" + a.FileID
+		}
+	case "image":
+		r.Preview, r.Href, r.Thumb = "image", raw+"?inline=1", raw+"?inline=1"
+	case "video":
+		r.Preview, r.Href = "video", raw+"?inline=1"
+	}
 	return r
 }
 
@@ -168,6 +250,15 @@ func (s *Server) filesList(w http.ResponseWriter, r *http.Request, problem strin
 	id := auth.From(r.Context())
 	q := r.URL.Query()
 	want := filesKind(q.Get("kind"))
+	wantType := ""
+	if fileTypes[q.Get("kind")] {
+		wantType = q.Get("kind")
+	}
+	text := strings.ToLower(strings.TrimSpace(q.Get("q")))
+	pageNo := 1
+	if n, err := strconv.Atoi(q.Get("page")); err == nil && n > 1 {
+		pageNo = n
+	}
 	space, inside, all := q.Get("space"), q.Get("inside") == "1", q.Get("all") == "1"
 	sortKey, desc, author := q.Get("sort"), q.Get("dir") == "desc", q.Get("author")
 	if sortKey == "" {
@@ -208,7 +299,7 @@ func (s *Server) filesList(w http.ResponseWriter, r *http.Request, problem strin
 	var rows []FileRow
 	var docIDs []string
 	for _, k := range []string{docs.KindDoc, docs.KindSheet, docs.KindDeck, docs.KindPDF} {
-		if want != "" && want != k {
+		if (want != "" && want != k) || wantType != "" {
 			continue
 		}
 		list, err := s.docs.List(r.Context(), id.OrgID, id.Subjects, docs.ListParams{Kind: k, Limit: 200})
@@ -234,11 +325,58 @@ func (s *Server) filesList(w http.ResponseWriter, r *http.Request, problem strin
 			docIDs = append(docIDs, d.ID)
 		}
 	}
-	for i, n := range s.fileSizes(r.Context(), id.OrgID, docIDs) {
-		for j := range rows {
-			if rows[j].ID == i {
-				rows[j].Size = n
+	sizes := s.fileSizes(r.Context(), id.OrgID, docIDs)
+	for j := range rows {
+		if n, ok := sizes[rows[j].ID]; ok {
+			rows[j].Size = n
+		}
+	}
+
+	// Every stored file, seen through what it is attached to. The list is the parent's own access list, so a file is shown to exactly
+	// the people who can open its task, and in the folder its task is filed in. Files with no parent are the administrators' Unfiled
+	// folder. Nothing is moved or copied: this is a view over what is already stored.
+	admin := false
+	if s.auth != nil {
+		admin, _ = s.auth.IsAdmin(r.Context(), id.OrgID, id.PrincipalID)
+	}
+	if want == "" || want == docs.KindPDF {
+		atts, err := s.docs.AttachedFiles(r.Context(), id.OrgID, id.Subjects)
+		if err != nil {
+			s.log.ErrorContext(r.Context(), "list attached files", "error", err)
+			s.fail(w, r, http.StatusInternalServerError, "could not load the files")
+			return
+		}
+		var loose []docs.AttachedFile
+		if admin {
+			if loose, err = s.docs.UnfiledFiles(r.Context(), id.OrgID); err != nil {
+				s.log.ErrorContext(r.Context(), "list unfiled files", "error", err)
+				s.fail(w, r, http.StatusInternalServerError, "could not load the files")
+				return
 			}
+		}
+		add := func(a docs.AttachedFile, unfiled bool) {
+			fr := attachedRow(a, unfiled)
+			switch {
+			case wantType == "" && want == "" && fr.Kind == "standin":
+				return // the default view leaves out the stand-in pages
+			case want == docs.KindPDF && fr.Kind != "pdf":
+				return
+			case wantType != "" && fr.Kind != wantType:
+				return
+			}
+			fr.Author = names[fr.AuthorID]
+			if unfiled {
+				fr.FolderID, fr.Folder = unfiledFolder, "Unfiled"
+			} else if a.SpaceID != nil && byID[*a.SpaceID] != nil {
+				fr.FolderID, fr.Folder = *a.SpaceID, byID[*a.SpaceID].Path
+			}
+			rows = append(rows, fr)
+		}
+		for _, a := range atts {
+			add(a, false)
+		}
+		for _, a := range loose {
+			add(a, true)
 		}
 	}
 
@@ -285,8 +423,14 @@ func (s *Server) filesList(w http.ResponseWriter, r *http.Request, problem strin
 		for i := range folders {
 			folders[i].Sub = sub[folders[i].ID]
 		}
+		if admin && space == "" && files[unfiledFolder] > 0 {
+			folders = append(folders, FolderRow{ID: unfiledFolder, Name: "Unfiled", Files: files[unfiledFolder]})
+		}
 	}
 	var crumbs []FileCrumb
+	if space == unfiledFolder {
+		crumbs = []FileCrumb{{ID: unfiledFolder, Name: "Unfiled"}}
+	}
 	for sp, depth := byID[space], 0; sp != nil && depth < 64; depth++ {
 		crumbs = append([]FileCrumb{{ID: sp.ID, Name: sp.Name}}, crumbs...)
 		if sp.ParentID == nil {
@@ -307,6 +451,9 @@ func (s *Server) filesList(w http.ResponseWriter, r *http.Request, problem strin
 			continue
 		}
 		if author != "" && fr.AuthorID != author {
+			continue
+		}
+		if text != "" && !strings.Contains(strings.ToLower(fr.Title+" "+fr.ParentTitle+" "+fr.Folder+" "+fr.Author), text) {
 			continue
 		}
 		fr.SizeLabel = humanSize(fr.Size)
@@ -335,13 +482,23 @@ func (s *Server) filesList(w http.ResponseWriter, r *http.Request, problem strin
 		return less(shown[i], shown[j])
 	})
 
+	total := len(shown)
+	pages := (total + filesPerPage - 1) / filesPerPage
+	if pages < 1 {
+		pages = 1
+	}
+	if pageNo > pages {
+		pageNo = pages
+	}
+	shown = shown[(pageNo-1)*filesPerPage : min(total, pageNo*filesPerPage)]
+
 	canMove := false
 	if s.plant != nil {
 		canMove, _ = s.plant.MayManageAnySpace(r.Context(), id.OrgID, id.Subjects)
 	}
 	s.render(w, r, "files", page{Title: "Files", Files: &FilesPage{List: shown, Filter: want, Spaces: spaces, Error: problem,
 		Folders: folders, Crumbs: crumbs, Space: space, Inside: inside, All: all, Sort: sortKey, Desc: desc, Author: author,
-		Authors: authors, CanMove: canMove, Here: r.URL.RequestURI()}})
+		Authors: authors, Query: q.Get("q"), Total: total, Page: pageNo, Pages: pages, CanMove: canMove, Here: r.URL.RequestURI()}})
 }
 
 func (s *Server) getFiles(w http.ResponseWriter, r *http.Request) { s.filesList(w, r, "") }

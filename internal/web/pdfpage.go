@@ -7,6 +7,7 @@ package web
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"net/http"
 	"path"
@@ -74,15 +75,64 @@ func (s *Server) postPDFImport(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getPDF(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"))
-	if err != nil || d.Kind != docs.KindPDF {
+	if err != nil {
 		s.fail(w, r, http.StatusNotFound, "no such PDF")
 		return
 	}
 	atts, err := s.docs.Attachments(r.Context(), id.OrgID, id.Subjects, d.ID)
-	if err != nil || len(atts) == 0 {
+	if err != nil {
+		s.fail(w, r, http.StatusNotFound, "no such PDF")
+		return
+	}
+	// A PDF document is its one file. Any other document (a task, a work order) opens one of its attached PDFs when the address
+	// names it with ?file=; the permission is the document's either way, the same one the download route checks.
+	var pick []docs.Attachment
+	if d.Kind == docs.KindPDF {
+		if len(atts) > 0 {
+			pick = atts[:1]
+		}
+	} else if want := r.URL.Query().Get("file"); want != "" {
+		for _, a := range atts {
+			if a.FileID == want && strings.EqualFold(a.ContentType, "application/pdf") {
+				pick = []docs.Attachment{a}
+			}
+		}
+	}
+	if len(pick) == 0 {
 		s.fail(w, r, http.StatusNotFound, "that PDF has no file")
 		return
 	}
 	d.Body = ""
-	s.render(w, r, "pdf", page{Title: d.Title, SpaceID: spaceOf(d), Doc: d, Attachments: atts[:1]})
+	s.render(w, r, "pdf", page{Title: d.Title, SpaceID: spaceOf(d), Doc: d, Attachments: pick})
+}
+
+// getFileRaw serves a file that is attached to nothing, to administrators only. A file reachable any other way goes through its
+// parent's route; this one serves only a file the Unfiled list shows, so it cannot be used to read a chat file, a note, a call
+// recording or a picture that belongs to somebody.
+func (s *Server) getFileRaw(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	fid := r.PathValue("fid")
+	admin := false
+	if s.auth != nil {
+		admin, _ = s.auth.IsAdmin(r.Context(), id.OrgID, id.PrincipalID)
+	}
+	if ok, err := s.docs.IsUnfiled(r.Context(), id.OrgID, fid); !admin || err != nil || !ok {
+		s.fail(w, r, http.StatusNotFound, "no such file")
+		return
+	}
+	meta, rc, err := s.files.Open(r.Context(), id.OrgID, fid)
+	if err != nil {
+		s.fail(w, r, http.StatusNotFound, "no such file")
+		return
+	}
+	defer rc.Close()
+	w.Header().Set("Content-Type", meta.ContentType)
+	w.Header().Set("Content-Length", fmt.Sprintf("%d", meta.Size))
+	disp := "attachment"
+	if r.URL.Query().Get("inline") == "1" && previewTypes[strings.ToLower(meta.ContentType)] {
+		disp = "inline"
+	}
+	w.Header().Set("Content-Disposition", fmt.Sprintf("%s; filename=%q", disp, meta.Filename))
+	w.Header().Set("X-Content-SHA256", meta.Digest())
+	_, _ = io.Copy(w, rc)
 }
