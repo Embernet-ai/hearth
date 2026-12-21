@@ -107,12 +107,14 @@ describe('the calendar as Google Calendar has it (Patrick 2026-12-20)', () => {
     expect(d.querySelector('[data-mini] .mday')).not.toBeNull();
   });
 
-  it('shows the team and shared calendars the server listed, with the team they share', () => {
+  it('puts the team, shared, company and holiday calendars in one Other calendars list, with the team in a tooltip and the colour before the name', () => {
     const lists = [{ Title: 'My calendars', Items: [{ Key: 'me', Name: 'My calendar', Color: '#1a73e8', On: true }] }, { Title: 'My team', Items: [{ Key: 'p1', Name: 'Casey Crew', Group: 'Red Team', Color: '#8e24aa', On: false }] }];
     const d = draw('calendar', page({ ...base, Cal: cal({ Lists: lists }) }));
-    const team = d.querySelector('[data-list="My team"]')!;
+    const team = d.querySelector('[data-list="Other calendars"]')!;
     expect(words(team)).toContain('Casey Crew');
-    expect(words(team)).toContain('Red Team');
+    expect(words(team)).not.toContain('Red Team');
+    expect(team.querySelector('label')?.getAttribute('title')).toContain('Red Team');
+    expect(team.querySelector('li > input.swatch')).not.toBeNull();
   });
 
   it('draws a week as columns with the hours, an all-day strip and overlapping events side by side', () => {
@@ -158,5 +160,16 @@ describe('the calendar as Google Calendar has it (Patrick 2026-12-20)', () => {
 
   it('says so when the day is empty', () => {
     expect(words(draw('calendar', page(base)).querySelector('[data-agenda]')!)).toContain('Nothing on this day.');
+  });
+});
+
+describe('the left panel', () => {
+  it('has one My calendars list and one Other calendars list, flat rows and no big pill buttons', () => {
+    const lists = [{ Title: 'My calendars', Items: [{ Key: 'me', Name: 'My calendar', Color: '#1a73e8', On: true }] }, { Title: 'My team', Items: [{ Key: 'p1', Name: 'Casey Crew', Group: 'Red Team', Color: '#8e24aa', On: false }] }, { Title: 'Holidays', Items: [{ Key: 'hol:us', Name: 'US federal holidays', Color: '#0b8043', On: false }] }];
+    const d = draw('calendar', page({ ...base, Cal: cal({ Lists: lists }) }));
+    expect([...d.querySelectorAll('[data-list]')].map((l) => l.getAttribute('data-list'))).toEqual(['My calendars', 'Other calendars']);
+    expect(d.querySelectorAll('[data-list="Other calendars"] input[name=cal]').length).toBe(2);
+    expect(d.querySelector('[data-people-legend]')).toBeNull();
+    expect(d.querySelector('.legend')).toBeNull();
   });
 });

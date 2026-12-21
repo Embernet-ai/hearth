@@ -26,6 +26,13 @@
     return () => window.removeEventListener('resize', fit);
   });
   const pickedDay = $derived(S(cp?.Date));
+  // two lists, the way Google draws them: the person's own calendars, then every other one (team, shared, company, holidays) in one list
+  const calGroups = (lists: any[]) => {
+    const mine = (lists ?? []).filter((l) => l.Title === 'My calendars');
+    const rest = (lists ?? []).filter((l) => l.Title !== 'My calendars');
+    const items = rest.flatMap((l) => (l.Items ?? []));
+    return [...mine, ...(items.length ? [{ Title: 'Other calendars', Items: items }] : [])];
+  };
 
   // a link from a push, the inbox or a mail ends in #ev-<id>: open that event's box. An old link names no day, so the server is asked for it
   // once (it answers with the event's own day); a request it cannot place draws the plain page, which has no hash, so this cannot loop.
@@ -43,7 +50,7 @@
   $effect(() => {
     try {
       const saved = localStorage.getItem('hearth.cal.side');
-      side = saved === null ? window.innerWidth >= 1300 : saved === '1';
+      side = saved === null ? window.innerWidth >= 1280 : saved === '1';
     } catch { /* storage may be off */ }
   });
   // below 1700 px the day panel floats over the right of the month instead of taking a column from it, and starts folded, so the month
@@ -313,11 +320,6 @@
   {:else if person}
   <p  class="muted small">Events on this person's calendar. Events they marked private show as busy.</p>
   {/if}
-  {#if named && legend.length}
-  <div  class="row wrap legend"  data-people-legend>
-    {#each legend as o}<span  class="key"><i  style={"background:" + ((cp?.Colors ?? {})[o.ID] ?? "var(--accent)")}></i>{o.Name}</span>{/each}
-  </div>
-  {/if}
 
   <div  class={"calgrid" + (side ? "" : " noside") + (agendaOpen ? "" : " noagenda") + (overlay ? " over" : "")}  data-cal-grid>
     <aside  class="calside"  data-cal-side  aria-label="Calendars"  hidden={!side}>
@@ -336,10 +338,11 @@
       </div>
 
       {#if dot?.Exec?.On}
-      <nav  class="stack small tabs"  data-exec-tabs  aria-label="Which calendar">
-        <a  class={"tab" + (!view && !person ? " on" : "")}  href={"/calendar?v=" + vw + "&date=" + cp.Date}>My calendar</a>
-        {#if dot?.Exec?.SpaceID}<a  class={"tab" + (view === "exec" ? " on" : "")}  href={"/calendar?v=" + vw + "&date=" + cp.Date + "&view=exec"}  data-tab-exec>Executive Calendar</a>{/if}
-        <a  class={"tab" + (view === "all" ? " on" : "")}  href={"/calendar?v=" + vw + "&date=" + cp.Date + "&view=all"}  data-tab-all>Everyone</a>
+      <nav  class="calrows"  data-exec-tabs  aria-label="Which calendar">
+        <h2  class="listhead">View</h2>
+        <a  class={"calrow" + (!view && !person ? " on" : "")}  href={"/calendar?v=" + vw + "&date=" + cp.Date}>My calendar</a>
+        {#if dot?.Exec?.SpaceID}<a  class={"calrow" + (view === "exec" ? " on" : "")}  href={"/calendar?v=" + vw + "&date=" + cp.Date + "&view=exec"}  data-tab-exec>Executive Calendar</a>{/if}
+        <a  class={"calrow" + (view === "all" ? " on" : "")}  href={"/calendar?v=" + vw + "&date=" + cp.Date + "&view=all"}  data-tab-all>Everyone</a>
         <form  method="get"  action="/calendar"  class="row picker"  data-person-picker>
           <input  type="hidden"  name="v"  value={vw}>
           <input  type="hidden"  name="date"  value={cp.Date}>
@@ -352,18 +355,25 @@
       </nav>
       {/if}
 
+      {#if (view || person) && named && legend.length}
+      <h2  class="listhead">People</h2>
+      <ul  class="callist"  data-people-legend>
+        {#each legend as o}<li><span  class="key"><i  style={"background:" + ((cp?.Colors ?? {})[o.ID] ?? "var(--accent)")}></i><span  class="nm">{o.Name}</span></span></li>{/each}
+      </ul>
+      {/if}
+
       {#if !view && !person}
       <form  method="get"  action="/calendar"  id="calfilter"  data-calendars  aria-label="Calendars shown">
         <input  type="hidden"  name="v"  value={vw}>
         <input  type="hidden"  name="date"  value={cp.Date}>
         <input  type="hidden"  name="set"  value="1">
-        {#each cp.Lists as l}
+        {#each calGroups(cp.Lists) as l}
         <h2  class="listhead">{l.Title}</h2>
         <ul  class="callist"  data-list={l.Title}>
           {#each l.Items as it}
           <li>
-            <label  class="key"><input  type="checkbox"  name="cal"  value={it.Key}  checked={it.On}  style={"accent-color:" + it.Color}  onchange={(e) => e.currentTarget.form.requestSubmit()}><span  class="nm">{it.Name}{#if it.Group}<small  class="muted"> {it.Group}</small>{/if}</span></label>
             <input  type="color"  class="swatch"  value={it.Color}  aria-label={"Colour of " + it.Name}  title="Change colour"  onchange={(e) => pick(it.Key, e)}>
+            <label  class="key"  title={it.Group ? it.Name + " (" + it.Group + ")" : it.Name}><input  type="checkbox"  name="cal"  value={it.Key}  checked={it.On}  style={"accent-color:" + it.Color}  onchange={(e) => e.currentTarget.form.requestSubmit()}><span  class="nm">{it.Name}</span></label>
           </li>
           {/each}
         </ul>
@@ -647,12 +657,12 @@
   .plusmenu { position: absolute; right: 0; top: 3rem; z-index: 20; min-width: 17rem; padding: 0.35rem; display: grid; gap: 0.1rem; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
   .plusmenu button { text-align: left; background: transparent; border: 0; color: var(--fg); padding: 0.55rem 0.7rem; border-radius: 6px; cursor: pointer; font: inherit; }
   .plusmenu button:hover { background: var(--hover); }
-  .calgrid { display: grid; grid-template-columns: 12.5rem minmax(0, 1fr) 15rem; gap: 0.9rem; align-items: start; }
+  .calgrid { display: grid; grid-template-columns: 16rem minmax(0, 1fr) 15rem; gap: 0.9rem; align-items: start; }
   .calgrid.noside { grid-template-columns: minmax(0, 1fr) 15rem; }
-  .calgrid.noagenda { grid-template-columns: 12.5rem minmax(0, 1fr); }
+  .calgrid.noagenda { grid-template-columns: 16rem minmax(0, 1fr); }
   .calgrid.noside.noagenda { grid-template-columns: minmax(0, 1fr); }
   /* a middle width: the day panel floats over the month's right edge, so the month keeps its columns */
-  .calgrid.over, .calgrid.over.noagenda { grid-template-columns: 12.5rem minmax(0, 1fr); }
+  .calgrid.over, .calgrid.over.noagenda { grid-template-columns: 16rem minmax(0, 1fr); }
   .calgrid.over.noside, .calgrid.over.noside.noagenda { grid-template-columns: minmax(0, 1fr); }
   .calgrid.over { position: relative; }
   .calgrid.over .calagenda { position: absolute; right: 0; top: 0; width: 17rem; max-height: calc(100vh - 12rem); overflow: auto; z-index: 30; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
@@ -668,7 +678,23 @@
   .more { display: block; padding: 0 0.45rem; color: var(--muted); text-decoration: none; }
   .more:hover { color: var(--fg); }
   .tm { font-weight: 600; opacity: 0.8; }
-  .calside { display: grid; gap: 0.9rem; min-width: 0; }
+  .calside { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; min-width: 0; width: 100%; overflow: hidden; align-content: start; }
+  .calside > * { min-width: 0; max-width: 100%; }
+  .calside .minihead { margin: 0 0 0.15rem; }
+  .calside .minihead b { font-size: 0.85rem; font-weight: 600; color: var(--fg); white-space: nowrap; }
+  .calside .listhead { margin: 0.55rem 0 0.1rem; }
+  .calrows { display: grid; gap: 1px; }
+  .calrow { display: block; padding: 0.3rem 0.5rem; border-radius: 6px; color: var(--fg); text-decoration: none; font-size: 0.88rem; }
+  .calrow:hover { background: var(--hover); }
+  .calrow.on { background: var(--tint, color-mix(in srgb, var(--accent) 12%, transparent)); color: var(--accent); font-weight: 650; }
+  .calrows .picker select { width: 100%; font-size: 0.85rem; margin-top: 0.25rem; }
+  .callist { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+  .callist li { display: flex; align-items: center; gap: 0.4rem; }
+  .callist .key { flex: 1; min-width: 0; padding: 0.15rem 0.2rem; }
+  .callist .key .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .callist .nm { color: var(--fg); }
+  .callist .swatch { flex: none; width: 0.9rem; height: 0.9rem; }
+  .callist .key i { flex: none; width: 0.8rem; height: 0.8rem; border-radius: 50%; }
   .calside[hidden] { display: none; }
   .calmain { min-width: 0; }
   .calagenda { min-width: 0; border: 1px solid var(--line-strong); border-radius: 10px; padding: 0.7rem 0.8rem; background: var(--panel); position: sticky; top: 0.5rem; }
@@ -678,16 +704,13 @@
   .minihead b { font-size: 0.95rem; }
   .minigrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; text-align: center; }
   .minigrid .mname { font-size: 0.7rem; color: var(--muted); padding: 0.15rem 0; }
-  .minigrid .mday { font-size: 0.8rem; padding: 0.3rem 0; border-radius: 50%; color: var(--fg); text-decoration: none; }
+  .minigrid .mday { font-size: 0.78rem; width: 1.7rem; height: 1.7rem; display: grid; place-items: center; margin: 0 auto; padding: 0; border-radius: 50%; color: var(--fg); text-decoration: none; }
   .minigrid .mday:hover { background: var(--hover); }
   .minigrid .mday.other { color: var(--muted); opacity: 0.6; }
-  .minigrid .mday.infocus { background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 0; }
-  .minigrid .mday.today { outline: 1px solid var(--accent); font-weight: 700; }
+  .minigrid .mday.infocus { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .minigrid .mday.today { outline: 1px solid var(--accent); font-weight: 700; border-radius: 50%; }
   .minigrid .mday.picked { background: var(--accent); color: var(--accent-fg, #fff); border-radius: 50%; }
   .listhead { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0.7rem 0 0.2rem; }
-  .callist { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
-  .callist li { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
-  .callist .key { flex: 1; min-width: 0; }
   .callist .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .swatch { flex: none; min-height: 0; box-sizing: border-box; appearance: none; -webkit-appearance: none; width: 1rem; height: 1rem; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
   .swatch::-webkit-color-swatch-wrapper { padding: 0; }
@@ -776,7 +799,7 @@
     .iconbtn { min-width: 2.75rem; min-height: 2.75rem; }
     .tab { padding: 0.65rem 1rem; }
     .plusmenu button { min-height: 2.75rem; }
-    .minigrid .mday { padding: 0.65rem 0; }
+    .minigrid .mday { width: 2rem; height: 2rem; }
     .callist li { min-height: 2.75rem; }
     .swatch { width: 1.6rem; height: 1.6rem; }
     .evpop :global(button), .evpop :global(summary), .evpop :global(input), .dialogpop :global(button), .dialogpop :global(select), .dialogpop :global(input:not([type=checkbox]):not([type=radio])), .dialogpop :global(summary) { min-height: 2.75rem; }
