@@ -3,7 +3,8 @@
   // The site builder: pages down the side, blocks in the middle, each block edited where it stands. Saved a page at a time; Publish puts the site at /s/<address>.
   import { onMount } from 'svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
-  const sid = $derived(String(pg?.SiteID ?? ''));
+  // the site is the last part of the address, /sites/<id>
+  const sid = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() ?? '');
   let site = $state<any>(null);
   let cur = $state<string>('home');
   let blocks = $state<any[]>([]);

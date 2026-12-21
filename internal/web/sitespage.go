@@ -52,7 +52,7 @@ func (s *Server) getSitesPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "sites", page{Title: "Sites"})
 }
 func (s *Server) getSiteEditor(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, "siteeditor", page{Title: "Site", SiteID: r.PathValue("id")})
+	s.render(w, r, "siteeditor", page{Title: "Site"})
 }
 
 func (s *Server) getSitesAPI(w http.ResponseWriter, r *http.Request) {

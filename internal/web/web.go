@@ -483,8 +483,6 @@ type SupplierChoice struct {
 
 // page is the data every template receives.
 type page struct {
-	// SiteID is the site the builder page is editing.
-	SiteID   string `json:",omitempty"`
 	Title    string
 	Identity *auth.Identity
 	Build    buildinfo.Info
