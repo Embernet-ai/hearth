@@ -21,7 +21,7 @@
 
 <div  class="outgrid">
 <section  class="outcol">
-<h2>On this phone</h2>
+<h2>Not sent yet</h2>
 <ul  class="files touchlist"  data-queue></ul>
 <p  class="muted small"  data-queue-empty>
   Nothing is waiting. Everything you have done has gone in.

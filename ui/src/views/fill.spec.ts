@@ -30,7 +30,7 @@ describe('screens that fill the width keep everything', () => {
   });
   test('outbox: the three sections', () => {
     const d = draw('outbox', fixture('outbox-full'));
-    for (const h of ['On this phone', 'Waiting on you', 'Lately']) expect(heads(d)).toContain(h);
+    for (const h of ['Not sent yet', 'Waiting on you', 'Lately']) expect(heads(d)).toContain(h);
     expect(d.querySelector('[data-queue]')).not.toBeNull();
     expect(d.querySelector('[data-queue-empty]')).not.toBeNull();
     expect(d.querySelectorAll('[data-undecided] li').length).toBe(2);
