@@ -37,6 +37,7 @@ import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -293,25 +294,35 @@ class MainActivity : ComponentActivity() {
             waiting = queue.size
         }
         LaunchedEffect(Unit) { while (true) { load().join(); kotlinx.coroutines.delay(20_000) } }
+        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
         val o = open
-        if (o != null) {
-            TaskDetail(o, onBack = { open = null; load() }) { waiting = queue.size }
-            return
-        }
-        LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (waiting > 0) item { Text("$waiting waiting to send", color = MaterialTheme.colorScheme.primary) }
-            if (err.isNotEmpty()) item { Text(err) }
-            if (err.isEmpty() && list.isEmpty()) item { Text("Nothing is assigned to you.") }
-            items(list) { t ->
-                val st = t.optJSONObject("task")?.optString("status").orEmpty()
-                Card(Modifier.fillMaxWidth().clickable { open = t }) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(t.optString("title"), style = MaterialTheme.typography.titleMedium)
-                        Text(st.replace('_', ' '))
+        val listPane: @Composable () -> Unit = {
+            LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (waiting > 0) item { Text("$waiting waiting to send", color = MaterialTheme.colorScheme.primary) }
+                if (err.isNotEmpty()) item { Text(err) }
+                if (err.isEmpty() && list.isEmpty()) item { Text("Nothing is assigned to you.") }
+                items(list) { t ->
+                    val st = t.optJSONObject("task")?.optString("status").orEmpty()
+                    Card(Modifier.fillMaxWidth().clickable { open = t }) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(t.optString("title"), style = MaterialTheme.typography.titleMedium)
+                            Text(st.replace('_', ' '))
+                        }
                     }
                 }
             }
         }
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f)) { listPane() }
+                Column(Modifier.weight(1.4f)) {
+                    if (o != null) key(o.optString("id")) { TaskDetail(o, onBack = { open = null; load() }) { waiting = queue.size } }
+                    else Text("Pick a task to see its steps, notes and photos.", Modifier.padding(24.dp))
+                }
+            }
+        } else if (o != null) {
+            TaskDetail(o, onBack = { open = null; load() }) { waiting = queue.size }
+        } else listPane()
     }
 
     @Composable
@@ -441,7 +452,15 @@ class MainActivity : ComponentActivity() {
         var open by remember { mutableStateOf<Pair<String, String>?>(null) }
         LaunchedEffect(openId) { if (openId != null) { open = openId to "Direct message"; consumed() } }
         val o = open
-        if (o == null) ChannelList { id, name -> open = id to name } else ChatRoom(o.first, o.second) { open = null }
+        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f)) { ChannelList { id, name -> open = id to name } }
+                Column(Modifier.weight(1.6f)) {
+                    if (o != null) key(o.first) { ChatRoom(o.first, o.second) { open = null } } else Text("Pick a conversation.", Modifier.padding(24.dp))
+                }
+            }
+        } else if (o == null) ChannelList { id, name -> open = id to name } else ChatRoom(o.first, o.second) { open = null }
     }
 
     @Composable
@@ -459,7 +478,8 @@ class MainActivity : ComponentActivity() {
         LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (err.isNotEmpty()) item { Text(err) }
             items(list) { c ->
-                val name = c.optString("name").ifEmpty { "Direct message" }
+                val peers = c.optJSONArray("peers")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+                val name = c.optString("name").ifEmpty { peers.joinToString(", ").ifEmpty { "Direct message" } }
                 Card(Modifier.fillMaxWidth().clickable { onOpen(c.optString("id"), name) }) {
                     Column(Modifier.padding(12.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
