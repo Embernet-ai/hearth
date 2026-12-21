@@ -13,7 +13,10 @@ import (
 // Palette is the colours a calendar is given until its owner picks another. Each is dark enough to read as a border and a swatch on both
 // the light and the dark page, and the event chip draws its words in the page's own text colour over a tint of it, so the words keep
 // their contrast whichever one a person gets.
-var Palette = []string{"#1a73e8", "#0b8043", "#8e24aa", "#d81b60", "#00838f", "#c77700", "#ef6c00", "#558b2f", "#d93025", "#00897b", "#5c6bc0", "#b5179e", "#6d4c41", "#455a64", "#7cb342", "#f4511e", "#3949ab", "#00acc1", "#9e9d24", "#ad1457", "#2e7d32", "#6a1b9a", "#e65100", "#1565c0"}
+var Palette = []string{"#8e24aa", "#0b8043", "#00897b", "#c77700", "#ef6c00", "#558b2f", "#b5179e", "#6d4c41", "#7cb342", "#9e9d24", "#2e7d32", "#6a1b9a", "#00796b", "#795548"}
+
+// The colours that belong to three people and nobody else: the palette holds no red, no blue and no white, so nobody else looks like them.
+// Which person has which is a setting on the person (principals.calendar_color), not a name in code.
 
 // DistinctColors gives each key its own colour from the palette, so two people on one page never share one. A key starts at the colour its
 // own name always has and takes the next free one if another key on the page already holds that, which Google Calendar does too. Keys that
@@ -69,11 +72,48 @@ func DefaultColor(key string) string {
 	case HolidaysUS:
 		return "#0b8043"
 	case HolidaysMX:
-		return "#d93025"
+		return "#e65100"
 	}
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(key))
 	return Palette[1+int(h.Sum32())%(len(Palette)-1)]
+}
+
+// Pins reads the colour each person is pinned to, by person id. A pin wins over the palette.
+func (s *Service) Pins(ctx context.Context, orgID string) (map[string]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, calendar_color FROM principals WHERE org_id = $1 AND calendar_color IS NOT NULL`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("calendar: read pins: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, c string
+		if err := rows.Scan(&id, &c); err != nil {
+			return nil, err
+		}
+		out[id] = strings.ToLower(c)
+	}
+	return out, rows.Err()
+}
+
+// SetPin pins a person to a colour, or "" to let the palette colour them again.
+func (s *Service) SetPin(ctx context.Context, orgID, personID, color string) error {
+	if color != "" && !hexColor.MatchString(color) {
+		return ErrBadPref
+	}
+	var c any
+	if color != "" {
+		c = strings.ToLower(color)
+	}
+	tag, err := s.db.Exec(ctx, `UPDATE principals SET calendar_color = $3 WHERE org_id = $1 AND id = $2 AND kind = 'user'`, orgID, personID, c)
+	if err != nil {
+		return fmt.Errorf("calendar: set pin: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrBadPref
+	}
+	return nil
 }
 
 // ListSaved is the row that says the person has saved which calendars are ticked.

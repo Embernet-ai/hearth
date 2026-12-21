@@ -264,13 +264,20 @@ func (s *Server) shownCalendars(r *http.Request, pr cal.Prefs, prefs map[string]
 }
 
 // calColors gives every key its colour: the person's choice, else the colour the key always has.
-func calColors(prefs map[string]cal.Pref, keys []string) map[string]string {
+func calColors(prefs map[string]cal.Pref, pins map[string]string, me string, keys []string) map[string]string {
 	out := map[string]string{}
 	var free []string
 	for _, k := range keys {
-		if c := prefs[k].Color; c != "" {
+		pin := pins[k]
+		if k == "me" {
+			pin = pins[me]
+		}
+		switch c := prefs[k].Color; {
+		case c != "":
 			out[k] = c
-		} else {
+		case pin != "":
+			out[k] = pin
+		default:
 			free = append(free, k)
 		}
 	}
@@ -308,6 +315,27 @@ func agendaOf(entries []cal.Entry, day time.Time) []cal.Entry {
 		return out[i].StartsAt.Before(out[j].StartsAt)
 	})
 	return out
+}
+
+// postCalendarPin pins a person to a colour for everyone, or "" lets the palette colour them again. Super admins only.
+func (s *Server) postCalendarPin(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	pr, ok := s.calendar.(interface {
+		SetPin(ctx context.Context, orgID, personID, color string) error
+	})
+	if !ok || !id.Subjects.Super() {
+		s.fail(w, r, http.StatusForbidden, "only a super admin pins a calendar colour")
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	if err := pr.SetPin(r.Context(), id.OrgID, strings.TrimSpace(r.FormValue("person")), strings.TrimSpace(r.FormValue("color"))); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "that is not a person or a colour")
+		return
+	}
+	http.Redirect(w, r, backToCalendar(r.FormValue("back")), http.StatusSeeOther)
 }
 
 // postCalendarColor saves the colour a person gave one calendar. "" puts it back.

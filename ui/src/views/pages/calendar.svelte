@@ -746,6 +746,9 @@
   /* hc-ev keeps the global tonal button style off the chip, which would wipe its colour */
   .evchip.hc-ev { display: block; width: 100%; text-align: left; margin: 0 0 0.2rem; padding: 0.1rem 0.3rem; font-size: 0.72rem; font-weight: 500; line-height: 1.3; color: var(--fg); background: color-mix(in srgb, var(--c) 20%, transparent); border: 0; border-left: 3px solid var(--c); border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
   .evchip.hc-ev b { font-weight: 700; }
+  /* every person's chip, swatch and key carries a thin line: black on the light page, white on the dark one, so a white person reads on white */
+  .evchip.hc-ev, .key i, .swatch { --chipline: rgba(255, 255, 255, 0.85); outline: 1px solid var(--chipline); outline-offset: -1px; }
+  :global(:root[data-theme='day']) .evchip.hc-ev, :global(:root[data-theme='day']) .key i, :global(:root[data-theme='day']) .swatch { --chipline: #000; }
   .evchip.hc-ev.hol { background: color-mix(in srgb, var(--c) 12%, transparent); font-style: italic; }
   .evchip.hc-ev.busy { color: var(--muted, var(--fg)); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, transparent) 0 6px, transparent 6px 12px); font-style: italic; }
   .tabs { gap: 0.4rem; margin: 0 0 0.25rem; }

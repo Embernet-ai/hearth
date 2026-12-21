@@ -1894,6 +1894,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /calendar/dav/{id}/remove", s.postCalendarDAVRemove)
 	authed.HandleFunc("POST /calendar/share", s.postCalendarShare)
 	authed.HandleFunc("POST /calendar/color", s.postCalendarColor)
+	authed.HandleFunc("POST /calendar/pin", s.postCalendarPin)
 	authed.HandleFunc("POST /calendar/share/{id}/remove", s.postCalendarUnshare)
 	authed.HandleFunc("GET /time/approvals", s.getApprovals)
 	authed.HandleFunc("POST /time/approvals/bulk", s.postApprovalsBulk)
