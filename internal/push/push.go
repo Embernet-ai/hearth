@@ -55,7 +55,7 @@ type Kind struct {
 // Kinds is every kind, in the order the settings list them.
 var Kinds = []Kind{
 	{KindAssigned, "Assigned to me", "Somebody gives you a work order or a task."},
-	{KindMentioned, "Mentions", "Somebody mentions you in a comment or a channel."},
+	{KindMentioned, "Chat messages and mentions", "A direct message, a message in a conversation you asked to hear, or somebody mentions you."},
 	{KindCommented, "Comments", "A new comment on something you follow."},
 	{KindChanged, "Changes", "A status or field changes on something you follow, or a rule tells you."},
 	{KindDueSoon, "Due soon", "Something assigned to you is due today or soon."},

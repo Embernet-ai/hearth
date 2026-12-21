@@ -108,7 +108,7 @@ class StreamService : Service() {
                 val lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hearth:notify").apply { acquire(10_000) }
                 // An event that cannot be shown is still passed over, so one bad event never makes the same one come back on every reconnect.
                 try {
-                    runCatching { Notifier.show(this, j) }
+                    if (!(appVisible && openChat != null && j.optString("tag") == "hearth-channel-" + openChat)) runCatching { Notifier.show(this, j) }
                     // A chat message wakes the open chat screens at once, so they do not wait for their slow loop.
                     j.optString("tag").takeIf { it.startsWith("hearth-channel-") }?.let { chatBus.tryEmit(it.removePrefix("hearth-channel-")) }
                     if (id >= 0) store.lastEvent = id
@@ -121,6 +121,9 @@ class StreamService : Service() {
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
     companion object {
+        /** The conversation open on screen right now, and whether the app is in the foreground: nothing rings for that conversation. */
+        @Volatile var openChat: String? = null
+        @Volatile var appVisible = false
         /** The id of a conversation a message just arrived in. */
         val chatBus = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
         fun start(ctx: Context) { runCatching { androidx.core.content.ContextCompat.startForegroundService(ctx, Intent(ctx, StreamService::class.java)) } }

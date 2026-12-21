@@ -67,6 +67,9 @@ class MainActivity : ComponentActivity() {
         if (store.signedIn) StreamService.start(this)
     }
 
+    override fun onStart() { super.onStart(); StreamService.appVisible = true }
+    override fun onStop() { StreamService.appVisible = false; super.onStop() }
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         store = Store(this)
@@ -519,6 +522,7 @@ class MainActivity : ComponentActivity() {
         var msgs by remember { mutableStateOf(listOf<JSONObject>()) }
         var draft by remember { mutableStateOf("") }
         var err by remember { mutableStateOf("") }
+        androidx.compose.runtime.DisposableEffect(id) { StreamService.openChat = id; onDispose { if (StreamService.openChat == id) StreamService.openChat = null } }
         // New messages arrive over the live stream (StreamService.chatBus) the moment they are posted; the slow loop is only a safety net.
         LaunchedEffect(id) {
             suspend fun look() {
