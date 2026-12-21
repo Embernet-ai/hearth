@@ -160,7 +160,7 @@ func TestCreateInheritsGrantsFromItsSpace(t *testing.T) {
 	}
 
 	d, err := f.svc.Create(ctx, f.org, f.subj(t, f.alice), docs.CreateParams{
-		Kind: docs.KindWorkOrder, Title: "Fix the line", SpaceID: &spaceID,
+		Kind: docs.KindTask, Title: "Fix the line", SpaceID: &spaceID,
 	})
 	if err != nil {
 		t.Fatalf("create: %v", err)

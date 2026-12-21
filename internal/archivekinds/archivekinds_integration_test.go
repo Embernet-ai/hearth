@@ -354,7 +354,7 @@ func TestEverySettingsKindArchivesAndRestores(t *testing.T) {
 			return false
 		}},
 		{name: "checklist_item", make: func(f *fx) (string, map[string]any) {
-			doc, err := f.docs.Create(ctx, f.org, as, docs.CreateParams{Kind: docs.KindWorkOrder, Title: "Procedure " + f.uniq})
+			doc, err := f.docs.Create(ctx, f.org, as, docs.CreateParams{Kind: docs.KindTask, Title: "Procedure " + f.uniq})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -512,7 +512,7 @@ func TestAnArchivedTeamStopsGivingAccessAndRestoringGivesItBack(t *testing.T) {
 	if err := f.teams.Add(ctx, f.org, f.alice, tm.ID, f.bob); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := f.docs.Create(ctx, f.org, as, docs.CreateParams{Kind: docs.KindWorkOrder, Title: "Team job " + f.uniq})
+	doc, err := f.docs.Create(ctx, f.org, as, docs.CreateParams{Kind: docs.KindTask, Title: "Team job " + f.uniq})
 	if err != nil {
 		t.Fatal(err)
 	}

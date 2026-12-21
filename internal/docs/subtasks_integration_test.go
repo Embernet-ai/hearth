@@ -72,9 +72,8 @@ func TestASubtaskLivesInsideItsParent(t *testing.T) {
 		t.Fatalf("Dave should see only his own subtask: %v %d", err, len(kids))
 	}
 	all, err := f.svc.Children(ctx, f.org, alice, parent.ID)
-	// Dave's subtask is assigned to him, so Alice (whose own is unassigned and made by her) no longer sees it.
-	if err != nil || len(all) != 1 || all[0].Title != "Alice" {
-		t.Fatalf("Alice should see only her own subtask: %v %d", err, len(all))
+	if err != nil || len(all) != 2 || all[0].Title != "Alice" {
+		t.Fatalf("Alice should see both, in the order they were made: %v %d", err, len(all))
 	}
 
 	// Dave cannot hang new work under a parent he cannot see.

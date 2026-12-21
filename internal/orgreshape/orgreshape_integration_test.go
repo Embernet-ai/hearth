@@ -64,7 +64,7 @@ func (w *world) doc(space, title string, people ...string) string {
 		w.t.Fatal(err)
 	}
 	sp := w.sp[space]
-	d, err := w.dc.Create(ctx, w.org, s, docs.CreateParams{Kind: "work_order", Title: title, SpaceID: &sp, Task: &docs.TaskFields{}})
+	d, err := w.dc.Create(ctx, w.org, s, docs.CreateParams{Kind: "task", Title: title, SpaceID: &sp, Task: &docs.TaskFields{}})
 	if err != nil {
 		w.t.Fatal(err)
 	}

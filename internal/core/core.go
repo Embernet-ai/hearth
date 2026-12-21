@@ -283,20 +283,36 @@ func (s Subjects) TaskScoped() bool {
 	return true
 }
 
-// TaskScopeOK is the filter that keeps a task to the people it is assigned to, for a row whose id is idExpr and whose caller is
+// TaskScopeOK is the filter that keeps a task to the people it concerns, for a row whose id is idExpr and whose caller is
 // principalExpr (a placeholder or a quoted literal, as text). It is true for anything that is not a task.
 //
-// A task is the caller's when they are its assignee (the primary or any of the extra ones), or when it has no assignee at all and
-// they made it: a task nobody has been given yet belongs to whoever filed it, so making one and assigning it later is not a trip
-// to a 404. Once it is assigned to somebody else it is that person's and the creator no longer sees it.
+// A task is the caller's when any of these holds, and for nobody else who is not an admin:
+//   - they are an assignee (the primary or any extra one);
+//   - they made it, and keep it after handing it to somebody else;
+//   - they manage the department it is filed in, or one above it;
+//   - it was shared with them by name (a grant made through a share, grants.shared);
+//   - it is a subtask of a task that is assigned to them.
 func TaskScopeOK(idExpr, principalExpr string) string {
 	me := "NULLIF(" + principalExpr + "::text, '')::uuid"
 	return "NOT EXISTS (SELECT 1 FROM documents tsd WHERE tsd.id = " + idExpr + " AND tsd.kind = 'task' AND NOT (" +
+		// assigned
 		"EXISTS (SELECT 1 FROM task_fields tsf WHERE tsf.document_id = tsd.id AND tsf.assignee_id = " + me + ")" +
 		" OR EXISTS (SELECT 1 FROM document_assignees tsa WHERE tsa.document_id = tsd.id AND tsa.principal_id = " + me + ")" +
-		" OR (tsd.created_by = " + me +
-		" AND NOT EXISTS (SELECT 1 FROM task_fields tsg WHERE tsg.document_id = tsd.id AND tsg.assignee_id IS NOT NULL)" +
-		" AND NOT EXISTS (SELECT 1 FROM document_assignees tsb WHERE tsb.document_id = tsd.id))))"
+		// made by them
+		" OR tsd.created_by = " + me +
+		// a manager of its department or any above it
+		" OR EXISTS (SELECT 1 FROM space_managers tsm WHERE tsm.principal_id = " + me + " AND tsm.space_id IN (" +
+		"WITH RECURSIVE tsup AS (SELECT tsd.space_id AS id WHERE tsd.space_id IS NOT NULL" +
+		" UNION ALL SELECT tss.parent_id FROM spaces tss JOIN tsup ON tss.id = tsup.id WHERE tss.parent_id IS NOT NULL)" +
+		" SELECT id FROM tsup))" +
+		// shared with them by name
+		" OR EXISTS (SELECT 1 FROM grants tsg WHERE tsg.entity_type = 'document' AND tsg.entity_id = tsd.id AND tsg.shared" +
+		" AND tsg.subject_key = 'principal:' || " + me + "::text AND (tsg.expires_at IS NULL OR tsg.expires_at > now()))" +
+		// a subtask of a task assigned to them
+		" OR EXISTS (SELECT 1 FROM task_fields tsc JOIN task_fields tsp ON tsp.document_id = tsc.parent_task_id" +
+		" WHERE tsc.document_id = tsd.id AND (tsp.assignee_id = " + me +
+		" OR EXISTS (SELECT 1 FROM document_assignees tspa WHERE tspa.document_id = tsp.document_id AND tspa.principal_id = " + me + ")))" +
+		"))"
 }
 
 // Super reports whether this caller may reach everything.

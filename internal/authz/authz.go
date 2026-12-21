@@ -281,6 +281,16 @@ func (s *Service) Grant(ctx context.Context, orgID string, ref core.Ref, subject
 // every read (LevelFor and VisibleFilter already skip an expired row), so the
 // share ends without anyone having to remember to take it back.
 func (s *Service) GrantUntil(ctx context.Context, orgID string, ref core.Ref, subject core.Subject, level core.AccessLevel, grantedBy string, expires *time.Time) error {
+	return s.grantUntil(ctx, orgID, ref, subject, level, grantedBy, expires, false)
+}
+
+// GrantShared is GrantUntil for a share: somebody was given a document by name. The row is marked, because a person who is not an
+// admin sees a task they are not assigned only when it was shared with them, not when a department grant happens to reach it.
+func (s *Service) GrantShared(ctx context.Context, orgID string, ref core.Ref, subject core.Subject, level core.AccessLevel, grantedBy string, expires *time.Time) error {
+	return s.grantUntil(ctx, orgID, ref, subject, level, grantedBy, expires, true)
+}
+
+func (s *Service) grantUntil(ctx context.Context, orgID string, ref core.Ref, subject core.Subject, level core.AccessLevel, grantedBy string, expires *time.Time, shared bool) error {
 	if !level.Valid() {
 		return fmt.Errorf("authz: invalid access level %q", level)
 	}
@@ -296,9 +306,9 @@ func (s *Service) GrantUntil(ctx context.Context, orgID string, ref core.Ref, su
 		return fmt.Errorf("authz: clear existing grant: %w", err)
 	}
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by, expires_at)
-		 VALUES (gen_random_uuid(), $1, $2, $3, $4, $5::access_level, $6, $7)`,
-		orgID, string(ref.Type), ref.ID, subject.Key(), string(level), grantedBy, expires); err != nil {
+		`INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by, expires_at, shared)
+		 VALUES (gen_random_uuid(), $1, $2, $3, $4, $5::access_level, $6, $7, $8)`,
+		orgID, string(ref.Type), ref.ID, subject.Key(), string(level), grantedBy, expires, shared); err != nil {
 		return fmt.Errorf("authz: insert grant: %w", err)
 	}
 

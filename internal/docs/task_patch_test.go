@@ -66,11 +66,9 @@ func TestClearingAssigneeAndDueIsExplicit(t *testing.T) {
 	alice := f.subj(t, f.alice)
 
 	due := time.Now().Add(24 * time.Hour)
-	// Assigned to Alice herself: a task handed to Bob would leave her sight, because a person who is not an admin sees only the
-	// tasks assigned to them, and she could not then clear it.
 	d, err := f.svc.Create(ctx, f.org, alice, docs.CreateParams{
 		Kind: docs.KindTask, Title: "Temporary",
-		Task: &docs.TaskFields{Status: docs.StatusTodo, AssigneeID: &f.alice, DueAt: &due},
+		Task: &docs.TaskFields{Status: docs.StatusTodo, AssigneeID: &f.bob, DueAt: &due},
 	})
 	if err != nil {
 		t.Fatalf("create: %v", err)

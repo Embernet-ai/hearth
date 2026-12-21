@@ -37,7 +37,7 @@ func TestAManagerOpensWhatTheyManage(t *testing.T) {
 	if got := names(tr); len(got) != 6 {
 		t.Errorf("the manager's tree = %v, want all six folders", got)
 	}
-	list, err := d.docs.List(context.Background(), d.org, mara, docs.ListParams{Kind: docs.KindWorkOrder, Limit: 100})
+	list, err := d.docs.List(context.Background(), d.org, mara, docs.ListParams{Kind: docs.KindTask, Limit: 100})
 	if err != nil || len(list) != 6 {
 		t.Errorf("the manager's task list has %d tasks (%v), want 6", len(list), err)
 	}
@@ -88,7 +88,7 @@ func TestManagerAccessFollowsTheFolderAndTheRole(t *testing.T) {
 	ctx := context.Background()
 	alice, mara := d.subj(t, d.alice), d.mara(t)
 
-	nt, err := d.docs.Create(ctx, d.org, alice, docs.CreateParams{Kind: docs.KindWorkOrder, Title: "new", SpaceID: &d.t.deep,
+	nt, err := d.docs.Create(ctx, d.org, alice, docs.CreateParams{Kind: docs.KindTask, Title: "new", SpaceID: &d.t.deep,
 		Task: &docs.TaskFields{Status: "todo"}})
 	if err != nil {
 		t.Fatal(err)

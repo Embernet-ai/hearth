@@ -31,6 +31,10 @@ func (s *Service) Share(ctx context.Context, orgID string, actor core.Subjects,
 		}
 		return err
 	}
+	if subject.Kind == core.SubjectPrincipal {
+		// By name: what a task needs to stay in front of somebody who is not assigned to it.
+		return s.authz.GrantShared(ctx, orgID, ref, subject, level, grantedBy, nil)
+	}
 	return s.authz.Grant(ctx, orgID, ref, subject, level, grantedBy)
 }
 

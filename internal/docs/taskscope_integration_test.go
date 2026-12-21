@@ -91,7 +91,7 @@ func TestANonAdminSeesOnlyTheTasksAssignedToThem(t *testing.T) {
 		{"assigned as the primary", s.bob, []string{s.assignedBob, s.plainDoc}},
 		{"assigned as an extra assignee", s.dave, []string{s.assignedDave, s.extraDave, s.plainDoc}},
 		{"not assigned anything", s.carol, []string{s.plainDoc}},
-		{"made a task and has not assigned it yet", s.alice, []string{s.unassigned, s.plainDoc}},
+		{"made them all, so keeps them after handing them over", s.alice, []string{s.assignedBob, s.assignedDave, s.extraDave, s.unassigned, s.plainDoc}},
 		{"an admin sees everything", s.sam, []string{s.assignedBob, s.assignedDave, s.extraDave, s.unassigned, s.plainDoc}},
 	}
 	for _, c := range cases {
@@ -154,23 +154,119 @@ func hasID(list []string, s string) bool {
 	return false
 }
 
-// Assigning a task to somebody else hands it over: the person who made it stops seeing it.
-func TestAssigningATaskHandsItOver(t *testing.T) {
-	s := setupScope(t)
-	ctx := context.Background()
-	alice := s.subj(t, s.alice)
-	if _, err := s.svc.Get(ctx, s.org, alice, s.unassigned); err != nil {
-		t.Fatalf("creator cannot open an unassigned task: %v", err)
-	}
-	carol := s.carol
-	if _, err := s.pools.Web.Exec(ctx, `UPDATE task_fields SET assignee_id=$2 WHERE document_id=$1`, s.unassigned, carol); err != nil {
+// The four people who keep a task they are not assigned to. Each test has a control who holds the same grant and sees nothing, so
+// it fails without the exception it is named for.
+func newPerson(t *testing.T, s *scopeFx, name string) string {
+	t.Helper()
+	id := uuid.NewString()
+	if _, err := s.pools.Web.Exec(context.Background(), `INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user',$3)`, id, s.org, name); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.svc.Get(ctx, s.org, alice, s.unassigned); !errors.Is(err, docs.ErrNotFound) {
-		t.Fatalf("creator still opens a task assigned to somebody else: %v", err)
+	return id
+}
+
+func canOpen(t *testing.T, s *scopeFx, who, doc string) bool {
+	t.Helper()
+	_, err := s.svc.Get(context.Background(), s.org, s.subj(t, who), doc)
+	if err != nil && !errors.Is(err, docs.ErrNotFound) {
+		t.Fatal(err)
 	}
-	if _, err := s.svc.Get(ctx, s.org, s.subj(t, carol), s.unassigned); err != nil {
-		t.Fatalf("the assignee cannot open it: %v", err)
+	return err == nil
+}
+
+func TestADepartmentManagerKeepsTheirDepartmentsTasks(t *testing.T) {
+	s := setupScope(t)
+	ctx := context.Background()
+	mgr, other := newPerson(t, s, "Mgr"), newPerson(t, s, "Other")
+	parent, child := uuid.NewString(), uuid.NewString()
+	for _, q := range [][]any{
+		{`INSERT INTO spaces (id, org_id, name, created_by) VALUES ($1,$2,'Operations',$3)`, parent, s.org, s.alice},
+		{`INSERT INTO spaces (id, org_id, name, parent_id, created_by) VALUES ($1,$2,'Line 3',$4,$3)`, child, s.org, s.alice, parent},
+		{`INSERT INTO space_managers (org_id, space_id, principal_id) VALUES ($1,$2,$3)`, s.org, parent, mgr},
+	} {
+		if _, err := s.pools.Web.Exec(ctx, q[0].(string), q[1:]...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bob := s.bob
+	d, err := s.svc.Create(ctx, s.org, s.subj(t, s.alice), docs.CreateParams{Kind: docs.KindTask, Title: "On the line", SpaceID: &child,
+		Task: &docs.TaskFields{Status: docs.StatusTodo, AssigneeID: &bob}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{mgr, other} {
+		if err := s.az.Grant(ctx, s.org, core.Ref{Type: core.EntityDocument, ID: d.ID}, core.Subject{Kind: core.SubjectPrincipal, ID: p}, core.AccessView, s.alice); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !canOpen(t, s, mgr, d.ID) {
+		t.Error("a manager of the department above cannot open its task")
+	}
+	if canOpen(t, s, other, d.ID) {
+		t.Error("somebody who does not manage it opened a task not assigned to them")
+	}
+}
+
+func TestACreatorKeepsATaskAfterHandingItOver(t *testing.T) {
+	s := setupScope(t)
+	if !canOpen(t, s, s.alice, s.assignedBob) {
+		t.Fatal("the creator lost a task the moment it was assigned to somebody else")
+	}
+	if canOpen(t, s, s.carol, s.assignedBob) {
+		t.Fatal("a stranger opened it")
+	}
+}
+
+func TestAStaffMemberItIsSharedWithKeepsIt(t *testing.T) {
+	s := setupScope(t)
+	ctx := context.Background()
+	gina, hank := newPerson(t, s, "Gina"), newPerson(t, s, "Hank")
+	if err := s.svc.ShareWith(ctx, s.org, s.subj(t, s.alice), s.assignedBob, gina, core.AccessView); err != nil {
+		t.Fatal(err)
+	}
+	// Hank holds the same level, but through an ordinary grant, not a share.
+	if err := s.az.Grant(ctx, s.org, core.Ref{Type: core.EntityDocument, ID: s.assignedBob}, core.Subject{Kind: core.SubjectPrincipal, ID: hank}, core.AccessView, s.alice); err != nil {
+		t.Fatal(err)
+	}
+	if !canOpen(t, s, gina, s.assignedBob) {
+		t.Error("a person a task was shared with cannot open it")
+	}
+	if canOpen(t, s, hank, s.assignedBob) {
+		t.Error("an ordinary grant counted as a share")
+	}
+	// A share that has ended stops counting.
+	if _, err := s.pools.Web.Exec(ctx, `UPDATE grants SET expires_at = now() - interval '1 minute' WHERE entity_id=$1 AND subject_key=$2`, s.assignedBob, "principal:"+gina); err != nil {
+		t.Fatal(err)
+	}
+	if canOpen(t, s, gina, s.assignedBob) {
+		t.Error("an ended share still opens the task")
+	}
+}
+
+func TestAParentTasksAssigneeSeesItsSubtasks(t *testing.T) {
+	s := setupScope(t)
+	ctx := context.Background()
+	hal, ivy := newPerson(t, s, "Hal"), newPerson(t, s, "Ivy")
+	alice := s.subj(t, s.alice)
+	parent, err := s.svc.Create(ctx, s.org, alice, docs.CreateParams{Kind: docs.KindTask, Title: "Parent", Task: &docs.TaskFields{Status: docs.StatusTodo, AssigneeID: &hal}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bob := s.bob
+	kid, err := s.svc.Create(ctx, s.org, alice, docs.CreateParams{Kind: docs.KindTask, Title: "Child", ParentID: &parent.ID, Task: &docs.TaskFields{Status: docs.StatusTodo, AssigneeID: &bob}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{hal, ivy} {
+		if err := s.az.Grant(ctx, s.org, core.Ref{Type: core.EntityDocument, ID: kid.ID}, core.Subject{Kind: core.SubjectPrincipal, ID: p}, core.AccessView, s.alice); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !canOpen(t, s, hal, kid.ID) {
+		t.Error("the parent's assignee cannot open its subtask")
+	}
+	if canOpen(t, s, ivy, kid.ID) {
+		t.Error("somebody not on the parent opened the subtask")
 	}
 }
 

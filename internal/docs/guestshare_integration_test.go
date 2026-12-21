@@ -32,7 +32,7 @@ func TestAGuestGetsExactlyTheLevelShared(t *testing.T) {
 	exec(`INSERT INTO spaces (id, org_id, name, created_by) VALUES ($1,$2,'Ops',$3)`, dept, f.org, f.alice)
 	exec(`INSERT INTO space_managers (org_id, space_id, principal_id) VALUES ($1,$2,$3)`, f.org, dept, carol)
 	space := dept
-	task, err := f.svc.Create(ctx, f.org, f.subj(t, f.alice), docs.CreateParams{Kind: docs.KindWorkOrder, Title: "Client job", SpaceID: &space})
+	task, err := f.svc.Create(ctx, f.org, f.subj(t, f.alice), docs.CreateParams{Kind: docs.KindTask, Title: "Client job", SpaceID: &space})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestUnshareLeavesOwnersAndAssigneesAlone(t *testing.T) {
 	}
 	exec(`INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,'super_admin',$2)`, f.org, f.alice)
 	admin := f.subj(t, f.alice)
-	task, err := f.svc.Create(ctx, f.org, admin, docs.CreateParams{Kind: docs.KindWorkOrder, Title: "T"})
+	task, err := f.svc.Create(ctx, f.org, admin, docs.CreateParams{Kind: docs.KindTask, Title: "T"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestAGuestShareEndsOnItsLastDay(t *testing.T) {
 	if _, err := f.pools.Web.Exec(ctx, `INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user','x')`, gina, f.org); err != nil {
 		t.Fatal(err)
 	}
-	task, err := f.svc.Create(ctx, f.org, f.subj(t, f.alice), docs.CreateParams{Kind: docs.KindWorkOrder, Title: "Client job"})
+	task, err := f.svc.Create(ctx, f.org, f.subj(t, f.alice), docs.CreateParams{Kind: docs.KindTask, Title: "Client job"})
 	if err != nil {
 		t.Fatal(err)
 	}

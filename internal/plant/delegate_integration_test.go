@@ -86,7 +86,7 @@ func newDelegateFx(t *testing.T) *delegateFx {
 		"Deep": d.t.deep, "Deepest": d.t.deepest, "Beta": d.t.beta} {
 		id := id
 		tk, err := f.docs.Create(ctx, f.org, alice, docs.CreateParams{
-			Kind: docs.KindWorkOrder, Title: "task in " + name, SpaceID: &id, Task: &docs.TaskFields{Status: "todo"}})
+			Kind: docs.KindTask, Title: "task in " + name, SpaceID: &id, Task: &docs.TaskFields{Status: "todo"}})
 		if err != nil {
 			t.Fatalf("task %s: %v", name, err)
 		}
@@ -252,7 +252,7 @@ func TestTasksFollowTheGrantLevel(t *testing.T) {
 			}
 
 			// The task list holds the folder's tasks and no others.
-			list, err := d.docs.List(ctx, d.org, carol, docs.ListParams{Kind: docs.KindWorkOrder, Limit: 100})
+			list, err := d.docs.List(ctx, d.org, carol, docs.ListParams{Kind: docs.KindTask, Limit: 100})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -283,7 +283,7 @@ func TestSubtasksOfAFolderTaskAreReachable(t *testing.T) {
 	carol := d.carolS(t)
 	parent := d.t.task["Alpha"]
 	sub, err := d.docs.Create(context.Background(), d.org, carol, docs.CreateParams{
-		Kind: docs.KindWorkOrder, Title: "carol's subtask", ParentID: &parent, Task: &docs.TaskFields{Status: "todo"}})
+		Kind: docs.KindTask, Title: "carol's subtask", ParentID: &parent, Task: &docs.TaskFields{Status: "todo"}})
 	if err != nil {
 		t.Fatalf("carol could not add a subtask: %v", err)
 	}
@@ -369,7 +369,7 @@ func TestWorkCreatedAndMovedFollowsTheFolder(t *testing.T) {
 	if !d.canGetSpace(t, carol, nf.ID) {
 		t.Error("a folder made under the delegated one is not reachable")
 	}
-	nt, err := d.docs.Create(ctx, d.org, mara, docs.CreateParams{Kind: docs.KindWorkOrder, Title: "new", SpaceID: &nf.ID,
+	nt, err := d.docs.Create(ctx, d.org, mara, docs.CreateParams{Kind: docs.KindTask, Title: "new", SpaceID: &nf.ID,
 		Task: &docs.TaskFields{Status: "todo"}})
 	if err != nil {
 		t.Fatal(err)
@@ -443,7 +443,7 @@ func TestExpiryEndsAccess(t *testing.T) {
 	// And work made while it was running does not carry on forever: a task made
 	// now gets nothing for her.
 	id := d.t.alpha
-	nt, err := d.docs.Create(ctx, d.org, d.mara(t), docs.CreateParams{Kind: docs.KindWorkOrder, Title: "later", SpaceID: &id})
+	nt, err := d.docs.Create(ctx, d.org, d.mara(t), docs.CreateParams{Kind: docs.KindTask, Title: "later", SpaceID: &id})
 	if err != nil {
 		t.Fatal(err)
 	}
