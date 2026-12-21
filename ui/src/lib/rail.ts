@@ -114,6 +114,7 @@ export const adminItems: AdminItem[] = [
   { group: 'Approvals and load', label: 'Workload', href: '/workload', show: can('time_all'), about: 'Who has how much on their plate.', was: 'Work > Workload' },
   { group: 'Setup', label: 'Departments', href: '/admin/departments', show: (pg) => !!pg.CanManageSpaces, about: 'Make, rename, move and archive departments and their folders, and say who belongs to each.', was: 'Work > Spaces & folders' },
   { group: 'Setup', label: 'Templates', href: '/templates', about: 'Starting points for documents and tasks.', was: 'Work > Templates' },
+  { group: 'Setup', label: 'Data loss rules', href: '/admin/dlp', show: (pg) => !!pg.Can?.super_admin || !!pg.IsAdmin, about: 'What a document may not carry out of the company.', was: 'new' },
   { group: 'Setup', label: 'Tags', href: '/tags', about: 'The labels items carry.', was: 'Work > Tags' },
   { group: 'Setup', label: 'Custom fields', href: '/crm/properties', show: (pg) => !!pg.SalesNav, about: 'Extra fields on contacts, companies and deals.', was: 'CRM > Custom fields' },
   { group: 'Setup', label: 'GitHub', href: '/github', about: 'Repositories and pull requests linked to work.', was: 'Work > GitHub' },

@@ -51,6 +51,9 @@ func (s *Server) docWebState(w http.ResponseWriter, r *http.Request, set bool) {
 			s.writeJSON(w, http.StatusConflict, map[string]string{"error": "open the document in the editor once before publishing it"})
 			return
 		}
+		if b.Published != nil && *b.Published && s.dlpCheck(w, r, id, d, "publish") {
+			return
+		}
 		if _, err := s.docs.SetWeb(r.Context(), id.OrgID, d.ID, id.PrincipalID, docs.WebPatch{Published: b.Published, NoDownload: b.NoDownload, NoCopy: b.NoCopy}); err != nil {
 			s.log.ErrorContext(r.Context(), "doc web settings", "error", err)
 			s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "that could not be saved"})
@@ -170,6 +173,9 @@ func (s *Server) postDocEmail(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.BodyFormat != docs.BodyRich {
 		s.writeJSON(w, http.StatusConflict, map[string]string{"error": "open the document in the editor once before emailing it"})
+		return
+	}
+	if s.dlpCheck(w, r, id, d, "email") {
 		return
 	}
 	doc, err := docexport.Parse(d.Body)
