@@ -1531,6 +1531,8 @@ func (s *Server) Routes() http.Handler {
 	// A saved view is an address. That is the whole feature: a filtered list
 	// somebody cannot send to a colleague is half a feature.
 	authed.HandleFunc("GET /documents/{id}/history", s.getHistory)
+	authed.HandleFunc("GET /documents/{id}/activity", s.getActivity)
+	authed.HandleFunc("GET /documents/{id}/activity.json", s.getActivityJSON)
 	authed.HandleFunc("POST /documents/{id}/restore/{version}", s.restoreVersion)
 	authed.HandleFunc("POST /documents/{id}/versions/{version}/name", s.nameVersion)
 	authed.HandleFunc("POST /documents/{id}/versions/{version}/copy", s.copyVersion)

@@ -424,3 +424,25 @@ func docPage(r *http.Request, docID string) string {
 	}
 	return "/documents/" + docID
 }
+
+// getActivity is the activity view of a document: who edited it, commented, shared it, opened it or downloaded it, and when. The page draws what the
+// .json answer holds; both need the right to view the document.
+func (s *Server) getActivity(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, http.StatusNotFound, "no such document")
+		return
+	}
+	s.render(w, r, "docactivity", page{Title: "Activity on " + d.Title, Doc: d})
+}
+
+func (s *Server) getActivityJSON(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	ev, err := s.docs.Activity(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"), 300)
+	if err != nil {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such document"})
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"events": ev})
+}
