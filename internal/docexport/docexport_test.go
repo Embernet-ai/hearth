@@ -419,3 +419,69 @@ func TestFromMarkdownReadsWhatTheEditorWritesBack(t *testing.T) {
 		t.Errorf("an empty document is one empty paragraph: %+v", e.Doc)
 	}
 }
+
+// A section break keeps its own header, footer and page numbering in Word, OpenDocument and PDF files, and the section after it stays linked
+// to it until it has its own.
+func TestSectionsCarryTheirHeadersAndFooters(t *testing.T) {
+	body := `{"type":"doc","attrs":{"page":{"header":{"text":"Whole document","align":"left"},"footer":{"text":"Page {page}","align":"center"}}},"content":[
+{"type":"paragraph","content":[{"type":"text","text":"Chapter one"}]},
+{"type":"sectionBreak","attrs":{"header":"Appendix header","footer":null,"restart":1}},
+{"type":"paragraph","content":[{"type":"text","text":"Appendix"}]},
+{"type":"sectionBreak","attrs":{"header":null,"footer":"Back matter","restart":null}},
+{"type":"paragraph","content":[{"type":"text","text":"Index"}]}]}`
+	doc, err := Parse(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secs := Sections(doc)
+	if len(secs) != 2 || secs[0].Header == nil || *secs[0].Header != "Appendix header" || secs[0].Footer != nil || secs[0].Restart == nil || secs[1].Footer == nil || secs[1].Restart != nil {
+		t.Fatalf("sections: %+v", secs)
+	}
+	if h, ok := OwnText(secs, 2, false); !ok || h != "Appendix header" {
+		t.Errorf("section 3 is linked to section 2's header: %q %v", h, ok)
+	}
+	if _, ok := OwnText(secs, 0, false); ok {
+		t.Error("the first section has the document's own")
+	}
+	read := func(b []byte, name string) string {
+		zr, _ := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+		for _, f := range zr.File {
+			if f.Name == name {
+				rc, _ := f.Open()
+				x, _ := io.ReadAll(rc)
+				rc.Close()
+				return string(x)
+			}
+		}
+		return ""
+	}
+	dx, err := DOCX(doc, "Sections", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"word/document.xml", "word/headerS1.xml", "word/headerS2.xml", "word/footerS2.xml", "word/_rels/document.xml.rels", "[Content_Types].xml"} {
+		wellFormed(t, n, []byte(read(dx, n)))
+	}
+	if !strings.Contains(read(dx, "word/headerS1.xml"), "Appendix header") || !strings.Contains(read(dx, "word/footerS2.xml"), "Back matter") || read(dx, "word/footerS1.xml") != "" {
+		t.Error("docx: per-section header and footer parts")
+	}
+	d := read(dx, "word/document.xml")
+	if strings.Count(d, "<w:sectPr>") != 3 || !strings.Contains(d, `r:id="rIdHdrS1"`) || !strings.Contains(d, `r:id="rIdHdrS2"`) || !strings.Contains(d, `<w:pgNumType w:start="1"/>`) {
+		t.Errorf("docx sections: %d sectPr, document.xml %s", strings.Count(d, "<w:sectPr>"), d)
+	}
+	od, err := ODT(doc, "Sections", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wellFormed(t, "odt styles", []byte(read(od, "styles.xml")))
+	wellFormed(t, "odt content", []byte(read(od, "content.xml")))
+	if st := read(od, "styles.xml"); !strings.Contains(st, `style:name="Sec1"`) || !strings.Contains(st, "Appendix header") || !strings.Contains(st, "Back matter") {
+		t.Errorf("odt masters: %s", st)
+	}
+	if c := read(od, "content.xml"); !strings.Contains(c, `style:master-page-name="Sec1"`) || !strings.Contains(c, `style:page-number="1"`) {
+		t.Errorf("odt section styles: %s", c)
+	}
+	if _, err := PDF(doc, "Sections", nil); err != nil {
+		t.Fatal(err)
+	}
+}

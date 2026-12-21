@@ -22,6 +22,8 @@ type pdfOut struct {
 	left   float64
 	nImg   int
 	fnList []string
+	// nextSection says the page about to start begins a new section
+	nextSection func()
 }
 
 func hexRGBs(c string) (int, int, int, bool) {
@@ -286,6 +288,9 @@ func (o *pdfOut) block(n *Node, doc *Node) {
 		}
 		pdf.Ln(4)
 	case "pageBreak":
+		if n.flag("section") && o.nextSection != nil {
+			o.nextSection()
+		}
 		pdf.AddPage()
 	default:
 		for _, c := range n.Content {
@@ -369,12 +374,27 @@ func PDFWith(doc *Node, title string, imgs Images, x PDFExtras) ([]byte, error) 
 	pdf.SetMargins(p.ML*72, p.MT*72, p.MR*72)
 	pdf.SetAutoPageBreak(true, p.MB*72)
 	pdf.AliasNbPages("{nb}")
-	bar := func(b Bar, y float64) {
+	// sections: a section break moves to the next one when its first page starts, so the footer that closes the page before still reads the old one
+	secs := Sections(doc)
+	sec, advance := 0, false
+	first := map[int]int{}
+	numOf := func(page int) int {
+		for i := sec; i >= 1; i-- {
+			if i-1 < len(secs) && secs[i-1].Restart != nil {
+				return *secs[i-1].Restart + page - first[i]
+			}
+		}
+		return page + p.Start - 1
+	}
+	bar := func(b Bar, y float64, footer bool) {
 		text := b.barText(pdf.PageNo())
+		if own, ok := OwnText(secs, sec, footer); ok {
+			text = own
+		}
 		if strings.TrimSpace(text) == "" {
 			return
 		}
-		text = printable(fill(strings.ReplaceAll(text, "{pages}", "{nb}"), pdf.PageNo(), 0, p.Start))
+		text = printable(fill(strings.ReplaceAll(text, "{pages}", "{nb}"), numOf(pdf.PageNo()), 0, 1))
 		pdf.SetFont("Go", "", 9)
 		pdf.SetTextColor(95, 99, 104)
 		pdf.SetXY(p.ML*72, y)
@@ -383,15 +403,20 @@ func PDFWith(doc *Node, title string, imgs Images, x PDFExtras) ([]byte, error) 
 		pdf.SetTextColor(0, 0, 0)
 	}
 	pdf.SetHeaderFuncMode(func() {
+		if advance {
+			sec++
+			advance = false
+			first[sec] = pdf.PageNo()
+		}
 		if r, g, b, ok := hexRGBs(p.Color); ok {
 			pdf.SetFillColor(r, g, b)
 			pdf.Rect(0, 0, p.W*72, p.H*72, "F")
 		}
-		bar(p.Header, p.MT*72/2-6)
+		bar(p.Header, p.MT*72/2-6, false)
 		pdf.SetY(p.MT * 72)
 	}, true)
-	pdf.SetFooterFunc(func() { bar(p.Footer, p.H*72-p.MB*72/2-6) })
-	o := &pdfOut{pdf: pdf, p: p, imgs: imgs, left: p.ML * 72}
+	pdf.SetFooterFunc(func() { bar(p.Footer, p.H*72-p.MB*72/2-6, true) })
+	o := &pdfOut{pdf: pdf, p: p, imgs: imgs, left: p.ML * 72, nextSection: func() { advance = true }}
 	pdf.AddPage()
 	for _, c := range doc.Content {
 		o.block(c, doc)

@@ -60,9 +60,15 @@ func tabsAsHeadings(n *Node) {
 			continue
 		}
 		if c.Type == "sectionBreak" {
-			// a file with no sections starts the next section on a new page
+			// every writer starts the next section on a new page; the ones that have sections read "section" and the header, footer and restart it keeps
 			c.Type = "pageBreak"
-			c.Attrs = nil
+			a := map[string]any{"section": true}
+			for _, k := range []string{"header", "footer", "restart"} {
+				if v, ok := c.Attrs[k]; ok && v != nil {
+					a[k] = v
+				}
+			}
+			c.Attrs = a
 			continue
 		}
 		if c.Type == "chip" {
@@ -332,4 +338,60 @@ func ParseWith(body string, change func(*Node)) (*Node, error) {
 	}
 	tabsAsHeadings(&d)
 	return &d, nil
+}
+
+// Section is what one section of a document has of its own, read from the section breaks in order. Header and Footer are nil while the section is linked to
+// the one before; Restart is nil while page numbers carry on.
+type Section struct {
+	Header, Footer *string
+	Restart        *int
+}
+
+// Sections lists every section after the first, one for each section break, in document order.
+func Sections(doc *Node) []Section {
+	var out []Section
+	var walk func(n *Node)
+	walk = func(n *Node) {
+		for _, c := range n.Content {
+			if c.Type == "pageBreak" && c.flag("section") {
+				var sec Section
+				if _, ok := c.Attrs["header"]; ok {
+					v := c.str("header")
+					sec.Header = &v
+				}
+				if _, ok := c.Attrs["footer"]; ok {
+					v := c.str("footer")
+					sec.Footer = &v
+				}
+				if _, ok := c.Attrs["restart"]; ok {
+					v := int(c.num("restart", 1))
+					sec.Restart = &v
+				}
+				out = append(out, sec)
+				continue
+			}
+			walk(c)
+		}
+	}
+	walk(doc)
+	return out
+}
+
+// OwnText is the header or footer text section i (0 is the first) shows in place of the document's: its own, or the nearest earlier section's that has one.
+// ok is false when the document's own applies.
+func OwnText(secs []Section, i int, footer bool) (string, bool) {
+	for k := i; k >= 1; k-- {
+		if k-1 >= len(secs) {
+			continue
+		}
+		sc := secs[k-1]
+		v := sc.Header
+		if footer {
+			v = sc.Footer
+		}
+		if v != nil {
+			return *v, true
+		}
+	}
+	return "", false
 }

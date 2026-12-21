@@ -15,17 +15,21 @@ import (
 const odtMime = "application/vnd.oasis.opendocument.text"
 
 type odtOut struct {
-	imgs     Images
-	media    []packedImage
-	styles   map[string]string // key to style name
-	order    []string
-	p        Page
-	contentI float64
-	body     strings.Builder
-	secs     int
-	lists    int
-	tables   int
-	fn       int
+	imgs           Images
+	media          []packedImage
+	styles         map[string]string // key to style name
+	order          []string
+	p              Page
+	contentI       float64
+	body           strings.Builder
+	secs           int
+	sectionN       int // section breaks met so far
+	sectionStyles  []string
+	sectionMasters []string
+	sectionList    []Section
+	lists          int
+	tables         int
+	fn             int
 }
 
 func (o *odtOut) textStyle(c *Node, bold bool, size float64) string {
@@ -192,6 +196,31 @@ func (o *odtOut) block(n *Node, doc *Node) {
 			fmt.Fprintf(w, `<text:p text:style-name="Standard">%s%s</text:p>`, strings.Repeat("<text:s text:c=\"4\"/>", h.level-1), xmlText(h.text))
 		}
 	case "pageBreak":
+		if n.flag("section") {
+			// the paragraph that opens the next section starts a page on that section's own master page (its header and footer) and may restart the page count
+			o.sectionN++
+			i := o.sectionN
+			_, hOwn := OwnText(o.sectionList, i, false)
+			_, fOwn := OwnText(o.sectionList, i, true)
+			own := o.sectionList[i-1]
+			props := ""
+			if own.Header != nil || own.Footer != nil {
+				o.sectionMasters = append(o.sectionMasters, fmt.Sprintf(`<style:master-page style:name="Sec%d" style:page-layout-name="Mpm1">`, i)+o.sectionBars(i)+`</style:master-page>`)
+				props = fmt.Sprintf(` style:master-page-name="Sec%d"`, i)
+			} else if hOwn || fOwn {
+				props = fmt.Sprintf(` style:master-page-name="Sec%d"`, o.lastMaster(i))
+			}
+			if own.Restart != nil {
+				props += fmt.Sprintf(` style:page-number="%d"`, *own.Restart)
+			}
+			if props == "" {
+				w.WriteString(`<text:p text:style-name="PageBreak"/>`)
+				return
+			}
+			o.order = append(o.order, fmt.Sprintf(`<style:style style:name="SecStart%d" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:break-before="page"%s/></style:style>`, i, props))
+			fmt.Fprintf(w, `<text:p text:style-name="SecStart%d"/>`, i)
+			return
+		}
 		w.WriteString(`<text:p text:style-name="PageBreak"/>`)
 	case "columnBreak":
 		w.WriteString(`<text:p text:style-name="ColumnBreak"/>`)
@@ -323,9 +352,31 @@ func odtBar(tag string, b Bar, which string, pageTotal bool) string {
 	return fmt.Sprintf(`<style:%s><text:p text:style-name="%s">%s</text:p></style:%s>`, tag, st, s, tag)
 }
 
+// sectionBars is the header and footer of section i: its own, or the nearest earlier one it is linked to, or the document's.
+func (o *odtOut) sectionBars(i int) string {
+	h, f := o.p.Header, o.p.Footer
+	if t, ok := OwnText(o.sectionList, i, false); ok {
+		h.Text, h.DiffFirst, h.OddEven = t, false, false
+	}
+	if t, ok := OwnText(o.sectionList, i, true); ok {
+		f.Text, f.DiffFirst, f.OddEven = t, false, false
+	}
+	return odtBar("header", h, "", false) + odtBar("footer", f, "", false)
+}
+
+// lastMaster is the master page a section that has no header or footer of its own carries on with: the one of the nearest earlier section that made one.
+func (o *odtOut) lastMaster(i int) int {
+	for k := i - 1; k >= 1; k-- {
+		if o.sectionList[k-1].Header != nil || o.sectionList[k-1].Footer != nil {
+			return k
+		}
+	}
+	return 0
+}
+
 // ODT writes the document as an OpenDocument text file.
 func ODT(doc *Node, title string, imgs Images) ([]byte, error) {
-	o := &odtOut{imgs: imgs, styles: map[string]string{}, p: PageOf(doc)}
+	o := &odtOut{imgs: imgs, styles: map[string]string{}, p: PageOf(doc), sectionList: Sections(doc)}
 	o.contentI = o.p.W - o.p.ML - o.p.MR
 	for _, c := range doc.Content {
 		o.block(c, doc)
@@ -352,7 +403,7 @@ func ODT(doc *Node, title string, imgs Images) ([]byte, error) {
 	if p.Header.OddEven || p.Footer.OddEven {
 		master += odtBar("header-left", p.Header, "left", false) + odtBar("footer-left", p.Footer, "left", false)
 	}
-	master += `</style:master-page>`
+	master += `</style:master-page>` + strings.Join(o.sectionMasters, "")
 	paraStyle := func(name, extra string) string {
 		return fmt.Sprintf(`<style:style style:name="%s" style:family="paragraph" style:parent-style-name="Standard">%s</style:style>`, name, extra)
 	}

@@ -50,6 +50,10 @@ type docxOut struct {
 	contentIn float64
 	docPrID   int
 	sections  int
+	secs      []Section // the sections after the first
+	cur       int       // the section being written
+	started   map[int]bool
+	newPage   bool // the section being closed began on a new page, after a section break
 }
 
 func (d *docxOut) rel(typ, target string, external bool) string {
@@ -190,14 +194,29 @@ func (d *docxOut) sect(cols int, gap float64, cont bool) string {
 	p := d.p
 	var s strings.Builder
 	s.WriteString("<w:sectPr>")
-	s.WriteString(`<w:headerReference w:type="default" r:id="rIdHdr"/><w:footerReference w:type="default" r:id="rIdFtr"/>`)
-	if p.Header.DiffFirst || p.Footer.DiffFirst {
+	hid, fid := "rIdHdr", "rIdFtr"
+	if _, ok := OwnText(d.secs, d.cur, false); ok && d.cur > 0 {
+		hid = fmt.Sprintf("rIdHdrS%d", d.cur)
+	}
+	if _, ok := OwnText(d.secs, d.cur, true); ok && d.cur > 0 {
+		fid = fmt.Sprintf("rIdFtrS%d", d.cur)
+	}
+	fmt.Fprintf(&s, `<w:headerReference w:type="default" r:id="%s"/><w:footerReference w:type="default" r:id="%s"/>`, hid, fid)
+	if d.cur == 0 && (p.Header.DiffFirst || p.Footer.DiffFirst) {
 		s.WriteString(`<w:headerReference w:type="first" r:id="rIdHdrF"/><w:footerReference w:type="first" r:id="rIdFtrF"/>`)
 	}
 	if p.Header.OddEven || p.Footer.OddEven {
-		s.WriteString(`<w:headerReference w:type="even" r:id="rIdHdrE"/><w:footerReference w:type="even" r:id="rIdFtrE"/>`)
+		// a section with a header or footer of its own shows it on every page, as the editor does
+		he, fe := "rIdHdrE", "rIdFtrE"
+		if hid != "rIdHdr" {
+			he = hid
+		}
+		if fid != "rIdFtr" {
+			fe = fid
+		}
+		fmt.Fprintf(&s, `<w:headerReference w:type="even" r:id="%s"/><w:footerReference w:type="even" r:id="%s"/>`, he, fe)
 	}
-	if cont {
+	if cont && !d.newPage {
 		s.WriteString(`<w:type w:val="continuous"/>`)
 	}
 	orient := ""
@@ -207,13 +226,22 @@ func (d *docxOut) sect(cols int, gap float64, cont bool) string {
 	}
 	fmt.Fprintf(&s, `<w:pgSz w:w="%d" w:h="%d"%s/>`, int(w*twip), int(h*twip), orient)
 	fmt.Fprintf(&s, `<w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" w:header="%d" w:footer="%d" w:gutter="0"/>`, int(p.MT*twip), int(p.MR*twip), int(p.MB*twip), int(p.ML*twip), int(p.MT*twip/2), int(p.MB*twip/2))
-	fmt.Fprintf(&s, `<w:pgNumType w:start="%d"/>`, p.Start)
+	if d.cur == 0 {
+		fmt.Fprintf(&s, `<w:pgNumType w:start="%d"/>`, p.Start)
+	} else if d.cur-1 < len(d.secs) && d.secs[d.cur-1].Restart != nil && !d.started[d.cur] {
+		fmt.Fprintf(&s, `<w:pgNumType w:start="%d"/>`, *d.secs[d.cur-1].Restart)
+	}
+	if d.started == nil {
+		d.started = map[int]bool{}
+	}
+	d.started[d.cur] = true
+	d.newPage = false
 	if cols > 1 {
 		fmt.Fprintf(&s, `<w:cols w:num="%d" w:space="%d"/>`, cols, int(gap*twip))
 	} else {
 		s.WriteString(`<w:cols w:space="720"/>`)
 	}
-	if p.Header.DiffFirst || p.Footer.DiffFirst {
+	if d.cur == 0 && (p.Header.DiffFirst || p.Footer.DiffFirst) {
 		s.WriteString(`<w:titlePg/>`)
 	}
 	s.WriteString("</w:sectPr>")
@@ -291,6 +319,14 @@ func (d *docxOut) block(n *Node, doc *Node) {
 			fmt.Fprintf(&d.body, `<w:p><w:pPr><w:ind w:left="%d"/></w:pPr><w:r><w:t xml:space="preserve">%s</w:t></w:r></w:p>`, (h.level-1)*360, xmlText(h.text))
 		}
 	case "pageBreak":
+		if n.flag("section") {
+			// the section that ends here is closed with its own page setup and header and footer, and the next one starts on a new page
+			d.body.WriteString(`<w:p><w:pPr>` + d.sect(1, 0, d.sections > 0) + `</w:pPr></w:p>`)
+			d.sections++
+			d.cur++
+			d.newPage = true
+			return
+		}
 		d.body.WriteString(`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`)
 	case "columnBreak":
 		d.body.WriteString(`<w:p><w:r><w:br w:type="column"/></w:r></w:p>`)
@@ -396,7 +432,7 @@ func hf(tag, align, text string) string {
 
 // DOCX writes the document as a Word file: styles, lists, tables, pictures, columns, footnotes, headers and footers, page setup.
 func DOCX(doc *Node, title string, imgs Images) ([]byte, error) {
-	d := &docxOut{imgs: imgs, p: PageOf(doc)}
+	d := &docxOut{imgs: imgs, p: PageOf(doc), secs: Sections(doc)}
 	d.contentIn = d.p.W - d.p.ML - d.p.MR
 	for _, c := range doc.Content {
 		d.block(c, doc)
@@ -425,6 +461,13 @@ func DOCX(doc *Node, title string, imgs Images) ([]byte, error) {
 			types += `<Override PartName="/word/` + part + suf + `.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.` + part + `+xml"/>`
 		}
 	}
+	for i := 1; i <= len(d.secs); i++ {
+		for _, part := range []string{"header", "footer"} {
+			if _, ok := OwnText(d.secs, i, part == "footer"); ok {
+				types += fmt.Sprintf(`<Override PartName="/word/%sS%d.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.%s+xml"/>`, part, i, part)
+			}
+		}
+	}
 	types += `<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`
 	if err := put("[Content_Types].xml", types); err != nil {
 		return nil, err
@@ -445,6 +488,14 @@ func DOCX(doc *Node, title string, imgs Images) ([]byte, error) {
 	}
 	for id, f := range map[string]string{"rIdHdrE": "header", "rIdFtrE": "footer"} {
 		rels += `<Relationship Id="` + id + `" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/` + f + `" Target="` + f + `E.xml"/>`
+	}
+	for i := 1; i <= len(d.secs); i++ {
+		for _, part := range []string{"header", "footer"} {
+			if _, ok := OwnText(d.secs, i, part == "footer"); ok {
+				id := map[string]string{"header": "rIdHdrS", "footer": "rIdFtrS"}[part]
+				rels += fmt.Sprintf(`<Relationship Id="%s%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/%s" Target="%sS%d.xml"/>`, id, i, part, part, i)
+			}
+		}
 	}
 	rels += strings.Join(d.rels, "") + `</Relationships>`
 	if err := put("word/_rels/document.xml.rels", rels); err != nil {
@@ -499,6 +550,19 @@ func DOCX(doc *Node, title string, imgs Images) ([]byte, error) {
 		}
 		if err := put("word/"+kind.file+"E.xml", hf(kind.tag, b.Align, even)); err != nil {
 			return nil, err
+		}
+	}
+	for i := 1; i <= len(d.secs); i++ {
+		for _, kind := range []struct{ tag, file string }{{"hdr", "header"}, {"ftr", "footer"}} {
+			if t, ok := OwnText(d.secs, i, kind.file == "footer"); ok {
+				b := d.p.Header
+				if kind.tag == "ftr" {
+					b = d.p.Footer
+				}
+				if err := put(fmt.Sprintf("word/%sS%d.xml", kind.file, i), hf(kind.tag, b.Align, t)); err != nil {
+					return nil, err
+				}
+			}
 		}
 	}
 	for _, m := range d.media {
