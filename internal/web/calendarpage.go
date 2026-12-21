@@ -243,7 +243,13 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 			keys = append(keys, it.Key)
 		}
 	}
-	colors := calColors(prefs, uniq(append(keys, "me")))
+	var pins map[string]string
+	if pp, ok := s.calendar.(interface {
+		Pins(context.Context, string) (map[string]string, error)
+	}); ok {
+		pins, _ = pp.Pins(r.Context(), id.OrgID)
+	}
+	colors := calColors(prefs, pins, id.PrincipalID, uniq(append(keys, "me")))
 	for li := range lists {
 		for i := range lists[li].Items {
 			lists[li].Items[i].Color = colors[lists[li].Items[i].Key]
