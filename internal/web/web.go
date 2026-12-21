@@ -1665,6 +1665,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /app/meetings/{id}/join", s.postAppMeetingJoin)
 	authed.HandleFunc("GET /app/people", s.getAppPeople)
 	authed.HandleFunc("GET /app/forms", s.getAppForms)
+	authed.HandleFunc("GET /app/university", s.getAppUniversity)
 	authed.HandleFunc("GET /app/forms/{id}", s.getAppForm)
 	authed.HandleFunc("POST /app/forms/{id}/responses", s.postAppFormAnswer)
 	authed.HandleFunc("GET /app/time-off", s.getAppTimeOff)

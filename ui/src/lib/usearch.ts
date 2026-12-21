@@ -61,7 +61,7 @@ export const APP_LABELS: Record<string, string> = { hearth: 'Hearth', thoth: 'Th
 /** The glyph for a kind of thing, from what the API calls its type. */
 export function iconFor(type: string): string {
   const t = type.toLowerCase().replace(/[^a-z]+/g, '');
-  const known: Record<string, string> = { task: 'task', document: 'doc', wiki: 'doc', file: 'file', contact: 'contact', company: 'company', deal: 'deal', note: 'note', chat: 'chat', message: 'chat', channel: 'chat', mail: 'mail', person: 'person', event: 'plan', form: 'doc', ticket: 'task', article: 'doc', course: 'doc', lesson: 'doc' };
+  const known: Record<string, string> = { task: 'task', document: 'doc', wiki: 'doc', file: 'file', contact: 'contact', company: 'company', deal: 'deal', note: 'note', chat: 'chat', message: 'chat', channel: 'chat', mail: 'mail', person: 'person', event: 'plan', form: 'doc', training: 'task', ticket: 'task', article: 'doc', course: 'doc', lesson: 'doc' };
   if (known[t]) return known[t];
   if (/workorder/.test(t)) return 'workorder';
   if (/asset/.test(t)) return 'asset';

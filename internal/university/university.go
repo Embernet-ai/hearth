@@ -89,7 +89,10 @@ type Assignment struct {
 	EnrolledAt  *time.Time
 	CompletedAt *time.Time
 	Certificate string
-	CreatedAt   time.Time
+	// Progress is the percent of the course the platform last reported, 0 to 100, and ProgressAt is when.
+	Progress   float64
+	ProgressAt *time.Time
+	CreatedAt  time.Time
 }
 
 // Overdue is true when it is past due and not finished.
@@ -356,7 +359,7 @@ func (s *Service) SeedAssigners(ctx context.Context, orgID string, emails []stri
 			SELECT DISTINCT p.org_id, p.id FROM principals p
 			  JOIN `+signins+` i ON i.principal_id = p.id
 			 WHERE p.org_id = $1 AND p.status = 'active' AND i.email = $2
-			ON CONFLICT DO NOTHING`, orgID, e); err != nil {
+			ON CONFLICT (org_id, principal_id) DO UPDATE SET scope = 'all'`, orgID, e); err != nil {
 			return fmt.Errorf("university: seed assigner %s: %w", e, err)
 		}
 	}
@@ -414,23 +417,14 @@ func (s *Service) people(ctx context.Context, q, orgID string) ([]Person, error)
 
 // AddAssigner names another assigner. Only an assigner may.
 func (s *Service) AddAssigner(ctx context.Context, orgID, actorID, principalID string) error {
-	if ok, err := s.IsAssigner(ctx, orgID, actorID); err != nil {
-		return err
-	} else if !ok {
-		return ErrNotAssigner
-	}
-	_, err := s.db.Exec(ctx, `
-		INSERT INTO university_assigners (org_id, principal_id, added_by)
-		SELECT $1, p.id, $2 FROM principals p WHERE p.id = $3 AND p.org_id = $1 AND p.kind = 'user'
-		ON CONFLICT DO NOTHING`, orgID, actorID, principalID)
-	return err
+	return s.AddAssignerScoped(ctx, orgID, actorID, principalID, ScopeAll)
 }
 
 // RemoveAssigner takes one off. Only an assigner may, and the last one stays.
 func (s *Service) RemoveAssigner(ctx context.Context, orgID, actorID, principalID string) error {
-	if ok, err := s.IsAssigner(ctx, orgID, actorID); err != nil {
+	if acc, err := s.AccessOf(ctx, orgID, actorID); err != nil {
 		return err
-	} else if !ok {
+	} else if !acc.Global {
 		return ErrNotAssigner
 	}
 	var n int
@@ -472,9 +466,11 @@ func (s *Service) Assign(ctx context.Context, in AssignInput, task MakeTask) ([]
 	if !s.Available() {
 		return nil, errors.New("university: no learning platform is connected")
 	}
-	if ok, err := s.IsAssigner(ctx, in.OrgID, in.AssignerID); err != nil {
+	acc, err := s.AccessOf(ctx, in.OrgID, in.AssignerID)
+	if err != nil {
 		return nil, err
-	} else if !ok {
+	}
+	if !acc.Assign {
 		return nil, ErrNotAssigner
 	}
 	in.Course = strings.TrimSpace(in.Course)
@@ -486,6 +482,10 @@ func (s *Service) Assign(ctx context.Context, in AssignInput, task MakeTask) ([]
 	}
 	var out []Result
 	for _, pid := range in.People {
+		if !acc.Covers(in.AssignerID, pid) {
+			out = append(out, Result{PersonID: pid, Err: ErrOutOfScope})
+			continue
+		}
 		out = append(out, s.assignOne(ctx, in, pid, task))
 	}
 	return out, nil
@@ -584,7 +584,7 @@ func (s *Service) Complete(ctx context.Context, email, course, certificate strin
 	}
 	n := 0
 	for _, o := range list {
-		if _, err := s.db.Exec(ctx, `UPDATE university_assignments SET status = 'completed', completed_at = $2, certificate = $3 WHERE id = $1 AND status <> 'completed'`,
+		if _, err := s.db.Exec(ctx, `UPDATE university_assignments SET status = 'completed', completed_at = $2, certificate = $3, progress = 100, progress_at = now() WHERE id = $1 AND status <> 'completed'`,
 			o.id, completedOn, certificate); err != nil {
 			return n, err
 		}
@@ -645,6 +645,7 @@ func (s *Service) Poll(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.recordProgress(ctx, got)
 	for _, p := range got {
 		if !p.Completed {
 			continue
@@ -675,7 +676,7 @@ func (s *Service) Everyone(ctx context.Context, orgID string) ([]Assignment, err
 func (s *Service) list(ctx context.Context, where string, args ...any) ([]Assignment, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT a.id::text, a.org_id::text, a.principal_id::text, p.display_name, COALESCE(a.document_id::text,''), a.course, a.course_title,
-		       a.assigned_by::text, b.display_name, a.due_at, a.status, a.enroll_error, a.enrolled_at, a.completed_at, a.certificate, a.created_at
+		       a.assigned_by::text, b.display_name, a.due_at, a.status, a.enroll_error, a.enrolled_at, a.completed_at, a.certificate, a.progress, a.progress_at, a.created_at
 		  FROM university_assignments a
 		  JOIN principals p ON p.id = a.principal_id JOIN principals b ON b.id = a.assigned_by `+where+`
 		 ORDER BY (a.status = 'completed'), a.due_at NULLS LAST, a.created_at DESC LIMIT 1000`, args...)
@@ -687,10 +688,70 @@ func (s *Service) list(ctx context.Context, where string, args ...any) ([]Assign
 	for rows.Next() {
 		var a Assignment
 		if err := rows.Scan(&a.ID, &a.OrgID, &a.PrincipalID, &a.Person, &a.DocumentID, &a.Course, &a.CourseTitle, &a.AssignedBy, &a.AssignedByN,
-			&a.DueAt, &a.Status, &a.EnrollError, &a.EnrolledAt, &a.CompletedAt, &a.Certificate, &a.CreatedAt); err != nil {
+			&a.DueAt, &a.Status, &a.EnrollError, &a.EnrolledAt, &a.CompletedAt, &a.Certificate, &a.Progress, &a.ProgressAt, &a.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// recordProgress writes the percent the platform reported onto each open assignment it was about.
+func (s *Service) recordProgress(ctx context.Context, got []Progress) {
+	for _, p := range got {
+		if p.Completed {
+			continue
+		}
+		pct := min(max(p.Progress, 0), 100)
+		if _, err := s.db.Exec(ctx, `
+			UPDATE university_assignments a SET progress = $3, progress_at = now()
+			 WHERE a.course = $2 AND a.status <> 'completed'
+			   AND EXISTS (SELECT 1 FROM `+signins+` i WHERE i.principal_id = a.principal_id AND i.email = lower($1))`, p.User, p.Course, pct); err != nil {
+			s.log.WarnContext(ctx, "university: record progress", "user", p.User, "course", p.Course, "error", err)
+		}
+	}
+}
+
+// RefreshPerson asks the platform where one person stands on what they still have open and records it, so the screen they are looking at is
+// current to the minute and not to the last poll. It never fails the page: a platform that is slow or down leaves what Poll last wrote.
+func (s *Service) RefreshPerson(ctx context.Context, orgID, personID string) {
+	if !s.Available() {
+		return
+	}
+	email, err := s.emailOf(ctx, personID)
+	if err != nil {
+		return
+	}
+	rows, err := s.db.Query(ctx, `SELECT course FROM university_assignments WHERE org_id = $1 AND principal_id = $2 AND status = 'enrolled'`, orgID, personID)
+	if err != nil {
+		return
+	}
+	var pairs []Pair
+	for rows.Next() {
+		var c string
+		if rows.Scan(&c) == nil {
+			pairs = append(pairs, Pair{User: email, Course: c})
+		}
+	}
+	rows.Close()
+	if len(pairs) == 0 {
+		return
+	}
+	got, err := s.platform.Status(ctx, pairs)
+	if err != nil {
+		return
+	}
+	s.recordProgress(ctx, got)
+	for _, p := range got {
+		if !p.Completed {
+			continue
+		}
+		on := s.now()
+		if t, err := time.Parse("2006-01-02", p.CompletedOn); err == nil {
+			on = t
+		}
+		if _, err := s.Complete(ctx, p.User, p.Course, p.Certificate, on); err != nil {
+			s.log.WarnContext(ctx, "university: complete", "user", p.User, "course", p.Course, "error", err)
+		}
+	}
 }

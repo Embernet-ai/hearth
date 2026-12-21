@@ -385,3 +385,23 @@ func TestOnePersonsAnswerIsNeverHandedToAnother(t *testing.T) {
 		t.Fatalf("two people shared one answer: %d calls", ops.calls)
 	}
 }
+
+type trainingFake struct{ hits []EntryHit }
+
+func (f trainingFake) Training(ctx context.Context, o, p, q string, limit int) ([]EntryHit, error) {
+	return f.hits, nil
+}
+
+func TestTrainingIsASourceOfItsOwnAndRestrictedAccountsDoNotGetIt(t *testing.T) {
+	s := &Service{Docs: docsFake{}, Training: trainingFake{hits: []EntryHit{{ID: "a1", Title: "Safety 101", Detail: "You, overdue", Href: "/university", Status: "Overdue", Owner: "You"}}}}
+	got, _ := collect(s, alice, "safety", SourceTraining)
+	ev, ok := got[SourceTraining]
+	if !ok || len(ev.Groups) != 1 || ev.Groups[0].Key != "training" || ev.Groups[0].Label != "Training" || ev.Groups[0].Items[0].Href != "/university" {
+		t.Fatalf("training results: %+v", got)
+	}
+	who := alice
+	who.Restricted = true
+	if got, _ := collect(s, who, "safety"); got[SourceTraining].Source != "" {
+		t.Fatalf("a restricted account was searched for training: %v", got)
+	}
+}

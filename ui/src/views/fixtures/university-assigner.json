@@ -1,9 +1,12 @@
 {
   "Title": "University",
   "UniversityOn": true,
+  "Wide": true,
   "Uni": {
     "Available": true,
+    "Level": "executive",
     "CanAssign": true,
+    "CanName": true,
     "OpenURL": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms",
     "Courses": [
       {
@@ -13,6 +16,7 @@
         "Lessons": 6
       }
     ],
+    "CourseErr": "",
     "People": [
       {
         "ID": "p1",
@@ -23,8 +27,14 @@
         "ID": "p2",
         "Name": "Ben Ray",
         "Email": "ben@example.com"
+      },
+      {
+        "ID": "p3",
+        "Name": "Cy Lee",
+        "Email": "cy@example.com"
       }
     ],
+    "Preselect": "p1",
     "Assigners": [
       {
         "ID": "p2",
@@ -34,44 +44,148 @@
     ],
     "Mine": [
       {
-        "ID": "a1",
-        "Course": "safety-101",
-        "CourseTitle": "Safety 101",
+        "ID": "a4",
+        "Person": "Ana Diaz",
+        "PersonID": "p1",
+        "Course": "embernet-101",
+        "CourseTitle": "EmberNet 101",
         "AssignedBy": "Ben Ray",
-        "Due": "2026-12-01",
+        "Due": "2027-01-15",
         "Status": "enrolled",
-        "StatusLabel": "Overdue",
-        "Overdue": true,
-        "TaskHref": "/documents/d1",
-        "OpenHref": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms%2Fcourses%2Fsafety-101"
+        "StatusLabel": "In progress",
+        "Certificate": "",
+        "Error": "",
+        "TaskHref": "",
+        "CompletedOn": "",
+        "AssignedOn": "2026-11-20",
+        "OpenHref": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms%2Fcourses%2Fsafety-101",
+        "CertView": "",
+        "CertDownload": "",
+        "Progress": 65,
+        "Overdue": false
       }
     ],
-    "All": [
+    "Team": [
       {
-        "ID": "a1",
+        "ID": "p1",
+        "Name": "Ana Diaz",
+        "Email": "ana@example.com",
+        "AssignHref": "/university?assign=p1#assign",
+        "Total": 1,
+        "Done": 0,
+        "Open": 1,
+        "Overdue": 1,
+        "Rows": [
+          {
+            "ID": "b1",
+            "Person": "Ana Diaz",
+            "PersonID": "p1",
+            "Course": "safety-101",
+            "CourseTitle": "Safety 101",
+            "AssignedBy": "Ben Ray",
+            "Due": "2026-12-01",
+            "Status": "enrolled",
+            "StatusLabel": "Overdue",
+            "Certificate": "",
+            "Error": "",
+            "TaskHref": "",
+            "CompletedOn": "",
+            "AssignedOn": "2026-11-20",
+            "OpenHref": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms%2Fcourses%2Fsafety-101",
+            "CertView": "",
+            "CertDownload": "",
+            "Progress": 40,
+            "Overdue": true
+          }
+        ]
+      },
+      {
+        "ID": "p3",
+        "Name": "Cy Lee",
+        "Email": "cy@example.com",
+        "AssignHref": "/university?assign=p3#assign",
+        "Total": 1,
+        "Done": 1,
+        "Open": 0,
+        "Overdue": 0,
+        "Rows": [
+          {
+            "ID": "b2",
+            "Person": "Cy Lee",
+            "PersonID": "p3",
+            "Course": "safety-101",
+            "CourseTitle": "Safety 101",
+            "AssignedBy": "Ben Ray",
+            "Due": "",
+            "Status": "completed",
+            "StatusLabel": "Done",
+            "Certificate": "CERT-2",
+            "Error": "",
+            "TaskHref": "",
+            "CompletedOn": "2026-12-02",
+            "AssignedOn": "2026-11-20",
+            "OpenHref": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms%2Fcourses%2Fsafety-101",
+            "CertView": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Fapi%2Fmethod%2Ffrappe.utils.print_format.download_pdf%3Fdoctype%3DLMS%2BCertificate%26name%3DCERT-2%26no_letterhead%3D1",
+            "CertDownload": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Fapi%2Fmethod%2Ffrappe.utils.print_format.download_pdf%3Fdoctype%3DLMS%2BCertificate%26name%3DCERT-2%26no_letterhead%3D1",
+            "Progress": 100,
+            "Overdue": false
+          }
+        ]
+      },
+      {
+        "ID": "p4",
+        "Name": "Di Park",
+        "Email": "di@example.com",
+        "AssignHref": "/university?assign=p4#assign",
+        "Total": 0,
+        "Done": 0,
+        "Open": 0,
+        "Overdue": 0,
+        "Rows": null
+      }
+    ],
+    "ByCourse": [
+      {
+        "Course": "safety-101",
+        "Title": "Safety 101",
+        "Total": 2,
+        "Done": 1,
+        "Open": 1,
+        "Overdue": 1,
+        "Behind": [
+          "Ana Diaz"
+        ]
+      }
+    ],
+    "Behind": [
+      {
+        "ID": "b1",
         "Person": "Ana Diaz",
+        "PersonID": "p1",
         "Course": "safety-101",
         "CourseTitle": "Safety 101",
         "AssignedBy": "Ben Ray",
         "Due": "2026-12-01",
         "Status": "enrolled",
         "StatusLabel": "Overdue",
-        "Overdue": true,
-        "OpenHref": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms%2Fcourses%2Fsafety-101"
-      },
-      {
-        "ID": "a2",
-        "Person": "Cy Lee",
-        "Course": "safety-101",
-        "CourseTitle": "Safety 101",
-        "AssignedBy": "Ben Ray",
-        "Due": "",
-        "Status": "completed",
-        "StatusLabel": "Done",
-        "Certificate": "CERT-1",
-        "Overdue": false,
-        "OpenHref": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms%2Fcourses%2Fsafety-101"
+        "Certificate": "",
+        "Error": "",
+        "TaskHref": "",
+        "CompletedOn": "",
+        "AssignedOn": "2026-11-20",
+        "OpenHref": "https://university.example.com/api/method/emberops_vord.sso.start?redirect_to=%2Flms%2Fcourses%2Fsafety-101",
+        "CertView": "",
+        "CertDownload": "",
+        "Progress": 40,
+        "Overdue": true
       }
-    ]
+    ],
+    "MineOpen": 1,
+    "MineDone": 0,
+    "MineOverdue": 0,
+    "TeamOpen": 1,
+    "TeamDone": 1,
+    "TeamOverdue": 1,
+    "Notice": ""
   }
 }
