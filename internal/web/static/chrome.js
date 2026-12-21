@@ -460,12 +460,14 @@
   };
 
   // ---------------------------------------------------------------- Back
-  // The arrow at the start of an editor's header goes back to where the person came from. The app keeps how many of its own pages sit behind the one
-  // on screen in history.state.d (ui/src/lib/router.svelte.ts); at 0 the file was opened straight from a link, so Back goes to the editor's own list,
-  // through a link click so the app moves there without a reload.
+  // The arrow at the start of an editor's header goes back to where the person came from. That is history when the app moved here from one of its own
+  // pages (history.state.d counts them, ui/src/lib/router.svelte.ts) or the browser loaded this page from a page of the same site (New in Files posts and
+  // redirects, so the page before it is the referrer). A file opened straight from a link, a bookmark or another site has neither, so Back goes to the
+  // editor's own list, through a link click so the app moves there without a reload.
   HC.goBack = function (list) {
-    var st = window.history.state, d = st && typeof st.d === "number" ? st.d : 0;
-    if (d > 0) { window.history.back(); return; }
+    var st = window.history.state, d = st && typeof st.d === "number" ? st.d : 0, same = false;
+    try { same = !!document.referrer && new URL(document.referrer).origin === window.location.origin; } catch (e) { same = false; }
+    if ((d > 0 || same) && window.history.length > 1) { window.history.back(); return; }
     var a = el("a"); a.href = list; a.hidden = true; document.body.appendChild(a); a.click(); a.remove();
   };
 
