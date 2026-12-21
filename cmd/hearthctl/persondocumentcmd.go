@@ -5,6 +5,11 @@ package main
 //
 //	hearthctl person-document -as ADMIN -person EMAIL -name NAME -file PATH [-description D] [-expires YYYY-MM-DD]   what would be filed
 //	hearthctl person-document -as ADMIN -person EMAIL -name NAME -file PATH ... -apply                               file it
+//	hearthctl person-document ... -replace -apply   when a live document of that name exists, file the new one and archive the old
+//
+// -replace archives the old document through schedule.Service.ArchiveDocument, the call POST /v1/schedule/documents/{id}/archive
+// makes, so it stays restorable and is checked as the -as manager. The new file is stored and filed first, so the person is never
+// left without one; if the archive then fails, both stay live and a second -replace run archives both and files once more.
 //
 // The PDF goes into Files the way an upload does (a PDF document that owns the stored file), the person is given view on it so
 // they can open their own certificate, and the profile document is added through schedule.Service.AddDocument, the call
@@ -39,12 +44,15 @@ type personDocInput struct {
 	Name, Description, Filename string
 	Data                        []byte
 	Expires                     *time.Time
+	Replace                     bool // archive the live documents of this name once the new one is filed
 }
 
 // personDocDeps are the four things a run does, so a test can stand in for the database and the object store.
 type personDocDeps struct {
 	manages  func(ctx context.Context, orgID, actorID string) (bool, error)
 	existing func(ctx context.Context, personID, name string) (bool, error)
+	liveIDs  func(ctx context.Context, personID, name string) ([]string, error) // for -replace
+	archive  func(ctx context.Context, orgID, actorID, id string) error         // for -replace
 	store    func(ctx context.Context, orgID, actorID, personID string, in personDocInput) (fileID string, err error)
 	add      func(ctx context.Context, orgID, actorID, personID string, d schedule.Document) error
 }
@@ -87,6 +95,9 @@ func filePersonDocument(ctx context.Context, d personDocDeps, orgID, actorID, pe
 	if in.Expires != nil {
 		exp = "expires " + in.Expires.Format("2006-01-02")
 	}
+	if have && in.Replace {
+		return replacePersonDocument(ctx, d, orgID, actorID, personID, personLabel, in, apply, w, exp)
+	}
 	if have {
 		fmt.Fprintf(w, "%s already has %q on their profile, nothing to do\n", personLabel, in.Name)
 		return nil
@@ -106,6 +117,35 @@ func filePersonDocument(ctx context.Context, d personDocDeps, orgID, actorID, pe
 	return nil
 }
 
+// replacePersonDocument files the new document, then archives the ones that were live under that name before it.
+func replacePersonDocument(ctx context.Context, d personDocDeps, orgID, actorID, personID, personLabel string, in personDocInput, apply bool, w io.Writer, exp string) error {
+	if d.liveIDs == nil || d.archive == nil {
+		return errors.New("-replace is not wired")
+	}
+	old, err := d.liveIDs(ctx, personID, in.Name)
+	if err != nil {
+		return err
+	}
+	if !apply {
+		fmt.Fprintf(w, "would replace %d live %q on %s with %s (%d bytes, %s); the old one is archived, not deleted; nothing written, add -apply\n", len(old), in.Name, personLabel, in.Filename, len(in.Data), exp)
+		return nil
+	}
+	fileID, err := d.store(ctx, orgID, actorID, personID, in)
+	if err != nil {
+		return fmt.Errorf("store the file: %w", err)
+	}
+	if err := d.add(ctx, orgID, actorID, personID, schedule.Document{Name: in.Name, Description: in.Description, FileKey: fileID, ExpiresOn: in.Expires}); err != nil {
+		return fmt.Errorf("the file %s is stored but the profile document was not added, the old one is untouched: %w", fileID, err)
+	}
+	for _, id := range old {
+		if err := d.archive(ctx, orgID, actorID, id); err != nil {
+			return fmt.Errorf("the new document is filed (file %s) but archiving the old one %s failed: %w", fileID, id, err)
+		}
+	}
+	fmt.Fprintf(w, "replaced %q on %s: file %s, open it at /pdf/%s; archived %d old\n", in.Name, personLabel, fileID, fileID, len(old))
+	return nil
+}
+
 func runPersonDocument(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("person-document", flag.ExitOnError)
 	dsn := envFlag(fs, "dsn", "HEARTH_DATABASE_URL", "Postgres URL, or HEARTH_DATABASE_URL")
@@ -115,6 +155,7 @@ func runPersonDocument(ctx context.Context, args []string) error {
 	file := fs.String("file", "", "the PDF to file (required)")
 	desc := fs.String("description", "", "a line about it")
 	expires := fs.String("expires", "", "when it runs out, YYYY-MM-DD (empty for never)")
+	replace := fs.Bool("replace", false, "when a live document of that name exists, archive it and file this one in its place")
 	apply := fs.Bool("apply", false, "file it (the default is a dry run that writes nothing)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -125,7 +166,7 @@ func runPersonDocument(ctx context.Context, args []string) error {
 	if strings.TrimSpace(*dsn) == "" {
 		return errors.New("a database is required: -dsn or HEARTH_DATABASE_URL")
 	}
-	in := personDocInput{Name: *name, Description: *desc, Filename: filepath.Base(*file)}
+	in := personDocInput{Name: *name, Description: *desc, Filename: filepath.Base(*file), Replace: *replace}
 	if *expires != "" {
 		t, err := time.Parse("2006-01-02", *expires)
 		if err != nil {
@@ -169,6 +210,25 @@ func runPersonDocument(ctx context.Context, args []string) error {
 			err := pools.Web.QueryRow(ctx, `SELECT count(*) FROM principal_documents WHERE principal_id = $1 AND name = $2 AND archived_at IS NULL`,
 				personID, name).Scan(&n)
 			return n > 0, err
+		},
+		liveIDs: func(ctx context.Context, personID, name string) ([]string, error) {
+			rows, err := pools.Web.Query(ctx, `SELECT id::text FROM principal_documents WHERE principal_id = $1 AND name = $2 AND archived_at IS NULL ORDER BY created_at`, personID, name)
+			if err != nil {
+				return nil, err
+			}
+			defer rows.Close()
+			var ids []string
+			for rows.Next() {
+				var id string
+				if err := rows.Scan(&id); err != nil {
+					return nil, err
+				}
+				ids = append(ids, id)
+			}
+			return ids, rows.Err()
+		},
+		archive: func(ctx context.Context, orgID, actorID, id string) error {
+			return sched.ArchiveDocument(ctx, orgID, actorID, id)
 		},
 		add: func(ctx context.Context, orgID, actorID, personID string, d schedule.Document) error {
 			_, err := sched.AddDocument(ctx, orgID, actorID, personID, d)
