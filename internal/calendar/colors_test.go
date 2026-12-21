@@ -1,6 +1,7 @@
 package calendar
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"testing"
@@ -71,3 +72,9 @@ func hue(r, g, b int) float64 {
 	}
 	return h
 }
+
+// the page asks the calendar it holds, which is the recurring wrapper, so the wrapper must pass pins through
+var _ interface {
+	Pins(context.Context, string) (map[string]string, error)
+	SetPin(context.Context, string, string, string) error
+} = (*Recurring)(nil)
