@@ -3,10 +3,14 @@ package auth_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/authz"
+	"github.com/Embernet-ai/hearth/internal/emberops"
+	"github.com/Embernet-ai/hearth/internal/platform/secret"
+	"golang.org/x/oauth2"
 )
 
 // A signed search from the University's host acts as the named person with the identity a session would give: a contractor stays narrowed, an
@@ -58,5 +62,59 @@ func TestActAsGivesASessionsIdentityAndRefusesASuspendedPerson(t *testing.T) {
 	}
 	if _, _, err := svc.PrincipalByEmail(ctx, "gus@example.com"); !errors.Is(err, auth.ErrNoPerson) {
 		t.Errorf("a suspended person was found: %v", err)
+	}
+}
+
+// With Vord tokens on, a signed search acts with the person's own newest live session's tokens, never another person's and never an expired one.
+func TestActAsCarriesThePersonsOwnVordTokensOnly(t *testing.T) {
+	db := freshInstall(t)
+	ctx := context.Background()
+	svc := auth.New(db, authz.New(db), false)
+	box, err := secret.New([]byte("0123456789abcdef0123456789abcdef"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.EnableVordTokens(box, &oauth2.Config{ClientID: "hearth", Endpoint: oauth2.Endpoint{TokenURL: "http://127.0.0.1:1/token"}})
+	owner, err := svc.Setup(ctx, "Fireball", "Pat", "owner@example.com", "a-long-enough-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var orgID string
+	if err := db.QueryRow(ctx, `SELECT id::text FROM orgs LIMIT 1`).Scan(&orgID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `SELECT audit_purge_org($1)`, orgID) })
+	ann, err := svc.AddPerson(ctx, orgID, owner, "Ann", "ann@example.com", "a-long-enough-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bob, err := svc.AddPerson(ctx, orgID, owner, "Bob", "bob@example.com", "a-long-enough-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(id, principal string, live bool) {
+		exp := "now() + interval '1 hour'"
+		if !live {
+			exp = "now() - interval '1 hour'"
+		}
+		if _, err := db.Exec(ctx, `INSERT INTO sessions (id, principal_id, org_id, expires_at, vord_tokens) VALUES (decode($1,'hex'), $2, $3, `+exp+`, '\x0102')`, id, principal, orgID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(strings.Repeat("aa", 32), bob, true)  // somebody else's live session
+	add(strings.Repeat("bb", 32), ann, false) // her own, expired
+	has := func(p string) bool {
+		c, err := svc.ActAs(ctx, orgID, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return emberops.UserFrom(c) != nil
+	}
+	if has(ann) {
+		t.Error("a person with no live session of their own got a token")
+	}
+	add(strings.Repeat("cc", 32), ann, true)
+	if !has(ann) {
+		t.Error("a person with a live session holding tokens got none")
 	}
 }
