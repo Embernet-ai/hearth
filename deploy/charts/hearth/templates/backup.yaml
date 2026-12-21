@@ -184,22 +184,19 @@ spec:
     requests:
       storage: {{ .Values.backup.second.persistence.size }}
 ---
-# Binds the second volume the moment the release is installed or upgraded. A class that waits for its first consumer (local-path, a
+# Binds the second volume the moment the release is installed or upgraded. It is a plain release object named for the revision, not a
+# Helm hook, because Fleet does not run hooks and left the claim Pending on KnarrTek after 2.56.23; the next upgrade replaces it. A class that waits for its first consumer (local-path, a
 # default on k3s) leaves the claim Pending until something mounts it, and the only thing that does is the nightly job, which can be a
 # day away: the release then reads as not ready for that long (Fleet showed WorkloadBroken on knarrtek-hearth after 2.56.21). This
-# job mounts the claim and exits, so the claim is Bound before the upgrade finishes. It does nothing else and is removed once it succeeds.
+# job mounts the claim and exits, so the claim is Bound before the upgrade finishes. It does nothing else.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "hearth.fullname" . }}-backup-second-bind
+  name: {{ include "hearth.fullname" . }}-backup-second-bind-r{{ .Release.Revision }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "hearth.labels" . | nindent 4 }}
     app.kubernetes.io/component: backup
-  annotations:
-    helm.sh/hook: post-install,post-upgrade
-    helm.sh/hook-weight: "5"
-    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
 spec:
   backoffLimit: 3
   activeDeadlineSeconds: 240
