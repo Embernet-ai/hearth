@@ -20,6 +20,8 @@
   let q = $state('');
   let hits = $state<any[] | null>(null);
   const me = pg?.Identity?.PrincipalID;
+  // Only an admin makes a site (the server refuses everybody else); the owner or a super admin, the same test as the rail's Admin entry.
+  const canCreate = !!(pg?.IsAdmin || pg?.Can?.super_admin);
   async function load() {
     const r = await fetch('/sites/api', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
     const j = await r.json().catch(() => ({}));
@@ -71,7 +73,7 @@
     <h1>Sites</h1>
     <div class="row">
       <input type="search" placeholder="Search sites and pages" aria-label="Search sites and pages" bind:value={q} oninput={typed} data-sites-search>
-      <button type="button" onclick={() => (making = !making)} data-site-new aria-expanded={making}>{making ? 'Close' : 'Create site'}</button>
+      {#if canCreate}<button type="button" onclick={() => (making = !making)} data-site-new aria-expanded={making}>{making ? 'Close' : 'Create site'}</button>{/if}
     </div>
   </div>
   <p class="muted">Your company's intranet. Each department and project has its own site, with news, its documents, its tasks, quick links, events and people. Published, a site is also at <code>/s/your-address</code> for anybody with the link.</p>
@@ -85,7 +87,7 @@
 
   <div class="sl-grid">
     <div class="sl-main">
-      <details class="sl-make card" data-site-make-panel open={making}>
+      {#if canCreate}<details class="sl-make card" data-site-make-panel open={making}>
           <summary><b>Create a site</b></summary>
           <div class="stack">
             <div class="row wrap">
@@ -98,7 +100,7 @@
             <label>Start from <select bind:value={template}><option value="">{kind === 'team' ? 'Team home' : 'Communication home'}</option>{#each starts as t}<option value={t.id}>{t.name}</option>{/each}</select></label>
             <div class="row"><button type="button" onclick={make} data-site-make>Make the site</button></div>
           </div>
-      </details>
+      </details>{/if}
 
       {#if following.length}<h2>Following</h2><ul class="sl-list" data-sites-following>{#each following as s (s.id)}{@render card(s)}{/each}</ul>{/if}
       {#if frequent.length}<h2>Frequent</h2><ul class="sl-list" data-sites-frequent>{#each frequent as s (s.id)}{@render card(s)}{/each}</ul>{/if}

@@ -1,16 +1,16 @@
 import { describe, expect, test } from 'vitest';
-import { groups, mine, visibleItems } from '../lib/rail';
+import { groups, mine, tail, visibleItems } from '../lib/rail';
 import { draw, page, text } from './testing/draw';
 
 const labels = (g: string, pg: any) => visibleItems(groups.find((x) => x.heading === g)!.items, pg).map((i) => i.label);
 
 describe('the top group of the rail', () => {
-  test('has no Inbox and no Mail: notifications are the bell, and the Outbox is the offline queue, not mail', () => {
+  test('has no Inbox and no Mail: notifications are the bell, and the Outbox is a Settings tab, not mail and not a rail entry', () => {
     const top = visibleItems(mine.items, page()).map((i) => i.label);
     expect(top).not.toContain('Inbox');
     expect(top).not.toContain('Mail');
-    expect(top).toContain('Outbox');
-    expect(mine.items.find((i) => i.label === 'Outbox')!.on!('/outbox')).toBe(true);
+    expect(top).not.toContain('Outbox');
+    expect(tail.find((i) => i.label === 'Settings')!.on!('/outbox')).toBe(true);
   });
 });
 

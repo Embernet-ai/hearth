@@ -54,12 +54,9 @@ export const mine: RailGroup = {
     { label: 'Tools', href: '/tools', show: (pg) => !!pg.ToolsOn },
     // Schedule & Time holds My time (/time) and Time off (/time-off) as its own tabs.
     { label: 'Schedule & Time', href: '/schedule', badge: (pg) => (pg.SchedulePending ?? 0) + (pg.ApprovalsWaiting ?? 0) || undefined, on: (p) => p.startsWith('/schedule') || p === '/time' || p === '/time-off' || p === '/time/approvals' || p === '/reports/time' || p === '/workload' },
-    { label: 'Assistant', href: '/assistant' },
-    // Quick notes and checklists of your own, as Keep has them.
-    { label: 'Notes', href: '/notes', on: pre('/notes') },
+    // The wiki and the knowledge base are one thing and it lives in EmberOps: this opens it, directly above University (Patrick 2026-12-21).
+    { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/knowledge-base' : ''), show: (pg) => !!pg.KBURL },
     { label: 'University', href: '/university', show: (pg) => !!pg.UniversityOn, on: pre('/university') },
-    // Not mail: what was done away from a signal and what waits for a decision. It was listed under Mail, so it keeps its count here.
-    { label: 'Outbox', href: '/outbox', badge: (pg) => pg.Undecided, on: eq('/outbox') },
   ],
 };
 
@@ -98,7 +95,7 @@ export const groups: RailGroup[] = [
       // Small team websites built from blocks, as Google Sites does. Moved out of Mine into Work (Patrick 2026-12-21).
       { label: 'Sites', href: '/sites', on: pre('/sites') },
       // The wiki and the knowledge base are one thing, and it lives in EmberOps. An install with no EmberOps keeps its own wiki here.
-      // Hearth's own wiki, only where there is no EmberOps. With EmberOps, the Knowledge base entry sits above Settings (tail).
+      // Hearth's own wiki, only where there is no EmberOps. With EmberOps, the Knowledge base entry sits above University (Mine).
       { label: 'Wiki', href: '/wiki', on: pre('/wiki'), show: (pg) => !pg.KBURL },
     ],
   },
@@ -115,7 +112,7 @@ export const groups: RailGroup[] = [
 ];
 
 const settingsPaths = ['/settings', '/account', '/people', '/teams', '/rules', '/agents', '/settings/mail', '/integrations',
-  '/audit', '/ops/jobs', '/settings/retention', '/settings/ediscovery', '/settings/matters', '/settings/usage', '/settings/devices', '/settings/assistant', '/settings/mailserver', '/settings/booking', '/time/imported', '/settings/tutorial', '/departments/request', '/archive', '/tags', '/github', '/import'];
+  '/audit', '/ops/jobs', '/settings/retention', '/settings/ediscovery', '/settings/matters', '/settings/usage', '/settings/devices', '/settings/assistant', '/settings/mailserver', '/settings/booking', '/time/imported', '/settings/tutorial', '/departments/request', '/archive', '/tags', '/github', '/import', '/outbox'];
 
 /**
  * Admin: the management pages that used to sit in Work, CRM, Marketing and the foot of the rail. Every item keeps the gate it had.
@@ -148,9 +145,8 @@ export const adminItems: AdminItem[] = [
 
 export const tail: RailItem[] = [
   { label: 'Admin', href: '/admin', on: (p) => p === '/admin' || adminItems.some((i) => isOn(i, p)), badge: (pg) => pg.ApprovalsWaiting, show: isAdmin },
-  // The wiki and the knowledge base are one thing and it lives in EmberOps: this opens it, directly above Settings (Patrick 2026-12-20).
-  { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/knowledge-base' : ''), show: (pg) => !!pg.KBURL },
-  { label: 'Settings', href: '/settings', on: (p) => settingsPaths.includes(p) },
+  // Settings holds the Outbox as a tab (Patrick 2026-12-21), so its count of what still waits on a decision rides here and Settings stays lit on /outbox.
+  { label: 'Settings', href: '/settings', badge: (pg) => pg.Undecided, on: (p) => settingsPaths.includes(p) },
 ];
 
 export function isOn(item: RailItem, path: string): boolean {

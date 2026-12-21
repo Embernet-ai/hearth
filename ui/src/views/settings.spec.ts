@@ -36,20 +36,25 @@ describe('settings: tabs', () => {
   const shown = (d: Document) => [...d.querySelectorAll('[role="tabpanel"]')].filter((p) => !p.hasAttribute('hidden'));
   test('an ordinary account has the personal tabs only, the first one open', () => {
     const d = draw('settings', fixture('settings-nobody'));
-    expect(tabs(d).map((t) => t.getAttribute('href'))).toEqual(['account', 'notifications', 'phone', 'blocklist', 'booking', 'worktools', 'archive', 'tutorial'].map((i) => `/settings?tab=${i}`));
+    expect(tabs(d).map((t) => t.getAttribute('href'))).toEqual(['account', 'notifications', 'outbox', 'phone', 'blocklist', 'booking', 'worktools', 'archive', 'tutorial'].map((i) => `/settings?tab=${i}`));
     expect(shown(d).map((p) => p.id)).toEqual(['settab-account']);
     expect(tabs(d).filter((t) => t.getAttribute('aria-selected') === 'true')).toHaveLength(1);
   });
-  test('the owner has all fourteen sections, each tab pointing at its own panel', () => {
+  test('the owner has all fifteen sections, each tab pointing at its own panel', () => {
     const d = draw('settings', fixture('settings-everything', { ConnectorsOn: true }));
-    expect(tabs(d)).toHaveLength(14);
+    expect(tabs(d)).toHaveLength(15);
     for (const t of tabs(d)) {
       const panel = d.getElementById(t.getAttribute('aria-controls')!);
       expect(panel, t.textContent ?? '').not.toBeNull();
       expect(panel!.getAttribute('aria-labelledby')).toBe(t.id);
       expect(panel!.querySelectorAll('a.settinglink').length, t.textContent ?? '').toBeGreaterThan(0);
     }
-    expect(d.querySelectorAll('a.settinglink')).toHaveLength(33);
+    expect(d.querySelectorAll('a.settinglink')).toHaveLength(34);
+  });
+  test('the Outbox is a tab for everybody, and its panel opens the offline queue', () => {
+    const d = draw('settings', fixture('settings-nobody'));
+    expect(tabs(d).map((t) => t.textContent)).toContain('Outbox');
+    expect(d.querySelector('#settab-outbox a.settinglink[href="/outbox"]')).not.toBeNull();
   });
   test('a finance account sees the Billing tab and no other administration tab', () => {
     const d = draw('settings', fixture('settings-finance'));
