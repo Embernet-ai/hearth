@@ -28,6 +28,12 @@ func (s *Server) createSpace(w http.ResponseWriter, r *http.Request) {
 		s.plantFail(w, r, err, "you cannot add a space there")
 		return
 	}
+	// A department or a project has its site from the moment it exists.
+	if s.sites != nil {
+		if err := s.sites.EnsureForSpaces(r.Context(), id.OrgID); err != nil {
+			s.log.Warn("site for the new space", "error", err)
+		}
+	}
 	http.Redirect(w, r, adminDepartmentsPath, http.StatusSeeOther)
 }
 
