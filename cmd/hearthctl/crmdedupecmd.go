@@ -30,6 +30,8 @@ func runCRMDedupe(ctx context.Context, args []string) error {
 	as := fs.String("as", "", "email of the super admin merging (required)")
 	typ := fs.String("type", "both", "contact, company or both")
 	apply := fs.Bool("apply", false, "do it. Without this only the plan is printed")
+	into := fs.String("into", "", "with -from: fold this one record into the one named here, instead of planning groups (needs -type contact or company and -apply)")
+	from := fs.String("from", "", "the record to fold in and archive, with -into")
 	limit := fs.Int("limit", 0, "fold at most this many groups, in plan order, then stop (0 for all): a batch")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -71,6 +73,16 @@ func runCRMDedupe(ctx context.Context, args []string) error {
 	}
 	svc := crm.New(pools.Web, az)
 	fmt.Printf("acting as %s, super admin: %v\n", *as, actor.Super())
+	if *into != "" || *from != "" {
+		if *into == "" || *from == "" || len(kinds) != 1 || !*apply {
+			return errors.New("-into and -from go together with -type contact or company and -apply")
+		}
+		if err := svc.Merge(ctx, orgID, actor, kinds[0], *into, []string{*from}); err != nil {
+			return err
+		}
+		fmt.Printf("MERGED\t%s\t%s\tinto\t%s\n", kinds[0], *from, *into)
+		return nil
+	}
 	for _, k := range kinds {
 		if err := dedupeKind(ctx, svc, orgID, actor, k, *apply, *limit); err != nil {
 			return err
