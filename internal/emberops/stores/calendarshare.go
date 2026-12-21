@@ -197,3 +197,14 @@ func (s *Calendar) ExecutiveSpace(ctx context.Context, orgID string) (string, er
 }
 
 func (s *Calendar) PrivateEvents() bool { return false }
+
+// ExecutiveTeam is the people in the Executive area, whom the Executive Calendar gathers. The area and its people are Hearth's own rows,
+// so the Postgres service answers; without it the page found nobody but the viewer, and Eric's and Yessid's events never showed.
+var _ calendar.ExecutiveTeam = (*Calendar)(nil)
+
+func (s *Calendar) ExecutiveTeam(ctx context.Context, orgID string) ([]calendar.Person, error) {
+	if t, ok := s.Store.(calendar.ExecutiveTeam); ok {
+		return t.ExecutiveTeam(ctx, orgID)
+	}
+	return nil, nil
+}
