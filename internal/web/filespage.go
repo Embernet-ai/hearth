@@ -121,6 +121,9 @@ func fileRow(d *docs.Document) FileRow {
 		}
 	default:
 		r.KindLabel, r.Href = "Documents", "/documents/"+d.ID
+		if docOpensInEditor(d.Kind, false) {
+			r.Href = "/write/" + d.ID
+		}
 		if r.Title == "" {
 			r.Title = "Untitled document"
 		}

@@ -322,6 +322,9 @@ func (r *runner) signIn(email, password string) bool {
 
 var docIDRe = regexp.MustCompile(`/documents/([0-9a-f-]{36})`)
 
+// A document made as kind doc opens on the editor, /write/<id>; its card is /documents/<id>?card=1.
+var docOrWriteIDRe = regexp.MustCompile(`/(?:documents|write)/([0-9a-f-]{36})`)
+
 func (r *runner) createWorkOrder() string {
 	resp, err := r.client.PostForm(r.base+"/documents", url.Values{
 		"kind":  {"task"},
@@ -1346,7 +1349,7 @@ func (r *runner) documentsBehaveLikeDocuments() {
 	}
 	resp.Body.Close()
 	docID := ""
-	if m := docIDRe.FindStringSubmatch(resp.Request.URL.Path); len(m) == 2 {
+	if m := docOrWriteIDRe.FindStringSubmatch(resp.Request.URL.Path); len(m) == 2 {
 		docID = m[1]
 	}
 	if docID == "" {
@@ -1359,7 +1362,7 @@ func (r *runner) documentsBehaveLikeDocuments() {
 		}
 	}()
 
-	page := r.get("/documents/" + docID)
+	page := r.get("/documents/" + docID + "?card=1")
 	r.check("a heading renders as a heading",
 		strings.Contains(page, "<h1>Restart procedure</h1>") &&
 			strings.Contains(page, "<strong>before</strong>"),
@@ -1378,7 +1381,7 @@ func (r *runner) documentsBehaveLikeDocuments() {
 
 // historyCanBeRestored edits, checks the diff, and puts the old text back.
 func (r *runner) historyCanBeRestored(docID, marker string) {
-	page := r.get("/documents/" + docID)
+	page := r.get("/documents/" + docID + "?card=1")
 	version := "1"
 	if m := versionRe.FindStringSubmatch(page); len(m) == 2 {
 		version = m[1]
@@ -1400,7 +1403,7 @@ func (r *runner) historyCanBeRestored(docID, marker string) {
 		url.Values{}); err == nil {
 		resp.Body.Close()
 	}
-	after := r.get("/documents/" + docID)
+	after := r.get("/documents/" + docID + "?card=1")
 	// Restoring writes a NEW version rather than rewinding, so the text is
 	// back and the history is longer.
 	r.check("an old version can be restored",
