@@ -88,6 +88,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/schedule"
 	"github.com/Embernet-ai/hearth/internal/scim"
 	"github.com/Embernet-ai/hearth/internal/search"
+	"github.com/Embernet-ai/hearth/internal/sites"
 	"github.com/Embernet-ai/hearth/internal/social"
 	"github.com/Embernet-ai/hearth/internal/teams"
 	"github.com/Embernet-ai/hearth/internal/timelog"
@@ -229,6 +230,8 @@ type Server struct {
 	comments *comments.Service
 	// notes is a person's own quick notes and checklists.
 	notes *quicknotes.Service
+	// sites are small websites a team builds from blocks.
+	sites *sites.Service
 	// dlp holds the data loss prevention rules and scans a document that is about to leave.
 	dlp *dlp.Service
 	// deckqa keeps a presentation's audience questions in the database. Nil keeps them in memory (a server built without one).
@@ -335,7 +338,9 @@ type Deps struct {
 	// Notes is quick notes.
 	Notes *quicknotes.Service
 	// DLP is the data loss prevention rules.
-	DLP      *dlp.Service
+	DLP *dlp.Service
+	// Sites is the site builder.
+	Sites    *sites.Service
 	DeckQA   *deckqa.Service
 	DeckPub  *deckpub.Service
 	ESign    *esign.Service
@@ -457,7 +462,7 @@ func New(d Deps) (*Server, error) {
 		scim:       d.SCIM,
 		inboundKey: d.InboundKey, mailReady: d.MailReady, baseURL: d.BaseURL,
 		version: d.Version,
-		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, comments: d.Comments, notes: d.Notes, dlp: d.DLP, deckqa: d.DeckQA, deckpub: d.DeckPub, esign: d.ESign, oidc: d.OIDC,
+		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, comments: d.Comments, notes: d.Notes, sites: d.Sites, dlp: d.DLP, deckqa: d.DeckQA, deckpub: d.DeckPub, esign: d.ESign, oidc: d.OIDC,
 		oidcName: d.OIDCName, hideLocalLogin: d.HideLocalLogin,
 		notifyDB: d.NotifyDB, searchDB: d.NotifyDB, workerOn: d.WorkerOn, log: d.Log,
 	}
@@ -1464,6 +1469,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /book/{slug}", s.getBook)
 	mux.HandleFunc("POST /book/{slug}", s.postBook)
 	mux.HandleFunc("GET /w/{id}", s.getPublicWiki)
+	mux.HandleFunc("GET /s/{slug}/img/{fid}", s.getPublicSiteImage)
+	mux.HandleFunc("GET /s/{slug}/{page}", s.getPublicSite)
+	mux.HandleFunc("GET /s/{slug}", s.getPublicSite)
 	// A person's picture, at the address Vord holds for them. No sign-in, and built so it tells a stranger nothing (getPublicAvatar).
 	mux.HandleFunc("GET /avatars/{sub}", s.getPublicAvatar)
 	// EmberOps changing a picture from its own profile page; signed, so it needs no session.
@@ -2014,6 +2022,15 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /admin/dlp/api", s.postDLPAPI)
 	authed.HandleFunc("POST /admin/dlp/api/test", s.postDLPTest)
 	authed.HandleFunc("POST /admin/dlp/api/{id}", s.postDLPAct)
+	authed.HandleFunc("GET /sites", s.getSitesPage)
+	authed.HandleFunc("GET /sites/api", s.getSitesAPI)
+	authed.HandleFunc("POST /sites/api", s.postSitesAPI)
+	authed.HandleFunc("GET /sites/api/{id}", s.getSiteAPI)
+	authed.HandleFunc("POST /sites/api/{id}", s.postSiteAct)
+	authed.HandleFunc("POST /sites/api/{id}/page/{slug}", s.postSitePage)
+	authed.HandleFunc("POST /sites/api/{id}/image", s.postSiteImage)
+	authed.HandleFunc("GET /sites/api/{id}/img/{fid}", s.getSiteImagePreview)
+	authed.HandleFunc("GET /sites/{id}", s.getSiteEditor)
 	authed.HandleFunc("GET /notes", s.getNotesPage)
 	authed.HandleFunc("GET /notes/api", s.getNotesAPI)
 	authed.HandleFunc("POST /notes/api", s.postNotesAPI)

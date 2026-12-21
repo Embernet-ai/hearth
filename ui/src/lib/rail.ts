@@ -44,6 +44,8 @@ export const mine: RailGroup = {
     { label: 'Assistant', href: '/assistant' },
     // Quick notes and checklists of your own, as Keep has them.
     { label: 'Notes', href: '/notes', on: pre('/notes') },
+    // Small team websites built from blocks, as Google Sites does.
+    { label: 'Sites', href: '/sites', on: pre('/sites') },
     { label: 'University', href: '/university', show: (pg) => !!pg.UniversityOn, on: pre('/university') },
     // Not mail: what was done away from a signal and what waits for a decision. It was listed under Mail, so it keeps its count here.
     { label: 'Outbox', href: '/outbox', badge: (pg) => pg.Undecided, on: eq('/outbox') },
