@@ -151,7 +151,7 @@ func (s *Server) chatMessages(w http.ResponseWriter, r *http.Request) {
 	hadUnread := false
 	if c, err := s.channels.Get(r.Context(), id.OrgID, id.PrincipalID, chID); err == nil {
 		lastRead = c.LastRead
-		hadUnread = c.Unread > 0
+		hadUnread = c.LastAt != nil && (c.LastRead == nil || c.LastAt.After(*c.LastRead))
 	}
 	if before.IsZero() {
 		_ = s.channels.MarkRead(r.Context(), chID, id.PrincipalID)
