@@ -1,6 +1,6 @@
 apiVersion: v2
 name: hearth-private-ai
-description: Hearth with Private AI. The whole free workspace, plus an assistant that runs on your own GPU and answers from your own tasks, documents and chat with the sources cited. Nothing leaves your building.
+description: Hearth with Private AI adds a private AI assistant to the whole free workspace. It runs on a GPU in your own building. It answers plain-English questions from your tasks, documents and chat, with the sources cited.
 type: application
 # The same number as the Hearth chart, because this installs that chart. RELEASING.md has the rest.
 version: 2.56.29

@@ -156,7 +156,7 @@ everything on day one, and you stop being the human search engine.
 - **The University.** Assign a course, the task shows up, finishing it closes the task and keeps the certificate. The
   Machine names whoever is late at 08:05. Shame, but automated.
 - **A CRM that works end to end,** and **Departments** your admins shape however the company actually looks.
-- **Hearth with Private AI.** Same Hearth, plus a model on your own GPU. Your prompts stay in the building.
+- **Hearth with Private AI.** Your assistant runs on your own GPU and answers from your tasks, documents, and chat. Your prompts stay in the building.
 
 Still free. Still one tier. Still the source, right here. Pull it, run it, break it, tell me.
 
