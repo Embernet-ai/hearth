@@ -21,7 +21,18 @@ android {
     buildFeatures { compose = true; buildConfig = true }
 
     buildTypes {
+        // The release configuration (R8 on, not debuggable) signed with the debug key and allowed to reach a lab Hearth over plain http, so the build
+        // that ships can be run against a real server. Never uploaded anywhere.
+        create("releaseLab") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+            // The emulator is x86_64 and a phone is not: the lab build carries the emulator's.
+            ndk { abiFilters.clear(); abiFilters += setOf("x86_64") }
+        }
         release {
+            // Phones and tablets are arm: a build for the stores carries arm64 and 32 bit arm, which keeps the bundle and the APK to a size a phone downloads.
+            ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -51,5 +62,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // LiveKit mobile SDK (Apache-2.0): the native meeting room. WebRTC is bundled, so it needs no Google services.
+    implementation("io.livekit:livekit-android:2.32.0")
+    // The shared PDF viewer, signer and scanner (halyard android/pdftools) and the Go half it writes through (pdfcpu, bound by gomobile).
+    implementation(project(":pdftools"))
+    implementation(files("libs/pdfcore.aar"))
     testImplementation("junit:junit:4.13.2")
 }

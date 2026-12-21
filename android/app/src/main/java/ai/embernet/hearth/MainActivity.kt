@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
@@ -35,6 +37,7 @@ import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +59,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var queue: OfflineQueue
     /** Whether this phone has a token. Read again whenever the app comes back to the front, because the browser's sign-in ends in SignInActivity, not here. */
     private val signed = mutableStateOf(false)
+    private val scope0 = kotlinx.coroutines.CoroutineScope(Dispatchers.Main)
 
     override fun onResume() {
         super.onResume()
@@ -120,19 +124,59 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The screens, in the order a field day goes. Phones show five of them along the bottom and the rest under More; a tablet shows every one down the side. */
+    private val screens = listOf("Today", "Tasks", "Schedule", "Time", "Calendar", "Chat", "Meetings", "Files", "People", "CRM", "Search", "Settings")
+    private val primary = listOf("Today", "Tasks", "Chat", "Calendar", "More")
+
     @Composable
     private fun Home(onOut: () -> Unit) {
-        var tab by remember { mutableStateOf(0) }
-        val titles = listOf("Today", "Tasks", "Time", "Calendar", "Chat", "Settings")
-        Column(Modifier.fillMaxSize()) {
-            ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) { titles.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) } }
-            when (tab) {
-                0 -> Today()
-                1 -> TasksTab()
-                2 -> TimeTab()
-                3 -> CalendarTab()
-                4 -> ChatTab()
+        var screen by remember { mutableStateOf("Today") }
+        var more by remember { mutableStateOf(false) }
+        var dm by remember { mutableStateOf<String?>(null) }
+        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
+        androidx.activity.compose.BackHandler(enabled = more) { more = false }
+        androidx.activity.compose.BackHandler(enabled = !more && screen != "Today") { screen = "Today" }
+        val content: @Composable () -> Unit = {
+            when (screen) {
+                "Today" -> Today()
+                "Tasks" -> TasksTab()
+                "Schedule" -> ScheduleTab(api, store.me)
+                "Time" -> TimeTab()
+                "Calendar" -> CalendarTab()
+                "Chat" -> ChatTab(dm) { dm = null }
+                "Meetings" -> MeetingsTab(this, api)
+                "Files" -> FilesTab(this, api)
+                "People" -> PeopleTab(this, api) { who -> scope0.launch { runCatching { withContext(Dispatchers.IO) { api.openDm(who) } }.onSuccess { dm = it; screen = "Chat" } } }
+                "CRM" -> CrmTab(this, api)
+                "Search" -> SearchTab(this, api, store)
                 else -> SettingsTab(onOut)
+            }
+        }
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                androidx.compose.material3.NavigationRail {
+                    screens.forEach { s0 -> NavigationRailItem(selected = screen == s0, onClick = { screen = s0 }, icon = {}, label = { Text(s0) }, alwaysShowLabel = true) }
+                }
+                Column(Modifier.weight(1f)) { content() }
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f)) { if (more) MoreList { s0 -> screen = s0; more = false } else content() }
+                androidx.compose.material3.NavigationBar {
+                    primary.forEach { s0 ->
+                        val on = if (s0 == "More") screen !in primary.dropLast(1) || more else screen == s0 && !more
+                        NavigationBarItem(selected = on, onClick = { if (s0 == "More") more = !more else { screen = s0; more = false } }, icon = {}, label = { Text(s0) }, alwaysShowLabel = true)
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun MoreList(pick: (String) -> Unit) {
+        LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(screens.filter { it !in primary.dropLast(1) }) { s0 ->
+                Card(Modifier.fillMaxWidth().clickable { pick(s0) }) { Text(s0, Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium) }
             }
         }
     }
@@ -252,25 +296,36 @@ class MainActivity : ComponentActivity() {
             waiting = queue.size
         }
         LaunchedEffect(Unit) { while (true) { load().join(); kotlinx.coroutines.delay(20_000) } }
+        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
         val o = open
-        if (o != null) {
-            TaskDetail(o, onBack = { open = null; load() }) { waiting = queue.size }
-            return
-        }
-        LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (waiting > 0) item { Text("$waiting waiting to send", color = MaterialTheme.colorScheme.primary) }
-            if (err.isNotEmpty()) item { Text(err) }
-            if (err.isEmpty() && list.isEmpty()) item { Text("Nothing is assigned to you.") }
-            items(list) { t ->
-                val st = t.optJSONObject("task")?.optString("status").orEmpty()
-                Card(Modifier.fillMaxWidth().clickable { open = t }) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(t.optString("title"), style = MaterialTheme.typography.titleMedium)
-                        Text(st.replace('_', ' '))
+        androidx.activity.compose.BackHandler(enabled = o != null) { open = null; load() }
+        val listPane: @Composable () -> Unit = {
+            LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (waiting > 0) item { Text("$waiting waiting to send", color = MaterialTheme.colorScheme.primary) }
+                if (err.isNotEmpty()) item { Text(err) }
+                if (err.isEmpty() && list.isEmpty()) item { Text("Nothing is assigned to you.") }
+                items(list) { t ->
+                    val st = t.optJSONObject("task")?.optString("status").orEmpty()
+                    Card(Modifier.fillMaxWidth().clickable { open = t }) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(t.optString("title"), style = MaterialTheme.typography.titleMedium)
+                            Text(st.replace('_', ' '))
+                        }
                     }
                 }
             }
         }
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f)) { listPane() }
+                Column(Modifier.weight(1.4f)) {
+                    if (o != null) key(o.optString("id")) { TaskDetail(o, onBack = { open = null; load() }) { waiting = queue.size } }
+                    else Text("Pick a task to see its steps, notes and photos.", Modifier.padding(24.dp))
+                }
+            }
+        } else if (o != null) {
+            TaskDetail(o, onBack = { open = null; load() }) { waiting = queue.size }
+        } else listPane()
     }
 
     @Composable
@@ -286,9 +341,22 @@ class MainActivity : ComponentActivity() {
         val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
             if (ok) { queue.add("/documents/$id/files", mapOf("caption" to "From the phone"), photo = shot); msg = "Photo kept. It sends when there is a signal."; onQueued(); send() }
         }
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        var steps by remember { mutableStateOf(listOf<JSONObject>()) }
+        LaunchedEffect(id) { runCatching { withContext(Dispatchers.IO) { api.checklist(id).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } } }.onSuccess { steps = it } }
+        val ticked = remember { mutableStateOf(setOf<String>()) }
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = onBack) { Text("Back") }
             Text(t.optString("title"), style = MaterialTheme.typography.titleLarge)
+            if (steps.isNotEmpty()) Text("Steps", style = MaterialTheme.typography.titleMedium)
+            steps.forEach { st ->
+                val sid = st.optString("id"); val done = st.optBoolean("done") || sid in ticked.value
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = done, onCheckedChange = { on ->
+                        if (on && !done) { queue.add("/documents/$id/checklist/$sid", mapOf("done" to "1")); ticked.value = ticked.value + sid; msg = "Step ticked. It sends when there is a signal."; onQueued(); send() }
+                    })
+                    Text(st.optString("text"))
+                }
+            }
             if (t.optString("body").isNotBlank()) Text(t.optString("body").take(600))
             Text("Status: ${status.replace('_', ' ')}")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -311,7 +379,7 @@ class MainActivity : ComponentActivity() {
                 }) { Text("Take photo") }
             }
             if (msg.isNotEmpty()) Text(msg)
-        }
+        } } }
     }
 
     private fun hm(min: Int) = "${min / 60}h ${min % 60}m"
@@ -383,10 +451,20 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ChatTab() {
+    private fun ChatTab(openId: String? = null, consumed: () -> Unit = {}) {
         var open by remember { mutableStateOf<Pair<String, String>?>(null) }
+        LaunchedEffect(openId) { if (openId != null) { open = openId to "Direct message"; consumed() } }
         val o = open
-        if (o == null) ChannelList { id, name -> open = id to name } else ChatRoom(o.first, o.second) { open = null }
+        androidx.activity.compose.BackHandler(enabled = o != null) { open = null }
+        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f)) { ChannelList { id, name -> open = id to name } }
+                Column(Modifier.weight(1.6f)) {
+                    if (o != null) key(o.first) { ChatRoom(o.first, o.second) { open = null } } else Text("Pick a conversation.", Modifier.padding(24.dp))
+                }
+            }
+        } else if (o == null) ChannelList { id, name -> open = id to name } else ChatRoom(o.first, o.second) { open = null }
     }
 
     @Composable
@@ -404,7 +482,8 @@ class MainActivity : ComponentActivity() {
         LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (err.isNotEmpty()) item { Text(err) }
             items(list) { c ->
-                val name = c.optString("name").ifEmpty { "Direct message" }
+                val peers = c.optJSONArray("peers")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+                val name = c.optString("name").ifEmpty { peers.joinToString(", ").ifEmpty { "Direct message" } }
                 Card(Modifier.fillMaxWidth().clickable { onOpen(c.optString("id"), name) }) {
                     Column(Modifier.padding(12.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

@@ -6,6 +6,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
@@ -61,6 +62,49 @@ class Api(private val store: Store) {
 
     /** The person's own open work: tasks and work orders assigned to them. */
     fun myTasks(): JSONArray = get("/api/v1/documents?assignee=me&limit=100").optJSONArray("documents") ?: JSONArray()
+
+    fun shifts(fromIso: String, toIso: String, personId: String): JSONArray =
+        get("/api/v1/schedule/shifts?from=${Uri.encode(fromIso)}&to=${Uri.encode(toIso)}&person_id=${Uri.encode(personId)}").optJSONArray("shifts") ?: JSONArray()
+    fun respondShift(id: String, confirm: Boolean): JSONObject = post("/api/v1/schedule/shifts/$id/respond", JSONObject().put("confirm", confirm))
+    fun shiftRequests(): JSONArray = get("/api/v1/schedule/requests").optJSONArray("requests") ?: JSONArray()
+    fun askShiftRequest(kind: String, shiftId: String, comment: String): JSONObject =
+        post("/api/v1/schedule/requests", JSONObject().put("kind", kind).put("shift_id", shiftId).put("comment", comment))
+    fun timeOff(): JSONObject = get("/app/time-off")
+    fun askTimeOff(startsOn: String, endsOn: String, kind: String, reason: String): JSONObject =
+        post("/app/time-off", JSONObject().put("starts_on", startsOn).put("ends_on", endsOn).put("kind", kind).put("reason", reason))
+    fun decideTimeOff(id: String, approve: Boolean): JSONObject = post("/app/time-off/$id/decide", JSONObject().put("approve", approve))
+    fun checklist(docId: String): JSONArray = get("/app/documents/$docId/checklist").optJSONArray("steps") ?: JSONArray()
+    fun people(q: String): JSONArray = get("/app/people?q=${Uri.encode(q)}").optJSONArray("people") ?: JSONArray()
+    fun search(q: String): JSONArray = get("/api/search?q=${Uri.encode(q)}&size=20").optJSONArray("hits") ?: JSONArray()
+    fun contacts(q: String): JSONArray = get("/api/v1/contacts?q=${Uri.encode(q)}").optJSONArray("contacts") ?: JSONArray()
+    fun deals(): JSONArray = get("/api/v1/deals").optJSONArray("deals") ?: JSONArray()
+    fun pdfs(): JSONArray = get("/api/v1/documents?kind=pdf&limit=100").optJSONArray("documents") ?: JSONArray()
+    fun download(path: String, to: java.io.File) {
+        http.newCall(req(path).get().build()).execute().use { r ->
+            if (!r.isSuccessful) throw ApiError(r.code, "Hearth answered ${r.code}")
+            to.outputStream().use { o -> r.body!!.byteStream().copyTo(o) }
+        }
+    }
+    fun uploadPdf(file: java.io.File, title: String): JSONObject {
+        val body = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM).addFormDataPart("title", title)
+            .addFormDataPart("file", file.name, file.asRequestBody("application/pdf".toMediaType())).build()
+        return JSONObject(call(req("/api/v1/files").post(body).build()))
+    }
+    /** Puts a new version of a PDF in Files in place, the raw bytes as the body, the way the signed copy replaces the original. */
+    fun replacePdf(id: String, bytes: ByteArray): Unit {
+        call(req("/api/v1/documents/$id/file").put(bytes.toRequestBody("application/pdf".toMediaType())).build())
+    }
+    fun uploadPdfBytes(name: String, bytes: ByteArray): JSONObject {
+        val body = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM).addFormDataPart("title", name.removeSuffix(".pdf"))
+            .addFormDataPart("file", name, bytes.toRequestBody("application/pdf".toMediaType())).build()
+        return JSONObject(call(req("/api/v1/files").post(body).build()))
+    }
+    fun meetings(): JSONObject = get("/app/meetings")
+    fun startMeeting(title: String): JSONObject = post("/app/meetings", JSONObject().put("title", title))
+    fun joinMeeting(id: String): JSONObject = post("/app/meetings/$id/join")
+
+    /** Opens (or finds) the direct message with one person and returns its channel id. */
+    fun openDm(person: String): String = post("/dm", JSONObject().put("people", JSONArray().put(person))).getString("id")
 
     fun signOut() { runCatching { post("/app/signout") }; store.signOutLocal() }
 

@@ -22,6 +22,11 @@ class Store(ctx: Context) {
         get() = sp.getString("token", null)?.let { open(it) }
         set(v) { if (v == null) sp.edit().remove("token").apply() else sp.edit().putString("token", seal(v)).apply() }
 
+    /** This person's id on this Hearth, kept after sign-in so lists of "mine" can ask for it. */
+    var me: String
+        get() = sp.getString("me", "") ?: ""
+        set(v) = sp.edit().putString("me", v).apply()
+
     var lastEvent: Long
         get() = sp.getLong("last_event", -1)
         set(v) = sp.edit().putLong("last_event", v).apply()

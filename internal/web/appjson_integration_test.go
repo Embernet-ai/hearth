@@ -47,7 +47,7 @@ func TestAppHoursAndApprovals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{time: timelog.New(pools.Web, az), log: log}
+	s := &Server{time: timelog.New(pools.Web, az), log: log, auth: as}
 	as1 := func(who string) context.Context {
 		subj, err := az.SubjectsFor(ctx, org, who)
 		if err != nil {
@@ -89,5 +89,14 @@ func TestAppHoursAndApprovals(t *testing.T) {
 	}
 	if code, _ := do(s.postAppApproval, ana, "POST", "/app/approvals/"+entry, map[string]any{"decision": "approve"}, "entry", entry); code != 403 {
 		t.Errorf("self approval = %d, want 403", code)
+	}
+
+	// The staff directory the phone reads: active staff by name, searchable, and nobody outside the company sees it.
+	code, out = do(s.getAppPeople, ana, "GET", "/app/people", nil)
+	if ppl, _ := out["people"].([]any); code != 200 || len(ppl) != 2 {
+		t.Fatalf("directory = %d %v, want both staff", code, out)
+	}
+	if code, out = do(s.getAppPeople, ana, "GET", "/app/people?q=boss", nil); code != 200 || len(out["people"].([]any)) != 1 {
+		t.Errorf("directory search for boss = %d %v", code, out)
 	}
 }

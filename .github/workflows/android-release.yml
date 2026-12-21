@@ -1,0 +1,105 @@
+name: Build the Hearth phone app release bundle
+
+# Builds the Android App Bundle (.aab) Play, the Galaxy Store and Amazon take, signed with the UPLOAD key held in the Actions secrets
+# ANDROID_KEYSTORE_B64 and ANDROID_KEYSTORE_PASSWORD (the PKCS12 upload key in the codex, secrets/hearth-android/). Each store re-signs it with the app signing
+# key it holds. Run by hand; never on push.
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: versionCode (above the last bundle Play holds)
+        required: true
+        default: '1'
+      version_name:
+        description: versionName
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: read
+
+jobs:
+  release-aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: android/pdfcore/go.mod
+
+      - name: Read the halyard sha the PDF module is pinned to
+        id: halyard
+        run: echo "sha=$(cat android/HALYARD_SHA)" >> "$GITHUB_OUTPUT"
+
+      # The shared PDF viewer, signer and scanner live in the public halyard repository; the build takes its Gradle module from a checkout at the pinned sha.
+      - uses: actions/checkout@v4
+        with:
+          repository: patrickryan01/halyard
+          ref: ${{ steps.halyard.outputs.sha }}
+          path: halyard
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: The Go half of the PDF tools as an AAR (pdfcpu, bound by gomobile)
+        run: |
+          set -eo pipefail
+          export ANDROID_HOME=/usr/local/lib/android/sdk ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
+          yes | sudo -E "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          sudo -E "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;27.2.12479018"
+          sudo chmod -R a+rwX "$ANDROID_HOME" || true
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          cd android/pdfcore
+          go test ./...
+          go install golang.org/x/mobile/cmd/gomobile@$(go list -m -f '{{.Version}}' golang.org/x/mobile) golang.org/x/mobile/cmd/gobind@$(go list -m -f '{{.Version}}' golang.org/x/mobile)
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          mkdir -p ../app/libs
+          gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 28 -javapkg ai.embernet.hearth -o ../app/libs/pdfcore.aar .
+
+      - name: Build the release bundle
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VCODE: ${{ inputs.version_code }}
+          VNAME: ${{ inputs.version_name }}
+        run: |
+          set -eo pipefail
+          export ANDROID_HOME=/usr/local/lib/android/sdk ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
+          yes | sudo -E "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          sudo -E "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36"
+          sudo chmod -R a+rwX "$ANDROID_HOME" || true
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"; mkdir -p "$ANDROID_USER_HOME"
+          gradle -p android bundleRelease assembleRelease --stacktrace \
+            -PhearthVersionCode="$VCODE" -PhearthVersionName="$VNAME"
+          AAB=$(find android/app/build/outputs/bundle/release -name '*.aab' | head -1)
+          test -n "$AAB"
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.p12"
+          jarsigner -storetype PKCS12 -keystore "$RUNNER_TEMP/upload.p12" -storepass:env KS_PASS -sigalg SHA256withRSA -digestalg SHA-256 "$AAB" hearth-upload
+          jarsigner -verify -certs "$AAB" | sed -n '1,6p'
+          cp "$AAB" hearth-release.aab
+          # The same build as a signed APK, for the Samsung Galaxy Store and the Amazon Appstore, which take an APK.
+          APK=$(find android/app/build/outputs/apk/release -name '*.apk' | head -1)
+          test -n "$APK"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/upload.p12" --ks-pass env:KS_PASS --ks-key-alias hearth-upload --out hearth-release.apk "$APK"
+          "$BT/apksigner" verify --print-certs hearth-release.apk | sed -n '1,3p'
+          rm -f "$RUNNER_TEMP/upload.p12"
+
+      - name: Read back the upload certificate fingerprint
+        run: keytool -printcert -jarfile hearth-release.aab | grep -E "Owner|SHA256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hearth-release
+          path: |
+            hearth-release.aab
+            hearth-release.apk
+          retention-days: 30
