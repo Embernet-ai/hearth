@@ -30,6 +30,8 @@ const (
 	KindDues   = "notify.due_soon"
 	// KindFollowups is the sweep that tells a salesperson a CRM follow-up is due.
 	KindFollowups = "notify.crm_followups"
+	// KindNoteReminders is the sweep that tells a person a reminder they set on a note has come due. It runs every minute.
+	KindNoteReminders = "notify.note_reminders"
 )
 
 // Mailer is the slice of sending this package needs, declared here so the SMTP
@@ -62,6 +64,7 @@ func (f *Fanout) Register(h interface {
 	h.Handle(KindDigest, f.handleDigest)
 	h.Handle(KindDues, f.handleDueSoon)
 	h.Handle(KindFollowups, f.handleFollowupsDue)
+	h.Handle(KindNoteReminders, f.handleNoteReminders)
 }
 
 // Routes are the outbox subscriptions.
@@ -681,6 +684,11 @@ func (f *Fanout) Start(ctx context.Context, orgID string) error {
 	}
 	if _, err := f.queue.Enqueue(ctx, jobs.Spec{
 		OrgID: orgID, Kind: KindFollowups, UniqueKey: "crm_followup_sweep",
+	}); err != nil {
+		return err
+	}
+	if _, err := f.queue.Enqueue(ctx, jobs.Spec{
+		OrgID: orgID, Kind: KindNoteReminders, UniqueKey: "note_reminder_sweep",
 	}); err != nil {
 		return err
 	}

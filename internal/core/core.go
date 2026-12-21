@@ -27,6 +27,8 @@ const (
 	// EntityDeal is a sales opportunity (internal/crm).
 	EntityDeal EntityType = "deal"
 	EntityFile EntityType = "file"
+	// EntityQuickNote is a person's own note (internal/quicknotes); a grant on it shares the note with somebody.
+	EntityQuickNote EntityType = "quick_note"
 	// EntitySite is a Sites intranet site (internal/sites); who reads or changes it is a grant on the site, or the department it belongs to.
 	EntitySite EntityType = "site"
 	// EntityMessage and EntityPrincipal exist because a mention is a link, and

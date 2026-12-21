@@ -1,7 +1,8 @@
 package web
 
-// Quick notes: a person's own notes and checklists (internal/quicknotes), with a color, a pin, labels, a photo or recording, and an archive.
-// The page is drawn in the browser from the JSON these handlers return; only the owner reads or changes a note.
+// Quick notes: a person's own notes and checklists (internal/quicknotes), with a color, a pin, labels, a photo or recording, a reminder, an order the owner
+// drags them into, people they are shared with, an archive and a trash. The page is drawn in the browser from the JSON these handlers return; the owner
+// changes a note, and a person it was shared with reads it or edits its words.
 
 import (
 	"bytes"
@@ -10,8 +11,11 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
+	"github.com/Embernet-ai/hearth/internal/core"
+	"github.com/Embernet-ai/hearth/internal/notify"
 	"github.com/Embernet-ai/hearth/internal/quicknotes"
 )
 
@@ -23,6 +27,8 @@ func (s *Server) notesErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, quicknotes.ErrNotFound):
 		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such note"})
+	case errors.Is(err, quicknotes.ErrOwnerOnly):
+		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "only the owner of a note changes that"})
 	case errors.Is(err, quicknotes.ErrBad):
 		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "write something first, in a note of a size that fits"})
 	default:
@@ -38,12 +44,20 @@ func (s *Server) getNotesPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getNotesAPI(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	q := r.URL.Query()
-	list, labels, err := s.notes.List(r.Context(), id.OrgID, id.PrincipalID, q.Get("archived") == "1", q.Get("q"), q.Get("label"))
+	view := q.Get("view")
+	if view == "" && q.Get("archived") == "1" {
+		view = quicknotes.ViewArchive
+	}
+	list, labels, err := s.notes.List(r.Context(), id.OrgID, id.PrincipalID, view, q.Get("q"), q.Get("label"))
 	if err != nil {
 		s.notesErr(w, err)
 		return
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"notes": list, "labels": labels})
+	names := make([]string, len(labels))
+	for i, l := range labels {
+		names[i] = l.Name
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"notes": list, "labels": names, "label_counts": labels})
 }
 
 type noteIn struct {
@@ -54,6 +68,13 @@ type noteIn struct {
 	Color  string   `json:"color"`
 	Labels []string `json:"labels"`
 	File   string   `json:"file"`
+	// Reminder is when, as RFC 3339; empty clears it. Repeat is daily, weekly, monthly or empty. Position is where a dragged note sorts to.
+	Reminder string   `json:"reminder"`
+	Repeat   string   `json:"repeat"`
+	Position *float64 `json:"position"`
+	Person   string   `json:"person"`
+	Level    string   `json:"level"`
+	From, To string
 }
 
 func (s *Server) readNote(w http.ResponseWriter, r *http.Request) (noteIn, bool) {
@@ -75,6 +96,13 @@ func (s *Server) postNotesAPI(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.notesErr(w, err)
 		return
+	}
+	if in.Reminder != "" {
+		if at, perr := time.Parse(time.RFC3339, in.Reminder); perr == nil {
+			if r2, err := s.notes.SetReminder(r.Context(), id.OrgID, id.PrincipalID, n.ID, &at, in.Repeat); err == nil {
+				n = r2
+			}
+		}
 	}
 	s.writeJSON(w, http.StatusOK, n)
 }
@@ -100,6 +128,53 @@ func (s *Server) postNoteAct(w http.ResponseWriter, r *http.Request) {
 		n, err = s.notes.Archive(r.Context(), id.OrgID, id.PrincipalID, nid, true)
 	case "restore":
 		n, err = s.notes.Archive(r.Context(), id.OrgID, id.PrincipalID, nid, false)
+	case "trash":
+		n, err = s.notes.Trash(r.Context(), id.OrgID, id.PrincipalID, nid, true)
+	case "untrash":
+		n, err = s.notes.Trash(r.Context(), id.OrgID, id.PrincipalID, nid, false)
+	case "copy":
+		n, err = s.notes.Copy(r.Context(), id.OrgID, id.PrincipalID, nid)
+	case "reminder":
+		var at *time.Time
+		if in.Reminder != "" {
+			t, perr := time.Parse(time.RFC3339, in.Reminder)
+			if perr != nil {
+				s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "that is not a date and time"})
+				return
+			}
+			at = &t
+		}
+		n, err = s.notes.SetReminder(r.Context(), id.OrgID, id.PrincipalID, nid, at, in.Repeat)
+	case "move":
+		if in.Position == nil {
+			s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no place was given"})
+			return
+		}
+		n, err = s.notes.Move(r.Context(), id.OrgID, id.PrincipalID, nid, *in.Position)
+	case "share", "unshare":
+		lvl := in.Level
+		if in.Do == "unshare" {
+			lvl = ""
+		}
+		if err = s.notes.Share(r.Context(), id.OrgID, id.PrincipalID, nid, in.Person, lvl); err == nil {
+			if lvl != "" && s.inbox != nil {
+				if cur, gerr := s.notes.Get(r.Context(), id.OrgID, id.PrincipalID, nid); gerr == nil {
+					name := cur.Title
+					if name == "" {
+						name = "a note"
+					}
+					_, _ = s.inbox.Deliver(r.Context(), notify.Delivery{OrgID: id.OrgID, PrincipalID: in.Person, Reason: notify.ReasonNote, Ref: core.Ref{Type: core.EntityQuickNote, ID: nid},
+						Title: id.DisplayName + " shared a note with you: " + name, ActorID: id.PrincipalID, DedupeKey: "noteshare:" + nid + ":" + in.Person + ":" + lvl + ":" + time.Now().UTC().Format("2006-01-02")})
+				}
+			}
+			cs, cerr := s.notes.Collaborators(r.Context(), id.OrgID, id.PrincipalID, nid)
+			if cerr != nil {
+				err = cerr
+				break
+			}
+			s.writeJSON(w, http.StatusOK, map[string]any{"collaborators": cs})
+			return
+		}
 	case "remove-file":
 		n, err = s.notes.RemoveFile(r.Context(), id.OrgID, id.PrincipalID, nid, in.File)
 	default:
@@ -111,6 +186,49 @@ func (s *Server) postNoteAct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeJSON(w, http.StatusOK, n)
+}
+
+// getNoteCollaborators lists who a note is shared with, and the people it could be shared with, for its owner.
+func (s *Server) getNoteCollaborators(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	cs, err := s.notes.Collaborators(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"))
+	if err != nil {
+		s.notesErr(w, err)
+		return
+	}
+	var people []map[string]string
+	if list, err := s.docs.Assignable(r.Context(), id.OrgID); err == nil {
+		for _, p := range list {
+			if !p.Automation && p.ID != id.PrincipalID {
+				people = append(people, map[string]string{"id": p.ID, "name": p.Name})
+			}
+		}
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"collaborators": cs, "people": people})
+}
+
+// postNoteLabels renames a label on every note of the owner's, or removes it.
+func (s *Server) postNoteLabels(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	in, ok := s.readNote(w, r)
+	if !ok {
+		return
+	}
+	var err error
+	switch in.Do {
+	case "rename":
+		err = s.notes.RenameLabel(r.Context(), id.OrgID, id.PrincipalID, in.From, in.To)
+	case "delete":
+		err = s.notes.DeleteLabel(r.Context(), id.OrgID, id.PrincipalID, in.From)
+	default:
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown action"})
+		return
+	}
+	if err != nil {
+		s.notesErr(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 // postNoteFile attaches a photo or a recording to a note.
