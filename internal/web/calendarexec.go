@@ -94,6 +94,32 @@ func (s *Server) execEntries(r *http.Request, ex cal.Executive, acc cal.Access, 
 				out = append(out, e)
 			}
 		}
+		// The three of them plan together: the people in the Executive area put their own events on it too, in their own colour.
+		if team, ok := s.calendar.(cal.ExecutiveTeam); ok {
+			members, err := team.ExecutiveTeam(r.Context(), id.OrgID)
+			if err != nil {
+				return nil, err
+			}
+			var others []string
+			for _, m := range members {
+				if m.ID != id.PrincipalID {
+					others = append(others, m.ID)
+				}
+			}
+			out = append(out, mine()...)
+			if sh != nil && len(others) > 0 {
+				more, err := sh.SharedBetween(r.Context(), id.OrgID, id.PrincipalID, others, from, to)
+				if err != nil {
+					return nil, err
+				}
+				// Private means busy, for a super admin too: the Executive Calendar is a planning view, not a reading of anybody's notes.
+				for _, e := range more {
+					out = append(out, cal.Mask(e, id.PrincipalID, false))
+				}
+			}
+		}
+		pg.Legend = legendOf(out, pg.Legend)
+		sort.SliceStable(out, func(i, j int) bool { return out[i].StartsAt.Before(out[j].StartsAt) })
 		return out, nil
 	case pg.View == "all":
 		out = mine()
@@ -127,13 +153,23 @@ func (s *Server) execEntries(r *http.Request, ex cal.Executive, acc cal.Access, 
 		return own, nil
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].StartsAt.Before(out[j].StartsAt) })
+	pg.Legend = legendOf(out, pg.Legend)
+	return out, nil
+}
+
+// legendOf adds to the legend each person who has an event in es, once, sorted by name. Events of the Executive area carry the area's
+// name as their owner, so those are left out: they have no person to colour.
+func legendOf(es []cal.Entry, legend []docsPerson) []docsPerson {
 	seen := map[string]bool{}
-	for _, e := range out {
-		if e.OwnerName != "" && !seen[e.OwnerName] {
+	for _, l := range legend {
+		seen[l.Name] = true
+	}
+	for _, e := range es {
+		if e.OwnerName != "" && e.OwnerID != "" && e.SpaceID == "" && !seen[e.OwnerName] {
 			seen[e.OwnerName] = true
-			pg.Legend = append(pg.Legend, docsPerson{ID: e.OwnerID, Name: e.OwnerName})
+			legend = append(legend, docsPerson{ID: e.OwnerID, Name: e.OwnerName})
 		}
 	}
-	sort.SliceStable(pg.Legend, func(i, j int) bool { return pg.Legend[i].Name < pg.Legend[j].Name })
-	return out, nil
+	sort.SliceStable(legend, func(i, j int) bool { return legend[i].Name < legend[j].Name })
+	return legend
 }

@@ -133,9 +133,30 @@ func TestTheExecutiveCalendarAndTheCompanyViewAreForSuperAdminsOnly(t *testing.T
 	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "view=exec") {
 		t.Fatalf("add to the Executive Calendar: %d %q", w.Code, w.Header().Get("Location"))
 	}
+	// The Executive Calendar also carries the Executive area's people's own events (private ones as busy), so it is never empty while one of them has a day planned
+	// (Patrick 2026-12-21: it showed nothing). An ordinary employee's events stay off it.
+	// Eve and the admin are in the Executive area; the member and the outsider are not, and a super admin who is not in it stays off.
+	run(`INSERT INTO principal_departments (org_id, principal_id, space_id) VALUES ($1,$2,$3),($1,$4,$3)`, f.org, eve, space, f.admin)
+	if _, err := f.srv.calendar.Create(ctx, f.org, eve, cal.Params{Title: "Eve secret", Notes: "hush", StartsAt: start.Add(8 * time.Hour), EndsAt: start.Add(9 * time.Hour), Private: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.srv.calendar.Create(ctx, f.org, f.admin, cal.Params{Title: "Admin planning", StartsAt: start.Add(4 * time.Hour), EndsAt: start.Add(5 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.srv.calendar.Create(ctx, f.org, eve, cal.Params{Title: "Eve sync", StartsAt: start.Add(6 * time.Hour), EndsAt: start.Add(7 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
 	for _, who := range []string{f.admin} {
-		if _, env = f.calendar(who, month+"&view=exec"); len(env.Page.Entries) != 1 || env.Page.Entries[0].Title != "Board prep" {
+		_, env = f.calendar(who, month+"&view=exec")
+		got := map[string]string{}
+		for _, e := range env.Page.Entries {
+			got[e.Title] = e.OwnerName
+		}
+		if len(got) != 4 || got["Admin planning"] == "" || got["Eve sync"] != "Eve" || got["Dentist"] != "" || got["Busy"] != "Eve" || len(env.Page.Entries) != 4 {
 			t.Errorf("the Executive Calendar for %s: %+v", who, env.Page.Entries)
+		}
+		if _, ok := got["Board prep"]; !ok || len(env.Page.Exec.Legend) != 2 {
+			t.Errorf("the Executive Calendar misses the area's event or its legend: %+v %+v", got, env.Page.Exec.Legend)
 		}
 	}
 	if _, env = f.calendar(f.out, month); func() bool {
