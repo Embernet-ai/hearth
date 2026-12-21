@@ -12,9 +12,9 @@ main .viewtabs .chip.on, :root[data-theme] main .viewtabs a.chip.on { color: var
 
 /* ---- flat toolbar ------------------------------------------------------------------------------------------------------------ */
 :root[data-theme] .toolbar.listbar:has(> .chip) { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 0 var(--s-1); margin: var(--s-2) 0 var(--s-1); background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; }
-:root[data-theme] .listbar > .chip.tb { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; border-radius: 6px; min-height: 1.9rem; padding: 0 var(--s-2); color: var(--muted); font-size: var(--t-sm); font-weight: 500; box-shadow: none; }
-:root[data-theme] .listbar > .chip.tb:hover { background: var(--hover); color: var(--fg); }
-:root[data-theme] .listbar > .chip.tb.on { background: var(--tint); color: var(--accent); box-shadow: none; }
+:root[data-theme] .toolbar.listbar > .chip.tb:not(.primary):not(.navbackdrop):not(.chipb):not([class*='hc-']), :root[data-theme] .listbar > .chip.tb { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; border-radius: 6px; min-height: 1.9rem; padding: 0 var(--s-2); color: var(--muted); font-size: var(--t-sm); font-weight: 500; box-shadow: none; }
+:root[data-theme] .toolbar.listbar > .chip.tb:not(.primary):not(.navbackdrop):not(.chipb):not([class*='hc-']):hover, :root[data-theme] .listbar > .chip.tb:hover { background: var(--hover); color: var(--fg); }
+:root[data-theme] .toolbar.listbar > .chip.tb.on:not(.primary):not(.navbackdrop):not(.chipb):not([class*='hc-']), :root[data-theme] .listbar > .chip.tb.on { background: var(--tint); color: var(--accent); box-shadow: none; }
 .listbar > .chip.tb[popovertarget='pop-save'] { margin-left: auto; }
 .listbar > .chip.tb svg { flex: none; opacity: 0.85; }
 
@@ -128,4 +128,10 @@ main .viewtabs .chip.on, :root[data-theme] main .viewtabs a.chip.on { color: var
   #doclist table.calendar td { height: 3.6rem; }
   #doclist .calitem { font-size: 0.65rem; padding: 0 3px; }
   #doclist .tlrow { grid-template-columns: 1fr; gap: 2px; padding: 4px 0; }
+}
+
+/* a phone keeps the toolbar on one line and scrolls it sideways rather than stacking a second row */
+@media (max-width: 640px) {
+  :root[data-theme] .toolbar.listbar:has(> .chip) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .listbar > .chip.tb { flex: none; }
 }
