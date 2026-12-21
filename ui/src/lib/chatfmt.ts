@@ -85,7 +85,10 @@ export function renderChat(body: string): string {
   // Code spans keep their text as typed; marks are looked for only outside them.
   const parts = esc(body).split(/(`[^`\n]+`)/);
   let t = parts.map((p, i) => (i % 2 ? p : placeholders(p))).join('');
-  t = t.replace(/(https?:\/\/[^\s<-]+[^\s<.,;:!?)'"-])/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+  // Our own meeting address (a huddle's join line) reads as one link and opens in this tab; every other address opens in a new one.
+  t = t.replace(/(https?:\/\/[^\s<-]+[^\s<.,;:!?)'"-])/g, (u) => (/^https?:\/\/[^/\s]+\/meetings\/[0-9A-Za-z-]+(\?audio=1)?$/.test(u) ? `<a href="${u}" class="huddle-join">Join the huddle</a>` : `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`));
+  // A huddle's join line from before it carried the full address: a path on this Hearth, opened in the same tab.
+  t = t.replace(/(^|\s)(\/meetings\/[0-9A-Za-z-]+(?:\?audio=1)?)(?=[\s.,;:!?)]|$)/g, '$1<a href="$2" class="huddle-join">Join the huddle</a>');
   t = t.replace(/(^|\s)@([A-Za-z0-9][A-Za-z0-9._-]*)/g, '$1<span class="mention">@$2</span>');
   t = t.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?]|$)/g, '$1<em>$2</em>').replace(/`([^`\n]+)`/g, '<code>$1</code>');
   return toHtml(t);

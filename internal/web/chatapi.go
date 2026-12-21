@@ -270,7 +270,7 @@ func (s *Server) chatSearch(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(hits))
 	for _, h := range hits {
 		out = append(out, map[string]any{"id": h.MessageID, "channel": h.ChannelID, "channelName": h.ChannelName,
-			"archived": h.Archived, "author": h.AuthorName, "excerpt": h.Excerpt, "at": h.CreatedAt})
+			"archived": h.Archived, "author": h.AuthorName, "authorId": h.AuthorID, "excerpt": h.Excerpt, "at": h.CreatedAt})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"hits": out})
 }

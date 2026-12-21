@@ -294,6 +294,7 @@ type SearchHit struct {
 	ChannelName string
 	Archived    bool
 	AuthorName  string
+	AuthorID    string
 	Excerpt     string
 	CreatedAt   time.Time
 }
@@ -310,7 +311,7 @@ func (s *Service) SearchMessages(ctx context.Context, orgID, principalID, q stri
 	}
 	rows, err := s.db.Query(ctx, `
 		SELECT m.id::text, c.id::text, c.name, c.archived_at IS NOT NULL,
-		       COALESCE(NULLIF(p.display_name,''), m.author_id::text),
+		       COALESCE(NULLIF(p.display_name,''), m.author_id::text), m.author_id::text,
 		       ts_headline('simple', m.body, plainto_tsquery('simple', $3), 'MaxFragments=1,MaxWords=24,MinWords=8'),
 		       m.created_at
 		FROM messages m
@@ -330,7 +331,7 @@ func (s *Service) SearchMessages(ctx context.Context, orgID, principalID, q stri
 	var out []SearchHit
 	for rows.Next() {
 		var h SearchHit
-		if err := rows.Scan(&h.MessageID, &h.ChannelID, &h.ChannelName, &h.Archived, &h.AuthorName, &h.Excerpt, &h.CreatedAt); err != nil {
+		if err := rows.Scan(&h.MessageID, &h.ChannelID, &h.ChannelName, &h.Archived, &h.AuthorName, &h.AuthorID, &h.Excerpt, &h.CreatedAt); err != nil {
 			return nil, err
 		}
 		h.Excerpt = markdown.PlainSnippet(h.Excerpt)

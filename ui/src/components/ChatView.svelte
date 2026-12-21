@@ -219,6 +219,8 @@
     try { settings = await j('/chat/api/settings'); gifsOn = settings.gifEnabled; } catch { /* defaults */ }
     try { people = (await j('/chat/api/people')).people; } catch { /* no picker */ }
     if (chId) await loadLatest(); else loading = false;
+    const jm = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('m') : null;
+    if (chId && jm) await jumpTo(jm);
   });
   onDestroy(() => { if (typeof window !== 'undefined') window.removeEventListener('hearth:refresh', onRefresh); });
 
@@ -405,7 +407,33 @@
   async function restore() { if (!undo) return; try { await j(`/chat/api/messages/${undo}/restore?channel=${chId}`, { method: 'POST' }); undo = null; await loadLatest(true); } catch (e: any) { err = e.message; } }
 
   let sTimer: any;
-  function searching() { clearTimeout(sTimer); sTimer = setTimeout(async () => { if (!query.trim()) { hits = null; return; } try { hits = (await j('/chat/api/search?q=' + encodeURIComponent(query.trim()))).hits; } catch (e: any) { err = e.message; } }, 250); }
+  let searchBusy = $state(false);
+  function searching() { clearTimeout(sTimer); sTimer = setTimeout(async () => { const q = query.trim(); if (!q) { hits = null; searchBusy = false; return; } searchBusy = true; try { const d = (await j('/chat/api/search?q=' + encodeURIComponent(q))).hits; if (q === query.trim()) hits = d; } catch (e: any) { err = e.message; } finally { searchBusy = false; } }, 200); }
+  function clearSearch() { query = ''; hits = null; searchBusy = false; }
+  // The words the person typed, marked in the excerpt. Escaped first, then only <mark> is put back.
+  function marked(text: string, q: string) {
+    const safe = text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+    const words = [...new Set(q.trim().split(/\s+/).filter((w) => w.length > 0))].map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string)));
+    if (!words.length) return safe;
+    return safe.replace(new RegExp('(' + words.join('|') + ')', 'gi'), '<mark>$1</mark>');
+  }
+  // Open a found message: in this conversation it scrolls to it, in another it opens that conversation at it.
+  async function openHit(e: Event, h: any) {
+    if (h.channel !== chId) return;
+    e.preventDefault();
+    clearSearch();
+    await jumpTo(h.id);
+  }
+  let flash: string | null = $state(null);
+  async function jumpTo(id: string) {
+    for (let i = 0; i < 20 && !msgs.some((m) => m.id === id) && more; i++) await older();
+    await tick();
+    const el = scroller?.querySelector(`[data-message="${id}"]`) as HTMLElement | null;
+    if (!el) { err = 'That message is older than what is loaded here.'; return; }
+    el.scrollIntoView({ block: 'center' });
+    flash = id;
+    setTimeout(() => { if (flash === id) flash = null; }, 2500);
+  }
   async function saveSettings() { try { await j('/chat/api/settings', { method: 'POST', body: JSON.stringify(settings) }); showSettings = false; } catch (e: any) { err = e.message; } }
 
   // ---- voice playback
@@ -451,14 +479,6 @@
       {#each [['all', 'All'], ['unread', 'Unread'], ['departments', 'Departments'], ['people', 'People']] as [k, l]}<button type="button" class="chipb" class:on={chip === k} aria-pressed={chip === k} onclick={() => (chip = k)}>{l}</button>{/each}
     </div>
     <div class="cllist">
-      {#if hits}
-        {#each hits as h}
-          <a class="hit" href={'/chat/' + h.channel}>
-            <span class="muted small">{h.channelName}{#if h.archived} · archived{/if} · {h.author} · {dateOnly(h.at)}</span>
-            <span>{@html html(h.excerpt.replace(/<\/?b>/g, ''))}</span>
-          </a>
-        {:else}<p class="muted pad">Nothing found.</p>{/each}
-      {:else}
         {#if unreadOnly(companyRows).length && !archivedView && (chip === 'all' || chip === 'unread' || chip === 'departments')}
           <p class="sec">Company</p>
           {#each unreadOnly(companyRows) as c (c.id)}
@@ -512,12 +532,32 @@
             </a>
           {:else}<p class="muted pad small">Start one with the pencil above.</p>{/each}
         {/if}
-      {/if}
     </div>
   </aside>
 
   <section class="cv" aria-label="Conversation">
-    {#if !chId && dot?.ChatPane === 'meetings'}
+    {#if query.trim()}
+      <div class="sres" role="region" aria-label="Search results">
+        <header class="shead">
+          <h2>Results for <span class="q">{query.trim()}</span></h2>
+          <span class="muted small">{searchBusy ? 'Searching' : hits ? hits.length + (hits.length === 1 ? ' message' : ' messages') : ''}</span>
+          <button type="button" class="ghost small" onclick={clearSearch}>Close</button>
+        </header>
+        <div class="slist">
+          {#if hits}
+            {#each hits as h (h.id)}
+              <a class="shit" href={'/chat/' + h.channel + '?m=' + h.id} onclick={(e) => openHit(e, h)}>
+                <Avatar id={h.authorId} name={h.author} />
+                <span class="sb">
+                  <span class="sm"><strong>{h.author}</strong><span class="sch">{h.channelName}{#if h.archived} · archived{/if}</span><time datetime={h.at} title={companyStamp(h.at)}>{companyStamp(h.at)}</time></span>
+                  <span class="sx">{@html marked(h.excerpt.replace(/<\/?b>/g, ''), query)}</span>
+                </span>
+              </a>
+            {:else}<p class="muted pad">Nothing found for that.</p>{/each}
+          {:else if searchBusy}<p class="muted pad">Searching</p>{/if}
+        </div>
+      </div>
+    {:else if !chId && dot?.ChatPane === 'meetings'}
       <div class="panewrap"><a class="paneback" href="/chat?list=1">‹ Chat</a><ChatMeetings {dot} /></div>
     {:else if !chId && dot?.ChatPane === 'booking'}
       <div class="panewrap"><a class="paneback" href="/chat?list=1">‹ Chat</a><ChatBooking {dot} /></div>
@@ -635,7 +675,7 @@
             {@const m = r.m}
             {@const big = emojiOnly(m.body)}
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
-            <article class="msg" class:joined={r.joined} class:own={m.mine} class:sel={sel === m.id} data-message={m.id} onclick={() => (sel = sel === m.id ? null : m.id)}>
+            <article class="msg" class:joined={r.joined} class:own={m.mine} class:sel={sel === m.id} class:flash={flash === m.id} data-message={m.id} onclick={() => (sel = sel === m.id ? null : m.id)}>
               {#if !r.joined}{#if locked}<div class="av machine" aria-hidden="true">{@render robot()}</div>{:else}<Avatar id={m.authorId} name={m.author} />{/if}{:else}<div class="av blank"></div>{/if}
               <div class="mb">
                 {#if !r.joined}<div class="meta"><strong>{m.author}</strong><time datetime={m.createdAt} title={companyStamp(m.createdAt)}>{clock(m.createdAt)}</time>{#if m.editedAt}<span class="muted small">edited</span>{/if}</div>{/if}

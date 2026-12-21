@@ -64,10 +64,16 @@ func (e *expiryWriter) Write(b []byte) (int, error) {
 	return e.ResponseWriter.Write(b)
 }
 
-func (e *expiryWriter) Flush() {
-	if f, ok := e.ResponseWriter.(http.Flusher); ok && !e.took {
-		f.Flush()
+// Flush goes through http.ResponseController, which walks the Unwrap chain. A direct http.Flusher assertion on the writer underneath
+// fails when the access log or the metrics middleware wraps it, and then every flush was silently dropped: the event stream sat in
+// the buffer and a message reached the other person only when the buffer filled or the request ended (found live 2026-12-21, chat lag).
+func (e *expiryWriter) Flush() { _ = e.FlushError() }
+
+func (e *expiryWriter) FlushError() error {
+	if e.took {
+		return nil
 	}
+	return http.NewResponseController(e.ResponseWriter).Flush()
 }
 
 func (e *expiryWriter) Unwrap() http.ResponseWriter { return e.ResponseWriter }
