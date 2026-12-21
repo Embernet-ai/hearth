@@ -993,13 +993,27 @@ func (r *runner) commentArrivesLive(channelID, docID string) {
 		resp.Body.Close()
 	}
 
-	select {
-	case name := <-events:
-		r.check("a comment arrives live in a second session", name == "comment",
-			"the second browser was told: "+name)
-	case <-time.After(10 * time.Second):
-		r.fail("a comment arrives live in a second session",
-			"nothing was pushed within ten seconds")
+	// A comment tells the watcher twice, once for the comment and once for the inbox row it makes, and the two reach the stream in whichever order the
+	// server finishes them. The check is that the comment arrives, so it reads until it does and says what else it heard.
+	var heard []string
+	deadline := time.After(10 * time.Second)
+	for {
+		select {
+		case name := <-events:
+			if name == "comment" {
+				r.check("a comment arrives live in a second session", true, "the second browser was told: comment")
+				return
+			}
+			heard = append(heard, name)
+		case <-deadline:
+			if len(heard) > 0 {
+				r.fail("a comment arrives live in a second session", "the second browser was told "+strings.Join(heard, ", ")+" and never comment")
+				return
+			}
+			r.fail("a comment arrives live in a second session",
+				"nothing was pushed within ten seconds")
+			return
+		}
 	}
 }
 
