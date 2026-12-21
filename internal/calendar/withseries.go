@@ -370,6 +370,25 @@ func (r *Recurring) SetColor(ctx context.Context, orgID, principalID, target, co
 	return errors.New("calendar: colours are not kept by this calendar")
 }
 
+// Pins and SetPin are the colours a person is pinned to (prefs.go), also Postgres's.
+func (r *Recurring) Pins(ctx context.Context, orgID string) (map[string]string, error) {
+	if p, ok := r.Store.(interface {
+		Pins(context.Context, string) (map[string]string, error)
+	}); ok {
+		return p.Pins(ctx, orgID)
+	}
+	return map[string]string{}, nil
+}
+
+func (r *Recurring) SetPin(ctx context.Context, orgID, personID, color string) error {
+	if p, ok := r.Store.(interface {
+		SetPin(context.Context, string, string, string) error
+	}); ok {
+		return p.SetPin(ctx, orgID, personID, color)
+	}
+	return errors.New("calendar: colours are not kept by this calendar")
+}
+
 // SpacesOf is the departments whose events the person sees, when the store knows.
 func (r *Recurring) SpacesOf(ctx context.Context, principalID string) ([]string, error) {
 	if s, ok := r.Store.(interface {
