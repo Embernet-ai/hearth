@@ -121,7 +121,14 @@ func (s *Server) metadataURL() string {
 func (s *Server) Handlers() map[string]http.Handler {
 	metadata := s.cors(http.HandlerFunc(s.metadata))
 	protocol := s.cors(s.authenticate(s.transport()))
+	// A client on the 2025-03-26 MCP authorization spec asks this host for the authorization server's metadata. Without these the
+	// path fell through to the web app, which answered with a redirect to its sign-in page (bead 67930b, Grok).
+	as := s.cors(http.HandlerFunc(s.authServer))
 	return map[string]http.Handler{
+		"/.well-known/oauth-authorization-server":      as,
+		"/.well-known/oauth-authorization-server/mcp":  as,
+		"/.well-known/openid-configuration":            as,
+		"/.well-known/openid-configuration/mcp":        as,
 		"/.well-known/oauth-protected-resource":        metadata,
 		metadataPath:                                   metadata,
 		Path + "/.well-known/oauth-protected-resource": metadata,
@@ -396,6 +403,21 @@ func (s *Server) metadata(w http.ResponseWriter, r *http.Request) {
 		BearerMethodsSupported: []string{"header"},
 		ResourceName:           "Hearth",
 	})
+}
+
+// authServer sends a request for the authorization server's metadata, made at this host, to the issuer's own document.
+func (s *Server) authServer(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD, OPTIONS")
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed",
+			"the authorization server metadata is read with GET")
+		return
+	}
+	name := "oauth-authorization-server"
+	if strings.HasPrefix(r.URL.Path, "/.well-known/openid-configuration") {
+		name = "openid-configuration"
+	}
+	http.Redirect(w, r, strings.TrimSuffix(s.o.Issuer, "/")+"/.well-known/"+name, http.StatusTemporaryRedirect)
 }
 
 func (s *Server) scopes() []string {
