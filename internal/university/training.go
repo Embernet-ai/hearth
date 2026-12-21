@@ -20,6 +20,9 @@ const (
 	RequiredTitle  = "Security Awareness and CUI Handling"
 )
 
+// RosterHeadline opens the noon roster post, in Patrick's words.
+const RosterHeadline = "\"The following are not Hard Targets. Fix yourselves. Complete the CyberSecurity Training it is Mandatory.\"\n- Patrick Ryan, CTO"
+
 // Congratulation is the message that goes out when somebody finishes the required training, word for word.
 func Congratulation(fullName string) string {
 	return fullName + " is a Hard Target\u2122. Congratulations on completing the training. Red Team approved. Patrick thanks you personally for completing this arduous task."
@@ -289,6 +292,7 @@ func ComposeRoster(day time.Time, total int, owing []Owing, courseURL string) st
 		return ""
 	}
 	var b strings.Builder
+	b.WriteString(RosterHeadline + "\n\n")
 	b.WriteString("Security training roster, " + day.Format("Monday 2 Jan") + ". " + strconv.Itoa(len(owing)) + " of " + strconv.Itoa(total) +
 		" staff still owe " + RequiredTitle + ".")
 	for _, o := range owing {

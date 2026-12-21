@@ -109,6 +109,9 @@ func TestNoonAlertsOnlyThoseWhoStillOweTheCourse(t *testing.T) {
 	if !strings.Contains(msg, "Owes Person") || strings.Contains(msg, "Done Person") || strings.Contains(msg, "CRM Automation") || strings.Contains(msg, "Suspended") {
 		t.Fatalf("the roster is %q", msg)
 	}
+	if !strings.HasPrefix(msg, "\"The following are not Hard Targets. Fix yourselves. Complete the CyberSecurity Training it is Mandatory.\"\n- Patrick Ryan, CTO\n\nSecurity training roster") {
+		t.Fatalf("the roster does not open with Patrick's words: %q", msg)
+	}
 	if !strings.Contains(msg, "1 of 4 staff still owe") {
 		t.Fatalf("the roster counts are wrong: %q", msg)
 	}
