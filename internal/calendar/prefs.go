@@ -13,7 +13,7 @@ import (
 // Palette is the colours a calendar is given until its owner picks another. Each is dark enough to read as a border and a swatch on both
 // the light and the dark page, and the event chip draws its words in the page's own text colour over a tint of it, so the words keep
 // their contrast whichever one a person gets.
-var Palette = []string{"#8e24aa", "#0b8043", "#00897b", "#c77700", "#ef6c00", "#558b2f", "#b5179e", "#6d4c41", "#7cb342", "#9e9d24", "#2e7d32", "#6a1b9a", "#00796b", "#795548"}
+var Palette = []string{"#8e24aa", "#0b8043", "#00897b", "#c77700", "#ef6c00", "#558b2f", "#b5179e", "#6d4c41", "#7cb342", "#9e9d24", "#2e7d32", "#6a1b9a", "#00796b", "#00acc1"}
 
 // The colours that belong to three people and nobody else: the palette holds no red, no blue and no white, so nobody else looks like them.
 // Which person has which is a setting on the person (principals.calendar_color), not a name in code.
