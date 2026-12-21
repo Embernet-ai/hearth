@@ -315,12 +315,10 @@
   .nt-edit { display: grid; gap: 0.5rem; padding: 0.8rem; }
   .nt-edit img { max-width: 8rem; border-radius: 6px; }
   .nt-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; } .nt-people li { display: flex; justify-content: space-between; gap: 0.4rem; flex-wrap: wrap; }
-  .nt-card[class*='nt-'] .nt-open { background: transparent !important; }
-  .nt-card.nt-red, .nt-card.nt-orange, .nt-card.nt-yellow, .nt-card.nt-green, .nt-card.nt-teal, .nt-card.nt-blue, .nt-card.nt-purple, .nt-card.nt-pink, .nt-card.nt-gray,
-  .nt-edit.nt-red, .nt-edit.nt-orange, .nt-edit.nt-yellow, .nt-edit.nt-green, .nt-edit.nt-teal, .nt-edit.nt-blue, .nt-edit.nt-purple, .nt-edit.nt-pink, .nt-edit.nt-gray,
-  .nt-new.nt-red, .nt-new.nt-orange, .nt-new.nt-yellow, .nt-new.nt-green, .nt-new.nt-teal, .nt-new.nt-blue, .nt-new.nt-purple, .nt-new.nt-pink, .nt-new.nt-gray { color: #f4f4f5; }
-  .nt-card[class*='nt-'] :is(h2, p, label, button, .muted, .chip), .nt-edit[class*='nt-'] :is(label, .muted, button:not(:disabled)) { color: inherit; }
-  .nt-card[class*='nt-'] button { background: transparent; }
+  .nt-card .nt-open { background: transparent !important; }
+  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) { color: #f4f4f5; }
+  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) :is(button, .chip, label, .muted) { color: inherit; }
+  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) button:not(.nt-dot):not(.nt-open) { background: rgb(255 255 255 / 0.16); border-color: rgb(255 255 255 / 0.3); }
   .nt-red { background: #5c2b29 !important; } .nt-orange { background: #614a19 !important; } .nt-yellow { background: #635d19 !important; } .nt-green { background: #345920 !important; }
   .nt-teal { background: #16504b !important; } .nt-blue { background: #2d555e !important; } .nt-purple { background: #42275e !important; } .nt-pink { background: #5b2245 !important; } .nt-gray { background: #3c3f43 !important; }
   @media (max-width: 800px) { .nt-layout { grid-template-columns: 1fr; } .nt-side { position: static; grid-auto-flow: column; overflow-x: auto; } }
