@@ -69,11 +69,15 @@ const (
 	// ActionCRMArchive archives a CRM record.
 	ActionCRMArchive = "crm.archive"
 	// ActionItemArchive and ActionItemRestore are an archive or a restore of a calendar event, schedule or call.
-	ActionItemArchive  = "item.archive"
-	ActionItemRestore  = "item.restore"
-	ActionGrantAdd     = "grant.add"
-	ActionGrantRemove  = "grant.remove"
-	ActionExport       = "export.download"
+	ActionItemArchive = "item.archive"
+	ActionItemRestore = "item.restore"
+	ActionGrantAdd    = "grant.add"
+	ActionGrantRemove = "grant.remove"
+	ActionExport      = "export.download"
+	// ActionDocumentRead is a document, sheet, deck or PDF opened, and ActionFileDownload is an attached file downloaded. The actor is who
+	// looked and the entity is the document, so "who saw this file, and when" is one filter of the log. Each is one row per open.
+	ActionDocumentRead = "document.read"
+	ActionFileDownload = "file.download"
 	ActionPersonAdd    = "person.add"
 	ActionPersonStatus = "person.status"
 	// ActionPersonAvatar is a picture set or removed on somebody's profile. The actor is who did it, the entity is whose picture it is, and
@@ -278,6 +282,9 @@ type Filter struct {
 type Service struct{ db *pgxpool.Pool }
 
 func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
+
+// Access records a read: somebody opened or downloaded something. A read has no change to commit with, so it is one statement on the pool.
+func (s *Service) Access(ctx context.Context, e Entry) error { return Record(ctx, s.db, e) }
 
 // List reads the log, newest first.
 func (s *Service) List(ctx context.Context, orgID string, f Filter) ([]Row, error) {
