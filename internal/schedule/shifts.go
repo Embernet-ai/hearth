@@ -535,36 +535,114 @@ func (s *Service) ChangeShift(ctx context.Context, orgID, actorID, id string, c 
 
 // ArchiveShift takes a shift off the schedule (and its calendar event off the calendar); restoring puts it back.
 func (s *Service) ArchiveShift(ctx context.Context, orgID, actorID, id string, archive bool) error {
+	_, err := s.ArchiveShifts(ctx, orgID, actorID, id, archive, Removal{Scope: RemoveOne})
+	return err
+}
+
+// Removal scopes, the way a recurring event is removed in a calendar: this day, this and the days after, the whole shift, or a
+// range of dates.
+const (
+	RemoveOne       = "one"
+	RemoveFollowing = "following"
+	RemoveAll       = "all"
+	RemoveRange     = "range"
+)
+
+// Removal says how much of a long shift to take off. From and To are the first and last day of a range, in the shift's
+// location's time zone, and only RemoveRange reads them.
+type Removal struct {
+	Scope string
+	From  time.Time
+	To    time.Time
+}
+
+// ArchiveShifts removes (or restores) shift id and, by scope, the rest of its long-term shift: the other days of the same series
+// held by the same person (or the same open shift). Every day is archived, never deleted, exactly as one day is, so each can be
+// restored and each leaves its audit entry and its calendar event comes off. It returns how many days it changed.
+func (s *Service) ArchiveShifts(ctx context.Context, orgID, actorID, id string, archive bool, r Removal) (int, error) {
 	if err := s.requireManage(ctx, orgID, actorID); err != nil {
-		return err
+		return 0, err
+	}
+	switch r.Scope {
+	case "", RemoveOne, RemoveFollowing, RemoveAll, RemoveRange:
+	default:
+		return 0, fmt.Errorf("%w: remove this day, this and following days, the whole shift, or a date range", ErrInvalid)
+	}
+	if r.Scope == RemoveRange && (r.From.IsZero() || r.To.IsZero() || r.To.Before(r.From)) {
+		return 0, fmt.Errorf("%w: pick a first and last day for the range", ErrInvalid)
 	}
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := s.shift(ctx, tx, orgID, id); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE shifts SET archived_at = CASE WHEN $3 THEN now() END, updated_at = now() WHERE id=$2 AND org_id=$1`, orgID, id, archive); err != nil {
-		return fmt.Errorf("schedule: archive shift: %w", err)
-	}
-	if err := s.record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: actorID, Action: audit.Archived("shift"), EntityType: "shift", EntityID: id,
-		After: map[string]any{"archived": archive}}); err != nil {
-		return err
-	}
-	out, err := s.shift(ctx, tx, orgID, id)
+	base, err := s.shift(ctx, tx, orgID, id)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	if err := s.syncEvent(ctx, tx, orgID, out); err != nil {
-		return err
+	ids := []string{base.ID}
+	if base.SeriesID != "" && r.Scope != "" && r.Scope != RemoveOne {
+		site, err := s.site(ctx, tx, orgID, base.SiteID)
+		if err != nil {
+			return 0, err
+		}
+		loc := loadLoc(site.Timezone)
+		var from, to *time.Time
+		switch r.Scope {
+		case RemoveFollowing:
+			f := base.StartsAt
+			from = &f
+		case RemoveRange:
+			f := time.Date(r.From.Year(), r.From.Month(), r.From.Day(), 0, 0, 0, 0, loc)
+			t := time.Date(r.To.Year(), r.To.Month(), r.To.Day()+1, 0, 0, 0, 0, loc)
+			from, to = &f, &t
+		}
+		rows, err := tx.Query(ctx, `SELECT id::text FROM shifts
+			WHERE org_id = $1 AND series_id = $2::uuid AND principal_id IS NOT DISTINCT FROM NULLIF($3,'')::uuid AND template = ''
+			  AND (archived_at IS NULL) = $4 AND ($5::timestamptz IS NULL OR starts_at >= $5) AND ($6::timestamptz IS NULL OR starts_at < $6)
+			ORDER BY starts_at, id`, orgID, base.SeriesID, base.PersonID, archive, from, to)
+		if err != nil {
+			return 0, fmt.Errorf("schedule: shift series: %w", err)
+		}
+		ids = nil
+		for rows.Next() {
+			var x string
+			if err := rows.Scan(&x); err != nil {
+				rows.Close()
+				return 0, err
+			}
+			ids = append(ids, x)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return 0, err
+		}
+	}
+	var done []Shift
+	for _, sid := range ids {
+		if _, err := tx.Exec(ctx, `UPDATE shifts SET archived_at = CASE WHEN $3 THEN now() END, updated_at = now() WHERE id=$2 AND org_id=$1`, orgID, sid, archive); err != nil {
+			return 0, fmt.Errorf("schedule: archive shift: %w", err)
+		}
+		if err := s.record(ctx, tx, audit.Entry{OrgID: orgID, ActorID: actorID, Action: audit.Archived("shift"), EntityType: "shift", EntityID: sid,
+			After: map[string]any{"archived": archive, "scope": r.Scope, "series": base.SeriesID}}); err != nil {
+			return 0, err
+		}
+		out, err := s.shift(ctx, tx, orgID, sid)
+		if err != nil {
+			return 0, err
+		}
+		if err := s.syncEvent(ctx, tx, orgID, out); err != nil {
+			return 0, err
+		}
+		done = append(done, *out)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return err
+		return 0, err
 	}
-	s.mirrorTo(ctx, DocShift, out.ID, ShiftDoc(*out))
-	return nil
+	for _, d := range done {
+		s.mirrorTo(ctx, DocShift, d.ID, ShiftDoc(d))
+	}
+	return len(done), nil
 }
 
 // Publish makes the unpublished shifts in a window (at one location, or all) visible and puts each assigned one on its

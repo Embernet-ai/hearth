@@ -5,7 +5,7 @@ package api
 //	GET   /v1/schedule/shifts?from&to&site_id&person_id&unpublished=1   the schedule for a window
 //	POST  /v1/schedule/shifts                                          add a shift (repeat, several people, a template)
 //	PATCH /v1/schedule/shifts/{id}                                     change one
-//	POST  /v1/schedule/shifts/{id}/archive                             {"archive":true|false}: remove or restore
+//	POST  /v1/schedule/shifts/{id}/archive                             {"archive":true|false}: remove or restore; scope one|following|all|range (from, to) takes a long-term shift off in one step
 //	POST  /v1/schedule/shifts/{id}/respond                             {"confirm":true|false}: accept or decline your shift
 //	POST  /v1/schedule/publish                                         {"from","to","site_id"}
 //	POST  /v1/schedule/copy-week, /v1/schedule/templates, /v1/schedule/templates/apply
@@ -252,7 +252,10 @@ func (s *Service) changeShift(w http.ResponseWriter, r *http.Request) {
 func (s *Service) archiveShift(w http.ResponseWriter, r *http.Request) {
 	c := from(r)
 	var b struct {
-		Archive *bool `json:"archive"`
+		Archive *bool  `json:"archive"`
+		Scope   string `json:"scope"` // one (default), following, all or range
+		From    string `json:"from"`  // YYYY-MM-DD, with scope range
+		To      string `json:"to"`
 	}
 	if r.ContentLength != 0 {
 		if err := decode(r, &b); err != nil {
@@ -261,11 +264,22 @@ func (s *Service) archiveShift(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	archive := b.Archive == nil || *b.Archive
-	if err := s.sched.ArchiveShift(r.Context(), c.OrgID, c.PrincipalID, r.PathValue("id"), archive); err != nil {
+	rm := schedule.Removal{Scope: b.Scope}
+	if b.Scope == schedule.RemoveRange {
+		from, ok1 := dayOf(b.From)
+		to, ok2 := dayOf(b.To)
+		if !ok1 || !ok2 {
+			writeErr(w, http.StatusBadRequest, "from and to are YYYY-MM-DD")
+			return
+		}
+		rm.From, rm.To = from, to
+	}
+	n, err := s.sched.ArchiveShifts(r.Context(), c.OrgID, c.PrincipalID, r.PathValue("id"), archive, rm)
+	if err != nil {
 		schedErr(w, err, nil)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": r.PathValue("id"), "archived": archive})
+	writeJSON(w, http.StatusOK, map[string]any{"id": r.PathValue("id"), "archived": archive, "count": n})
 }
 
 func (s *Service) respondShift(w http.ResponseWriter, r *http.Request) {
@@ -985,8 +999,9 @@ var scheduleTools = []crmTool{
 		props: map[string]any{"id": p("string", "The shift id."), "site_id": p("string", "Optional."), "position_id": p("string", "Optional."), "person_id": p("string", "Optional. Empty opens the shift."),
 			"starts_at": p("string", "Optional. RFC 3339."), "ends_at": p("string", "Optional. RFC 3339."), "break_minutes": p("integer", "Optional."), "notes": p("string", "Optional."),
 			"override": p("boolean", "Optional."), "override_note": p("string", "Optional.")}, required: []string{"id"}},
-	{name: "schedule_archive_shift", method: "POST", path: "/v1/schedule/shifts/{id}/archive", write: true, desc: "Take a shift off the schedule and the calendar (managers), or archive false to restore it. Nothing is deleted.",
-		props: map[string]any{"id": p("string", "The shift id."), "archive": p("boolean", "Optional. Default true; false restores.")}, required: []string{"id"}},
+	{name: "schedule_archive_shift", method: "POST", path: "/v1/schedule/shifts/{id}/archive", write: true, desc: "Take a shift off the schedule and the calendar (managers), or archive false to restore it. For a long-term shift, scope following, all or range (with from and to as YYYY-MM-DD) removes the other days in one step. Nothing is deleted.",
+		props: map[string]any{"id": p("string", "The shift id."), "archive": p("boolean", "Optional. Default true; false restores."),
+			"scope": p("string", "Optional. one (default), following, all or range, for a long-term shift."), "from": p("string", "YYYY-MM-DD, with scope range."), "to": p("string", "YYYY-MM-DD, with scope range.")}, required: []string{"id"}},
 	{name: "schedule_respond_shift", method: "POST", path: "/v1/schedule/shifts/{id}/respond", write: true, desc: "Confirm or decline a shift you were given.",
 		props: map[string]any{"id": p("string", "The shift id."), "confirm": p("boolean", "True accepts, false declines.")}, required: []string{"id", "confirm"}},
 	{name: "schedule_publish", method: "POST", path: "/v1/schedule/publish", write: true, desc: "Publish the unpublished shifts in a window (managers): they become visible and each assigned one goes on its person's calendar and the person is told.",

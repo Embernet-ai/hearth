@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/authz"
 	"github.com/Embernet-ai/hearth/internal/platform/pg"
 	"github.com/Embernet-ai/hearth/internal/platform/pg/pgtest"
@@ -641,5 +642,103 @@ func TestAutoClockOutOnlyFlagsWhereATimerCannotBeStoppedForSomebodyElse(t *testi
 	_ = f.db.QueryRow(f.ctx, `SELECT count(*) FROM time_punches WHERE org_id = $1 AND flagged AND flag_reason = $2 AND punched_out_at IS NULL`, f.org, ranLong).Scan(&flagged)
 	if running != 1 || flagged != 1 {
 		t.Fatalf("the timer was stopped (%d running) or the punch not flagged (%d)", running, flagged)
+	}
+}
+
+// A long-term shift is one series of daily rows. A manager takes the rest of it off in one step: this day, this and following days,
+// the whole shift, or a range of dates, only for the person whose day it is, and every day is archived (never deleted) and can come back.
+func TestRemovingALongTermShiftByScope(t *testing.T) {
+	f := setup(t)
+	// Monday 2030-03-04 to Friday 2030-03-15: ten weekdays for two people from one create call, so they share a series.
+	made, _, err := f.svc.CreateShifts(f.ctx, f.org, f.hr, ShiftParams{SiteID: f.site, PersonIDs: []string{f.ana, f.colleague}, StartsAt: at("2030-03-04 13:00"),
+		EndsAt: at("2030-03-04 21:00"), Repeat: "weekdays", RepeatUntil: at("2030-03-15 00:00"), Publish: true})
+	if err != nil || len(made) != 20 {
+		t.Fatalf("created %d shifts: %v", len(made), err)
+	}
+	live := func(person string) int {
+		var n int
+		if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM shifts WHERE org_id = $1 AND principal_id = $2 AND archived_at IS NULL`, f.org, person).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	events := func(person string) int {
+		var n int
+		if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM calendar_events WHERE org_id = $1 AND principal_id = $2 AND deleted_at IS NULL`, f.org, person).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	day := func(person, d string) string {
+		for _, m := range made {
+			if m.PersonID == person && m.StartsAt.Format("2006-01-02") == d {
+				return m.ID
+			}
+		}
+		t.Fatalf("no shift for %s on %s", person, d)
+		return ""
+	}
+	if live(f.ana) != 10 || events(f.ana) != 10 {
+		t.Fatalf("start: %d shifts, %d events", live(f.ana), events(f.ana))
+	}
+
+	// Nobody but a manager removes a range.
+	if _, err := f.svc.ArchiveShifts(f.ctx, f.org, f.ana, day(f.ana, "2030-03-06"), true, Removal{Scope: RemoveAll}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("an employee removed a long-term shift: %v", err)
+	}
+	if live(f.ana) != 10 {
+		t.Fatal("a refused removal still changed the schedule")
+	}
+
+	// This day only is today's behavior.
+	if n, err := f.svc.ArchiveShifts(f.ctx, f.org, f.hr, day(f.ana, "2030-03-05"), true, Removal{Scope: RemoveOne}); err != nil || n != 1 || live(f.ana) != 9 {
+		t.Fatalf("this day only: %d, %v, %d left", n, err, live(f.ana))
+	}
+	// This and following: Thursday the 7th on, for Ana only. Colin's days are untouched.
+	if n, err := f.svc.ArchiveShifts(f.ctx, f.org, f.hr, day(f.ana, "2030-03-07"), true, Removal{Scope: RemoveFollowing}); err != nil || n != 7 {
+		t.Fatalf("this and following removed %d: %v", n, err)
+	}
+	if live(f.ana) != 2 || live(f.colleague) != 10 || events(f.ana) != 2 || events(f.colleague) != 10 {
+		t.Fatalf("after following: Ana %d shifts %d events, Colin %d shifts %d events", live(f.ana), events(f.ana), live(f.colleague), events(f.colleague))
+	}
+	// A date range, inclusive at both ends, inside the series.
+	if n, err := f.svc.ArchiveShifts(f.ctx, f.org, f.hr, day(f.colleague, "2030-03-04"), true, Removal{Scope: RemoveRange, From: at("2030-03-06 00:00"), To: at("2030-03-08 00:00")}); err != nil || n != 3 {
+		t.Fatalf("range removed %d: %v", n, err)
+	}
+	if live(f.colleague) != 7 || live(f.ana) != 2 {
+		t.Fatalf("after range: Colin %d, Ana %d", live(f.colleague), live(f.ana))
+	}
+	if _, err := f.svc.ArchiveShifts(f.ctx, f.org, f.hr, day(f.colleague, "2030-03-04"), true, Removal{Scope: RemoveRange, From: at("2030-03-09 00:00"), To: at("2030-03-08 00:00")}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a backwards range was accepted: %v", err)
+	}
+	// The whole shift, from any one day of it.
+	if n, err := f.svc.ArchiveShifts(f.ctx, f.org, f.hr, day(f.colleague, "2030-03-12"), true, Removal{Scope: RemoveAll}); err != nil || n != 7 {
+		t.Fatalf("the whole shift removed %d: %v", n, err)
+	}
+	if live(f.colleague) != 0 || events(f.colleague) != 0 || live(f.ana) != 2 {
+		t.Fatalf("after the whole shift: Colin %d shifts %d events, Ana %d", live(f.colleague), events(f.colleague), live(f.ana))
+	}
+	// Nothing was deleted: every row is still there, archived, with an audit entry for each removal.
+	var rows, audits int
+	if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM shifts WHERE org_id = $1`, f.org).Scan(&rows); err != nil || rows != 20 {
+		t.Fatalf("%d shift rows remain, want all 20: %v", rows, err)
+	}
+	if err := f.db.QueryRow(f.ctx, `SELECT count(*) FROM audit_log WHERE org_id = $1 AND action = $2`, f.org, audit.Archived("shift")).Scan(&audits); err != nil || audits != 1+7+3+7 {
+		t.Fatalf("%d removals audit logged, want 18: %v", audits, err)
+	}
+	// And it all comes back.
+	if n, err := f.svc.ArchiveShifts(f.ctx, f.org, f.hr, day(f.colleague, "2030-03-12"), false, Removal{Scope: RemoveAll}); err != nil || n != 10 {
+		t.Fatalf("restoring the whole shift restored %d: %v", n, err)
+	}
+	if live(f.colleague) != 10 || events(f.colleague) != 10 {
+		t.Fatalf("after restore: Colin %d shifts %d events", live(f.colleague), events(f.colleague))
+	}
+	// A shift that is not part of a series removes only itself, whatever the scope.
+	one, _, err := f.svc.CreateShifts(f.ctx, f.org, f.hr, ShiftParams{SiteID: f.site, PersonIDs: []string{f.ana}, StartsAt: at("2030-04-01 13:00"), EndsAt: at("2030-04-01 21:00")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.svc.ArchiveShifts(f.ctx, f.org, f.hr, one[0].ID, true, Removal{Scope: RemoveAll}); err != nil || n != 1 {
+		t.Fatalf("a one-off shift removed %d: %v", n, err)
 	}
 }

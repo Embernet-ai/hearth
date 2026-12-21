@@ -2689,15 +2689,27 @@
  {
   "name": "schedule_archive_shift",
   "write": true,
-  "description": "Take a shift off the schedule and the calendar (managers), or archive false to restore it. Nothing is deleted.",
+  "description": "Take a shift off the schedule and the calendar (managers), or archive false to restore it. For a long-term shift, scope following, all or range (with from and to as YYYY-MM-DD) removes the other days in one step. Nothing is deleted.",
   "input_schema": {
    "properties": {
     "archive": {
      "description": "Optional. Default true; false restores.",
      "type": "boolean"
     },
+    "from": {
+     "description": "YYYY-MM-DD, with scope range.",
+     "type": "string"
+    },
     "id": {
      "description": "The shift id.",
+     "type": "string"
+    },
+    "scope": {
+     "description": "Optional. one (default), following, all or range, for a long-term shift.",
+     "type": "string"
+    },
+    "to": {
+     "description": "YYYY-MM-DD, with scope range.",
      "type": "string"
     }
    },
