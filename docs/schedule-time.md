@@ -83,7 +83,7 @@ See `internal/api/schedule.go` for the list. A read token cannot write. Every ch
 `shift.archive`, `shift.certification_override`, `shift_request.decide`, `site.clock_rules`, `schedule_profile.change`, `wage.add`, `kiosk_pin.set`,
 `time_punch.flagged`, `time_punch.review`, `schedule.settings`).
 
-Removing a position, shift, wage, document or availability archives it, and a shift or position can be restored. Nothing is deleted.
+Removing a position, shift, wage, document or availability archives it, and a shift or position can be restored. Nothing is deleted. A long-term (repeating) shift is removed in one step: opening any day of it offers this day only, this and following days, the whole shift, or a date range (API: `scope` one, following, all or range, with `from` and `to`). It takes off only that person's days of the series, a manager only, and restoring with the same scope brings them back.
 
 ## EmberOPS
 

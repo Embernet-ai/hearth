@@ -42,10 +42,30 @@
       <label class="row"><input type="checkbox" name="override" value="1" /> Schedule anyway if a certification has expired (logged)</label>
       <div class="row"><button type="submit" class="primary small">Save</button></div>
     </form>
-    <form method="post" action={'/schedule/shifts/' + sh.ID + '/archive'} class="inline" data-confirm="Take this shift off the schedule? It can be restored from the archive.">
-      <Keep {s} />
-      <button type="submit" class="ghost small">Remove</button>
-    </form>
+    {#if sh.Series}
+      <details class="sched-remove">
+        <summary class="ghost small">Remove</summary>
+        <form method="post" action={'/schedule/shifts/' + sh.ID + '/archive'} class="stack" role="group" aria-label="Remove a long-term shift">
+          <Keep {s} />
+          <p class="small"><strong>Long-term shift</strong>{sh.Repeats ? ' · ' + sh.Repeats : ''}. What should come off the schedule?</p>
+          <label class="row"><input type="radio" name="scope" value="one" checked /> This day only ({sh.DayLabel})</label>
+          <label class="row"><input type="radio" name="scope" value="following" /> This and following days</label>
+          <label class="row"><input type="radio" name="scope" value="all" /> The whole shift</label>
+          <label class="row"><input type="radio" name="scope" value="range" /> A date range</label>
+          <div class="row">
+            <label>From <input type="date" name="from" value={sh.Date} /></label>
+            <label>To <input type="date" name="to" value={sh.Date} /></label>
+          </div>
+          <p class="muted small">Removed days can be restored from the archive.</p>
+          <div class="row"><button type="submit" class="primary small">Remove from schedule</button></div>
+        </form>
+      </details>
+    {:else}
+      <form method="post" action={'/schedule/shifts/' + sh.ID + '/archive'} class="inline" data-confirm="Take this shift off the schedule? It can be restored from the archive.">
+        <Keep {s} />
+        <button type="submit" class="ghost small">Remove</button>
+      </form>
+    {/if}
   {/if}
   {#if sh.Mine && s?.Settings?.ShiftAcceptance}
     <form method="post" action={'/schedule/shifts/' + sh.ID + '/respond'} class="row">
