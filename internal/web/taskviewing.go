@@ -49,8 +49,14 @@ func viewingAs(q docs.Query, who string) docs.Query {
 	out := withoutAssignee(q)
 	out.Offset = 0
 	out.Everyone = false
+	out.TaskAssignee = ""
 	if who == "" {
 		out.Everyone = true
+		return out
+	}
+	if q.Kind == "" {
+		// A list of every kind: only its tasks are narrowed, by person.
+		out.TaskAssignee = who
 		return out
 	}
 	out.Filters = append(out.Filters, docs.Filter{Field: docs.Col("assignee"), Op: docs.OpIs, Values: []string{who}})
@@ -60,11 +66,16 @@ func viewingAs(q docs.Query, who string) docs.Query {
 // taskViewing defaults an admin's task list to their own tasks and builds the picker. It returns nil for anybody who is not an
 // admin and for every list that is not the task list, and leaves the request untouched then.
 func (s *Server) taskViewing(r *http.Request, id *auth.Identity, req *listRequest) *TaskViewing {
-	if req.query.Kind != docs.KindTask || id == nil || !id.Subjects.Super() {
+	allKinds := req.query.Kind == ""
+	if (req.query.Kind != docs.KindTask && !allKinds) || id == nil || !id.Subjects.Super() {
 		return nil
 	}
 	me := id.PrincipalID
-	if !req.query.Everyone && !hasAssignee(req.query) {
+	if allKinds {
+		if !req.query.Everyone && req.query.TaskAssignee == "" {
+			req.query.TaskAssignee = me
+		}
+	} else if !req.query.Everyone && !hasAssignee(req.query) {
 		req.query.Filters = append(append([]docs.Filter{}, req.query.Filters...),
 			docs.Filter{Field: docs.Col("assignee"), Op: docs.OpIs, Values: []string{me}})
 	}
@@ -73,6 +84,11 @@ func (s *Server) taskViewing(r *http.Request, id *auth.Identity, req *listReques
 	switch {
 	case req.query.Everyone:
 		selected, label = "", "Everyone"
+	case allKinds:
+		selected = req.query.TaskAssignee
+		if selected == me {
+			label = "Me"
+		}
 	default:
 		for _, f := range req.query.Filters {
 			if f.Field.Column == "assignee" && f.Op == docs.OpIs && len(f.Values) == 1 {

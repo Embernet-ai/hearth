@@ -103,7 +103,16 @@ func TestAnAdminsTaskListOpensOnTheirOwnTasks(t *testing.T) {
 	if got := s.taskViewing(r, identity(ana), &req); got != nil || len(req.query.Filters) != 0 {
 		t.Fatalf("a non-admin was given a picker or a changed query: %+v %+v", got, req.query.Filters)
 	}
-	// And only the task list has one.
+	// "All documents" opens an admin on their own tasks too, narrowing only the tasks in it.
+	every := listRequest{query: docs.Query{}, viewKind: docs.ViewTable, base: "/documents"}
+	if got := s.taskViewing(r, identity(boss), &every); got == nil || got.Label != "Me" || every.query.TaskAssignee != boss {
+		t.Fatalf("an admin's all documents list did not default to their own tasks: %+v %q", got, every.query.TaskAssignee)
+	}
+	someone := listRequest{query: viewingAs(docs.Query{}, ana), viewKind: docs.ViewTable, base: "/documents"}
+	if got := s.taskViewing(r, identity(boss), &someone); got == nil || got.Label != "Ana Field" {
+		t.Fatalf("viewing Ana on all documents = %+v", got)
+	}
+	// And a list of one other kind has none.
 	other := listRequest{query: docs.Query{Kind: docs.KindDoc}, viewKind: docs.ViewTable, base: "/documents"}
 	if got := s.taskViewing(r, identity(boss), &other); got != nil || len(other.query.Filters) != 0 {
 		t.Fatalf("the documents list was given a picker: %+v", got)

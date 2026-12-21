@@ -7,12 +7,14 @@ package docs_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/migrations"
 )
 
 type scopeFx struct {
@@ -284,5 +286,52 @@ func TestServiceAccountsKeepTheirTasks(t *testing.T) {
 	}
 	if len(rows) != 4 {
 		t.Fatalf("an agent sees %d tasks, want all 4", len(rows))
+	}
+}
+
+// An admin's list of every kind can be narrowed to one person's tasks without touching what is not a task.
+func TestTaskAssigneeNarrowsOnlyTheTasksInAListOfEverything(t *testing.T) {
+	s := setupScope(t)
+	rows, err := s.svc.Search(context.Background(), s.org, s.subj(t, s.sam), docs.Query{TaskAssignee: s.bob})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sameSet(t, "tasks of bob", rowIDs(rows), s.assignedBob, s.plainDoc)
+	n, err := s.svc.Count(context.Background(), s.org, s.subj(t, s.sam), docs.Query{TaskAssignee: s.bob})
+	if err != nil || n != 2 {
+		t.Fatalf("count = %d %v, want 2", n, err)
+	}
+}
+
+// Migration 00150 keeps every share made before it: a person grant that already sits on a task counts as shared, so the person
+// keeps seeing the task although it is not assigned to them.
+func TestATaskSharedBeforeTheMigrationStaysVisible(t *testing.T) {
+	s := setupScope(t)
+	ctx := context.Background()
+	gina := newPerson(t, s, "Gina")
+	// How the old code wrote a share: a plain grant, no marker.
+	if _, err := s.pools.Web.Exec(ctx, `INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by)
+		VALUES (gen_random_uuid(), $1, 'document', $2, $3, 'view', $4)`, s.org, s.assignedBob, "principal:"+gina, s.alice); err != nil {
+		t.Fatal(err)
+	}
+	if canOpen(t, s, gina, s.assignedBob) {
+		t.Fatal("an unmarked grant opened a task before the backfill ran")
+	}
+	sqlText, err := migrations.FS.ReadFile("00150_grants_shared.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := strings.Index(string(sqlText), "UPDATE grants")
+	end := strings.Index(string(sqlText[start:]), ";")
+	if start < 0 || end < 0 {
+		t.Fatal("the backfill statement is missing from the migration")
+	}
+	// Scoped to this fixture's organisation, so the test touches nothing else.
+	stmt := string(sqlText[start:start+end]) + " AND org_id = $1"
+	if _, err := s.pools.Web.Exec(ctx, stmt, s.org); err != nil {
+		t.Fatal(err)
+	}
+	if !canOpen(t, s, gina, s.assignedBob) {
+		t.Fatal("a task shared before the migration is no longer visible to that person")
 	}
 }

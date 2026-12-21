@@ -143,6 +143,9 @@ type Query struct {
 	// the query itself (the permission filter decides what anybody may see); the web layer reads it to know whether to
 	// default the list to the admin's own tasks.
 	Everyone bool `json:"everyone,omitempty"`
+	// TaskAssignee narrows the tasks in a list of every kind to those assigned to this person, leaving everything that is not a
+	// task alone. It is how an admin's "All documents" opens on their own tasks.
+	TaskAssignee string `json:"task_assignee,omitempty"`
 	// Direct narrows SpaceID to the space itself, the level somebody is standing on, where the default is everything
 	// beneath it. A department page opens on its own level, with its folders drawn above, and "everything inside" asks for
 	// the subtree. Left false by every caller that builds a Query itself (the API, the agents), so they keep the subtree.
@@ -255,6 +258,9 @@ func ParseQuery(v url.Values) Query {
 	}
 	q.Closed = v.Get("closed") == "1"
 	q.Everyone = v.Get("who") == "all"
+	if t := v.Get("tasksof"); looksLikeUUID(t) {
+		q.TaskAssignee = t
+	}
 
 	for _, raw := range v["f"] {
 		if f, ok := parseFilter(raw); ok {
@@ -332,6 +338,9 @@ func (q Query) Encode() url.Values {
 	}
 	if q.Everyone {
 		v.Set("who", "all")
+	}
+	if q.TaskAssignee != "" {
+		v.Set("tasksof", q.TaskAssignee)
 	}
 	for _, f := range q.Filters {
 		s := f.Field.Key() + ":" + f.Op
@@ -733,6 +742,11 @@ func (b *builder) compile(orgID string, actor core.Subjects, q Query) string {
 			    JOIN subtree p ON c.parent_id = p.id
 			    WHERE p.depth < 10
 			) SELECT id FROM subtree)`)
+	}
+	if looksLikeUUID(q.TaskAssignee) {
+		if frag := b.assigneeWhere(Filter{Op: OpIs, Values: []string{q.TaskAssignee}}); frag != "" {
+			sb.WriteString(" AND (d.kind <> 'task' OR " + frag + ")")
+		}
 	}
 	for _, f := range q.Filters {
 		if frag := b.where(orgID, f); frag != "" {

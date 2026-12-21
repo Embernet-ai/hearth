@@ -301,6 +301,7 @@
   "Offset": 0,
   "Sorts": null,
   "SpaceID": null,
+  "TaskAssignee": "",
   "Ungrouped": false
  },
  "Readings": null,
