@@ -641,7 +641,7 @@ func mergeCompany(ctx context.Context, tx pgx.Tx, orgID, by, survivor, loser str
 	if revenue == nil {
 		revenue = lo.Revenue
 	}
-	if _, err := tx.Exec(ctx, `UPDATE companies SET domain=$3, kind=NULLIF($4,''), notes=$5, website=$6, linkedin_url=$7, address_street=$8, address_city=$9,
+	if _, err := tx.Exec(ctx, `UPDATE companies SET domain=$3, kind=COALESCE(NULLIF($4,''), kind), notes=$5, website=$6, linkedin_url=$7, address_street=$8, address_city=$9,
 		address_state=$10, address_postcode=$11, address_country=$12, tax_id=$13, owner_id=$14::uuid, annual_revenue_cents=$15, updated_at=now()
 		WHERE id=$1 AND org_id=$2`, survivor, orgID, pick(sv.Domain, lo.Domain), pick(sv.Kind, lo.Kind), notes, pick(sv.Website, lo.Website),
 		pick(sv.LinkedIn, lo.LinkedIn), pick(sv.Street, lo.Street), pick(sv.City, lo.City), pick(sv.State, lo.State), pick(sv.Postcode, lo.Postcode),

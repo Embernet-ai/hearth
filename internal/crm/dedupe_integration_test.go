@@ -188,3 +188,24 @@ func TestCreateRefusesWhatIsAlreadyHere(t *testing.T) {
 		t.Errorf("an address that is somebody's extra address: got %v, want ErrDuplicate", err)
 	}
 }
+
+// Firms imported with no kind at all merge: the merge keeps what the survivor has instead of writing an empty kind.
+func TestMergeCompaniesThatHaveNoKind(t *testing.T) {
+	f := setup(t)
+	f.deskCleanup(t)
+	f.salesTeam(t)
+	t.Cleanup(func() { _, _ = f.pools.Web.Exec(context.Background(), `DELETE FROM crm_merges WHERE org_id=$1`, f.org) })
+	ctx := context.Background()
+	alice, bob := f.subj(t, f.alice), f.subj(t, f.bob)
+	a, _ := f.svc.CreateCompany(ctx, f.org, alice, crm.Company{Name: "Kindless Works", Kind: crm.KindProspect})
+	b, _ := f.svc.CreateCompany(ctx, f.org, alice, crm.Company{Name: "Kindless Works", Kind: crm.KindProspect, AllowDuplicate: true})
+	for _, c := range []*crm.Company{a, b} {
+		f.svc.Share(ctx, f.org, alice, c.Ref())
+		if _, err := f.pools.Web.Exec(ctx, `UPDATE companies SET kind = NULL WHERE id = $1`, c.ID); err != nil {
+			t.Skipf("kind cannot be empty here: %v", err)
+		}
+	}
+	if err := f.svc.Merge(ctx, f.org, bob, core.EntityCompany, a.ID, []string{b.ID}); err != nil {
+		t.Fatalf("merging firms with no kind: %v", err)
+	}
+}
