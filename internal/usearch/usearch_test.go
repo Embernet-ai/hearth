@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/emberops"
 	"github.com/Embernet-ai/hearth/internal/mail"
@@ -256,6 +257,9 @@ func TestDeskURL(t *testing.T) {
 	}{
 		{"https://ops.example.com", "/app/asset/A 1", true},
 		{"https://ops.example.com/", "/app/asset/x", true},
+		{"https://ops.example.com", "/knowledge-base/Start Here", true},
+		{"https://ops.example.com", "/knowledge-base", false},
+		{"https://ops.example.com", "/knowledge-base/../app/x", false},
 		{"https://ops.example.com", "/login", false},
 		{"https://ops.example.com", "/app/asset/x?cmd=1", false},
 		{"https://ops.example.com", "/app/a/../../x", false},
@@ -403,5 +407,31 @@ func TestTrainingIsASourceOfItsOwnAndRestrictedAccountsDoNotGetIt(t *testing.T) 
 	who.Restricted = true
 	if got, _ := collect(s, who, "safety"); got[SourceTraining].Source != "" {
 		t.Fatalf("a restricted account was searched for training: %v", got)
+	}
+}
+
+// EmberOps 2.0.14 answers a Help Article at /knowledge-base/<name>, and the search used to drop every such hit.
+func TestKnowledgeBaseArticlesAreFound(t *testing.T) {
+	s := &Service{Docs: docsFake{}, OpsBase: "https://ops.example.com", Ops: &opsFake{hits: []emberops.SearchHit{
+		{Doctype: "Help Article", Name: "Start Here", Title: "Start Here!", Route: "/knowledge-base/Start Here", Snippet: "Have a hard time"},
+	}}}
+	got, _ := collect(s, alice, "start", SourceOps)
+	g := got[SourceOps].Groups
+	if len(g) != 1 || g[0].Label != "Knowledge base" || len(g[0].Items) != 1 {
+		t.Fatalf("%+v", got[SourceOps])
+	}
+	if it := g[0].Items[0]; it.Type != "article" || it.Href != "https://ops.example.com/knowledge-base/Start%20Here" {
+		t.Fatalf("%+v", it)
+	}
+}
+
+// A person whose Vord session ended is told to sign in again, not that EmberOps is broken.
+func TestAnEndedVordSessionIsASignInNoteNotAFault(t *testing.T) {
+	for _, e := range []error{auth.ErrTokenExpired, auth.ErrNoUserToken} {
+		s := &Service{Docs: docsFake{}, OpsBase: "https://ops.example.com", Ops: &opsFake{err: e}}
+		got, _ := collect(s, alice, "start", SourceOps)
+		if got[SourceOps].Unavailable != "sign in again to search EmberOps" || got[SourceOps].Error != "" {
+			t.Fatalf("%v: %+v", e, got[SourceOps])
+		}
 	}
 }
