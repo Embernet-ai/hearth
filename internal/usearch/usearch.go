@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"log/slog"
 	"net/url"
 	"regexp"
 	"sort"
@@ -28,6 +29,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/emberops"
 	"github.com/Embernet-ai/hearth/internal/mail"
@@ -386,11 +388,16 @@ func (s *Service) Run(ctx context.Context, who Who, q string, only []string, emi
 				switch {
 				case errors.Is(err, errUnavailable{}):
 					e.Unavailable = err.Error()
+				case errors.Is(err, auth.ErrTokenExpired), errors.Is(err, auth.ErrNoUserToken):
+					// The Vord session behind this one has ended: the person signs in again, which is not a fault of the source.
+					e.Unavailable = "sign in again to search " + sourceName(source)
 				case ctx.Err() != nil:
 					return // the person went away; nothing to tell them
 				case errors.Is(err, context.DeadlineExceeded):
 					e.Error = "took too long to answer"
 				default:
+					// Say why, for whoever runs the site: the person gets one plain sentence, and the cause used to go nowhere.
+					slog.Warn("unified search: a source failed", "source", source, "error", err)
 					e.Error = "could not be searched right now"
 				}
 			}
@@ -446,6 +453,17 @@ func orDefault(d, def time.Duration) time.Duration {
 		return d
 	}
 	return def
+}
+
+// sourceName is how a source is named in a sentence for a person.
+func sourceName(source string) string {
+	switch source {
+	case SourceOps:
+		return "EmberOps"
+	case SourceThoth:
+		return "Thoth"
+	}
+	return source
 }
 
 // errUnavailable marks a source that does not apply, as opposed to one that failed.
@@ -703,10 +721,12 @@ var opsLabels = map[string]groupDef{
 var opsOrder = []string{"Maintenance Work Order", "Asset", "Purchase Order", "Supplier", "Customer", "Item", "Maintenance Plan",
 	"Work Order", "Sales Order", "Project", "Quality Inspection", "Help Article", "Wiki Page", "LMS Course", "Course Lesson"}
 
-// DeskURL builds the address of an EmberOps record from the site root and the route the addon answered. Only a Desk route is
-// accepted: an answer that names any other path is dropped rather than followed.
+// DeskURL builds the address of an EmberOps record from the site root and the route the addon answered. Only a Desk route, the
+// University (/lms) or the knowledge base reading pages (/knowledge-base/<article>) are accepted: an answer that names any other
+// path is dropped rather than followed. EmberOps 2.0.14 moved a Help Article's route from the Desk form to the reading page, and
+// until this accepted it every knowledge base article was dropped here without a word.
 func DeskURL(base, route string) (string, bool) {
-	if !(strings.HasPrefix(route, "/app/") || route == "/lms" || strings.HasPrefix(route, "/lms/")) || strings.Contains(route, "..") || strings.ContainsAny(route, "?#\\\n\r") {
+	if !(strings.HasPrefix(route, "/app/") || route == "/lms" || strings.HasPrefix(route, "/lms/") || strings.HasPrefix(route, "/knowledge-base/")) || strings.Contains(route, "..") || strings.ContainsAny(route, "?#\\\n\r") {
 		return "", false
 	}
 	b, err := url.Parse(strings.TrimRight(base, "/"))
