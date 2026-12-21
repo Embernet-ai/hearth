@@ -90,6 +90,15 @@ class Api(private val store: Store) {
             .addFormDataPart("file", file.name, file.asRequestBody("application/pdf".toMediaType())).build()
         return JSONObject(call(req("/api/v1/files").post(body).build()))
     }
+    /** Puts a new version of a PDF in Files in place, the raw bytes as the body, the way the signed copy replaces the original. */
+    fun replacePdf(id: String, bytes: ByteArray): Unit {
+        call(req("/api/v1/documents/$id/file").put(bytes.toRequestBody("application/pdf".toMediaType())).build())
+    }
+    fun uploadPdfBytes(name: String, bytes: ByteArray): JSONObject {
+        val body = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM).addFormDataPart("title", name.removeSuffix(".pdf"))
+            .addFormDataPart("file", name, bytes.toRequestBody("application/pdf".toMediaType())).build()
+        return JSONObject(call(req("/api/v1/files").post(body).build()))
+    }
     fun meetings(): JSONObject = get("/app/meetings")
     fun startMeeting(title: String): JSONObject = post("/app/meetings", JSONObject().put("title", title))
     fun joinMeeting(id: String): JSONObject = post("/app/meetings/$id/join")

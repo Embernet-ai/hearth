@@ -60,5 +60,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // LiveKit mobile SDK (Apache-2.0): the native meeting room. WebRTC is bundled, so it needs no Google services.
     implementation("io.livekit:livekit-android:2.32.0")
+    // The shared PDF viewer, signer and scanner (halyard android/pdftools) and the Go half it writes through (pdfcpu, bound by gomobile).
+    implementation(project(":pdftools"))
+    implementation(files("libs/pdfcore.aar"))
     testImplementation("junit:junit:4.13.2")
 }

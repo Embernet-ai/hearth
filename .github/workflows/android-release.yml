@@ -25,6 +25,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: android/pdfcore/go.mod
+
+      - name: Read the halyard sha the PDF module is pinned to
+        id: halyard
+        run: echo "sha=$(cat android/HALYARD_SHA)" >> "$GITHUB_OUTPUT"
+
+      # The shared PDF viewer, signer and scanner live in the public halyard repository; the build takes its Gradle module from a checkout at the pinned sha.
+      - uses: actions/checkout@v4
+        with:
+          repository: patrickryan01/halyard
+          ref: ${{ steps.halyard.outputs.sha }}
+          path: halyard
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -33,6 +48,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+
+      - name: The Go half of the PDF tools as an AAR (pdfcpu, bound by gomobile)
+        run: |
+          set -eo pipefail
+          export ANDROID_HOME=/usr/local/lib/android/sdk ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
+          yes | sudo -E "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          sudo -E "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;27.2.12479018"
+          sudo chmod -R a+rwX "$ANDROID_HOME" || true
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          cd android/pdfcore
+          go test ./...
+          go install golang.org/x/mobile/cmd/gomobile@$(go list -m -f '{{.Version}}' golang.org/x/mobile) golang.org/x/mobile/cmd/gobind@$(go list -m -f '{{.Version}}' golang.org/x/mobile)
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          mkdir -p ../app/libs
+          gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 28 -javapkg ai.embernet.hearth -o ../app/libs/pdfcore.aar .
 
       - name: Build the release bundle
         env:

@@ -10,4 +10,7 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "hearth-android"
-include(":app")
+include(":app", ":pdftools")
+// The PDF viewer, signer and scanner Halyard and Hearth share live in the public halyard repository (android/pdftools). A build checks halyard out
+// at the sha in HALYARD_SHA beside this folder (../halyard), which is not committed.
+project(":pdftools").projectDir = file("../halyard/android/pdftools")

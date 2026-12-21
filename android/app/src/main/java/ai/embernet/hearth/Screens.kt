@@ -39,12 +39,12 @@ private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { get
 
 /** Loads something once and again on demand; shows its error in place of the list, and keeps what it last had. */
 @Composable
-private fun <T> Loaded(load: suspend () -> T, content: @Composable (T, () -> Unit) -> Unit) {
+private fun <T> Loaded(key: Any = Unit, load: suspend () -> T, content: @Composable (T, () -> Unit) -> Unit) {
     val scope = rememberCoroutineScope()
     var value by remember { mutableStateOf<T?>(null) }
     var err by remember { mutableStateOf("") }
     var tick by remember { mutableStateOf(0) }
-    LaunchedEffect(tick) {
+    LaunchedEffect(key, tick) {
         runCatching { withContext(Dispatchers.IO) { load() } }.onSuccess { value = it; err = "" }.onFailure { err = it.message ?: "Could not load" }
     }
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -237,24 +237,48 @@ fun CrmTab(act: ComponentActivity, api: Api) {
     }
 }
 
-/** PDFs kept in Hearth Files: open one, or add one from the phone. The in-app viewer, signer and scanner replace the hand-off when the shared PDF module lands. */
+/** PDFs kept in Hearth Files, with the shared viewer and signer to read and sign them, a scanner to turn paper into a PDF, and a picker to add one from the phone. */
 @Composable
 fun FilesTab(act: ComponentActivity, api: Api) {
     val scope = rememberCoroutineScope()
     var msg by remember { mutableStateOf("") }
+    // null is the list; a viewer holds the PDF's name and bytes and the document it came from ("" for one not saved yet); the scanner is its own screen.
+    var viewing by remember { mutableStateOf<Triple<String, ByteArray, String>?>(null) }
+    var scanning by remember { mutableStateOf(false) }
+    var reload by remember { mutableStateOf(0) }
     val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    val f = java.io.File(act.cacheDir, "upload.pdf"); act.contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
-                    api.uploadPdf(f, "Phone upload " + LocalDate.now())
-                }
-            }.onSuccess { msg = "Added to Files." }.onFailure { msg = it.message ?: "Could not add it" }
+            runCatching { withContext(Dispatchers.IO) { act.contentResolver.openInputStream(uri)!!.use { it.readBytes() } } }
+                .onSuccess { viewing = Triple("Phone PDF " + LocalDate.now() + ".pdf", it, "") }.onFailure { msg = it.message ?: "Could not read it" }
         }
     }
-    Loaded(load = { api.pdfs().objects() }) { files, reload ->
+    val save = ai.embernet.pdftools.PdfAction("Save to Hearth Files") { name, bytes ->
+        scope.launch { runCatching { withContext(Dispatchers.IO) { api.uploadPdfBytes(ai.embernet.pdftools.signedName(name), bytes) } }.onSuccess { msg = "Saved to Files." }.onFailure { msg = it.message ?: "Could not save" } }
+    }
+    val v = viewing
+    if (scanning) {
+        ai.embernet.pdftools.ScanPages(
+            actions = listOf(ai.embernet.pdftools.ScanAction("Save to Hearth Files") { name, pdf ->
+                scope.launch { runCatching { withContext(Dispatchers.IO) { api.uploadPdfBytes(name, pdf) } }.onSuccess { msg = "Scan saved to Files."; scanning = false; reload++ }.onFailure { msg = it.message ?: "Could not save" } }
+            }),
+            onMessage = { msg = it }, onBack = { scanning = false })
+        return
+    }
+    if (v != null) {
+        val replace = ai.embernet.pdftools.PdfAction("Replace it in Files") { _, bytes ->
+            if (v.third.isNotEmpty()) scope.launch { runCatching { withContext(Dispatchers.IO) { api.replacePdf(v.third, bytes) } }.onSuccess { msg = "Files has the signed copy." }.onFailure { msg = it.message ?: "Could not replace it" } } else msg = "Save it as a new file instead."
+        }
+        ai.embernet.pdftools.PdfViewer(name = v.first, bytes = v.second, actions = listOf(replace, save), onBack = { viewing = null; reload++ }, onMessage = { msg = it })
+        return
+    }
+    Loaded(key = reload, load = { api.pdfs().objects() }) { files, _ ->
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            item { OutlinedButton(onClick = { pick.launch("application/pdf") }) { Text("Add a PDF") } }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { scanning = true }) { Text("Scan paper") }
+                    OutlinedButton(onClick = { pick.launch("application/pdf") }) { Text("Add a PDF") }
+                }
+            }
             if (msg.isNotEmpty()) item { Text(msg) }
             if (files.isEmpty()) item { Text("No PDFs in Files yet.") }
             items(files) { f ->
@@ -262,17 +286,12 @@ fun FilesTab(act: ComponentActivity, api: Api) {
                     scope.launch {
                         runCatching {
                             withContext(Dispatchers.IO) {
-                                val dir = java.io.File(act.cacheDir, "pdf").apply { mkdirs() }
-                                val out = java.io.File(dir, "open.pdf"); api.download("/api/v1/documents/${f.optString("id")}/file", out); out
+                                val out = java.io.File(act.cacheDir, "open.pdf"); api.download("/api/v1/documents/${f.optString("id")}/file", out); out.readBytes().also { out.delete() }
                             }
-                        }.onSuccess { out ->
-                            val u = androidx.core.content.FileProvider.getUriForFile(act, act.packageName + ".photos", out)
-                            act.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                        }.onFailure { msg = it.message ?: "Could not open it" }
+                        }.onSuccess { viewing = Triple(f.optString("title").ifEmpty { "File" } + ".pdf", it, f.optString("id")) }.onFailure { msg = it.message ?: "Could not open it" }
                     }
                 }) { Column(Modifier.padding(12.dp)) { Text(f.optString("title"), style = MaterialTheme.typography.titleSmall); Text(f.optString("author") + "  " + f.optString("updated_at").take(10)) } }
             }
         }
-        @Suppress("UNUSED_EXPRESSION") reload
     }
 }
