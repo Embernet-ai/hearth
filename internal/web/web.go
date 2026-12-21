@@ -2017,6 +2017,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /people/{id}", s.getPerson)
 	authed.HandleFunc("POST /people", s.addPerson)
 	authed.HandleFunc("POST /people/bulk", s.postPeopleBulk)
+	// A refresh or the back button on the bulk form lands on the people page, not on a person called "bulk".
+	authed.HandleFunc("GET /people/bulk", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/people", http.StatusSeeOther) })
 	authed.HandleFunc("POST /people/{id}/password-link", s.postPasswordLink)
 	authed.HandleFunc("POST /people/{id}/status", s.setPersonStatus)
 	authed.HandleFunc("POST /people/{id}/contractor", s.postContractor)
