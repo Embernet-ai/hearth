@@ -27,6 +27,8 @@ const (
 	// EntityDeal is a sales opportunity (internal/crm).
 	EntityDeal EntityType = "deal"
 	EntityFile EntityType = "file"
+	// EntitySite is a Sites intranet site (internal/sites); who reads or changes it is a grant on the site, or the department it belongs to.
+	EntitySite EntityType = "site"
 	// EntityMessage and EntityPrincipal exist because a mention is a link, and
 	// a link needs both ends named. "This message mentions this person" and
 	// "this message references this work order" are the same relation as every
