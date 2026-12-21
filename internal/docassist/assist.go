@@ -27,6 +27,7 @@ var Actions = map[string]string{
 	"bulletize": "Turn the text into a bulleted list, one point per bullet, using Markdown dashes.",
 	"summarize": "Summarize the text in a short paragraph that keeps its main points.",
 	"refine":    "Change the text the way the person asks.",
+	"complete":  "Continue the sentence the person is typing.",
 }
 
 // Request is one thing the person asked the assistant to do in a document.
@@ -54,6 +55,9 @@ func Assist(ctx context.Context, c Complete, r Request) (string, error) {
 		return "", AskError(fmt.Sprintf("%q is not something the assistant does here", r.Action))
 	}
 	r.Prompt, r.Text, r.Context = strings.TrimSpace(clip(r.Prompt, 4000)), strings.TrimSpace(clip(r.Text, maxText)), strings.TrimSpace(clip(r.Context, maxContext))
+	if r.Action == "complete" {
+		return complete(ctx, c, r)
+	}
 	switch r.Action {
 	case "write":
 		if r.Prompt == "" {
@@ -97,6 +101,57 @@ func Assist(ctx context.Context, c Complete, r Request) (string, error) {
 		return "", err
 	}
 	return cleanAnswer(out), nil
+}
+
+// MaxCompletionWords is the longest continuation Smart Compose offers: a few words to accept with one key, never a paragraph.
+const MaxCompletionWords = 14
+
+// complete is Smart Compose: the next few words of the sentence the person is typing, in their voice. Text is what stands before the caret, the end
+// of the paragraph last. An answer that is empty means the sentence is finished or nothing sensible follows, and the editor shows nothing.
+func complete(ctx context.Context, c Complete, r Request) (string, error) {
+	before := clip2(strings.TrimLeft(r.Text, "\n"), 1500)
+	if len(strings.Fields(before)) < 3 {
+		return "", nil
+	}
+	sys := "You finish sentences for a person typing in a company's document editor. Continue the text from exactly where it stops, with the next few words only, at most " +
+		fmt.Sprint(MaxCompletionWords) + " words, in the same language, voice and tense. Do not repeat any word already written. Never start a new paragraph and never add a heading. " +
+		"If the sentence is already complete or you cannot tell what comes next, reply with nothing at all. Reply with the continuation only, no quotation marks and no explanation. Never invent names, numbers or facts."
+	u := "The text so far:\n<<<\n" + before + "\n>>>"
+	if cx := strings.TrimSpace(clip(r.Context, 1500)); cx != "" {
+		u = "The document, for context:\n<<<\n" + cx + "\n>>>\n\n" + u
+	}
+	out, err := c(ctx, "assist.complete", sys, u)
+	if err != nil {
+		return "", err
+	}
+	out = cleanAnswer(out)
+	if strings.ContainsAny(out, "\n") {
+		out = strings.TrimSpace(strings.SplitN(out, "\n", 2)[0])
+	}
+	// a model that repeats the end of what was written is cut back to the new words
+	tail := strings.Fields(before)
+	for k := min(len(tail), 6); k > 0; k-- {
+		if p := strings.Join(tail[len(tail)-k:], " "); strings.HasPrefix(strings.ToLower(out), strings.ToLower(p)+" ") || strings.EqualFold(out, p) {
+			out = strings.TrimSpace(out[len(p):])
+			break
+		}
+	}
+	if w := strings.Fields(out); len(w) > MaxCompletionWords {
+		out = strings.Join(w[:MaxCompletionWords], " ")
+	}
+	return out, nil
+}
+
+// clip2 keeps the end of s, the part nearest the caret, cutting on a rune edge.
+func clip2(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[len(s)-n:]
+	for len(s) > 0 && s[0]&0xC0 == 0x80 {
+		s = s[1:]
+	}
+	return s
 }
 
 // cleanAnswer drops a code fence or a wrapping pair of quotes a model sometimes adds around its answer.

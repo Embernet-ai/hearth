@@ -99,6 +99,29 @@ export const PageBreak = Node.create({
   },
 })
 
+// A section break: the next section starts on a new page, and may carry its own header, footer and page numbering. A header or footer left empty
+// (null) is the one of the section before, as "Link to previous" in Docs; page numbers carry on unless "restart" gives the number the section begins at.
+export const SectionBreak = Node.create({
+  name: 'sectionBreak',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      header: { default: null, parseHTML: (el) => el.getAttribute('data-header'), renderHTML: (a) => (a.header == null ? {} : { 'data-header': a.header }) },
+      footer: { default: null, parseHTML: (el) => el.getAttribute('data-footer'), renderHTML: (a) => (a.footer == null ? {} : { 'data-footer': a.footer }) },
+      restart: { default: null, parseHTML: (el) => (el.hasAttribute('data-restart') ? +el.getAttribute('data-restart') : null), renderHTML: (a) => (a.restart == null ? {} : { 'data-restart': String(a.restart) }) },
+    }
+  },
+  parseHTML: () => [{ tag: 'div[data-section-break]' }],
+  renderHTML: () => ['div', { class: 'rd-pagebreak rd-sectionbreak', 'data-section-break': '', contenteditable: 'false', title: 'Double-click to set this section\'s header, footer and page numbers' }, ['span', {}, 'Section break (next page)']],
+  renderMarkdown: () => '',
+  addCommands() {
+    return { insertSectionBreak: () => ({ commands }) => commands.insertContent({ type: this.name }) }
+  },
+})
+
 // A column break: the text after it starts in the next column of the section it sits in.
 export const ColumnBreak = Node.create({
   name: 'columnBreak',

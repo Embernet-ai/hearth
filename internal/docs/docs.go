@@ -990,3 +990,24 @@ func (s *Service) Assignees(ctx context.Context, docID string) ([]string, error)
 	}
 	return out, rows.Err()
 }
+
+// OwnedDocumentIDs are the documents (kind doc) a person owns, oldest first, for the whole-account export. Archived ones are left out, as the list leaves them out.
+func (s *Service) OwnedDocumentIDs(ctx context.Context, orgID, principal string, limit int) ([]string, error) {
+	if limit <= 0 || limit > 5000 {
+		limit = 5000
+	}
+	rows, err := s.db.Query(ctx, `SELECT id::text FROM documents WHERE org_id=$1 AND owner_id=$2 AND kind='doc' AND deleted_at IS NULL ORDER BY created_at, id LIMIT $3`, orgID, principal, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}

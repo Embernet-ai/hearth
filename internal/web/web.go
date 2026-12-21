@@ -1529,6 +1529,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /documents/{id}/restore/{version}", s.restoreVersion)
 	authed.HandleFunc("POST /documents/{id}/versions/{version}/name", s.nameVersion)
 	authed.HandleFunc("POST /documents/{id}/versions/{version}/copy", s.copyVersion)
+	authed.HandleFunc("GET /documents/export-all", s.getExportAll)
 	authed.HandleFunc("GET /documents/{id}/export/{format}", s.getExport)
 	authed.HandleFunc("POST /documents/{id}/export/{format}", s.postExport)
 	authed.HandleFunc("POST /documents/import", s.postImport)

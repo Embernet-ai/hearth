@@ -9,11 +9,11 @@ import Superscript from '@tiptap/extension-superscript'
 import { CharacterCount, Placeholder } from '@tiptap/extensions'
 import { Find, TableOfContents, CommentMark } from './features.js'
 import { SuggestInsert, SuggestDelete } from './suggest.js'
-import { RichDocument, PageBreak, ColumnBreak, Columns, Footnote } from './layout-nodes.js'
+import { RichDocument, PageBreak, SectionBreak, ColumnBreak, Columns, Footnote } from './layout-nodes.js'
 import { ParaFormat } from './indent.js'
 import { HearthImage, TableExtras } from './extras2.js'
 import { SignField } from './esign.js'
-import { Chip, Captions, Bibliography, Drawing, Video, Linked } from './extras3.js'
+import { Chip, Equation, Captions, Bibliography, Drawing, Video, Linked } from './extras3.js'
 import { Listen } from './listen.js'
 import { ListStyle, Bookmark, DocTab, Tabs, AutoCorrect } from './extras.js'
 import { HearthUnderline, HearthStrike, HearthLink, TextSize } from './hearth-md.js'
@@ -90,11 +90,13 @@ export function richExtensions(opts = {}) {
     SuggestDelete,
     RichDocument,
     PageBreak,
+    SectionBreak,
     ColumnBreak,
     Columns,
     Footnote,
     TableExtras,
     Chip,
+    Equation,
     SignField,
     Captions,
     Bibliography,

@@ -506,3 +506,90 @@ export const Linked = Node.create({
     }
   },
 })
+
+// ---- equations (D6) --------------------------------------------------------------------------------------------------------------
+// An equation is LaTeX the person typed, drawn by KaTeX. The drawing code (static/math.js and katex/katex.css) loads the first time a document holds a
+// formula, so a document without one opens as fast as before. Until it arrives, and in any file that cannot typeset, the formula reads as its LaTeX.
+// where this bundle was loaded from, so math.js and the katex files come from the same versioned folder
+const MATHBASE = document.currentScript && document.currentScript.src ? document.currentScript.src.replace(/[^/]*$/, '') : '/static/'
+let mathWait = []
+let mathState = ''
+export function needMath(fn) {
+  if (window.hearthMath) return fn()
+  mathWait.push(fn)
+  if (mathState) return
+  mathState = 'loading'
+  const base = MATHBASE
+  const l = document.createElement('link')
+  l.rel = 'stylesheet'
+  l.href = base + 'katex/katex.css'
+  document.head.appendChild(l)
+  const sc = document.createElement('script')
+  sc.src = base + 'math.js'
+  sc.async = true
+  sc.onload = () => {
+    mathState = 'ready'
+    const w = mathWait
+    mathWait = []
+    w.forEach((f) => f())
+  }
+  sc.onerror = () => {
+    mathState = ''
+    mathWait = []
+  }
+  document.head.appendChild(sc)
+}
+export function drawMath(el, tex, display) {
+  el.textContent = tex
+  needMath(() => window.hearthMath.render(tex, el, display))
+}
+export const Equation = Node.create({
+  name: 'equation',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      tex: { default: '', parseHTML: (el) => el.getAttribute('data-tex') || '', renderHTML: (a) => ({ 'data-tex': a.tex }) },
+      display: { default: false, parseHTML: (el) => el.hasAttribute('data-display'), renderHTML: (a) => (a.display ? { 'data-display': '' } : {}) },
+    }
+  },
+  parseHTML: () => [{ tag: 'span[data-equation]' }],
+  renderHTML: ({ node }) => ['span', { 'data-equation': '', class: 'rd-eq' }, node.attrs.display ? '$$' + node.attrs.tex + '$$' : '$' + node.attrs.tex + '$'],
+  renderMarkdown: (n) => (n.attrs.display ? '$$' + n.attrs.tex + '$$' : '$' + n.attrs.tex + '$'),
+  addNodeView() {
+    return ({ node, getPos }) => {
+      let cur = node
+      const dom = document.createElement('span')
+      dom.className = 'rd-eq'
+      dom.contentEditable = 'false'
+      const draw = () => {
+        dom.classList.toggle('rd-eq-display', !!cur.attrs.display)
+        dom.title = 'Double-click to edit the equation'
+        dom.setAttribute('aria-label', 'Equation: ' + cur.attrs.tex)
+        drawMath(dom, cur.attrs.tex, !!cur.attrs.display)
+      }
+      draw()
+      dom.addEventListener('dblclick', () => dom.dispatchEvent(new CustomEvent('equation-edit', { bubbles: true, detail: { pos: getPos(), node: cur } })))
+      return {
+        dom,
+        update: (n) => {
+          if (n.type !== cur.type) return false
+          if (n.attrs.tex !== cur.attrs.tex || n.attrs.display !== cur.attrs.display) {
+            cur = n
+            draw()
+          }
+          cur = n
+          return true
+        },
+        stopEvent: () => false,
+        // KaTeX writes its own children into the view; none of that is a change to the document
+        ignoreMutation: () => true,
+      }
+    }
+  },
+  addCommands() {
+    return { insertEquation: (attrs) => ({ commands }) => commands.insertContent([{ type: this.name, attrs }, { type: 'text', text: ' ' }]) }
+  },
+})

@@ -44,8 +44,8 @@ func (n *pmNode) UnmarshalJSON(b []byte) error {
 
 // leaves are the node types that have no content: each is one position wide.
 var leaves = map[string]bool{
-	"hardBreak": true, "horizontalRule": true, "image": true, "chip": true, "bibliography": true, "drawing": true, "video": true, "linked": true,
-	"bookmark": true, "docTab": true, "tableOfContents": true, "pageBreak": true, "columnBreak": true, "footnote": true,
+	"hardBreak": true, "horizontalRule": true, "image": true, "chip": true, "equation": true, "bibliography": true, "drawing": true, "video": true, "linked": true,
+	"bookmark": true, "docTab": true, "tableOfContents": true, "pageBreak": true, "sectionBreak": true, "columnBreak": true, "footnote": true,
 }
 
 // emptyBlocks are the block types that may stand with no content, two positions wide.

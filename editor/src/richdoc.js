@@ -21,7 +21,7 @@ import { Marks, marksKey } from './marks.js'
 import { installExtras } from './extras-ui.js'
 import { installPanels } from './panels.js'
 import { installEsign } from './esign.js'
-import { installAssist } from './assist.js'
+import { installAssist, composePlugin, composeOn } from './assist.js'
 import { LayoutPlugin, layoutState, geometry, redraw, GAP, rectOf, zoomOf } from './pages.js'
 
 const carets = new PluginKey('hearthCarets')
@@ -222,6 +222,7 @@ class Session {
               canEdit: () => s.canEdit && s.mode !== 'view',
               setBar: (kind, which, v) => s.setPage({ [kind]: { [which]: v } }),
               setFootnote: (pos, v) => s.setFootnote(pos, v),
+              setSectionBar: (pos, kind, v) => s.setSectionAttrs(pos, { [kind]: v }),
               onLayout: () => {
                 s.status()
                 s.applyPage()
@@ -232,6 +233,7 @@ class Session {
             }),
           ],
         }),
+        Extension.create({ name: 'hearthCompose', priority: 1000, addProseMirrorPlugins: () => [composePlugin(s)] }),
         Extension.create({
           name: 'hearthCollab',
           addProseMirrorPlugins: () => [collab({ version: 0, clientID: s.client })],
@@ -566,6 +568,13 @@ class Session {
     const next = { ...cur, ...patch }
     for (const k of ['header', 'footer']) if (patch[k]) next[k] = { ...cur[k], ...patch[k] }
     this.editor.view.dispatch(this.editor.state.tr.setDocAttribute('page', next).setMeta(suggestKey, { skip: true }))
+  }
+
+  // a section break's own header, footer or page numbering
+  setSectionAttrs(pos, patch) {
+    const n = this.editor.state.doc.nodeAt(pos)
+    if (!n || n.type.name !== 'sectionBreak') return
+    this.editor.view.dispatch(this.editor.state.tr.setNodeMarkup(pos, undefined, { ...n.attrs, ...patch }))
   }
 
   setFootnote(pos, text) {
@@ -1826,6 +1835,104 @@ class Session {
     await this.loadComments()
   }
 
+  // a comment's words, with each @Name of a person in the organization shown as a name
+  drawBody(el, text) {
+    const names = (this.people || []).map((p) => p.name).sort((a, b) => b.length - a.length)
+    let rest = String(text)
+    while (rest) {
+      let at = -1, hit = ''
+      for (let i = rest.indexOf('@'); i >= 0 && at < 0; i = rest.indexOf('@', i + 1)) {
+        for (const n of names) {
+          const end = i + 1 + n.length
+          if (rest.slice(i + 1, end).toLowerCase() === n.toLowerCase() && !/[\p{L}\p{N}_]/u.test(rest.charAt(end))) { at = i; hit = rest.slice(i, end); break }
+        }
+      }
+      if (at < 0) { el.appendChild(document.createTextNode(rest)); return }
+      if (at > 0) el.appendChild(document.createTextNode(rest.slice(0, at)))
+      const b = document.createElement('b')
+      b.className = 'rd-mention'
+      b.textContent = hit
+      el.appendChild(b)
+      rest = rest.slice(at + hit.length)
+    }
+  }
+
+  // typing @ in a comment box lists the people of the organization; choosing one writes their name and the person is told when it is sent
+  mentionable(input, host) {
+    const box = document.createElement('div')
+    box.className = 'rd-mention-list'
+    box.setAttribute('role', 'listbox')
+    box.hidden = true
+    host.appendChild(box)
+    const close = () => { box.hidden = true; box.textContent = '' }
+    const refresh = () => {
+      const upto = input.value.slice(0, input.selectionStart == null ? input.value.length : input.selectionStart)
+      const m = /(^|\s)@([^@\n]{0,40})$/.exec(upto)
+      if (!m) return close()
+      const q = m[2].toLowerCase()
+      const list = (this.people || []).filter((p) => p.id !== this.me && p.name.toLowerCase().includes(q)).slice(0, 6)
+      box.textContent = ''
+      if (!list.length) return close()
+      for (const p of list) {
+        const o = document.createElement('button')
+        o.type = 'button'
+        o.className = 'ghost small rd-mention-opt'
+        o.setAttribute('role', 'option')
+        o.textContent = p.name
+        o.addEventListener('mousedown', (ev) => ev.preventDefault())
+        o.addEventListener('click', () => {
+          const at = upto.length - m[2].length - 1
+          input.value = input.value.slice(0, at) + '@' + p.name + ' ' + input.value.slice(upto.length)
+          close()
+          input.focus()
+        })
+        box.appendChild(o)
+      }
+      box.hidden = false
+    }
+    input.addEventListener('input', refresh)
+    input.addEventListener('keyup', (ev) => { if (ev.key === 'Escape') close() })
+    input.addEventListener('blur', () => setTimeout(close, 150))
+  }
+
+  // the emoji on one comment: each with its count and who gave it, pressed again to take yours off, and a button to add one
+  drawReactions(x, btn2) {
+    const row = document.createElement('div')
+    row.className = 'rd-reacts'
+    for (const r of x.reactions || []) {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'ghost small rd-react' + (r.mine ? ' rd-react-mine' : '')
+      b.setAttribute('aria-pressed', String(!!r.mine))
+      b.title = (r.names || []).join(', ')
+      b.setAttribute('aria-label', `${r.emoji} ${r.count}: ${(r.names || []).join(', ')}`)
+      b.textContent = r.emoji + ' ' + r.count
+      b.addEventListener('click', () => this.actOn(x.id, { do: 'react', emoji: r.emoji }))
+      row.appendChild(b)
+    }
+    const add = btn2('+', () => {
+      pick.hidden = !pick.hidden
+    })
+    add.className += ' rd-react-add'
+    add.title = 'Add a reaction'
+    add.setAttribute('aria-label', 'Add a reaction')
+    row.appendChild(add)
+    const pick = document.createElement('span')
+    pick.className = 'rd-react-pick'
+    pick.hidden = true
+    for (const e of ['\u{1F44D}', '\u{2764}\u{FE0F}', '\u{1F389}', '\u{1F602}', '\u{1F440}', '\u{2705}', '\u{1F64F}', '\u{1F914}']) {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'ghost small'
+      b.textContent = e
+      b.setAttribute('aria-label', 'React with ' + e)
+      b.addEventListener('click', () => this.actOn(x.id, { do: 'react', emoji: e }))
+      pick.appendChild(b)
+    }
+    row.appendChild(pick)
+    return row
+  }
+
   drawComments() {
     const el = this.host.querySelector('.rd-comments')
     if (!el) return
@@ -1852,9 +1959,10 @@ class Session {
       f.appendChild(mk('div', 'rd-quote', '\u201c' + this.pendingSel.quote + '\u201d'))
       const t = document.createElement('textarea')
       t.rows = 3
-      t.placeholder = 'Comment'
+      t.placeholder = 'Comment, or @ to name someone'
       t.setAttribute('aria-label', 'Comment')
       f.appendChild(t)
+      this.mentionable(t, f)
       const row = mk('div', 'row')
       row.appendChild(btn2('Comment', () => this.postComment(t.value)))
       row.appendChild(btn2('Cancel', () => { this.pendingSel = null; this.drawComments() }))
@@ -1881,14 +1989,17 @@ class Session {
         const m = mk('div', 'rd-msg')
         m.appendChild(mk('b', '', x.author_name || 'Someone'))
         m.appendChild(mk('span', 'muted small', ' ' + new Date(x.created_at).toLocaleString()))
-        m.appendChild(mk('div', '', x.body))
+        const bd = mk('div', 'rd-cbody')
+        this.drawBody(bd, x.body)
+        m.appendChild(bd)
+        m.appendChild(this.drawReactions(x, btn2))
         t.appendChild(m)
       }
       if (c.assignee_name) t.appendChild(mk('div', 'rd-assigned small', 'Assigned to ' + c.assignee_name))
       const row = mk('div', 'row')
       const rep = document.createElement('input')
       rep.type = 'text'
-      rep.placeholder = 'Reply'
+      rep.placeholder = 'Reply, or @ to name someone'
       rep.setAttribute('aria-label', 'Reply')
       rep.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' && rep.value.trim()) {
@@ -1896,6 +2007,7 @@ class Session {
         }
       })
       t.appendChild(rep)
+      this.mentionable(rep, t)
       const note = mk('div', 'rd-assist-note muted small')
       note.setAttribute('aria-live', 'polite')
       row.appendChild(btn2('Draft a reply', () => this.draftReply(c, rep, note)))
@@ -2268,6 +2380,7 @@ function toolbar(s) {
     btn('Dropdown chip', 'Insert a dropdown chip', () => s.insertDropdownChip()),
     btn('Variable chip', 'Insert a variable chip', () => s.insertVariableChip()),
     btn('Place chip', 'Insert a place chip', () => s.insertPlaceChip()),
+    btn('Equation', 'Insert an equation', () => s.equationDialog()),
     btn('Blocks', 'Building blocks', () => s.blocksDialog()),
     btn('Caption', 'Caption the paragraph: Figure or Table', () => s.captionDialog()),
     btn('Cross-ref', 'Insert a cross-reference to a caption', () => s.crossRefDialog()),
@@ -2284,6 +2397,11 @@ function toolbar(s) {
     btn('Spelling', 'Spelling and grammar check, and your dictionary', () => s.spellingDialog()),
     btn('Translate', 'Translate document', () => s.translateDialog()),
     btn('Write', 'Help me write', () => s.assistPanel()),
+    (() => {
+      const b = btn('Compose', 'Smart Compose', () => s.toggleCompose(), 'compose-toggle')
+      b.setAttribute('aria-pressed', String(composeOn()))
+      return b
+    })(),
     btn('Generate', 'Generate an image', () => s.imagePanel()),
     btn('Listen', 'Listen to this tab', () => s.listenPanel(false)),
     btn('Listen summary', 'Listen to document summary', () => s.listenPanel(true)),
@@ -2350,6 +2468,7 @@ function toolbar(s) {
     btn('No. bottom', 'Page number, bottom center', () => s.pageNumber('footer', 'center')),
     btn('Footnote', 'Insert footnote (Ctrl+Alt+F)', () => s.addFootnote()),
     btn('Page break', 'Insert page break (Ctrl+Enter)', () => e().insertPageBreak().run()),
+    btn('Section break', 'Insert section break (next page)', () => e().insertSectionBreak().run()),
     btn('Col. break', 'Insert column break', () => e().insertColumnBreak().run()),
     btn('1 col', 'One column', () => e().setColumns(1).run()),
     btn('2 col', 'Two columns', () => e().setColumns(2).run()),
@@ -2428,9 +2547,9 @@ function arrange(flat, s) {
     ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', '|', 'Make a copy', 'Keep available offline', 'Keep available offline', 'Email this document', 'Publish to the web and sharing limits', '|', 'Template gallery', '|', 'Page setup', 'Print (Ctrl+P)']],
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)', 'Paint format']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
-    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', 'Insert audio narration', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
+    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Insert an equation', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', 'Insert audio narration', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert section break (next page)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
     ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
-    ['Tools', ['Spelling and grammar check, and your dictionary', 'Translate document', 'Help me write', '@audio', '|', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', 'Request signatures (eSignature)', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
+    ['Tools', ['Spelling and grammar check, and your dictionary', 'Translate document', 'Help me write', 'Smart Compose', '@audio', '|', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', 'Request signatures (eSignature)', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
   ]
   const EXTRA = {
     Edit: (p, path) => {

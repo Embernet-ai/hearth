@@ -4,6 +4,7 @@ package web
 // (except epub and PDF) as a new document. The conversion itself is internal/docexport; this file is the permissions and the plumbing.
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -301,4 +302,74 @@ func rewriteSrcs(doc *docexport.Node, srcs map[string]string) string {
 	walk(doc)
 	b, _ := json.Marshal(doc)
 	return string(b)
+}
+
+// getExportAll downloads every document the person owns as one zip, each in the format asked for (Word by default), so a person can take all their
+// writing with them. It is the whole of what they own, never what others shared with them; every file goes through the same converter as a single download.
+func (s *Server) getExportAll(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	format := r.URL.Query().Get("format")
+	if format == "" {
+		format = "docx"
+	}
+	t, ok := exportTypes[format]
+	if !ok {
+		s.fail(w, r, http.StatusNotFound, "no such format")
+		return
+	}
+	ids, err := s.docs.OwnedDocumentIDs(r.Context(), id.OrgID, id.PrincipalID, 0)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "export all", "error", err)
+		s.fail(w, r, http.StatusInternalServerError, "could not list your documents")
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="my-documents.zip"`)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	zw := zip.NewWriter(w)
+	used := map[string]bool{}
+	var skipped []string
+	for _, did := range ids {
+		if r.Context().Err() != nil {
+			return
+		}
+		d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, did)
+		if err != nil || d.Kind != docs.KindDoc {
+			continue
+		}
+		var doc *docexport.Node
+		if d.BodyFormat == docs.BodyRich {
+			doc, err = docexport.Parse(d.Body)
+		} else if res := docexport.FromMarkdown([]byte(d.Body)); res != nil {
+			doc = res.Doc
+		}
+		if err != nil || doc == nil {
+			skipped = append(skipped, d.Title+": could not be read")
+			continue
+		}
+		out, _, _, err := s.exportBytes(r, d, doc, format)
+		if err != nil {
+			skipped = append(skipped, d.Title+": could not be converted")
+			continue
+		}
+		name := fileName(d.Title, t.ext)
+		for n := 2; used[strings.ToLower(name)]; n++ {
+			name = fileName(fmt.Sprintf("%s (%d)", strings.TrimSuffix(fileName(d.Title, t.ext), "."+t.ext), n), t.ext)
+		}
+		used[strings.ToLower(name)] = true
+		f, err := zw.Create(name)
+		if err != nil {
+			return
+		}
+		if _, err := f.Write(out); err != nil {
+			return
+		}
+	}
+	if len(skipped) > 0 {
+		if f, err := zw.Create("not-exported.txt"); err == nil {
+			_, _ = f.Write([]byte("These documents could not be put in the zip:\n" + strings.Join(skipped, "\n") + "\n"))
+		}
+	}
+	_ = zw.Close()
 }
