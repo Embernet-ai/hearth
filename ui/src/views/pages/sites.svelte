@@ -25,7 +25,7 @@
   <div class="sl-grid">
     <ul class="sl-list">
       {#each list as s (s.id)}
-        <li class="card row spread"><a href={'/sites/' + s.id}><b>{s.title}</b></a><span class={'sb-state ' + (s.published ? 'live' : 'draft')}>{s.published ? 'Published at /s/' + s.slug : 'Draft, not published'}</span></li>
+        <li class="card row spread wrap"><a href={'/sites/' + s.id}><b>{s.title}</b></a><span class={'sb-state ' + (s.published ? 'live' : 'draft')}>{s.published ? 'Published at /s/' + s.slug : 'Draft, not published'}</span></li>
       {:else}<li class="muted">No sites yet.</li>{/each}
     </ul>
     <aside class="sl-make card">
@@ -40,8 +40,8 @@
 </section>
 
 <style>
-  .sl-grid { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 1rem; align-items: start; }
-  .sl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); }
+  .sl-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); gap: 1rem; align-items: start; }
+  .sl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr)); }
   .sl-make h2 { margin-top: 0; }
   .sb-state { font-size: 0.8rem; border-radius: 999px; padding: 0.1rem 0.6rem; border: 1px solid var(--line); }
   .sb-state.live { border-color: var(--accent); }
