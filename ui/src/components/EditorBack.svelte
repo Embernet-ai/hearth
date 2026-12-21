@@ -7,7 +7,10 @@
 
   let { id, list, host, noun = 'files' }: { id: string; list: string; host: string; noun?: string } = $props();
 
-  onMount(() => watchEditor(id, host));
+  // The Halyard desktop app shows an editor on its own (?embed=1) with a Back of its own in its tab bar, which also reports the leaving.
+  const embedded = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('embed') === '1';
+
+  onMount(() => (embedded ? undefined : watchEditor(id, host)));
 
   // The router reads the address bar when it loads, so it is fetched here, in the browser, and not when the page is drawn on the server.
   async function back(e: MouseEvent) {
@@ -19,6 +22,8 @@
   }
 </script>
 
+{#if !embedded}
 <a class="editor-back" href={list} onclick={back} aria-label="Back" title={`Back to ${noun}`} data-editor-back>
   <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" fill="currentColor" /></svg>
 </a>
+{/if}
