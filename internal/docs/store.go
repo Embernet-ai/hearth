@@ -40,6 +40,9 @@ type Store interface {
 	Assign(ctx context.Context, orgID string, actor core.Subjects, docID string, assigneeIDs []string, primary string) error
 	Assignable(ctx context.Context, orgID string) ([]People, error)
 	AssignedTo(ctx context.Context, docID string) (ids []string, primary string, err error)
+	AttachedFiles(ctx context.Context, orgID string, actor core.Subjects) ([]AttachedFile, error)
+	UnfiledFiles(ctx context.Context, orgID string) ([]AttachedFile, error)
+	IsUnfiled(ctx context.Context, orgID, fileID string) (bool, error)
 	Assignees(ctx context.Context, docID string) ([]string, error)
 	Attach(ctx context.Context, orgID string, actor core.Subjects, docID, fileID string) error
 	Attachments(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]Attachment, error)

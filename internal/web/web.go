@@ -1556,6 +1556,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /files", s.getFiles)
 	authed.HandleFunc("GET /admin", s.getAdmin)
 	authed.HandleFunc("GET /pdf/{id}", s.getPDF)
+	authed.HandleFunc("GET /files/raw/{fid}", s.getFileRaw)
 	authed.HandleFunc("POST /files/new", s.postFileNew)
 	authed.HandleFunc("POST /files/import", s.postFileImport)
 	authed.HandleFunc("GET /documents/import", func(w http.ResponseWriter, r *http.Request) {
@@ -3296,6 +3297,10 @@ func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 // inlineTypes are the pictures a page may show in place. SVG is left out on purpose: it can carry script.
 var inlineTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true}
 
+// previewTypes are what the Files page may open in the browser: those pictures and the common video types. Video is not in inlineTypes
+// because documents embed that map as pictures.
+var previewTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true, "video/mp4": true, "video/quicktime": true, "video/webm": true}
+
 func (s *Server) downloadFile(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	docID, fileID := r.PathValue("id"), r.PathValue("fid")
@@ -3317,7 +3322,7 @@ func (s *Server) downloadFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", meta.ContentType)
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", meta.Size))
 	disp := "attachment"
-	if r.URL.Query().Get("inline") == "1" && inlineTypes[strings.ToLower(meta.ContentType)] {
+	if r.URL.Query().Get("inline") == "1" && previewTypes[strings.ToLower(meta.ContentType)] {
 		disp = "inline"
 	}
 	w.Header().Set("Content-Disposition",
