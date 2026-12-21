@@ -185,6 +185,9 @@ func NewOIDC(ctx context.Context, svc *Service, cfg OIDCConfig, secure bool) (*O
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
+	// Discovery, and every later key set fetch the provider makes, go through a client with a timeout: the library
+	// falls back to http.DefaultClient, which waits forever on a slow identity provider.
+	ctx = oidc.ClientContext(ctx, idpClient)
 
 	// A multi-tenant Entra authority publishes a templated issuer ({tenantid}), which the discovery check refuses
 	// unless told it is expected. Each token's own issuer is then checked by hand against its tid claim.
@@ -283,7 +286,7 @@ func (o *OIDC) Callback(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			errParam, r.URL.Query().Get("error_description"))
 	}
 
-	token, err := o.oauth.Exchange(ctx, r.URL.Query().Get("code"),
+	token, err := o.oauth.Exchange(context.WithValue(ctx, oauth2.HTTPClient, idpClient), r.URL.Query().Get("code"),
 		oauth2.VerifierOption(verifier))
 	if err != nil {
 		return fmt.Errorf("auth: exchange code: %w", err)
@@ -781,6 +784,10 @@ func (o *OIDC) checkProvider(issuer, tid, hd string, verified *bool) error {
 	return nil
 }
 
+// idpClient is every call Hearth makes to its identity provider: the token exchange, discovery and key fetches,
+// and the group lookup. A hung provider fails the sign-in after 15 s instead of holding a request open.
+var idpClient = &http.Client{Timeout: 15 * time.Second}
+
 func containsFold(list []string, v string) bool {
 	for _, x := range list {
 		if strings.EqualFold(strings.TrimSpace(x), v) {
@@ -805,7 +812,7 @@ func (o *OIDC) overageGroups(ctx context.Context, token *oauth2.Token) ([]string
 	}
 	req.Header.Set("Authorization", "Bearer "+token.AccessToken)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := idpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("auth: ask Microsoft for the account's groups: %w", err)
 	}
