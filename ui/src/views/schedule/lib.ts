@@ -31,6 +31,20 @@ export function visibleSections(s: any): Section[] {
   return sections.filter((x) => x.who === 'all' || (x.who === 'manage' && s?.Caps?.Manage) || (x.who === 'admin' && s?.Caps?.Admin));
 }
 
+/**
+ * The pages of the time side that are their own addresses and are offered by what the reader holds: timesheets waiting on them to
+ * approve, the time report (finance) and workload (time_all). They sat in Admin; a person who is not an admin finds them here.
+ * A super admin holds every capability (authz.Held.Has).
+ */
+export function extraTabs(pg: any): { label: string; href: string }[] {
+  const can = (cap: string) => !!(pg?.Can?.super_admin || pg?.Can?.[cap]);
+  const out: { label: string; href: string }[] = [];
+  if (pg?.ApprovalsWaiting || pg?.Path === '/time/approvals') out.push({ label: 'Timesheets to approve', href: '/time/approvals' });
+  if (can('finance')) out.push({ label: 'Time report', href: '/reports/time' });
+  if (can('time_all')) out.push({ label: 'Workload', href: '/workload' });
+  return out;
+}
+
 /** The values a subscreen keeps from one click to the next. The person is only written when it is not the signed-in one. */
 export function keepOf(s: any) {
   const person = s?.Everyone ? 'all' : s?.PersonID && s?.PersonID !== s?.Me ? s.PersonID : '';

@@ -1,4 +1,4 @@
-import type { Page } from './types';
+import type { OrgNode, Page } from './types';
 
 // The navigation, item for item and gate for gate what internal/web/templates/layout.html draws.
 // Nothing is added and nothing is dropped: a person sees in the rebuilt rail exactly the
@@ -27,6 +27,19 @@ const eq = (...paths: string[]) => (p: string) => paths.includes(p);
 const pre = (prefix: string) => (p: string) => p.startsWith(prefix);
 // authz.Held.Has: super admin implies everything.
 const can = (cap: string) => (pg: Page) => !!(pg.Can?.super_admin || pg.Can?.[cap]);
+// The owner or a super admin: the server's own check (auth.Service.IsAdmin), carried on the page as IsAdmin.
+export const isAdmin = (pg: Page) => !!(pg.IsAdmin || pg.Can?.super_admin);
+
+/** The Engineering department, the one Projects belongs to (Patrick 2026-12-21): the top-level department named Engineering. */
+export function engineeringDepartment(org: OrgNode[] | null | undefined): OrgNode | undefined {
+  return (org ?? []).find((n) => n.Name.trim().toLowerCase() === 'engineering');
+}
+
+/**
+ * Whether Projects is drawn under Engineering in the Departments list. Where the reader has no Engineering department in the list (or is a
+ * contractor account, which gets no departments), Projects stays in Work so nobody who reaches it today loses it.
+ */
+export const projectsUnderEngineering = (pg: Page) => !pg.Identity?.Contractor && !!engineeringDepartment(pg.Org);
 
 export const mine: RailGroup = {
   key: 'mine',
@@ -40,7 +53,7 @@ export const mine: RailGroup = {
     { label: 'Chat', href: '/chat', badge: (pg) => pg.ChatUnread, on: (p) => p.startsWith('/chat') || p.startsWith('/channels') || p.startsWith('/meetings') },
     { label: 'Tools', href: '/tools', show: (pg) => !!pg.ToolsOn },
     // Schedule & Time holds My time (/time) and Time off (/time-off) as its own tabs.
-    { label: 'Schedule & Time', href: '/schedule', badge: (pg) => pg.SchedulePending, on: (p) => p.startsWith('/schedule') || p === '/time' || p === '/time-off' },
+    { label: 'Schedule & Time', href: '/schedule', badge: (pg) => (pg.SchedulePending ?? 0) + (pg.ApprovalsWaiting ?? 0) || undefined, on: (p) => p.startsWith('/schedule') || p === '/time' || p === '/time-off' || p === '/time/approvals' || p === '/reports/time' || p === '/workload' },
     { label: 'Assistant', href: '/assistant' },
     // Quick notes and checklists of your own, as Keep has them.
     { label: 'Notes', href: '/notes', on: pre('/notes') },
@@ -61,8 +74,12 @@ export const groups: RailGroup[] = [
       { label: 'Deals', href: '/deals', on: pre('/deals'), show: (pg) => !!pg.SalesNav },
       { label: 'Follow-ups', href: '/crm/followups', show: (pg) => !!pg.SalesNav },
       { label: 'Forecast', href: '/crm/forecast', show: (pg) => !!pg.SalesNav },
+      // Sales reports used to sit in Admin; whoever works the CRM finds it here (Patrick 2026-12-21).
+      { label: 'Sales reports', href: '/crm/reports', show: (pg) => !!pg.SalesNav },
       { label: 'Unassigned', href: '/crm/unassigned', show: (pg) => !!pg.SalesNav },
       { label: 'Duplicates', href: '/crm/duplicates', show: (pg) => !!pg.SalesNav },
+      // Custom fields used to sit in Admin; whoever works the CRM finds it here (Patrick 2026-12-21).
+      { label: 'Custom fields', href: '/crm/properties', show: (pg) => !!pg.SalesNav },
     ],
   },
   {
@@ -73,8 +90,11 @@ export const groups: RailGroup[] = [
       { label: 'Tasks', href: '/tasks' },
       // One Files list for Documents, Sheets and Slides, with the New / import launcher on it.
       { label: 'Files', href: '/files', on: (p) => p.startsWith('/files') || p.startsWith('/sheets') || p.startsWith('/slides') || p.startsWith('/write') },
-      { label: 'Projects', href: '/projects' },
+      // Projects lives under Engineering in the Departments list (components/Rail.svelte); it stays here only for someone with no Engineering department to see it under.
+      { label: 'Projects', href: '/projects', on: pre('/projects'), show: (pg) => !projectsUnderEngineering(pg) },
       { label: 'Views', href: '/views' },
+      // The roll-up of the reports everybody files each day. It sat in Admin with no gate, so it is here for everybody (Patrick 2026-12-21).
+      { label: 'Daily reports', href: '/reports/daily', on: eq('/reports/daily', '/reports/daily/new') },
       // Small team websites built from blocks, as Google Sites does. Moved out of Mine into Work (Patrick 2026-12-21).
       { label: 'Sites', href: '/sites', on: pre('/sites') },
       // The wiki and the knowledge base are one thing, and it lives in EmberOps. An install with no EmberOps keeps its own wiki here.
@@ -95,10 +115,13 @@ export const groups: RailGroup[] = [
 ];
 
 const settingsPaths = ['/settings', '/account', '/people', '/teams', '/rules', '/agents', '/settings/mail', '/integrations',
-  '/audit', '/ops/jobs', '/settings/retention', '/settings/ediscovery', '/settings/matters', '/settings/usage', '/settings/devices', '/settings/assistant', '/settings/mailserver', '/settings/booking', '/time/imported', '/settings/tutorial', '/departments/request', '/archive'];
+  '/audit', '/ops/jobs', '/settings/retention', '/settings/ediscovery', '/settings/matters', '/settings/usage', '/settings/devices', '/settings/assistant', '/settings/mailserver', '/settings/booking', '/time/imported', '/settings/tutorial', '/departments/request', '/archive', '/tags', '/github', '/import'];
 
 /**
  * Admin: the management pages that used to sit in Work, CRM, Marketing and the foot of the rail. Every item keeps the gate it had.
+ * The entry and the page are for admins only (isAdmin). What a non-admin uses from this list has a home of its own: Daily reports in
+ * Work, Sales reports and Custom fields in CRM, timesheet approvals, the time report and workload in Schedule & Time (schedule/lib.ts
+ * extraTabs), Templates on Files, Tags, GitHub and the ClickUp import in Settings.
  * The Admin page (/admin) draws this same list, so the rail and the page cannot disagree.
  */
 export interface AdminItem extends RailItem {
@@ -124,7 +147,7 @@ export const adminItems: AdminItem[] = [
 ];
 
 export const tail: RailItem[] = [
-  { label: 'Admin', href: '/admin', on: (p) => p === '/admin' || adminItems.some((i) => isOn(i, p)), badge: (pg) => pg.ApprovalsWaiting, show: (pg) => adminItems.some((i) => !i.show || i.show(pg)) },
+  { label: 'Admin', href: '/admin', on: (p) => p === '/admin' || adminItems.some((i) => isOn(i, p)), badge: (pg) => pg.ApprovalsWaiting, show: isAdmin },
   // The wiki and the knowledge base are one thing and it lives in EmberOps: this opens it, directly above Settings (Patrick 2026-12-20).
   { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/desk/help-article' : ''), show: (pg) => !!pg.KBURL },
   { label: 'Settings', href: '/settings', on: (p) => settingsPaths.includes(p) },

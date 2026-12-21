@@ -23,7 +23,7 @@ describe('the CRM group of the rail', () => {
     expect(top.slice(0, 3)).toEqual(['Dashboard', 'Calendar', 'Chat']);
   });
   test('offers the sales pages to a person who works sales', () => {
-    expect(labels('CRM', page({ SalesNav: true }))).toEqual(['Contacts', 'Companies', 'Deals', 'Follow-ups', 'Forecast', 'Unassigned', 'Duplicates']);
+    expect(labels('CRM', page({ SalesNav: true }))).toEqual(['Contacts', 'Companies', 'Deals', 'Follow-ups', 'Forecast', 'Sales reports', 'Unassigned', 'Duplicates', 'Custom fields']);
   });
   test('offers a person outside sales only the contacts and companies they always had', () => {
     expect(labels('CRM', page({ SalesNav: false }))).toEqual(['Contacts', 'Companies']);

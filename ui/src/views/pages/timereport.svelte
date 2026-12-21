@@ -1,6 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import Tabs from '../schedule/Tabs.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 
@@ -40,6 +41,7 @@
 
 {#snippet content(dot: any)}
 <section>
+  <Tabs path="/reports/time" {pg} />
   {#if F.t(dot?.ReportPerson)}
     <div  class="row spread">
       <h1>{#if F.t(dot?.ReportPersonName)}{dot?.ReportPersonName}{:else}Time report{/if}</h1>

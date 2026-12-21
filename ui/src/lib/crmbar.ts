@@ -1,5 +1,5 @@
 import type { OrgNode, Page } from './types';
-import { adminItems, groups, visibleItems, isOn } from './rail';
+import { groups, visibleItems, isOn } from './rail';
 
 // One place to work the CRM from. The sales tools sit in the rail's CRM group; this is the same list, drawn across the top of every
 // CRM page and of the Sales department's own pages, so a salesperson who opens the Sales department finds the CRM tools there instead
@@ -28,8 +28,7 @@ export function crmBarOn(pg: Page): boolean {
 
 /** The tools this reader is offered, in the rail's order, with the one this page belongs to marked. */
 export function crmBarItems(pg: Page): { label: string; href: string; on: boolean }[] {
-  // Sales reports and Custom fields moved to Admin in the rail; they stay in the CRM tools bar, where the CRM pages are worked from.
-  const byHref = new Map([...crmGroup().items, ...adminItems].map((i) => [i.href, i]));
+  const byHref = new Map(crmGroup().items.map((i) => [i.href, i]));
   const order = ['/contacts', '/companies', '/deals', '/crm/followups', '/crm/forecast', '/crm/reports', '/crm/unassigned', '/crm/duplicates', '/crm/properties'];
   const items = order.map((h) => byHref.get(h)!).filter(Boolean);
   return visibleItems(items, pg).map((i) => ({ label: i.label, href: i.href, on: isOn(i, pg.Path) }));

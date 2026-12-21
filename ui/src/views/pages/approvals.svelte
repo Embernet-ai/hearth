@@ -1,12 +1,14 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import Tabs from '../schedule/Tabs.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 </script>
 
 {#snippet content(dot: any)}
 <section>
+  <Tabs path="/time/approvals" {pg} />
   <h1>Approvals</h1>
   <p  class="muted small">
     Hours recorded by the people you manage. Sending one back does not delete

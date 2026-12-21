@@ -13,7 +13,7 @@
   import Locations from '../schedule/Locations.svelte';
   import Settings from '../schedule/Settings.svelte';
   import Payroll from '../schedule/Payroll.svelte';
-  import { visibleSections, href } from '../schedule/lib';
+  import { visibleSections, extraTabs, href } from '../schedule/lib';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const s: any = $derived(pg?.Schedule);
   const section = $derived(s?.Section || 'schedule');
@@ -34,6 +34,7 @@
     {#each nav as x}
       <a class={section === x.key ? 'on' : ''} href={link(x)} aria-current={section === x.key ? 'page' : undefined} data-section-link={x.key}>{x.label}{#if x.key === 'approvals' && waiting}<span class="ncount">{waiting}</span>{/if}</a>
     {/each}
+    {#each extraTabs(pg) as x}<a href={x.href} data-section-link={x.href}>{x.label}</a>{/each}
   </nav>
 
   {#if section === 'schedule'}<Grid {s} {pg} />
