@@ -149,7 +149,7 @@ main[data-screen='outbox'] ul.files li:last-child { border-bottom: 0; }
 }
 
 /* ---- Settings: one page, a row of tabs, one section to a tab ------------------------------------------------------------------------ */
-main[data-screen='settings'] .settingspage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); align-content: start; max-width: 80rem; }
+main[data-screen='settings'] .settingspage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); align-content: start; }
 main[data-screen='settings'] .settingspage > h1 { margin: 0; }
 main[data-screen='settings'] .settingstabs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-2) var(--s-6); border-bottom: 1px solid var(--line); padding-bottom: var(--s-2); min-width: 0; }
 main[data-screen='settings'] .settinggroup { min-width: 0; max-width: 100%; display: grid; gap: var(--s-1); }
@@ -180,7 +180,7 @@ main[data-screen='settings'] .sl-note { color: var(--muted); font-size: var(--t-
 }
 
 /* ---- Tools: one tile size, a label and an icon, an open button on the same line in every tile ------------------------------------- */
-main[data-screen='tools'] .toolspage { max-width: 96rem; }
+main[data-screen='tools'] .toolspage { min-width: 0; }
 main[data-screen='tools'] .toolsgrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); grid-auto-rows: 1fr; gap: var(--s-3); }
 main[data-screen='tools'] .toolcard { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); grid-template-rows: auto 1fr auto auto; column-gap: var(--s-3); row-gap: var(--s-2); align-items: center; padding: var(--s-4); margin: 0; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 main[data-screen='tools'] .toolicon { grid-column: 1; grid-row: 1; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 700; font-size: var(--t-md); }
