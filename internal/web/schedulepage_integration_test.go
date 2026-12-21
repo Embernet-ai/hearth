@@ -74,6 +74,7 @@ func newSchedFx(t *testing.T) *schedFx {
 	f.mux.HandleFunc("GET /schedule", srv.getSchedule)
 	f.mux.HandleFunc("GET /schedule/shifts", srv.getSchedule)
 	f.mux.HandleFunc("POST /schedule/shifts", srv.postScheduleShift)
+	f.mux.HandleFunc("POST /schedule/shifts/{id}/archive", srv.postScheduleShiftArchive)
 	return f
 }
 
@@ -170,5 +171,70 @@ func TestThePickedPersonIsTheShiftScreensPerson(t *testing.T) {
 	}
 	if err := json.Unmarshal(g.Body.Bytes(), &env); err != nil || g.Code != 200 || env.Data.Schedule.PersonID != f.ana {
 		t.Fatalf("%d %v person %q", g.Code, err, env.Data.Schedule.PersonID)
+	}
+}
+
+func TestRepeatWordsSaysTheRuleInPlainWords(t *testing.T) {
+	for in, want := range map[string]string{"weekdays:until:2027-04-02": "Every weekday until 2 Apr 2027", "weeks:1:until:2027-02-27": "Every week until 27 Feb 2027",
+		"weeks:2:until:2027-02-27": "Every 2 weeks until 27 Feb 2027", "": ""} {
+		if got := repeatWords(in); got != want {
+			t.Errorf("repeatWords(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A manager takes a long-term shift off with the choices the remove form posts; an employee cannot.
+func TestRemovingALongTermShiftFromTheScheduleForm(t *testing.T) {
+	f := newSchedFx(t)
+	form := f.addForm(f.ana)
+	form.Set("repeat", "weekdays")
+	form.Set("repeat_until", "2026-12-25")
+	if w := f.do(f.boss, http.MethodPost, "/schedule/shifts", form); w.Code != http.StatusSeeOther && w.Code != http.StatusOK {
+		t.Fatalf("add: %d %s", w.Code, w.Body.String())
+	}
+	ids := func(archived bool) []string {
+		rows, err := f.pool.Query(context.Background(), `SELECT id::text FROM shifts WHERE org_id=$1 AND (archived_at IS NOT NULL)=$2 ORDER BY starts_at`, f.org, archived)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var id string
+			_ = rows.Scan(&id)
+			out = append(out, id)
+		}
+		return out
+	}
+	all := ids(false)
+	if len(all) != 10 {
+		t.Fatalf("%d weekday shifts, want 10 (14 to 25 Dec)", len(all))
+	}
+	post := func(who, id string, v url.Values) *httptest.ResponseRecorder {
+		return f.do(who, http.MethodPost, "/schedule/shifts/"+id+"/archive", v)
+	}
+	if w := post(f.ana, all[2], url.Values{"scope": {"all"}}); w.Code == http.StatusSeeOther || w.Code == http.StatusOK {
+		t.Fatalf("an employee removed a long-term shift: %d", w.Code)
+	}
+	if got := len(ids(false)); got != 10 {
+		t.Fatalf("a refused removal left %d", got)
+	}
+	if w := post(f.boss, all[2], url.Values{"scope": {"following"}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("this and following: %d %s", w.Code, w.Body.String())
+	}
+	if got := len(ids(false)); got != 2 {
+		t.Fatalf("this and following left %d, want 2", got)
+	}
+	if w := post(f.boss, all[0], url.Values{"scope": {"range"}, "from": {"2026-12-14"}}); w.Code == http.StatusSeeOther {
+		t.Fatal("a range with no last day was accepted")
+	}
+	if w := post(f.boss, all[0], url.Values{"scope": {"range"}, "from": {"2026-12-14"}, "to": {"2026-12-14"}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("range: %d %s", w.Code, w.Body.String())
+	}
+	if got := len(ids(false)); got != 1 {
+		t.Fatalf("the range left %d, want 1", got)
+	}
+	if w := post(f.boss, all[1], url.Values{"scope": {"all"}, "restore": {"1"}}); w.Code != http.StatusSeeOther || len(ids(false)) != 10 {
+		t.Fatalf("restoring the whole shift: %d, %d live", w.Code, len(ids(false)))
 	}
 }

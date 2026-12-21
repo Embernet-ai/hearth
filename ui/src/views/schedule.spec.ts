@@ -52,6 +52,27 @@ describe('the schedule screen for a manager', () => {
     expect(d.querySelector('form[method=post][action="/schedule/shifts"] input[name=repeat_until]')).not.toBeNull();
     expect(d.querySelector('form[method=post][action="/schedule/shifts"] select[name=person_id][multiple]')).not.toBeNull();
   });
+  test('a one-off shift keeps the single Remove button with its confirm', () => {
+    const f = d.querySelector('form[action="/schedule/shifts/s1/archive"]')!;
+    expect(f.getAttribute('data-confirm')).toContain('Take this shift off the schedule');
+    expect(f.querySelector('input[name=scope]')).toBeNull();
+  });
+  test('a long-term shift offers this day, this and following, the whole shift and a date range', () => {
+    const lt = on('schedule', { Rows: [{ Key: 'e:u1', Name: 'Ana Alvarez', Hours: '7.5', Open: false, Cells: [{ Date: '2026-12-08', Shifts: [shift({ Series: true, Repeats: 'Every weekday until 2 Apr 2027' })] }] }] });
+    const f = lt.querySelector('details.sched-remove form[action="/schedule/shifts/s1/archive"]')!;
+    expect(f).not.toBeNull();
+    const radios = [...f.querySelectorAll('input[type=radio][name=scope]')] as HTMLInputElement[];
+    expect(radios.map((r) => r.value)).toEqual(['one', 'following', 'all', 'range']);
+    expect(radios[0].hasAttribute('checked')).toBe(true);
+    expect(f.querySelector('input[type=date][name=from]')?.getAttribute('value')).toBe('2026-12-08');
+    expect(f.querySelector('input[type=date][name=to]')).not.toBeNull();
+    const t = (f.textContent ?? '').replace(/\s+/g, ' ');
+    for (const want of ['This day only (Tue 8 Dec)', 'This and following days', 'The whole shift', 'A date range', 'Every weekday until 2 Apr 2027', 'Remove from schedule']) expect(t, want).toContain(want);
+  });
+  test('an employee sees no remove choices', () => {
+    const e = draw('schedule', pageOf(schedule({ Caps: { Manage: false, Admin: false }, Rows: [{ Key: 'e:u1', Name: 'Ana', Hours: '7.5', Open: false, Cells: [{ Date: '2026-12-08', Shifts: [shift({ Series: true })] }] }] })));
+    expect(e.querySelector('.sched-remove')).toBeNull();
+  });
   test('shows the daily hours and headcount footer', () => {
     expect(text(d)).toContain('15.0 h · 1 person');
   });
