@@ -5,12 +5,14 @@ package forms
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -67,7 +69,15 @@ type Question struct {
 	Headline string
 	Required bool
 	Choices  []string
+	// Skips send a person to another question by the answer they gave: choice label to question number (1 is the first). Keys are the answers that
+	// score a point in a quiz.
+	Skips map[string]int
+	Keys  []string
 }
+
+// ScoreVariable is the id of the number every form with an answer key keeps its running score in. It is the same on every form, so a result reads it
+// by one name.
+const ScoreVariable = "hearthscore"
 
 // Form is one form with its state.
 type Form struct {
@@ -97,6 +107,8 @@ type Response struct {
 	Created  string
 	Finished bool
 	Answers  map[string]any
+	// Score is the points a quiz gave this person, nil when the form has no answer key.
+	Score *float64
 }
 
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, body, out any) error {
@@ -167,6 +179,22 @@ type rawSurvey struct {
 	Questions json.RawMessage `json:"questions"`
 }
 
+// choiceLogic reads back what logicOf wrote: for each rule on a question, the answer it tests and the jump or point it gives.
+type rawRule struct {
+	Conditions struct {
+		Conditions []struct {
+			Operator     string `json:"operator"`
+			RightOperand struct {
+				Value any `json:"value"`
+			} `json:"rightOperand"`
+		} `json:"conditions"`
+	} `json:"conditions"`
+	Actions []struct {
+		Objective string `json:"objective"`
+		Target    string `json:"target"`
+	} `json:"actions"`
+}
+
 func (r rawSurvey) form() Form {
 	f := Form{ID: r.ID, Name: r.Name, Type: r.Type, Status: r.Status, Created: r.Created, Updated: r.Updated}
 	if r.PublishOn != nil {
@@ -181,14 +209,46 @@ func (r rawSurvey) form() Form {
 		Headline map[string]string `json:"headline"`
 		Required bool              `json:"required"`
 		Choices  []struct {
+			ID    string            `json:"id"`
 			Label map[string]string `json:"label"`
 		} `json:"choices"`
+		Logic []rawRule `json:"logic"`
 	}
 	if json.Unmarshal(r.Questions, &qs) == nil {
+		num := map[string]int{}
+		for i, q := range qs {
+			num[q.ID] = i + 1
+		}
 		for _, q := range qs {
 			qq := Question{ID: q.ID, Type: q.Type, Headline: q.Headline["default"], Required: q.Required}
+			label := map[string]string{}
 			for _, ch := range q.Choices {
 				qq.Choices = append(qq.Choices, ch.Label["default"])
+				label[ch.ID] = ch.Label["default"]
+			}
+			for _, rule := range q.Logic {
+				if len(rule.Conditions.Conditions) != 1 {
+					continue
+				}
+				c := rule.Conditions.Conditions[0]
+				v, _ := c.RightOperand.Value.(string)
+				if lb, ok := label[v]; ok {
+					v = lb
+				}
+				if f, ok := c.RightOperand.Value.(float64); ok {
+					v = strconv.FormatFloat(f, 'f', -1, 64)
+				}
+				for _, a := range rule.Actions {
+					switch {
+					case a.Objective == "jumpToQuestion" && c.Operator == "equals" && num[a.Target] > 0:
+						if qq.Skips == nil {
+							qq.Skips = map[string]int{}
+						}
+						qq.Skips[v] = num[a.Target]
+					case a.Objective == "calculate":
+						qq.Keys = append(qq.Keys, v)
+					}
+				}
 			}
 			f.Questions = append(f.Questions, qq)
 		}
@@ -229,6 +289,9 @@ func questionBody(q Question, n int) map[string]any {
 		id = "q" + strconv.Itoa(n+1)
 	}
 	b := map[string]any{"id": id, "type": q.Type, "headline": map[string]string{"default": q.Headline}, "required": q.Required}
+	if logic := logicOf(q, id, n); len(logic) > 0 {
+		b["logic"] = logic
+	}
 	switch q.Type {
 	case "multipleChoiceSingle", "multipleChoiceMulti":
 		choices := make([]map[string]any, 0, len(q.Choices))
@@ -247,10 +310,100 @@ func questionBody(q Question, n int) map[string]any {
 	return b
 }
 
+// cuid is an id of the shape the forms app wants for the parts of a rule: lowercase letters and digits only. Rules are written again on every save,
+// so the id of a rule never has to last.
+func cuid(seed string) string {
+	h := sha256.Sum256([]byte(seed))
+	const alpha = "abcdefghijklmnopqrstuvwxyz0123456789"
+	b := make([]byte, 24)
+	for i := range b {
+		b[i] = alpha[int(h[i])%len(alpha)]
+	}
+	b[0] = 'a' + b[0]%26
+	return string(b)
+}
+
+func rule(seed string, cond map[string]any, action map[string]any) map[string]any {
+	cond["id"] = cuid(seed + "c")
+	action["id"] = cuid(seed + "a")
+	return map[string]any{"id": cuid(seed + "r"), "actions": []any{action},
+		"conditions": map[string]any{"id": cuid(seed + "g"), "connector": "and", "conditions": []any{cond}}}
+}
+
+// logicOf turns a question's skips and answer key into the forms app's rules: a jump for each answer that sends somebody on, and a point added to the
+// running score for each answer that is right. A choice is told by its id, as the forms app tells it; anything else by what was typed.
+func logicOf(q Question, id string, n int) []any {
+	var out []any
+	choiceID := func(label string) (string, bool) {
+		for i, ch := range q.Choices {
+			if strings.EqualFold(ch, label) {
+				return fmt.Sprintf("%s-c%d", id, i+1), true
+			}
+		}
+		return "", false
+	}
+	value := func(label string) (any, bool) {
+		switch q.Type {
+		case "multipleChoiceSingle":
+			return choiceID(label)
+		case "rating", "nps":
+			if f, err := strconv.ParseFloat(strings.TrimSpace(label), 64); err == nil {
+				return f, true
+			}
+			return nil, false
+		}
+		return strings.TrimSpace(label), strings.TrimSpace(label) != ""
+	}
+	left := map[string]any{"type": "question", "value": id}
+	labels := make([]string, 0, len(q.Skips))
+	for l := range q.Skips {
+		labels = append(labels, l)
+	}
+	sort.Strings(labels)
+	for _, l := range labels {
+		v, ok := value(l)
+		if !ok {
+			continue
+		}
+		out = append(out, rule(fmt.Sprintf("%s-skip-%s", id, l),
+			map[string]any{"leftOperand": left, "operator": "equals", "rightOperand": map[string]any{"type": "static", "value": v}},
+			map[string]any{"objective": "jumpToQuestion", "target": "q" + strconv.Itoa(q.Skips[l])}))
+	}
+	if q.Type == "multipleChoiceMulti" && len(q.Keys) > 0 {
+		var ids []string
+		for _, k := range q.Keys {
+			if cid, ok := choiceID(k); ok {
+				ids = append(ids, cid)
+			}
+		}
+		if len(ids) > 0 {
+			out = append(out, rule(id+"-key",
+				map[string]any{"leftOperand": left, "operator": "includesAllOf", "rightOperand": map[string]any{"type": "static", "value": ids}},
+				map[string]any{"objective": "calculate", "variableId": ScoreVariable, "operator": "add", "value": map[string]any{"type": "static", "value": 1}}))
+		}
+		return out
+	}
+	for _, k := range q.Keys {
+		v, ok := value(k)
+		if !ok {
+			continue
+		}
+		out = append(out, rule(fmt.Sprintf("%s-key-%s", id, k),
+			map[string]any{"leftOperand": left, "operator": "equals", "rightOperand": map[string]any{"type": "static", "value": v}},
+			map[string]any{"objective": "calculate", "variableId": ScoreVariable, "operator": "add", "value": map[string]any{"type": "static", "value": 1}}))
+	}
+	return out
+}
+
 func (in Input) body(workspace string) map[string]any {
 	qs := make([]map[string]any, 0, len(in.Questions))
+	quiz := false
 	for i, q := range in.Questions {
 		if strings.TrimSpace(q.Headline) != "" {
+			if q.ID == "" {
+				q.ID = "q" + strconv.Itoa(i+1)
+			}
+			quiz = quiz || len(q.Keys) > 0
 			qs = append(qs, questionBody(q, i))
 		}
 	}
@@ -259,6 +412,10 @@ func (in Input) body(workspace string) map[string]any {
 		status = Draft
 	}
 	b := map[string]any{"name": in.Name, "type": "link", "status": status, "questions": qs}
+	if quiz {
+		// the running score of a quiz: it starts at nothing and every right answer adds one
+		b["variables"] = []any{map[string]any{"id": ScoreVariable, "name": "score", "type": "number", "value": 0}}
+	}
 	if workspace != "" {
 		b["environmentId"] = workspace
 	}
@@ -354,6 +511,7 @@ func (c *Client) Responses(ctx context.Context, formID string, limit, skip int) 
 			Created  string         `json:"createdAt"`
 			Finished bool           `json:"finished"`
 			Data     map[string]any `json:"data"`
+			Vars     map[string]any `json:"variables"`
 		} `json:"data"`
 	}
 	q := url.Values{"surveyId": {formID}, "limit": {strconv.Itoa(limit)}, "skip": {strconv.Itoa(skip)}}
@@ -362,7 +520,11 @@ func (c *Client) Responses(ctx context.Context, formID string, limit, skip int) 
 	}
 	rs := make([]Response, 0, len(out.Data))
 	for _, r := range out.Data {
-		rs = append(rs, Response{ID: r.ID, Created: r.Created, Finished: r.Finished, Answers: r.Data})
+		resp := Response{ID: r.ID, Created: r.Created, Finished: r.Finished, Answers: r.Data}
+		if v, ok := r.Vars[ScoreVariable].(float64); ok {
+			resp.Score = &v
+		}
+		rs = append(rs, resp)
 	}
 	return rs, nil
 }
@@ -430,6 +592,30 @@ func ParseQuestions(text string) []Question {
 		if line == "" {
 			continue
 		}
+		// "-> Yes: 4; No: 6" sends somebody on by their answer, and "== Paris; Lyon" says which answers score a point; both belong to the question above
+		if len(out) > 0 && (strings.HasPrefix(line, "->") || strings.HasPrefix(line, "==")) {
+			last := &out[len(out)-1]
+			rest := strings.TrimSpace(line[2:])
+			if line[0] == '-' {
+				for _, part := range strings.Split(rest, ";") {
+					if a, n, ok := strings.Cut(part, ":"); ok {
+						if k, err := strconv.Atoi(strings.TrimSpace(n)); err == nil && k > 0 && strings.TrimSpace(a) != "" {
+							if last.Skips == nil {
+								last.Skips = map[string]int{}
+							}
+							last.Skips[strings.TrimSpace(a)] = k
+						}
+					}
+				}
+			} else {
+				for _, k := range strings.Split(rest, ";") {
+					if k = strings.TrimSpace(k); k != "" {
+						last.Keys = append(last.Keys, k)
+					}
+				}
+			}
+			continue
+		}
 		q := Question{Type: "openText"}
 		if strings.HasPrefix(line, "[") {
 			if end := strings.Index(line, "]"); end > 0 {
@@ -479,6 +665,21 @@ func QuestionsText(qs []Question) string {
 			b.WriteString(" :: " + strings.Join(q.Choices, "; "))
 		}
 		b.WriteString("\n")
+		if len(q.Skips) > 0 {
+			labels := make([]string, 0, len(q.Skips))
+			for l := range q.Skips {
+				labels = append(labels, l)
+			}
+			sort.Strings(labels)
+			parts := make([]string, 0, len(labels))
+			for _, l := range labels {
+				parts = append(parts, l+": "+strconv.Itoa(q.Skips[l]))
+			}
+			b.WriteString("-> " + strings.Join(parts, "; ") + "\n")
+		}
+		if len(q.Keys) > 0 {
+			b.WriteString("== " + strings.Join(q.Keys, "; ") + "\n")
+		}
 	}
 	return b.String()
 }

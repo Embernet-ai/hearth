@@ -310,6 +310,8 @@ type FormsView struct {
 	Questions  string // the editor's text for Form
 	New        bool
 	Results    *forms.Results
+	// Quiz is how many questions carry an answer key, 0 for a form that is not a quiz.
+	Quiz int
 	// Headings maps a question id to what it asks, so a result column reads as the question.
 	Headings map[string]string
 	Order    []string
@@ -348,6 +350,9 @@ func (s *Server) getForms(w http.ResponseWriter, r *http.Request) {
 				for _, qq := range f.Questions {
 					v.Headings[qq.ID] = qq.Headline
 					v.Order = append(v.Order, qq.ID)
+					if len(qq.Keys) > 0 {
+						v.Quiz++
+					}
 				}
 				if q.Get("results") != "" {
 					if v.Results, err = s.forms.Results(ctx, id); err != nil {
@@ -720,14 +725,28 @@ func (s *Server) getFormsCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="answers.csv"`)
 	cw := csv.NewWriter(w)
 	head := []string{"When", "Finished"}
+	quiz := 0
 	for _, q := range f.Questions {
 		head = append(head, safeCell(q.Headline))
+		if len(q.Keys) > 0 {
+			quiz++
+		}
+	}
+	if quiz > 0 {
+		head = append(head, fmt.Sprintf("Score (of %d)", quiz))
 	}
 	_ = cw.Write(head)
 	for _, resp := range rs {
 		row := []string{resp.Created, fmt.Sprint(resp.Finished)}
 		for _, q := range f.Questions {
 			row = append(row, safeCell(answerText(resp.Answers[q.ID])))
+		}
+		if quiz > 0 {
+			sc := ""
+			if resp.Score != nil {
+				sc = fmt.Sprint(*resp.Score)
+			}
+			row = append(row, sc)
 		}
 		_ = cw.Write(row)
 	}
