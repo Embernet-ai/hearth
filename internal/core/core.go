@@ -309,8 +309,7 @@ func TaskScopeOK(idExpr, principalExpr string) string {
 		" OR EXISTS (SELECT 1 FROM grants tsg WHERE tsg.entity_type = 'document' AND tsg.entity_id = tsd.id AND tsg.shared" +
 		" AND tsg.subject_key = 'principal:' || " + me + "::text AND (tsg.expires_at IS NULL OR tsg.expires_at > now()))" +
 		// a subtask of a task assigned to them
-		" OR EXISTS (SELECT 1 FROM task_fields tsc JOIN task_fields tsp ON tsp.document_id = tsc.parent_task_id" +
-		" WHERE tsc.document_id = tsd.id AND (tsp.assignee_id = " + me +
+		" OR EXISTS (SELECT 1 FROM task_fields tsp WHERE tsp.document_id = tsd.parent_id AND (tsp.assignee_id = " + me +
 		" OR EXISTS (SELECT 1 FROM document_assignees tspa WHERE tspa.document_id = tsp.document_id AND tspa.principal_id = " + me + ")))" +
 		"))"
 }
