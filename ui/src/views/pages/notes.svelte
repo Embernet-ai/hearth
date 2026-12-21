@@ -351,7 +351,7 @@
   :global(:root[data-theme='day']) .nt-gray { --nb: #e3e5e8; --nf: #1b1d20; --nbtn: rgb(0 0 0 / 0.1); --nbd: rgb(0 0 0 / 0.35); }
   :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) { background: var(--nb) !important; color: var(--nf); }
   :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) :is(h2, p, label, .chip, .muted, input, textarea, li, span) { color: var(--nf); }
-  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) button:not(.nt-dot) { background: var(--nbtn); color: var(--nf); border: 1px solid var(--nbd); }
+  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) button:not(.nt-dot):not(.nt-open) { background: var(--nbtn); color: var(--nf); border: 1px solid var(--nbd); }
   :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) .nt-open { background: transparent; border: 0; }
   :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) .chip { border-color: var(--nbd); }
   :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) :is(input, textarea)::placeholder { color: var(--nf); opacity: 0.75; }
