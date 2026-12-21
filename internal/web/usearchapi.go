@@ -70,6 +70,9 @@ func newUnifiedSearch(s *Server, d Deps) *usearch.Service {
 	if s.sites != nil {
 		u.Sites = siteFinder{s}
 	}
+	if s.notes != nil {
+		u.Notes = noteFinder{s}
+	}
 	if s.uni != nil {
 		u.Training = trainingFinder{s}
 	}
@@ -132,6 +135,29 @@ func (f siteFinder) Sites(ctx context.Context, orgID, principalID, q string, lim
 			st = "news"
 		}
 		out = append(out, usearch.EntryHit{ID: h.SiteID + ":" + h.Slug, Title: h.Title, Detail: h.Snippet, Href: "/sites/" + h.SiteID + "?page=" + h.Slug, Owner: h.Author, Place: h.SiteTitle, Status: st, At: h.Updated})
+	}
+	return out, nil
+}
+
+// noteFinder searches a person's own notes and the notes shared with them, and nobody else's.
+type noteFinder struct{ s *Server }
+
+func (f noteFinder) Notes(ctx context.Context, orgID, principalID, q string, limit int) ([]usearch.EntryHit, error) {
+	hits, err := f.s.notes.Find(ctx, orgID, principalID, q, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]usearch.EntryHit, 0, len(hits))
+	for _, h := range hits {
+		title := h.Title
+		if title == "" {
+			title = strings.SplitN(strings.TrimSpace(h.Body), "\n", 2)[0]
+		}
+		detail := h.Body
+		if r := []rune(detail); len(r) > 200 {
+			detail = string(r[:200]) + "..."
+		}
+		out = append(out, usearch.EntryHit{ID: h.ID, Title: title, Detail: detail, Href: "/notes?note=" + h.ID, Owner: h.Owner, At: h.Updated})
 	}
 	return out, nil
 }

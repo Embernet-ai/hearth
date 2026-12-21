@@ -19,3 +19,19 @@ export const stamp = (iso: string | number | Date) =>
 /** A date with no time, in the company zone. */
 export const dateOnly = (iso: string | number | Date, o: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }) =>
   new Date(iso).toLocaleDateString('en-US', { timeZone: COMPANY_ZONE, ...o });
+
+/** An instant as the text a datetime-local box wants, 2026-12-21T09:30, read in the company zone. */
+export const toLocalInput = (iso: string | number | Date) =>
+  new Intl.DateTimeFormat('sv-SE', { timeZone: COMPANY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso)).replace(' ', 'T');
+
+/** What a datetime-local box holds (2026-12-21T09:30), read as company time, as an instant in ISO form. Daylight saving comes from the zone. */
+export function fromLocalInput(local: string): string {
+  const asUTC = new Date(local + ':00Z').getTime();
+  if (isNaN(asUTC)) return '';
+  let guess = asUTC;
+  for (let i = 0; i < 2; i++) {
+    const shown = new Date(toLocalInput(guess) + ':00Z').getTime();
+    guess += asUTC - shown;
+  }
+  return new Date(guess).toISOString();
+}

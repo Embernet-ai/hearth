@@ -47,6 +47,8 @@ const (
 	SourceForms    = "forms"
 	// SourceSites is the pages and news posts of the intranet sites the person may read.
 	SourceSites = "sites"
+	// SourceNotes is the person's own notes and the ones shared with them.
+	SourceNotes = "notes"
 	// SourceTraining is the training assigned to the person, and to the people they manage.
 	SourceTraining = "training"
 	SourceThoth    = "thoth"
@@ -191,6 +193,11 @@ type SiteFinder interface {
 	Sites(ctx context.Context, orgID, principalID, q string, limit int) ([]EntryHit, error)
 }
 
+// NoteFinder finds the person's own notes, and the ones shared with them, whose words match.
+type NoteFinder interface {
+	Notes(ctx context.Context, orgID, principalID, q string, limit int) ([]EntryHit, error)
+}
+
 // FormFinder finds forms whose name matches.
 type FormFinder interface {
 	Forms(ctx context.Context, q string, limit int) ([]EntryHit, error)
@@ -221,6 +228,7 @@ type Service struct {
 	Calendar CalendarFinder
 	Forms    FormFinder
 	Sites    SiteFinder
+	Notes    NoteFinder
 	Training TrainingFinder
 	Thoth    ThothFinder
 	Docs     DocFinder
@@ -411,6 +419,9 @@ func (s *Service) Run(ctx context.Context, who Who, q string, only []string, emi
 		if s.Forms != nil {
 			run(SourceForms, dt, func(c context.Context) (Event, error) { return s.forms(c, who, q) })
 		}
+		if s.Notes != nil {
+			run(SourceNotes, dt, func(c context.Context) (Event, error) { return s.noteHits(c, who, q) })
+		}
 		if s.Sites != nil {
 			run(SourceSites, dt, func(c context.Context) (Event, error) { return s.sites(c, who, q) })
 		}
@@ -470,6 +481,7 @@ var hearthGroups = []struct {
 	{"channel", groupDef{"Channels", "chat"}},
 	{"event", groupDef{"Events", "task"}},
 	{"form", groupDef{"Forms", "doc"}},
+	{"quicknote", groupDef{"My notes", "note"}},
 	{"sitepage", groupDef{"Site pages", "doc"}},
 	{"sitenews", groupDef{"News", "doc"}},
 	{"training", groupDef{"Training", "task"}},
@@ -910,6 +922,14 @@ func (s *Service) forms(ctx context.Context, who Who, q string) (Event, error) {
 		return Event{}, err
 	}
 	return s.entries(hits, "form", "hearth", "doc", who, q), nil
+}
+
+func (s *Service) noteHits(ctx context.Context, who Who, q string) (Event, error) {
+	hits, err := s.Notes.Notes(ctx, who.OrgID, who.PrincipalID, q, who.per())
+	if err != nil {
+		return Event{}, err
+	}
+	return s.entries(hits, "quicknote", "hearth", "note", who, q), nil
 }
 
 func (s *Service) sites(ctx context.Context, who Who, q string) (Event, error) {

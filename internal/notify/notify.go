@@ -42,6 +42,8 @@ const (
 	// ReasonTraining is the required security training: the noon reminder to the person who still owes it, and the congratulation when
 	// they finish. Its title is the whole sentence.
 	ReasonTraining = "training"
+	// ReasonNote is a note reminder coming due, or somebody sharing a note with you. Its title is the whole sentence.
+	ReasonNote = "note"
 )
 
 // Watch reasons.
@@ -98,6 +100,8 @@ func hrefOf(entityType, entityID string) string {
 		return "/calendar?event=" + entityID + "#ev-" + entityID
 	case core.EntityTraining:
 		return "/university"
+	case core.EntityQuickNote:
+		return "/notes?note=" + entityID
 	case core.EntityDeal:
 		return "/deals/" + entityID
 	case core.EntityCompany:
@@ -668,7 +672,7 @@ func (n *Notification) Sentence() string {
 		return who + " " + title
 	}
 	switch n.Reason {
-	case ReasonTraining:
+	case ReasonTraining, ReasonNote:
 		// The title is the sentence, word for word, and nobody is its actor.
 		return n.Title
 	case ReasonAssigned:
