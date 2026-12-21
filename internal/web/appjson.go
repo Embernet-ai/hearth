@@ -227,7 +227,7 @@ func (s *Server) postAppMeetingStart(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusCreated, map[string]any{"id": m.ID, "title": m.Title})
 }
 
-// getAppPeople: GET /app/people?q=, the company directory for the phone: active staff with their mail address, so a name can be tapped to write
+// getAppPeople: GET /app/people?q=, the company directory for the phone: active staff with their mail address and phone number, so a name can be tapped to write
 // to or to message. Not the account list the People page manages (that needs the People capability): a directory every staff member may read, as
 // the chat's people picker already is. Contractors and guests do not get it, and neither are listed.
 func (s *Server) getAppPeople(w http.ResponseWriter, r *http.Request) {
@@ -250,7 +250,7 @@ func (s *Server) getAppPeople(w http.ResponseWriter, r *http.Request) {
 		if q != "" && !strings.Contains(strings.ToLower(p.DisplayName), q) && !strings.Contains(strings.ToLower(p.Email), q) {
 			continue
 		}
-		out = append(out, map[string]any{"id": p.PrincipalID, "name": p.DisplayName, "email": p.Email})
+		out = append(out, map[string]any{"id": p.PrincipalID, "name": p.DisplayName, "email": p.Email, "phone": p.Phone})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"people": out})
 }

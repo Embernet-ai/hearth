@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -129,7 +130,7 @@ private fun TimeOffForm(api: Api, kinds: JSONArray, reload: () -> Unit) {
     }
 }
 
-/** The company directory: write to a colleague or message them in chat. */
+/** The company directory: call or write to a colleague, or message them in chat. */
 @Composable
 fun PeopleTab(act: ComponentActivity, api: Api, onMessage: (String) -> Unit) {
     var q by remember { mutableStateOf("") }
@@ -147,7 +148,9 @@ fun PeopleTab(act: ComponentActivity, api: Api, onMessage: (String) -> Unit) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         Text(p.optString("name"), style = MaterialTheme.typography.titleMedium)
+                        if (p.optString("phone").isNotEmpty()) Text(p.optString("phone"))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (p.optString("phone").isNotEmpty()) OutlinedButton(onClick = { act.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + p.optString("phone").filter { it.isDigit() || it == '+' }))) }) { Text("Call") }
                             if (p.optString("email").isNotEmpty()) OutlinedButton(onClick = { act.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + p.optString("email")))) }) { Text("Mail") }
                             OutlinedButton(onClick = { onMessage(p.optString("id")) }) { Text("Message") }
                         }
@@ -293,6 +296,113 @@ fun FilesTab(act: ComponentActivity, api: Api) {
                     }
                 }) { Column(Modifier.padding(12.dp)) { Text(f.optString("title"), style = MaterialTheme.typography.titleSmall); Text(f.optString("author") + "  " + f.optString("updated_at").take(10)) } }
             }
+        }
+    }
+}
+
+/**
+ * The forms that are taking answers, the same ones the web Forms area runs: inspections, audits, surveys, quizzes. Pick one, answer it question by question
+ * (text, one choice, several choices, a star rating, a 0 to 10 score), and send it. A choice that the form sends to a later question skips the ones between,
+ * the way the web form does. It needs a signal; the server says which required question is empty or which answer is not on offer.
+ */
+@Composable
+fun FormsTab(api: Api) {
+    var open by remember { mutableStateOf<String?>(null) }
+    val id = open
+    if (id == null) {
+        Loaded(load = { api.forms().objects() }) { list, reload ->
+            Text("Forms", style = MaterialTheme.typography.titleLarge)
+            if (list.isEmpty()) Text("No forms are taking answers right now.")
+            OutlinedButton(onClick = reload) { Text("Refresh") }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(list) { f ->
+                    Card(Modifier.fillMaxWidth().clickable { open = f.optString("id") }) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(f.optString("name"), style = MaterialTheme.typography.titleMedium)
+                            Text("${f.optInt("questions")} questions")
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        androidx.activity.compose.BackHandler { open = null }
+        FormFill(api, id) { open = null }
+    }
+}
+
+@Composable
+private fun FormFill(api: Api, id: String, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var form by remember { mutableStateOf<JSONObject?>(null) }
+    var err by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val answers = remember { mutableStateMapOf<String, Any>() }
+    LaunchedEffect(id) { runCatching { withContext(Dispatchers.IO) { api.form(id) } }.onSuccess { form = it }.onFailure { err = it.message ?: "Could not open the form" } }
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onDone) { Text("Back to forms") }
+        val f = form
+        if (err.isNotEmpty()) Text(err, color = MaterialTheme.colorScheme.error)
+        if (sent) {
+            Text("Sent. Thank you.", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = onDone) { Text("Done") }
+        } else if (f != null) {
+            val qs = f.getJSONArray("questions").objects()
+            // The questions a person is asked: a choice that carries a jump skips what lies between.
+            val asked = mutableListOf<JSONObject>()
+            var i = 0
+            while (i < qs.size) {
+                val q = qs[i]; asked.add(q)
+                val skip = q.optJSONObject("skips")?.optInt((answers[q.optString("id")] as? String).orEmpty(), 0) ?: 0
+                i = if (skip - 1 > i) skip - 1 else i + 1
+            }
+            Text(f.optString("name"), style = MaterialTheme.typography.titleLarge)
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                items(asked) { q -> QuestionField(q, answers) }
+                item {
+                    Button(enabled = !busy, onClick = {
+                        busy = true; err = ""
+                        val body = JSONObject()
+                        asked.forEach { q -> answers[q.optString("id")]?.let { v -> body.put(q.optString("id"), if (v is Set<*>) JSONArray(v.toList()) else v) } }
+                        scope.launch {
+                            runCatching { withContext(Dispatchers.IO) { api.answerForm(id, body) } }.onSuccess { sent = true }.onFailure { err = it.message ?: "Could not send" }
+                            busy = false
+                        }
+                    }) { Text(if (busy) "Sending" else "Send") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuestionField(q: JSONObject, answers: androidx.compose.runtime.snapshots.SnapshotStateMap<String, Any>) {
+    val qid = q.optString("id")
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(q.optString("headline") + if (q.optBoolean("required")) " *" else "", style = MaterialTheme.typography.titleMedium)
+        when (q.optString("type")) {
+            "multipleChoiceSingle" -> (q.optJSONArray("choices") ?: JSONArray()).let { c -> (0 until c.length()).map { c.getString(it) } }.forEach { label ->
+                val on = answers[qid] == label
+                if (on) Button(onClick = { answers.remove(qid) }) { Text(label) } else OutlinedButton(onClick = { answers[qid] = label }) { Text(label) }
+            }
+            "multipleChoiceMulti" -> (q.optJSONArray("choices") ?: JSONArray()).let { c -> (0 until c.length()).map { c.getString(it) } }.forEach { label ->
+                @Suppress("UNCHECKED_CAST") val have = (answers[qid] as? Set<String>) ?: emptySet()
+                val on = label in have
+                val flip = { answers[qid] = if (on) have - label else have + label }
+                if (on) Button(onClick = flip) { Text(label) } else OutlinedButton(onClick = flip) { Text(label) }
+            }
+            "rating", "nps" -> {
+                val lo = if (q.optString("type") == "nps") 0 else 1
+                val hi = if (q.optString("type") == "nps") 10 else 5
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (lo..hi).forEach { n ->
+                        if (answers[qid] == n) Button(onClick = { answers.remove(qid) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), modifier = Modifier.weight(1f)) { Text("$n") }
+                        else OutlinedButton(onClick = { answers[qid] = n }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), modifier = Modifier.weight(1f)) { Text("$n") }
+                    }
+                }
+            }
+            else -> OutlinedTextField((answers[qid] as? String).orEmpty(), { answers[qid] = it }, modifier = Modifier.fillMaxWidth())
         }
     }
 }

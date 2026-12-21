@@ -485,6 +485,7 @@
     "Guest": false,
     "IsOwner": false,
     "LastLoginAt": null,
+    "Phone": "",
     "PrincipalID": "u1",
     "ReportsExempt": false,
     "Status": ""
@@ -497,6 +498,7 @@
     "Guest": false,
     "IsOwner": false,
     "LastLoginAt": null,
+    "Phone": "",
     "PrincipalID": "u2",
     "ReportsExempt": false,
     "Status": ""

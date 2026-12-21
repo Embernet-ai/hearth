@@ -304,6 +304,7 @@
    "Guest": false,
    "IsOwner": false,
    "LastLoginAt": null,
+   "Phone": "",
    "PrincipalID": "p1",
    "ReportsExempt": false,
    "Status": "active"
