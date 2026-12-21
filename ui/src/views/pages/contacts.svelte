@@ -5,6 +5,8 @@
   import { fieldfilter, bulkbar, pager, groupselect, grouprow, crmviewsbar, typechips, typebadges, crmmore, crmsearch } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
+  let addOpen = $state(typeof localStorage === 'undefined' ? true : localStorage.getItem('hearth-cadd') !== '0');
+  const flipAdd = () => { addOpen = !addOpen; try { localStorage.setItem('hearth-cadd', addOpen ? '1' : '0'); } catch { /* the toggle still works for this page */ } };
 </script>
 
 {#snippet content(dot: any)}
@@ -29,8 +31,9 @@
     {/if}
   </div>
   {@render crmviewsbar(dot)}
+  <p  class="caddbar"><button  type="button"  class="chip"  data-cadd-toggle  aria-expanded={addOpen}  onclick={flipAdd}>{addOpen ? 'Hide the add form' : 'Add a contact'}</button></p>
 
-  <div  class="cpage">
+  <div  class="cpage"  class:addhidden={!addOpen}>
   <div  class="clist">
   {#if F.t(dot?.SalesOn)}
     {#if F.t(dot?.ContactRows)}

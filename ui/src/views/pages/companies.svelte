@@ -4,6 +4,8 @@
   import { fieldfilter, bulkbar, pager, groupselect, grouprow, crmviewsbar, typechips, crmmore, crmsearch } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
+  let addOpen = $state(typeof localStorage === 'undefined' ? true : localStorage.getItem('hearth-cadd') !== '0');
+  const flipAdd = () => { addOpen = !addOpen; try { localStorage.setItem('hearth-cadd', addOpen ? '1' : '0'); } catch { /* the toggle still works for this page */ } };
 </script>
 
 {#snippet content(dot: any)}
@@ -29,7 +31,10 @@
     {/if}
   </div>
   {@render crmviewsbar(dot)}
+  <p  class="caddbar"><button  type="button"  class="chip"  data-cadd-toggle  aria-expanded={addOpen}  onclick={flipAdd}>{addOpen ? 'Hide the add form' : 'Add a company'}</button></p>
 
+  <div  class="cpage"  class:addhidden={!addOpen}>
+  <div  class="clist">
   {#if F.t(dot?.SalesOn)}
     {#if F.t(dot?.CompanyRows)}
     <table  class="list"  data-sales-list>
@@ -84,6 +89,9 @@
     <p  class="muted">Nothing here yet.</p>
   {/if}
 
+  </div>
+
+  <aside  class="cadd card">
   <h2>Add a company</h2>
   <form  method="post"  action="/companies"  class="row wrap">
     <input  name="name"  placeholder="Baldor Electric"  required aria-label="Name">
@@ -94,6 +102,8 @@
     <input  name="notes"  placeholder="notes"  aria-label="Notes">
     <button  type="submit">Add</button>
   </form>
+  </aside>
+  </div>
 </section>
 {/snippet}
 {@render content(dot)}

@@ -5,14 +5,17 @@
   import { fieldspanel, emberopspanel, followupspanel, mailpanel, timeline, addactivity, ownerselect, favstar } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
+  let side = $state(typeof localStorage === 'undefined' ? true : localStorage.getItem('hearth-recside') !== '0');
+  const flip = () => { side = !side; try { localStorage.setItem('hearth-recside', side ? '1' : '0'); } catch { /* the toggle still works for this page */ } };
 </script>
 
 {#snippet content(dot: any)}
-<article  class="card">
+<article  class="card rec">
   <div  class="row spread">
     <h1>{dot?.Company?.Name}</h1>
     <div  class="row">
       <span  class="tag">{dot?.Company?.Kind}</span>
+      <button  type="button"  class="chip"  data-recside-toggle  aria-expanded={side}  onclick={flip}>{side ? 'Hide details' : 'Show details'}</button>
       {@render favstar(dot, "company", dot?.Company?.ID)}
       <a  class="chip"  href={("/companies")}>All companies</a>
     </div>
@@ -27,6 +30,8 @@
   {#if F.t(dot?.EmberOps)}
   <p  class="row wrap small"  data-emberops>In EmberOps: {#each F.rng(dot?.EmberOps) as [ke, de]}<a  class="chip"  href={S(de?.URL)}  target="_blank"  rel="noopener">{de?.Label}</a>{/each}</p>
   {/if}
+  <div  class="recgrid"  class:sidehidden={!side}>
+  <aside  class="recside">
   <form  class="fields"  method="post"  action={"/companies/" + S(dot?.Company?.ID)}>
     <label  for="name">Name</label>
     <input  id="name"  name="name"  value={S(dot?.Company?.Name)}  required>
@@ -80,6 +85,10 @@
     <input  id="revenue"  name="revenue"  value={S(F.dollars(dot?.Details?.RevenueCents))}  placeholder="2500000">
     <div  class="row"><button  type="submit"  class="primary">Save sales details</button></div>
   </form>
+  {/if}
+  </aside>
+  <div  class="recpanes">
+  {#if F.t(dot?.SalesOn)}
 
   <h3>Deals</h3>
   {#if F.t(dot?.Deals)}
@@ -160,8 +169,10 @@
   {@render emberopspanel(dot)}
   {@render followupspanel(dot)}
   {@render mailpanel(dot)}
+  <div  class="rectimeline">
   {@render timeline(dot)}
   {@render addactivity(F.dict("Type", "company", "ID", dot?.Company?.ID))}
+  </div>
   {/if}
 
   <h3>People</h3>
@@ -222,6 +233,8 @@
     <span  class="muted small">Its people stay, with no company, because they are
       a record of somebody who was on site.</span>
   </form>
+  </div>
+  </div>
 </article>
 {/snippet}
 {@render content(dot)}

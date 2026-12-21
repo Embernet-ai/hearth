@@ -4,6 +4,8 @@
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
   const v = $derived(dot?.SocialArea);
+  let side = $state(typeof localStorage === 'undefined' ? true : localStorage.getItem('hearth-recside') !== '0');
+  const flip = () => { side = !side; try { localStorage.setItem('hearth-recside', side ? '1' : '0'); } catch { /* the toggle still works for this page */ } };
 </script>
 
 {#snippet content(dot: any)}
@@ -16,6 +18,7 @@
       <a  class={'chip' + (v.Tab === 'posts' ? ' on' : '')}  href="/social">Posts</a>
       <a  class={'chip' + (v.Tab === 'activity' ? ' on' : '')}  href="/social?tab=activity">Activity</a>
       <a  class={'chip' + (v.Tab === 'media' ? ' on' : '')}  href="/social?tab=media">Media</a>
+      {#if v.Tab !== 'activity' && v.Tab !== 'media' && v.Channels && v.Channels.length}<button  type="button"  class="chip tabsend"  data-recside-toggle  aria-expanded={side}  onclick={flip}>{side ? 'Hide the new post panel' : 'New post'}</button>{/if}
     </nav>
   {/if}
 
@@ -43,6 +46,7 @@
     {:else}<p  class="muted">No files in the media library.</p>{/if}
     {/if}
   {:else}
+    <div  class="socgrid"  class:sidehidden={!side}>
     <h2>Channels</h2>
     {#if v.Channels && v.Channels.length}
       <ul  class="list"  data-channels>
@@ -69,6 +73,8 @@
       </table>
     {/if}
 
+
+    <aside  class="socside">
     {#if v.Channels && v.Channels.length}
       <form  method="post"  action="/social/post"  class="card stack"  data-compose>
         <h2>New post</h2>
@@ -81,6 +87,7 @@
         </div>
       </form>
     {/if}
+    </aside>
 
     <h2>Posts</h2>
     {#if v.Posts && v.Posts.length}
@@ -90,7 +97,7 @@
           {#each v.Posts as p}
             <tr  data-post={p.ID}>
               <td>{F.date(p.PublishDate)}</td><td>{p.Channel?.Name ?? p.Channel?.Kind}</td>
-              <td>{p.Content}{#if p.URL} <a  href={p.URL}  target="_blank"  rel="noopener">View</a>{/if}</td>
+              <td><span  class="postbody"  title={p.Content}>{p.Content}</span>{#if p.URL} <a  href={p.URL}  target="_blank"  rel="noopener">View</a>{/if}</td>
               <td>{p.State === 'QUEUE' ? 'Scheduled' : p.State === 'PUBLISHED' ? 'Published' : p.State === 'ERROR' ? 'Failed' : 'Draft'}{#if p.Error} <span  class="err">{p.Error}</span>{/if}</td>
               <td  class="row">
                 {#if p.State === 'QUEUE'}<form  method="post"  action={"/social/post/" + p.ID + "/status"}  class="inline"><input  type="hidden"  name="to"  value="draft"><button  class="ghost small">Make a draft</button></form>{/if}
@@ -103,6 +110,7 @@
         </tbody>
       </table>
     {:else}<p  class="muted">No posts in the last month or the next three.</p>{/if}
+    </div>
   {/if}
 </section>
 {/snippet}

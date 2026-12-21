@@ -1,4 +1,4 @@
-// Dead-space gate for the screens that fill the width of the window: the dashboard, inbox, outbox, settings, unassigned, channels and contacts.
+// Dead-space gate for the screens that fill the width of the window: the dashboard, inbox, outbox, settings, unassigned, channels, contacts, and Social, Forms, Marketing and the CRM windows.
 // Draws each of their page fixtures with the real views and the real stylesheets (the shell, the side panel and every ancestor the app has) in a
 // browser at 1280, 1440, 1920 and 2560 pixels wide, and at 390 for a phone, and fails on
 //   - content that stops short of the window's edge: more than GUTTER px unused at the left or the right of the workspace beside the side panel,
@@ -23,7 +23,8 @@ const css = [fs.readFileSync(path.join(root, '..', 'internal/web/static/hearth.c
 for (const f of fs.readdirSync(path.join(root, 'dist/_astro')).filter((f) => f.endsWith('.css')).sort()) css.push(fs.readFileSync(path.join(root, 'dist/_astro', f), 'utf8'));
 const style = css.join('\n').replace(/url\(\/_astro\/[^)]*\)/g, 'url()');
 
-const SCREENS = new Set(['dashboard', 'inbox', 'outbox', 'settings', 'unassigned', 'channels', 'contacts']);
+const SCREENS = new Set(['dashboard', 'inbox', 'outbox', 'settings', 'unassigned', 'channels', 'contacts',
+  'social', 'forms', 'marketing', 'companies', 'contact', 'company', 'deals', 'deal', 'crmimport', 'imported', 'import', 'crmfavorites', 'followups']);
 const base = {
   Title: '', Path: '/', Version: '', Message: '', Today: '2026-11-21',
   Identity: { PrincipalID: 'me', OrgID: 'o', DisplayName: 'Me', Subjects: [], MustChangePassword: false },

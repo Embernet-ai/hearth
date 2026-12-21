@@ -1,0 +1,150 @@
+/* Social, Forms, Marketing and every CRM window use the whole work area.
+
+   These screens are named in lib/fill.ts, so Shell.svelte draws them as <main class="fill">: no centered column, an even gutter, the width of
+   the window. This file lays each one out inside that width: lists and tables run edge to edge, a record (a contact, a company, a deal) is a
+   side panel with its fields beside columns of everything that hangs off it, a dashboard-like page is a grid that fills the row, and a builder
+   (a form, an email) puts its canvas wide with its tool panel beside it. Text a person reads (a help paragraph, a post) keeps a readable line
+   length inside its own block, never on the whole page. Nothing is removed: every section, control, count and link of the old layout is here,
+   only placed beside its neighbours. One column on a phone. Loaded after fill.css, so it wins by order. */
+
+:root { --wide-side: clamp(20rem, 22vw, 28rem); --wide-sticky: calc(3.25rem + var(--s-4)); }
+
+/* ---- every page: tables across the width, text blocks stay readable ----------------------------------------------------------------- */
+:is(main[data-screen='social'], main[data-screen='forms'], main[data-screen='marketing'], main[data-screen='companies'], main[data-screen='contact'], main[data-screen='company'], main[data-screen='deals'], main[data-screen='deal'], main[data-screen='crmimport'], main[data-screen='imported'], main[data-screen='import'], main[data-screen='crmfavorites'], main[data-screen='followups'], main[data-screen='forecast'], main[data-screen='salesreports'], main[data-screen='duplicates'], main[data-screen='audiences'], main[data-screen='properties'], main[data-screen='companytypes'], main[data-screen='views'], main[data-screen='maillists'], main[data-screen='contacts']) table.list { width: 100%; }
+:is(main[data-screen='social'], main[data-screen='forms'], main[data-screen='marketing'], main[data-screen='companies'], main[data-screen='contact'], main[data-screen='company'], main[data-screen='deals'], main[data-screen='deal'], main[data-screen='crmimport'], main[data-screen='imported'], main[data-screen='import'], main[data-screen='crmfavorites'], main[data-screen='followups'], main[data-screen='forecast'], main[data-screen='salesreports'], main[data-screen='duplicates'], main[data-screen='audiences'], main[data-screen='properties'], main[data-screen='companytypes'], main[data-screen='views'], main[data-screen='maillists'], main[data-screen='contacts']) > section > p.muted, :is(main[data-screen='social'], main[data-screen='forms'], main[data-screen='marketing'], main[data-screen='companies'], main[data-screen='contact'], main[data-screen='company'], main[data-screen='deals'], main[data-screen='deal'], main[data-screen='crmimport'], main[data-screen='imported'], main[data-screen='import'], main[data-screen='crmfavorites'], main[data-screen='followups'], main[data-screen='forecast'], main[data-screen='salesreports'], main[data-screen='duplicates'], main[data-screen='audiences'], main[data-screen='properties'], main[data-screen='companytypes'], main[data-screen='views'], main[data-screen='maillists'], main[data-screen='contacts']) > section > p.small { max-width: 72ch; }
+:is(main[data-screen='social'], main[data-screen='forms'], main[data-screen='marketing'], main[data-screen='companies'], main[data-screen='contact'], main[data-screen='company'], main[data-screen='deals'], main[data-screen='deal'], main[data-screen='crmimport'], main[data-screen='imported'], main[data-screen='import'], main[data-screen='crmfavorites'], main[data-screen='followups'], main[data-screen='forecast'], main[data-screen='salesreports'], main[data-screen='duplicates'], main[data-screen='audiences'], main[data-screen='properties'], main[data-screen='companytypes'], main[data-screen='views'], main[data-screen='maillists'], main[data-screen='contacts']) > section > h1 { margin-top: 0; }
+
+/* the card around a whole page (an import, favorites) is no card: the page is the card */
+:is(main[data-screen='social'], main[data-screen='forms'], main[data-screen='marketing'], main[data-screen='companies'], main[data-screen='contact'], main[data-screen='company'], main[data-screen='deals'], main[data-screen='deal'], main[data-screen='crmimport'], main[data-screen='imported'], main[data-screen='import'], main[data-screen='crmfavorites'], main[data-screen='followups'], main[data-screen='forecast'], main[data-screen='salesreports'], main[data-screen='duplicates'], main[data-screen='audiences'], main[data-screen='properties'], main[data-screen='companytypes'], main[data-screen='views'], main[data-screen='maillists'], main[data-screen='contacts']) > section.card.stack { max-width: none; }
+
+/* a panel beside a list or a canvas folds away with its own button and the list takes the room */
+.caddbar { display: none; margin: var(--s-2) 0 0; text-align: right; }
+.tabsend { margin-left: auto; }
+main[data-screen='social'] nav.tabs, main[data-screen='marketing'] nav.tabs { align-items: center; margin-bottom: var(--s-3); }
+@media (min-width: 1100px) { .caddbar { display: block; } }
+
+/* ---- Contacts and Companies: the list, with the add form beside it ------------------------------------------------------------------- */
+main[data-screen='companies'] .cpage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); align-items: start; }
+main[data-screen='companies'] .clist { min-width: 0; }
+main[data-screen='companies'] .cadd h2 { margin: 0 0 var(--s-3); }
+@media (min-width: 1100px) {
+  :is(main[data-screen='contacts'], main[data-screen='companies']) .cpage { grid-template-columns: minmax(0, 1fr) var(--wide-side); }
+  :is(main[data-screen='contacts'], main[data-screen='companies']) .cpage.addhidden { grid-template-columns: minmax(0, 1fr); }
+  :is(main[data-screen='contacts'], main[data-screen='companies']) .cpage.addhidden > .cadd { display: none; }
+  :is(main[data-screen='contacts'], main[data-screen='companies']) .cadd { position: sticky; top: var(--wide-sticky); }
+  :is(main[data-screen='contacts'], main[data-screen='companies']) .cadd form.row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+  :is(main[data-screen='contacts'], main[data-screen='companies']) .cadd form.row > * { width: 100% !important; max-width: 100%; flex: none; }
+}
+main[data-screen='companies'] .cadd, main[data-screen='contacts'] .cadd {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--en-r-card, 16px); box-shadow: var(--shadow); padding: var(--s-4) var(--s-5); margin: 0; min-width: 0;
+}
+
+/* ---- a record (contact, company, deal): fields in a side panel, everything else in columns beside it ----------------------------------- */
+:is(main[data-screen='social'], main[data-screen='forms'], main[data-screen='marketing'], main[data-screen='companies'], main[data-screen='contact'], main[data-screen='company'], main[data-screen='deals'], main[data-screen='deal'], main[data-screen='crmimport'], main[data-screen='imported'], main[data-screen='import'], main[data-screen='crmfavorites'], main[data-screen='followups'], main[data-screen='forecast'], main[data-screen='salesreports'], main[data-screen='duplicates'], main[data-screen='audiences'], main[data-screen='properties'], main[data-screen='companytypes'], main[data-screen='views'], main[data-screen='maillists'], main[data-screen='contacts']) article.card.rec { max-width: none; padding: var(--s-4) clamp(var(--s-4), 1.5vw, var(--s-5)); }
+.recgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4) var(--s-5); align-items: start; }
+.recside, .recpanes { min-width: 0; }
+:is(main[data-screen='social'], main[data-screen='forms'], main[data-screen='marketing'], main[data-screen='companies'], main[data-screen='contact'], main[data-screen='company'], main[data-screen='deals'], main[data-screen='deal'], main[data-screen='crmimport'], main[data-screen='imported'], main[data-screen='import'], main[data-screen='crmfavorites'], main[data-screen='followups'], main[data-screen='forecast'], main[data-screen='salesreports'], main[data-screen='duplicates'], main[data-screen='audiences'], main[data-screen='properties'], main[data-screen='companytypes'], main[data-screen='views'], main[data-screen='maillists'], main[data-screen='contacts']) .recside form.fields { max-width: none; }
+@media (min-width: 861px) { :is(main[data-screen='social'], main[data-screen='forms'], main[data-screen='marketing'], main[data-screen='companies'], main[data-screen='contact'], main[data-screen='company'], main[data-screen='deals'], main[data-screen='deal'], main[data-screen='crmimport'], main[data-screen='imported'], main[data-screen='import'], main[data-screen='crmfavorites'], main[data-screen='followups'], main[data-screen='forecast'], main[data-screen='salesreports'], main[data-screen='duplicates'], main[data-screen='audiences'], main[data-screen='properties'], main[data-screen='companytypes'], main[data-screen='views'], main[data-screen='maillists'], main[data-screen='contacts']) .recside form.fields { grid-template-columns: minmax(4.5rem, 7rem) minmax(0, 1fr); } }
+.recside > h3 { margin-top: var(--s-4); }
+@media (min-width: 1100px) {
+  .recgrid { grid-template-columns: minmax(0, var(--wide-side)) minmax(0, 1fr); }
+  .recgrid.sidehidden { grid-template-columns: minmax(0, 1fr); }
+  .recgrid.sidehidden > .recside { display: none; }
+  .recside { position: sticky; top: var(--wide-sticky); max-height: calc(100dvh - var(--wide-sticky) - var(--s-4)); overflow: auto; padding-right: var(--s-2); scrollbar-width: thin; }
+  /* what hangs off the record flows down in as many columns as the room holds; a section never splits mid-line and a heading stays with its first line */
+  .recpanes { column-width: 26rem; column-gap: var(--s-6, 2rem); column-fill: balance; }
+  .recpanes > h3, .recpanes h3 { break-after: avoid; }
+  .recpanes > :is(ul, ol, form, p, table, div, details), .recpanes li, .recpanes tr { break-inside: avoid; }
+  .recpanes > h3:first-child { margin-top: 0; }
+  .recpanes form.row.wrap > * { min-width: 0; }
+}
+@media (min-width: 2200px) { .recpanes { column-width: 30rem; } }
+[data-recside-toggle] { flex: none; }
+@media (max-width: 1099px) { [data-recside-toggle] { display: none; } }
+
+/* ---- Social: channels as cards, posts across the width, the new post panel at the side ------------------------------------------------- */
+.socgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.socgrid > * { min-width: 0; }
+.socside:not(:has(*)) { display: none; }
+@media (min-width: 1100px) {
+  .socgrid { grid-template-columns: minmax(0, 1fr) var(--wide-side); column-gap: var(--s-5); align-items: start; }
+  .socgrid > * { grid-column: 1; }
+  .socgrid > .socside { grid-column: 2; grid-row: 1 / span 12; position: sticky; top: var(--wide-sticky); }
+  .socgrid.sidehidden { grid-template-columns: minmax(0, 1fr); }
+  .socgrid.sidehidden > .socside { display: none; }
+}
+.socgrid > h2:first-child { margin-top: 0; }
+[data-channels] { list-style: none; margin: 0 0 var(--s-4); padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--s-3); }
+[data-channels] > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); padding: var(--s-3) var(--s-4); min-width: 0;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--en-r-card, 16px); box-shadow: var(--shadow); overflow-wrap: anywhere; }
+[data-channels] > li > a { margin-left: auto; }
+[data-metrics], [data-post-metrics] { margin: 0 0 var(--s-4); }
+[data-posts] td:nth-child(1), [data-posts] td:nth-child(4) { white-space: nowrap; }
+[data-posts] td:nth-child(3) { min-width: 12rem; }
+@media (min-width: 861px) { [data-posts], [data-metrics], [data-post-metrics] { display: block; max-width: 100%; overflow-x: auto; } }
+.postbody { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-width: 90ch; overflow-wrap: anywhere; }
+[data-compose] { max-width: none; }
+[data-compose] textarea { min-height: 10rem; }
+[data-compose] fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); }
+[data-activity], [data-media] { max-width: 90ch; }
+main[data-screen='social'] [data-media-upload] input { flex: 1 1 24rem; max-width: 40rem; }
+
+/* ---- Forms: the editor is the canvas, the state and schedule panel sits beside it --------------------------------------------------- */
+@media (min-width: 1100px) {
+  main[data-screen='forms'] > section:has(> [data-form-state]) { display: grid; grid-template-columns: minmax(0, 1fr) var(--wide-side); gap: var(--s-4) var(--s-5); align-items: start; }
+  main[data-screen='forms'] > section:has(> [data-form-state]) > * { grid-column: 1 / -1; margin-top: 0; margin-bottom: 0; }
+  main[data-screen='forms'] > section:has(> [data-form-state]) > [data-form-editor] { grid-column: 1; }
+  main[data-screen='forms'] > section:has(> [data-form-state]) > [data-form-state] { grid-column: 2; position: sticky; top: var(--wide-sticky); }
+}
+[data-form-editor] { max-width: none !important; }
+[data-form-editor] textarea[name='questions'] { min-height: 22rem; }
+[data-form-editor] > p.muted { max-width: 100ch; }
+[data-form-state] { display: grid; gap: var(--s-3); align-content: start; max-width: none; }
+[data-form-state] > * { margin: 0; }
+[data-results] td, [data-results] th { vertical-align: top; }
+
+/* ---- Marketing: every builder is a field grid; an email is a wide canvas with its settings beside it ---------------------------------- */
+main[data-screen='marketing'] form.card.stack, main[data-screen='forms'] form.card.stack {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--s-3) var(--s-5); max-width: none; align-items: start;
+}
+main[data-screen='marketing'] form.card.stack > :is(h2, h3, p, .row, input[type='hidden']), main[data-screen='forms'] form.card.stack > :is(h2, h3, p, .row) { grid-column: 1 / -1; }
+main[data-screen='marketing'] form.card.stack > label:has(textarea), main[data-screen='forms'] form.card.stack > label:has(textarea) { grid-column: 1 / -1; }
+main[data-screen='marketing'] form.card.stack > label { display: grid; gap: var(--s-1); align-content: start; }
+main[data-screen='marketing'] form.card.stack > label.small { display: flex; align-items: center; gap: var(--s-2); }
+main[data-screen='marketing'] form.card.stack textarea { min-height: 8rem; }
+main[data-screen='marketing'] form.card.stack input:not([type='checkbox']):not([type='radio']), main[data-screen='marketing'] form.card.stack select:not([multiple]) { width: 100%; }
+main[data-screen='marketing'] form.card.stack select[multiple] { width: 100%; min-height: 9rem; }
+@media (min-width: 1100px) {
+  main[data-screen='marketing'] form.card.stack[data-email-form] { grid-template-columns: minmax(0, 1fr) var(--wide-side); }
+  main[data-screen='marketing'] form.card.stack[data-email-form] > label { grid-column: 2; }
+  main[data-screen='marketing'] form.card.stack[data-email-form] > label:has(textarea[name='html']) { grid-column: 1; grid-row: 2 / span 7; align-self: stretch; grid-template-rows: auto 1fr; }
+  main[data-screen='marketing'] form.card.stack[data-email-form] textarea[name='html'] { min-height: 32rem; height: 100%; font-family: var(--en-font-mono, monospace); }
+  main[data-screen='marketing'] form.card.stack[data-email-form] > .row { grid-column: 1 / -1; }
+}
+main[data-screen='marketing'] [data-test-send] { max-width: 60rem; }
+main[data-screen='marketing'] [data-contact-actions] { max-width: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--s-2) var(--s-5); align-items: start; }
+main[data-screen='marketing'] [data-contact-actions] > h3 { margin: var(--s-2) 0 0; }
+main[data-screen='marketing'] [data-contact-actions] > form { grid-column: auto; }
+main[data-screen='marketing'] form.row[action='/marketing'] input[type='search'] { flex: 1 1 24rem; max-width: 40rem; }
+/* Segments: the form beside its table */
+@media (min-width: 1100px) {
+  main[data-screen='marketing'] > section:has(> [data-segment-form]) { display: grid; grid-template-columns: var(--wide-side) minmax(0, 1fr); gap: var(--s-4) var(--s-5); align-items: start; }
+  main[data-screen='marketing'] > section:has(> [data-segment-form]) > * { grid-column: 1 / -1; margin-top: 0; margin-bottom: 0; }
+  main[data-screen='marketing'] > section:has(> [data-segment-form]) > [data-segment-form] { grid-column: 1; grid-template-columns: minmax(0, 1fr); position: sticky; top: var(--wide-sticky); }
+  main[data-screen='marketing'] > section:has(> [data-segment-form]) > [data-segments] { grid-column: 2; grid-row: 3; }
+}
+main[data-screen='marketing'] td.row, main[data-screen='forms'] td.row, main[data-screen='social'] td.row { flex-wrap: wrap; }
+
+/* ---- CRM pages that were a card in a column ------------------------------------------------------------------------------------- */
+@media (min-width: 1100px) {
+  /* Import: the file form beside how the file is read */
+  :is(main[data-screen='social'], main[data-screen='forms'], main[data-screen='marketing'], main[data-screen='companies'], main[data-screen='contact'], main[data-screen='company'], main[data-screen='deals'], main[data-screen='deal'], main[data-screen='crmimport'], main[data-screen='imported'], main[data-screen='import'], main[data-screen='crmfavorites'], main[data-screen='followups'], main[data-screen='forecast'], main[data-screen='salesreports'], main[data-screen='duplicates'], main[data-screen='audiences'], main[data-screen='properties'], main[data-screen='companytypes'], main[data-screen='views'], main[data-screen='maillists'], main[data-screen='contacts']) > section.card.stack:has(> form.fields[action$='/crm/import']), :is(main[data-screen='social'], main[data-screen='forms'], main[data-screen='marketing'], main[data-screen='companies'], main[data-screen='contact'], main[data-screen='company'], main[data-screen='deals'], main[data-screen='deal'], main[data-screen='crmimport'], main[data-screen='imported'], main[data-screen='import'], main[data-screen='crmfavorites'], main[data-screen='followups'], main[data-screen='forecast'], main[data-screen='salesreports'], main[data-screen='duplicates'], main[data-screen='audiences'], main[data-screen='properties'], main[data-screen='companytypes'], main[data-screen='views'], main[data-screen='maillists'], main[data-screen='contacts']) > section.card.stack:has(> form.fields[action$='/import']) {
+    display: grid; grid-template-columns: minmax(0, 36rem) minmax(0, 1fr); gap: var(--s-3) var(--s-6, 2rem); align-items: start;
+  }
+  :is(main[data-screen='social'], main[data-screen='forms'], main[data-screen='marketing'], main[data-screen='companies'], main[data-screen='contact'], main[data-screen='company'], main[data-screen='deals'], main[data-screen='deal'], main[data-screen='crmimport'], main[data-screen='imported'], main[data-screen='import'], main[data-screen='crmfavorites'], main[data-screen='followups'], main[data-screen='forecast'], main[data-screen='salesreports'], main[data-screen='duplicates'], main[data-screen='audiences'], main[data-screen='properties'], main[data-screen='companytypes'], main[data-screen='views'], main[data-screen='maillists'], main[data-screen='contacts']) > section.card.stack:has(> form.fields[action$='import']) > * { grid-column: 1 / -1; margin-top: 0; margin-bottom: 0; }
+  :is(main[data-screen='social'], main[data-screen='forms'], main[data-screen='marketing'], main[data-screen='companies'], main[data-screen='contact'], main[data-screen='company'], main[data-screen='deals'], main[data-screen='deal'], main[data-screen='crmimport'], main[data-screen='imported'], main[data-screen='import'], main[data-screen='crmfavorites'], main[data-screen='followups'], main[data-screen='forecast'], main[data-screen='salesreports'], main[data-screen='duplicates'], main[data-screen='audiences'], main[data-screen='properties'], main[data-screen='companytypes'], main[data-screen='views'], main[data-screen='maillists'], main[data-screen='contacts']) > section.card.stack:has(> form.fields[action$='import']) > form.fields { grid-column: 1; grid-row: span 2; max-width: none; }
+  :is(main[data-screen='social'], main[data-screen='forms'], main[data-screen='marketing'], main[data-screen='companies'], main[data-screen='contact'], main[data-screen='company'], main[data-screen='deals'], main[data-screen='deal'], main[data-screen='crmimport'], main[data-screen='imported'], main[data-screen='import'], main[data-screen='crmfavorites'], main[data-screen='followups'], main[data-screen='forecast'], main[data-screen='salesreports'], main[data-screen='duplicates'], main[data-screen='audiences'], main[data-screen='properties'], main[data-screen='companytypes'], main[data-screen='views'], main[data-screen='maillists'], main[data-screen='contacts']) > section.card.stack:has(> form.fields[action$='import']) > :is(h3, ul.small) { grid-column: 2; }
+}
+/* the timeline and the form that adds to it stay in one column */
+.rectimeline { min-width: 0; }
+@media (min-width: 1100px) { .recpanes > .rectimeline { break-inside: avoid; } }
