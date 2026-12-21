@@ -75,3 +75,74 @@ export function when(e: EntryLike): string {
   const t = (v: string) => (v ?? '').slice(11, 16);
   return `${t(e.StartsAt)} to ${t(e.EndsAt)}`;
 }
+
+// ---- What an event's description says. An event that came in from an invitation email carries the whole email as its description:
+// the From, To, Cc and Subject lines, a body, and a wall of tracked links, all with its angle brackets escaped. Clicking the event
+// used to show that wall as the event. Now it shows the event, and the email text waits one click away.
+
+const entities: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&amp;': '&', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' };
+const unescapeText = (s: string) => (s ?? '').replace(/&(lt|gt|amp|quot|nbsp|#39);/g, (m) => entities[m] ?? m);
+
+/** A tracking wrapper (Outlook's safelinks) gives the address it points at; anything else is returned as it is. */
+export function unwrap(url: string): string {
+  try {
+    const u = new URL(url);
+    if (/safelinks\.protection\.outlook\.com$/i.test(u.hostname)) {
+      const real = u.searchParams.get('url');
+      if (real && /^https?:\/\//i.test(real)) return real;
+    }
+  } catch {
+    /* not an address */
+  }
+  return url;
+}
+
+const meeting = /^https?:\/\/(?:[\w-]+\.)*(?:teams\.microsoft\.com\/l\/meetup-join|teams\.live\.com\/meet|zoom\.us\/(?:j|my)|meet\.google\.com|[\w-]+\.webex\.com|gotomeet\.me|gotomeeting\.com|whereby\.com|meet\.jit\.si)\b/i;
+
+export interface Described { summary: string; join: string; original: string; place: string }
+
+/** Reads an event's description: the join link if there is one, the few lines that say what the event is, and the full text for the one click. */
+export function describe(notes: string | null | undefined): Described {
+  const full = unescapeText(notes ?? '').replace(/\r\n?/g, '\n').trim();
+  if (!full) return { summary: '', join: '', original: '', place: '' };
+  let join = '';
+  for (const m of full.matchAll(/https?:\/\/[^\s<>"')]+/g)) {
+    const real = unwrap(m[0]);
+    if (meeting.test(real)) {
+      join = real;
+      break;
+    }
+  }
+  const lines = full.split('\n');
+  const isInvite = lines.some((l) => /^Subject:/i.test(l)) && lines.some((l) => /^(From|Sent|When|Where):/i.test(l));
+  let place = '';
+  let body = full;
+  if (isInvite) {
+    const at = lines.findIndex((l) => /^Where:/i.test(l));
+    place = at >= 0 ? lines[at].replace(/^Where:\s*/i, '').trim() : '';
+    const start = at >= 0 ? at + 1 : lines.findIndex((l) => /^Subject:/i.test(l)) + 1;
+    body = lines.slice(start).join('\n');
+  }
+  // The body ends where the meeting platform's own footer begins.
+  const cut = body.search(/\n\s*_{10,}|\n\s*-{20,}|\nMicrosoft Teams\b|\nJoin the meeting now|\nJoin Zoom Meeting|\nJoin with Google Meet/i);
+  if (cut >= 0) body = body.slice(0, cut);
+  const summary = body
+    .replace(/<?https?:\/\/\S+>?/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  const clipped = summary.length > 700 ? summary.slice(0, 700).replace(/\s+\S*$/, '') + '...' : summary;
+  return { summary: clipped, join, original: clipped === full ? '' : full, place };
+}
+
+/** What the link out of an event is called: the page it goes to, never "the event". */
+export function linkLabel(url: string): string {
+  try {
+    const h = new URL(url).hostname;
+    if (/^calendar\.google\./.test(h)) return 'Open in Google Calendar';
+    if (/^mail\.google\.|^outlook\./.test(h)) return 'Open the email it came from';
+    return 'Open the original';
+  } catch {
+    return 'Open the original';
+  }
+}

@@ -1765,7 +1765,7 @@
             if (!es.length) { list.appendChild(el("p", "muted small", "Nothing in " + r + " has changed in the " + x.json.kept + " saved versions.")); return; }
             es.forEach(function (e) {
               var box = el("div", "sheet-cm-thread"), head = el("div", "small");
-              head.appendChild(el("b", "", e.by || "Someone")); head.appendChild(el("span", "muted", "  " + new Date(e.at).toLocaleString([], { hour12: false }) + (e.name ? "  " + e.name : "")));
+              head.appendChild(el("b", "", e.by || "Someone")); head.appendChild(el("span", "muted", "  " + new Date(e.at).toLocaleString("en-GB", { timeZone: "America/New_York", hourCycle: "h23" }) + (e.name ? "  " + e.name : "")));
               box.appendChild(head);
               e.changes.slice(0, 8).forEach(function (c) { box.appendChild(el("div", "small sheet-hist-line", c.c + ":  " + (c.from || "(empty)") + "  to  " + (c.to || "(empty)"))); });
               if (e.changes.length > 8) { box.appendChild(el("div", "small muted", "and " + (e.changes.length - 8) + " more cells")); }
@@ -1854,7 +1854,7 @@
         });
         t.appendChild(head);
         [c].concat(cm.threads.filter(function (x) { return x.parent_id === c.id; })).forEach(function (x) {
-          var m = el("div", "sheet-cm-msg"); m.appendChild(el("b", "", x.author_name || "Someone")); m.appendChild(el("span", "muted small", " " + new Date(x.created_at).toLocaleString([], { hour12: false }))); m.appendChild(el("div", "", x.body)); t.appendChild(m);
+          var m = el("div", "sheet-cm-msg"); m.appendChild(el("b", "", x.author_name || "Someone")); m.appendChild(el("span", "muted small", " " + new Date(x.created_at).toLocaleString("en-GB", { timeZone: "America/New_York", hourCycle: "h23" }))); m.appendChild(el("div", "", x.body)); t.appendChild(m);
         });
         if (c.assignee_name) { t.appendChild(el("div", "small sheet-cm-assigned", "Assigned to " + c.assignee_name)); }
         var rep = el("input"); rep.type = "text"; rep.placeholder = "Reply"; rep.setAttribute("aria-label", "Reply");

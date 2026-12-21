@@ -14,7 +14,7 @@
   <h2>Sending</h2>
   <p  class="muted small">
     How notifications leave Hearth under your own name. Without this, the
-    in-app inbox still works but no email is sent &mdash; people only see
+    in-app Alerts still work but no email is sent &mdash; people only see
     assignments and mentions when they open Hearth.
   </p>
 
@@ -22,7 +22,7 @@
     <strong>Admin / IT only.</strong> These are your email provider's server
     settings. If you are not sure what they are, ask whoever manages your
     company email rather than guessing &mdash; a wrong value here just means
-    mail does not send, and the inbox keeps working in the meantime.
+    mail does not send, and Alerts keep working in the meantime.
   </p>
 
   <details  class="rowedit"  data-mailhelp>

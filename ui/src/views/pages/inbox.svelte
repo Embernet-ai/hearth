@@ -4,12 +4,17 @@
   import PushSettings from '../../components/PushSettings.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
+  // How often you hear from this is the third tab beside Unread and Everything. The address /inbox#notifications opens it, as it always has.
+  let prefs = $state(typeof location !== 'undefined' && location.hash === '#notifications');
+  const sync = () => (prefs = location.hash === '#notifications');
 </script>
+
+<svelte:window onhashchange={sync} />
 
 {#snippet content(dot: any)}
 <section>
   <div  class="row spread">
-    <h1>Inbox</h1>
+    <h1>Alerts</h1>
     {#if F.t(dot?.Notifications)}
       <form  method="post"  action="/inbox/read"  class="inline">
         <button  type="submit">Mark all read</button>
@@ -19,11 +24,13 @@
   {#if F.t(dot?.Message)}<p  class="err">{dot?.Message}</p>{/if}
 
   <div  class="inboxgrid">
-  <div  class="inboxlist">
   <nav  class="filters">
-    <a  class={"chip " + S((F.t(dot?.UnreadOnly) ? ("on") : ""))}  href={("/inbox")}>Unread</a>
-    <a  class={"chip " + S((F.t(F.not(dot?.UnreadOnly)) ? ("on") : ""))}  href={("/inbox?all=1")}>Everything</a>
+    <a  class={"chip " + S((F.t(dot?.UnreadOnly) && !prefs ? ("on") : ""))}  href={("/inbox")}>Unread</a>
+    <a  class={"chip " + S((F.t(F.not(dot?.UnreadOnly)) && !prefs ? ("on") : ""))}  href={("/inbox?all=1")}>Everything</a>
+    <a  class={"chip " + (prefs ? "on" : "")}  href="/inbox#notifications"  data-tab-prefs  aria-current={prefs ? "page" : undefined}>How often you hear from this</a>
   </nav>
+
+  <div  class="inboxlist"  hidden={prefs}>
 
   {#if F.t(dot?.Notifications)}
     <ul  class="hits">
@@ -50,7 +57,7 @@
 
   </div>
 
-  <aside  class="inboxprefs">
+  <section  class="inboxprefs"  hidden={!prefs}>
   <h3  id="notifications">How often you hear from this</h3>
   <p  class="muted small">
     The point of these settings is that nobody has to turn the whole thing off.
@@ -80,7 +87,7 @@
   </form>
 
   <PushSettings />
-  </aside>
+  </section>
   </div>
 </section>
 {/snippet}

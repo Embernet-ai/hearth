@@ -352,6 +352,9 @@ spec:
               value: {{ .Values.oidc.guestDomains | default "" | quote }}
             - name: HEARTH_OIDC_NAME
               value: {{ .Values.oidc.name | default "" | quote }}
+            # The company's clock: every page, report and digest reads this zone (the pod itself runs on UTC). Stored times stay UTC.
+            - name: HEARTH_TIMEZONE
+              value: {{ .Values.timezone | default "America/New_York" | quote }}
             - name: HEARTH_LOCAL_LOGIN_FORM
               value: {{ ternary "false" "true" (eq (toString .Values.oidc.localLoginForm) "false") | quote }}
             {{- if .Values.emberops.enabled }}

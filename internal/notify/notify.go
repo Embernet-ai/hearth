@@ -124,7 +124,7 @@ type Prefs struct {
 // hours, so a 2am assignment waits for morning either way. DigestAt is kept so
 // that fallback, and a later switch to digest, both land at 8am.
 func DefaultPrefs() Prefs {
-	return Prefs{Email: EmailImmediate, Timezone: "UTC", DigestAt: 8 * 60}
+	return Prefs{Email: EmailImmediate, Timezone: "America/New_York", DigestAt: 8 * 60}
 }
 
 type Service struct {
@@ -501,7 +501,7 @@ func (s *Service) SetPrefs(ctx context.Context, principalID string, p Prefs) err
 		return fmt.Errorf("notify: %q is not an email setting", p.Email)
 	}
 	if p.Timezone == "" {
-		p.Timezone = "UTC"
+		p.Timezone = "America/New_York"
 	}
 	if _, err := time.LoadLocation(p.Timezone); err != nil {
 		// A name the runtime cannot resolve means every quiet-hours comparison

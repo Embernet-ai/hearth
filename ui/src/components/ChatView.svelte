@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clock as companyClock, dayKey, dateOnly, stamp as companyStamp } from '../lib/companytime';
   import Avatar from './Avatar.svelte';
   // The channel: a rail of channels with unread counts, the conversation with threads, reactions, media, GIFs and link previews, and
   // a composer. It talks to /chat/api/*, which sits on the same channels service the page always used.
@@ -224,17 +225,16 @@
   // ---- text
   // Bold, italic, underline, strikethrough, size, code, links and mentions: lib/chatfmt.ts, the same marks the server renders.
   const html = (b: string) => withEmoji(renderChat(b));
-  const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const clock = (iso: string) => companyClock(iso);
   function dayLabel(iso: string) {
     const d = new Date(iso), n = new Date();
-    const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-    const y = new Date(n); y.setDate(n.getDate() - 1);
-    return same(d, n) ? 'Today' : same(d, y) ? 'Yesterday' : d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: d.getFullYear() === n.getFullYear() ? undefined : 'numeric' });
+    const y = new Date(n.getTime() - 86400000);
+    return dayKey(d) === dayKey(n) ? 'Today' : dayKey(d) === dayKey(y) ? 'Yesterday' : dateOnly(d, { weekday: 'long', month: 'long', day: 'numeric', year: dayKey(d).slice(0, 4) === dayKey(n).slice(0, 4) ? undefined : 'numeric' });
   }
   const rows = $derived.by(() => {
     const out: any[] = []; let last = '', prev: any = null, newShown = false;
     for (const m of msgs) {
-      const d = new Date(m.createdAt).toDateString();
+      const d = dayKey(m.createdAt);
       if (d !== last) { out.push({ day: dayLabel(m.createdAt), key: 'd' + d }); last = d; prev = null; }
       const joined = !locked && prev && prev.authorId === m.authorId && new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime() < 5 * 60000;
       if (lastRead && !m.mine && !newShown && new Date(m.createdAt) > new Date(lastRead)) { out.push({ fresh: true, key: 'new' }); newShown = true; prev = null; }
@@ -247,7 +247,7 @@
   // ---- the list
   const hue = (n: string) => { let h = 0; for (const c of n || '?') h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
   const tint = (n: string) => `background: color-mix(in srgb, hsl(${hue(n)} 70% 50%) 28%, var(--panel)); color: var(--fg)`;
-  const stamp = (iso: string | null) => { if (!iso) return ''; const d = new Date(iso), n = new Date(); return d.toDateString() === n.toDateString() ? clock(iso) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+  const stamp = (iso: string | null) => { if (!iso) return ''; return dayKey(iso) === dayKey(new Date()) ? clock(iso) : dateOnly(iso, { month: 'short', day: 'numeric' }); };
   // Company: the channel everybody is in, Announcements (everybody reads it, a few post) and The Machine.
   const companyRows = $derived([...railList.filter((c) => c.slug === 'everyone' && !c.system), ...railList.filter((c) => c.slug === 'announcements' && !c.system), ...railList.filter((c) => c.system)]);
   const departments = $derived(railList.filter((c) => c.kind === 'department' && c.slug !== 'everyone' && !c.system).sort((a, b) => a.name.localeCompare(b.name)));
@@ -454,7 +454,7 @@
       {#if hits}
         {#each hits as h}
           <a class="hit" href={'/chat/' + h.channel}>
-            <span class="muted small">{h.channelName}{#if h.archived} · archived{/if} · {h.author} · {new Date(h.at).toLocaleDateString()}</span>
+            <span class="muted small">{h.channelName}{#if h.archived} · archived{/if} · {h.author} · {dateOnly(h.at)}</span>
             <span>{@html html(h.excerpt.replace(/<\/?b>/g, ''))}</span>
           </a>
         {:else}<p class="muted pad">Nothing found.</p>{/each}
@@ -638,7 +638,7 @@
             <article class="msg" class:joined={r.joined} class:own={m.mine} class:sel={sel === m.id} data-message={m.id} onclick={() => (sel = sel === m.id ? null : m.id)}>
               {#if !r.joined}{#if locked}<div class="av machine" aria-hidden="true">{@render robot()}</div>{:else}<Avatar id={m.authorId} name={m.author} />{/if}{:else}<div class="av blank"></div>{/if}
               <div class="mb">
-                {#if !r.joined}<div class="meta"><strong>{m.author}</strong><time datetime={m.createdAt} title={new Date(m.createdAt).toLocaleString()}>{clock(m.createdAt)}</time>{#if m.editedAt}<span class="muted small">edited</span>{/if}</div>{/if}
+                {#if !r.joined}<div class="meta"><strong>{m.author}</strong><time datetime={m.createdAt} title={companyStamp(m.createdAt)}>{clock(m.createdAt)}</time>{#if m.editedAt}<span class="muted small">edited</span>{/if}</div>{/if}
                 {#if editing === m.id}
                   <textarea class="edit" bind:value={editText} rows="3"></textarea>
                   <div class="row"><button type="button" class="primary small" onclick={() => saveEdit(m)}>Save</button><button type="button" class="ghost small" onclick={() => (editing = null)}>Cancel</button></div>

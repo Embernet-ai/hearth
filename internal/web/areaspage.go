@@ -206,7 +206,8 @@ func publishUp(r *http.Request, field string) string {
 	if v == "" {
 		return ""
 	}
-	t, err := time.Parse("2006-01-02T15:04", v)
+	// The person types the company clock, Eastern, so it is read in it, and kept as the instant it is.
+	t, err := time.ParseInLocation("2006-01-02T15:04", v, time.Local)
 	if err != nil {
 		return ""
 	}

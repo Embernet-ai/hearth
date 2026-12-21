@@ -144,8 +144,8 @@ func fillFixtures(end time.Time) map[string]page {
 
 	return map[string]page{
 		"dashboard-full": {Title: "Dashboard", Dash: dash, MyPending: 4},
-		"inbox-full":     {Title: "Inbox", Notifications: notes, Prefs: notify.Prefs{Email: "digest", QuietFrom: &from, QuietTo: &to, Timezone: "America/New_York", DigestAt: digest}},
-		"inbox-empty":    {Title: "Inbox", UnreadOnly: true, Prefs: notify.Prefs{Email: "immediate", Timezone: "America/New_York", DigestAt: digest}},
+		"inbox-full":     {Title: "Alerts", Notifications: notes, Prefs: notify.Prefs{Email: "digest", QuietFrom: &from, QuietTo: &to, Timezone: "America/New_York", DigestAt: digest}},
+		"inbox-empty":    {Title: "Alerts", UnreadOnly: true, Prefs: notify.Prefs{Email: "immediate", Timezone: "America/New_York", DigestAt: digest}},
 		"outbox-full":    {Title: "Outbox", Heading: "Outbox", Outbox: outbox, OutboxRecent: recent, OutboxTitles: map[string]string{"m1": "Replace the guard switch on line 3"}},
 		"outbox-empty":   {Title: "Outbox", Heading: "Outbox"},
 		"unassigned-full": {Title: "Unassigned", UnownedType: "company", Unowned: unowned, Owners: owners,

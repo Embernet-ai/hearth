@@ -1860,7 +1860,7 @@
         head.addEventListener("click", function () { if (at >= 0 && at < deck.slides.length) { st.cur = at; st.sorter = false; st.master = false; st.layout = null; st.ids = c.anchor && c.anchor.object && find(c.anchor.object) ? [c.anchor.object] : []; draw(); } });
         t.appendChild(head);
         [c].concat(cm.threads.filter(function (x) { return x.parent_id === c.id; })).forEach(function (x) {
-          var m = el("div", "dk-cm-msg"); m.appendChild(el("b", "", x.author_name || "Someone")); m.appendChild(el("span", "muted small", " " + new Date(x.created_at).toLocaleString([], { hour12: false }))); m.appendChild(el("div", "", x.body)); t.appendChild(m);
+          var m = el("div", "dk-cm-msg"); m.appendChild(el("b", "", x.author_name || "Someone")); m.appendChild(el("span", "muted small", " " + new Date(x.created_at).toLocaleString("en-GB", { timeZone: "America/New_York", hourCycle: "h23" }))); m.appendChild(el("div", "", x.body)); t.appendChild(m);
         });
         if (c.assignee_name) { t.appendChild(el("div", "small dk-cm-assigned", "Assigned to " + c.assignee_name)); }
         var rep = el("input"); rep.type = "text"; rep.placeholder = "Reply"; rep.setAttribute("aria-label", "Reply");
@@ -2506,7 +2506,7 @@
         d.addEventListener("keydown", function (e) { key(e); });
         pw.addEventListener("beforeunload", function () { pnodes = null; });
         clearInterval(ticker);
-        ticker = setInterval(function () { if (!pnodes || pw.closed) { return; } var elapsed = (timerOn ? Date.now() : pausedAt) - t0 - paused; pnodes.clock.textContent = "Time " + fmt(elapsed) + "   Clock " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }); }, 500);
+        ticker = setInterval(function () { if (!pnodes || pw.closed) { return; } var elapsed = (timerOn ? Date.now() : pausedAt) - t0 - paused; pnodes.clock.textContent = "Time " + fmt(elapsed) + "   Clock " + new Date().toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); }, 500);
         renderPresenter();
       }
       function renderPresenter() {
@@ -2559,7 +2559,7 @@
       try { saved = JSON.parse(window.localStorage.getItem(copyKey) || "null"); } catch (x) { saved = null; }
       if (saved && saved.deck && saved.deck.slides) {
         deck = saved.deck; st.offline = true;
-        st.status = "You are offline. Showing the copy saved " + new Date(saved.at).toLocaleString([], { hour12: false }) + ". You can read and present it.";
+        st.status = "You are offline. Showing the copy saved " + new Date(saved.at).toLocaleString("en-GB", { timeZone: "America/New_York", hourCycle: "h23" }) + ". You can read and present it.";
       } else { st.status = "Could not open the deck: " + e.message; }
       draw();
     });

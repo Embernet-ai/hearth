@@ -37,6 +37,10 @@ image:
 
 replicaCount: 1
 
+# The zone every time a person reads is shown and counted in. Fireball is in Cleveland, so Eastern, with daylight saving read from
+# the zone. Stored times stay UTC; this only sets what a page, a report and a digest show.
+timezone: America/New_York
+
 # ─── The app ───────────────────────────────────────────────────────────────────
 hearth:
   env: production

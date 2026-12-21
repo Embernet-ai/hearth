@@ -513,7 +513,7 @@ func (f *Fanout) send(ctx context.Context, orgID, principalID string, digest boo
 		}
 		b.WriteString("\n")
 	}
-	fmt.Fprintf(&b, "Your inbox: %s/inbox\nChange how often you hear from this: %s/account\n",
+	fmt.Fprintf(&b, "Your alerts: %s/inbox\nChange how often you hear from this: %s/account\n",
 		f.baseURL, f.baseURL)
 
 	if err := f.mail.Send(ctx, orgID, r.Email, subject, b.String()); err != nil {

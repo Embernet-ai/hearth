@@ -281,6 +281,7 @@
  "Peek": false,
  "People": [
   {
+   "Automation": false,
    "ID": "p1",
    "Name": "Gabriel"
   }

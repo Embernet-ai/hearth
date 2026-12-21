@@ -39,7 +39,7 @@
       <button type="submit">Stop</button>
     </form>
   {/if}
-  <a class="bell" href={'/inbox'} aria-label={pg.Unread ? `Notifications, ${pg.Unread} unread` : 'Notifications'} title="Notifications">
+  <a class="bell" href={'/inbox'} aria-label={pg.Unread ? `Alerts, ${pg.Unread} unread` : 'Alerts'} title="Alerts">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8M10.3 21a1.9 1.9 0 003.4 0"/></svg>
     {#if pg.Unread}<span class="unread bellbadge">{pg.Unread > 99 ? '99+' : pg.Unread}</span>{/if}
   </a>

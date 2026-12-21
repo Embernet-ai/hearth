@@ -102,3 +102,57 @@ func TestASharedCalendarIsSeenOnlyByThoseItIsSharedWith(t *testing.T) {
 	}
 	_ = ev
 }
+
+// A service account (the CRM Automation account) is not a person: it is left off the company view, the employee picker, the
+// teammates' list, and it cannot be shared with. It is the account's flag that does this, never its name.
+func TestAnAutomationAccountNeverShowsAsACalendar(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pools, err := pg.Open(ctx, pg.DefaultOptions(dsn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pools.Close)
+	if err := pg.Migrate(ctx, pools, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))); err != nil {
+		t.Fatal(err)
+	}
+	org, me, ann, bot := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pools.Web.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+	}
+	exec(`INSERT INTO orgs (id, slug, name) VALUES ($1,$2,'Cal Automation Test')`, org, "ca-"+org[:8])
+	exec(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user','Me'), ($3,$2,'user','Ann')`, me, org, ann)
+	exec(`INSERT INTO principals (id, org_id, kind, display_name, automation) VALUES ($1,$2,'user','Some Robot',true)`, bot, org)
+	exec(`INSERT INTO calendar_shares (id, org_id, owner_id, person_id, can_edit) VALUES ($1,$2,$3,$4,false)`, uuid.NewString(), org, bot, me)
+	t.Cleanup(func() {
+		_, _ = pools.Web.Exec(context.Background(), `DELETE FROM calendar_shares WHERE org_id=$1`, org)
+	})
+	s := calendar.New(pools.Web)
+	people, err := s.Employees(ctx, org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range people {
+		if p.ID == bot {
+			t.Fatal("the employee picker lists the automation account")
+		}
+	}
+	if err := s.Share(ctx, org, me, "person", bot, false); !errors.Is(err, calendar.ErrShare) {
+		t.Fatalf("sharing with an automation account must be refused: %v", err)
+	}
+	others, err := s.SharedWithMe(ctx, org, me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range others {
+		if o.OwnerID == bot {
+			t.Fatal("the automation account shows as a calendar")
+		}
+	}
+}

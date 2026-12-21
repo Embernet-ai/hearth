@@ -177,6 +177,8 @@ func (s *Service) Unlink(ctx context.Context, orgID string, actor core.Subjects,
 type People struct {
 	ID   string
 	Name string
+	// Automation is a service account, not a person: it is left off every calendar list and picker.
+	Automation bool
 }
 
 // Assignable lists the principals in an org, for an assignee picker.
@@ -186,7 +188,7 @@ type People struct {
 // work unassignable for reasons nobody can see.
 func (s *Service) Assignable(ctx context.Context, orgID string) ([]People, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT id::text, COALESCE(NULLIF(display_name,''), handle::text, id::text)
+		SELECT id::text, COALESCE(NULLIF(display_name,''), handle::text, id::text), automation
 		FROM principals
 		WHERE org_id = $1 AND kind = 'user' AND status = 'active'
 		ORDER BY 2`, orgID)
@@ -198,7 +200,7 @@ func (s *Service) Assignable(ctx context.Context, orgID string) ([]People, error
 	var out []People
 	for rows.Next() {
 		var p People
-		if err := rows.Scan(&p.ID, &p.Name); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Automation); err != nil {
 			return nil, fmt.Errorf("docs: scan assignable: %w", err)
 		}
 		out = append(out, p)

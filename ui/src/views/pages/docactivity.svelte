@@ -3,6 +3,7 @@
   // Activity on one document: who edited it, commented, shared it, opened it or downloaded it, and when, newest first.
   import { onMount } from 'svelte';
   import { S } from '../../lib/gofuncs';
+  import { stamp as companyStamp } from '../../lib/companytime';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const d: any = $derived(pg?.Doc);
   let events = $state<{ at: string; who: string; kind: string; detail?: string }[]>([]);
@@ -17,7 +18,7 @@
   });
   const kinds = $derived([...new Set(events.map((e) => e.kind))].sort());
   const shown = $derived(kind ? events.filter((e) => e.kind === kind) : events);
-  const when = (t: string) => new Date(t).toLocaleString();
+  const when = (t: string) => companyStamp(t);
   const words: Record<string, string> = { created: 'created it', edited: 'edited it', commented: 'commented', replied: 'replied to a comment', shared: 'shared it', opened: 'opened it', downloaded: 'downloaded it', archived: 'archived it', restored: 'restored it' };
 </script>
 
