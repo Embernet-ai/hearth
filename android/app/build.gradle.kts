@@ -27,8 +27,12 @@ android {
             initWith(getByName("release"))
             matchingFallbacks += "release"
             signingConfig = signingConfigs.getByName("debug")
+            // The emulator is x86_64 and a phone is not: the lab build carries the emulator's.
+            ndk { abiFilters.clear(); abiFilters += setOf("x86_64") }
         }
         release {
+            // Phones and tablets are arm: a build for the stores carries arm64 and 32 bit arm, which keeps the bundle and the APK to a size a phone downloads.
+            ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

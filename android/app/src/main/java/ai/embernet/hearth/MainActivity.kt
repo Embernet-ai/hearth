@@ -134,6 +134,8 @@ class MainActivity : ComponentActivity() {
         var more by remember { mutableStateOf(false) }
         var dm by remember { mutableStateOf<String?>(null) }
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
+        androidx.activity.compose.BackHandler(enabled = more) { more = false }
+        androidx.activity.compose.BackHandler(enabled = !more && screen != "Today") { screen = "Today" }
         val content: @Composable () -> Unit = {
             when (screen) {
                 "Today" -> Today()
@@ -296,6 +298,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(Unit) { while (true) { load().join(); kotlinx.coroutines.delay(20_000) } }
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
         val o = open
+        androidx.activity.compose.BackHandler(enabled = o != null) { open = null; load() }
         val listPane: @Composable () -> Unit = {
             LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (waiting > 0) item { Text("$waiting waiting to send", color = MaterialTheme.colorScheme.primary) }
@@ -452,6 +455,7 @@ class MainActivity : ComponentActivity() {
         var open by remember { mutableStateOf<Pair<String, String>?>(null) }
         LaunchedEffect(openId) { if (openId != null) { open = openId to "Direct message"; consumed() } }
         val o = open
+        androidx.activity.compose.BackHandler(enabled = o != null) { open = null }
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
         if (wide) {
             Row(Modifier.fillMaxSize()) {

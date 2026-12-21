@@ -256,6 +256,7 @@ fun FilesTab(act: ComponentActivity, api: Api) {
         scope.launch { runCatching { withContext(Dispatchers.IO) { api.uploadPdfBytes(ai.embernet.pdftools.signedName(name), bytes) } }.onSuccess { msg = "Saved to Files." }.onFailure { msg = it.message ?: "Could not save" } }
     }
     val v = viewing
+    androidx.activity.compose.BackHandler(enabled = scanning || v != null) { if (scanning) scanning = false else { viewing = null; reload++ } }
     if (scanning) {
         ai.embernet.pdftools.ScanPages(
             actions = listOf(ai.embernet.pdftools.ScanAction("Save to Hearth Files") { name, pdf ->
