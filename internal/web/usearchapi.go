@@ -67,6 +67,9 @@ func newUnifiedSearch(s *Server, d Deps) *usearch.Service {
 	if d.Forms.Enabled() {
 		u.Forms = formFinder{d.Forms}
 	}
+	if s.sites != nil {
+		u.Sites = siteFinder{s}
+	}
 	if s.uni != nil {
 		u.Training = trainingFinder{s}
 	}
@@ -108,4 +111,27 @@ func (s *Server) getUnifiedSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.writeJSON(w, http.StatusOK, map[string]any{"events": events})
+}
+
+// siteFinder searches the intranet sites as the person: only live pages of sites they may read.
+type siteFinder struct{ s *Server }
+
+func (f siteFinder) Sites(ctx context.Context, orgID, principalID, q string, limit int) ([]usearch.EntryHit, error) {
+	subjects, err := f.s.az.SubjectsFor(ctx, orgID, principalID)
+	if err != nil {
+		return nil, err
+	}
+	hits, err := f.s.sites.Search(ctx, orgID, subjects, q, "", limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]usearch.EntryHit, 0, len(hits))
+	for _, h := range hits {
+		st := ""
+		if h.Kind == "news" {
+			st = "news"
+		}
+		out = append(out, usearch.EntryHit{ID: h.SiteID + ":" + h.Slug, Title: h.Title, Detail: h.Snippet, Href: "/sites/" + h.SiteID + "?page=" + h.Slug, Owner: h.Author, Place: h.SiteTitle, Status: st, At: h.Updated})
+	}
+	return out, nil
 }

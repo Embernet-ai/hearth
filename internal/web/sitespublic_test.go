@@ -38,3 +38,29 @@ func TestPublicSiteDrawsBlocksEscaped(t *testing.T) {
 		}
 	}
 }
+
+// The public page draws the parts that carry no company data and nothing else: rich text escaped, a banner, a call-out and quick links draw; a library, a
+// list, the news, events and people never do, and a link to a place in Hearth is left as it is.
+func TestPublicSiteLeavesOutCompanyData(t *testing.T) {
+	site := &sites.Site{Title: "Plant", Slug: "plant", Theme: sites.Theme{Color: "#112233", Font: "sans"}, Pages: []*sites.Page{{Slug: "home", Title: "Home"}}}
+	pg := &sites.Page{Slug: "home", Title: "Home", Blocks: []*sites.Block{
+		{Type: "richtext", Text: "Hello <script>x</script> **team**"},
+		{Type: "hero", Title: "Welcome", Text: "To the plant", Label: "Read", URL: "about"},
+		{Type: "callout", Title: "Heads up", Text: "Friday"},
+		{Type: "quicklinks", Title: "Links", Links: []sites.Link{{Label: "Files", URL: "/files"}, {Label: "Web", URL: "https://example.com"}}},
+		{Type: "library", Title: "SECRET-LIBRARY"}, {Type: "list", Title: "SECRET-LIST"}, {Type: "news", Title: "SECRET-NEWS"}, {Type: "people", Title: "SECRET-PEOPLE"}, {Type: "events", Title: "SECRET-EVENTS"},
+	}}
+	var b bytes.Buffer
+	if err := publicSiteTmpl.Execute(&b, map[string]any{"Site": site, "Page": pg, "Accent": template.CSS(site.Theme.Color), "Font": template.CSS(sites.Fonts[site.Theme.Font])}); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	for _, want := range []string{"<strong>team</strong>", "&lt;script&gt;", "Welcome", "Heads up", `href="/files"`, `href="https://example.com"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	if strings.Contains(out, "SECRET-") || strings.Contains(out, "<script>x") {
+		t.Errorf("the public page carries company data or script: %s", out)
+	}
+}

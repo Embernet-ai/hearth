@@ -45,6 +45,8 @@ const (
 	SourceChannels = "channels"
 	SourceCalendar = "calendar"
 	SourceForms    = "forms"
+	// SourceSites is the pages and news posts of the intranet sites the person may read.
+	SourceSites = "sites"
 	// SourceTraining is the training assigned to the person, and to the people they manage.
 	SourceTraining = "training"
 	SourceThoth    = "thoth"
@@ -184,6 +186,11 @@ type CalendarFinder interface {
 	Events(ctx context.Context, orgID, principalID, q string, limit int) ([]EntryHit, error)
 }
 
+// SiteFinder finds live pages and news posts on the sites the person may read whose title or words match.
+type SiteFinder interface {
+	Sites(ctx context.Context, orgID, principalID, q string, limit int) ([]EntryHit, error)
+}
+
 // FormFinder finds forms whose name matches.
 type FormFinder interface {
 	Forms(ctx context.Context, q string, limit int) ([]EntryHit, error)
@@ -213,6 +220,7 @@ type Service struct {
 	Channels ChannelFinder
 	Calendar CalendarFinder
 	Forms    FormFinder
+	Sites    SiteFinder
 	Training TrainingFinder
 	Thoth    ThothFinder
 	Docs     DocFinder
@@ -403,6 +411,9 @@ func (s *Service) Run(ctx context.Context, who Who, q string, only []string, emi
 		if s.Forms != nil {
 			run(SourceForms, dt, func(c context.Context) (Event, error) { return s.forms(c, who, q) })
 		}
+		if s.Sites != nil {
+			run(SourceSites, dt, func(c context.Context) (Event, error) { return s.sites(c, who, q) })
+		}
 		if s.Training != nil {
 			run(SourceTraining, dt, func(c context.Context) (Event, error) { return s.training(c, who, q) })
 		}
@@ -459,6 +470,8 @@ var hearthGroups = []struct {
 	{"channel", groupDef{"Channels", "chat"}},
 	{"event", groupDef{"Events", "task"}},
 	{"form", groupDef{"Forms", "doc"}},
+	{"sitepage", groupDef{"Site pages", "doc"}},
+	{"sitenews", groupDef{"News", "doc"}},
 	{"training", groupDef{"Training", "task"}},
 }
 
@@ -897,6 +910,25 @@ func (s *Service) forms(ctx context.Context, who Who, q string) (Event, error) {
 		return Event{}, err
 	}
 	return s.entries(hits, "form", "hearth", "doc", who, q), nil
+}
+
+func (s *Service) sites(ctx context.Context, who Who, q string) (Event, error) {
+	hits, err := s.Sites.Sites(ctx, who.OrgID, who.PrincipalID, q, who.per())
+	if err != nil {
+		return Event{}, err
+	}
+	var pages, news []EntryHit
+	for _, h := range hits {
+		if h.Status == "news" {
+			h.Status = ""
+			news = append(news, h)
+		} else {
+			pages = append(pages, h)
+		}
+	}
+	a := s.entries(pages, "sitepage", "hearth", "doc", who, q)
+	b := s.entries(news, "sitenews", "hearth", "doc", who, q)
+	return Event{Groups: append(a.Groups, b.Groups...)}, nil
 }
 
 func (s *Service) training(ctx context.Context, who Who, q string) (Event, error) {

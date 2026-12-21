@@ -2,5 +2,5 @@
 export const FILL = new Set(['dashboard', 'inbox', 'outbox', 'settings', 'unassigned', 'channels', 'contacts',
   // Social, Forms, Marketing and every CRM window: lists and tables run the full width, records get a side panel, builders put the canvas wide.
   'social', 'forms', 'marketing', 'companies', 'contact', 'company', 'deals', 'deal', 'crmimport', 'imported', 'import', 'crmfavorites', 'followups',
-  'sites', 'siteeditor', 'forecast', 'salesreports', 'duplicates', 'audiences', 'properties', 'companytypes', 'views', 'maillists']);
+  'sites', 'siteview', 'siteeditor', 'forecast', 'salesreports', 'duplicates', 'audiences', 'properties', 'companytypes', 'views', 'maillists']);
 export const fills = (template: string) => FILL.has(template);
