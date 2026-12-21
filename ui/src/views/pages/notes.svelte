@@ -32,6 +32,17 @@
   let shareLevel = $state('view');
   let editLabels = $state(false);
   let dragId = $state('');
+  // the width the notes have, so the wall can be as many columns as fit and no fewer than the notes there are
+  let wide = $state(1000);
+  const cost = (n: Note) => 2 + (n.title ? 1 : 0) + (n.kind === 'list' ? parse(n.body).length : Math.ceil(n.body.length / 40)) + n.files.length * 6 + (n.labels.length ? 1 : 0);
+  // notes go into the shortest column in turn, so the wall fills its whole width with the order kept going across
+  function columns(list: Note[]): Note[][] {
+    const n = Math.max(1, Math.min(list.length, Math.floor(wide / 250), 8));
+    const cols: Note[][] = Array.from({ length: n }, () => []);
+    const h = new Array(n).fill(0);
+    for (const note of list) { const i = h.indexOf(Math.min(...h)); cols[i].push(note); h[i] += cost(note); }
+    return cols;
+  }
   const me = pg?.Identity?.PrincipalID;
 
   async function api(url: string, body?: any, form?: FormData) {
@@ -149,6 +160,14 @@
   </ul>
 {/snippet}
 
+{#snippet wall(list, pin)}
+  {#if mode === 'list'}
+    <div class="nt-grid list" data-notes-pinned={pin ? '' : undefined}>{#each list as n (n.id)}{@render card(n)}{/each}</div>
+  {:else}
+    <div class="nt-cols" data-notes-pinned={pin ? '' : undefined}>{#each columns(list) as col}<div class="nt-col">{#each col as n (n.id)}{@render card(n)}{/each}</div>{/each}</div>
+  {/if}
+{/snippet}
+
 {#snippet card(n)}
   <article class={'nt-card nt-' + n.color} class:drag={dragId === n.id} data-note={n.id} draggable={n.role === 'owner' && view === 'notes'} ondragstart={() => (dragId = n.id)} ondragover={(e) => { if (dragId) e.preventDefault(); }} ondrop={(e) => { e.preventDefault(); drop(n); }} ondragend={() => (dragId = '')}>
     <button type="button" class="nt-open" onclick={() => edit(n)} aria-label={'Open ' + (n.title || 'note')}>
@@ -199,7 +218,7 @@
       <button type="button" class="nt-nav" class:on={view === 'archive'} onclick={() => go('archive')}>Archive</button>
       <button type="button" class="nt-nav" class:on={view === 'trash'} onclick={() => go('trash')} data-notes-trash>Trash</button>
     </nav>
-    <div class="nt-main">
+    <div class="nt-main" bind:clientWidth={wide}>
       {#if view === 'notes'}
         <div class={'nt-new nt-' + draft.color} data-note-new>
           {#if !drafting}
@@ -222,13 +241,10 @@
         <datalist id="nt-labels">{#each labels as l}<option value={l}></option>{/each}</datalist>
       {/if}
 
-      {#if pinned.length}<h2 class="nt-sec">Pinned</h2><div class={'nt-grid ' + mode} data-notes-pinned>{#each pinned as n (n.id)}{@render card(n)}{/each}</div>{/if}
+      {#if pinned.length}<h2 class="nt-sec">Pinned</h2>{@render wall(pinned, true)}{/if}
       {#if pinned.length && others.length}<h2 class="nt-sec">Others</h2>{/if}
-      <div class={'nt-grid ' + mode}>
-        {#each others as n (n.id)}{@render card(n)}{:else}
-          {#if !pinned.length}<p class="muted">{view === 'archive' ? 'Nothing is archived.' : view === 'trash' ? 'The trash is empty. Notes you trash wait here until you bring them back.' : view === 'reminders' ? 'No reminders. Set one on a note.' : q || label ? 'No note matches.' : 'Notes you write show up here.'}</p>{/if}
-        {/each}
-      </div>
+      {#if others.length}{@render wall(others, false)}
+      {:else if !pinned.length}<p class="muted">{view === 'archive' ? 'Nothing is archived.' : view === 'trash' ? 'The trash is empty. Notes you trash wait here until you bring them back.' : view === 'reminders' ? 'No reminders. Set one on a note.' : q || label ? 'No note matches.' : 'Notes you write show up here.'}</p>{/if}
     </div>
   </div>
 </section>
@@ -291,22 +307,21 @@
   .nt-new input[type='text'], .nt-new textarea, .nt-edit input[type='text'], .nt-edit textarea { width: 100%; background: transparent; border: 0; outline: 0; color: inherit; font: inherit; }
   .nt-ed { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; } .nt-ed li { display: flex; gap: 0.4rem; align-items: center; } .nt-ed li.done input[type='text'] { text-decoration: line-through; opacity: 0.6; }
   .nt-sec { font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0.8rem 0 0.3rem; }
-  .nt-grid.grid { columns: 16rem; column-gap: 0.75rem; }
+  .nt-cols { display: flex; gap: 0.75rem; align-items: flex-start; }
+  .nt-col { flex: 1 1 0; min-width: 0; display: grid; gap: 0.75rem; }
   .nt-grid.list { display: grid; gap: 0.5rem; max-width: 52rem; margin: 0 auto; }
-  .nt-card { break-inside: avoid; margin: 0 0 0.75rem; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+  .nt-card { margin: 0; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
   .nt-grid.list .nt-card { margin: 0; }
   .nt-card.drag { opacity: 0.4; }
   .nt-card h2 { margin: 0 0 0.3rem; font-size: 1rem; }
   .nt-open { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
   .nt-body { white-space: pre-wrap; margin: 0.2rem 0; overflow-wrap: anywhere; }
   .nt-items { list-style: none; margin: 0.2rem 0; padding: 0; }
-  .nt-items .done label { text-decoration: line-through; opacity: 0.6; }
+  .nt-items .done label { text-decoration: line-through; }
   .nt-card img { max-width: 100%; border-radius: 6px; display: block; margin: 0.3rem 0; }
   .nt-card audio { width: 100%; }
   .nt-ls { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.3rem 0; }
-  .nt-act { opacity: 0.35; transition: opacity 0.15s; flex-wrap: wrap; }
-  .nt-card:hover .nt-act, .nt-card:focus-within .nt-act { opacity: 1; }
-  @media (hover: none) { .nt-act { opacity: 1; } }
+  .nt-act { flex-wrap: wrap; }
   .nt-sw { display: inline-flex; gap: 0.2rem; }
   .nt-dot { width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 1px solid var(--line-strong, #555); padding: 0; cursor: pointer; }
   .nt-dot.on { outline: 2px solid var(--accent, #3b6fd4); }
@@ -315,11 +330,31 @@
   .nt-edit { display: grid; gap: 0.5rem; padding: 0.8rem; }
   .nt-edit img { max-width: 8rem; border-radius: 6px; }
   .nt-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; } .nt-people li { display: flex; justify-content: space-between; gap: 0.4rem; flex-wrap: wrap; }
-  .nt-card .nt-open { background: transparent !important; }
-  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) { color: #f4f4f5; }
-  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) :is(button, .chip, label, .muted) { color: inherit; }
-  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) button:not(.nt-dot):not(.nt-open) { background: rgb(255 255 255 / 0.16); border-color: rgb(255 255 255 / 0.3); }
-  .nt-red { background: #5c2b29 !important; } .nt-orange { background: #614a19 !important; } .nt-yellow { background: #635d19 !important; } .nt-green { background: #345920 !important; }
-  .nt-teal { background: #16504b !important; } .nt-blue { background: #2d555e !important; } .nt-purple { background: #42275e !important; } .nt-pink { background: #5b2245 !important; } .nt-gray { background: #3c3f43 !important; }
+  /* each note color: a background and the text and button colors that pass WCAG AA on it (4.5 to 1 and better), in the dark and the light theme */
+  .nt-red { --nb: #5c2b29; --nf: #f6f6f7; --nbtn: rgb(255 255 255 / 0.12); --nbd: rgb(255 255 255 / 0.4); }
+  .nt-orange { --nb: #614a19; --nf: #f6f6f7; --nbtn: rgb(255 255 255 / 0.12); --nbd: rgb(255 255 255 / 0.4); }
+  .nt-yellow { --nb: #635d19; --nf: #f6f6f7; --nbtn: rgb(255 255 255 / 0.12); --nbd: rgb(255 255 255 / 0.4); }
+  .nt-green { --nb: #345920; --nf: #f6f6f7; --nbtn: rgb(255 255 255 / 0.12); --nbd: rgb(255 255 255 / 0.4); }
+  .nt-teal { --nb: #16504b; --nf: #f6f6f7; --nbtn: rgb(255 255 255 / 0.12); --nbd: rgb(255 255 255 / 0.4); }
+  .nt-blue { --nb: #2d555e; --nf: #f6f6f7; --nbtn: rgb(255 255 255 / 0.12); --nbd: rgb(255 255 255 / 0.4); }
+  .nt-purple { --nb: #42275e; --nf: #f6f6f7; --nbtn: rgb(255 255 255 / 0.12); --nbd: rgb(255 255 255 / 0.4); }
+  .nt-pink { --nb: #5b2245; --nf: #f6f6f7; --nbtn: rgb(255 255 255 / 0.12); --nbd: rgb(255 255 255 / 0.4); }
+  .nt-gray { --nb: #3c3f43; --nf: #f6f6f7; --nbtn: rgb(255 255 255 / 0.12); --nbd: rgb(255 255 255 / 0.4); }
+  :global(:root[data-theme='day']) .nt-red { --nb: #f8d4d1; --nf: #1b1d20; --nbtn: rgb(0 0 0 / 0.1); --nbd: rgb(0 0 0 / 0.35); }
+  :global(:root[data-theme='day']) .nt-orange { --nb: #fde3c1; --nf: #1b1d20; --nbtn: rgb(0 0 0 / 0.1); --nbd: rgb(0 0 0 / 0.35); }
+  :global(:root[data-theme='day']) .nt-yellow { --nb: #fcf1b3; --nf: #1b1d20; --nbtn: rgb(0 0 0 / 0.1); --nbd: rgb(0 0 0 / 0.35); }
+  :global(:root[data-theme='day']) .nt-green { --nb: #d6efc4; --nf: #1b1d20; --nbtn: rgb(0 0 0 / 0.1); --nbd: rgb(0 0 0 / 0.35); }
+  :global(:root[data-theme='day']) .nt-teal { --nb: #bfeee7; --nf: #1b1d20; --nbtn: rgb(0 0 0 / 0.1); --nbd: rgb(0 0 0 / 0.35); }
+  :global(:root[data-theme='day']) .nt-blue { --nb: #cfe8f5; --nf: #1b1d20; --nbtn: rgb(0 0 0 / 0.1); --nbd: rgb(0 0 0 / 0.35); }
+  :global(:root[data-theme='day']) .nt-purple { --nb: #e6d5f5; --nf: #1b1d20; --nbtn: rgb(0 0 0 / 0.1); --nbd: rgb(0 0 0 / 0.35); }
+  :global(:root[data-theme='day']) .nt-pink { --nb: #f9d3e8; --nf: #1b1d20; --nbtn: rgb(0 0 0 / 0.1); --nbd: rgb(0 0 0 / 0.35); }
+  :global(:root[data-theme='day']) .nt-gray { --nb: #e3e5e8; --nf: #1b1d20; --nbtn: rgb(0 0 0 / 0.1); --nbd: rgb(0 0 0 / 0.35); }
+  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) { background: var(--nb) !important; color: var(--nf); }
+  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) :is(h2, p, label, .chip, .muted, input, textarea, li, span) { color: var(--nf); }
+  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) button:not(.nt-dot) { background: var(--nbtn); color: var(--nf); border: 1px solid var(--nbd); }
+  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) .nt-open { background: transparent; border: 0; }
+  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) .chip { border-color: var(--nbd); }
+  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) :is(input, textarea)::placeholder { color: var(--nf); opacity: 0.75; }
+  :is(.nt-red, .nt-orange, .nt-yellow, .nt-green, .nt-teal, .nt-blue, .nt-purple, .nt-pink, .nt-gray) .done { opacity: 0.82; }
   @media (max-width: 800px) { .nt-layout { grid-template-columns: 1fr; } .nt-side { position: static; grid-auto-flow: column; overflow-x: auto; } }
 </style>
