@@ -240,26 +240,59 @@ func (d *Deck) ODP() ([]byte, error) {
 					st.add(cs, "table-column", fmt.Sprintf(`<style:table-column-properties style:column-width="%s"/>`, inch(e.W*c/sum)))
 					fmt.Fprintf(&body, `<table:table-column table:style-name="%s"/>`, cs)
 				}
-				cell := next("ce")
-				line := orStr(e.Stroke, "#868e96")
-				st.add(cell, "table-cell", fmt.Sprintf(`<style:table-cell-properties fo:background-color="transparent" fo:border="0.0139in solid %s" fo:padding="0.05in"/>`, line))
-				head := next("ch")
-				st.add(head, "table-cell", fmt.Sprintf(`<style:table-cell-properties fo:background-color="%s" fo:border="0.0139in solid %s" fo:padding="0.05in"/>`, orStr(e.Fill, "#e9ecef"), line))
+				bcol, bw, _ := t.borders(orStr(e.Stroke, "#868e96"))
+				border := "none"
+				if bw > 0 {
+					border = fmt.Sprintf("%s solid %s", inch(bw), bcol)
+				}
+				cellStyles := map[string]string{}
+				cellStyle := func(bg, va string) string {
+					k := bg + "|" + va
+					if n, ok := cellStyles[k]; ok {
+						return n
+					}
+					n := next("ce")
+					vas := ""
+					if v := map[string]string{"t": "top", "m": "middle", "b": "bottom"}[va]; v != "" {
+						vas = ` style:vertical-align="` + v + `"`
+					}
+					st.add(n, "table-cell", fmt.Sprintf(`<style:table-cell-properties fo:background-color="%s" fo:border="%s" fo:padding="0.05in"%s/>`, orStr(bg, "transparent"), border, vas))
+					cellStyles[k] = n
+					return n
+				}
+				var rsum float64
+				for ri := range t.Rows {
+					if len(t.RH) == len(t.Rows) {
+						rsum += t.RH[ri]
+					} else {
+						rsum++
+					}
+				}
 				for ri, r := range t.Rows {
 					// LibreOffice 26.8 leaves a table:table-header-rows block out of the drawing, so the header row is a plain row that carries
 					// a style named for it, which is how this reader knows it again
+					rh := ""
+					if len(t.RH) == len(t.Rows) {
+						rh = ` style:row-height="` + inch(e.H*t.RH[ri]/rsum) + `" style:min-row-height="` + inch(e.H*t.RH[ri]/rsum) + `"`
+					}
 					if t.Head && ri == 0 {
 						hr := next("hearthhead")
-						st.add(hr, "table-row", `<style:table-row-properties style:use-optimal-row-height="true"/>`)
+						st.add(hr, "table-row", `<style:table-row-properties style:use-optimal-row-height="true"`+rh+`/>`)
 						fmt.Fprintf(&body, `<table:table-row table:style-name="%s">`, hr)
+					} else if rh != "" {
+						rs := next("rw")
+						st.add(rs, "table-row", `<style:table-row-properties style:use-optimal-row-height="false"`+rh+`/>`)
+						fmt.Fprintf(&body, `<table:table-row table:style-name="%s">`, rs)
 					} else {
 						body.WriteString(`<table:table-row>`)
 					}
 					for ci, c := range r {
-						cs := cell
-						if t.Head && ri == 0 {
-							cs = head
+						key := fmt.Sprintf("%d,%d", ri, ci)
+						bg := t.FL[key]
+						if t.Head && ri == 0 && bg == "" {
+							bg = orStr(e.Fill, "#e9ecef")
 						}
+						cs := cellStyle(bg, t.VA[key])
 						if m, opens, covered := t.mergeAt(ri, ci); covered && !opens {
 							fmt.Fprintf(&body, `<table:covered-table-cell table:style-name="%s"/>`, cs)
 							continue
@@ -626,7 +659,7 @@ func FromODP(data []byte) (*Deck, []string, error) {
 		}
 	}
 	// styles by name, from the automatic styles and the common ones
-	type sty struct{ gfx, para, text, page, cell, col *onode }
+	type sty struct{ gfx, para, text, page, cell, col, row *onode }
 	styles := map[string]sty{}
 	var sn []*onode
 	root.all("style:style", &sn)
@@ -646,6 +679,8 @@ func FromODP(data []byte) (*Deck, []string, error) {
 				v.cell = k
 			case "style:table-column-properties":
 				v.col = k
+			case "style:table-row-properties":
+				v.row = k
 			}
 		}
 		styles[s.Attr["style:name"]] = v
@@ -904,7 +939,7 @@ func FromODP(data []byte) (*Deck, []string, error) {
 					}
 					e.T, e.Src, e.Fill, e.Stroke, e.SW, e.VA = "img", src, "", "", 0, ""
 				case k.find("table:table") != nil:
-					te := odpTable(k.find("table:table"), styles[""], func(name string) *onode { return styles[name].col })
+					te := odpTable(k.find("table:table"), func(name string) *onode { return styles[name].col }, func(name string) *onode { return styles[name].cell }, func(name string) *onode { return styles[name].row })
 					if te == "" {
 						skipped++
 						return
@@ -1004,12 +1039,12 @@ func parseODFTransform(s string) (a, tx, ty float64, ok bool) {
 	return a, pxOf(tr[0]), pxOf(tr[1]), true
 }
 
-func odpTable(t *onode, _ struct{ gfx, para, text, page, cell, col *onode }, col func(string) *onode) string {
+func odpTable(t *onode, col, cellSty, rowSty func(string) *onode) string {
 	var cols, rows []*onode
 	t.all("table:table-column", &cols)
 	t.all("table:table-row", &rows)
 	var tb Table
-	var widths []float64
+	var widths, heights []float64
 	for _, c := range cols {
 		rep := 1
 		if r, err := strconv.Atoi(c.Attr["table:number-columns-repeated"]); err == nil && r > 0 && r < maxTblCols {
@@ -1056,9 +1091,46 @@ func odpTable(t *onode, _ struct{ gfx, para, text, page, cell, col *onode }, col
 			if len(txt) > maxTblCell {
 				txt = txt[:maxTblCell]
 			}
+			if cp := cellSty(c.Attr["table:style-name"]); cp != nil && c.Name == "table:table-cell" {
+				key := fmt.Sprintf("%d,%d", ri, colAt-rep)
+				if bg := strings.ToLower(cp.Attr["fo:background-color"]); colorRE.MatchString(bg) && !(ri == 0 && strings.HasPrefix(rows[0].Attr["table:style-name"], "hearthhead")) {
+					if tb.FL == nil {
+						tb.FL = map[string]string{}
+					}
+					tb.FL[key] = bg
+				}
+				if va := map[string]string{"top": "t", "middle": "m", "bottom": "b"}[cp.Attr["style:vertical-align"]]; va != "" {
+					if tb.VA == nil {
+						tb.VA = map[string]string{}
+					}
+					tb.VA[key] = va
+				}
+				if ri == 0 && colAt-rep == 0 {
+					f := strings.Fields(cp.Attr["fo:border"])
+					if len(f) == 1 && f[0] == "none" {
+						zero := 0.0
+						tb.BW = &zero
+					} else if len(f) == 3 && colorRE.MatchString(f[2]) {
+						tb.BC = strings.ToLower(f[2])
+						if px := pxOf(f[0]); px > 0 {
+							px = math.Max(0.5, math.Min(12, math.Round(px*10)/10))
+							tb.BW = &px
+						}
+					}
+				}
+			}
 			for i := 0; i < rep; i++ {
 				row = append(row, txt)
 			}
+		}
+		if rp := rowSty(r.Attr["table:style-name"]); rp != nil {
+			if px := pxOf(rp.Attr["style:row-height"]); px > 0 {
+				heights = append(heights, px)
+			} else {
+				heights = append(heights, 0)
+			}
+		} else {
+			heights = append(heights, 0)
 		}
 		if ri == 0 {
 			ncols = len(row)
@@ -1092,6 +1164,28 @@ func odpTable(t *onode, _ struct{ gfx, para, text, page, cell, col *onode }, col
 		}
 		for _, w := range widths[:ncols] {
 			tb.CW = append(tb.CW, math.Round(w/sum*10000)/100)
+		}
+	}
+	if n := len(tb.Rows); len(heights) >= n {
+		var sum float64
+		set, uniform := true, true
+		for _, h := range heights[:n] {
+			if h <= 0 {
+				set = false
+			}
+			sum += h
+		}
+		if set {
+			for _, h := range heights[:n] {
+				if math.Abs(h-sum/float64(n)) > sum/float64(n)*0.02 {
+					uniform = false
+				}
+			}
+			if !uniform {
+				for _, h := range heights[:n] {
+					tb.RH = append(tb.RH, math.Round(h/sum*10000)/100)
+				}
+			}
 		}
 	}
 	b, _ := json.Marshal(tb)
