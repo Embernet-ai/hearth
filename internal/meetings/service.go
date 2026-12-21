@@ -414,14 +414,12 @@ func (s *Service) finish(ctx context.Context, orgID, actorID string, m *Meeting,
 		return err
 	}
 	_ = s.lk.deleteRoom(ctx, m.Room, s.now())
-	// the breakout rooms close with the meeting, so nobody is left in one with nobody to come back to
-	go func(room string) {
-		bg, stop := context.WithTimeout(context.Background(), 30*time.Second)
-		defer stop()
-		for n := 1; n <= MaxBreakouts; n++ {
-			_ = s.lk.deleteRoom(bg, BreakoutRoom(room, n), s.now())
-		}
-	}(m.Room)
+	// the breakout rooms close with the meeting, so nobody is left in one with nobody to come back to; the whole sweep is held to a few seconds
+	bg, stop := context.WithTimeout(ctx, 8*time.Second)
+	for n := 1; n <= MaxBreakouts; n++ {
+		_ = s.lk.deleteRoom(bg, BreakoutRoom(m.Room, n), s.now())
+	}
+	stop()
 	s.mu.Lock()
 	delete(s.emptySince, m.ID)
 	s.mu.Unlock()
