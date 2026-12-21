@@ -17,6 +17,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -144,6 +145,8 @@ func New(ctx context.Context, cfg Config) (*Verifier, error) {
 
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	// Discovery and the lazy key set fetches use a client with a timeout, not the library's http.DefaultClient.
+	ctx = coreoidc.ClientContext(ctx, &http.Client{Timeout: 15 * time.Second})
 
 	discoverAt := cfg.Issuer
 	if cfg.DiscoveryURL != "" && cfg.DiscoveryURL != cfg.Issuer {
