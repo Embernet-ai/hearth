@@ -1,6 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import EditorBack from '../../components/EditorBack.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 </script>
@@ -8,11 +9,14 @@
 {#snippet content(dot: any)}
 <section  class="sheet-page">
   <div  class="row spread sheet-head">
-    {#if F.t(dot?.Sheets?.CanEdit)}
-    <form  method="post"  action={"/sheets/" + S(dot?.Sheets?.Doc?.ID) + "/title"}  class="row"><input  name="title"  class="sheet-title"  value={S(dot?.Sheets?.Doc?.Title)}  aria-label="Name of the sheet"><button  type="submit"  class="ghost small">Rename</button></form>
-    {:else}
-    <h1>{dot?.Sheets?.Doc?.Title}</h1>
-    {/if}
+    <span  class="row editor-lead">
+      <EditorBack id={S(dot?.Sheets?.Doc?.ID)} list="/files?kind=sheet" host=".sheet" noun="sheets" />
+      {#if F.t(dot?.Sheets?.CanEdit)}
+      <form  method="post"  action={"/sheets/" + S(dot?.Sheets?.Doc?.ID) + "/title"}  class="row"><input  name="title"  class="sheet-title"  value={S(dot?.Sheets?.Doc?.Title)}  aria-label="Name of the sheet"><button  type="submit"  class="ghost small">Rename</button></form>
+      {:else}
+      <h1>{dot?.Sheets?.Doc?.Title}</h1>
+      {/if}
+    </span>
     <span  class="row small">
       <a  class="chip"  href="/files?kind=sheet">All sheets</a>
       <a  class="chip"  href={("/sheets/" + S(dot?.Sheets?.Doc?.ID) + "/export/xlsx")}>Download Excel</a>

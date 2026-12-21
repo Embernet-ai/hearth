@@ -2232,3 +2232,8 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .rd-assist-pick:hover, .rd-assist-pick:focus-visible { border-color: var(--accent, #1a73e8); }
 .rd-assist-pick img { display: block; width: 100%; border-radius: .3rem; }
 .rd-ghost { color: var(--muted, #8a9099); opacity: .75; pointer-events: none; user-select: none; }
+
+/* The back arrow at the start of the Documents, Sheets and Slides top bars. One compact icon, 36px to tap on a phone. */
+.editor-back { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: 50%; color: var(--fg, inherit); text-decoration: none; }
+.editor-back:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.editor-back:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }

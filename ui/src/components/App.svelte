@@ -92,7 +92,9 @@
     env = e;
     epoch++;
     loadAssets(e.assets);
-    router.go(url, true);
+    // A new Document, Sheet or deck opens as a step forward from the list it was made in, so its Back arrow returns to that list.
+    // Everything else answers in place, as before.
+    router.go(url, !/^\/(write|sheets|slides)\/[^/?]+$/.test(url.split('?')[0]) || url.split('?')[0] === router.current.split('?')[0]);
   }
 
   bindInteractions(setEnv);

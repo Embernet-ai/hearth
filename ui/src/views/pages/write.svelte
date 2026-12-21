@@ -1,6 +1,7 @@
 <script lang="ts">
   // @ts-nocheck
   import { F, S } from '../../lib/gofuncs';
+  import EditorBack from '../../components/EditorBack.svelte';
   import { shortcut } from '../../lib/kbd';
   // The editor keeps Tab for tabs, so the way out is listed on the "?" sheet. The editor answers these keys itself (editor/src/indent.js).
   $effect(() => {
@@ -20,11 +21,14 @@
 {#snippet content(dot: any)}
 <section  class="write-page">
   <div  class="row spread write-head">
-    {#if F.t(dot?.Write?.CanEdit)}
-    <form  method="post"  action={"/write/" + S(dot?.Write?.Doc?.ID) + "/title"}  class="row"><input  name="title"  class="write-title"  value={S(dot?.Write?.Doc?.Title)}  aria-label="Name of the document"><button  type="submit"  class="ghost small">Rename</button></form>
-    {:else}
-    <h1>{dot?.Write?.Doc?.Title}</h1>
-    {/if}
+    <span  class="row editor-lead">
+      <EditorBack id={S(dot?.Write?.Doc?.ID)} list="/files?kind=doc" host=".rd" noun="documents" />
+      {#if F.t(dot?.Write?.CanEdit)}
+      <form  method="post"  action={"/write/" + S(dot?.Write?.Doc?.ID) + "/title"}  class="row"><input  name="title"  class="write-title"  value={S(dot?.Write?.Doc?.Title)}  aria-label="Name of the document"><button  type="submit"  class="ghost small">Rename</button></form>
+      {:else}
+      <h1>{dot?.Write?.Doc?.Title}</h1>
+      {/if}
+    </span>
     <span  class="row small">
       <a  class="chip"  href="/documents">All documents</a>
       <a  class="chip"  href={"/documents/" + S(dot?.Write?.Doc?.ID)}>Details, comments and people</a>
