@@ -55,6 +55,7 @@ const (
 	ActionPunchReview   = "time_punch.review"
 	ActionSiteRules     = "site.clock_rules"
 	ActionWage          = "wage.add"
+	ActionDocument      = "person_document.add"
 	ActionSettings      = "schedule.settings"
 )
 

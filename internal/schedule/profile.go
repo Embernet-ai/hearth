@@ -499,6 +499,8 @@ func (s *Service) AddDocument(ctx context.Context, orgID, actorID, personID stri
 	if ct.RowsAffected() == 0 {
 		return nil, ErrNotFound
 	}
+	_ = s.Record(ctx, audit.Entry{OrgID: orgID, ActorID: actorID, Action: ActionDocument, EntityType: "principal_document", EntityID: d.ID,
+		After: map[string]any{"person": personID, "name": d.Name, "file_key": d.FileKey, "expires_on": d.ExpiresOn}})
 	s.mirrorTo(ctx, DocPersonDoc, d.ID, DocumentDoc(d))
 	return &d, nil
 }

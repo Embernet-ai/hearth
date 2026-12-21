@@ -159,7 +159,7 @@
       <li class="sched-item">
         <strong>{d.Name}</strong>{d.Description ? ': ' + d.Description : ''}
         {#if d.Expires}<span class={'tag' + (d.Expired ? ' warn' : '')}>{d.Expired ? 'Expired ' : 'Expires '}{d.Expires}</span>{/if}
-        {#if d.FileKey}<a class="small" href={'/files/' + d.FileKey}>Open the file</a>{/if}
+        {#if d.FileKey}<a class="small" href={'/pdf/' + d.FileKey}>Open the file</a>{/if}
         {#if manage}
           <form method="post" action={post} class="inline">
             <input type="hidden" name="section" value="document-remove" /><input type="hidden" name="document_id" value={d.ID} />

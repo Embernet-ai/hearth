@@ -109,6 +109,8 @@ func main() {
 		err = runServiceToken(ctx, os.Args[2:])
 	case "person-time":
 		err = runPersonTime(ctx, os.Args[2:])
+	case "person-document":
+		err = runPersonDocument(ctx, os.Args[2:])
 	case "person-suspend":
 		err = runPersonSuspend(ctx, os.Args[2:])
 	case "person-merge":
@@ -173,6 +175,7 @@ func usage() {
   person-time -as ADMIN -person EMAIL [-approver EMAIL|none] [-auto-approve on|off [-since YYYY-MM-DD]]  set who signs off a person's time, and whether it approves itself (and from which day)
   time-remove -as EMAIL -file IDS -reason WHY [-apply]  remove time entries as a super admin, audited, dry run by default
   time-approve -person EMAIL -reason WHY [-apply] [-limit N]  approve a salaried person's waiting time by their auto-approve, audited, dry run by default
+  person-document -as ADMIN -person EMAIL -name NAME -file PATH [-description D] [-expires YYYY-MM-DD] [-apply]  file a PDF as a document on a person's profile (certification, training certificate), audited, dry run by default
   person-suspend -as ADMIN -email A,B -reason WHY [-apply]  suspend accounts (off their teams, sessions ended), audited, dry run by default
   person-merge -as ADMIN -from ID -into ID -reason WHY [-apply]  move everything one account holds onto another and suspend the emptied one, audited, dry run by default
   crm-archive -as EMAIL -contact ID [-company ID] [-deal ID] [-restore] [-apply]  archive records with that person's own access, optionally restoring each after (dry run by default)
