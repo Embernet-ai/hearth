@@ -50,7 +50,6 @@ main[data-screen='companies'] .cadd, main[data-screen='contacts'] .cadd {
   .recgrid { grid-template-columns: minmax(0, var(--wide-side)) minmax(0, 1fr); }
   .recgrid.sidehidden { grid-template-columns: minmax(0, 1fr); }
   .recgrid.sidehidden > .recside { display: none; }
-  .recside { position: sticky; top: var(--wide-sticky); max-height: calc(100dvh - var(--wide-sticky) - var(--s-4)); overflow: auto; padding-right: var(--s-2); scrollbar-width: thin; }
   /* what hangs off the record flows down in as many columns as the room holds; a section never splits mid-line and a heading stays with its first line */
   .recpanes { column-width: 26rem; column-gap: var(--s-6, 2rem); column-fill: balance; }
   .recpanes > h3, .recpanes h3 { break-after: avoid; }
