@@ -47,6 +47,101 @@ func (s *Service) fileRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/documents/{id}/file", s.downloadDocFile)
 	mux.HandleFunc("PUT /v1/documents/{id}/file", s.replaceDocFile)
 	mux.HandleFunc("POST /v1/documents/{id}/move", s.moveDoc)
+	mux.HandleFunc("GET /v1/files/attached", s.attachedFiles)
+	mux.HandleFunc("GET /v1/documents/{id}/attachments/{fid}", s.downloadAttachment)
+}
+
+// attachedLister is the part of the document service that lists every stored file through the thing it hangs on, which is how the Files
+// page shows them. It is asked for by type so the Spine every fake implements does not grow.
+type attachedLister interface {
+	AttachedFiles(ctx context.Context, orgID string, actor core.Subjects) ([]docs.AttachedFile, error)
+}
+
+// principalNames names each person by id, in one query.
+func (s *Service) principalNames(ctx context.Context, orgID string, ids []string) map[string]string {
+	names := map[string]string{}
+	if s.db == nil || len(ids) == 0 {
+		return names
+	}
+	if rows, err := s.db.Query(ctx, `SELECT id::text, display_name FROM principals WHERE org_id=$1 AND id = ANY($2::uuid[])`, orgID, ids); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var id, n string
+			if rows.Scan(&id, &n) == nil {
+				names[id] = n
+			}
+		}
+	}
+	return names
+}
+
+// attachedFiles lists every stored file the caller may see, each with who put it there, what it is attached to and the folder that is
+// filed in. Access is the parent's, in the query itself, exactly as on the Files page. The pages ClickUp's sign-in left in place of
+// attachments are left out unless stand_in=1 asks for them.
+func (s *Service) attachedFiles(w http.ResponseWriter, r *http.Request) {
+	l, ok := s.docs.(attachedLister)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "no such route")
+		return
+	}
+	c := from(r)
+	list, err := l.AttachedFiles(r.Context(), c.OrgID, c.Subjects)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not list the files")
+		return
+	}
+	withStandIns := r.URL.Query().Get("stand_in") == "1"
+	ids := make([]string, 0, len(list))
+	for _, a := range list {
+		ids = append(ids, a.UploadedBy)
+	}
+	names := s.principalNames(r.Context(), c.OrgID, ids)
+	out := make([]map[string]any, 0, len(list))
+	for _, a := range list {
+		if a.StandIn && !withStandIns {
+			continue
+		}
+		m := map[string]any{
+			"id": a.FileID, "filename": a.Filename, "content_type": a.ContentType, "size": a.Size,
+			"uploaded_by": a.UploadedBy, "author": names[a.UploadedBy], "created_at": a.CreatedAt,
+			"parent":   map[string]any{"id": a.ParentID, "title": a.ParentTitle, "kind": a.ParentKind},
+			"stand_in": a.StandIn,
+		}
+		if a.SpaceID != nil {
+			m["space_id"] = *a.SpaceID
+		}
+		out = append(out, m)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"files": out})
+}
+
+// downloadAttachment sends one file attached to a document, by the document's own permission: the file id alone opens nothing.
+func (s *Service) downloadAttachment(w http.ResponseWriter, r *http.Request) {
+	if !s.filesOn(w) {
+		return
+	}
+	c := from(r)
+	docID, fileID := r.PathValue("id"), r.PathValue("fid")
+	if _, err := s.docs.Get(r.Context(), c.OrgID, c.Subjects, docID); err != nil {
+		writeErr(w, http.StatusNotFound, "no such file")
+		return
+	}
+	if err := s.attacher.CanReadAttachment(r.Context(), c.OrgID, c.Subjects, docID, fileID); err != nil {
+		writeErr(w, http.StatusNotFound, "no such file")
+		return
+	}
+	meta, rc, err := s.fileStore.Open(r.Context(), c.OrgID, fileID)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "no such file")
+		return
+	}
+	defer rc.Close()
+	w.Header().Set("Content-Type", meta.ContentType)
+	w.Header().Set("Content-Length", fmt.Sprintf("%d", meta.Size))
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", meta.Filename))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Content-SHA256", meta.Digest())
+	_, _ = io.Copy(w, rc)
 }
 
 // authorsAndSizes names each document's owner and says what it weighs: a PDF its file, anything else the text it holds.
