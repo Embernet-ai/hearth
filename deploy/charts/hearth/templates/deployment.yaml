@@ -511,6 +511,7 @@ spec:
             {{- toYaml .Values.resources | nindent 12 }}
         {{- if .Values.assistant.flux.identitySecret }}
         # The model runs on another cluster. This sidecar is a Flux tunneler in proxy mode: it listens on 127.0.0.1:{{ .Values.assistant.flux.port }} inside the pod
+        # (and on 127.0.0.1:{{ .Values.assistant.flux.mediaPort }} for the model's picture and speech port when assistant.flux.mediaService is set)
         # and carries every byte to the Flux service over the mesh (TLS on 443, ML-KEM-1024 and ML-DSA where the controller offers them). assistant.baseUrl points at it.
         - name: assistant-flux
           image: "{{ .Values.assistant.flux.image }}:{{ .Values.assistant.flux.tag }}"
@@ -518,6 +519,9 @@ spec:
           args:
             - proxy
             - {{ printf "%s:%v" (required "assistant.flux.service is required with assistant.flux.identitySecret" .Values.assistant.flux.service) .Values.assistant.flux.port | quote }}
+            {{- if .Values.assistant.flux.mediaService }}
+            - {{ printf "%s:%v" .Values.assistant.flux.mediaService .Values.assistant.flux.mediaPort | quote }}
+            {{- end }}
           env:
             - name: ZITI_IDENTITY_BASENAME
               value: assistant-flux

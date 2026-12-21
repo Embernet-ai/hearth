@@ -200,6 +200,10 @@ assistant:
     # The Flux service name to dial.
     service: ""
     port: 11434
+    # The model app's second port (pictures and speech for Documents) as its own Flux service, listening on 127.0.0.1:mediaPort. Set assistant.mediaBaseUrl
+    # to http://127.0.0.1:<mediaPort>/v1 and imageModel and speechModel beside it. Empty means the chat port only.
+    mediaService: ""
+    mediaPort: 8085
     image: ghcr.io/embernet-ai/flux-edge-tunnel
     tag: "2.3.9"
   privateAi:
