@@ -93,3 +93,13 @@ func (s *Service) identityFor(ctx context.Context, orgID, principalID string) (*
 		Contractor: (contractor || guest) && !subjects.Super(), Guest: guest,
 	}, nil
 }
+
+// ActAs returns ctx carrying the identity a session of this person would have, for a request a trusted caller signed for them. Nothing is made or
+// stored: the identity is built fresh from the person's own record and grants.
+func (s *Service) ActAs(ctx context.Context, orgID, principalID string) (context.Context, error) {
+	id, err := s.identityFor(ctx, orgID, principalID)
+	if err != nil {
+		return nil, err
+	}
+	return context.WithValue(ctx, identityKey, id), nil
+}
