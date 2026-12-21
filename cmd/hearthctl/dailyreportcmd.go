@@ -113,7 +113,7 @@ func (f *dailyReportFiler) file(ctx context.Context, j reportJob, apply bool) (d
 	}
 	d, err := f.svc.Create(ctx, f.org, actor, docs.CreateParams{
 		Kind: docs.KindDailyReport, Title: "Daily report, " + j.Day, Body: j.Body,
-		SpaceID: &space, ReportDate: &at,
+		SpaceID: spacePtr(space), ReportDate: &at,
 	})
 	if err != nil {
 		return "", "", fmt.Errorf("%s: %w", j.Day, err)
@@ -380,4 +380,13 @@ func appendReports(ctx context.Context, f *dailyReportFiler, jobs []reportJob, a
 	}
 	fmt.Printf("%d reports appended to as %s\n", done, as)
 	return nil
+}
+
+// spacePtr is the department for Create: nil when the person has none, so the report is filed with no department rather than into
+// one that is not there.
+func spacePtr(id string) *string {
+	if id == "" {
+		return nil
+	}
+	return &id
 }

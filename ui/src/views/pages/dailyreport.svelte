@@ -19,7 +19,8 @@
   <form  method="post"  action="/reports/daily"  enctype="multipart/form-data"  class="stack">
     <input  type="hidden"  name="day"  value={dot?.RepDay}>
     <label  for="rep-space">Department</label>
-    <select  id="rep-space"  name="space"  required>
+    <select  id="rep-space"  name="space">
+      {#if !S(dot?.RepSpace)}<option  value=""  selected>No department yet</option>{/if}
       {#each F.rng(dot?.RepTree) as [k1, d1]}
         <option  value={S(d1?.ID)}  {...(F.t(F.eq(d1?.ID, dot?.RepSpace)) ? {"selected": true} : {})}>{d1?.Path}</option>
       {/each}
