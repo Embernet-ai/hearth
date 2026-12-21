@@ -124,15 +124,14 @@ main[data-screen='inbox'] ul.hits li > .readform { grid-area: read; justify-self
 main[data-screen='inbox'] ul.hits li.unreadrow > .hitlink { font-weight: 650; }
 main[data-screen='inbox'] ul.hits li.unreadrow { border-left: 3px solid var(--accent-dim); padding-left: var(--s-3); background: var(--tint); }
 main[data-screen='inbox'] .inboxprefs h3 { margin: 0 0 var(--s-2); }
+main[data-screen='inbox'] .inboxprefs { max-width: 44rem; }
+main[data-screen='inbox'] [hidden] { display: none; }
 main[data-screen='inbox'] .inboxprefs .fields { max-width: none; }
 @media (min-width: 1000px) {
-  main[data-screen='inbox'] .inboxgrid { grid-template-columns: minmax(0, 1fr) minmax(22rem, 30rem); }
-  main[data-screen='inbox'] .inboxprefs { position: sticky; top: calc(3.25rem + var(--s-4)); }
   main[data-screen='inbox'] ul.hits li { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto auto auto; grid-template-areas: 'title excerpt tag when read'; }
   main[data-screen='inbox'] ul.hits li:not(:has(> .snippet)) { grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: 'title tag when read'; }
   main[data-screen='inbox'] ul.hits li > .readform { min-width: 4.5rem; }
 }
-@media (min-width: 1800px) { main[data-screen='inbox'] .inboxgrid { grid-template-columns: minmax(0, 1fr) minmax(40rem, 48rem); } }
 
 /* ---- Outbox ------------------------------------------------------------------------------------------------------------------------ */
 /* Three bands down the page, each with its name beside it on a wide screen: an empty one is a line, a full one has the whole width. */
