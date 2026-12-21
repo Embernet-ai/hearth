@@ -692,6 +692,15 @@ func run() error {
 	}
 	machineSvc := machine.New(pools.Web, channelsSvc, cfg.PublicBaseURL.String(), log)
 	apiSvc.WithMachine(machineSvc)
+	if uniSvc != nil {
+		// The required security training: a noon Alert to each person who still owes it, a roster in The Machine's channel, and a congratulation.
+		courseURL := ""
+		if cfg.UniversityPublicURL != "" {
+			courseURL = cfg.UniversityPublicURL + "/lms/courses/" + university.RequiredCourse
+		}
+		uniSvc.SetTraining(university.Training{Alerts: notifySvc, CourseURL: courseURL, Say: machineSvc.Say})
+		machineSvc.SetTrainer(uniSvc)
+	}
 	machineSvc.OnPost(func(channelID string) {
 		hub.Publish(realtime.ChannelTopic(channelID), realtime.Event{Name: "message", Data: channelID})
 	})
@@ -1422,6 +1431,8 @@ func keepUniversity(ctx context.Context, svc *university.Service, m *machine.Ser
 		if err := svc.Poll(ctx); err != nil {
 			log.Warn("university: poll", "error", err)
 		}
+		// Who has finished the required security training, congratulated once. Quiet when it fails; the next pass tries again.
+		_ = svc.SweepAllTraining(ctx)
 		select {
 		case <-ctx.Done():
 			return

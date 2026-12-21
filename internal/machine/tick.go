@@ -143,7 +143,7 @@ func (s *Service) runJob(ctx context.Context, orgID string, j *Job, today time.T
 		return true, audit.Record(ctx, s.db, audit.Entry{OrgID: orgID, Action: audit.ActionMachineScheduledPost,
 			EntityType: "machine_job", EntityID: j.ID, After: map[string]any{"job": j.Name, "day": day, "pending_prompt": true}})
 
-	case KindPost, KindDailyReports, KindTrainingOverdue:
+	case KindPost, KindDailyReports, KindTrainingOverdue, KindTrainingRoster:
 		body := j.Body
 		switch j.Kind {
 		case KindDailyReports:
@@ -157,8 +157,18 @@ func (s *Service) runJob(ctx context.Context, orgID string, j *Job, today time.T
 				return false, err
 			}
 		}
-		if j.Kind == KindTrainingOverdue && body == "" {
-			// Nobody is late, so there is nothing to say: the day's run is recorded and the channel stays quiet.
+		if j.Kind == KindTrainingRoster {
+			if s.trainer == nil {
+				body = ""
+			} else {
+				var err error
+				if body, err = s.trainer.DailyRoster(ctx, orgID, today); err != nil {
+					return false, err
+				}
+			}
+		}
+		if (j.Kind == KindTrainingOverdue || j.Kind == KindTrainingRoster) && body == "" {
+			// Nobody is late (or owes the course), so there is nothing to say: the day's run is recorded and the channel stays quiet.
 			_, err := s.db.Exec(ctx, `UPDATE machine_runs SET status = 'done', finished_at = now() WHERE job_id = $1 AND run_day = $2::date`, j.ID, day)
 			return err == nil, err
 		}

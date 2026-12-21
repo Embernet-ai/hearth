@@ -512,3 +512,73 @@ func TestTheTrainingJobIsAddedOnceAndNameYesterdaysLateOnes(t *testing.T) {
 		t.Fatalf("the training job was added %d times, want once", n)
 	}
 }
+
+type recordingTrainer struct{ days []time.Time }
+
+func (r *recordingTrainer) DailyRoster(_ context.Context, _ string, day time.Time) (string, error) {
+	r.days = append(r.days, day)
+	return "roster for " + day.Format("2006-01-02"), nil
+}
+
+// The roster job is added once, runs every day of the week at 12:00 Eastern, and keeps doing so across the change to daylight saving time:
+// noon is 17:00 UTC before it and 16:00 UTC after it.
+func TestTheTrainingRosterRunsAtNoonEasternAcrossTheClockChange(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	for i := 0; i < 2; i++ {
+		if err := f.svc.EnsureTrainingJob(ctx, f.org); err != nil {
+			t.Fatal(err)
+		}
+	}
+	jobs, err := f.svc.Jobs(ctx, f.org, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, j := range jobs {
+		if j.Kind == machine.KindTrainingRoster {
+			n++
+			if j.RunAt != "12:00" || len(j.Days) != 7 || !j.Enabled {
+				t.Fatalf("the roster job is %+v, want on, every day, at 12:00", j)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("the roster job was added %d times, want once", n)
+	}
+	tr := &recordingTrainer{}
+	f.svc.SetTrainer(tr)
+
+	// The clocks go forward on Sunday 2027-03-14. Saturday noon is EST (17:00Z), Monday noon is EDT (16:00Z).
+	sat, mon := "2027-03-13", "2027-03-15"
+	for _, c := range []struct {
+		when time.Time
+		runs int
+	}{
+		{time.Date(2027, 3, 13, 16, 59, 0, 0, time.UTC), 0}, // 11:59 in New York
+		{time.Date(2027, 3, 13, 17, 0, 0, 0, time.UTC), 1},  // 12:00 EST
+		{time.Date(2027, 3, 13, 17, 5, 0, 0, time.UTC), 0},  // the same day again
+		{time.Date(2027, 3, 14, 16, 0, 0, 0, time.UTC), 1},  // Sunday, 12:00 EDT: the day itself changed zone
+		{time.Date(2027, 3, 15, 15, 59, 0, 0, time.UTC), 0}, // 11:59 EDT
+		{time.Date(2027, 3, 15, 16, 0, 0, 0, time.UTC), 1},  // 12:00 EDT, not 13:00
+	} {
+		// The morning jobs fire on their own days; only the roster is counted here.
+		before := len(tr.days)
+		f.tick(c.when)
+		if got := len(tr.days) - before; got != c.runs {
+			t.Fatalf("at %s the roster ran %d times, want %d", c.when.Format(time.RFC3339), got, c.runs)
+		}
+	}
+	if len(tr.days) != 3 || tr.days[0].Format("2006-01-02") != sat || tr.days[2].Format("2006-01-02") != mon {
+		t.Fatalf("the roster ran for %v, want Saturday, Sunday and Monday", tr.days)
+	}
+	rosters := 0
+	for _, p := range f.posts() {
+		if strings.HasPrefix(p, "roster for ") {
+			rosters++
+		}
+	}
+	if rosters != 3 {
+		t.Fatalf("the channel holds %d roster posts, want one per noon", rosters)
+	}
+}

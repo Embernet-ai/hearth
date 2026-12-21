@@ -69,6 +69,10 @@ func (s *Service) Completed(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not record it", http.StatusInternalServerError)
 		return
 	}
+	if c.Course == RequiredCourse {
+		// The finish is the moment to say so, not the next poll. A failure here is only a few minutes' delay: the poll sweeps again.
+		_ = s.SweepAllTraining(r.Context())
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write([]byte(`{"closed":` + strconv.Itoa(n) + `}`))
 }

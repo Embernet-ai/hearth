@@ -18,6 +18,14 @@ Anyone in `university.assigners` (emails, set in the chart) and anyone an assign
 4. When the person finishes, the platform posts a signed message to `POST /api/university/completed` (HMAC-SHA256 of the body in `X-University-Signature`). Every five minutes Hearth also asks the platform who has finished (`enrollment_status`), so a lost message costs minutes. Either way the task is marked done and the certificate is recorded.
 5. The Machine names anyone past due each morning (the "Overdue training" job, 08:05 on working days). A morning when nobody is late posts nothing.
 
+## Required security training
+
+The course `security-awareness-and-cui-handling` is owed by every active staff member (not a suspended account, a guest, a contractor or an automation account). It is on whenever the University is.
+
+* Every day at 12:00 America/New_York (The Machine's "Security training roster" job, seven days a week, so it follows daylight saving), each person who has not finished it gets an Alert with the course link. Somebody who has finished is never pinged, and what Hearth has recorded as finished stays finished even if the platform forgets.
+* The same run posts the roster in The Machine's channel, opening with Patrick's words ("The following are not Hard Targets. Fix yourselves. Complete the CyberSecurity Training it is Mandatory."), then names and counts and keeps a snapshot for the day in `training_snapshots`, so the history stays. It posts nothing when nobody owes the course.
+* When somebody finishes it, they get an Alert, and The Machine's channel gets the same message: "<Full Name> is a Hard Target™. Congratulations on completing the training. Red Team approved. Patrick thanks you personally for completing this arduous task." It goes out once per person. The first time Hearth looks at the course for an org, everyone who has already finished is recorded as the baseline and gets nothing.
+
 ## Settings
 
 | Chart value | Environment | What it is |
