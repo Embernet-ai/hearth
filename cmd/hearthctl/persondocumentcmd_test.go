@@ -175,3 +175,15 @@ func TestPersonDocumentReplaceKeepsTheOldWhenFilingTheNewFails(t *testing.T) {
 		t.Fatalf("the old one was archived though the new was not filed: %v", r.archived)
 	}
 }
+
+func TestPersonDocFilenameUsesTheFlagThenTheFileName(t *testing.T) {
+	if got := personDocFilename("Cybersecurity-Awareness-Certificate-Eric-Seme.pdf", "/data/file"); got != "Cybersecurity-Awareness-Certificate-Eric-Seme.pdf" {
+		t.Errorf("flag: %q", got)
+	}
+	if got := personDocFilename("", "/data/file"); got != "file" {
+		t.Errorf("default: %q", got)
+	}
+	if got := personDocFilename("../../etc/x.pdf", "/data/file"); got != "x.pdf" {
+		t.Errorf("a path in the flag must be cut to its base: %q", got)
+	}
+}
