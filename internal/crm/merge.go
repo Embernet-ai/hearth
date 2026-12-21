@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -342,11 +343,71 @@ func (s *Service) stillLive(ctx context.Context, orgID string, t core.EntityType
 	return out, nil
 }
 
+// archivedAmong says which of the ids are archived records of this kind. An id that is no record at all is refused as unknown.
+func (s *Service) archivedAmong(ctx context.Context, orgID string, t core.EntityType, ids []string) (map[string]bool, error) {
+	table := "contacts"
+	if t == core.EntityCompany {
+		table = "companies"
+	}
+	rows, err := s.db.Query(ctx, `SELECT id::text, deleted_at IS NOT NULL FROM `+table+` WHERE org_id = $1 AND id = ANY($2::uuid[])`, orgID, ids)
+	if err != nil {
+		return nil, fmt.Errorf("crm: check the records to merge: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	seen := map[string]bool{}
+	for rows.Next() {
+		var id string
+		var gone bool
+		if err := rows.Scan(&id, &gone); err != nil {
+			return nil, err
+		}
+		seen[id], out[id] = true, gone
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if !seen[id] {
+			return nil, ErrNotFound
+		}
+	}
+	return out, nil
+}
+
 // Merge folds the loser records into the survivor, all of one kind. The caller needs edit on all of them: nothing is
 // destroyed, because what each removed record held is kept in crm_merges, so this is not the admin act a delete is.
 func (s *Service) Merge(ctx context.Context, orgID string, actor core.Subjects, t core.EntityType, survivor string, losers []string) error {
+	_, err := s.merge(ctx, orgID, actor, t, survivor, losers, false)
+	return err
+}
+
+// MergeResult says what a merge did: how many records were folded in, and how many rows moved to the survivor, by table.
+type MergeResult struct {
+	Folded int
+	Moved  map[string]int
+}
+
+// Total is every row that moved to the survivor.
+func (r MergeResult) Total() int {
+	n := 0
+	for _, c := range r.Moved {
+		n += c
+	}
+	return n
+}
+
+// MergeExact folds the named losers into the survivor the way Merge does, except that a loser that is archived already is folded too:
+// whatever still points at it moves to the survivor, and it stays archived. The Duplicates page uses Merge, where an already merged record
+// is a stale page and no error; a person who names a record to fold in (hearthctl crm-dedupe -into -from) means that record, archived or not.
+func (s *Service) MergeExact(ctx context.Context, orgID string, actor core.Subjects, t core.EntityType, survivor string, losers []string) (MergeResult, error) {
+	return s.merge(ctx, orgID, actor, t, survivor, losers, true)
+}
+
+func (s *Service) merge(ctx context.Context, orgID string, actor core.Subjects, t core.EntityType, survivor string, losers []string, exact bool) (MergeResult, error) {
+	res := MergeResult{Moved: map[string]int{}}
 	if t != core.EntityContact && t != core.EntityCompany {
-		return fmt.Errorf("%w: only contacts and companies are merged", ErrInvalid)
+		return res, fmt.Errorf("%w: only contacts and companies are merged", ErrInvalid)
 	}
 	survivor = strings.TrimSpace(survivor)
 	var ls []string
@@ -357,56 +418,69 @@ func (s *Service) Merge(ctx context.Context, orgID string, actor core.Subjects, 
 		}
 	}
 	if _, err := uuid.Parse(survivor); err != nil {
-		return fmt.Errorf("%w: that is not a record id", ErrInvalid)
+		return res, fmt.Errorf("%w: that is not a record id", ErrInvalid)
 	}
 	for _, l := range ls {
 		if _, err := uuid.Parse(l); err != nil {
-			return fmt.Errorf("%w: that is not a record id", ErrInvalid)
+			return res, fmt.Errorf("%w: that is not a record id", ErrInvalid)
 		}
 	}
 	if survivor == "" || len(ls) == 0 {
-		return fmt.Errorf("%w: pick the record to keep and at least one to fold into it", ErrInvalid)
+		return res, fmt.Errorf("%w: pick the record to keep and at least one to fold into it", ErrInvalid)
 	}
 	if len(ls) > maxMerge {
-		return fmt.Errorf("%w: at most %d at a time", ErrInvalid, maxMerge)
+		return res, fmt.Errorf("%w: at most %d at a time", ErrInvalid, maxMerge)
 	}
 	if err := s.authz.Require(ctx, actor, core.Ref{Type: t, ID: survivor}, core.AccessEdit); err != nil {
-		return ErrNotFound
+		return res, ErrNotFound
 	}
 	// A record that an earlier merge already folded away is not a failure: the page the person was looking at is older than the data,
 	// and the merge they asked for is done as far as that record goes.
-	ls, err := s.stillLive(ctx, orgID, t, ls)
-	if err != nil {
-		return err
-	}
-	if len(ls) == 0 {
-		return nil
+	var archived map[string]bool
+	if exact {
+		var err error
+		if archived, err = s.archivedAmong(ctx, orgID, t, ls); err != nil {
+			return res, err
+		}
+	} else {
+		var err error
+		if ls, err = s.stillLive(ctx, orgID, t, ls); err != nil {
+			return res, err
+		}
+		if len(ls) == 0 {
+			return res, nil
+		}
 	}
 	for _, l := range ls {
 		if err := s.authz.Require(ctx, actor, core.Ref{Type: t, ID: l}, core.AccessEdit); err != nil {
-			return ErrNotFound
+			return res, ErrNotFound
 		}
 	}
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("crm: begin: %w", err)
+		return res, fmt.Errorf("crm: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	for _, l := range ls {
+		var moved map[string]int
 		if t == core.EntityContact {
-			err = mergeContact(ctx, tx, orgID, actor.Principal(), survivor, l)
+			moved, err = mergeContact(ctx, tx, orgID, actor.Principal(), survivor, l, archived[l])
 		} else {
-			err = mergeCompany(ctx, tx, orgID, actor.Principal(), survivor, l)
+			moved, err = mergeCompany(ctx, tx, orgID, actor.Principal(), survivor, l, archived[l])
 		}
 		if err != nil {
-			return err
+			return res, err
+		}
+		res.Folded++
+		for k, v := range moved {
+			res.Moved[k] += v
 		}
 	}
 	if err := jobs.Publish(ctx, tx, jobs.EventSpec{OrgID: orgID, EntityType: string(t), EntityID: survivor,
 		Event: jobs.EventUpdated, ActorID: actor.Principal(), Payload: map[string]any{"merged": len(ls)}}); err != nil {
-		return err
+		return res, err
 	}
-	return tx.Commit(ctx)
+	return res, tx.Commit(ctx)
 }
 
 func recordMerge(ctx context.Context, tx pgx.Tx, orgID, by string, t core.EntityType, survivor, loser string, snapshot any) error {
@@ -420,7 +494,8 @@ func recordMerge(ctx context.Context, tx pgx.Tx, orgID, by string, t core.Entity
 }
 
 // repoint moves everything that names the loser onto the survivor, in one table at a time.
-func repoint(ctx context.Context, tx pgx.Tx, t core.EntityType, survivor, loser string) error {
+// It returns how many rows moved, by table, so a caller can say what a merge did.
+func repoint(ctx context.Context, tx pgx.Tx, t core.EntityType, survivor, loser string) (map[string]int, error) {
 	typ := string(t)
 	stmts := []string{
 		`UPDATE crm_followups SET target_id = $2 WHERE target_type = $1 AND target_id = $3`,
@@ -496,15 +571,23 @@ func repoint(ctx context.Context, tx pgx.Tx, t core.EntityType, survivor, loser 
 	// The three values are a fixed type name and two ids that Merge has already parsed as UUIDs, so they are written into
 	// the statements; that way a statement need not mention every one of them.
 	lit := strings.NewReplacer("$1", "'"+typ+"'", "$2", "'"+survivor+"'", "$3", "'"+loser+"'")
+	moved := map[string]int{}
 	for _, q := range stmts {
-		if _, err := tx.Exec(ctx, lit.Replace(q)); err != nil {
-			return fmt.Errorf("crm: move records to the survivor: %w", err)
+		tag, err := tx.Exec(ctx, lit.Replace(q))
+		if err != nil {
+			return nil, fmt.Errorf("crm: move records to the survivor: %w", err)
+		}
+		// Only the statements that move or copy rows are counted; the delete that follows a copy would count them twice.
+		if m := movedTable.FindStringSubmatch(q); m != nil && tag.RowsAffected() > 0 {
+			moved[m[1]] += int(tag.RowsAffected())
 		}
 	}
-	return nil
+	return moved, nil
 }
 
-func mergeContact(ctx context.Context, tx pgx.Tx, orgID, by, survivor, loser string) error {
+var movedTable = regexp.MustCompile(`(?i)^\s*(?:UPDATE|INSERT INTO)\s+(\w+)`)
+
+func mergeContact(ctx context.Context, tx pgx.Tx, orgID, by, survivor, loser string, loserArchived bool) (map[string]int, error) {
 	type row struct {
 		Name, Email, Phone, Title, Notes, LinkedIn string
 		Company, Owner                             *string
@@ -512,33 +595,34 @@ func mergeContact(ctx context.Context, tx pgx.Tx, orgID, by, survivor, loser str
 		OptOutAt                                   *time.Time
 		OptOutReason                               string
 	}
-	read := func(id string) (row, error) {
+	read := func(id string, archivedOK bool) (row, error) {
 		var r row
 		err := tx.QueryRow(ctx, `SELECT name, email, phone, title, notes, linkedin_url, company_id::text, owner_id::text, extra_emails, extra_phones,
-			marketing_opt_out_at, marketing_opt_out_reason FROM contacts WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL FOR UPDATE`, id, orgID).
+			marketing_opt_out_at, marketing_opt_out_reason FROM contacts WHERE id=$1 AND org_id=$2 AND (deleted_at IS NULL OR $3) FOR UPDATE`, id, orgID, archivedOK).
 			Scan(&r.Name, &r.Email, &r.Phone, &r.Title, &r.Notes, &r.LinkedIn, &r.Company, &r.Owner, &r.ExtraE, &r.ExtraP, &r.OptOutAt, &r.OptOutReason)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return r, ErrNotFound
 		}
 		return r, err
 	}
-	sv, err := read(survivor)
+	sv, err := read(survivor, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	lo, err := read(loser)
+	lo, err := read(loser, loserArchived)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := recordMerge(ctx, tx, orgID, by, core.EntityContact, survivor, loser, lo); err != nil {
-		return err
+		return nil, err
 	}
 	// Remove the loser first: it frees its address for the unique index before the survivor takes it.
-	if _, err := tx.Exec(ctx, `UPDATE contacts SET deleted_at=now(), updated_at=now() WHERE id=$1`, loser); err != nil {
-		return fmt.Errorf("crm: remove the merged contact: %w", err)
+	if _, err := tx.Exec(ctx, `UPDATE contacts SET deleted_at=COALESCE(deleted_at, now()), updated_at=now() WHERE id=$1`, loser); err != nil {
+		return nil, fmt.Errorf("crm: remove the merged contact: %w", err)
 	}
-	if err := repoint(ctx, tx, core.EntityContact, survivor, loser); err != nil {
-		return err
+	moved, err := repoint(ctx, tx, core.EntityContact, survivor, loser)
+	if err != nil {
+		return nil, err
 	}
 	email := sv.Email
 	if email == "" {
@@ -577,10 +661,17 @@ func mergeContact(ctx context.Context, tx pgx.Tx, orgID, by, survivor, loser str
 		notes=$9, company_id=$10::uuid, owner_id=$11::uuid, marketing_opt_out_at=$12, marketing_opt_out_reason=$13, updated_at=now()
 		WHERE id=$1 AND org_id=$2`, survivor, orgID, email, emptyIfNil(emails), phone, emptyIfNil(phones), pick(sv.Title, lo.Title),
 		pick(sv.LinkedIn, lo.LinkedIn), notes, company, owner, optAt, optWhy); err != nil {
-		return fmt.Errorf("crm: fill the surviving contact: %w", err)
+		return nil, fmt.Errorf("crm: fill the surviving contact: %w", err)
 	}
-	return jobs.Publish(ctx, tx, jobs.EventSpec{OrgID: orgID, EntityType: string(core.EntityContact), EntityID: loser,
-		Event: jobs.EventDeleted, ActorID: by, Payload: map[string]any{"merged_into": survivor}})
+	if loserArchived {
+		// It was archived already, so its removal was announced when that happened.
+		return moved, nil
+	}
+	if err := jobs.Publish(ctx, tx, jobs.EventSpec{OrgID: orgID, EntityType: string(core.EntityContact), EntityID: loser,
+		Event: jobs.EventDeleted, ActorID: by, Payload: map[string]any{"merged_into": survivor}}); err != nil {
+		return nil, err
+	}
+	return moved, nil
 }
 
 func emptyIfNil(l []string) []string {
@@ -590,39 +681,40 @@ func emptyIfNil(l []string) []string {
 	return l
 }
 
-func mergeCompany(ctx context.Context, tx pgx.Tx, orgID, by, survivor, loser string) error {
+func mergeCompany(ctx context.Context, tx pgx.Tx, orgID, by, survivor, loser string, loserArchived bool) (map[string]int, error) {
 	type row struct {
 		Name, Domain, Kind, Notes, Website, LinkedIn, Street, City, State, Postcode, Country, Currency, TaxID string
 		Owner                                                                                                 *string
 		Revenue                                                                                               *int64
 	}
-	read := func(id string) (row, error) {
+	read := func(id string, archivedOK bool) (row, error) {
 		var r row
 		err := tx.QueryRow(ctx, `SELECT name, domain, coalesce(kind,''), notes, website, linkedin_url, address_street, address_city, address_state,
 			address_postcode, address_country, revenue_currency, coalesce(tax_id,''), owner_id::text, annual_revenue_cents
-			FROM companies WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL FOR UPDATE`, id, orgID).
+			FROM companies WHERE id=$1 AND org_id=$2 AND (deleted_at IS NULL OR $3) FOR UPDATE`, id, orgID, archivedOK).
 			Scan(&r.Name, &r.Domain, &r.Kind, &r.Notes, &r.Website, &r.LinkedIn, &r.Street, &r.City, &r.State, &r.Postcode, &r.Country, &r.Currency, &r.TaxID, &r.Owner, &r.Revenue)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return r, ErrNotFound
 		}
 		return r, err
 	}
-	sv, err := read(survivor)
+	sv, err := read(survivor, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	lo, err := read(loser)
+	lo, err := read(loser, loserArchived)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := recordMerge(ctx, tx, orgID, by, core.EntityCompany, survivor, loser, lo); err != nil {
-		return err
+		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE companies SET deleted_at=now(), updated_at=now() WHERE id=$1`, loser); err != nil {
-		return fmt.Errorf("crm: remove the merged company: %w", err)
+	if _, err := tx.Exec(ctx, `UPDATE companies SET deleted_at=COALESCE(deleted_at, now()), updated_at=now() WHERE id=$1`, loser); err != nil {
+		return nil, fmt.Errorf("crm: remove the merged company: %w", err)
 	}
-	if err := repoint(ctx, tx, core.EntityCompany, survivor, loser); err != nil {
-		return err
+	moved, err := repoint(ctx, tx, core.EntityCompany, survivor, loser)
+	if err != nil {
+		return nil, err
 	}
 	pick := func(a, b string) string {
 		if a != "" {
@@ -646,8 +738,15 @@ func mergeCompany(ctx context.Context, tx pgx.Tx, orgID, by, survivor, loser str
 		WHERE id=$1 AND org_id=$2`, survivor, orgID, pick(sv.Domain, lo.Domain), pick(sv.Kind, lo.Kind), notes, pick(sv.Website, lo.Website),
 		pick(sv.LinkedIn, lo.LinkedIn), pick(sv.Street, lo.Street), pick(sv.City, lo.City), pick(sv.State, lo.State), pick(sv.Postcode, lo.Postcode),
 		pick(sv.Country, lo.Country), pick(sv.TaxID, lo.TaxID), owner, revenue); err != nil {
-		return fmt.Errorf("crm: fill the surviving company: %w", err)
+		return nil, fmt.Errorf("crm: fill the surviving company: %w", err)
 	}
-	return jobs.Publish(ctx, tx, jobs.EventSpec{OrgID: orgID, EntityType: string(core.EntityCompany), EntityID: loser,
-		Event: jobs.EventDeleted, ActorID: by, Payload: map[string]any{"merged_into": survivor}})
+	if loserArchived {
+		// It was archived already, so its removal was announced when that happened.
+		return moved, nil
+	}
+	if err := jobs.Publish(ctx, tx, jobs.EventSpec{OrgID: orgID, EntityType: string(core.EntityCompany), EntityID: loser,
+		Event: jobs.EventDeleted, ActorID: by, Payload: map[string]any{"merged_into": survivor}}); err != nil {
+		return nil, err
+	}
+	return moved, nil
 }
