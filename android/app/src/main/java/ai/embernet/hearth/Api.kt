@@ -105,6 +105,27 @@ class Api(private val store: Store) {
             .addFormDataPart("file", name, bytes.toRequestBody("application/pdf".toMediaType())).build()
         return JSONObject(call(req("/api/v1/files").post(body).build()))
     }
+    /** Notes: the same /notes/api the web page uses, which the device token stands in for. view is notes, reminders, archive or trash. */
+    fun notes(view: String, q: String = ""): JSONObject = get("/notes/api?view=$view" + (if (q.isBlank()) "" else "&q=${Uri.encode(q)}"))
+    fun noteCreate(body: JSONObject): JSONObject = post("/notes/api", body)
+    fun noteAct(id: String, body: JSONObject): JSONObject = post("/notes/api/$id", body)
+
+    /** Sites: the intranet, read on the phone. Editing a site stays on the web. */
+    fun siteList(): JSONObject = get("/sites/api")
+    fun site(id: String): JSONObject = get("/sites/api/$id?visit=1")
+    fun sitePage(id: String, slug: String): JSONObject = get("/sites/api/$id/page/${Uri.encode(slug)}?view=1&comments=1")
+    fun siteNews(id: String, scope: String = "site", limit: Int = 30): JSONObject = get("/sites/api/$id/news?scope=$scope&limit=$limit")
+    fun sitePart(id: String, part: String, ref: String, kind: String, limit: Int): JSONObject =
+        get("/sites/api/$id/part/$part?ref=${Uri.encode(ref)}&kind=${Uri.encode(kind)}&limit=$limit")
+    fun siteSearch(id: String, q: String): JSONObject = get("/sites/api/$id/search?q=${Uri.encode(q)}")
+    fun siteFollow(id: String, on: Boolean): JSONObject = post("/sites/api/$id", JSONObject().put("follow", on))
+    fun sitePageDo(id: String, slug: String, what: String, extra: JSONObject = JSONObject()): JSONObject =
+        post("/sites/api/$id/page/${Uri.encode(slug)}/do", extra.put("do", what))
+    /** A site's own picture (a hero, a picture block, a news thumbnail), as bytes, for the person's own device token. */
+    fun siteImage(id: String, file: String): ByteArray = http.newCall(req("/sites/api/$id/img/$file").get().build()).execute().use { r ->
+        if (!r.isSuccessful) throw ApiError(r.code, "Hearth answered ${r.code}")
+        r.body!!.bytes()
+    }
     fun meetings(): JSONObject = get("/app/meetings")
     fun startMeeting(title: String): JSONObject = post("/app/meetings", JSONObject().put("title", title))
     fun joinMeeting(id: String): JSONObject = post("/app/meetings/$id/join")
