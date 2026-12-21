@@ -38,6 +38,10 @@ type Topic string
 // one cheap request rather than correctness.
 func OrgTopic(orgID string) Topic { return Topic("org:" + orgID) }
 
+// PersonTopic is one person's own stream: what is addressed to them (a message that should ring, a new inbox row), delivered the
+// moment it happens. Only that person is ever subscribed to it, and the events carry what they were going to be told anyway.
+func PersonTopic(principalID string) Topic { return Topic("person:" + principalID) }
+
 // DocTopic covers one document, for anyone with it open.
 func DocTopic(docID string) Topic { return Topic("doc:" + docID) }
 

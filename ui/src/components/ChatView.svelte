@@ -211,6 +211,13 @@
     nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
     if (nearBottom) fresh = 0;
   }
+  // How this person wants to hear about the open conversation: every message, only when named, or never. Saved on pick.
+  let notifyMode = $state('all');
+  $effect(() => { const m = railList.find((c) => c.id === chId)?.notify; if (m) notifyMode = m; });
+  async function setNotify(mode: string) {
+    const was = notifyMode; notifyMode = mode;
+    try { await j(`/chat/api/channels/${chId}/notify`, { method: 'POST', body: JSON.stringify({ mode }) }); railList = railList.map((c) => (c.id === chId ? { ...c, notify: mode } : c)); } catch (e: any) { notifyMode = was; err = e.message; }
+  }
   async function loadRail() { try { railList = (await j('/chat/api/channels')).channels; } catch { /* the rail keeps what it had */ } }
   const onRefresh = () => { if (chId) loadLatest(true); loadRail(); if (thread) openThread(thread, true); };
 
@@ -570,6 +577,7 @@
         <div class="ttl"><h2>{#if locked}<span class="mico lg" aria-hidden="true">{@render robot()}</span>{:else if !isDM}# {/if}{title}{#if locked}<span class="lockic" title="Locked: only the system posts here" aria-label="Locked">{@render lock()}</span>{/if}</h2>{#if ch.Topic && !isDM}<p class="muted">{ch.Topic}</p>{/if}</div>
         {#if archived}<span class="tag">archived</span>{/if}
         <span class="grow"></span>
+        {#if ch.Member && !archived}<select class="notifysel" aria-label="Notifications for this conversation" title="Notifications for this conversation" value={notifyMode} onchange={(e) => setNotify((e.currentTarget as HTMLSelectElement).value)}><option value="all">All messages</option><option value="mentions">Only when I am named</option><option value="off">Muted</option></select>{/if}
         {#if settings.meetings && ch.Member && !archived && !locked}<form method="post" action="/meetings" class="inline" data-room-meeting><input type="hidden" name="channel" value={chId}><button type="submit" class="ghost small" title="Start a video meeting with this conversation">Meeting</button></form>
         <form method="post" action="/meetings" class="inline" data-room-huddle><input type="hidden" name="channel" value={chId}><input type="hidden" name="huddle" value="1"><button type="submit" class="ghost small" title="Start a quick voice call in this conversation">Huddle</button></form>
         {#if huddle?.id}<a class="chip on" href={'/meetings/' + huddle.id + '?audio=1'} data-huddle-live title={'Started by ' + huddle.by}>In a huddle. Join</a>{/if}{/if}

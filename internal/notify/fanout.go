@@ -240,10 +240,41 @@ func (f *Fanout) message(ctx context.Context, orgID string, ref core.Ref, actor 
 		}
 	}
 
-	// A channel message reaches its members through their own unread count
-	// rather than through the inbox. An inbox row per person per message turns
-	// a busy channel into a thousand rows nobody reads.
+	// A channel message reaches its members through their own unread count, and through the inbox only for the people who asked for every
+	// message in it (their choice for that conversation, on by default for a room and a department, off for the company room until they
+	// are named). A person who turned a busy room down gets the count and nothing else.
 	if ref.Type == core.EntityChannel {
+		rows, err := f.db.Query(ctx, `
+			SELECT cm.principal_id::text
+			  FROM channel_members cm JOIN channels c ON c.id = cm.channel_id
+			  JOIN principals p ON p.id = cm.principal_id AND p.status = 'active' AND p.kind = 'user'
+			 WHERE cm.channel_id = $1 AND cm.principal_id::text <> $2
+			   AND (CASE WHEN cm.notify <> 'default' THEN cm.notify WHEN c.kind = 'dm' THEN 'all' WHEN c.slug::text = 'everyone' THEN 'mentions' ELSE 'all' END) = 'all'`, ref.ID, actor)
+		if err != nil {
+			return fmt.Errorf("notify: read listeners: %w", err)
+		}
+		var all []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			all = append(all, id)
+		}
+		rows.Close()
+		for _, id := range all {
+			if told[id] {
+				continue
+			}
+			if _, err := f.svc.Deliver(ctx, Delivery{
+				OrgID: orgID, PrincipalID: id, Reason: ReasonMessaged,
+				Ref: ref, Title: title, Excerpt: body.Excerpt, ActorID: actor,
+				DedupeKey: fmt.Sprintf("event:%d", p.EventID),
+			}); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 

@@ -10,6 +10,7 @@
   import { tick } from 'svelte';
   import { bindInteractions, installInteractions } from '../lib/interact';
   import { remember, recall, forgetAll, staleRetryMs } from '../lib/pagecache';
+  import { installChatAlerts } from '../lib/chatalerts';
 
   let env = $state<Envelope | null>(null);
   // Changes whenever a different page, or the answer to a form, arrives, so a view is drawn fresh. A refresh in place does not
@@ -119,6 +120,8 @@
       }
     }, now ? 0 : 250);
   }
+
+  $effect(() => installChatAlerts());
 
   $effect(() => {
     window.addEventListener('hearth:refresh', refresh);

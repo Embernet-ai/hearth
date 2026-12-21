@@ -133,6 +133,16 @@ class MainActivity : ComponentActivity() {
         var screen by remember { mutableStateOf("Today") }
         var more by remember { mutableStateOf(false) }
         var dm by remember { mutableStateOf<String?>(null) }
+        // The badge on Chat: what has arrived in the person's conversations, read again the moment the live stream says a message came and now and then as a safety net.
+        var chatUnread by remember { mutableStateOf(0) }
+        LaunchedEffect(Unit) {
+            suspend fun look() { runCatching { withContext(Dispatchers.IO) { api.channels().let { a -> (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optBoolean("member") }.sumOf { it.optInt("unread") } } } }.onSuccess { chatUnread = it } }
+            look()
+            kotlinx.coroutines.coroutineScope {
+                launch { StreamService.chatBus.collect { look() } }
+                while (true) { kotlinx.coroutines.delay(30_000); look() }
+            }
+        }
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
         androidx.activity.compose.BackHandler(enabled = more) { more = false }
         androidx.activity.compose.BackHandler(enabled = !more && screen != "Today") { screen = "Today" }
@@ -157,7 +167,7 @@ class MainActivity : ComponentActivity() {
         if (wide) {
             Row(Modifier.fillMaxSize()) {
                 androidx.compose.material3.NavigationRail {
-                    screens.forEach { s0 -> NavigationRailItem(selected = screen == s0, onClick = { screen = s0 }, icon = {}, label = { Text(s0) }, alwaysShowLabel = true) }
+                    screens.forEach { s0 -> NavigationRailItem(selected = screen == s0, onClick = { screen = s0 }, icon = {}, label = { Text(if (s0 == "Chat" && chatUnread > 0) "Chat ($chatUnread)" else s0) }, alwaysShowLabel = true) }
                 }
                 Column(Modifier.weight(1f)) { content() }
             }
@@ -167,7 +177,7 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.material3.NavigationBar {
                     primary.forEach { s0 ->
                         val on = if (s0 == "More") screen !in primary.dropLast(1) || more else screen == s0 && !more
-                        NavigationBarItem(selected = on, onClick = { if (s0 == "More") more = !more else { screen = s0; more = false } }, icon = {}, label = { Text(s0) }, alwaysShowLabel = true)
+                        NavigationBarItem(selected = on, onClick = { if (s0 == "More") more = !more else { screen = s0; more = false } }, icon = {}, label = { Text(if (s0 == "Chat" && chatUnread > 0) "Chat ($chatUnread)" else s0) }, alwaysShowLabel = true)
                     }
                 }
             }
@@ -474,11 +484,15 @@ class MainActivity : ComponentActivity() {
         var list by remember { mutableStateOf(listOf<JSONObject>()) }
         var err by remember { mutableStateOf("") }
         LaunchedEffect(Unit) {
-            while (true) {
+            suspend fun look() {
                 runCatching { withContext(Dispatchers.IO) { api.channels().let { a -> (0 until a.length()).map { a.getJSONObject(it) } } } }
                     .onSuccess { l -> list = l.filter { it.optBoolean("member") }.sortedByDescending { it.optString("lastAt") }; err = "" }
                     .onFailure { err = it.message ?: "Could not read chat" }
-                kotlinx.coroutines.delay(10_000)
+            }
+            look()
+            kotlinx.coroutines.coroutineScope {
+                launch { StreamService.chatBus.collect { look() } }
+                while (true) { kotlinx.coroutines.delay(30_000); look() }
             }
         }
         LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -505,12 +519,17 @@ class MainActivity : ComponentActivity() {
         var msgs by remember { mutableStateOf(listOf<JSONObject>()) }
         var draft by remember { mutableStateOf("") }
         var err by remember { mutableStateOf("") }
+        // New messages arrive over the live stream (StreamService.chatBus) the moment they are posted; the slow loop is only a safety net.
         LaunchedEffect(id) {
-            while (true) {
+            suspend fun look() {
                 runCatching { withContext(Dispatchers.IO) { api.messages(id).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } } }
                     .onSuccess { l -> msgs = l.sortedBy { it.optString("createdAt") }; err = "" }
                     .onFailure { err = it.message ?: "Could not read the channel" }
-                kotlinx.coroutines.delay(4_000)
+            }
+            look()
+            kotlinx.coroutines.coroutineScope {
+                launch { StreamService.chatBus.collect { if (it == id) look() } }
+                while (true) { kotlinx.coroutines.delay(20_000); look() }
             }
         }
         Column(Modifier.fillMaxSize().padding(12.dp)) {

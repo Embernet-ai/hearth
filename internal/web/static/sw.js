@@ -660,7 +660,16 @@ self.addEventListener("push", function (event) {
     renotify: typeof data.tag === "string" && !!data.tag,
     data: { url: pushTarget(data.url) },
   };
-  event.waitUntil(self.registration.showNotification(title, options));
+  // Nothing rings for the conversation or page the person is looking at right now.
+  event.waitUntil((async function () {
+    const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const c of all) {
+      try {
+        if (c.visibilityState === "visible" && c.focused && new URL(c.url).pathname === options.data.url.split("?")[0]) return;
+      } catch (err) { /* show it */ }
+    }
+    await self.registration.showNotification(title, options);
+  })());
 });
 
 self.addEventListener("notificationclick", function (event) {

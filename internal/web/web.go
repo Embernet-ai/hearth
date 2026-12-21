@@ -1990,6 +1990,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /chat/api/channels/{id}/members", s.chatAddMembers)
 	authed.HandleFunc("POST /chat/api/channels/{id}/members/remove", s.chatRemoveMember)
 	authed.HandleFunc("POST /chat/api/channels/{id}/rename", s.chatRenameRoom)
+	authed.HandleFunc("POST /chat/api/channels/{id}/notify", s.chatSetNotify)
 	authed.HandleFunc("POST /chat/api/channels/{id}/archived", s.chatSetArchived)
 	authed.HandleFunc("GET /chat/api/messages/{id}/replies", s.chatReplies)
 	authed.HandleFunc("POST /chat/api/messages/{id}/reactions", s.chatReact)
@@ -3375,11 +3376,11 @@ func (s *Server) downloadFile(w http.ResponseWriter, r *http.Request) {
 // granted at connect time, so there is no way to ask for someone else's.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
-	topics := []realtime.Topic{realtime.OrgTopic(id.OrgID)}
+	topics := []realtime.Topic{realtime.OrgTopic(id.OrgID), realtime.PersonTopic(id.PrincipalID)}
 	if id.Guest {
 		// The organisation topic pings whenever anything anywhere changes, which tells a guest when the company is active.
 		// A guest hears only from the channels it was put in and the document it has open.
-		topics = nil
+		topics = []realtime.Topic{realtime.PersonTopic(id.PrincipalID)}
 	}
 
 	// Every channel this person is in, computed from their subject set rather

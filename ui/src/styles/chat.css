@@ -362,3 +362,4 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .msg.flash { animation: hitflash 2.5s ease-out; }
 @keyframes hitflash { 0%, 40% { background: color-mix(in srgb, var(--accent-dim) 22%, transparent); } 100% { background: transparent; } }
 @media (max-width: 720px) { .shit { padding: 10px 12px; } .shead { padding: 10px 12px; } }
+.cvhead .notifysel { height: 30px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; padding: 0 8px; max-width: 190px; }

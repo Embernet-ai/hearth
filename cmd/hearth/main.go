@@ -435,6 +435,10 @@ func run() error {
 	mailSettings := mailsettings.New(pools.Web, box)
 	orgMailer := mailsettings.NewMailer(mailSettings, relayMail)
 	notifySvc := notify.New(pools.Web)
+	// The bell moves the moment an inbox row exists: the person's own live stream is told, and the page asks for its count again.
+	notifySvc.OnDelivered(func(principalID string) {
+		hub.Publish(realtime.PersonTopic(principalID), realtime.Event{Name: "inbox", Data: "new"})
+	})
 	esignSvc := esign.New(pools.Web, box, orgMailer, notifySvc, cfg.PublicBaseURL.String(), log)
 	// Web Push: the installed app rings when it is closed. It needs nothing beyond this process and an
 	// outbound connection to the browsers' push services. A key that cannot be read turns push off and

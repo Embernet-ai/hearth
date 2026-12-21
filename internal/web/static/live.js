@@ -44,6 +44,14 @@
     // every tab would be felt.
     es.addEventListener("message", refresh);
     es.addEventListener("comment", refresh);
+    // Addressed to this person alone: a message that should ring (the badge on Chat, a desktop notification) and a new row in the bell. The page
+    // asks for its own numbers again at once, and the app shows the notification (chatalerts.ts).
+    es.addEventListener("chat", function (ev) {
+      var d = {}; try { d = JSON.parse(ev.data); } catch (e) { /* ignore */ }
+      window.dispatchEvent(new CustomEvent("hearth:chat", { detail: d }));
+      window.dispatchEvent(new CustomEvent("hearth:refresh", { detail: { now: true } }));
+    });
+    es.addEventListener("inbox", function () { window.dispatchEvent(new CustomEvent("hearth:refresh", { detail: { now: true } })); });
     // People editing the same document at once (collab.js): the revision moved, or somebody came or went.
     es.addEventListener("collab", function (ev) { tell("collab", ev.data); });
     es.addEventListener("presence", function (ev) { tell("presence", ev.data); });

@@ -221,6 +221,7 @@ func (s *Server) chatPostMessage(w http.ResponseWriter, r *http.Request) {
 		_ = s.channels.SetEmbeds(r.Context(), id.OrgID, m.ID, []channels.Embed{g})
 	}
 	s.hub.Publish(realtime.ChannelTopic(chID), realtime.Event{Name: "message", Data: chID})
+	s.chatAlert(r.Context(), id.OrgID, id.PrincipalID, id.DisplayName, chID, body, m.Mentions)
 	// Links are previewed after the reply is sent, so a slow site never slows a message.
 	if first := firstLink(body); first != "" && in.Gif == nil {
 		org, mid := id.OrgID, m.ID
@@ -783,11 +784,12 @@ func (s *Server) chatChannels(w http.ResponseWriter, r *http.Request) {
 		s.chatErr(w, err)
 		return
 	}
+	modes, _ := s.channels.NotifyModes(r.Context(), id.PrincipalID)
 	out := make([]map[string]any, 0, len(list))
 	for _, c := range list {
 		out = append(out, map[string]any{"id": c.ID, "name": c.Name, "topic": c.Topic, "private": c.Visibility == channels.Private,
 			"member": c.Member, "unread": c.Unread, "kind": c.Kind, "room": c.Room, "system": c.System, "restricted": c.Restricted, "canPost": c.CanPost, "peers": c.Peers, "slug": c.Slug,
-			"lastLine": c.LastLine, "lastAt": c.LastAt, "lastRead": c.LastRead})
+			"lastLine": c.LastLine, "lastAt": c.LastAt, "lastRead": c.LastRead, "notify": modes[c.ID]})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"channels": out})
 }
@@ -934,4 +936,57 @@ func (s *Server) chatSetPosters(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.chatPosters(w, r)
+}
+
+// chatAlert tells each member who wants to hear about a message, over their own live stream, the moment it is posted: the badge on Chat, the
+// bell and a desktop notification all key off it. A direct message tells everybody in it, a mention tells the person named, and the rest
+// follow each person's own choice for that conversation (notify_mode: all, mentions or off). The inbox row and the phone push come from the
+// notification job a moment later (internal/notify), from the same rules.
+func (s *Server) chatAlert(ctx context.Context, orgID, authorID, authorName, chID, body string, mentions []channels.Mention) {
+	listeners, err := s.channels.Listeners(ctx, chID, authorID)
+	if err != nil || len(listeners) == 0 {
+		return
+	}
+	named := map[string]bool{}
+	for _, m := range mentions {
+		if string(m.Type) == "principal" {
+			named[m.ID] = true
+		}
+	}
+	name, kind := "", ""
+	if c, err := s.channels.Get(ctx, orgID, authorID, chID); err == nil {
+		name, kind = c.Name, c.Kind
+		if kind == "dm" {
+			name = authorName
+		}
+	}
+	line := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(body, "\u200b", ""), "\n", " "))
+	if r := []rune(line); len(r) > 140 {
+		line = string(r[:140]) + "..."
+	}
+	for _, l := range listeners {
+		isNamed := named[l.PrincipalID]
+		if l.Mode == channels.NotifyOff || (l.Mode == channels.NotifyMentions && !isNamed) {
+			continue
+		}
+		data, _ := json.Marshal(map[string]any{"channel": chID, "name": name, "kind": kind, "author": authorName, "excerpt": line, "mention": isNamed})
+		s.hub.Publish(realtime.PersonTopic(l.PrincipalID), realtime.Event{Name: "chat", Data: string(data)})
+	}
+}
+
+// chatSetNotify saves how the person wants to hear about one conversation: default, all, mentions or off.
+func (s *Server) chatSetNotify(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	var in struct {
+		Mode string `json:"mode"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed"})
+		return
+	}
+	if err := s.channels.SetNotify(r.Context(), id.PrincipalID, r.PathValue("id"), in.Mode); err != nil {
+		s.chatErr(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]string{"mode": in.Mode})
 }
