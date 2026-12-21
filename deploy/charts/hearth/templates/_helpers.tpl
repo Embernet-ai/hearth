@@ -392,6 +392,9 @@ reason when there is none, so an install of Hearth with Private AI before its mo
 {{- define "hearth.assistant.speechModel" -}}
 {{- if .Values.assistant.privateAi.enabled -}}{{ .Values.assistant.speechModel | default .Values.assistant.privateAi.speechModel }}{{- else -}}{{ .Values.assistant.speechModel }}{{- end -}}
 {{- end }}
+{{- define "hearth.assistant.transcribeModel" -}}
+{{- if .Values.assistant.privateAi.enabled -}}{{ .Values.assistant.transcribeModel | default .Values.assistant.privateAi.transcribeModel }}{{- else -}}{{ .Values.assistant.transcribeModel }}{{- end -}}
+{{- end }}
 {{- define "hearth.assistant.model" -}}
 {{- if .Values.assistant.privateAi.enabled -}}{{ .Values.assistant.privateAi.model }}{{- else -}}{{ .Values.assistant.model }}{{- end -}}
 {{- end }}

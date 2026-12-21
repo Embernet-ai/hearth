@@ -284,6 +284,68 @@ func (s *Service) Join(ctx context.Context, orgID, principalID, name, id string)
 	return &Join{ID: m.ID, Recording: m.Recording, URL: s.cfg.URL, Token: tok, Room: m.Room, Title: m.Title, Host: host, DialIn: s.cfg.DialIn, Pin: m.Pin}, nil
 }
 
+// MaxBreakouts is the most breakout rooms one meeting makes.
+const MaxBreakouts = 20
+
+// Member says the person may be in this meeting, which is open, and whether they started it.
+func (s *Service) Member(ctx context.Context, orgID, principalID, id string) (host bool, err error) {
+	m, err := s.get(ctx, orgID, principalID, id)
+	if err != nil {
+		return false, err
+	}
+	if m.EndedAt != nil {
+		return false, ErrNotFound
+	}
+	return m.StartedBy == principalID, nil
+}
+
+// CloseBreakouts closes every breakout room of a meeting the person started. Whoever is in one is put back by their browser.
+func (s *Service) CloseBreakouts(ctx context.Context, orgID, principalID, id string) error {
+	host, err := s.Member(ctx, orgID, principalID, id)
+	if err != nil {
+		return err
+	}
+	if !host {
+		return fmt.Errorf("%w: only the person who started it closes the rooms", ErrInvalid)
+	}
+	m, err := s.get(ctx, orgID, principalID, id)
+	if err != nil {
+		return err
+	}
+	for n := 1; n <= MaxBreakouts; n++ {
+		_ = s.lk.deleteRoom(ctx, BreakoutRoom(m.Room, n), s.now())
+	}
+	return nil
+}
+
+// BreakoutRoom is the name of breakout room n of a meeting's room.
+func BreakoutRoom(room string, n int) string { return fmt.Sprintf("%s-b%d", room, n) }
+
+// BreakoutJoin is Join for breakout room n (1 to MaxBreakouts) of a meeting the person is in. The room is made by the server the first time somebody joins;
+// the host of the meeting is the host of its breakout rooms.
+func (s *Service) BreakoutJoin(ctx context.Context, orgID, principalID, name, id string, n int) (*Join, error) {
+	if !s.On() {
+		return nil, ErrOff
+	}
+	if n < 1 || n > MaxBreakouts {
+		return nil, ErrNotFound
+	}
+	m, err := s.get(ctx, orgID, principalID, id)
+	if err != nil {
+		return nil, err
+	}
+	if m.EndedAt != nil {
+		return nil, ErrNotFound
+	}
+	host := m.StartedBy == principalID
+	room := BreakoutRoom(m.Room, n)
+	tok, err := s.cfg.JoinToken(room, principalID, name, host, s.now(), 4*time.Hour)
+	if err != nil {
+		return nil, err
+	}
+	return &Join{ID: m.ID, URL: s.cfg.URL, Token: tok, Room: room, Title: m.Title, Host: host}, nil
+}
+
 // End closes the meeting for everybody. The person who started it ends it.
 func (s *Service) End(ctx context.Context, orgID, principalID, id string) error {
 	return s.end(ctx, orgID, principalID, id, false)
@@ -352,6 +414,12 @@ func (s *Service) finish(ctx context.Context, orgID, actorID string, m *Meeting,
 		return err
 	}
 	_ = s.lk.deleteRoom(ctx, m.Room, s.now())
+	// the breakout rooms close with the meeting, so nobody is left in one with nobody to come back to; the whole sweep is held to a few seconds
+	bg, stop := context.WithTimeout(ctx, 8*time.Second)
+	for n := 1; n <= MaxBreakouts; n++ {
+		_ = s.lk.deleteRoom(bg, BreakoutRoom(m.Room, n), s.now())
+	}
+	stop()
 	s.mu.Lock()
 	delete(s.emptySince, m.ID)
 	s.mu.Unlock()

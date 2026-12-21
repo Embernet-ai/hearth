@@ -1,10 +1,12 @@
 package assistant_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -124,5 +126,36 @@ func TestSpeechReadsInANamedVoiceFromTheMediaServer(t *testing.T) {
 	}
 	if _, _, err := svc.Speak(context.Background(), "o", "a", strings.Repeat("x", assistant.MaxSpeechChars+1), ""); err == nil {
 		t.Fatal("an over-long text was read")
+	}
+}
+
+// Captions: a short piece of audio goes to the model server's transcription route with the model's name, and the words come back.
+func TestTranscribePostsAudioAndReadsTheWords(t *testing.T) {
+	var gotModel, gotPath string
+	var gotLen int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			t.Error(err)
+		}
+		gotModel = r.FormValue("model")
+		f, _, err := r.FormFile("file")
+		if err == nil {
+			b, _ := io.ReadAll(f)
+			gotLen = len(b)
+		}
+		_, _ = w.Write([]byte(`{"text":" Hello from the plant floor. "}`))
+	}))
+	defer srv.Close()
+	c := assistant.New(assistant.Config{BaseURL: srv.URL + "/v1", Model: "m", MediaBaseURL: srv.URL + "/v1", TranscribeModel: "whisper-x"})
+	text, err := c.Transcribe(context.Background(), bytes.Repeat([]byte{1}, 200), "a.webm")
+	if err != nil || text != "Hello from the plant floor." || gotModel != "whisper-x" || gotPath != "/v1/audio/transcriptions" || gotLen != 200 {
+		t.Fatalf("%q %v | %s %s %d", text, err, gotModel, gotPath, gotLen)
+	}
+	if _, err := assistant.New(assistant.Config{BaseURL: srv.URL + "/v1", Model: "m"}).Transcribe(context.Background(), bytes.Repeat([]byte{1}, 200), "a.webm"); !errors.Is(err, assistant.ErrNoTranscribeModel) {
+		t.Fatalf("no model set: %v", err)
+	}
+	if _, err := c.Transcribe(context.Background(), []byte{1}, "a.webm"); err == nil {
+		t.Fatal("too little audio was sent on")
 	}
 }

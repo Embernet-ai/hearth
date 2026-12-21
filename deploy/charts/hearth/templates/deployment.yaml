@@ -247,8 +247,13 @@ spec:
             - name: HEARTH_ASSISTANT_SPEECH_MODEL
               value: {{ $spModel | quote }}
             {{- end }}
+            {{- $trModel := include "hearth.assistant.transcribeModel" . }}
+            {{- if and $aiURL $trModel }}
+            - name: HEARTH_ASSISTANT_TRANSCRIBE_MODEL
+              value: {{ $trModel | quote }}
+            {{- end }}
             {{- $mediaURL := include "hearth.assistant.mediaBaseUrl" . }}
-            {{- if and $aiURL $mediaURL (or $imgModel $spModel) }}
+            {{- if and $aiURL $mediaURL (or $imgModel $spModel $trModel) }}
             - name: HEARTH_ASSISTANT_MEDIA_BASE_URL
               value: {{ $mediaURL | quote }}
             {{- end }}

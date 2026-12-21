@@ -64,3 +64,15 @@ func TestNoServerNoToken(t *testing.T) {
 		t.Fatal("a short secret is not accepted")
 	}
 }
+
+func TestABreakoutRoomHasItsOwnNameAndToken(t *testing.T) {
+	if got := BreakoutRoom("abc123", 3); got != "abc123-b3" {
+		t.Fatalf("room name %q", got)
+	}
+	now := time.Unix(1_800_000_000, 0)
+	tok, _ := testCfg.JoinToken(BreakoutRoom("abc123", 2), "person-1", "Pat", false, now, time.Minute)
+	c, err := testCfg.Verify(tok, now)
+	if err != nil || c["video"].(map[string]any)["room"] != "abc123-b2" {
+		t.Fatalf("breakout token: %v %v", c, err)
+	}
+}

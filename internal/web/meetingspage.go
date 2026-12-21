@@ -5,10 +5,13 @@ package web
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
+	"github.com/Embernet-ai/hearth/internal/assistant"
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/meetings"
 )
@@ -27,6 +30,8 @@ type MeetPage struct {
 	Me string
 	// Admin is an admin or super admin, who may end any meeting going on.
 	Admin bool
+	// Captions says a transcription model is connected, so the room can write live captions.
+	Captions bool
 }
 
 func (s *Server) meetOn() bool { return s.meet != nil && s.meet.On() }
@@ -109,7 +114,7 @@ func (s *Server) getMeeting(w http.ResponseWriter, r *http.Request) {
 		s.meetErr(w, r, err)
 		return
 	}
-	s.render(w, r, "meeting", page{Title: j.Title, Meet: &MeetPage{On: true, Join: j, Me: id.PrincipalID, DialIn: j.DialIn}})
+	s.render(w, r, "meeting", page{Title: j.Title, Meet: &MeetPage{On: true, Join: j, Me: id.PrincipalID, DialIn: j.DialIn, Captions: s.ai != nil && s.ai.TranscribeEnabled()}})
 }
 
 // postMeetingVerb is end, record and record-stop on a meeting the person started.
@@ -147,4 +152,67 @@ func (s *Server) postMeetingVerb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/meetings/"+url.PathEscape(mid), http.StatusSeeOther)
+}
+
+// postMeetingBreakout gives a person in a meeting the address and token of one of its breakout rooms. The host decides who goes where, in the room; this
+// only lets somebody who may be in the meeting enter a room of it.
+func (s *Server) postMeetingBreakout(w http.ResponseWriter, r *http.Request) {
+	if !s.meetOn() {
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "meetings are not set up"})
+		return
+	}
+	id := auth.From(r.Context())
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such room"})
+		return
+	}
+	j, err := s.meet.BreakoutJoin(r.Context(), id.OrgID, id.PrincipalID, id.DisplayName, r.PathValue("id"), n)
+	if err != nil {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such room"})
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"url": j.URL, "token": j.Token, "room": n})
+}
+
+// postMeetingTranscribe turns a few seconds of one person's audio in a meeting into words with the company's own model. The words go back to that browser,
+// which tells the others over the room, so no audio and no text is kept.
+func (s *Server) postMeetingTranscribe(w http.ResponseWriter, r *http.Request) {
+	if !s.meetOn() || s.ai == nil || !s.ai.TranscribeEnabled() {
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "No transcription model is connected, so there are no captions.", "off": true})
+		return
+	}
+	id := auth.From(r.Context())
+	if _, err := s.meet.Member(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id")); err != nil {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such meeting"})
+		return
+	}
+	audio, err := io.ReadAll(http.MaxBytesReader(w, r.Body, assistant.MaxTranscribeBytes))
+	if err != nil || len(audio) == 0 {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "there was no audio"})
+		return
+	}
+	ctx, stop := s.assistContext(r)
+	defer stop()
+	text, err := s.ai.Transcribe(ctx, id.OrgID, id.PrincipalID, audio, "audio.webm")
+	if err != nil {
+		s.log.WarnContext(r.Context(), "meeting captions", "error", err)
+		s.writeJSON(w, http.StatusBadGateway, map[string]string{"error": "the model could not write captions"})
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]string{"text": text})
+}
+
+// postMeetingBreakoutsClose closes the breakout rooms of a meeting the person started.
+func (s *Server) postMeetingBreakoutsClose(w http.ResponseWriter, r *http.Request) {
+	if !s.meetOn() {
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "meetings are not set up"})
+		return
+	}
+	id := auth.From(r.Context())
+	if err := s.meet.CloseBreakouts(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id")); err != nil {
+		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "only the person who started the meeting closes its rooms"})
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
