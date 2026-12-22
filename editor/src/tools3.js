@@ -2,6 +2,7 @@
 // Grammar runs in the browser on rules written here. Voice typing sends a few seconds of microphone audio at a time to the company's own speech-to-text
 // model over Hearth's server, and keeps none of it. Define asks the model the company connected to Hearth's assistant.
 import { check } from './grammar.js'
+import { newWords } from './voicejoin.js'
 
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 const el = (tag, cls, text) => {
@@ -44,23 +45,23 @@ export function encodeWav(samples, rate) {
   return new Uint8Array(buf)
 }
 
-// a recorded piece (webm and opus in Chrome and Firefox) becomes 16 kHz mono WAV, the one thing every speech-to-text server takes
-async function toWav16k(blob) {
-  const AC = window.AudioContext || window.webkitAudioContext
-  const ctx = new AC()
-  try {
-    const dec = await ctx.decodeAudioData(await blob.arrayBuffer())
-    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(dec.duration * 16000)), 16000)
-    const src = off.createBufferSource()
-    src.buffer = dec
-    src.connect(off.destination)
-    src.start()
-    const out = await off.startRendering()
-    return new Blob([encodeWav(out.getChannelData(0), 16000)], { type: 'audio/wav' })
-  } finally {
-    ctx.close().catch(() => {})
+// resample mono samples from one rate to 16 kHz, the rate a speech-to-text model wants
+export function to16k(samples, rate) {
+  if (rate === 16000) return samples
+  const n = Math.floor((samples.length * 16000) / rate)
+  const out = new Float32Array(n)
+  const step = rate / 16000
+  for (let i = 0; i < n; i++) {
+    const x = i * step
+    const j = Math.floor(x)
+    const f = x - j
+    out[i] = samples[j] * (1 - f) + (samples[Math.min(j + 1, samples.length - 1)] || 0) * f
   }
+  return out
 }
+
+const WINDOW_SEC = 8 // each piece sent holds the last eight seconds heard
+const STEP_MS = 4000 // and a new one goes every four, so every word is in two pieces and none falls between
 
 // the grammar suggestions for every paragraph: where each one sits in the document, so Fix lands on the right words
 export function grammarIssues(doc) {
@@ -121,46 +122,74 @@ export function installTools3(Session) {
     if (this.voice) return this.stopVoice()
     const info = await this.assistInfo(true)
     if (!info.on || !info.transcribe) return this.setSaved(!info.on ? info.message : 'No speech-to-text model is connected to Hearth. An admin names one under Settings, Assistant.')
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return this.setSaved('This browser cannot use the microphone.')
+    const AC = window.AudioContext || window.webkitAudioContext
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !AC) return this.setSaved('This browser cannot use the microphone.')
     let stream
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     } catch (_) {
       return this.setSaved('Voice typing needs the microphone. Allow it for this site and try again.')
     }
-    const v = (this.voice = { stream, alive: true, rec: null })
+    const actx = new AC()
+    const src = actx.createMediaStreamSource(stream)
+    const proc = actx.createScriptProcessor(4096, 1, 1)
+    const mute = actx.createGain()
+    mute.gain.value = 0
+    const v = (this.voice = { stream, actx, src, proc, mute, chunks: [], total: 0, sent: 0, prev: '', chain: Promise.resolve(), alive: true })
+    proc.onaudioprocess = (ev) => {
+      const d = new Float32Array(ev.inputBuffer.getChannelData(0))
+      v.chunks.push(d)
+      v.total += d.length
+      // nothing older than one window is ever needed again
+      let keep = v.total
+      while (v.chunks.length > 1 && keep - v.chunks[0].length >= actx.sampleRate * WINDOW_SEC) keep -= v.chunks.shift().length
+    }
+    src.connect(proc)
+    proc.connect(mute)
+    mute.connect(actx.destination)
     this.setSaved('Voice typing is on: speak, and the words land at the cursor')
     this.voiceButtons(true)
-    // a few seconds at a time, each piece its own file, so the model hears whole sentences and nothing waits for the end
-    const cycle = () => {
-      if (!v.alive) return
-      const chunks = []
-      const rec = new MediaRecorder(stream)
-      v.rec = rec
-      rec.ondataavailable = (ev) => ev.data && ev.data.size && chunks.push(ev.data)
-      rec.onstop = async () => {
-        if (chunks.length) this.voiceSend(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))
-        if (v.alive) cycle()
-      }
-      rec.start()
-      v.timer = setTimeout(() => rec.state === 'recording' && rec.stop(), 6000)
+    v.timer = setInterval(() => this.voiceWindow(false), STEP_MS)
+  }
+
+  // voiceWindow sends the last eight seconds heard. Pieces go one at a time and in order, and each answer is typed after the words the one before it already typed.
+  P.voiceWindow = function (last) {
+    const v = this.voice
+    if (!v) return
+    const rate = v.actx.sampleRate
+    const fresh = v.total - v.sent
+    if (fresh < rate * (last ? 0.4 : 1.5)) return
+    let all = new Float32Array(v.chunks.reduce((n, c) => n + c.length, 0))
+    let at = 0
+    for (const c of v.chunks) {
+      all.set(c, at)
+      at += c.length
     }
-    cycle()
+    const win = all.subarray(Math.max(0, all.length - Math.round(rate * WINDOW_SEC)))
+    // the new audio alone decides whether anyone spoke, so a silent stretch sends nothing and asks the model for nothing
+    const tail = win.subarray(Math.max(0, win.length - fresh))
+    let sum = 0
+    for (let i = 0; i < tail.length; i++) sum += tail[i] * tail[i]
+    v.sent = v.total
+    if (Math.sqrt(sum / Math.max(1, tail.length)) < 0.006) return
+    const wav = new Blob([encodeWav(to16k(win, rate), 16000)], { type: 'audio/wav' })
+    v.chain = v.chain.then(() => this.voiceSend(wav)).catch(() => {})
   }
 
   P.voiceSend = async function (blob) {
-    if (blob.size < 2000) return // silence or a click
-    let wav = blob
-    try {
-      wav = await toWav16k(blob)
-    } catch (_) { /* a browser that cannot decode the piece sends it as it is */ }
-    const r = await fetch(`/documents/${this.id}/assist/transcribe`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': wav.type || 'audio/webm' }, body: wav })
+    const v = this.voice || this.voiceEnding
+    if (!v) return
+    const r = await fetch(`/documents/${this.id}/assist/transcribe`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': blob.type || 'audio/wav' }, body: blob })
     const j = await r.json().catch(() => ({}))
     if (r.status !== 200) {
-      this.stopVoice()
+      this.stopVoice(true)
       return this.setSaved(j.error || 'Voice typing stopped: the model could not hear it')
     }
-    const text = spoken((j.text || '').trim())
+    const heard = (j.text || '').trim()
+    if (!heard) return
+    const add = newWords(v.prev, heard)
+    v.prev = heard
+    const text = spoken(add.trim())
     if (!text) return
     const { state } = this.editor
     const before = state.doc.textBetween(Math.max(0, state.selection.from - 1), state.selection.from, '\n')
@@ -168,15 +197,25 @@ export function installTools3(Session) {
     this.editor.chain().focus().insertContent(lead + text).run()
   }
 
-  P.stopVoice = function () {
+  // stopping sends what was heard since the last piece, types its answer, and only then lets go of the microphone
+  P.stopVoice = async function (failed) {
     const v = this.voice
     if (!v) return
+    clearInterval(v.timer)
+    if (!failed) this.voiceWindow(true)
     v.alive = false
-    clearTimeout(v.timer)
-    if (v.rec && v.rec.state === 'recording') v.rec.stop()
-    for (const t of v.stream.getTracks()) t.stop()
     this.voice = null
+    this.voiceEnding = v
     this.voiceButtons(false)
+    try {
+      v.proc.disconnect()
+      v.src.disconnect()
+      v.mute.disconnect()
+    } catch (_) { /* already apart */ }
+    for (const t of v.stream.getTracks()) t.stop()
+    v.actx.close().catch(() => {})
+    if (!failed) await v.chain
+    this.voiceEnding = null
     this.setSaved('Voice typing is off')
   }
 
