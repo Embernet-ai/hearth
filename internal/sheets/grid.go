@@ -16,7 +16,7 @@ import (
 const (
 	// MaxRows and MaxCols bound a sheet so one body stays a size a browser can hold and the server can rewrite.
 	MaxRows = 100000
-	MaxCols = 702 // A to ZZ
+	MaxCols = 18278 // A to ZZZ, the same as Google Sheets
 	// StartRows and StartCols are what a new sheet shows.
 	StartRows = 100
 	StartCols = 26

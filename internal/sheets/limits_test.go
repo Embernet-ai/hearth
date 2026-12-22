@@ -6,16 +6,16 @@ import (
 	"time"
 )
 
-// A sheet holds 100,000 rows by 702 columns (A to ZZ), the shape Google's default limit allows for a normal sheet (support.google.com/docs/answer/37603, "Files you can store in Google Drive", sheets section).
+// A sheet holds 100,000 rows by 18,278 columns (A to ZZZ), the column count Google Sheets allows (support.google.com/docs/answer/37603, "Files you can store in Google Drive", sheets section).
 func TestSheetHoldsAHundredThousandRows(t *testing.T) {
-	if MaxRows != 100000 || MaxCols != 702 {
+	if MaxRows != 100000 || MaxCols != 18278 {
 		t.Fatalf("limits are %d by %d", MaxRows, MaxCols)
 	}
 	g := New()
 	for _, c := range []struct {
 		a  string
 		ok bool
-	}{{"ZZ100000", true}, {"A100001", false}, {"AAA1", false}, {"ZZ1", true}} {
+	}{{"ZZZ100000", true}, {"A100001", false}, {"AAAA1", false}, {"ZZZ1", true}, {"AAB1", true}} {
 		v := "1"
 		err := g.Apply(Op{T: "set", Cells: []SetCell{{C: c.a, V: &v}}})
 		if (err == nil) != c.ok {
@@ -49,5 +49,42 @@ func TestHundredThousandRowRecalc(t *testing.T) {
 	}
 	if d > 10*time.Second {
 		t.Errorf("recalc of 100,000 rows took %s", d)
+	}
+}
+
+// A formula reaches column ZZZ, and a sort and a save and load keep it.
+func TestColumnZZZFormulaSortAndRoundTrip(t *testing.T) {
+	g := New()
+	for i, v := range []string{"3", "1", "2"} {
+		r := strconv.Itoa(i + 1)
+		v := v
+		if err := g.Apply(Op{T: "set", Cells: []SetCell{{C: "ZZZ" + r, V: &v}, {C: "A" + r, V: &v}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := "=SUM(A1:ZZZ3)"
+	if err := g.Apply(Op{T: "set", Cells: []SetCell{{C: "ZZZ5", V: &f}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := NewEval(g).Cell("ZZZ5").Text(); got != "12" {
+		t.Fatalf("ZZZ5 = %s", got)
+	}
+	if err := g.Apply(Op{T: "sort", Merge: &Merge{R1: 0, C1: 0, R2: 2, C2: MaxCols - 1}, Keys: []SortKey{{Col: MaxCols - 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	h, err := Parse(g.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"1", "2", "3"} {
+		if got := NewEval(h).Cell("ZZZ" + strconv.Itoa(i+1)).Text(); got != want {
+			t.Errorf("ZZZ%d after sort and reload = %s, want %s", i+1, got, want)
+		}
+	}
+	if got := NewEval(h).Cell("ZZZ5").Text(); got != "12" {
+		t.Errorf("ZZZ5 after reload = %s", got)
+	}
+	if ColName(MaxCols-1) != "ZZZ" || g.Cols != MaxCols {
+		t.Fatalf("cols %d last %s", g.Cols, ColName(MaxCols-1))
 	}
 }
