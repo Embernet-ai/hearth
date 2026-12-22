@@ -309,10 +309,13 @@
  "RepError": "",
  "RepFrom": "",
  "RepMineToday": "",
+ "RepOpen": false,
  "RepPDFHref": "",
  "RepPeople": null,
  "RepPerson": "",
+ "RepRoll": null,
  "RepSpace": "",
+ "RepStatus": "",
  "RepTo": "",
  "RepTree": null,
  "Report": [
@@ -551,6 +554,8 @@
   }
  ],
  "Results": null,
+ "RollDay": "",
+ "RollToday": "",
  "Routes": null,
  "RuleRuns": null,
  "Rules": null,

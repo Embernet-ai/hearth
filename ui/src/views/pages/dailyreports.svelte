@@ -32,6 +32,50 @@
     </div>
   {/if}
 
+  {#if dot?.RepRoll}
+    <div  class="card rollcall"  data-rollcall>
+      <div  class="row spread">
+        <h3>See who filed for {dot?.RollDay} and who still owes a report</h3>
+        <form  method="get"  action="/reports/daily"  class="row rolldayform">
+          <input  type="hidden"  name="space"  value={S(dot?.RepSpace)}>
+          <input  type="hidden"  name="person"  value={S(dot?.RepPerson)}>
+          <input  type="hidden"  name="status"  value={S(dot?.RepStatus)}>
+          <input  type="hidden"  name="from"  value={S(dot?.RepFrom)}>
+          <input  type="hidden"  name="to"  value={S(dot?.RepTo)}>
+          <label  for="rr-day"  class="muted small">Day</label>
+          <input  id="rr-day"  type="date"  name="day"  value={S(dot?.RollDay)}  max={S(dot?.RollToday)}  onchange={(e) => e.currentTarget.form.requestSubmit()}>
+        </form>
+      </div>
+      {#if dot?.RepRoll?.Holiday}<p  class="muted small">Company holiday, so nobody owes a report and every team is clear.</p>{/if}
+      {#each F.rng(dot?.RepRoll?.Departments) as [kd, dd]}
+        <div  class="rolldept"  data-rolldept={S(dd?.Path)}>
+          <div  class="row spread rollhead">
+            <strong>{dd?.Path}</strong>
+            <span  class="muted small">
+              {#if F.len(dd?.Filed) + F.len(dd?.Missing)}{F.len(dd?.Filed)} of {F.len(dd?.Filed) + F.len(dd?.Missing)} filed{:else}Everyone here is clear for the day{/if}
+            </span>
+          </div>
+          <ul  class="rollpeople">
+            {#each F.rng(dd?.Missing) as [km, dm]}
+              <li><a  class="status blocked"  data-missing  href={("/reports/daily?person=" + S(dm?.ID))}>{dm?.Name}<span  class="rollnote">still owes a report</span></a></li>
+            {/each}
+            {#each F.rng(dd?.Filed) as [kf, df]}
+              <li><a  class={"status " + S((F.eq(df?.Status, "submitted") ? ("in_progress") : ("done")))}  data-filed  href={("/documents/" + S(df?.DocID))}>{df?.Name}<span  class="rollnote">{#if F.eq(df?.Status, "submitted")}waiting on approval{:else}filed{/if}</span></a></li>
+            {/each}
+            {#each F.rng(dd?.Exempt) as [ke, de]}
+              <li><span  class="status todo"  data-exempt>{de?.Name}<span  class="rollnote">{#if de?.ExemptUntil}not required until {de?.ExemptUntil}{:else}not required{/if}</span></span></li>
+            {/each}
+            {#each F.rng(dd?.Away) as [ka, da]}
+              <li><span  class="status todo"  data-away>{da?.Name}<span  class="rollnote">away today</span></span></li>
+            {/each}
+          </ul>
+        </div>
+      {:else}
+        <p  class="muted small">Choose another department to see who has filed and who is clear.</p>
+      {/each}
+    </div>
+  {/if}
+
   <form  method="get"  action="/reports/daily"  class="row card">
     <label  for="rr-space"  class="muted small">Department</label>
     <select  id="rr-space"  name="space">
@@ -47,6 +91,12 @@
         <option  value={S(d2?.ID)}  {...(F.t(F.eq(d2?.ID, dot?.RepPerson)) ? {"selected": true} : {})}>{d2?.Name}</option>
       {/each}
     </select>
+    <label  for="rr-status"  class="muted small">Status</label>
+    <select  id="rr-status"  name="status">
+      <option  value="">Every status</option>
+      <option  value="submitted"  {...(F.t(F.eq(dot?.RepStatus, "submitted")) ? {"selected": true} : {})}>Waiting for approval</option>
+      <option  value="approved"  {...(F.t(F.eq(dot?.RepStatus, "approved")) ? {"selected": true} : {})}>Approved</option>
+    </select>
     <label  for="rr-from"  class="muted small">From</label>
     <input  id="rr-from"  type="date"  name="from"  value={S(dot?.RepFrom)}>
     <label  for="rr-to"  class="muted small">To</label>
@@ -59,14 +109,16 @@
   <p  class="muted small">{F.len(dot?.RepEntries)} report{#if F.t(F.ne(F.len(dot?.RepEntries), 1))}s{/if}, {dot?.RepFrom} to {dot?.RepTo}. You see the reports you have access to.</p>
 
   {#each F.rng(dot?.RepEntries) as [k3, d3]}{@const v_e = d3}
-    <article  class="card">
-      <h3  class="row spread">
-        <span><a  href={("/documents/" + S(d3?.ID))}>{d3?.Day}</a> · {d3?.Author}</span>
-        <span>
+    <details  class="card repcard"  data-report={S(d3?.ID)}  {...(F.t(dot?.RepOpen) ? {"open": true} : {})}>
+      <summary  class="row spread">
+        <span  class="repwho"><a  href={("/documents/" + S(d3?.ID))}>{d3?.Day}</a> · {d3?.Author}</span>
+        <span  class="repmeta">
           <span  class="tag">{d3?.SpacePath}</span>
+          <span  class={"status " + S((F.eq(d3?.Status, "submitted") ? ("in_progress") : ("done")))}>{#if F.eq(d3?.Status, "submitted")}Waiting{#if d3?.Approver} for {d3?.Approver}{/if}{:else}Approved{/if}</span>
           <a  class="ghost small"  href={("/documents/" + S(d3?.ID) + "/report.pdf")}  download>PDF</a>
         </span>
-      </h3>
+        {#if d3?.Excerpt}<span  class="repexcerpt muted small">{d3?.Excerpt}</span>{/if}
+      </summary>
       {#if F.t(d3?.BodyHTML)}<div  class="prose">{@html d3?.BodyHTML}</div>{:else}<p  class="muted small">No text.</p>{/if}
       {#if F.t(d3?.Photos)}
         <p  class="muted small">Photos</p>
@@ -88,7 +140,7 @@
           {#each F.rng(d3?.Comments) as [k6, d6]}<li><strong>{d6?.AuthorName}</strong> {d6?.Body}</li>{/each}
         </ul>
       {/if}
-    </article>
+    </details>
   {:else}
     <p  class="muted">No reports in this range.</p>
   {/each}

@@ -17,6 +17,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -33,6 +34,8 @@ import (
 type reportView struct {
 	*docs.ReportEntry
 	BodyHTML template.HTML
+	// Excerpt is the first line or so of the text, for a report drawn closed.
+	Excerpt  string
 	Photos   []docs.Attachment
 	Files    []docs.Attachment
 	Comments []*channels.Message
@@ -240,6 +243,9 @@ func (s *Server) attachUpload(r *http.Request, id *auth.Identity, docID string, 
 func reportFilterFrom(r *http.Request) docs.ReportFilter {
 	q := r.URL.Query()
 	f := docs.ReportFilter{SpaceID: q.Get("space"), PersonID: q.Get("person")}
+	if st := q.Get("status"); st == "submitted" || st == "approved" {
+		f.Status = st
+	}
 	if uuid.Validate(f.SpaceID) != nil {
 		f.SpaceID = ""
 	}
@@ -270,7 +276,7 @@ func reportFilterFrom(r *http.Request) docs.ReportFilter {
 func (s *Server) reportViews(r *http.Request, id *auth.Identity, entries []*docs.ReportEntry) []*reportView {
 	out := make([]*reportView, 0, len(entries))
 	for _, e := range entries {
-		v := &reportView{ReportEntry: e}
+		v := &reportView{ReportEntry: e, Excerpt: excerpt(e.Body)}
 		v.BodyHTML = s.renderBody(r.Context(), id.OrgID, id.Subjects,
 			&docs.Document{ID: e.ID, Body: e.Body, BodyFormat: e.BodyFormat})
 		if atts, err := s.docs.Attachments(r.Context(), id.OrgID, id.Subjects, e.ID); err == nil {
@@ -301,8 +307,10 @@ func (s *Server) getDailyReports(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusInternalServerError, "could not load the reports")
 		return
 	}
-	p := page{Title: "Daily reports", RepSpace: f.SpaceID, RepFrom: f.From, RepTo: f.To, RepPerson: f.PersonID}
+	p := page{Title: "Daily reports", RepSpace: f.SpaceID, RepFrom: f.From, RepTo: f.To, RepPerson: f.PersonID, RepStatus: f.Status}
 	p.RepEntries = s.reportViews(r, id, entries)
+	p.RepOpen = len(entries) <= 3
+	s.fillRoll(r, id, &p)
 	if tree, err := s.plant.SpaceTree(r.Context(), id.OrgID, id.Subjects); err == nil {
 		p.RepTree = tree
 	}
@@ -323,6 +331,9 @@ func (s *Server) getDailyReports(w http.ResponseWriter, r *http.Request) {
 	}
 	if f.PersonID != "" {
 		q.Set("person", f.PersonID)
+	}
+	if f.Status != "" {
+		q.Set("status", f.Status)
 	}
 	p.RepPDFHref = template.URL("/reports/daily.pdf?" + q.Encode())
 	// The day's coverage, from the schedule, for the people who build it: a section of the same page.
@@ -457,4 +468,42 @@ func reportSpaceArg(space string) *string {
 		return nil
 	}
 	return &space
+}
+
+// fillRoll adds the roll call to the page: who has filed on the chosen day (today unless ?day= asks for another), by department, for the
+// departments the reader may see. The day has to be one in the last two months; anything else is today, as the filing form does.
+func (s *Server) fillRoll(r *http.Request, id *auth.Identity, p *page) {
+	if s.reportRoll == nil {
+		return
+	}
+	now := time.Now()
+	day := docs.ReportDay(now)
+	if v := r.URL.Query().Get("day"); v != "" {
+		if d, err := time.ParseInLocation("2006-01-02", v, docs.OfficeZone()); err == nil && v <= day && !d.Before(now.AddDate(0, 0, -62)) {
+			day = v
+		}
+	}
+	p.RollDay, p.RollToday = day, docs.ReportDay(now)
+	roll, err := s.reportRoll.ForDay(r.Context(), id.OrgID, id.PrincipalID, day, p.RepSpace, docs.OfficeZone())
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "daily report roll call", "error", err)
+		return
+	}
+	p.RepRoll = roll
+}
+
+var tagRE = regexp.MustCompile(`<[^>]*>`)
+
+// excerpt is the start of a report's text on one line: markup and runs of space removed, cut at 140 characters on a word.
+func excerpt(body string) string {
+	t := strings.Join(strings.Fields(tagRE.ReplaceAllString(body, " ")), " ")
+	r := []rune(t)
+	if len(r) <= 140 {
+		return t
+	}
+	cut := string(r[:140])
+	if i := strings.LastIndex(cut, " "); i > 80 {
+		cut = cut[:i]
+	}
+	return cut + "..."
 }

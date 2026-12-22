@@ -108,6 +108,9 @@ type ReportFilter struct {
 	PersonID string
 	// DocID narrows to one report, for the single-report PDF.
 	DocID string
+	// Status narrows to reports waiting for approval ("submitted") or already approved ("approved"); empty is both. A report with no
+	// approval row is an old one, and counts as approved.
+	Status string
 	// DaysOnly leaves the report text out: a count of the days filed (the dashboard's tile) reads one row per day, not every body.
 	DaysOnly bool
 }
@@ -124,6 +127,9 @@ type ReportEntry struct {
 	SpaceID    string
 	SpacePath  string
 	UpdatedAt  time.Time
+	// Status is "submitted" while the report waits for its approver and "approved" once it is; Approver is who it waits for.
+	Status   string
+	Approver string
 }
 
 // maxReports bounds one roll-up, so a wide date range cannot become a request
@@ -168,6 +174,10 @@ func (s *Service) Reports(ctx context.Context, orgID string, actor core.Subjects
 		args = append(args, f.PersonID)
 		where = append(where, fmt.Sprintf("d.created_by = $%d::uuid", len(args)))
 	}
+	if f.Status == "submitted" || f.Status == "approved" {
+		args = append(args, f.Status)
+		where = append(where, fmt.Sprintf("COALESCE(ra.status, 'approved') = $%d", len(args)))
+	}
 
 	bodyCol := "d.body"
 	if f.DaysOnly {
@@ -176,9 +186,12 @@ func (s *Service) Reports(ctx context.Context, orgID string, actor core.Subjects
 	rows, err := s.db.Query(ctx, with+`
 		SELECT d.id::text, d.title, `+bodyCol+`, d.body_format, COALESCE(d.space_id::text, ''),
 		       COALESCE(d.report_date::text, ''), d.updated_at, d.created_by::text,
-		       COALESCE(NULLIF(p.display_name, ''), d.created_by::text)
+		       COALESCE(NULLIF(p.display_name, ''), d.created_by::text),
+		       COALESCE(ra.status, 'approved'), CASE WHEN ra.status = 'submitted' THEN COALESCE(ap.display_name, '') ELSE '' END
 		  FROM documents d
 		  JOIN principals p ON p.id = d.created_by
+		  LEFT JOIN report_approvals ra ON ra.doc_id = d.id
+		  LEFT JOIN principals ap ON ap.id = ra.approver_id
 		 WHERE `+strings.Join(where, " AND ")+`
 		 ORDER BY d.report_date DESC NULLS LAST, 9, d.created_at
 		 LIMIT `+fmt.Sprint(maxReports), args...)
@@ -191,7 +204,7 @@ func (s *Service) Reports(ctx context.Context, orgID string, actor core.Subjects
 	for rows.Next() {
 		r := &ReportEntry{}
 		if err := rows.Scan(&r.ID, &r.Title, &r.Body, &r.BodyFormat, &r.SpaceID,
-			&r.Day, &r.UpdatedAt, &r.AuthorID, &r.Author); err != nil {
+			&r.Day, &r.UpdatedAt, &r.AuthorID, &r.Author, &r.Status, &r.Approver); err != nil {
 			return nil, fmt.Errorf("docs: scan report: %w", err)
 		}
 		out = append(out, r)

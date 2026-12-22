@@ -25,6 +25,11 @@ RepPDFHref
 RepTree
 RepPeople
 RepEntries
+RepStatus
+RollDay
+RollToday
+RepRoll
+RepOpen
 SvcRecords
 SvcEvents
 SvcDays
