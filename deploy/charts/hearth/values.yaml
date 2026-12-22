@@ -493,7 +493,7 @@ opensearch:
   image: opensearchproject/opensearch:2
   # busybox has sysctl and is 4 MB. The init container exists because OpenSearch
   # will not start with the default vm.max_map_count.
-  initImage: busybox:1.36
+  initImage: busybox:1.38.0
   # Heap, and only heap. Lucene wants the rest of the memory for the page cache,
   # so giving the JVM everything makes it slower rather than faster.
   javaOpts: "-Xms512m -Xmx512m"
@@ -911,7 +911,7 @@ readinessProbe:
 # This waits for the Service instead.
 waitForPostgres:
   enabled: true
-  image: busybox:1.36
+  image: busybox:1.38.0
 
 podSecurityContext:
   runAsNonRoot: true
