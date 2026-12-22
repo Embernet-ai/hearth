@@ -934,3 +934,22 @@ func TestDocsPushOfARichDocumentSendsMarkdownNotRich(t *testing.T) {
 		t.Fatal("no copy reached EmberOps")
 	}
 }
+
+// A document that exists only in Hearth's own store (never copied to EmberOPS) is archived in Hearth and the EmberOPS side has nothing to mark:
+// it used to try to create the record with the one field and fail on the missing subject, so the delete reported an error.
+func TestDeletingATaskEmberOPSNeverHadArchivesWithoutCreatingIt(t *testing.T) {
+	e := newEnv(t)
+	pg := newSpine()
+	s := &stores.Docs{Store: pg, Base: e.base, Dir: e.dir}
+	ctx := e.as("ann-tok")
+	task, err := pg.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindTask, Title: "Training: a course"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ctx, org, actor(ann), task.ID); err != nil {
+		t.Fatalf("the delete failed for a task EmberOPS never had: %v", err)
+	}
+	if n := len(e.f.All("Task")); n != 0 {
+		t.Errorf("%d tasks were made in EmberOPS by the archive, want none", n)
+	}
+}
