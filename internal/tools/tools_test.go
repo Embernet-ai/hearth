@@ -44,3 +44,10 @@ func TestWithPhoneAddsTheRungCard(t *testing.T) {
 		t.Error("PhoneBase should trim the slash")
 	}
 }
+
+func TestParseKeepsTheCategory(t *testing.T) {
+	got, err := Parse(`[{"name":"Ops","description":"Orders","href":"https://ops.example","category":"Run the plant floor"}]`)
+	if err != nil || len(got) != 1 || got[0].Category != "Run the plant floor" {
+		t.Fatalf("Parse = %+v, %v", got, err)
+	}
+}

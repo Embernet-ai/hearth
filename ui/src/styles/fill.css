@@ -364,3 +364,7 @@ main.fill > section.card > .card { margin-top: 0; }
 
 /* the closed drawer casts no shadow onto the page (it showed as a grey edge down the left of every phone screen) */
 @media (max-width: 860px) { .sidenav:not(.open) { box-shadow: none; } }
+
+/* Tools grouped under their headings: a heading carries what the group gets a person, and each group is its own grid of equal tiles */
+main[data-screen='tools'] .toolgroup { margin: var(--s-5) 0 var(--s-3); font-size: var(--t-md); }
+main[data-screen='tools'] .toolspage > h1 + .toolsgrid { margin-top: var(--s-3); }
