@@ -249,6 +249,29 @@ func (s *Server) allowSearchOrigin(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// siblingCORS lets the sites named in the config (Thoth and the other apps' top bars) call this route with the person's own Hearth
+// session and read the answer: the Notebook card, the Notes menu and the bell's count. Nothing is opened to any other origin. The
+// calls are simple requests (a form post, or JSON sent as text/plain), so the browser needs no preflight and the session cookie
+// only travels between sibling sites.
+func (s *Server) siblingCORS(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		s.allowSearchOrigin(w, r)
+		next(w, r)
+	}
+}
+
+// getInboxUnread answers GET /inbox/unread: how many alerts the person has not read, for the bell in another app's top bar.
+func (s *Server) getInboxUnread(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	n := 0
+	if id := auth.From(r.Context()); id != nil && s.inbox != nil {
+		if c, err := s.inbox.UnreadFor(r.Context(), id.Subjects); err == nil {
+			n = c
+		}
+	}
+	s.writeJSON(w, http.StatusOK, map[string]int{"unread": n})
+}
+
 func (s *Server) getSearchAPI(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	s.allowSearchOrigin(w, r)
