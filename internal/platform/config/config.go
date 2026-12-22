@@ -232,6 +232,9 @@ type Config struct {
 	AssistantSpeechModel  string
 	// AssistantTranscribeModel is the model that writes meeting captions from audio, on the same media server.
 	AssistantTranscribeModel string
+	// AssistantTranscribeURL is the full address speech-to-text is asked at when that is a different server from the media one, for example a
+	// whisper.cpp server at http://whisper.ns.svc:8080/inference. Empty means the media server's own /audio/transcriptions.
+	AssistantTranscribeURL string
 	// AssistantEmbedModel is the model the Notebook embeds with, on the same server.
 	AssistantEmbedModel string
 	AssistantModel      string
@@ -604,6 +607,12 @@ func Load() (*Config, error) {
 	cfg.AssistantImageModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_IMAGE_MODEL"))
 	cfg.AssistantSpeechModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_SPEECH_MODEL"))
 	cfg.AssistantTranscribeModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_TRANSCRIBE_MODEL"))
+	cfg.AssistantTranscribeURL = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_TRANSCRIBE_URL"))
+	if cfg.AssistantTranscribeURL != "" {
+		if u, err := url.Parse(cfg.AssistantTranscribeURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			fail("HEARTH_ASSISTANT_TRANSCRIBE_URL must be an http or https address, got %q", cfg.AssistantTranscribeURL)
+		}
+	}
 	cfg.AssistantMediaBaseURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_MEDIA_BASE_URL")), "/")
 	if cfg.AssistantMediaBaseURL != "" {
 		if u, err := url.Parse(cfg.AssistantMediaBaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

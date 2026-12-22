@@ -41,6 +41,8 @@ type Config struct {
 	SpeechModel string
 	// TranscribeModel is the model that turns meeting audio into live captions (POST {media}/audio/transcriptions). Empty means no captions.
 	TranscribeModel string
+	// TranscribeURL is the whole address audio is posted to when speech-to-text is its own server (a whisper.cpp server answers at /inference). Empty means {media}/audio/transcriptions.
+	TranscribeURL string
 	// APIKey is sent as a bearer token when set.
 	APIKey string
 	// Timeout bounds one call. A model on a GPU that is loading it can take minutes on its first answer.

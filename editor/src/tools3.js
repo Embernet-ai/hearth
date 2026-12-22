@@ -32,6 +32,36 @@ export function spoken(text) {
     .replace(/\s+\bsemicolon\b[.,]?/gi, ';')
 }
 
+// encodeWav writes mono samples (-1 to 1) as a 16-bit PCM WAV file, which a whisper.cpp server reads as it is
+export function encodeWav(samples, rate) {
+  const buf = new ArrayBuffer(44 + samples.length * 2)
+  const v = new DataView(buf)
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)) }
+  str(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); str(8, 'WAVE'); str(12, 'fmt ')
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true)
+  str(36, 'data'); v.setUint32(40, samples.length * 2, true)
+  for (let i = 0; i < samples.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i])) * 0x7fff, true)
+  return new Uint8Array(buf)
+}
+
+// a recorded piece (webm and opus in Chrome and Firefox) becomes 16 kHz mono WAV, the one thing every speech-to-text server takes
+async function toWav16k(blob) {
+  const AC = window.AudioContext || window.webkitAudioContext
+  const ctx = new AC()
+  try {
+    const dec = await ctx.decodeAudioData(await blob.arrayBuffer())
+    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(dec.duration * 16000)), 16000)
+    const src = off.createBufferSource()
+    src.buffer = dec
+    src.connect(off.destination)
+    src.start()
+    const out = await off.startRendering()
+    return new Blob([encodeWav(out.getChannelData(0), 16000)], { type: 'audio/wav' })
+  } finally {
+    ctx.close().catch(() => {})
+  }
+}
+
 // the grammar suggestions for every paragraph: where each one sits in the document, so Fix lands on the right words
 export function grammarIssues(doc) {
   const out = []
@@ -120,7 +150,11 @@ export function installTools3(Session) {
 
   P.voiceSend = async function (blob) {
     if (blob.size < 2000) return // silence or a click
-    const r = await fetch(`/documents/${this.id}/assist/transcribe`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'audio/webm' }, body: blob })
+    let wav = blob
+    try {
+      wav = await toWav16k(blob)
+    } catch (_) { /* a browser that cannot decode the piece sends it as it is */ }
+    const r = await fetch(`/documents/${this.id}/assist/transcribe`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': wav.type || 'audio/webm' }, body: wav })
     const j = await r.json().catch(() => ({}))
     if (r.status !== 200) {
       this.stopVoice()
