@@ -38,6 +38,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -798,15 +800,49 @@ func (s *Syncer) pushOne(ctx context.Context, c contact, l *link, types [][2]str
 	if cmid != 0 {
 		cm = cmid
 	}
-	if _, err := s.db.Exec(ctx, `INSERT INTO mautic_links (contact_id, org_id, mautic_id, payload_hash, segments, tags, company_mautic_id, pushed_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,now())
-		ON CONFLICT (contact_id) DO UPDATE SET mautic_id=EXCLUDED.mautic_id, payload_hash=EXCLUDED.payload_hash,
-		  segments=EXCLUDED.segments, tags=EXCLUDED.tags, company_mautic_id=EXCLUDED.company_mautic_id, pushed_at=now()`,
-		c.ID, s.org, mid, hash, keys, desiredTags, cm); err != nil {
+	if err := s.rememberContact(ctx, c, mid, hash, keys, desiredTags, cm); err != nil {
+		if errors.Is(err, errMauticIDHeld) {
+			s.rep.add("skip", "contact", c.ID, c.Name, err.Error())
+			return
+		}
 		s.rep.add("failed", "contact", c.ID, c.Name, "remember the Mautic id: "+err.Error())
 		return
 	}
 	s.rep.add(verb, "contact", c.ID, c.Name, fmt.Sprintf("mautic %d", mid))
+}
+
+// errMauticIDHeld says the Mautic contact is already linked to another live Hearth contact. It is not a failure of the job: two Hearth
+// contacts share one address, Mautic holds one contact for it, and the one that linked first keeps it.
+var errMauticIDHeld = errors.New("the Mautic contact for this address is already linked to another Hearth contact, which keeps it")
+
+// rememberContact writes the link between a Hearth contact and its Mautic contact. A Mautic id is linked to one Hearth contact only. When
+// another contact holds it and has been archived the link moves to this one, which stops an archived record's old link blocking the live
+// one (two proof customers failed every run of the hourly sync that way, 2026-12-22). When the holder is live it returns errMauticIDHeld.
+func (s *Syncer) rememberContact(ctx context.Context, c contact, mid int64, hash string, keys, tags []string, cm any) error {
+	const q = `INSERT INTO mautic_links (contact_id, org_id, mautic_id, payload_hash, segments, tags, company_mautic_id, pushed_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,now())
+		ON CONFLICT (contact_id) DO UPDATE SET mautic_id=EXCLUDED.mautic_id, payload_hash=EXCLUDED.payload_hash,
+		  segments=EXCLUDED.segments, tags=EXCLUDED.tags, company_mautic_id=EXCLUDED.company_mautic_id, pushed_at=now()`
+	_, err := s.db.Exec(ctx, q, c.ID, s.org, mid, hash, keys, tags, cm)
+	var pe *pgconn.PgError
+	if err == nil || !errors.As(err, &pe) || pe.Code != "23505" || pe.ConstraintName != "mautic_links_mautic_idx" {
+		return err
+	}
+	var holder string
+	var live bool
+	if err := s.db.QueryRow(ctx, `SELECT l.contact_id::text, (ct.id IS NOT NULL AND ct.deleted_at IS NULL)
+		FROM mautic_links l LEFT JOIN contacts ct ON ct.id = l.contact_id
+		WHERE l.org_id = $1 AND l.mautic_id = $2`, s.org, mid).Scan(&holder, &live); err != nil {
+		return err
+	}
+	if live && holder != c.ID {
+		return errMauticIDHeld
+	}
+	if _, err := s.db.Exec(ctx, `DELETE FROM mautic_links WHERE org_id = $1 AND mautic_id = $2 AND contact_id::text = $3`, s.org, mid, holder); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, q, c.ID, s.org, mid, hash, keys, tags, cm)
+	return err
 }
 
 // ensureDNC puts the Hearth opt-out on the Mautic contact if Mautic does not hold it. It reports false when the call failed.
