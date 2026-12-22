@@ -76,7 +76,7 @@ func (c *Client) Transcribe(ctx context.Context, audio []byte, filename string) 
 		return "", err
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
-	if c.cfg.APIKey != "" {
+	if c.cfg.APIKey != "" && strings.TrimSpace(c.cfg.TranscribeURL) == "" { // the model's key goes to the model server, never to a speech server at its own address
 		req.Header.Set("Authorization", "Bearer "+c.cfg.APIKey)
 	}
 	resp, err := c.hc.Do(req)
