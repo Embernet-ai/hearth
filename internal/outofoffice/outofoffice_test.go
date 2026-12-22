@@ -99,7 +99,9 @@ func TestOutOfOfficeExcusesTheRollCallAndEnds(t *testing.T) {
 	for i, p := range [][2]string{{owner, "Pat"}, {jeff, "Jeff"}, {sam, "Sam"}} {
 		exec(`INSERT INTO principals (id, org_id, kind, display_name, created_at) VALUES ($1, $2, 'user', $3, '2026-01-01'::timestamptz + $4 * interval '1 minute')`, p[0], org, p[1], i)
 	}
-	for id, em := range map[string]string{jeff: "jeff@example.test", sam: "sam@example.test"} {
+	// A domain of its own: the database is shared with other tests, whose people must not be read.
+	domain := "ooo-" + org[:8] + ".test"
+	for id, em := range map[string]string{jeff: "jeff@" + domain, sam: "sam@" + domain} {
 		exec(`INSERT INTO local_credentials (principal_id, org_id, email, password_hash, must_change_password) VALUES ($1, $2, $3, 'x', false)`, id, org, em)
 	}
 	t.Cleanup(func() {
@@ -108,9 +110,9 @@ func TestOutOfOfficeExcusesTheRollCallAndEnds(t *testing.T) {
 		}
 	})
 	// A responder from midnight 22 December to midnight 2 January: the last day out is 1 January.
-	svc := outofoffice.New(pools.Web, fake{"jeff@example.test": {{Source: "gmail",
+	svc := outofoffice.New(pools.Web, fake{"jeff@" + domain: {{Source: "gmail",
 		Start: time.Date(2026, 12, 22, 0, 0, 0, 0, ny), End: time.Date(2027, 1, 2, 0, 0, 0, 0, ny)}}}, slog.New(slog.NewTextHandler(os.Stderr, nil)))
-	res, err := svc.Sync(ctx, "example.test", time.Date(2026, 12, 22, 9, 0, 0, 0, ny), ny)
+	res, err := svc.Sync(ctx, domain, time.Date(2026, 12, 22, 9, 0, 0, 0, ny), ny)
 	if err != nil || res.People != 2 || res.Stretches != 1 || res.Failed != 0 {
 		t.Fatalf("sync = %+v, %v", res, err)
 	}
@@ -154,7 +156,7 @@ func TestOutOfOfficeExcusesTheRollCallAndEnds(t *testing.T) {
 	}
 	// A failed read keeps what the person had.
 	svc2 := outofoffice.New(pools.Web, failing{}, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError})))
-	if res, _ := svc2.Sync(ctx, "example.test", time.Date(2026, 12, 22, 9, 0, 0, 0, ny), ny); res.Failed != 2 {
+	if res, _ := svc2.Sync(ctx, domain, time.Date(2026, 12, 22, 9, 0, 0, 0, ny), ny); res.Failed != 2 {
 		t.Errorf("failed = %d", res.Failed)
 	}
 	if _, out, _ := svc.Out(ctx, jeff, "2026-12-23", ny); !out {
