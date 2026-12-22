@@ -121,6 +121,30 @@ func (s *Server) postReportsExempt(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// postReportSpace: POST /people/{id}/report-space, the department a person's daily reports file into. An empty choice hands it back to the
+// default rule. Owner or super admin only.
+func (s *Server) postReportSpace(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	err := s.auth.SetReportSpace(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), r.FormValue("space"))
+	switch {
+	case err == nil:
+		http.Redirect(w, r, backTo(r, "/people/"+r.PathValue("id")), http.StatusSeeOther)
+	case errors.Is(err, auth.ErrNotOwner):
+		s.fail(w, r, http.StatusForbidden, "only the owner or a super admin can change that")
+	case errors.Is(err, auth.ErrReportSpace):
+		s.fail(w, r, http.StatusBadRequest, "that is not a department")
+	case errors.Is(err, auth.ErrNoPerson):
+		s.fail(w, r, http.StatusNotFound, "no such person")
+	default:
+		s.log.ErrorContext(r.Context(), "set report department", "error", err)
+		s.fail(w, r, http.StatusInternalServerError, "could not change that")
+	}
+}
+
 // postPhone: POST /people/{id}/phone, the number on somebody's profile. A person sets their own and an owner or super admin anybody's.
 func (s *Server) postPhone(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())

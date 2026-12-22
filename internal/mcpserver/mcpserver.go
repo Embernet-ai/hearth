@@ -41,6 +41,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/hubassert"
+	"github.com/Embernet-ai/hearth/internal/mcpconn"
 	"github.com/Embernet-ai/hearth/internal/platform/buildinfo"
 	"github.com/Embernet-ai/hearth/internal/platform/httpx"
 	"github.com/Embernet-ai/hearth/internal/platform/tokens"
@@ -70,6 +71,12 @@ type Subjects interface {
 	SubjectsFor(ctx context.Context, orgID, principalID string) (core.Subjects, error)
 }
 
+// Connections is the register of assistants people connect (internal/mcpconn).
+type Connections interface {
+	Admit(ctx context.Context, orgID, principalID, clientID string, issuedAt int64) error
+	Touch(ctx context.Context, orgID, principalID, clientID string)
+}
+
 // Options are the server's dependencies.
 type Options struct {
 	Log *slog.Logger
@@ -95,6 +102,10 @@ type Options struct {
 	// Assertion verifies the Fireball Hub's assertion, the third way in: the Hub signs a person in at its own
 	// door and calls this endpoint as that person (internal/hubassert). Nil turns it off.
 	Assertion *hubassert.Verifier
+
+	// Connections, when set, is asked about every person's own assistant: whether the org allows them, whether this
+	// connection was revoked, and it is told each tool call. Nil leaves them all open and unrecorded.
+	Connections Connections
 
 	Agents   *agents.Service
 	Tools    *agents.Connector
@@ -177,6 +188,9 @@ func (s *Server) serverFor(r *http.Request) *sdk.Server {
 					}
 				}
 				text, refused := s.o.Tools.CallTool(ctx, c, name, args)
+				if s.o.Connections != nil && c.Person && clientID != "fireball-hub" {
+					s.o.Connections.Touch(ctx, c.OrgID, c.AgentID, clientID)
+				}
 				// One line per call: who, through which client, which tool, how
 				// it went. The audit trail for anything an assistant did.
 				s.o.Log.InfoContext(ctx, "mcp tool call",
@@ -289,6 +303,21 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 				s.o.Log.ErrorContext(r.Context(), "mcp subjects", "error", err)
 				writeError(w, http.StatusInternalServerError, "internal error", "the request could not be completed")
 				return
+			}
+			if s.o.Connections != nil {
+				if err := s.o.Connections.Admit(r.Context(), org, principal, claims.ClientID, claims.IssuedAt); err != nil {
+					switch {
+					case errors.Is(err, mcpconn.ErrOff):
+						writeError(w, http.StatusForbidden, "not permitted", err.Error())
+					case errors.Is(err, mcpconn.ErrRevoked):
+						s.challenge(w, "invalid_token", err.Error())
+					default:
+						s.o.Log.ErrorContext(r.Context(), "mcp connection check failed", "error", err)
+						w.Header().Set("Retry-After", "2")
+						writeError(w, http.StatusServiceUnavailable, "try again", "the connection could not be checked just now")
+					}
+					return
+				}
 			}
 			c = &agents.Caller{
 				OrgID: org, AgentID: principal, AgentName: name, Person: true,

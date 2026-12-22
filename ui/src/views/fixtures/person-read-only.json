@@ -1,5 +1,6 @@
 {
  "AI": null,
+ "AIConnect": null,
  "APIBase": "",
  "APIScopes": null,
  "APITokens": null,
@@ -352,6 +353,7 @@
   "LastLoginAt": null,
   "Phone": "",
   "PrincipalID": "p1",
+  "ReportSpaceID": "",
   "ReportsExempt": false,
   "ReportsExemptUntil": "",
   "Status": "active"
@@ -373,6 +375,7 @@
    "LastLoginAt": null,
    "Phone": "",
    "PrincipalID": "p1",
+   "ReportSpaceID": "",
    "ReportsExempt": false,
    "ReportsExemptUntil": "",
    "Status": "active"

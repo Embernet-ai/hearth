@@ -337,6 +337,19 @@
         <button  type="submit"  class="ghost small">Save</button>
         <span  class="muted small">The Machine never lists them as owing a report and no count names them. With a date they owe reports again on that day; with none the exemption has no end. A report they do file still counts as filed.</span>
       </form>
+      <form  method="post"  action={"/people/" + S(v_id) + "/report-space"}  class="row"  data-report-space>
+        <input  type="hidden"  name="back"  value={S(v_back)}>
+        <label  class="small">Daily reports file into
+          <select  name="space">
+            <option  value=""  selected={!F.t(v_p?.ReportSpaceID)}>The default department</option>
+            {#each F.rng(dot?.ReportSpaceOptions) as [k9, sp9]}
+            <option  value={sp9.ID}  selected={S(v_p?.ReportSpaceID) === S(sp9.ID)}>{sp9.Name}</option>
+            {/each}
+          </select>
+        </label>
+        <button  type="submit"  class="ghost small">Save</button>
+        <span  class="muted small">Where their daily report goes, from the web form, hearthctl and their assistant. The default is the department they file into most.</span>
+      </form>
     </div>
   {/if}
 

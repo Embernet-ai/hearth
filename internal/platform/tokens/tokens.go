@@ -66,6 +66,9 @@ type Claims struct {
 	// which identity it acted as.
 	ClientID string `json:"azp"`
 
+	// IssuedAt is when the token was made (iat, unix seconds), so a connection revoked later turns away the tokens it already holds.
+	IssuedAt int64 `json:"iat"`
+
 	// RealmAccess carries the realm roles the provider asserts.
 	//
 	// Never an authorisation input. What a caller may do comes from grants held

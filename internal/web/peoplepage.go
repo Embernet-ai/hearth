@@ -159,6 +159,13 @@ func (s *Server) getPerson(w http.ResponseWriter, r *http.Request) {
 	}
 	s.askAboutAccess(r, &p, want)
 	s.accessTree(r, &p, want)
+	if s.plant != nil {
+		if id := auth.From(r.Context()); id != nil {
+			if tree, err := s.plant.SpaceTree(r.Context(), id.OrgID, id.Subjects); err == nil {
+				p.ReportSpaceOptions = tree
+			}
+		}
+	}
 	s.render(w, r, "person", p)
 }
 

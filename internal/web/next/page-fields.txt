@@ -385,6 +385,7 @@ ChatPane
 Write
 WSImport
 AI
+AIConnect
 MX
 Meet
 MeetingsOn

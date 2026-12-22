@@ -64,6 +64,8 @@ type Person struct {
 	ReportsExempt bool
 	// ReportsExemptUntil is the first day an exempt person owes reports again; empty means the exemption has no end.
 	ReportsExemptUntil string
+	// ReportSpaceID is the department this person's daily reports file into, set by an admin; empty leaves it to the default rule (hearth_report_home).
+	ReportSpaceID string
 	// Guest marks somebody from outside the company who signed in with the guest role.
 	Guest bool
 	// Phone is the number on file for reaching them, empty when there is none.
@@ -398,7 +400,7 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT p.id::text, p.display_name, p.status, p.created_at,
 		       COALESCE(lc.email::text, ui.email::text, ''),
-		       GREATEST(lc.last_login_at, ui.last_seen), p.contractor, p.guest, p.reports_exempt, COALESCE(to_char(p.reports_exempt_until, 'YYYY-MM-DD'), ''), p.phone
+		       GREATEST(lc.last_login_at, ui.last_seen), p.contractor, p.guest, p.reports_exempt, COALESCE(to_char(p.reports_exempt_until, 'YYYY-MM-DD'), ''), p.phone, COALESCE(p.report_space_id::text, '')
 		FROM principals p
 		LEFT JOIN local_credentials lc ON lc.principal_id = p.id
 		LEFT JOIN (
@@ -417,7 +419,7 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 	for rows.Next() {
 		var p Person
 		if err := rows.Scan(&p.PrincipalID, &p.DisplayName, &p.Status,
-			&p.CreatedAt, &p.Email, &p.LastLoginAt, &p.Contractor, &p.Guest, &p.ReportsExempt, &p.ReportsExemptUntil, &p.Phone); err != nil {
+			&p.CreatedAt, &p.Email, &p.LastLoginAt, &p.Contractor, &p.Guest, &p.ReportsExempt, &p.ReportsExemptUntil, &p.Phone, &p.ReportSpaceID); err != nil {
 			return nil, fmt.Errorf("auth: scan person: %w", err)
 		}
 		p.IsOwner = p.PrincipalID == owner
@@ -547,6 +549,60 @@ func (s *Service) SetReportsExempt(ctx context.Context, orgID, actorID, principa
 		EntityType: "principal", EntityID: principalID,
 		Before: map[string]any{"reports_exempt": before, "reports_exempt_until": beforeUntil},
 		After:  map[string]any{"reports_exempt": on, "reports_exempt_until": until},
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ErrReportSpace is a department that is not one in this organisation.
+var ErrReportSpace = errors.New("auth: that is not a department")
+
+// SetReportSpace sets the department a person's daily reports file into, or clears it (spaceID empty) so the default rule decides. Owner
+// or super admin only, and written to the audit log with the old and new department.
+func (s *Service) SetReportSpace(ctx context.Context, orgID, actorID, principalID, spaceID string) error {
+	admin, err := s.IsAdmin(ctx, orgID, actorID)
+	if err != nil {
+		return err
+	}
+	if !admin {
+		return ErrNotOwner
+	}
+	spaceID = strings.TrimSpace(spaceID)
+	if spaceID != "" {
+		var ok bool
+		if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM spaces WHERE id = $1::uuid AND org_id = $2 AND deleted_at IS NULL)`, spaceID, orgID).Scan(&ok); err != nil || !ok {
+			return ErrReportSpace
+		}
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("auth: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var before string
+	err = tx.QueryRow(ctx, `SELECT COALESCE(report_space_id::text, '') FROM principals WHERE id = $1::uuid AND org_id = $2 AND kind = 'user' FOR UPDATE`,
+		principalID, orgID).Scan(&before)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNoPerson
+	}
+	if err != nil {
+		return fmt.Errorf("auth: read report department: %w", err)
+	}
+	if before == spaceID {
+		return tx.Commit(ctx)
+	}
+	var arg any
+	if spaceID != "" {
+		arg = spaceID
+	}
+	if _, err := tx.Exec(ctx, `UPDATE principals SET report_space_id = $3::uuid, updated_at = now() WHERE id = $1::uuid AND org_id = $2`, principalID, orgID, arg); err != nil {
+		return fmt.Errorf("auth: set report department: %w", err)
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{
+		OrgID: orgID, ActorID: actorID, Action: audit.ActionPersonReportSpace,
+		EntityType: "principal", EntityID: principalID,
+		Before: map[string]any{"report_space_id": before}, After: map[string]any{"report_space_id": spaceID},
 	}); err != nil {
 		return err
 	}

@@ -69,6 +69,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/mailsettings"
 	"github.com/Embernet-ai/hearth/internal/maint"
 	"github.com/Embernet-ai/hearth/internal/mautic"
+	"github.com/Embernet-ai/hearth/internal/mcpconn"
 	"github.com/Embernet-ai/hearth/internal/mcpserver"
 	"github.com/Embernet-ai/hearth/internal/notebook"
 	"github.com/Embernet-ai/hearth/internal/notify"
@@ -815,6 +816,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("notebook: %w", err)
 	}
+	mcpConnSvc := mcpconn.New(pools.Web)
 	aiSvc, err := assistant.NewService(aiClient, mcpSrv, aiAudit)
 	if err != nil {
 		return fmt.Errorf("assistant: %w", err)
@@ -842,7 +844,7 @@ func run() error {
 		DeptRequests: set.DeptReqs,
 		Teams:        set.Teams, Audit: auditSvc, SCIM: scimSvc, Authz: azSvc,
 		CRMForms: crmFormsFor(formsClient), CRMMarketing: crmMarketingFor(pools, marketingClient), Audience: audSvc, MailTools: mailToolsSvc, Marketing: marketingClient, Remote: remoteArchive, Forms: formsClient, Social: socialClient, GitHub: github.NewService(pools.Web, githubSealer(box), nil), Tools: toolCards, PhoneURL: tools.PhoneBase(cfg.PhoneURL),
-		Calendar: set.Calendar, DAV: davPW, DAVServer: davServer, Google: googleSvc, Microsoft: msSvc, Connect: connectSvc, Box: sealerOf(box),
+		Calendar: set.Calendar, DAV: davPW, DAVServer: davServer, Google: googleSvc, Microsoft: msSvc, Connect: connectSvc, MCPConn: mcpConnSvc, MCPURL: strings.TrimSuffix(cfg.MCPPublicURL.String(), "/") + mcpserver.Path, MCPClientID: "hearth-mcp", MCPAudience: cfg.MCPAudience, MCPRole: cfg.MCPRequiredRole, Box: sealerOf(box),
 		Queue: queue, Relay: relay, Hub: hub, Collab: collabEngine, Comments: commentSvc, Notes: quicknotes.New(pools.Web, azSvc), Sites: sitesSvc, DLP: dlp.New(pools.Web), DeckQA: deckQASvc, DeckPub: deckPubSvc, ESign: esignSvc, OIDC: oidcRP,
 		OIDCName: cfg.OIDCName, HideLocalLogin: !cfg.LocalLoginForm,
 		NotifyDB: pools.Web, WorkerOn: cfg.WorkerEnabled,
@@ -976,7 +978,8 @@ func run() error {
 		hubVerifier = v
 	}
 	mcpHandlers := mcpserver.New(mcpserver.Options{
-		Log: log.With("surface", "mcp"), Verifier: mcpVerifier, Assertion: hubVerifier, PublicURL: cfg.MCPPublicURL,
+		Connections: mcpConnSvc,
+		Log:         log.With("surface", "mcp"), Verifier: mcpVerifier, Assertion: hubVerifier, PublicURL: cfg.MCPPublicURL,
 		Issuer: strings.TrimSuffix(cfg.OIDCIssuer, "/"), RequiredRole: cfg.MCPRequiredRole,
 		Agents: agentsSvc, Tools: mcpSrv, People: authSvc, Subjects: azSvc,
 	}).Handlers()
