@@ -4,7 +4,7 @@
   // is the server's own per-task check, so a task you may not edit is skipped and the line below says how many and why. One Undo per change.
   let { ids, targets = [], onclear }: { ids: string[]; targets?: { id: string; title: string }[]; onclear: () => void } = $props();
 
-  type Opt = { statuses: string[]; priorities: { value: number; label: string }[]; people: { id: string; name: string }[]; spaces: { id: string; name: string }[]; fields: { id: string; label: string; type: string; options: string[] }[] };
+  type Opt = { statuses: string[]; priorities: { value: number; label: string }[]; people: { id: string; name: string }[]; spaces: { id: string; name: string }[]; fields: { id: string; label: string; type: string; options: string[] }[]; types?: string[]; tags?: { id: string; name: string }[] };
   let opts = $state<Opt | null>(null);
   let menu = $state('');
   let busy = $state(false);
@@ -15,6 +15,11 @@
   let fieldId = $state('');
   let fieldVal = $state('');
   let target = $state('');
+  let startDay = $state('');
+  let tagName = $state('');
+  let hours = $state('');
+  let copy = $state({ subtasks: false, comments: false, attachments: false });
+  const chosen = $derived(targets.filter((t) => ids.includes(t.id)));
   const label = (s: string) => s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
   async function load() {
@@ -69,7 +74,9 @@
       <button type="button" class="chip tb" onclick={() => open('prio')} aria-expanded={menu === 'prio'}>Priority</button>
       <button type="button" class="chip tb" onclick={() => open('move')} aria-expanded={menu === 'move'}>Move</button>
       <button type="button" class="chip tb" onclick={() => open('more')} aria-expanded={menu === 'more'}>More</button>
-      <button type="button" class="chip tb" disabled={busy} onclick={() => run({ duplicate: true })}>Duplicate</button>
+      <button type="button" class="chip tb" onclick={() => open('tags')} aria-expanded={menu === 'tags'}>Tags</button>
+      <button type="button" class="chip tb" onclick={() => open('type')} aria-expanded={menu === 'type'}>Type</button>
+      <button type="button" class="chip tb" onclick={() => open('dup')} aria-expanded={menu === 'dup'}>Duplicate</button>
       <button type="button" class="chip tb danger" disabled={busy} onclick={() => run({ archive: true })}>Archive</button>
       <button type="button" class="ghost small bulkx" onclick={onclear} aria-label="Clear the selection" title="Clear the selection (Esc)">&times;</button>
     {/if}
@@ -95,7 +102,41 @@
           <select bind:value={target} aria-label="Parent task"><option value="">Choose a task</option>{#each others as t}<option value={t.id}>{t.title}</option>{/each}</select>
           <button type="button" disabled={!target} onclick={() => run({ parent: target })}>Convert to subtask</button>
           <button type="button" class="ghost" onclick={() => run({ parent: '' })}>Make top-level tasks</button>
+        {:else if menu === 'tags'}
+          <input list="bulk-tags" bind:value={tagName} placeholder="Tag name" aria-label="Tag name">
+          <datalist id="bulk-tags">{#each opts?.tags ?? [] as t}<option value={t.name}></option>{/each}</datalist>
+          <button type="button" disabled={!tagName.trim()} onclick={() => run({ tags_add: [tagName.trim()] })}>Add tag</button>
+          <button type="button" class="ghost" disabled={!tagName.trim()} onclick={() => run({ tags_remove: [tagName.trim()] })}>Remove tag</button>
+        {:else if menu === 'type'}
+          {#each opts?.types ?? [] as t}<button type="button" class="ghost" onclick={() => run({ type: t })}>{label(t)}</button>{/each}
+        {:else if menu === 'dup'}
+          <label class="check"><input type="checkbox" bind:checked={copy.subtasks}> Subtasks</label>
+          <label class="check"><input type="checkbox" bind:checked={copy.comments}> Comments</label>
+          <label class="check"><input type="checkbox" bind:checked={copy.attachments}> Attachments</label>
+          <button type="button" onclick={() => run({ duplicate: true, copy })}>Duplicate</button>
+        {:else if menu === 'start'}
+          <input type="date" bind:value={startDay} aria-label="Start date">
+          <button type="button" disabled={!startDay} onclick={() => run({ start_on: startDay })}>Set start date</button>
+          <button type="button" class="ghost" onclick={() => run({ start_on: '' })}>Clear start date</button>
+        {:else if menu === 'est'}
+          <input type="number" min="0" step="0.25" bind:value={hours} placeholder="Hours" aria-label="Time estimate in hours">
+          <button type="button" disabled={hours === ''} onclick={() => run({ estimate_minutes: Math.round(Number(hours) * 60) })}>Set estimate</button>
+          <button type="button" class="ghost" onclick={() => run({ estimate_minutes: 0 })}>Clear estimate</button>
+        {:else if menu === 'lists'}
+          <p class="muted small">Also show in a list</p>
+          {#each opts?.spaces ?? [] as s}
+            <button type="button" class="ghost" onclick={() => run({ lists_add: [s.id] })}>Add to {s.name}</button>
+            <button type="button" class="ghost" onclick={() => run({ lists_remove: [s.id] })}>Remove from {s.name}</button>
+          {/each}
+        {:else if menu === 'merge'}
+          <p class="muted small">Keep this task; fold the other selected tasks into it</p>
+          <select bind:value={target} aria-label="Task to keep"><option value="">Choose the task to keep</option>{#each chosen as t}<option value={t.id}>{t.title}</option>{/each}</select>
+          <button type="button" disabled={!target || ids.length < 2} onclick={() => run({ merge_into: target })}>Merge tasks</button>
         {:else if menu === 'more'}
+          <button type="button" class="ghost" onclick={() => open('start')}>Start date</button>
+          <button type="button" class="ghost" onclick={() => open('est')}>Time estimate</button>
+          <button type="button" class="ghost" onclick={() => open('lists')}>Add to lists</button>
+          <button type="button" class="ghost" onclick={() => open('merge')}>Merge tasks</button>
           <button type="button" class="ghost" onclick={() => open('watch')}>Watchers</button>
           <p class="muted small">Blocked by</p>
           <select bind:value={target} aria-label="Blocking task"><option value="">Choose a task</option>{#each others as t}<option value={t.id}>{t.title}</option>{/each}</select>

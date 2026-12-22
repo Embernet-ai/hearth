@@ -44,7 +44,7 @@ func setup(t *testing.T) *fx {
 	}
 	az := authz.New(pools.Web)
 	svc := docs.New(pools.Web, az)
-	f := &fx{t: t, pools: pools, svc: svc, bulk: tasks.New(pools.Web, svc, nil, nil, nil), org: uuid.NewString(), alice: uuid.NewString(), dave: uuid.NewString()}
+	f := &fx{t: t, pools: pools, svc: svc, bulk: tasks.New(pools.Web, svc, nil, nil, nil, az), org: uuid.NewString(), alice: uuid.NewString(), dave: uuid.NewString()}
 	exec := func(q string, a ...any) {
 		if _, err := pools.Web.Exec(ctx, q, a...); err != nil {
 			t.Fatal(err)
@@ -57,6 +57,10 @@ func setup(t *testing.T) *fx {
 		for _, q := range []string{
 			`SELECT audit_purge_org($1)`,
 			`DELETE FROM task_bulk_batches WHERE org_id=$1`,
+			`DELETE FROM messages WHERE org_id=$1`,
+			`DELETE FROM task_tag_links WHERE tag_id IN (SELECT id FROM task_tags WHERE org_id=$1)`,
+			`DELETE FROM task_tags WHERE org_id=$1`,
+			`DELETE FROM checklist_items WHERE document_id IN (SELECT id FROM documents WHERE org_id=$1)`,
 			`DELETE FROM entity_links WHERE org_id=$1`,
 			`DELETE FROM outbox WHERE org_id=$1`,
 			`DELETE FROM grants WHERE org_id=$1`,

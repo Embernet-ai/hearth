@@ -470,7 +470,7 @@ func New(d Deps) (*Server, error) {
 		notifyDB: d.NotifyDB, searchDB: d.NotifyDB, workerOn: d.WorkerOn, log: d.Log,
 	}
 	if d.NotifyDB != nil && d.Docs != nil {
-		s.tasks = tasks.New(d.NotifyDB, d.Docs, d.Plant, d.Notify, d.Audit)
+		s.tasks = tasks.New(d.NotifyDB, d.Docs, d.Plant, d.Notify, d.Audit, d.Authz)
 	}
 	if d.Auth != nil {
 		s.directory = d.Auth
@@ -1675,6 +1675,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /app/people", s.getAppPeople)
 	authed.HandleFunc("GET /app/tasks/bulk/options", s.getAppTaskBulkOptions)
 	authed.HandleFunc("POST /app/tasks/bulk", s.postAppTaskBulk)
+	authed.HandleFunc("GET /app/tasks/meta", s.getAppTaskMeta)
 	authed.HandleFunc("POST /app/tasks/bulk/undo", s.postAppTaskBulkUndo)
 	authed.HandleFunc("GET /app/forms", s.getAppForms)
 	authed.HandleFunc("GET /app/university", s.getAppUniversity)

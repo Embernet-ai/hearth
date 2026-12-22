@@ -47,6 +47,12 @@ func (s *Server) getAppTaskBulkOptions(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out["fields"] = fields
+	out["types"] = tasks.Types
+	if s.tasks != nil {
+		if tags, err := s.tasks.Tags(r.Context(), id.OrgID); err == nil {
+			out["tags"] = tags
+		}
+	}
 	s.writeJSON(w, http.StatusOK, out)
 }
 
@@ -96,4 +102,24 @@ func (s *Server) postAppTaskBulkUndo(w http.ResponseWriter, r *http.Request) {
 	}
 	s.notify(id.OrgID, "documents")
 	s.writeJSON(w, http.StatusOK, res)
+}
+
+// getAppTaskMeta: GET /app/tasks/meta?id=, a task's type, planned start, estimate, tags and extra lists, for a task the person can see.
+func (s *Server) getAppTaskMeta(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	docID := r.URL.Query().Get("id")
+	if s.tasks == nil {
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "not available here"})
+		return
+	}
+	if _, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, docID); err != nil {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such task"})
+		return
+	}
+	ms, err := s.tasks.Of(r.Context(), id.OrgID, []string{docID})
+	if err != nil || ms[docID] == nil {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such task"})
+		return
+	}
+	s.writeJSON(w, http.StatusOK, ms[docID])
 }

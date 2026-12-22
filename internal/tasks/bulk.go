@@ -42,11 +42,12 @@ type Service struct {
 	plant Mover
 	inbox *notify.Service
 	audit *audit.Service
+	az    *authz.Service
 }
 
 // New builds it. inbox and plant may be nil: the watcher and space actions then skip every task with a reason.
-func New(db *pgxpool.Pool, d docs.Store, p Mover, inbox *notify.Service, a *audit.Service) *Service {
-	return &Service{db: db, docs: d, plant: p, inbox: inbox, audit: a}
+func New(db *pgxpool.Pool, d docs.Store, p Mover, inbox *notify.Service, a *audit.Service, az *authz.Service) *Service {
+	return &Service{db: db, docs: d, plant: p, inbox: inbox, audit: a, az: az}
 }
 
 // Op is what to do to every selected task. A field left nil or empty is left alone. Archive and Duplicate are done last.
@@ -65,6 +66,15 @@ type Op struct {
 	WatchersRemove  []string          `json:"watchers_remove,omitempty"`
 	BlockedBy       *string           `json:"blocked_by,omitempty"` // a task id that blocks each selected task
 	Duplicate       bool              `json:"duplicate,omitempty"`
+	Copy            CopyOptions       `json:"copy,omitempty"`
+	Type            *string           `json:"type,omitempty"`             // task, milestone, bug, feature or request
+	StartOn         *string           `json:"start_on,omitempty"`         // YYYY-MM-DD, or "" to clear
+	Estimate        *int              `json:"estimate_minutes,omitempty"` // minutes; 0 clears
+	TagsAdd         []string          `json:"tags_add,omitempty"`         // tag names; a new name makes the tag
+	TagsRemove      []string          `json:"tags_remove,omitempty"`      // tag names
+	ListsAdd        []string          `json:"lists_add,omitempty"`        // space ids to also show the task in
+	ListsRemove     []string          `json:"lists_remove,omitempty"`
+	MergeInto       *string           `json:"merge_into,omitempty"` // the task to keep; every other selected task is folded into it
 	Archive         bool              `json:"archive,omitempty"`
 }
 
@@ -86,22 +96,32 @@ type Result struct {
 
 // snap is what one task was before the change, only for the fields the change touched.
 type snap struct {
-	ID        string            `json:"id"`
-	Status    *string           `json:"status,omitempty"`
-	Started   *time.Time        `json:"started,omitempty"`
-	Completed *time.Time        `json:"completed,omitempty"`
-	Children  map[string]string `json:"children,omitempty"` // subtasks a status change moved, and what each was
-	Priority  *int16            `json:"priority,omitempty"`
-	Assignees *[]string         `json:"assignees,omitempty"`
-	Primary   string            `json:"primary,omitempty"`
-	Due       **string          `json:"due,omitempty"`
-	Parent    **string          `json:"parent,omitempty"`
-	Space     **string          `json:"space,omitempty"`
-	Props     map[string]string `json:"props,omitempty"`
-	Watching  map[string]bool   `json:"watching,omitempty"`
-	BlockedBy *string           `json:"blocked_by,omitempty"`
-	Archived  bool              `json:"archived,omitempty"`
-	CopyOf    string            `json:"copy_of,omitempty"` // set on a duplicate: undo archives it
+	ID         string            `json:"id"`
+	Status     *string           `json:"status,omitempty"`
+	Started    *time.Time        `json:"started,omitempty"`
+	Completed  *time.Time        `json:"completed,omitempty"`
+	Children   map[string]string `json:"children,omitempty"` // subtasks a status change moved, and what each was
+	Priority   *int16            `json:"priority,omitempty"`
+	Assignees  *[]string         `json:"assignees,omitempty"`
+	Primary    string            `json:"primary,omitempty"`
+	Due        **string          `json:"due,omitempty"`
+	Parent     **string          `json:"parent,omitempty"`
+	Space      **string          `json:"space,omitempty"`
+	Props      map[string]string `json:"props,omitempty"`
+	Watching   map[string]bool   `json:"watching,omitempty"`
+	BlockedBy  *string           `json:"blocked_by,omitempty"`
+	Archived   bool              `json:"archived,omitempty"`
+	CopyOf     string            `json:"copy_of,omitempty"`
+	TypeWas    *string           `json:"type_was,omitempty"`
+	StartSet   bool              `json:"start_set,omitempty"`
+	StartWas   *string           `json:"start_was,omitempty"`
+	EstSet     bool              `json:"est_set,omitempty"`
+	EstWas     *int              `json:"est_was,omitempty"`
+	TagsAdded  []string          `json:"tags_added,omitempty"`
+	TagsGone   []string          `json:"tags_gone,omitempty"`
+	ListsAdded []string          `json:"lists_added,omitempty"`
+	ListsGone  []string          `json:"lists_gone,omitempty"`
+	Merge      *merged           `json:"merge,omitempty"` // set on a duplicate: undo archives it
 }
 
 func reasonOf(err error) string {
@@ -112,6 +132,8 @@ func reasonOf(err error) string {
 		return "only its creator, a manager of its department or an admin can do that"
 	case errors.Is(err, docs.ErrConflict):
 		return "someone changed it at the same moment"
+	case errors.Is(err, pgx.ErrNoRows):
+		return "it is not a task"
 	case errors.Is(err, docs.ErrLocked):
 		return "it is locked for signatures"
 	default:
@@ -145,6 +167,34 @@ func (s *Service) Apply(ctx context.Context, orgID string, actor core.Subjects, 
 			due = &t
 		} else {
 			return nil, errors.New("the due date is not a date")
+		}
+	}
+	var startOn *time.Time
+	startSet := op.StartOn != nil
+	if startSet {
+		if v := strings.TrimSpace(*op.StartOn); v != "" {
+			t, err := time.Parse("2006-01-02", v)
+			if err != nil {
+				return nil, errors.New("the start date is not a date")
+			}
+			startOn = &t
+		}
+	}
+	if op.Type != nil && !validType(*op.Type) {
+		return nil, errors.New("that is not a task type")
+	}
+	var addTags, dropTags []string
+	for _, n := range op.TagsAdd {
+		tid, err := s.ensureTag(ctx, orgID, n)
+		if err != nil {
+			return nil, err
+		}
+		addTags = append(addTags, tid)
+	}
+	for _, n := range op.TagsRemove {
+		var tid string
+		if err := s.db.QueryRow(ctx, `SELECT id::text FROM task_tags WHERE org_id = $1 AND lower(name) = lower($2) AND archived_at IS NULL`, orgID, strings.TrimSpace(n)).Scan(&tid); err == nil {
+			dropTags = append(dropTags, tid)
 		}
 	}
 	res := &Result{Skipped: []Skip{}}
@@ -328,14 +378,79 @@ func (s *Service) Apply(ctx context.Context, orgID string, actor core.Subjects, 
 			}
 		}
 
+		if op.Type != nil {
+			if was, err := s.setType(ctx, orgID, actor, id, *op.Type); err != nil {
+				skip("type", err)
+			} else {
+				sn.TypeWas = &was
+				note("type", map[string]any{"type": was}, map[string]any{"type": *op.Type})
+			}
+		}
+		if startSet {
+			if was, err := s.setStart(ctx, orgID, actor, id, startOn); err != nil {
+				skip("start date", err)
+			} else {
+				sn.StartSet, sn.StartWas = true, was
+				note("start", map[string]any{"start": was}, map[string]any{"start": op.StartOn})
+			}
+		}
+		if op.Estimate != nil {
+			var to *int
+			if *op.Estimate > 0 {
+				to = op.Estimate
+			}
+			if was, err := s.setEstimate(ctx, orgID, actor, id, to); err != nil {
+				skip("time estimate", err)
+			} else {
+				sn.EstSet, sn.EstWas = true, was
+				note("estimate", map[string]any{"minutes": was}, map[string]any{"minutes": to})
+			}
+		}
+		if len(addTags) > 0 || len(dropTags) > 0 {
+			a, err1 := s.linkTags(ctx, actor, id, addTags)
+			g, err2 := s.unlinkTags(ctx, actor, id, dropTags)
+			if err1 != nil || err2 != nil {
+				skip("tags", errors.Join(err1, err2))
+			}
+			if len(a)+len(g) > 0 {
+				sn.TagsAdded, sn.TagsGone = a, g
+				note("tags", map[string]any{"removed": g}, map[string]any{"added": a})
+			}
+		}
+		if len(op.ListsAdd) > 0 || len(op.ListsRemove) > 0 {
+			a, err1 := s.addLists(ctx, orgID, actor, id, op.ListsAdd)
+			g, err2 := s.dropLists(ctx, actor, id, op.ListsRemove)
+			if err1 != nil || err2 != nil {
+				skip("lists", errors.Join(err1, err2))
+			}
+			if len(a)+len(g) > 0 {
+				sn.ListsAdded, sn.ListsGone = a, g
+				note("lists", map[string]any{"removed": g}, map[string]any{"added": a})
+			}
+		}
+		if op.MergeInto != nil && *op.MergeInto != "" && *op.MergeInto != id {
+			if m, err := s.merge(ctx, orgID, actor, id, *op.MergeInto); err != nil {
+				skip("merge", err)
+			} else {
+				sn.Merge = m
+				note("merge", nil, map[string]any{"into": *op.MergeInto})
+				if s.audit != nil {
+					_ = s.audit.Access(ctx, audit.Entry{OrgID: orgID, ActorID: principal, Action: "task.bulk.merge",
+						EntityType: string(core.EntityDocument), EntityID: *op.MergeInto, After: map[string]any{"merged": id}})
+				}
+			}
+		}
+
 		if op.Duplicate {
-			cp, err := s.duplicate(ctx, orgID, actor, d)
+			made, err := s.duplicateWith(ctx, orgID, actor, d, op.Copy)
 			if err != nil {
 				skip("duplicate", err)
 			} else {
-				res.Created = append(res.Created, cp.ID)
-				snaps = append(snaps, snap{ID: cp.ID, CopyOf: id})
-				note("duplicate", nil, map[string]any{"copy": cp.ID})
+				res.Created = append(res.Created, made[0])
+				for _, mid := range made {
+					snaps = append(snaps, snap{ID: mid, CopyOf: id})
+				}
+				note("duplicate", nil, map[string]any{"copy": made[0]})
 			}
 		}
 
@@ -423,6 +538,62 @@ func (s *Service) Undo(ctx context.Context, orgID string, actor core.Subjects, b
 				res.Applied++
 			}
 			continue
+		}
+		if sn.Merge != nil {
+			if f := s.unmerge(ctx, orgID, actor, sn.Merge); len(f) > 0 {
+				fail("merge", errors.New("part of it"))
+			} else {
+				note("merge")
+			}
+			if ok {
+				res.Applied++
+			}
+			continue
+		}
+		if sn.TypeWas != nil {
+			if _, err := s.setType(ctx, orgID, actor, sn.ID, *sn.TypeWas); err != nil {
+				fail("type", err)
+			} else {
+				note("type")
+			}
+		}
+		if sn.StartSet {
+			var to *time.Time
+			if sn.StartWas != nil {
+				if t, err := time.Parse("2006-01-02", *sn.StartWas); err == nil {
+					to = &t
+				}
+			}
+			if _, err := s.setStart(ctx, orgID, actor, sn.ID, to); err != nil {
+				fail("start date", err)
+			} else {
+				note("start date")
+			}
+		}
+		if sn.EstSet {
+			if _, err := s.setEstimate(ctx, orgID, actor, sn.ID, sn.EstWas); err != nil {
+				fail("time estimate", err)
+			} else {
+				note("time estimate")
+			}
+		}
+		if len(sn.TagsAdded)+len(sn.TagsGone) > 0 {
+			_, e1 := s.unlinkTags(ctx, actor, sn.ID, sn.TagsAdded)
+			_, e2 := s.linkTags(ctx, actor, sn.ID, sn.TagsGone)
+			if e1 != nil || e2 != nil {
+				fail("tags", errors.Join(e1, e2))
+			} else {
+				note("tags")
+			}
+		}
+		if len(sn.ListsAdded)+len(sn.ListsGone) > 0 {
+			_, e1 := s.dropLists(ctx, actor, sn.ID, sn.ListsAdded)
+			_, e2 := s.addLists(ctx, orgID, actor, sn.ID, sn.ListsGone)
+			if e1 != nil || e2 != nil {
+				fail("lists", errors.Join(e1, e2))
+			} else {
+				note("lists")
+			}
 		}
 		if sn.Archived {
 			if _, err := s.docs.Unarchive(ctx, orgID, actor, sn.ID); err != nil {
@@ -537,6 +708,12 @@ func describe(op Op) string {
 	add(len(op.WatchersAdd)+len(op.WatchersRemove) > 0, "watchers")
 	add(op.BlockedBy != nil, "dependency")
 	add(op.Duplicate, "duplicate")
+	add(op.Type != nil, "type")
+	add(op.StartOn != nil, "start date")
+	add(op.Estimate != nil, "time estimate")
+	add(len(op.TagsAdd)+len(op.TagsRemove) > 0, "tags")
+	add(len(op.ListsAdd)+len(op.ListsRemove) > 0, "lists")
+	add(op.MergeInto != nil, "merge")
 	add(op.Archive, "archive")
 	return strings.Join(parts, ", ")
 }

@@ -352,7 +352,7 @@ class MainActivity : ComponentActivity() {
             runCatching { withContext(Dispatchers.IO) { api.undoBulkTasks(b) } }
                 .onSuccess { bulkNote = "Undone for ${it.optInt("applied")} tasks"; batch = ""; load() }.onFailure { bulkNote = it.message ?: "Could not undo" }
         }
-        if (dialog.isNotEmpty()) BulkDialog(dialog, bulkOpts, list.filter { it.optString("id") !in picked }.map { it.optString("id") to it.optString("title") }, onPick = { op -> dialog = ""; bulk(op) }, onDismiss = { dialog = "" })
+        if (dialog.isNotEmpty()) BulkDialog(dialog, bulkOpts, (if (dialog == "merge") list.filter { it.optString("id") in picked } else list.filter { it.optString("id") !in picked }).map { it.optString("id") to it.optString("title") }, onPick = { op -> dialog = ""; bulk(op) }, onDismiss = { dialog = "" })
         val listPane: @Composable () -> Unit = {
             LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (waiting > 0) item { Text("$waiting waiting to send", color = MaterialTheme.colorScheme.primary) }
@@ -408,9 +408,15 @@ class MainActivity : ComponentActivity() {
                                     DropdownMenuItem(text = { Text("Convert to subtask") }, onClick = { openDialog("parent") })
                                     DropdownMenuItem(text = { Text("Set dependency") }, onClick = { openDialog("dep") })
                                     DropdownMenuItem(text = { Text("Custom field") }, onClick = { openDialog("field") })
+                                    DropdownMenuItem(text = { Text("Tags") }, onClick = { openDialog("tags") })
+                                    DropdownMenuItem(text = { Text("Task type or milestone") }, onClick = { openDialog("type") })
+                                    DropdownMenuItem(text = { Text("Start date") }, onClick = { openDialog("start") })
+                                    DropdownMenuItem(text = { Text("Time estimate") }, onClick = { openDialog("est") })
+                                    DropdownMenuItem(text = { Text("Also show in a list") }, onClick = { openDialog("lists") })
+                                    DropdownMenuItem(text = { Text("Merge tasks") }, onClick = { openDialog("merge") })
                                 }
                             }
-                            OutlinedButton(onClick = { bulk(JSONObject().put("duplicate", true)) }) { Text("Duplicate") }
+                            OutlinedButton(onClick = { openDialog("dup") }) { Text("Duplicate") }
                             OutlinedButton(onClick = { bulk(JSONObject().put("archive", true)) }) { Text("Archive") }
                         }
                     }
