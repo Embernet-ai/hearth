@@ -1598,6 +1598,16 @@ export function installExtras(Session) {
     ['Numbered list', 'Ctrl+Shift+7'], ['Bulleted list', 'Ctrl+Shift+8'], ['Checklist', 'Ctrl+Shift+9'], ['Increase indent', 'Ctrl+]'], ['Decrease indent', 'Ctrl+['],
     ['Page break', 'Ctrl+Enter'], ['Footnote', 'Ctrl+Alt+F'], ['Comment', 'Ctrl+Alt+M'], ['Compact controls', 'Ctrl+Shift+F'], ['Search the menus', 'Alt+/'], ['Voice typing', 'Ctrl+Shift+S'], ['Print', 'Ctrl+P'], ['This list', 'Ctrl+/'],
     ['Leave the editor', 'Ctrl+Shift+M, or Escape then Tab'],
+    ['Save', 'Ctrl+S'], ['Open the documents list', 'Ctrl+O'], ['Find', 'Ctrl+F'], ['Find again, find previous', 'Ctrl+G, Ctrl+Shift+G'], ['Menu search', 'Alt+/, Alt+Z, Alt+Shift+Z'],
+    ['Edit, suggest, view', 'Ctrl+Alt+Shift+Z, X, C'], ['Zoom in, out, 100%', 'Ctrl++, Ctrl+-, Ctrl+0'], ['Version history', 'Ctrl+Alt+Shift+H'], ['Spelling and grammar', 'Ctrl+Alt+X, F7'],
+    ['Define', 'Ctrl+Shift+Y'], ['Word count', 'Ctrl+Shift+C'], ['Toggle a checkbox', 'Ctrl+Alt+Enter'], ['Menus', 'Alt+F, E, V, I, O (Format), T, H'], ['Strikethrough', 'Alt+Shift+5, Ctrl+Shift+X'],
+    ['Copy, paste text formatting', 'Ctrl+Alt+C, Ctrl+Alt+V'], ['Clear formatting', 'Ctrl+\\, Ctrl+Space'], ['Bigger, smaller text', 'Ctrl+Shift+., Ctrl+Shift+,'], ['Normal text, headings 1 to 6', 'Ctrl+Alt+0, Ctrl+Alt+1 to 6'],
+    ['Move paragraph up, down', 'Ctrl+Shift+Up, Ctrl+Shift+Down'], ['Open link', 'Alt+Enter'], ['Picture alt text', 'Ctrl+Alt+Y'], ['Picture larger, smaller', 'Ctrl+Alt+K, Ctrl+Alt+J (B, W wide; I, Q tall)'],
+    ['Rotate picture 15, 1 degrees', 'Alt+Left or Right, Alt+Shift+Left or Right'], ['Next, previous tab', 'Ctrl+Shift+Page Down, Ctrl+Shift+Page Up'], ['Comments', 'Ctrl+Alt+Shift+A'],
+    ['Next, previous heading, picture, list, item, link, bookmark, comment, footnote, suggestion', 'Ctrl+Alt+N or P, then H, G, O, I, L, B, C, F, U (1 to 6 for a heading level)'],
+    ['Select none', 'Ctrl+Alt+U then A'], ['Outline', 'Ctrl+Alt+A then H'], ['Header, footer', 'Ctrl+Alt+O then H, F'], ['Read selection, from cursor, location, formatting', 'Ctrl+Alt+A then X, R, L, F'],
+    ['Table: next, previous table', 'Ctrl+Alt+Shift+N or P, then T'], ['Table: start, end, column, row moves', 'Ctrl+Alt+Shift+T then S, D, I, K, B, V, J, L, M, G, E'],
+    ['Select list item, level', 'Ctrl+Alt+Shift+E then I, O'],
   ]
   P.shortcutsDialog = function () {
     const t = el('table', 'rd-keys')
