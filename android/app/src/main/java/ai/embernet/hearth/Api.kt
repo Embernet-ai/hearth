@@ -38,6 +38,7 @@ class Api(private val store: Store) {
 
     /** Changes many tasks at once: ids and one op (status, priority, due, assignees_add, assignees_remove, duplicate, archive). The answer carries a batch id for the undo. */
     fun bulkTasks(ids: List<String>, op: JSONObject): JSONObject = post("/app/tasks/bulk", JSONObject().put("ids", JSONArray(ids)).put("op", op))
+    fun bulkTaskOptions(): JSONObject = get("/app/tasks/bulk/options")
     fun undoBulkTasks(batch: String): JSONObject = post("/app/tasks/bulk/undo", JSONObject().put("batch", batch))
 
     fun whoami(): JSONObject = get("/api/v1/whoami")

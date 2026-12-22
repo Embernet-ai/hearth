@@ -316,6 +316,8 @@ class MainActivity : ComponentActivity() {
         var bulkNote by remember { mutableStateOf("") }
         var batch by remember { mutableStateOf("") }
         var menu by remember { mutableStateOf("") }
+        var dialog by remember { mutableStateOf("") }
+        var bulkOpts by remember { mutableStateOf<BulkOptions?>(null) }
         var open by remember { mutableStateOf<JSONObject?>(null) }
         var list by remember { mutableStateOf(listOf<JSONObject>()) }
         var err by remember { mutableStateOf("") }
@@ -340,11 +342,17 @@ class MainActivity : ComponentActivity() {
                     load()
                 }.onFailure { bulkNote = it.message ?: "Could not change them" }
         }
+        fun openDialog(kind: String) = scope.launch {
+            menu = ""
+            if (bulkOpts == null) runCatching { withContext(Dispatchers.IO) { BulkOptions.of(api.bulkTaskOptions()) } }.onSuccess { bulkOpts = it }
+            dialog = kind
+        }
         fun undo() = scope.launch {
             val b = batch
             runCatching { withContext(Dispatchers.IO) { api.undoBulkTasks(b) } }
                 .onSuccess { bulkNote = "Undone for ${it.optInt("applied")} tasks"; batch = ""; load() }.onFailure { bulkNote = it.message ?: "Could not undo" }
         }
+        if (dialog.isNotEmpty()) BulkDialog(dialog, bulkOpts, list.filter { it.optString("id") !in picked }.map { it.optString("id") to it.optString("title") }, onPick = { op -> dialog = ""; bulk(op) }, onDismiss = { dialog = "" })
         val listPane: @Composable () -> Unit = {
             LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (waiting > 0) item { Text("$waiting waiting to send", color = MaterialTheme.colorScheme.primary) }
@@ -390,6 +398,16 @@ class MainActivity : ComponentActivity() {
                                 DropdownMenu(expanded = menu == "who", onDismissRequest = { menu = "" }) {
                                     DropdownMenuItem(text = { Text("Add me") }, onClick = { bulk(JSONObject().put("assignees_add", org.json.JSONArray().put(store.me))) })
                                     DropdownMenuItem(text = { Text("Remove me") }, onClick = { bulk(JSONObject().put("assignees_remove", org.json.JSONArray().put(store.me))) })
+                                    DropdownMenuItem(text = { Text("Pick people") }, onClick = { openDialog("who") })
+                                }
+                            }
+                            Box {
+                                OutlinedButton(onClick = { menu = "more" }) { Text("More") }
+                                DropdownMenu(expanded = menu == "more", onDismissRequest = { menu = "" }) {
+                                    DropdownMenuItem(text = { Text("Move to a space") }, onClick = { openDialog("move") })
+                                    DropdownMenuItem(text = { Text("Convert to subtask") }, onClick = { openDialog("parent") })
+                                    DropdownMenuItem(text = { Text("Set dependency") }, onClick = { openDialog("dep") })
+                                    DropdownMenuItem(text = { Text("Custom field") }, onClick = { openDialog("field") })
                                 }
                             }
                             OutlinedButton(onClick = { bulk(JSONObject().put("duplicate", true)) }) { Text("Duplicate") }

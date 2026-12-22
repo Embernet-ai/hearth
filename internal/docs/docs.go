@@ -552,6 +552,8 @@ type TaskPatch struct {
 	// real ones and they are the difference between a history and a snapshot.
 	StartedAt   *time.Time
 	CompletedAt *time.Time
+	// ClearStarted empties the start. A bulk undo uses it to put back a task that had never been started.
+	ClearStarted bool
 
 	// KeepSubtasks stops a status change from moving the task's open subtasks. Only an
 	// import sets it: a history brought over from elsewhere says what was
@@ -678,6 +680,7 @@ func (s *Service) Update(ctx context.Context, orgID string, actor core.Subjects,
 			    -- started and finished; deriving now() over the top of that
 			    -- turns a history into a snapshot taken on migration day.
 			    started_at = CASE
+			        WHEN $10 THEN NULL
 			        WHEN $8::timestamptz IS NOT NULL THEN $8
 			        WHEN COALESCE($1, status) IN ('in_progress','done')
 			            THEN COALESCE(started_at, now())
@@ -688,7 +691,7 @@ func (s *Service) Update(ctx context.Context, orgID string, actor core.Subjects,
 			        ELSE NULL END
 			WHERE document_id=$7`,
 			t.Status, t.Priority, t.ClearAssignee, t.AssigneeID,
-			t.ClearDue, t.DueAt, id, t.StartedAt, t.CompletedAt); err != nil {
+			t.ClearDue, t.DueAt, id, t.StartedAt, t.CompletedAt, t.ClearStarted); err != nil {
 			return nil, fmt.Errorf("docs: update task fields: %w", err)
 		}
 	}

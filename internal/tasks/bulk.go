@@ -52,6 +52,8 @@ func New(db *pgxpool.Pool, d docs.Store, p Mover, inbox *notify.Service, a *audi
 // Op is what to do to every selected task. A field left nil or empty is left alone. Archive and Duplicate are done last.
 type Op struct {
 	Status          *string           `json:"status,omitempty"`
+	Started         *time.Time        `json:"started,omitempty"`
+	Completed       *time.Time        `json:"completed,omitempty"`
 	Priority        *int16            `json:"priority,omitempty"`
 	AssigneesAdd    []string          `json:"assignees_add,omitempty"`
 	AssigneesRemove []string          `json:"assignees_remove,omitempty"`
@@ -86,6 +88,8 @@ type Result struct {
 type snap struct {
 	ID        string            `json:"id"`
 	Status    *string           `json:"status,omitempty"`
+	Started   *time.Time        `json:"started,omitempty"`
+	Completed *time.Time        `json:"completed,omitempty"`
 	Children  map[string]string `json:"children,omitempty"` // subtasks a status change moved, and what each was
 	Priority  *int16            `json:"priority,omitempty"`
 	Assignees *[]string         `json:"assignees,omitempty"`
@@ -202,6 +206,7 @@ func (s *Service) Apply(ctx context.Context, orgID string, actor core.Subjects, 
 				if op.Status != nil {
 					st := d.Task.Status
 					sn.Status = &st
+					sn.Started, sn.Completed = d.Task.StartedAt, d.Task.CompletedAt
 					sn.Children = map[string]string{}
 					for _, cid := range closed.IDs {
 						if was, ok := kids[cid]; ok {
@@ -436,6 +441,9 @@ func (s *Service) Undo(ctx context.Context, orgID string, actor core.Subjects, b
 				}
 			}
 			if sn.Status != nil {
+				// The start and the finish go back too, so a task reopened from done is not left with a finish time from the change.
+				patch.StartedAt, patch.CompletedAt = sn.Started, sn.Completed
+				patch.ClearStarted = sn.Started == nil
 				patch.KeepSubtasks = true // the subtasks are put back one by one below
 			}
 			if _, err := s.docs.Update(ctx, orgID, actor, sn.ID, docs.UpdateParams{Task: patch}); err != nil {
