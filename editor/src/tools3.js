@@ -2,7 +2,7 @@
 // Grammar runs in the browser on rules written here. Voice typing sends a few seconds of microphone audio at a time to the company's own speech-to-text
 // model over Hearth's server, and keeps none of it. Define asks the model the company connected to Hearth's assistant.
 import { check } from './grammar.js'
-import { newWords, stable } from './voicejoin.js'
+import { newWords, stable, ringPush } from './voicejoin.js'
 
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 const el = (tag, cls, text) => {
@@ -135,14 +135,12 @@ export function installTools3(Session) {
     const proc = actx.createScriptProcessor(4096, 1, 1)
     const mute = actx.createGain()
     mute.gain.value = 0
-    const v = (this.voice = { stream, actx, src, proc, mute, chunks: [], total: 0, sent: 0, prev: '', chain: Promise.resolve(), alive: true })
+    const v = (this.voice = { stream, actx, src, proc, mute, ring: { chunks: [], len: 0 }, total: 0, sent: 0, prev: '', chain: Promise.resolve(), alive: true })
     proc.onaudioprocess = (ev) => {
       const d = new Float32Array(ev.inputBuffer.getChannelData(0))
-      v.chunks.push(d)
       v.total += d.length
       // nothing older than one window is ever needed again
-      let keep = v.total
-      while (v.chunks.length > 1 && keep - v.chunks[0].length >= actx.sampleRate * WINDOW_SEC) keep -= v.chunks.shift().length
+      ringPush(v.ring, d, Math.round(actx.sampleRate * WINDOW_SEC))
     }
     src.connect(proc)
     proc.connect(mute)
@@ -159,9 +157,9 @@ export function installTools3(Session) {
     const rate = v.actx.sampleRate
     const fresh = v.total - v.sent
     if (fresh < rate * (last ? 0.4 : 1.5)) return
-    let all = new Float32Array(v.chunks.reduce((n, c) => n + c.length, 0))
+    let all = new Float32Array(v.ring.len)
     let at = 0
-    for (const c of v.chunks) {
+    for (const c of v.ring.chunks) {
       all.set(c, at)
       at += c.length
     }

@@ -61,3 +61,11 @@ export function stable(text, last) {
   const w = words(text)
   return last ? w.join(' ') : w.slice(0, Math.max(0, w.length - HOLD)).join(' ')
 }
+
+// ring keeps the newest samples of a microphone in chunks: ring.chunks holds at least maxSamples (or everything heard so far, while that is less) and drops
+// whole chunks from the front once the rest still reaches maxSamples. ring.len is what the chunks hold now, never what was heard in all.
+export function ringPush(ring, chunk, maxSamples) {
+  ring.chunks.push(chunk)
+  ring.len += chunk.length
+  while (ring.chunks.length > 1 && ring.len - ring.chunks[0].length >= maxSamples) ring.len -= ring.chunks.shift().length
+}
