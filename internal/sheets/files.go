@@ -71,7 +71,11 @@ func (g *Grid) fit() {
 
 // FromXLSX reads an Excel file: every sheet becomes a tab, with values, formulas and the common looks.
 func FromXLSX(rd io.Reader) (*Grid, error) {
-	f, err := excelize.OpenReader(rd)
+	data, err := io.ReadAll(rd)
+	if err != nil {
+		return nil, fmt.Errorf("sheets: xlsx: %w", err)
+	}
+	f, err := excelize.OpenReader(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("sheets: xlsx: %w", err)
 	}
@@ -97,6 +101,11 @@ func FromXLSX(rd io.Reader) (*Grid, error) {
 		t.Name, t.ID = n, "t"+strconv.Itoa(i+2)
 		root.Tabs = append(root.Tabs, t)
 	}
+	byName := map[string]*Grid{names[0]: root}
+	for i, n := range names[1:] {
+		byName[n] = root.Tabs[i]
+	}
+	readCharts(data, byName)
 	return root, nil
 }
 
@@ -564,6 +573,9 @@ func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Fo
 		return err
 	}
 	if err := g.writeRules(f, sheet); err != nil {
+		return err
+	}
+	if err := g.writeCharts(f, sheet); err != nil {
 		return err
 	}
 	if g.Fr > 0 || g.Fc > 0 {
