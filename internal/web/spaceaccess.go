@@ -105,12 +105,14 @@ func (s *Server) postReportsExempt(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusBadRequest, "malformed form")
 		return
 	}
-	err := s.auth.SetReportsExempt(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), r.FormValue("exempt") == "on")
+	err := s.auth.SetReportsExempt(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), r.FormValue("exempt") == "on", r.FormValue("until"))
 	switch {
 	case err == nil:
 		http.Redirect(w, r, backTo(r, "/people/"+r.PathValue("id")), http.StatusSeeOther)
 	case errors.Is(err, auth.ErrNotOwner):
 		s.fail(w, r, http.StatusForbidden, "only the owner or a super admin can change that")
+	case errors.Is(err, auth.ErrExemptUntil):
+		s.fail(w, r, http.StatusBadRequest, "that is not a date")
 	case errors.Is(err, auth.ErrNoPerson):
 		s.fail(w, r, http.StatusNotFound, "no such person")
 	default:

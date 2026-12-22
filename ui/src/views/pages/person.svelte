@@ -333,8 +333,9 @@
       <form  method="post"  action={"/people/" + S(v_id) + "/reports-exempt"}  class="row">
         <input  type="hidden"  name="back"  value={S(v_back)}>
         <label  class="small"><input  type="checkbox"  name="exempt" {...(F.t(v_p?.ReportsExempt) ? {"checked": true} : {})}> Exempt from daily reports</label>
+        <label  class="small">until <input  type="date"  name="until"  value={S(v_p?.ReportsExemptUntil)}></label>
         <button  type="submit"  class="ghost small">Save</button>
-        <span  class="muted small">The Machine never lists them as owing a report and no count names them. A report they do file still counts as filed.</span>
+        <span  class="muted small">The Machine never lists them as owing a report and no count names them. With a date they owe reports again on that day; with none the exemption has no end. A report they do file still counts as filed.</span>
       </form>
     </div>
   {/if}
