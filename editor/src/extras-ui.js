@@ -1599,7 +1599,7 @@ export function installExtras(Session) {
     ['Page break', 'Ctrl+Enter'], ['Footnote', 'Ctrl+Alt+F'], ['Comment', 'Ctrl+Alt+M'], ['Compact controls', 'Ctrl+Shift+F'], ['Search the menus', 'Alt+/'], ['Voice typing', 'Ctrl+Shift+S'], ['Print', 'Ctrl+P'], ['This list', 'Ctrl+/'],
     ['Leave the editor', 'Ctrl+Shift+M, or Escape then Tab'],
     ['Save', 'Ctrl+S'], ['Open the documents list', 'Ctrl+O'], ['Find', 'Ctrl+F'], ['Find again, find previous', 'Ctrl+G, Ctrl+Shift+G'], ['Menu search', 'Alt+/, Alt+Z, Alt+Shift+Z'],
-    ['Edit, suggest, view', 'Ctrl+Alt+Shift+Z, X, C'], ['Zoom in, out, 100%', 'Ctrl++, Ctrl+-, Ctrl+0'], ['Version history', 'Ctrl+Alt+Shift+H'], ['Spelling and grammar', 'Ctrl+Alt+X, F7'],
+    ['Edit, suggest, view', 'Ctrl+Alt+Shift+Z, X, C'], ['Version history', 'Ctrl+Alt+Shift+H'], ['Spelling and grammar', 'Ctrl+Alt+X, F7'],
     ['Define', 'Ctrl+Shift+Y'], ['Word count', 'Ctrl+Shift+C'], ['Toggle a checkbox', 'Ctrl+Alt+Enter'], ['Menus', 'Alt+F, E, V, I, O (Format), T, H'], ['Strikethrough', 'Alt+Shift+5, Ctrl+Shift+X'],
     ['Copy, paste text formatting', 'Ctrl+Alt+C, Ctrl+Alt+V'], ['Clear formatting', 'Ctrl+\\, Ctrl+Space'], ['Bigger, smaller text', 'Ctrl+Shift+., Ctrl+Shift+,'], ['Normal text, headings 1 to 6', 'Ctrl+Alt+0, Ctrl+Alt+1 to 6'],
     ['Move paragraph up, down', 'Ctrl+Shift+Up, Ctrl+Shift+Down'], ['Open link', 'Alt+Enter'], ['Picture alt text', 'Ctrl+Alt+Y'], ['Picture larger, smaller', 'Ctrl+Alt+K, Ctrl+Alt+J (B, W wide; I, Q tall)'],

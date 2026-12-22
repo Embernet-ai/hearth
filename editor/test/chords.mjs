@@ -18,6 +18,7 @@ assert.equal(resolveSequence('ca+KeyU', { code: 'KeyA' }), 'selectNone')
 assert.equal(resolveSequence('cas+KeyT', { code: 'KeyM' }), 'tbl:nextRow')
 assert.equal(resolveSequence('ca+KeyN', { code: 'KeyZ' }), '')
 // the Google list: every row of the page has a chord here
-const GOOGLE = ['c+KeyS','c+KeyO','c+KeyF','c+KeyG','cs+KeyG','cas+KeyZ','cas+KeyX','cas+KeyC','c+Equal','c+Minus','c+Digit0','cas+KeyH','F7','ca+KeyX','cs+KeyY','cs+KeyC','ca+Enter','as+Digit5','ca+KeyC','ca+KeyV','c+Space','cs+Period','cs+Comma','ca+Digit0','ca+Digit6','cs+ArrowUp','cs+ArrowDown','a+Enter','ca+KeyY','ca+KeyK','ca+KeyJ','ca+KeyB','ca+KeyW','ca+KeyI','ca+KeyQ','a+ArrowRight','a+ArrowLeft','as+ArrowRight','as+ArrowLeft','cs+PageDown','cs+PageUp','cas+KeyA','a+KeyF','a+KeyE','a+KeyV','a+KeyI','a+KeyO','a+KeyT','a+KeyH']
+const GOOGLE = ['c+KeyS','c+KeyO','c+KeyF','c+KeyG','cs+KeyG','cas+KeyZ','cas+KeyX','cas+KeyC','cas+KeyH','F7','ca+KeyX','cs+KeyY','cs+KeyC','ca+Enter','as+Digit5','ca+KeyC','ca+KeyV','c+Space','cs+Period','cs+Comma','ca+Digit0','ca+Digit6','cs+ArrowUp','cs+ArrowDown','a+Enter','ca+KeyY','ca+KeyK','ca+KeyJ','ca+KeyB','ca+KeyW','ca+KeyI','ca+KeyQ','a+ArrowRight','a+ArrowLeft','as+ArrowRight','as+ArrowLeft','cs+PageDown','cs+PageUp','cas+KeyA','a+KeyF','a+KeyE','a+KeyV','a+KeyI','a+KeyO','a+KeyT','a+KeyH']
 for (const g of GOOGLE) assert.ok(DIRECT[g], 'missing chord ' + g)
 console.log('chords ok:', Object.keys(DIRECT).length, 'direct,', Object.values(SEQUENCES).reduce((n, t) => n + Object.keys(t).length, 0), 'sequence stops')
+for (const z of ['c+Equal','cs+Equal','c+Minus','c+Digit0','c+NumpadAdd','c+NumpadSubtract']) assert.ok(!DIRECT[z], 'the browser keeps ' + z)

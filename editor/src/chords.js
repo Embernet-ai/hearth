@@ -14,7 +14,7 @@ export const DIRECT = {
   'c+KeyS': 'save', 'c+KeyO': 'open', 'c+KeyF': 'find', 'c+KeyG': 'findNext', 'cs+KeyG': 'findPrev',
   'as+KeyZ': 'finder', 'a+KeyZ': 'finder',
   'cas+KeyZ': 'modeEdit', 'cas+KeyX': 'modeSuggest', 'cas+KeyC': 'modeView',
-  'c+Equal': 'zoomIn', 'cs+Equal': 'zoomIn', 'c+NumpadAdd': 'zoomIn', 'c+Minus': 'zoomOut', 'c+NumpadSubtract': 'zoomOut', 'c+Digit0': 'zoom100',
+  // Ctrl and plus, minus and 0 are the browser's zoom, so they are left alone: they pass through to the browser
   'cas+KeyH': 'history', 'F7': 'spelling', 'ca+KeyX': 'spelling', 'cs+KeyY': 'define', 'cs+KeyC': 'wordCount',
   'ca+Period': 'sidePanel', 'ca+Comma': 'sidePanel', 'ca+Enter': 'toggleCheck',
   'a+KeyF': 'menu:File', 'as+KeyF': 'menu:File', 'a+KeyE': 'menu:Edit', 'as+KeyE': 'menu:Edit', 'a+KeyV': 'menu:View', 'as+KeyV': 'menu:View',
@@ -357,7 +357,7 @@ export function installChords(Session) {
       }
       const act = DIRECT[k]
       if (!act) return
-      if (!inEditor && !/^(save|open|find|findNext|findPrev|finder|zoomIn|zoomOut|zoom100|history|menu|modeEdit|modeSuggest|modeView)/.test(act)) return
+      if (!inEditor && !/^(save|open|find|findNext|findPrev|finder|history|menu|modeEdit|modeSuggest|modeView)/.test(act)) return
       if (this.runChord(act, ev) !== false) { ev.preventDefault(); ev.stopPropagation() }
     }, true)
   }
