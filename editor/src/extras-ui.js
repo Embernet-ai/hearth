@@ -1596,7 +1596,7 @@ export function installExtras(Session) {
     ['Undo', 'Ctrl+Z'], ['Redo', 'Ctrl+Y'], ['Link', 'Ctrl+K'], ['Find and replace', 'Ctrl+H'], ['Clear formatting', 'Ctrl+\\'],
     ['Align left', 'Ctrl+Shift+L'], ['Center', 'Ctrl+Shift+E'], ['Align right', 'Ctrl+Shift+R'], ['Justify', 'Ctrl+Shift+J'],
     ['Numbered list', 'Ctrl+Shift+7'], ['Bulleted list', 'Ctrl+Shift+8'], ['Checklist', 'Ctrl+Shift+9'], ['Increase indent', 'Ctrl+]'], ['Decrease indent', 'Ctrl+['],
-    ['Page break', 'Ctrl+Enter'], ['Footnote', 'Ctrl+Alt+F'], ['Comment', 'Ctrl+Alt+M'], ['Compact controls', 'Ctrl+Shift+F'], ['Search the menus', 'Alt+/'], ['Print', 'Ctrl+P'], ['This list', 'Ctrl+/'],
+    ['Page break', 'Ctrl+Enter'], ['Footnote', 'Ctrl+Alt+F'], ['Comment', 'Ctrl+Alt+M'], ['Compact controls', 'Ctrl+Shift+F'], ['Search the menus', 'Alt+/'], ['Voice typing', 'Ctrl+Shift+S'], ['Print', 'Ctrl+P'], ['This list', 'Ctrl+/'],
     ['Leave the editor', 'Ctrl+Shift+M, or Escape then Tab'],
   ]
   P.shortcutsDialog = function () {

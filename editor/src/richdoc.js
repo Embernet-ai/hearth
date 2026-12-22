@@ -22,6 +22,7 @@ import { installExtras } from './extras-ui.js'
 import { installPanels } from './panels.js'
 import { installEsign } from './esign.js'
 import { installAssist, composePlugin, composeOn } from './assist.js'
+import { installTools3 } from './tools3.js'
 import { cleanPastedHTML } from './paste.js'
 import { LayoutPlugin, layoutState, geometry, redraw, GAP, rectOf, zoomOf } from './pages.js'
 
@@ -2256,6 +2257,7 @@ installExtras(Session)
 installPanels(Session)
 installEsign(Session)
 installAssist(Session)
+installTools3(Session)
 
 function btn(label, title, cmd, active) {
   const b = document.createElement('button')
@@ -2404,6 +2406,12 @@ function toolbar(s) {
       b.setAttribute('aria-pressed', String(composeOn()))
       return b
     })(),
+    (() => {
+      const b = btn('Voice', 'Voice typing (Ctrl+Shift+S)', () => s.toggleVoice(), 'voice-toggle')
+      b.setAttribute('aria-pressed', 'false')
+      return b
+    })(),
+    btn('Define', 'Define the selected word', () => s.definePanel()),
     btn('Generate', 'Generate an image', () => s.imagePanel()),
     btn('Listen', 'Listen to this tab', () => s.listenPanel(false)),
     btn('Listen summary', 'Listen to document summary', () => s.listenPanel(true)),
@@ -2552,7 +2560,7 @@ function arrange(flat, s) {
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
     ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Insert an equation', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', 'Insert audio narration', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert section break (next page)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
     ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
-    ['Tools', ['Spelling and grammar check, and your dictionary', 'Translate document', 'Help me write', 'Smart Compose', '@audio', '|', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', 'Request signatures (eSignature)', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
+    ['Tools', ['Spelling and grammar check, and your dictionary', 'Translate document', 'Help me write', 'Smart Compose', 'Voice typing (Ctrl+Shift+S)', 'Define the selected word', '@audio', '|', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', 'Request signatures (eSignature)', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
   ]
   const EXTRA = {
     Edit: (p, path) => {
@@ -2845,6 +2853,10 @@ export function mount(host) {
         }
       })
       s.host.addEventListener('keydown', (ev) => {
+        if (canEdit && (ev.ctrlKey || ev.metaKey) && ev.shiftKey && !ev.altKey && (ev.key === 's' || ev.key === 'S')) {
+          ev.preventDefault()
+          s.toggleVoice()
+        }
         if ((ev.ctrlKey || ev.metaKey) && ev.altKey && (ev.key === 'm' || ev.key === 'M')) {
           ev.preventDefault()
           s.startComment()

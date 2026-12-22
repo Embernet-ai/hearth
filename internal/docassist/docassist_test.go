@@ -155,3 +155,21 @@ func TestComplete(t *testing.T) {
 		t.Errorf("one line only: %q", out)
 	}
 }
+
+func TestDefineAsksForAMeaningOfTheSelectedWord(t *testing.T) {
+	var sys, user string
+	c := func(_ context.Context, p, s, u string) (string, error) {
+		sys, user = s, u
+		return "noun. 1. A fixed rule.", nil
+	}
+	out, err := Assist(context.Background(), c, Request{Action: "define", Text: "ledger"})
+	if err != nil || out == "" {
+		t.Fatalf("%q %v", out, err)
+	}
+	if !strings.Contains(sys, "dictionary") || !strings.Contains(user, "ledger") {
+		t.Errorf("prompt: %s | %s", sys, user)
+	}
+	if _, err := Assist(context.Background(), c, Request{Action: "define"}); err == nil {
+		t.Error("define with no word should be refused")
+	}
+}

@@ -376,6 +376,7 @@ export function installPanels(Session) {
     add.dataset.f = 'dict-add'
     body.append(mine, el('div', 'row'))
     body.lastChild.append(inp, add)
+    this.grammarSection(body)
     this.dialog('Spelling and grammar', body, () => {})
   }
 }

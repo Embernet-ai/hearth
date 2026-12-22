@@ -1,0 +1,200 @@
+// Tools in Documents that Docs has and this editor was missing: Grammar suggestions (inside Spelling and grammar), Voice typing and Define.
+// Grammar runs in the browser on rules written here. Voice typing sends a few seconds of microphone audio at a time to the company's own speech-to-text
+// model over Hearth's server, and keeps none of it. Define asks the model the company connected to Hearth's assistant.
+import { check } from './grammar.js'
+
+const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag)
+  if (cls) n.className = cls
+  if (text !== undefined) n.textContent = text
+  return n
+}
+const gbtn = (label, fn, title) => {
+  const b = el('button', 'ghost small', label)
+  b.type = 'button'
+  if (title) b.title = title
+  b.addEventListener('click', fn)
+  return b
+}
+
+// Spoken punctuation, as Docs takes it: "comma", "period", "question mark", "new line", "new paragraph"
+export function spoken(text) {
+  return text
+    .replace(/\s*\b(new paragraph)\b[.,]?\s*/gi, '\n\n')
+    .replace(/\s*\b(new line)\b[.,]?\s*/gi, '\n')
+    // these four close a sentence, so they only count at the end of what was heard: "the period of the lease" stays as said
+    .replace(/\s+\b(period|full stop)\b[.,]?\s*$/gi, '.')
+    .replace(/\s+\bquestion mark\b[.,]?\s*$/gi, '?')
+    .replace(/\s+\bexclamation (point|mark)\b[.,]?\s*$/gi, '!')
+    .replace(/\s+\bcomma\b[.,]?/gi, ',')
+    .replace(/\s+\bcolon\b[.,]?/gi, ':')
+    .replace(/\s+\bsemicolon\b[.,]?/gi, ';')
+}
+
+// the grammar suggestions for every paragraph: where each one sits in the document, so Fix lands on the right words
+export function grammarIssues(doc) {
+  const out = []
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return
+    const text = node.textBetween(0, node.content.size, '\n', '\ufffc')
+    for (const g of check(text)) out.push({ ...g, from: pos + 1 + g.start, to: pos + 1 + g.end, was: text.slice(g.start, g.end), around: text.slice(Math.max(0, g.start - 24), Math.min(text.length, g.end + 24)) })
+  })
+  return out
+}
+
+export function installTools3(Session) {
+  const P = Session.prototype
+
+  // the section Spelling and grammar shows under the misspelled words
+  P.grammarSection = function (body) {
+    const wrap = el('div', 'rd-grammar')
+    wrap.dataset.f = 'grammar'
+    body.appendChild(el('h3', '', 'Grammar suggestions'))
+    body.appendChild(wrap)
+    const ignored = (this.grammarIgnored = this.grammarIgnored || new Set())
+    const draw = () => {
+      wrap.textContent = ''
+      const list = grammarIssues(this.editor.state.doc).filter((g) => !ignored.has(g.rule + '|' + g.was))
+      if (!list.length) return wrap.appendChild(el('div', 'muted small', 'No grammar suggestions.'))
+      for (const g of list.slice(0, 60)) {
+        const row = el('div', 'row rd-grammar-row')
+        row.dataset.rule = g.rule
+        const what = el('span', '')
+        what.append(el('strong', '', g.message), el('span', 'muted small', '  \u201c' + g.around + '\u201d'))
+        row.append(
+          what,
+          gbtn('Fix', () => {
+            const cur = this.editor.state.doc
+            if (g.to > cur.content.size || cur.textBetween(g.from, g.to, '\n', '\ufffc') !== g.was) return this.setSaved('The words changed since the check. Run it again.')
+            this.editor.chain().focus().insertContentAt({ from: g.from, to: g.to }, g.fix).run()
+            draw()
+          }, 'Apply this suggestion'),
+          gbtn('Ignore', () => {
+            ignored.add(g.rule + '|' + g.was)
+            draw()
+          }),
+        )
+        wrap.appendChild(row)
+      }
+    }
+    draw()
+  }
+
+  // ---- Voice typing --------------------------------------------------------------------------------------------------
+  P.voiceOn = function () {
+    return !!this.voice
+  }
+
+  P.toggleVoice = async function () {
+    if (!this.canEdit) return
+    if (this.voice) return this.stopVoice()
+    const info = await this.assistInfo(true)
+    if (!info.on || !info.transcribe) return this.setSaved(!info.on ? info.message : 'No speech-to-text model is connected to Hearth. An admin names one under Settings, Assistant.')
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return this.setSaved('This browser cannot use the microphone.')
+    let stream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    } catch (_) {
+      return this.setSaved('Voice typing needs the microphone. Allow it for this site and try again.')
+    }
+    const v = (this.voice = { stream, alive: true, rec: null })
+    this.setSaved('Voice typing is on: speak, and the words land at the cursor')
+    this.voiceButtons(true)
+    // a few seconds at a time, each piece its own file, so the model hears whole sentences and nothing waits for the end
+    const cycle = () => {
+      if (!v.alive) return
+      const chunks = []
+      const rec = new MediaRecorder(stream)
+      v.rec = rec
+      rec.ondataavailable = (ev) => ev.data && ev.data.size && chunks.push(ev.data)
+      rec.onstop = async () => {
+        if (chunks.length) this.voiceSend(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))
+        if (v.alive) cycle()
+      }
+      rec.start()
+      v.timer = setTimeout(() => rec.state === 'recording' && rec.stop(), 6000)
+    }
+    cycle()
+  }
+
+  P.voiceSend = async function (blob) {
+    if (blob.size < 2000) return // silence or a click
+    const r = await fetch(`/documents/${this.id}/assist/transcribe`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'audio/webm' }, body: blob })
+    const j = await r.json().catch(() => ({}))
+    if (r.status !== 200) {
+      this.stopVoice()
+      return this.setSaved(j.error || 'Voice typing stopped: the model could not hear it')
+    }
+    const text = spoken((j.text || '').trim())
+    if (!text) return
+    const { state } = this.editor
+    const before = state.doc.textBetween(Math.max(0, state.selection.from - 1), state.selection.from, '\n')
+    const lead = before && !/[\s\n(]/.test(before) && !/^[.,;:!?)\n]/.test(text) ? ' ' : ''
+    this.editor.chain().focus().insertContent(lead + text).run()
+  }
+
+  P.stopVoice = function () {
+    const v = this.voice
+    if (!v) return
+    v.alive = false
+    clearTimeout(v.timer)
+    if (v.rec && v.rec.state === 'recording') v.rec.stop()
+    for (const t of v.stream.getTracks()) t.stop()
+    this.voice = null
+    this.voiceButtons(false)
+    this.setSaved('Voice typing is off')
+  }
+
+  P.voiceButtons = function (on) {
+    for (const b of this.host.querySelectorAll('[data-active="voice-toggle"]')) b.setAttribute('aria-pressed', String(on))
+  }
+
+  // ---- Define --------------------------------------------------------------------------------------------------------
+  P.definePanel = function () {
+    const { from, to } = this.editor.state.selection
+    let word = from === to ? '' : this.editor.state.doc.textBetween(from, to, ' ').trim()
+    if (!word) {
+      const $p = this.editor.state.doc.resolve(from)
+      const t = $p.parent.textBetween(0, $p.parent.content.size, ' ', '\ufffc')
+      const at = $p.parentOffset
+      const re = /[\p{L}\p{N}'\u2019-]+/gu
+      for (let m = re.exec(t); m; m = re.exec(t)) if (at >= m.index && at <= m.index + m[0].length) word = m[0]
+    }
+    const context = word && from !== to ? this.editor.state.doc.textBetween(Math.max(0, from - 160), Math.min(this.editor.state.doc.content.size, to + 160), ' ') : ''
+    this.sidePanel('define', 'Define', async (a) => {
+      const info = await this.assistInfo(true)
+      if (!info.on) return a.appendChild(el('p', 'rd-assist-off', info.message))
+      const inp = el('input')
+      inp.type = 'text'
+      inp.value = word
+      inp.placeholder = 'A word or phrase'
+      inp.dataset.f = 'define-word'
+      inp.setAttribute('aria-label', 'Word to define')
+      const out = el('div', 'rd-assist-out')
+      out.setAttribute('aria-live', 'polite')
+      const run = async () => {
+        const w = inp.value.trim()
+        if (!w) return
+        out.textContent = ''
+        out.appendChild(el('div', 'muted small', 'Looking it up\u2026'))
+        const r = await post(`/documents/${this.id}/assist`, { action: 'define', text: w, context })
+        out.textContent = ''
+        if (r.status !== 200) return out.appendChild(el('p', 'rd-assist-off', r.json.error || 'The assistant could not answer'))
+        const box = el('div', 'rd-assist-text')
+        box.dataset.f = 'define-result'
+        box.textContent = r.json.text
+        out.appendChild(box)
+      }
+      inp.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), run()))
+      const go = gbtn('Define', run, 'Look this word up')
+      go.classList.add('primary')
+      go.dataset.f = 'define-go'
+      const row = el('div', 'row')
+      row.append(inp, go)
+      a.append(row, out)
+      if (word) run()
+      else inp.focus()
+    })
+  }
+}
