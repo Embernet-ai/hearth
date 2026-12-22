@@ -61,11 +61,16 @@ func TestANewContactForAnAddressMauticAlreadyLinkedDoesNotFailTheSync(t *testing
 	if err := pools.Web.QueryRow(ctx, `SELECT contact_id::text FROM mautic_links WHERE org_id=$1`, org).Scan(&holder); err != nil || holder != second {
 		t.Errorf("the link should have moved to the live contact: %q %v", holder, err)
 	}
-	// A third, live, contact with the same address is a duplicate: left out with the reason, the run does not fail, the link stays.
-	exec(`INSERT INTO contacts (id, org_id, name, email, created_by) VALUES ($1,$2,'EO Proof Customer A again','a@example.test',$3)`, third, org, who)
+	// A third, live, contact with the same address is a duplicate: left out with the reason, the run does not fail, the link stays. Hearth's
+	// own index (contacts_email_idx, live rows only, lower(email)) refuses a second live row for one address, so production gets here by a
+	// trailing space or the like, which Mautic reads as the same address.
+	exec(`INSERT INTO contacts (id, org_id, name, email, created_by) VALUES ($1,$2,'EO Proof Customer A again','a@example.test ',$3)`, third, org, who)
 	rep, err = s.Run(ctx, mauticsync.Options{Write: true})
 	if err != nil || rep.Failed() {
 		t.Fatalf("a live duplicate failed the run: %v", err)
+	}
+	if rep.Count("contact", "skip") == 0 {
+		t.Errorf("the live duplicate was not reported as skipped: %+v", rep)
 	}
 	if err := pools.Web.QueryRow(ctx, `SELECT contact_id::text FROM mautic_links WHERE org_id=$1`, org).Scan(&holder); err != nil || holder != second {
 		t.Errorf("the live holder's link moved: %q %v", holder, err)
