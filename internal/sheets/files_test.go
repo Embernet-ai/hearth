@@ -276,3 +276,33 @@ func TestXLSXRulesRoundTrip(t *testing.T) {
 		t.Fatalf("listrange: %+v", v)
 	}
 }
+
+func TestXLSXChartsTravel(t *testing.T) {
+	g := grid(map[string]string{"A1": "Month", "B1": "Sales", "C1": "Cost", "A2": "Jan", "B2": "5", "C2": "3", "A3": "Feb", "B3": "8", "C3": "4", "A4": "Mar", "B4": "6", "C4": "2"})
+	g.Charts = []Chart{
+		{ID: "c1", Type: "bar", Title: "Sales and cost", Range: "A1:C4", Colors: []string{"#1c7ed6", "#d9480f"}},
+		{ID: "c2", Type: "pie", Range: "A1:B4"},
+		{ID: "c3", Type: "stackarea", Range: "A1:C4"},
+		{ID: "c4", Type: "tree", Range: "A1:B4"}, // Excel has no such chart here, so it stays out of the file
+	}
+	data, err := g.XLSX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := FromXLSX(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(back.Charts) != 3 {
+		t.Fatalf("charts after a round trip: %+v", back.Charts)
+	}
+	for i, want := range []Chart{{Type: "bar", Range: "A1:C4", Title: "Sales and cost"}, {Type: "pie", Range: "A1:B4"}, {Type: "stackarea", Range: "A1:C4"}} {
+		got := back.Charts[i]
+		if got.Type != want.Type || got.Range != want.Range || got.Title != want.Title {
+			t.Fatalf("chart %d: got %+v want %+v", i, got, want)
+		}
+	}
+	if c := back.Charts[0]; len(c.Colors) < 2 || c.Colors[0] != "#1c7ed6" || c.Colors[1] != "#d9480f" {
+		t.Fatalf("series colors lost: %+v", c.Colors)
+	}
+}
