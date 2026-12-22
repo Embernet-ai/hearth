@@ -211,7 +211,7 @@ main[data-screen='unassigned'] table[data-unassigned] td.claimcell form { displa
 main[data-screen='unassigned'] table[data-unassigned] td.claimcell button { min-height: 2rem; padding-block: 0.2em; }
 main[data-screen='unassigned'] table[data-unassigned] td.claimcell select { min-width: 9rem; min-height: 2rem; padding-block: 0.2em; }
 main[data-screen='unassigned'] table[data-unassigned] th:last-child { text-align: right; width: 1%; white-space: nowrap; }
-@media (max-width: 40rem) { main[data-screen='unassigned'] table[data-unassigned] td.claimcell { text-align: left; white-space: normal; } main[data-screen='unassigned'] table[data-unassigned] td.claimcell form { margin: 0 var(--s-2) 0 0; } }
+@media (max-width: 40rem) { main[data-screen='unassigned'] table[data-unassigned] td.claimcell { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); text-align: left; white-space: normal; width: auto; } main[data-screen='unassigned'] table[data-unassigned] td.claimcell form { margin: 0; } main[data-screen='unassigned'] table[data-unassigned] td.claimcell select { min-width: 0; width: auto; } }
 
 /* ---- Channels ----------------------------------------------------------------------------------------------------------------------- */
 main[data-screen='channels'] .chpage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); align-items: start; }
@@ -361,3 +361,6 @@ details.rowfix[open] > form { margin-top: var(--s-2); }
    screen the frame goes and the content sits on the page, on the same gutter as every list. */
 main.fill > section.card { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; border-radius: 0; }
 main.fill > section.card > .card { margin-top: 0; }
+
+/* the closed drawer casts no shadow onto the page (it showed as a grey edge down the left of every phone screen) */
+@media (max-width: 860px) { .sidenav:not(.open) { box-shadow: none; } }
