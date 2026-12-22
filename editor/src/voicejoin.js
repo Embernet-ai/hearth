@@ -8,11 +8,11 @@ const words = (s) => s.split(/\s+/).filter(Boolean)
 // windows in order; the end of prev and the start of next are the same stretch of speech, so the longest run of words that closes prev and opens next
 // is the overlap. When the two sentences differ a little in that stretch (a model hears it twice, not the same both times), the first two words of
 // next are looked for in the end of prev and everything up to there is the overlap. With nothing in common the whole of next is new.
-export function newWords(prev, next) {
+export function align(prev, next) {
   const a = words(prev)
   const b = words(next)
-  if (!a.length) return b.join(' ')
-  if (!b.length) return ''
+  if (!a.length) return { add: b.join(' '), aligned: true }
+  if (!b.length) return { add: '', aligned: true }
   const na = a.map(norm)
   const nb = b.map(norm)
   const max = Math.min(na.length, nb.length, 24)
@@ -24,7 +24,7 @@ export function newWords(prev, next) {
         break
       }
     }
-    if (same && (k >= 2 || nb[0].length > 3)) return b.slice(k).join(' ')
+    if (same && (k >= 2 || nb[0].length > 3)) return { add: b.slice(k).join(' '), aligned: true }
   }
   // the second window began a little earlier or later than the first heard it: find where its first words sit in the end of the first window's text
   if (nb.length >= 2) {
@@ -40,11 +40,57 @@ export function newWords(prev, next) {
           rest = rest.slice(nb[j].length)
           j++
         }
-        return b.slice(j).join(' ')
+        return { add: b.slice(j).join(' '), aligned: true }
       }
     }
   }
-  return b.join(' ')
+  return { add: b.join(' '), aligned: false }
+}
+
+export function newWords(prev, next) {
+  return align(prev, next).add
+}
+
+// overlap finds how many words at the front of next are the end of prev said again. A model rarely writes the same stretch twice alike (the first words of a
+// window it hears mid-speech are often wrong, "forklifts" for "uplifts"), so this is not an exact match: for every place in the last words of prev it
+// measures the edit distance between what is left of prev and a front part of next, and takes the longest overlap whose words are mostly alike.
+export function overlap(prev, next) {
+  const a = words(prev).map(norm)
+  const b = words(next).map(norm)
+  if (!a.length || !b.length) return { k: 0, aligned: false }
+  const from = Math.max(0, a.length - 40)
+  let best = { k: 0, cost: 0 }
+  for (let s = from; s < a.length; s++) {
+    const p = a.slice(s)
+    // d[i][j]: edits between the first i words of p and the first j words of b
+    let row = Array.from({ length: b.length + 1 }, (_, j) => j)
+    for (let i = 1; i <= p.length; i++) {
+      const nr = [i]
+      for (let j = 1; j <= b.length; j++) nr[j] = Math.min(row[j] + 1, nr[j - 1] + 1, row[j - 1] + (p[i - 1] === b[j - 1] ? 0 : 1))
+      row = nr
+    }
+    for (let k = 2; k <= b.length; k++) {
+      const cost = row[k]
+      const len = Math.max(p.length, k)
+      // the end of prev is the end of the overlap: its last word is the word the overlap stops on, or the match is only the same stretch with new words glued on
+      if (p[p.length - 1] !== b[k - 1]) continue
+      // two words only count when they are the same words and long enough not to be a coincidence ("of the")
+      if (k < 3 ? !(cost === 0 && p.length === 2 && p.join('').length >= 8) : p.length < 3 || cost > Math.floor(len * 0.34)) continue
+      // the longest overlap wins; among equals the cheaper one
+      if (k > best.k || (k === best.k && cost < best.cost)) best = { k, cost }
+    }
+  }
+  return { k: best.k, aligned: best.k >= 2 }
+}
+
+// joinWindow is what gets typed for a window: the words of next after the overlap with prev. A window that overlaps nothing opened mid-speech, where a model
+// most often mishears or invents its first word, so that word is dropped before the rest is typed.
+export function joinWindow(prev, next) {
+  const b = words(next)
+  if (!words(prev).length) return b.join(' ')
+  const o = overlap(prev, next)
+  if (o.aligned) return b.slice(o.k).join(' ')
+  return b.slice(1).join(' ')
 }
 
 // windowRange is which samples the next window covers: the last winSec seconds heard so far (or all of it while it is shorter)

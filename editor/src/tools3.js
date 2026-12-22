@@ -2,7 +2,7 @@
 // Grammar runs in the browser on rules written here. Voice typing sends a few seconds of microphone audio at a time to the company's own speech-to-text
 // model over Hearth's server, and keeps none of it. Define asks the model the company connected to Hearth's assistant.
 import { check } from './grammar.js'
-import { newWords, stable, ringPush } from './voicejoin.js'
+import { joinWindow, stable, ringPush } from './voicejoin.js'
 
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 const el = (tag, cls, text) => {
@@ -60,8 +60,8 @@ export function to16k(samples, rate) {
   return out
 }
 
-const WINDOW_SEC = 8 // each piece sent holds the last eight seconds heard
-const STEP_MS = 4000 // and a new one goes every four, so every word is in two pieces and none falls between
+const WINDOW_SEC = 10 // each piece sent holds the last ten seconds heard
+const STEP_MS = 3000 // and a new one goes every three, so every word is in three or four pieces and none falls between
 
 // the grammar suggestions for every paragraph: where each one sits in the document, so Fix lands on the right words
 export function grammarIssues(doc) {
@@ -191,7 +191,7 @@ export function installTools3(Session) {
 
   // voiceType types the words of one window's stable text that the windows before it have not typed
   P.voiceType = function (v, kept) {
-    const add = newWords(v.prev, kept)
+    const add = joinWindow(v.prev, kept)
     v.prev = kept
     const text = spoken(add.trim())
     if (!text) return
