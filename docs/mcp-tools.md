@@ -18,6 +18,7 @@ clean not-found.
 | `assign` | Set who a work order or task is assigned to, or unassign everyone. |
 | `add_comment`, `list_comments`, `edit_comment` | The comment thread on a document. |
 | `log_time`, `list_time` | Your own time, through the same approval as the Time page. |
+| `daily_report`, `list_daily_reports` | File your own daily report for today (or add to it with `append`), and read your own reports and whether today is filed. Same department, one-a-day rule and audit as the Daily report page; only ever today. |
 | `calendar_list`, `calendar_create` | Your calendar, and new events (events are archived and restored with `archive` and `restore`, type `event`). |
 | `list_attachments` | The files on a document. |
 | `crm_list_sites`, `crm_create_site`, `crm_update_site` | A company's sites. |

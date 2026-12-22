@@ -129,6 +129,9 @@ func (s *Service) AppTools() agents.ToolSet {
 	if s.mbx != nil {
 		t.tools = append(t.tools, s.mailTools()...)
 	}
+	if s.reportStore() != nil {
+		t.tools = append(t.tools, dailyReportTools...)
+	}
 	if s.sales != nil {
 		t.tools = append(t.tools, siteTools...)
 	}
