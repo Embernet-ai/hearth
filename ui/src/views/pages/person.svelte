@@ -337,6 +337,12 @@
         <button  type="submit"  class="ghost small">Save</button>
         <span  class="muted small">The Machine never lists them as owing a report and no count names them. With a date they owe reports again on that day; with none the exemption has no end. A report they do file still counts as filed.</span>
       </form>
+    </div>
+  {/if}
+
+  {#if F.t(dot?.IsAdmin)}
+    <div  class="card">
+      <h3>Daily reports</h3>
       <form  method="post"  action={"/people/" + S(v_id) + "/report-approval"}  class="row"  data-report-approval>
         <input  type="hidden"  name="back"  value={S(v_back)}>
         <label  class="small">Daily reports approved by
