@@ -135,3 +135,19 @@ main .viewtabs .chip.on, :root[data-theme] main .viewtabs a.chip.on { color: var
   :root[data-theme] .toolbar.listbar:has(> .chip) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .listbar > .chip.tb { flex: none; }
 }
+
+/* ---- selecting many tasks: the checkbox, and the bulk bar that rises from the bottom ------------------------------------------------ */
+.selbox { width: 1rem; height: 1rem; min-height: 0 !important; margin: 0 var(--s-2) 0 0; padding: 0; flex: none; cursor: pointer; opacity: 0; accent-color: var(--accent-dim); }
+.tasklist tr.trow:hover .selbox, .tasklist .selbox:focus-visible, .tasklist.selecting .selbox, .card2:hover .selbox, .board.selecting .selbox, .tasklist details > summary .selbox, .tasklist table.tl-head .selbox { opacity: 1; }
+tr.trow.picked, .card2.picked { background: var(--tint); }
+.card2 .selbox { float: left; margin-top: 2px; }
+.bulkbar { position: fixed; z-index: 40; left: 50%; bottom: var(--s-4); transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: min(96vw, 60rem); padding: var(--s-2) var(--s-3); background: var(--panel); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--shadow-pop); }
+.bulkbar .bulkcount { font-weight: 650; margin-right: var(--s-2); }
+.bulkbar .bulkx { margin-left: var(--s-2); }
+.bulkbar .danger { color: var(--danger, #c0392b); }
+.bulkbar .bulkmenu { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); padding-top: var(--s-2); margin-top: var(--s-2); border-top: 1px solid var(--line); max-height: 40vh; overflow: auto; }
+.bulkbar .bulkmenu .muted { flex: 1 0 100%; margin: var(--s-1) 0 0; }
+.bulkbar .bulkpeople { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 2px; max-height: 14rem; overflow: auto; }
+.bulkbar .bulknote { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.bulkbar .bulknote ul { flex: 1 0 100%; margin: 0; padding-left: var(--s-4); }
+@media (max-width: 40rem) { .bulkbar { left: var(--s-2); right: var(--s-2); transform: none; max-width: none; } }

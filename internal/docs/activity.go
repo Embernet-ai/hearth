@@ -20,6 +20,10 @@ type Event struct {
 // verbs say an audit action in the words of the activity list; anything not listed reads as the action itself.
 var verbs = map[string]string{
 	"document.read": "opened", "file.download": "downloaded", "document.delete": "archived", "document.restore": "restored", "document.purge": "removed",
+	"task.bulk.status": "changed the status in a bulk change", "task.bulk.priority": "changed the priority in a bulk change", "task.bulk.assignees": "changed the assignees in a bulk change",
+	"task.bulk.due": "changed the due date in a bulk change", "task.bulk.parent": "moved under another task in a bulk change", "task.bulk.space": "moved to another space in a bulk change",
+	"task.bulk.fields": "changed custom fields in a bulk change", "task.bulk.watchers": "changed the watchers in a bulk change", "task.bulk.dependency": "set a dependency in a bulk change",
+	"task.bulk.duplicate": "duplicated in a bulk change", "task.bulk.undo": "undid a bulk change",
 }
 
 // Activity is the story of one document for somebody who may view it: edits, comments, shares, and what the audit trail holds of it (opens, downloads,

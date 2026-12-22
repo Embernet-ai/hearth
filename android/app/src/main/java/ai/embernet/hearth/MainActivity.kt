@@ -14,9 +14,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -300,9 +307,15 @@ class MainActivity : ComponentActivity() {
     }
 
     /** The person's assigned tasks and work orders; opening one shows its status, notes and photographs, all of which work with no signal and send when it returns. */
+    @OptIn(ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     @Composable
     private fun TasksTab() {
         val scope = rememberCoroutineScope()
+        // Long-press a task to start selecting; then tap more. The bar acts on all of them with the same per-task checks the web list uses.
+        var picked by remember { mutableStateOf(setOf<String>()) }
+        var bulkNote by remember { mutableStateOf("") }
+        var batch by remember { mutableStateOf("") }
+        var menu by remember { mutableStateOf("") }
         var open by remember { mutableStateOf<JSONObject?>(null) }
         var list by remember { mutableStateOf(listOf<JSONObject>()) }
         var err by remember { mutableStateOf("") }
@@ -315,18 +328,88 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(Unit) { while (true) { load().join(); kotlinx.coroutines.delay(20_000) } }
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
         val o = open
-        androidx.activity.compose.BackHandler(enabled = o != null) { open = null; load() }
+        androidx.activity.compose.BackHandler(enabled = o != null || picked.isNotEmpty()) { if (picked.isNotEmpty()) picked = emptySet() else { open = null; load() } }
+        fun bulk(op: JSONObject) = scope.launch {
+            val ids = picked.toList()
+            runCatching { withContext(Dispatchers.IO) { api.bulkTasks(ids, op) } }
+                .onSuccess { r ->
+                    val sk = r.optJSONArray("skipped")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+                    bulkNote = "Changed ${r.optInt("applied")} of ${ids.size}" + if (sk.isNotEmpty()) ". Skipped ${sk.map { it.optString("id") }.toSet().size}: " + sk.take(3).joinToString("; ") { (it.optString("title").ifEmpty { "A task" }) + " (" + it.optString("reason") + ")" } else ""
+                    batch = r.optString("batch")
+                    picked = emptySet(); menu = ""
+                    load()
+                }.onFailure { bulkNote = it.message ?: "Could not change them" }
+        }
+        fun undo() = scope.launch {
+            val b = batch
+            runCatching { withContext(Dispatchers.IO) { api.undoBulkTasks(b) } }
+                .onSuccess { bulkNote = "Undone for ${it.optInt("applied")} tasks"; batch = ""; load() }.onFailure { bulkNote = it.message ?: "Could not undo" }
+        }
         val listPane: @Composable () -> Unit = {
             LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (waiting > 0) item { Text("$waiting waiting to send", color = MaterialTheme.colorScheme.primary) }
                 if (err.isNotEmpty()) item { Text(err) }
                 if (err.isEmpty() && list.isEmpty()) item { Text("Nothing is assigned to you.") }
+                if (bulkNote.isNotEmpty()) item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(bulkNote, Modifier.weight(1f))
+                        if (batch.isNotEmpty()) TextButton(onClick = { undo() }) { Text("Undo") }
+                        TextButton(onClick = { bulkNote = ""; batch = "" }) { Text("Dismiss") }
+                    }
+                }
+                if (picked.isNotEmpty()) item {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = picked.size == list.size, onCheckedChange = { on -> picked = if (on) list.map { it.optString("id") }.toSet() else emptySet() })
+                            Text("${picked.size} selected", Modifier.weight(1f))
+                            TextButton(onClick = { picked = emptySet() }) { Text("Clear") }
+                        }
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box {
+                                OutlinedButton(onClick = { menu = "status" }) { Text("Status") }
+                                DropdownMenu(expanded = menu == "status", onDismissRequest = { menu = "" }) {
+                                    listOf("todo", "in_progress", "blocked", "done", "cancelled").forEach { s -> DropdownMenuItem(text = { Text(s.replace('_', ' ')) }, onClick = { bulk(JSONObject().put("status", s)) }) }
+                                }
+                            }
+                            Box {
+                                OutlinedButton(onClick = { menu = "prio" }) { Text("Priority") }
+                                DropdownMenu(expanded = menu == "prio", onDismissRequest = { menu = "" }) {
+                                    listOf("Urgent" to 3, "High" to 2, "Normal" to 1, "Low" to 0).forEach { (n, v) -> DropdownMenuItem(text = { Text(n) }, onClick = { bulk(JSONObject().put("priority", v)) }) }
+                                }
+                            }
+                            Box {
+                                OutlinedButton(onClick = { menu = "due" }) { Text("Due date") }
+                                DropdownMenu(expanded = menu == "due", onDismissRequest = { menu = "" }) {
+                                    val today = LocalDate.now()
+                                    listOf("Today" to today, "Tomorrow" to today.plusDays(1), "Next week" to today.plusDays(7)).forEach { (n, d) -> DropdownMenuItem(text = { Text(n) }, onClick = { bulk(JSONObject().put("due", d.toString())) }) }
+                                    DropdownMenuItem(text = { Text("Clear") }, onClick = { bulk(JSONObject().put("due", "")) })
+                                }
+                            }
+                            Box {
+                                OutlinedButton(onClick = { menu = "who" }) { Text("Assignees") }
+                                DropdownMenu(expanded = menu == "who", onDismissRequest = { menu = "" }) {
+                                    DropdownMenuItem(text = { Text("Add me") }, onClick = { bulk(JSONObject().put("assignees_add", org.json.JSONArray().put(store.me))) })
+                                    DropdownMenuItem(text = { Text("Remove me") }, onClick = { bulk(JSONObject().put("assignees_remove", org.json.JSONArray().put(store.me))) })
+                                }
+                            }
+                            OutlinedButton(onClick = { bulk(JSONObject().put("duplicate", true)) }) { Text("Duplicate") }
+                            OutlinedButton(onClick = { bulk(JSONObject().put("archive", true)) }) { Text("Archive") }
+                        }
+                    }
+                }
                 items(list) { t ->
                     val st = t.optJSONObject("task")?.optString("status").orEmpty()
-                    Card(Modifier.fillMaxWidth().clickable { open = t }) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(t.optString("title"), style = MaterialTheme.typography.titleMedium)
-                            Text(st.replace('_', ' '))
+                    val id = t.optString("id")
+                    Card(Modifier.fillMaxWidth().combinedClickable(
+                        onClick = { if (picked.isNotEmpty()) picked = if (id in picked) picked - id else picked + id else open = t },
+                        onLongClick = { picked = picked + id },
+                    )) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (picked.isNotEmpty()) Checkbox(checked = id in picked, onCheckedChange = { on -> picked = if (on) picked + id else picked - id })
+                            Column {
+                                Text(t.optString("title"), style = MaterialTheme.typography.titleMedium)
+                                Text(st.replace('_', ' '))
+                            }
                         }
                     }
                 }
