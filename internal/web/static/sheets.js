@@ -2,7 +2,7 @@
 // internal/sheets (grid.go and formula.go); internal/collab/testdata/sheet-vectors.json holds the answers both are tested against.
 (function () {
   "use strict";
-  var MAX_ROWS = 100000, MAX_COLS = 702;
+  var MAX_ROWS = 100000, MAX_COLS = 18278;
 
   // ---- addresses ----
   function colName(c) { var s = ""; while (c >= 0) { s = String.fromCharCode(65 + (c % 26)) + s; c = Math.floor(c / 26) - 1; } return s; }
