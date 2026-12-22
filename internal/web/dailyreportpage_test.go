@@ -27,3 +27,22 @@ func TestEveryReportQueryDefaultsToTheLastSevenDays(t *testing.T) {
 func newRequest(target string) *http.Request {
 	return httptest.NewRequest(http.MethodGet, target, nil)
 }
+
+func TestExcerptIsOneLineWithoutMarkup(t *testing.T) {
+	if got := excerpt("<p>Wired the   panel</p>\n<p>and tested</p>"); got != "Wired the panel and tested" {
+		t.Fatalf("excerpt = %q", got)
+	}
+	long := excerpt("word " + string(make([]rune, 0)) + "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega alpha beta gamma delta epsilon zeta eta theta iota kappa")
+	if len([]rune(long)) > 143 || long[len(long)-3:] != "..." {
+		t.Fatalf("long excerpt = %q", long)
+	}
+}
+
+func TestReportFilterTakesAnApprovalStatus(t *testing.T) {
+	if f := reportFilterFrom(newRequest("/reports/daily?status=submitted")); f.Status != "submitted" {
+		t.Fatalf("status = %q", f.Status)
+	}
+	if f := reportFilterFrom(newRequest("/reports/daily?status=whatever")); f.Status != "" {
+		t.Fatalf("junk status kept: %q", f.Status)
+	}
+}

@@ -37,6 +37,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/mail"
 	"github.com/Embernet-ai/hearth/internal/mautic"
 	"github.com/Embernet-ai/hearth/internal/plant"
+	"github.com/Embernet-ai/hearth/internal/reportroll"
 	"github.com/Embernet-ai/hearth/internal/social"
 	"github.com/Embernet-ai/hearth/internal/teams"
 	"github.com/Embernet-ai/hearth/internal/timelog"
@@ -356,7 +357,20 @@ func fixtures() map[string]page {
 				Comments: []*channels.Message{{AuthorName: "Yara", Body: "thanks", CreatedAt: end}},
 			}}},
 		"dailyreports-filed": {RepMineToday: "abc", RepFrom: "a", RepTo: "b"},
-		"github-none":        {GitHubArea: &GitHubView{Configured: true}},
+		// The roll call: Red Team with one missing, one waiting for approval and one exempt; Sales all filed.
+		"dailyreports-roll": {Title: "Daily reports", RepFrom: "2026-12-16", RepTo: "2026-12-22", RollDay: "2026-12-22", RollToday: "2026-12-22",
+			RepStatus: "submitted", RepOpen: true,
+			RepRoll: &reportroll.Roll{Day: "2026-12-22", Departments: []reportroll.Department{
+				{SpaceID: "rt", Path: "Engineering / Red Team",
+					Missing: []reportroll.Person{{ID: "p-owen", Name: "Owen"}},
+					Filed:   []reportroll.Person{{ID: "p-nidia", Name: "Nidia", DocID: "d-nidia", Status: "approved"}, {ID: "p-david", Name: "David", DocID: "d-david", Status: "submitted"}},
+					Exempt:  []reportroll.Person{{ID: "p-lucas", Name: "Lucas", ExemptUntil: "2027-01-04"}, {ID: "p-patrick", Name: "Patrick"}}},
+				{SpaceID: "sales", Path: "Sales", Filed: []reportroll.Person{{ID: "p-jeff", Name: "Jeff", DocID: "d-jeff", Status: "approved"}}}}},
+			RepEntries: []*reportView{{
+				ReportEntry: &docs.ReportEntry{ID: "d-david", Day: "2026-12-22", Author: "David", SpacePath: "Finance", Status: "submitted", Approver: "Yessid"},
+				BodyHTML:    "<p>Closed the month</p>", Excerpt: "Closed the month",
+			}}},
+		"github-none": {GitHubArea: &GitHubView{Configured: true}},
 		"github-connected": {GitHubArea: &GitHubView{Configured: true, Connected: true, Login: "octo", Days: 30, Chosen: []string{"org/app"},
 			Choices: []GitHubChoice{{Name: "org/app", Private: true, Chosen: true}, {Name: "org/site"}},
 			Total:   &github.Metrics{Commits: 42, PRsOpened: 9, PRsMerged: 7, IssuesOpened: 4, IssuesClosed: 3, Releases: 2, Runs: 30, RunsPassed: 27, RunsFailed: 3},

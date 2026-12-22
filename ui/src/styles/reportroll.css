@@ -1,0 +1,23 @@
+/* Daily reports: the roll call and the reports drawn as rows that open in place. Spacing uses the house steps so it sits beside the
+   filter bar and the other cards without extra dead space. */
+.rollcall h3 { margin: 0; }
+.rollcall .rolldayform { gap: var(--s-2); margin: 0; }
+.rolldept { padding-top: var(--s-2); }
+.rolldept + .rolldept { border-top: 1px solid var(--edge); margin-top: var(--s-2); }
+.rollhead { gap: var(--s-3); }
+.rollpeople { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-2); list-style: none; margin: var(--s-1) 0 0; padding: 0; }
+.rollpeople .status { display: inline-flex; align-items: baseline; gap: var(--s-2); text-decoration: none; }
+.rollpeople .rollnote { font-size: var(--t-xs, 0.75rem); opacity: 0.8; }
+.repcard > summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); }
+.repcard > summary::-webkit-details-marker { display: none; }
+.repcard > summary::before { content: '▸'; color: var(--muted); }
+.repcard[open] > summary::before { content: '▾'; }
+.repcard .repwho { font-weight: 600; flex: 1 1 12rem; min-width: 0; }
+.repcard .repmeta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.repcard .repexcerpt { flex: 1 0 100%; padding-left: 1.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repcard[open] .repexcerpt { display: none; }
+.repcard > :not(summary) { margin-top: var(--s-2); }
+@media (max-width: 640px) {
+  .rollpeople .status { white-space: normal; }
+  .repcard .repexcerpt { white-space: normal; }
+}

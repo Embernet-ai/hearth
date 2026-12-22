@@ -73,6 +73,36 @@ describe('daily reports', () => {
   });
 });
 
+describe('daily report roll call', () => {
+  const words = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ').trim();
+  test('lists who filed and who has not by department, and leaves out nobody who is exempt', () => {
+    const d = draw('dailyreports', fixture('dailyreports-roll'));
+    const red = d.querySelector('[data-rolldept="Engineering / Red Team"]')!;
+    expect(words(red)).toContain('2 of 3 filed');
+    expect(red.querySelector('[data-missing]')?.textContent).toContain('Owen');
+    expect(red.querySelectorAll('[data-filed]').length).toBe(2);
+    expect(words(red.querySelector('[data-filed][href="/documents/d-david"]')!)).toContain('waiting on approval');
+    const exempt = [...red.querySelectorAll('[data-exempt]')].map((e) => words(e));
+    expect(exempt.join('|')).toContain('Lucas');
+    expect(exempt.join('|')).toContain('not required until 2027-01-04');
+    expect(words(d.querySelector('[data-rolldept="Sales"]')!)).toContain('1 of 1 filed');
+  });
+
+  test('the filter has a status choice, and a report opens in place with who it waits for', () => {
+    const d = draw('dailyreports', fixture('dailyreports-roll'));
+    expect(d.querySelector('select[name=status] option[value=submitted][selected]')).not.toBeNull();
+    const card = d.querySelector('details[data-report="d-david"]')!;
+    expect(card.hasAttribute('open')).toBe(true);
+    expect(words(card)).toContain('Waiting for Yessid');
+    expect(words(card)).toContain('Closed the month');
+  });
+
+  test('an older fixture with no roll call still draws', () => {
+    const d = draw('dailyreports', fixture('dailyreports-rollup'));
+    expect(d.querySelector('[data-rollcall]')).toBeNull();
+  });
+});
+
 // The relay example on the mail page names the endpoint to post to.
 test('the mail page names the inbound endpoint', () => {
   expect(text(draw('mail', fixture('mail')))).toContain('@- https://hearth.example.com/inbound/mail"');

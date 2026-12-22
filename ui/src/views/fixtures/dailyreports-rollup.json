@@ -307,6 +307,7 @@
  "RepDay": "",
  "RepEntries": [
   {
+   "Approver": "",
    "Author": "Gabriel",
    "AuthorID": "",
    "Body": "",
@@ -336,6 +337,7 @@
     }
    ],
    "Day": "2026-10-26",
+   "Excerpt": "",
    "Files": null,
    "ID": "11111111-1111-1111-1111-111111111111",
    "Photos": [
@@ -349,6 +351,7 @@
    ],
    "SpaceID": "",
    "SpacePath": "Engineering / White Team",
+   "Status": "",
    "Title": "",
    "UpdatedAt": "0001-01-01T00:00:00Z"
   }
@@ -356,10 +359,13 @@
  "RepError": "",
  "RepFrom": "2026-10-20",
  "RepMineToday": "",
+ "RepOpen": false,
  "RepPDFHref": "/reports/daily.pdf?from=2026-10-20\u0026to=2026-10-26",
  "RepPeople": null,
  "RepPerson": "",
+ "RepRoll": null,
  "RepSpace": "",
+ "RepStatus": "",
  "RepTo": "2026-10-26",
  "RepTree": null,
  "Report": null,
@@ -384,6 +390,8 @@
  "ReportWho": null,
  "ReportWhoOptions": null,
  "Results": null,
+ "RollDay": "",
+ "RollToday": "",
  "Routes": null,
  "RuleRuns": null,
  "Rules": null,

@@ -87,6 +87,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/quicknotes"
 	"github.com/Embernet-ai/hearth/internal/realtime"
 	"github.com/Embernet-ai/hearth/internal/reportappr"
+	"github.com/Embernet-ai/hearth/internal/reportroll"
 	"github.com/Embernet-ai/hearth/internal/rules"
 	"github.com/Embernet-ai/hearth/internal/schedule"
 	"github.com/Embernet-ai/hearth/internal/scim"
@@ -206,6 +207,7 @@ type Server struct {
 	// mcpConn and the mcp fields are the Connect your AI page: the register of connected assistants and what a person needs to add Hearth's connector.
 	mcpConn                                   *mcpconn.Service
 	reportAppr                                *reportappr.Service
+	reportRoll                                *reportroll.Service
 	mcpURL, mcpClientID, mcpAudience, mcpRole string
 	// The Marketing, Forms and Social areas call the apps the installation runs for them, and tools is the launcher.
 	// Each is nil, or empty, when the installation has not set it up, and its page then says what to set.
@@ -368,6 +370,7 @@ type Deps struct {
 	// MCPConn is the register of connected assistants, and MCPURL, MCPClientID, MCPAudience and MCPRole say how a person adds the connector.
 	MCPConn                                   *mcpconn.Service
 	ReportAppr                                *reportappr.Service
+	ReportRoll                                *reportroll.Service
 	MCPURL, MCPClientID, MCPAudience, MCPRole string
 	Marketing                                 *mautic.Client
 	Remote                                    *remotearchive.Service
@@ -471,7 +474,7 @@ func New(d Deps) (*Server, error) {
 		tools:      d.Tools,
 		phoneURL:   d.PhoneURL,
 		connect:    d.Connect,
-		reportAppr: d.ReportAppr, mcpConn: d.MCPConn, mcpURL: d.MCPURL, mcpClientID: d.MCPClientID, mcpAudience: d.MCPAudience, mcpRole: d.MCPRole,
+		reportAppr: d.ReportAppr, reportRoll: d.ReportRoll, mcpConn: d.MCPConn, mcpURL: d.MCPURL, mcpClientID: d.MCPClientID, mcpAudience: d.MCPAudience, mcpRole: d.MCPRole,
 		box:        d.Box,
 		scim:       d.SCIM,
 		inboundKey: d.InboundKey, mailReady: d.MailReady, baseURL: d.BaseURL,
@@ -549,6 +552,13 @@ type page struct {
 	RepTree      []*plant.Space
 	RepPeople    []docs.People
 	RepEntries   []*reportView
+	// RepStatus is the approval filter ("submitted", "approved" or empty), RollDay the roll call's day, RepRoll who filed that day.
+	RepStatus string
+	RollDay   string
+	RollToday string
+	RepRoll   *reportroll.Roll
+	// RepOpen draws each report open: a short list is read in place, a long one is a list of rows to open.
+	RepOpen bool
 
 	// Service history page (servicehistorypage.go).
 	SvcRecords int
