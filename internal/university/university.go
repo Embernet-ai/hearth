@@ -60,6 +60,8 @@ type Progress struct {
 type Platform interface {
 	Courses(ctx context.Context) ([]Course, error)
 	Enroll(ctx context.Context, user, course string) error
+	// Unenroll takes the enrollment back when the person has done nothing in it. A non-empty reason says why it stayed.
+	Unenroll(ctx context.Context, user, course string) (reason string, err error)
 	Status(ctx context.Context, pairs []Pair) ([]Progress, error)
 }
 
@@ -573,12 +575,30 @@ func (s *Service) Reschedule(ctx context.Context, orgID, assignerID, personID, c
 
 // Unassign takes back a person's open assignment of a course: the assignment row goes, and the id of its Training task is returned so the caller
 // can archive it. Only an assigner may. A person with no open assignment of the course is reported and left alone. A finished course is never
-// touched. It does not reach the learning platform, which keeps whatever enrollment it made.
+// touched. The learning platform's enrollment is taken back first, and only when the person has done nothing in it: work already done keeps the assignment too.
 func (s *Service) Unassign(ctx context.Context, orgID, assignerID, personID, course string) (document string, err error) {
 	if ok, err := s.IsAssigner(ctx, orgID, assignerID); err != nil {
 		return "", err
 	} else if !ok {
 		return "", ErrNotAssigner
+	}
+	if s.platform != nil {
+		var email, reason string
+		if err := s.db.QueryRow(ctx, `SELECT 1 FROM university_assignments WHERE org_id = $1 AND principal_id = $2 AND course = $3 AND status <> 'completed'`, orgID, personID, course).Scan(new(int)); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return "", fmt.Errorf("%w: that person has no open assignment of %s", ErrInvalid, course)
+			}
+			return "", err
+		}
+		if email, err = s.emailOf(ctx, personID); err != nil {
+			return "", err
+		}
+		if reason, err = s.platform.Unenroll(ctx, email, course); err != nil {
+			return "", err
+		}
+		if reason != "" && reason != "not enrolled" {
+			return "", fmt.Errorf("%w: %s", ErrInvalid, reason)
+		}
 	}
 	err = s.db.QueryRow(ctx, `DELETE FROM university_assignments WHERE org_id = $1 AND principal_id = $2 AND course = $3 AND status <> 'completed'
 		RETURNING COALESCE(document_id::text, '')`, orgID, personID, course).Scan(&document)

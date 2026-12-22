@@ -41,6 +41,22 @@ func (f *Frappe) Enroll(ctx context.Context, user, course string) error {
 	return nil
 }
 
+// Unenroll takes back a person's enrollment, by the email they sign in with, when they have done nothing in it. The reason is empty when it
+// is gone, "not enrolled" when there was none, and says why when the platform kept it.
+func (f *Frappe) Unenroll(ctx context.Context, user, course string) (string, error) {
+	var out struct {
+		Removed bool   `json:"removed"`
+		Reason  string `json:"reason"`
+	}
+	if err := f.ops.Call(ctx, apiPrefix+"unenroll_user", map[string]any{"user": user, "course": course}, &out); err != nil {
+		return "", fmt.Errorf("university: unenroll %s from %s: %w", user, course, err)
+	}
+	if out.Removed {
+		return "", nil
+	}
+	return out.Reason, nil
+}
+
 // Status reads progress for each pair.
 func (f *Frappe) Status(ctx context.Context, pairs []Pair) ([]Progress, error) {
 	// The platform answers a page at a time so a long list is not one slow request.

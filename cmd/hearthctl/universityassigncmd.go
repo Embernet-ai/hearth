@@ -140,29 +140,14 @@ func runUniversityAssign(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	platform, err := universityPlatform(ctx)
+	if err != nil {
+		return err
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
-	if cfg.UniversityURL == nil {
-		return errors.New("HEARTH_UNIVERSITY_URL is not set in this command's environment, so there is no learning platform to enroll on")
-	}
-	tokenURL := cfg.UniversityTokenURL
-	if tokenURL == "" {
-		provider, err := oidc.NewProvider(ctx, strings.TrimSuffix(cfg.OIDCIssuer, "/"))
-		if err != nil {
-			return fmt.Errorf("discover the identity provider: %w", err)
-		}
-		tokenURL = provider.Endpoint().TokenURL
-	}
-	clientID, clientSecret := cfg.UniversityClientID, cfg.UniversityClientSecret
-	if clientID == "" {
-		clientID, clientSecret = cfg.EmberOPSClientID, cfg.EmberOPSClientSecret
-	}
-	client := emberops.New(emberops.Config{
-		BaseURL: cfg.UniversityURL, HTTP: &http.Client{Timeout: 2 * time.Minute},
-		Service: &emberops.ClientCredentials{TokenURL: tokenURL, ClientID: clientID, ClientSecret: clientSecret, Scope: cfg.EmberOPSAudience},
-	})
 	pools, err := pg.Open(ctx, pg.DefaultOptions(*dsn))
 	if err != nil {
 		return err
@@ -190,7 +175,7 @@ func runUniversityAssign(ctx context.Context, args []string) error {
 	}
 	az := authz.New(pools.Web)
 	docSvc := docs.New(pools.Web, az)
-	uni := university.New(university.Config{DB: pools.Web, Platform: university.NewFrappe(client), Keep: cfg.VordSyncKeep,
+	uni := university.New(university.Config{DB: pools.Web, Platform: platform, Keep: cfg.VordSyncKeep,
 		CloseTask: func(ctx context.Context, orgID, assignerID, documentID string) error {
 			return docSvc.SetFieldAsRule(ctx, orgID, docs.RuleActor{PrincipalID: assignerID}, documentID, docs.Col("status"), docs.StatusDone)
 		}})
@@ -235,4 +220,32 @@ func runUniversityAssign(ctx context.Context, args []string) error {
 		},
 	}
 	return assignCourse(ctx, deps, orgID, actorID, *as, people, *course, dueAt, *apply, os.Stdout)
+}
+
+// universityPlatform is the learning platform this command's environment points at: Frappe LMS inside EmberOps, reached with the service login.
+func universityPlatform(ctx context.Context) (*university.Frappe, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, err
+	}
+	if cfg.UniversityURL == nil {
+		return nil, errors.New("HEARTH_UNIVERSITY_URL is not set in this command's environment, so there is no learning platform to enroll on")
+	}
+	tokenURL := cfg.UniversityTokenURL
+	if tokenURL == "" {
+		provider, err := oidc.NewProvider(ctx, strings.TrimSuffix(cfg.OIDCIssuer, "/"))
+		if err != nil {
+			return nil, fmt.Errorf("discover the identity provider: %w", err)
+		}
+		tokenURL = provider.Endpoint().TokenURL
+	}
+	clientID, clientSecret := cfg.UniversityClientID, cfg.UniversityClientSecret
+	if clientID == "" {
+		clientID, clientSecret = cfg.EmberOPSClientID, cfg.EmberOPSClientSecret
+	}
+	client := emberops.New(emberops.Config{
+		BaseURL: cfg.UniversityURL, HTTP: &http.Client{Timeout: 2 * time.Minute},
+		Service: &emberops.ClientCredentials{TokenURL: tokenURL, ClientID: clientID, ClientSecret: clientSecret, Scope: cfg.EmberOPSAudience},
+	})
+	return university.NewFrappe(client), nil
 }
