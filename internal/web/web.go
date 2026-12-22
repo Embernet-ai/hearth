@@ -36,6 +36,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/authz"
 	"github.com/Embernet-ai/hearth/internal/notebook"
+	"github.com/Embernet-ai/hearth/internal/tasks"
 	// Aliased: this package already has a function called calendar, which
 	// would shadow the package name at every use site.
 	"github.com/Embernet-ai/hearth/internal/audience"
@@ -131,6 +132,8 @@ type Server struct {
 	maint maint.Store
 	pm    *maint.Generator
 	plant plant.Store
+	// tasks changes many tasks at once, for the bulk bar.
+	tasks *tasks.Service
 	crm   crm.Store
 	// sales is the pipeline, owners and timeline. Nil when the data lives in
 	// EmberOps, where those pages are not offered.
@@ -465,6 +468,9 @@ func New(d Deps) (*Server, error) {
 		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, comments: d.Comments, notes: d.Notes, sites: d.Sites, dlp: d.DLP, deckqa: d.DeckQA, deckpub: d.DeckPub, esign: d.ESign, oidc: d.OIDC,
 		oidcName: d.OIDCName, hideLocalLogin: d.HideLocalLogin,
 		notifyDB: d.NotifyDB, searchDB: d.NotifyDB, workerOn: d.WorkerOn, log: d.Log,
+	}
+	if d.NotifyDB != nil && d.Docs != nil {
+		s.tasks = tasks.New(d.NotifyDB, d.Docs, d.Plant, d.Notify, d.Audit, d.Authz)
 	}
 	if d.Auth != nil {
 		s.directory = d.Auth
@@ -1671,6 +1677,10 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /app/meetings", s.postAppMeetingStart)
 	authed.HandleFunc("POST /app/meetings/{id}/join", s.postAppMeetingJoin)
 	authed.HandleFunc("GET /app/people", s.getAppPeople)
+	authed.HandleFunc("GET /app/tasks/bulk/options", s.getAppTaskBulkOptions)
+	authed.HandleFunc("POST /app/tasks/bulk", s.postAppTaskBulk)
+	authed.HandleFunc("GET /app/tasks/meta", s.getAppTaskMeta)
+	authed.HandleFunc("POST /app/tasks/bulk/undo", s.postAppTaskBulkUndo)
 	authed.HandleFunc("GET /app/forms", s.getAppForms)
 	authed.HandleFunc("GET /app/university", s.getAppUniversity)
 	authed.HandleFunc("GET /app/forms/{id}", s.getAppForm)

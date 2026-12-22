@@ -57,6 +57,13 @@ describe('the task list', () => {
     expect([...d.querySelectorAll('tr[data-doc]')].filter((r) => (r as HTMLElement).tabIndex === 0).length).toBe(1);
   });
 
+  test('every task row has a select box, each group and the header have one, and no bulk bar shows until something is selected', () => {
+    expect(d.querySelectorAll('tr[data-doc] input.selbox[data-sel]').length).toBe(3);
+    expect(d.querySelectorAll('details.tablegroup > summary input.selbox').length).toBe(2);
+    expect(d.querySelectorAll('table.tl-head input.selbox').length).toBe(1);
+    expect(d.querySelector('.bulkbar')).toBeNull();
+  });
+
   test('the toolbar keeps every control', () => {
     for (const t of ['Filter', 'Group by', 'Columns', 'Sort', 'Show closed', 'Save view']) expect(text(d)).toContain(t);
     expect(d.querySelector('button[popovertarget="pop-filter"]')?.textContent?.trim()).toBe('Filter');

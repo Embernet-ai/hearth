@@ -5,6 +5,7 @@
   import Loader from '../../components/Loader.svelte';
   import Directory from '../../components/Directory.svelte';
   import DeptFilter from '../../components/DeptFilter.svelte';
+  import BulkBar from '../../components/BulkBar.svelte';
   // The quick view of a task, and the new panel: each is another page of the interface drawn inside a popover when its button is
   // pressed. n makes a second press on the same task fetch again.
   let peek = $state(null);
@@ -54,6 +55,40 @@
     else if (ev.key === 'Enter') { ev.preventDefault(); location.href = '/documents/' + id; }
     else if (ev.key === 'x') { ev.preventDefault(); row.querySelector<HTMLButtonElement>('button.donebox')?.click(); }
   }
+  // Selecting many tasks: the box on each row (or card), shift-click for a range, the box on a group or the header for all of them, Esc to
+  // clear. The bulk bar acts on whatever is selected; the server checks every task for the person asking.
+  let sel = $state<Record<string, boolean>>({});
+  let anchor = '';
+  const picked = $derived(Object.keys(sel).filter((k) => sel[k]));
+  const visibleIds = (scope?: Element | null) => [...(scope ?? document).querySelectorAll<HTMLInputElement>('#doclist input.selbox[data-sel]')].filter((b) => !b.closest('[hidden]')).map((b) => b.dataset.sel as string);
+  function pick(ev: MouseEvent, id: string) {
+    const on = (ev.currentTarget as HTMLInputElement).checked;
+    if (ev.shiftKey && anchor && anchor !== id) {
+      const all = visibleIds();
+      const a = all.indexOf(anchor), b = all.indexOf(id);
+      if (a >= 0 && b >= 0) for (const x of all.slice(Math.min(a, b), Math.max(a, b) + 1)) sel[x] = on;
+    } else sel[id] = on;
+    anchor = id;
+  }
+  function pickGroup(ev: MouseEvent) {
+    const box = ev.currentTarget as HTMLInputElement;
+    const grp = box.closest('details');
+    for (const x of visibleIds(grp)) sel[x] = box.checked;
+  }
+  function pickAll(ev: MouseEvent) {
+    const on = (ev.currentTarget as HTMLInputElement).checked;
+    for (const x of visibleIds()) sel[x] = on;
+  }
+  const clearSel = () => { sel = {}; anchor = ''; };
+  function selKeys(ev: KeyboardEvent) {
+    const t = ev.target as HTMLElement;
+    if (ev.key === 'Escape' && picked.length && !document.querySelector(':popover-open')) { clearSel(); return; }
+    if ((ev.key === 'a' || ev.key === 'A') && (ev.ctrlKey || ev.metaKey) && !t.closest('input, select, textarea, [contenteditable]') && t.closest('#doclist')) {
+      ev.preventDefault();
+      for (const x of visibleIds()) sel[x] = true;
+    }
+  }
+  const targets = $derived([...(dot?.GroupedTable ?? []).flatMap((g: any) => g?.Rows ?? []).map((r: any) => ({ id: r?.Doc?.ID, title: titleOf(r) })), ...(dot?.Groups ?? []).flatMap((g: any) => g?.Rows ?? []).map((r: any) => ({ id: r?.ID, title: r?.Title || 'Untitled' }))].filter((t: any) => t.id));
   // The round box before a task's title marks it done, or opens it again. The row dims at once; the server is told after, and a refusal puts it back.
   let over = $state<Record<string, string>>({});
   const statusOf = (row: any) => over[row?.Doc?.ID] ?? row?.Doc?.Task?.Status;
@@ -69,6 +104,7 @@
     setTimeout(() => delete over[id], 4000);
   }
 </script>
+<svelte:window onkeydown={selKeys} />
 {#snippet controls(dot)}
   
   <form  id="viewform"  method="get"  action={S(dot?.Base)}  hidden>
@@ -181,27 +217,28 @@
         <button  type="submit"  class="ghost small">Add</button>
       </form>
     {/if}
-    <div  class="tasklist"  onkeydown={listKeys}  role="presentation">
+    <div  class={"tasklist" + (picked.length ? " selecting" : "")}  onkeydown={listKeys}  role="presentation">
     <table  class="list tl-head"  aria-hidden="true">
       <colgroup>{#each cols as { c }}<col  style={colw(c) ? "width:" + colw(c) : ""}>{/each}<col  class="tl-actcol"></colgroup>
       <thead><tr>
-        {#each cols as { c }}<th>{F.fieldLabel(c, dot?.PropDefs)}</th>{/each}
+        {#each cols as { c }, n}<th>{#if n === 0 && taskKind}<input  type="checkbox"  class="selbox"  aria-label="Select every task in the list"  title="Select all"  onclick={pickAll}>{/if}{F.fieldLabel(c, dot?.PropDefs)}</th>{/each}
         <th  class="tl-act"></th>
       </tr></thead>
     </table>
     {#each F.rng(dot?.GroupedTable) as [k8, d8]}
       {#if F.t(d8?.Rows)}
       <details  class="tablegroup"  data-value={S(d8?.Value)}  open>
-        <summary><span  class={"gdot " + S(d8?.Value)}  aria-hidden="true"></span><span  class="gname">{d8?.Label}</span> <span  class="gcount">{F.len(d8?.Rows)}</span></summary>
+        <summary>{#if taskKind}<input  type="checkbox"  class="selbox"  aria-label={"Select every task in " + S(d8?.Label)}  title="Select this group"  onclick={pickGroup}>{/if}<span  class={"gdot " + S(d8?.Value)}  aria-hidden="true"></span><span  class="gname">{d8?.Label}</span> <span  class="gcount">{F.len(d8?.Rows)}</span></summary>
         <table  class="list tl-body">
           <colgroup>{#each cols as { c }}<col  style={colw(c) ? "width:" + colw(c) : ""}>{/each}<col  class="tl-actcol"></colgroup>
           <tbody>
             {#each F.rng(d8?.Rows) as [k10, d10] (d10?.Doc?.ID)}{@const v_row = d10}
-              <tr  data-doc={S(v_row?.Doc?.ID)}  tabindex={S(v_row?.Doc?.ID) === firstId ? 0 : -1}  class={"trow " + (statusOf(v_row) === "done" ? "isdone" : "") + (v_row?.Depth ? " subrow depth" + S(v_row?.Depth) : "")}  onclick={(e) => rowClick(e, S(v_row?.Doc?.ID))}  {...(F.t(v_row?.Depth) ? {"data-child-of": S(v_row?.Parent), "hidden": true} : {})}>
+              <tr  data-doc={S(v_row?.Doc?.ID)}  tabindex={S(v_row?.Doc?.ID) === firstId ? 0 : -1}  class={"trow " + (statusOf(v_row) === "done" ? "isdone" : "") + (sel[S(v_row?.Doc?.ID)] ? " picked" : "") + (v_row?.Depth ? " subrow depth" + S(v_row?.Depth) : "")}  onclick={(e) => rowClick(e, S(v_row?.Doc?.ID))}  {...(F.t(v_row?.Depth) ? {"data-child-of": S(v_row?.Parent), "hidden": true} : {})}>
                 {#each cols as { c, i }}
                   {@const d11 = v_row?.Cells?.[i]}
                   <td  class={S((F.t(d11?.Muted) ? ("muted") : "")) + (c?.Column === "title" || d11?.Link ? " tl-title" : "")}  data-label={F.fieldLabel(c, dot?.PropDefs)}>
                     {#if F.t(d11?.Link)}
+                      {#if v_row?.Doc?.Task}<input  type="checkbox"  class="selbox"  data-sel={S(v_row?.Doc?.ID)}  checked={!!sel[S(v_row?.Doc?.ID)]}  aria-label={"Select " + S(d11?.Text)}  onclick={(e) => pick(e, S(v_row?.Doc?.ID))}>{/if}
                       {#if F.t(taskKind) && v_row?.Doc?.Task}<button  type="button"  class="donebox"  role="checkbox"  aria-checked={statusOf(v_row) === "done" ? "true" : "false"}  aria-label={"Mark " + S(d11?.Text) + " done"}  title="Mark done (x)"  onclick={(e) => toggleDone(e, S(v_row?.Doc?.ID), S(statusOf(v_row)))}></button>{/if}
                       {#if F.t(v_row?.Children)}<button  type="button"  class="ghost small subtoggle"  data-subtasks={S(v_row?.Doc?.ID)}  aria-expanded="false"  title="Show subtasks">&#9656; {v_row?.Children}</button>{/if}
                       {#if F.t(v_row?.Subtask)}<span  class="tag small"  title="A subtask of something not in this list">subtask</span>{/if}
@@ -232,13 +269,14 @@
 {/snippet}
 {#snippet board(dot)}
   
-  <div  class="board"  data-group={S(dot?.GroupBy)}>
+  <div  class={"board" + (picked.length ? " selecting" : "")}  data-group={S(dot?.GroupBy)}>
     {#each F.rng(dot?.Groups) as [k12, d12]}
       <div  class="boardcol"  data-value={S(d12?.Value)}>
         <h3>{d12?.Label} <span  class="muted small">{F.len(d12?.Rows)}</span></h3>
         <div  class="cards"  data-drop>
           {#each F.rng(d12?.Rows) as [k13, d13]}
-            <article  class="card2"  draggable="true"  data-id={S(d13?.ID)}>
+            <article  class={"card2" + (sel[S(d13?.ID)] ? " picked" : "")}  draggable="true"  data-id={S(d13?.ID)}>
+              {#if d13?.Task}<input  type="checkbox"  class="selbox"  data-sel={S(d13?.ID)}  checked={!!sel[S(d13?.ID)]}  aria-label={"Select " + S(d13?.Title)}  onclick={(e) => pick(e, S(d13?.ID))}>{/if}
               <a  href={("/documents/" + S(d13?.ID))}>{#if F.t(d13?.Title)}{d13?.Title}{:else}Untitled{/if}</a>
               <div  class="meta">
                 {#if !dot?.Kind}<span  class="tag">{d13?.Kind}</span>{/if}
@@ -399,6 +437,8 @@
   {@render controls(dot)}
 
   
+  <BulkBar  ids={picked}  {targets}  onclear={clearSel} />
+
   <div  id="newpanel"  popover class="popover popover-lg popover-new"><div  id="panel">{#if neu}{#key neu.n}<Embedded url={neu.url} />{/key}{/if}</div></div>
 
   <div  id="doclist"  data-live>

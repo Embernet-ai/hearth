@@ -205,6 +205,11 @@ var columns = map[string]column{
 	"due":       {sel: "t.due_at", filt: "t.due_at", kind: kindTime, label: "Due", task: true},
 	"started":   {sel: "t.started_at", filt: "t.started_at", kind: kindTime, label: "Started", task: true},
 	"completed": {sel: "t.completed_at", filt: "t.completed_at", kind: kindTime, label: "Completed", task: true},
+	"type":      {sel: "t.task_type", filt: "t.task_type", kind: kindText, label: "Type", task: true},
+	"start":     {sel: "t.start_on::timestamptz", filt: "t.start_on::timestamptz", kind: kindTime, label: "Start date", task: true},
+	"estimate":  {sel: "t.estimate_minutes", filt: "t.estimate_minutes", kind: kindNumber, label: "Estimate", task: true},
+	"tags": {sel: "(SELECT string_agg(g.name, ', ' ORDER BY g.name) FROM task_tag_links l JOIN task_tags g ON g.id = l.tag_id WHERE l.document_id = d.id)",
+		filt: "(SELECT string_agg(g.name, ', ' ORDER BY g.name) FROM task_tag_links l JOIN task_tags g ON g.id = l.tag_id WHERE l.document_id = d.id)", kind: kindText, label: "Tags", task: true},
 }
 
 // ColumnLabel returns the human name for a built-in column.
@@ -225,13 +230,13 @@ var TableColumns = []Field{Col("title"), Col("kind"), Col("status"), Col("priori
 // they are offered.
 var SelectableColumns = []string{
 	"title", "kind", "status", "priority", "assignee", "due",
-	"started", "completed", "owner", "created", "updated", "opened",
+	"started", "completed", "start", "estimate", "type", "tags", "owner", "created", "updated", "opened",
 }
 
 // GroupableColumns lists the built-in fields a board can group by. Grouping by
 // a date or a title produces one column per row, which is a list with extra
 // steps, so those are left out.
-var GroupableColumns = []string{"status", "priority", "assignee", "kind", "owner"}
+var GroupableColumns = []string{"status", "priority", "assignee", "kind", "owner", "type"}
 
 // -----------------------------------------------------------------------------
 // URL encoding
@@ -721,7 +726,9 @@ func (b *builder) compile(orgID string, actor core.Subjects, q Query) string {
 	if q.SpaceID != nil && q.Direct && looksLikeUUID(*q.SpaceID) {
 		// The level somebody is standing on: the department page draws its folders as a directory above the list, so the
 		// list is what sits at this level.
-		sb.WriteString(" AND d.space_id = " + b.arg(*q.SpaceID) + "::uuid")
+		// A task also shows in the lists it was added to.
+		a := b.arg(*q.SpaceID)
+		sb.WriteString(" AND (d.space_id = " + a + "::uuid OR EXISTS (SELECT 1 FROM task_extra_spaces e WHERE e.document_id = d.id AND e.space_id = " + a + "::uuid))")
 	} else if q.SpaceID != nil && looksLikeUUID(*q.SpaceID) {
 		// The subtree, not the one node.
 		//
@@ -734,14 +741,15 @@ func (b *builder) compile(orgID string, actor core.Subjects, q Query) string {
 		// Depth is bounded so a cycle introduced by a bad move cannot spin
 		// here; MoveSpace refuses cycles, and this does not depend on that
 		// staying true.
-		sb.WriteString(` AND d.space_id IN (
+		sub := `(
 			WITH RECURSIVE subtree AS (
 			    SELECT id, 0 AS depth FROM spaces WHERE id = ` + b.arg(*q.SpaceID) + `::uuid
 			  UNION ALL
 			    SELECT c.id, p.depth + 1 FROM spaces c
 			    JOIN subtree p ON c.parent_id = p.id
 			    WHERE p.depth < 10
-			) SELECT id FROM subtree)`)
+			) SELECT id FROM subtree)`
+		sb.WriteString(" AND (d.space_id IN " + sub + " OR d.id IN (SELECT e.document_id FROM task_extra_spaces e WHERE e.space_id IN " + sub + "))")
 	}
 	if looksLikeUUID(q.TaskAssignee) {
 		if frag := b.assigneeWhere(Filter{Op: OpIs, Values: []string{q.TaskAssignee}}); frag != "" {

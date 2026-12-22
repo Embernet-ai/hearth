@@ -424,6 +424,37 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 		}
 	}
 
+	// The task attributes a bulk change sets (type, planned start, estimate, tags) ride in the same per-row map the custom fields use,
+	// under names no custom field can take.
+	if s.tasks != nil && needsTaskMeta(cols) {
+		ids := make([]string, len(rows))
+		for i, row := range rows {
+			ids[i] = row.ID
+		}
+		if metas, err := s.tasks.Of(ctx, id.OrgID, ids); err == nil {
+			if propValues == nil {
+				propValues = map[string]map[string]string{}
+			}
+			for did, m := range metas {
+				if propValues[did] == nil {
+					propValues[did] = map[string]string{}
+				}
+				propValues[did]["@type"] = m.Type
+				if m.StartOn != nil {
+					propValues[did]["@start"] = *m.StartOn
+				}
+				if m.Estimate != nil {
+					propValues[did]["@estimate"] = fmt.Sprint(*m.Estimate)
+				}
+				names := make([]string, len(m.Tags))
+				for i, t := range m.Tags {
+					names[i] = t.Name
+				}
+				propValues[did]["@tags"] = strings.Join(names, ", ")
+			}
+		}
+	}
+
 	p := page{
 		Title:        s.listTitle(req),
 		Heading:      s.listTitle(req),
@@ -564,6 +595,16 @@ func tabHref(base string, q docs.Query, viewKind string) string {
 	}
 	v.Set("view", viewKind)
 	return base + "?" + v.Encode()
+}
+
+func needsTaskMeta(cols []docs.Field) bool {
+	for _, c := range cols {
+		switch c.Column {
+		case "type", "start", "estimate", "tags":
+			return true
+		}
+	}
+	return false
 }
 
 func needsProperties(cols []docs.Field, group docs.Field) bool {
@@ -709,8 +750,41 @@ func renderCell(d *docs.Document, f docs.Field, props map[string]string, nameOf 
 		return dateCell(d.Task.StartedAt)
 	case "completed":
 		return dateCell(d.Task.CompletedAt)
+	case "type":
+		if t := props["@type"]; t != "" {
+			return Cell{Text: strings.ToUpper(t[:1]) + t[1:], Class: "tag"}
+		}
+	case "start":
+		if v := props["@start"]; v != "" {
+			if t, err := time.Parse("2006-01-02", v); err == nil {
+				return dateCell(&t)
+			}
+		}
+	case "estimate":
+		if v := props["@estimate"]; v != "" {
+			n := 0
+			_, _ = fmt.Sscanf(v, "%d", &n)
+			return Cell{Text: EstimateText(n), Muted: true}
+		}
+	case "tags":
+		if v := props["@tags"]; v != "" {
+			return Cell{Text: v}
+		}
 	}
 	return Cell{Text: none, Muted: true}
+}
+
+// EstimateText reads minutes as the hours and minutes people say: 90 is 1h 30m.
+func EstimateText(n int) string {
+	switch {
+	case n <= 0:
+		return "—"
+	case n%60 == 0:
+		return fmt.Sprintf("%dh", n/60)
+	case n < 60:
+		return fmt.Sprintf("%dm", n)
+	}
+	return fmt.Sprintf("%dh %dm", n/60, n%60)
 }
 
 func dateCell(t *time.Time) Cell {

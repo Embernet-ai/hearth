@@ -2,6 +2,7 @@
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
   import Avatar from '../../components/Avatar.svelte';
+  import TaskDetails from '../../components/TaskDetails.svelte';
   import { hoursmins } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
@@ -227,6 +228,7 @@
       <span  class="tag">{dot?.Doc?.Kind}</span>
       
       {#if F.t(dot?.Doc?.Task)}
+        <TaskDetails id={S(dot?.Doc?.ID)} />
         <button  type="button"  class="chip"  popovertarget="pop-assignees">{#if F.t(dot?.AssigneeIDs)}Assigned &middot; {F.len(dot?.AssigneeIDs)}{:else}Assign{/if}</button>
         {#if F.t(dot?.CanAssign)}
           <button  type="button"  class="chip"  popovertarget="pop-share">Share{#if F.t(dot?.Guests)} &middot; {F.len(dot?.Guests)}{/if}</button>
