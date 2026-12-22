@@ -2,7 +2,7 @@
 // Grammar runs in the browser on rules written here. Voice typing sends a few seconds of microphone audio at a time to the company's own speech-to-text
 // model over Hearth's server, and keeps none of it. Define asks the model the company connected to Hearth's assistant.
 import { check } from './grammar.js'
-import { joinWindow, stable, ringPush, windowSeconds, MAX_WINDOW_SEC } from './voicejoin.js'
+import { joinWindow, stable, ringPush, windowSeconds, MAX_WINDOW_SEC, OVERLAP_SEC } from './voicejoin.js'
 
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 const el = (tag, cls, text) => {
@@ -163,6 +163,12 @@ export function installTools3(Session) {
     for (const c of v.ring.chunks) {
       all.set(c, at)
       at += c.length
+    }
+    // past the longest window the oldest unsent sound cannot be sent: that is said in the console and on the page, never silently
+    if (fresh / rate + OVERLAP_SEC > MAX_WINDOW_SEC) {
+      v.skipped = (v.skipped || 0) + (fresh / rate + OVERLAP_SEC - MAX_WINDOW_SEC)
+      console.warn('voice typing: the model is slower than the microphone, so about ' + Math.round(v.skipped) + ' seconds of the oldest sound were skipped')
+      this.setSaved('Voice typing is behind your speech: the model is too slow, so the oldest words are skipped')
     }
     const win = all.subarray(Math.max(0, all.length - Math.round(rate * windowSeconds(fresh / rate))))
     // the new audio alone decides whether anyone spoke, so a silent stretch sends nothing and asks the model for nothing
