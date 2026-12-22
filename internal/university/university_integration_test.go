@@ -23,6 +23,7 @@ type fakePlatform struct {
 	statusErr error
 	enrolled  map[string]bool
 	done      map[string]university.Progress
+	keep      map[string]string // enrollments the platform keeps, with its reason
 }
 
 func key(u, c string) string { return u + "|" + c }
@@ -36,6 +37,16 @@ func (f *fakePlatform) Enroll(_ context.Context, u, c string) error {
 	}
 	f.enrolled[key(u, c)] = true
 	return nil
+}
+func (f *fakePlatform) Unenroll(_ context.Context, u, c string) (string, error) {
+	if r := f.keep[key(u, c)]; r != "" {
+		return r, nil
+	}
+	if !f.enrolled[key(u, c)] {
+		return "not enrolled", nil
+	}
+	delete(f.enrolled, key(u, c))
+	return "", nil
 }
 func (f *fakePlatform) Status(_ context.Context, pairs []university.Pair) ([]university.Progress, error) {
 	if f.statusErr != nil {
@@ -453,7 +464,18 @@ func TestUnassignTakesBackOnlyAnOpenAssignmentAndOnlyForAnAssigner(t *testing.T)
 	if _, err := f.svc.Unassign(ctx, f.org, f.emp, f.emp, "safety-101"); err != university.ErrNotAssigner {
 		t.Fatalf("a person who is not an assigner got %v", err)
 	}
+	f.pl.keep = map[string]string{"emp@example.invalid|safety-101": "the person has progress or a certificate, so the enrollment stays"}
+	if _, err := f.svc.Unassign(ctx, f.org, f.boss, f.emp, "safety-101"); err == nil {
+		t.Fatal("an enrollment the platform keeps was unassigned anyway")
+	}
+	if rows, _ := f.svc.ForPerson(ctx, f.org, f.emp); len(rows) != 1 {
+		t.Fatalf("the assignment went although the platform kept the enrollment: %+v", rows)
+	}
+	f.pl.keep = nil
 	doc, err := f.svc.Unassign(ctx, f.org, f.boss, f.emp, "safety-101")
+	if f.pl.enrolled["emp@example.invalid|safety-101"] {
+		t.Error("the platform enrollment was not taken back")
+	}
 	if err != nil || doc == "" {
 		t.Fatalf("unassign: %q %v", doc, err)
 	}

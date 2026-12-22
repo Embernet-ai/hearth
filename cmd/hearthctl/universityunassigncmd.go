@@ -5,7 +5,7 @@ package main
 //	hearthctl university-unassign -as ASSIGNER -person EMAIL -course SLUG
 //
 // The -as person must be a University assigner. A person with no open assignment of the course is reported and nothing is written. The learning
-// platform has no call to remove an enrollment, so what it recorded stays there.
+// platform's enrollment is taken back first, and only when the person has done nothing in it.
 
 import (
 	"context"
@@ -49,7 +49,11 @@ func runUniversityUnassign(ctx context.Context, args []string) error {
 		return err
 	}
 	az := authz.New(pools.Web)
-	uni := university.New(university.Config{DB: pools.Web})
+	platform, err := universityPlatform(ctx)
+	if err != nil {
+		return err
+	}
+	uni := university.New(university.Config{DB: pools.Web, Platform: platform})
 	doc, err := uni.Unassign(ctx, orgID, actorID, personID, *course)
 	if err != nil {
 		return err

@@ -29,6 +29,9 @@ func (p *uniFakePlatform) Enroll(_ context.Context, u, c string) error {
 	p.enrolled = append(p.enrolled, u+"|"+c)
 	return nil
 }
+func (p *uniFakePlatform) Unenroll(_ context.Context, u, c string) (string, error) {
+	return "", nil
+}
 func (p *uniFakePlatform) Status(context.Context, []university.Pair) ([]university.Progress, error) {
 	return nil, nil
 }
