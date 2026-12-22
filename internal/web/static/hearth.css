@@ -2235,3 +2235,26 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 
 /* Back, the first control in an editor header: a full-size tap target on a phone as well as a desk. */
 :root .hc-head button.hc-head-home { min-width: 2.25rem; min-height: 2.25rem; justify-content: center; }
+
+/* fonts:begin (written by editor/build.mjs) */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/inter-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-style: italic; font-weight: 400; font-display: swap; src: url(fonts/inter-latin-400-italic.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/inter-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-style: italic; font-weight: 700; font-display: swap; src: url(fonts/inter-latin-700-italic.woff2) format("woff2"); }
+@font-face { font-family: "Roboto"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/roboto-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Roboto"; font-style: italic; font-weight: 400; font-display: swap; src: url(fonts/roboto-latin-400-italic.woff2) format("woff2"); }
+@font-face { font-family: "Roboto"; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/roboto-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Roboto"; font-style: italic; font-weight: 700; font-display: swap; src: url(fonts/roboto-latin-700-italic.woff2) format("woff2"); }
+@font-face { font-family: "Lato"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/lato-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Lato"; font-style: italic; font-weight: 400; font-display: swap; src: url(fonts/lato-latin-400-italic.woff2) format("woff2"); }
+@font-face { font-family: "Lato"; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/lato-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Lato"; font-style: italic; font-weight: 700; font-display: swap; src: url(fonts/lato-latin-700-italic.woff2) format("woff2"); }
+@font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/open-sans-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Open Sans"; font-style: italic; font-weight: 400; font-display: swap; src: url(fonts/open-sans-latin-400-italic.woff2) format("woff2"); }
+@font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/open-sans-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Open Sans"; font-style: italic; font-weight: 700; font-display: swap; src: url(fonts/open-sans-latin-700-italic.woff2) format("woff2"); }
+@font-face { font-family: "Merriweather"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/merriweather-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Merriweather"; font-style: italic; font-weight: 400; font-display: swap; src: url(fonts/merriweather-latin-400-italic.woff2) format("woff2"); }
+@font-face { font-family: "Merriweather"; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/merriweather-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Merriweather"; font-style: italic; font-weight: 700; font-display: swap; src: url(fonts/merriweather-latin-700-italic.woff2) format("woff2"); }
+/* fonts:end */

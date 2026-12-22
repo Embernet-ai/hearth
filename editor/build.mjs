@@ -64,3 +64,26 @@ copyFileSync('node_modules/dictionary-en/index.aff', '../internal/web/static/spe
 copyFileSync('node_modules/dictionary-en/index.dic', '../internal/web/static/spell/en_US.dic')
 copyFileSync('node_modules/dictionary-en/license', '../internal/web/static/spell/LICENSE.txt')
 console.log('spell dictionary written to static/spell/')
+
+// Web fonts for the Font menu: Inter, Roboto, Lato, Open Sans and Merriweather, all SIL Open Font License 1.1, from the @fontsource packages.
+// Latin letters in regular and bold, upright and italic, woff2 only, self-hosted in static/fonts/ (no Google CDN). The @font-face rules sit in
+// hearth.css between two markers, so every page that draws a document, a sheet or a slide has them, and a file is fetched only when a letter uses it.
+const FAM = [['Inter', 'inter'], ['Roboto', 'roboto'], ['Lato', 'lato'], ['Open Sans', 'open-sans'], ['Merriweather', 'merriweather']]
+mkdirSync('../internal/web/static/fonts', { recursive: true })
+let faces = ''
+for (const [name, slug] of FAM) {
+  for (const w of [400, 700]) {
+    for (const st of ['normal', 'italic']) {
+      const f = `${slug}-latin-${w}-${st}.woff2`
+      copyFileSync(join('node_modules/@fontsource', slug, 'files', f), join('../internal/web/static/fonts', f))
+      faces += `@font-face { font-family: "${name}"; font-style: ${st}; font-weight: ${w}; font-display: swap; src: url(fonts/${f}) format("woff2"); }\n`
+    }
+  }
+}
+const cssPath = '../internal/web/static/hearth.css'
+const all = readFileSync(cssPath, 'utf8')
+const block = `/* fonts:begin (written by editor/build.mjs) */\n${faces}/* fonts:end */`
+const next = /\/\* fonts:begin[\s\S]*?\/\* fonts:end \*\//.test(all) ? all.replace(/\/\* fonts:begin[\s\S]*?\/\* fonts:end \*\//, block) : all.replace(/\n*$/, '\n\n') + block + '\n'
+if (next !== all) writeFileSync(cssPath, next)
+writeFileSync('../internal/web/static/fonts/LICENSES.txt', FAM.map(([n, s]) => `${n}: SIL Open Font License 1.1, @fontsource/${s}\n` + readFileSync(join('node_modules/@fontsource', s, 'LICENSE'), 'utf8')).join('\n----\n'))
+console.log('web fonts written to static/fonts/ and hearth.css')
