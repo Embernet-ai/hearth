@@ -998,7 +998,13 @@
         if (cd === "KeyH") { e.preventDefault(); P("Filter/History"); return; }
         if (cd === "KeyC") { e.preventDefault(); readLine("c"); return; }
         if (cd === "KeyR") { e.preventDefault(); readLine("r"); return; }
+        if (cd === "KeyA") { e.preventDefault(); if (cmPanel.hidden) { cmToggle(); } return; }
       }
+      if (mod && e.altKey && !e.shiftKey && !e.metaKey) {
+        if (cd === "KeyR") { var fcur = table.querySelector("td.cur"); if (fcur && activeFilter()) { e.preventDefault(); openFilterMenu(state.sel.c, fcur); } return; }
+        if (cd === "Period" || cd === "Comma") { e.preventDefault(); var tbb = root.querySelector(".hc-menubtn, .hc-btn"); if (tbb) { tbb.focus(); } return; }
+      }
+      if (e.altKey && !mod && e.shiftKey && cd === "KeyS") { var stb = tabsEl.querySelector(".sheet-tab.on") || tabsEl.querySelector(".sheet-tab"); if (stb) { e.preventDefault(); var sr = stb.getBoundingClientRect(); stb.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: sr.left + 8, clientY: sr.bottom - 4 })); return; } }
       if (mod && e.altKey && !e.shiftKey && cd === "KeyZ") { e.preventDefault(); say("Screen reader announcements are always on in Hearth Sheets. The grid says each cell as you move."); return; }
       if (e.altKey && !mod) {
         if (e.shiftKey && cd === "Digit5") { e.preventDefault(); formatSel({ st: "toggle" }); return; }
@@ -2537,7 +2543,7 @@
       ["Bold, italic, underline", "Ctrl+B, Ctrl+I, Ctrl+U"], ["Strikethrough", "Alt+Shift+5"], ["Align center, left, right", "Ctrl+Shift+E, Ctrl+Shift+L, Ctrl+Shift+R"],
       ["Top, right, bottom, left border", "Alt+Shift+1, 2, 3, 4"], ["Remove borders", "Alt+Shift+6"], ["Outer border", "Alt+Shift+7 or Ctrl+Shift+7"],
       ["Format as decimal, time, date, currency, percent, exponent", "Ctrl+Shift+1 to 6"], ["Insert or edit a note", "Shift+F2"], ["Insert or edit a comment", "Ctrl+Alt+M"],
-      ["Open a menu", "Alt+F, E, V, I, O, D, T, N, H"], ["Context menu", "Ctrl+Shift+\\ or Shift+F10"],
+      ["Open a menu", "Alt+F, E, V, I, O, D, T, N, H"], ["Filter drop-down of the cell", "Ctrl+Alt+R"], ["Sheet menu of the active tab", "Alt+Shift+S"], ["Move focus to the toolbar", "Ctrl+Alt+. or Ctrl+Alt+,"], ["Open the comments", "Ctrl+Alt+Shift+A"], ["Context menu", "Ctrl+Shift+\\ or Shift+F10"],
       ["Show all formulas", "Ctrl+`"], ["Array formula (while typing)", "Ctrl+Shift+Enter"], ["Absolute or relative reference (while typing)", "F4"], ["Edit the cell", "F2"],
       ["Read the column, read the row aloud", "Ctrl+Alt+Shift+C, Ctrl+Alt+Shift+R"], ["Say the sum of the selection", "Alt+Shift+Q"], ["Screen reader note", "Ctrl+Alt+Z"]];
     function openShortcuts() {
