@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -66,7 +67,7 @@ func (s *Server) getDocAssist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	off := s.docAssistOff()
-	s.writeJSON(w, http.StatusOK, map[string]any{"on": off == "", "message": off, "images": off == "" && s.ai.ImageEnabled(), "speech": off == "" && s.ai.SpeechEnabled(), "narrators": assistant.Narrators, "languages": docassist.Languages})
+	s.writeJSON(w, http.StatusOK, map[string]any{"on": off == "", "message": off, "images": off == "" && s.ai.ImageEnabled(), "speech": off == "" && s.ai.SpeechEnabled(), "transcribe": off == "" && s.ai.TranscribeEnabled(), "narrators": assistant.Narrators, "languages": docassist.Languages})
 }
 
 // postDocTranslate makes a translated copy of the document and answers with where it is. The original is never touched.
@@ -228,6 +229,36 @@ func (s *Server) postDocAssistSpeech(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(audio)
+}
+
+// postDocAssistTranscribe turns a few seconds of the editor's own microphone audio into words with the company's model, for Tools, Voice typing.
+// The words go back to the page and nothing is kept.
+func (s *Server) postDocAssistTranscribe(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if _, can, ok := s.canEditDoc(r, id, r.PathValue("id")); !ok || !can {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such document"})
+		return
+	}
+	if off := s.docAssistOff(); off != "" || !s.ai.TranscribeEnabled() {
+		if off == "" {
+			off = "No speech-to-text model is connected to Hearth. An admin names one under Settings, Assistant."
+		}
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": off, "off": true})
+		return
+	}
+	audio, err := io.ReadAll(http.MaxBytesReader(w, r.Body, assistant.MaxTranscribeBytes))
+	if err != nil || len(audio) == 0 {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "there was no audio"})
+		return
+	}
+	ctx, stop := s.assistContext(r)
+	defer stop()
+	text, err := s.ai.Transcribe(ctx, id.OrgID, id.PrincipalID, audio, "audio.webm")
+	if err != nil {
+		s.assistFail(w, r, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]string{"text": text})
 }
 
 // postDocAssistReply drafts a reply to a comment thread. Anyone who can open the document may ask for one; the person sends it.

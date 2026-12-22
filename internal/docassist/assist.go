@@ -28,6 +28,7 @@ var Actions = map[string]string{
 	"summarize": "Summarize the text in a short paragraph that keeps its main points.",
 	"refine":    "Change the text the way the person asks.",
 	"complete":  "Continue the sentence the person is typing.",
+	"define":    "Define the word or phrase the way a dictionary does: its part of speech, then up to three short numbered meanings in plain words, then one example sentence for the first meaning. Use the sense that fits the surrounding text when it is given.",
 }
 
 // Request is one thing the person asked the assistant to do in a document.
@@ -73,7 +74,7 @@ func Assist(ctx context.Context, c Complete, r Request) (string, error) {
 		}
 	}
 	sys := "You are the writing assistant inside a company's document editor. " + instr + outputRule
-	if r.Action != "write" && r.Action != "bulletize" && r.Action != "refine" {
+	if r.Action != "write" && r.Action != "bulletize" && r.Action != "refine" && r.Action != "define" {
 		sys += " Keep the text's form: a paragraph stays one paragraph of plain sentences, with no heading, label, title or list added."
 	}
 	var u strings.Builder

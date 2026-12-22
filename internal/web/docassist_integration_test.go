@@ -37,12 +37,13 @@ func TestDocumentsAssistantRoutes(t *testing.T) {
 	f := newDeskFx(t)
 	f.srv.hub = realtime.NewHub(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	for pat, h := range map[string]http.HandlerFunc{
-		"GET /documents/{id}/assist.json":    f.srv.getDocAssist,
-		"POST /documents/{id}/translate":     f.srv.postDocTranslate,
-		"POST /documents/{id}/assist":        f.srv.postDocAssist,
-		"POST /documents/{id}/assist/image":  f.srv.postDocAssistImage,
-		"POST /documents/{id}/assist/speech": f.srv.postDocAssistSpeech,
-		"POST /documents/{id}/assist/reply":  f.srv.postDocAssistReply,
+		"GET /documents/{id}/assist.json":        f.srv.getDocAssist,
+		"POST /documents/{id}/translate":         f.srv.postDocTranslate,
+		"POST /documents/{id}/assist":            f.srv.postDocAssist,
+		"POST /documents/{id}/assist/image":      f.srv.postDocAssistImage,
+		"POST /documents/{id}/assist/speech":     f.srv.postDocAssistSpeech,
+		"POST /documents/{id}/assist/reply":      f.srv.postDocAssistReply,
+		"POST /documents/{id}/assist/transcribe": f.srv.postDocAssistTranscribe,
 	} {
 		f.mux.HandleFunc(pat, h)
 	}
@@ -87,6 +88,10 @@ func TestDocumentsAssistantRoutes(t *testing.T) {
 			_, _ = w.Write(append([]byte("RIFF\x24\x00\x00\x00WAVEfmt "), make([]byte, 64)...))
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/audio/transcriptions") {
+			_, _ = w.Write([]byte(`{"text":" Send the invoice comma please."}`))
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/images/generations") {
 			_, _ = w.Write([]byte(`{"data":[{"b64_json":"` + png + `"}]}`))
 			return
@@ -120,6 +125,28 @@ func TestDocumentsAssistantRoutes(t *testing.T) {
 	}
 	if w := f.postJSON(f.member, base+"/assist/speech", map[string]string{"text": "Hello."}); w.Code != 503 || !strings.Contains(w.Body.String(), "No speech model") {
 		t.Fatalf("speech with no speech model: %d %s", w.Code, w.Body.String())
+	}
+	// voice typing: refused until a speech-to-text model is named, then it answers the words and keeps nothing
+	audio := bytes.Repeat([]byte("a"), 3000)
+	voice := func(as string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", base+"/assist/transcribe", bytes.NewReader(audio))
+		r = r.WithContext(auth.WithIdentity(r.Context(), &auth.Identity{PrincipalID: as, OrgID: f.org, Subjects: f.subj(as), DisplayName: "Mia"}))
+		w := httptest.NewRecorder()
+		f.mux.ServeHTTP(w, r)
+		return w
+	}
+	if w := voice(f.member); w.Code != 503 || !strings.Contains(w.Body.String(), "speech-to-text") {
+		t.Fatalf("voice typing with no speech-to-text model: %d %s", w.Code, w.Body.String())
+	}
+	use(assistant.Config{BaseURL: model.URL + "/v1", Model: "m", TranscribeModel: "whisper"})
+	if w := f.do(f.member, "GET", base+"/assist.json", nil); !strings.Contains(w.Body.String(), `"transcribe":true`) {
+		t.Fatalf("status with speech-to-text: %s", w.Body.String())
+	}
+	if w := voice(f.member); w.Code != 200 || !strings.Contains(w.Body.String(), "Send the invoice comma please.") {
+		t.Fatalf("voice typing: %d %s", w.Code, w.Body.String())
+	}
+	if w := voice(f.out); w.Code != 404 {
+		t.Fatalf("stranger voice typing: %d", w.Code)
 	}
 	use(assistant.Config{BaseURL: model.URL + "/v1", Model: "m", ImageModel: "draw", SpeechModel: "kokoro"})
 	if w := f.do(f.member, "GET", base+"/assist.json", nil); !strings.Contains(w.Body.String(), `"speech":true`) || !strings.Contains(w.Body.String(), `"name":"Willow"`) || strings.Contains(w.Body.String(), "af_heart") {
