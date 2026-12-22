@@ -8,6 +8,11 @@
     "test": "node test/roundtrip.mjs && node test/convert.mjs && node test/collab.mjs && node test/collab-session.mjs && node test/suggest.mjs && node test/pages.mjs && node test/indent.mjs && node test/listen.mjs && node test/grammar.mjs && node test/voice.mjs && node test/voicejoin.mjs && node test/paste.mjs"
   },
   "dependencies": {
+    "@fontsource/inter": "5.3.2",
+    "@fontsource/lato": "5.3.1",
+    "@fontsource/merriweather": "5.3.1",
+    "@fontsource/open-sans": "5.3.1",
+    "@fontsource/roboto": "5.3.1",
     "@tiptap/core": "3.31.4",
     "@tiptap/extension-document": "3.31.4",
     "@tiptap/extension-highlight": "3.31.4",
