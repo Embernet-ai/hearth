@@ -15,6 +15,10 @@ type Tool struct {
 	Description string `json:"description"`
 	Href        string `json:"href"`
 	Icon        string `json:"icon"`
+	// Category is the heading the card sits under on the Tools screen, written by whoever sets the installation up as a short line that says
+	// what the group gets a person (for example "Run the plant floor"). Cards with the same category share one heading, in the order the
+	// categories first appear. A card with none sits in the first group with no heading, so a list with no categories looks as it always did.
+	Category string `json:"category,omitempty"`
 	// Note is a short line under the card, for the one that signs in differently from the rest.
 	Note string `json:"note,omitempty"`
 }
@@ -69,6 +73,7 @@ func WithPhone(cards []Tool, base string) ([]Tool, error) {
 		Href:        href,
 		Icon:        "",
 		Note:        "Signs in with Vord.",
+		Category:    "Talk to your team and customers",
 	}), nil
 }
 
