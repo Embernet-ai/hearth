@@ -409,6 +409,8 @@
  "SavedViews": null,
  "ScanURL": "",
  "Schedule": null,
+ "ScheduleAdmin": false,
+ "ScheduleManage": false,
  "SchedulePending": 0,
  "Schedules": null,
  "Scheduling": null,
