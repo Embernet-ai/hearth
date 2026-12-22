@@ -1,6 +1,6 @@
 // Voice typing joins: overlapping windows of one sentence type the whole sentence once, with nothing lost and nothing said twice.
 import assert from 'node:assert/strict'
-import { newWords, windowRange, stable, ringPush } from '../src/voicejoin.js'
+import { newWords, joinWindow, overlap, windowRange, stable, ringPush } from '../src/voicejoin.js'
 
 assert.equal(newWords('', 'And so my fellow Americans'), 'And so my fellow Americans')
 assert.equal(newWords('And so my fellow Americans ask not', 'fellow Americans, ask not what your country'), 'what your country')
@@ -56,4 +56,13 @@ assert.equal(stable('one two', false), '')
   assert.ok(ring.len >= rate * 8 && ring.len < rate * 8 + 100, 'still holds about 8 s after 110 s, holds ' + ring.len)
   assert.equal(ring.chunks.reduce((n, c) => n + c.length, 0), ring.len)
 }
+// a window that opens on nothing the window before it said began mid-speech: its first word is dropped, and only then
+assert.equal(joinWindow('one two three', 'xyz four five six'), 'four five six')
+assert.equal(joinWindow('one two three', 'two three four five'), 'four five')
+assert.equal(joinWindow('', 'xyz four five'), 'xyz four five')
+// a window whose first words were misheard still lines up with what was typed, so nothing is typed twice
+assert.equal(joinWindow("By nine o'clock the warehouse was busy and forklifts carried crates of bottled water canned soup and fresh tomatoes to the loading docks along the east wall a delivery", "The uplifts carried crates of bottled water, canned soup, and fresh tomatoes to the loading docks along the east wall. A delivery from the coast arrived late"), 'from the coast arrived late')
+assert.equal(joinWindow('the lights over the loading bay flickered on the last truck pulled away', 'over the loading bay flickered on, the last truck pulled away, and the building grew quiet'), 'and the building grew quiet')
+assert.equal(overlap('one two three four five six', 'nothing in common here at all friend').aligned, false)
+assert.equal(joinWindow('one two three four five six', 'nothing in common here at all friend'), 'in common here at all friend')
 console.log('voicejoin: overlapping windows join into one sentence with nothing lost or said twice')
