@@ -462,6 +462,11 @@ func (s *Docs) markArchived(ctx context.Context, dt, id string, archived bool) e
 	if dt == "Hearth Document" {
 		field = "deleted_at"
 	}
+	// A record that was never copied to EmberOPS (a document made straight in Hearth's own store, such as a Training task made from the
+	// command line) has no mark to set: an upsert would try to create it and be refused for its missing subject.
+	if name, err := s.C.Resolve(ctx, dt, id); err == nil && name == "" {
+		return nil
+	}
 	var v any
 	if archived {
 		now := time.Now().UTC()
