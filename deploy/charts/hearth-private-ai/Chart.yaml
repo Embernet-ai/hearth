@@ -3,8 +3,8 @@ name: hearth-private-ai
 description: Hearth with Private AI. The whole free workspace, plus an assistant that runs on your own GPU and answers from your own tasks, documents and chat with the sources cited. Nothing leaves your building.
 type: application
 # The same number as the Hearth chart, because this installs that chart. RELEASING.md has the rest.
-version: 2.56.41
-appVersion: "2.56.41"
+version: 2.56.42
+appVersion: "2.56.42"
 home: https://embernet.ai/hearth.html
 icon: https://embernet-ai.github.io/hearth/icon.png
 sources:
@@ -33,13 +33,13 @@ annotations:
       url: https://github.com/Embernet-ai/hearth
   artifacthub.io/images: |
     - name: hearth
-      image: ghcr.io/embernet-ai/hearth-community:2.56.41
+      image: ghcr.io/embernet-ai/hearth-community:2.56.42
 
 # One chart, two apps: Hearth (the same chart the Hearth card installs, unchanged) and the Private AI model server. They share a
 # release, so they come, upgrade and go together, and Hearth's assistant is pointed at the model server by name.
 dependencies:
   - name: hearth
-    version: 2.56.41
+    version: 2.56.42
     repository: file://../hearth
   - name: embernet-private-model
     version: ">=0.3.0"
