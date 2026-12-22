@@ -1,6 +1,6 @@
 dependencies:
 - name: garage
   repository: https://embernet-ai.github.io/garage/
-  version: 0.1.6
-digest: sha256:5efd9dbaabf54d7dce803d50bd7ae4a3f7794589171b1d2a2ac4b213b17e0a49
-generated: "2026-12-08T21:02:26.867703691-05:00"
+  version: 0.1.8
+digest: sha256:d965a21ed4547902443cf8b4e473f79a8eb61117b83f6b0825b4efed757d7da4
+generated: "2026-12-22T01:19:01.519088028-05:00"
