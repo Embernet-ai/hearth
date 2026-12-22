@@ -16,6 +16,10 @@ type Store interface {
 	ApproveMany(ctx context.Context, orgID, actorID string, entryIDs []string) (int, error)
 	BatchTag(ctx context.Context, orgID string, actor core.Subjects, principalID, tagID string, from, to time.Time) (int, error)
 	CanApprove(ctx context.Context, orgID, actorID, subjectID string) (bool, error)
+	// InQueue is whether this person's time is queued for the actor: their approver
+	// or a manager of one of their departments. A super admin who is neither may
+	// still decide (CanApprove), but the time is not in their queue.
+	InQueue(ctx context.Context, orgID, actorID, subjectID string) (bool, error)
 	Correct(ctx context.Context, orgID string, actor core.Subjects,
 		entryID string, minutes int, on *time.Time, note string) error
 	CreateTag(ctx context.Context, orgID, actorID, name, description string) (*Tag, error)

@@ -18,6 +18,7 @@ import (
 type pgTime struct {
 	timelog.Store
 	approves  map[string]bool // "actor>subject"
+	queued    map[string]bool // "actor>subject": the actor is the approver or a department manager
 	estimate  map[string]*int
 	removed   []string             // entry ids AuditRemoval was told about
 	auto      map[string]time.Time // principal -> when their time began approving itself
@@ -35,6 +36,10 @@ func (p *pgTime) AutoApproveSince(_ context.Context, _, principal string) (*time
 		return &t, nil
 	}
 	return nil, nil
+}
+
+func (p *pgTime) InQueue(_ context.Context, _, actor, subject string) (bool, error) {
+	return actor != subject && p.queued[actor+">"+subject], nil
 }
 
 func (p *pgTime) AuditApproveMany(_ context.Context, _, _ string, ids []string) error {
@@ -110,7 +115,7 @@ func newTimeEnv(t *testing.T, caps ...string) *timeEnv {
 		cs[c] = true
 	}
 	az := fakeAuthz{caps: cs}
-	pg := &pgTime{approves: map[string]bool{ann + ">" + bob: true}, estimate: map[string]*int{}}
+	pg := &pgTime{approves: map[string]bool{ann + ">" + bob: true}, queued: map[string]bool{ann + ">" + bob: true}, estimate: map[string]*int{}}
 	s := &stores.TimeLog{Store: pg, Base: e.base, Dir: e.dir, Authz: az, Docs: docLookup{byID: map[string]*docs.Document{
 		taskID:  {ID: taskID, Kind: docs.KindTask, Title: "Fix belt"},
 		woID:    {ID: woID, Kind: docs.KindWorkOrder, Title: "PM press"},
@@ -557,7 +562,9 @@ func TestTimeLogAutoApprovesWhatTheSettingCovers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Before the setting began is left for the approver, as in Postgres.
+	// Time dated before the setting began approves itself too: Danny's entries that
+	// start at midnight on the day the setting was turned on went to Patrick's queue
+	// (Patrick 2026-12-22).
 	before, _ := e.s.Log(bobCtx, org, actor(bob), taskID, 20, monday.Add(-48*time.Hour), "")
 	// Somebody without the setting is unchanged.
 	annCtx := e.as("ann-tok")
@@ -567,7 +574,7 @@ func TestTimeLogAutoApprovesWhatTheSettingCovers(t *testing.T) {
 	for _, r := range e.f.All("Timesheet Detail") {
 		got[r["hearth_id"].(string)] = r["hearth_approval"].(string)
 	}
-	for id, want := range map[string]string{in.ID: "approved", own.ID: "approved", before.ID: "pending", other.ID: "pending"} {
+	for id, want := range map[string]string{in.ID: "approved", own.ID: "approved", before.ID: "approved", other.ID: "pending"} {
 		if got[id] != want {
 			t.Fatalf("entry %s is %q, want %q (all: %v)", id, got[id], want, got)
 		}
@@ -580,11 +587,13 @@ func TestTimeLogAutoApprovesWhatTheSettingCovers(t *testing.T) {
 		}
 	}
 	// What is already approved is no longer waiting for anybody.
-	if pend, _ := e.s.Pending(annCtx, org, ann); len(pend) != 1 || pend[0].ID != before.ID {
+	if pend, _ := e.s.Pending(annCtx, org, ann); len(pend) != 0 {
 		t.Fatalf("ann's queue = %v", pend)
 	}
 	// A bulk approval leaves its audit row.
-	if _, err := e.s.ApproveMany(annCtx, org, ann, []string{before.ID}); err != nil || len(e.pg.approved) != 1 || e.pg.approved[0][0] != before.ID {
+	e.pg.auto = nil
+	waiting, _ := e.s.Log(bobCtx, org, actor(bob), taskID, 6, monday, "")
+	if _, err := e.s.ApproveMany(annCtx, org, ann, []string{waiting.ID}); err != nil || len(e.pg.approved) != 1 || e.pg.approved[0][0] != waiting.ID {
 		t.Fatalf("approve many audit = %v %v", e.pg.approved, err)
 	}
 }
@@ -648,5 +657,35 @@ func TestTimeLogAutoApproveManyDecidesBySettingNotAPerson(t *testing.T) {
 		if m.ID == old1.ID && (!m.WasApproved() || m.DecidedBy != bob) {
 			t.Fatalf("read back = %+v", m)
 		}
+	}
+}
+
+// Patrick 2026-12-22: "I should not have to approve anyone elses time. They are
+// not assigned to me." A super admin who is not somebody's approver and does not
+// manage their department has none of that person's time in the queue or the
+// badge. They may still decide it if they go and open it, so no access is lost.
+func TestTimeLogQueueIsTheApproversNotEverySuperAdmins(t *testing.T) {
+	e := newTimeEnv(t)
+	bobCtx := e.as("bob-tok")
+	a, _ := e.s.Log(bobCtx, org, actor(bob), taskID, 60, monday, "")
+	annCtx := e.as("ann-tok")
+	// Ann is a super admin and not bob's approver: CanApprove says yes, InQueue no.
+	e.pg.approves = map[string]bool{ann + ">" + bob: true}
+	e.pg.queued = map[string]bool{}
+	if pend, err := e.s.Pending(annCtx, org, ann); err != nil || len(pend) != 0 {
+		t.Fatalf("a super admin's queue holds somebody else's time: %v %v", pend, err)
+	}
+	if n, _ := e.s.PendingCount(annCtx, org, ann); n != 0 {
+		t.Fatalf("a super admin's badge counts somebody else's time: %d", n)
+	}
+	// Opening the entry and deciding it still works.
+	if err := e.s.Decide(annCtx, org, ann, a.ID, true, ""); err != nil {
+		t.Fatalf("a super admin who goes looking can no longer decide: %v", err)
+	}
+	b, _ := e.s.Log(bobCtx, org, actor(bob), woID, 30, monday, "")
+	// Bob's real approver sees it.
+	e.pg.queued = map[string]bool{ann + ">" + bob: true}
+	if pend, _ := e.s.Pending(annCtx, org, ann); len(pend) != 1 || pend[0].ID != b.ID {
+		t.Fatalf("the approver's queue = %v", pend)
 	}
 }

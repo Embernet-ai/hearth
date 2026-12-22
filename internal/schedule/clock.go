@@ -302,10 +302,17 @@ const decideClause = `(EXISTS (SELECT 1 FROM capability_grants g WHERE g.org_id 
 	OR p.approver_id = $2
 	OR EXISTS (SELECT 1 FROM principal_departments pd JOIN space_managers m ON m.space_id = pd.space_id WHERE pd.principal_id = p.id AND m.principal_id = $2))`
 
+// queueClause is decideClause without the capability line: who a punch is queued
+// for. A flagged punch sits in the queue of the person's approver and of a manager
+// of their department, not of every super admin, People or time-all holder.
+// Reviewing one by id keeps decideClause (Patrick 2026-12-22).
+const queueClause = `(p.approver_id = $2
+	OR EXISTS (SELECT 1 FROM principal_departments pd JOIN space_managers m ON m.space_id = pd.space_id WHERE pd.principal_id = p.id AND m.principal_id = $2))`
+
 // FlaggedPunches are the punches outside the geofence or otherwise flagged and not yet reviewed, for the people the caller
 // approves hours for. They sit in the approval queue beside the time entry they belong to.
 func (s *Service) FlaggedPunches(ctx context.Context, orgID, actorID string) ([]Punch, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+punchColumns+` WHERE tp.org_id = $1 AND tp.flagged AND tp.reviewed_at IS NULL AND `+decideClause+`
+	rows, err := s.db.Query(ctx, `SELECT `+punchColumns+` WHERE tp.org_id = $1 AND tp.flagged AND tp.reviewed_at IS NULL AND `+queueClause+`
 		ORDER BY tp.punched_in_at DESC LIMIT 200`, orgID, actorID)
 	if err != nil {
 		return nil, fmt.Errorf("schedule: flagged: %w", err)
