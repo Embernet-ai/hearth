@@ -422,6 +422,7 @@
  "ToolsList": {
   "Tools": [
    {
+    "Category": "",
     "Description": "Orders and invoices",
     "Href": "https://ops.example",
     "Icon": "",
@@ -429,6 +430,7 @@
     "Note": ""
    },
    {
+    "Category": "",
     "Description": "Your account",
     "Href": "https://vord.example",
     "Icon": "",
