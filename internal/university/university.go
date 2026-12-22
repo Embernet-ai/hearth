@@ -571,6 +571,23 @@ func (s *Service) Reschedule(ctx context.Context, orgID, assignerID, personID, c
 	return true, nil
 }
 
+// Unassign takes back a person's open assignment of a course: the assignment row goes, and the id of its Training task is returned so the caller
+// can archive it. Only an assigner may. A person with no open assignment of the course is reported and left alone. A finished course is never
+// touched. It does not reach the learning platform, which keeps whatever enrollment it made.
+func (s *Service) Unassign(ctx context.Context, orgID, assignerID, personID, course string) (document string, err error) {
+	if ok, err := s.IsAssigner(ctx, orgID, assignerID); err != nil {
+		return "", err
+	} else if !ok {
+		return "", ErrNotAssigner
+	}
+	err = s.db.QueryRow(ctx, `DELETE FROM university_assignments WHERE org_id = $1 AND principal_id = $2 AND course = $3 AND status <> 'completed'
+		RETURNING COALESCE(document_id::text, '')`, orgID, personID, course).Scan(&document)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("%w: that person has no open assignment of %s", ErrInvalid, course)
+	}
+	return document, err
+}
+
 // enroll enrolls the person on the platform and records the result either way.
 func (s *Service) enroll(ctx context.Context, orgID, assignmentID, personID, course string) error {
 	email, err := s.emailOf(ctx, personID)

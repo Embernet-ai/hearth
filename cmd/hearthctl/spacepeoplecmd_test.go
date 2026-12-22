@@ -23,3 +23,14 @@ func TestEmailsSplitsAndTrims(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+func TestCapabilityNamedKnowsTheSevenAndRefusesTheRest(t *testing.T) {
+	for _, n := range []string{"super_admin", "finance", "time_all", "audit", "people", "agents", "rooms"} {
+		if c, err := capabilityNamed(n); err != nil || string(c) != n {
+			t.Errorf("%s: %v %v", n, c, err)
+		}
+	}
+	if _, err := capabilityNamed("root"); err == nil {
+		t.Error("an unknown capability was accepted")
+	}
+}
