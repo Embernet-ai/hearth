@@ -31,6 +31,7 @@
     { id: 'booking', label: 'Booking and devices', on: true },
     { id: 'worktools', label: 'Work tools', on: true },
     { id: 'archive', label: 'Archive', on: true },
+    { id: 'ai', label: 'Connect your AI', on: true },
     { id: 'tutorial', label: 'Tutorial', on: true },
   ].filter((t) => t.on));
   const adminTabs = $derived([
@@ -136,6 +137,11 @@
       <div  class="settingspanel card"  role="tabpanel"  id="settab-archive"  aria-labelledby="settabl-archive"  hidden={active !== 'archive'}>
         <h3>Archive</h3>
         <a  class="settinglink"  href={("/archive")}><span  class="sl-title">Archived work and records</span><span  class="sl-note">Everything removed is kept. See who removed it and when, and restore it.</span></a>
+      </div>
+      <div  class="settingspanel card"  role="tabpanel"  id="settab-ai"  aria-labelledby="settabl-ai"  hidden={active !== 'ai'}>
+        <h3>Connect your AI</h3>
+        <a  class="settinglink"  href={("/settings/ai")}><span  class="sl-title">Hearth's Assistant, Claude, ChatGPT and Grok</span><span  class="sl-note">The address and sign-in to add Hearth to your assistant, and the prompt that files your daily report for you.</span></a>
+        {#if F.t(dot?.IsAdmin)}<a  class="settinglink"  href={("/settings/ai#admin")}><span  class="sl-title">Assistants people bring (admin)</span><span  class="sl-note">Allow or turn off bring-your-own assistants, see which are connected and when they were last used, and revoke one.</span></a>{/if}
       </div>
       <div  class="settingspanel card"  role="tabpanel"  id="settab-tutorial"  aria-labelledby="settabl-tutorial"  hidden={active !== 'tutorial'}>
         <h3>Tutorial</h3>

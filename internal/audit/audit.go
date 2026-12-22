@@ -87,6 +87,12 @@ const (
 	ActionPersonContractor = "person.contractor"
 	// ActionPersonReportsExempt sets or clears a person's exemption from owing daily reports.
 	ActionPersonReportsExempt = "person.reports_exempt"
+	// ActionPersonReportSpace sets the department a person's daily reports file into.
+	ActionPersonReportSpace = "person.report_space"
+	// ActionPersonReportApproval sets a person's report approver and auto-approve flag, ActionDepartmentReportApproval a department's auto-approval, and ActionReportApprove approves one report.
+	ActionPersonReportApproval     = "person.report_approval"
+	ActionDepartmentReportApproval = "department.report_approval"
+	ActionReportApprove            = "daily_report.approve"
 	// ActionPersonPhone sets or clears the phone number on somebody's profile; the person or an admin does it.
 	ActionPersonPhone     = "person.phone"
 	ActionPasswordLink    = "person.password_link"
@@ -108,6 +114,9 @@ const (
 	ActionApproverSet     = "person.approver"
 	ActionTimeImport      = "time.import"
 	ActionDailyReportFile = "daily_report.file"
+	// ActionMCPPolicy is an admin turning bring-your-own assistants on or off, and ActionMCPRevoke is one person's assistant connection revoked.
+	ActionMCPPolicy = "mcp.policy"
+	ActionMCPRevoke = "mcp.revoke"
 	// ActionDailyReportAppend is more text added to a report already filed for a day (hearthctl daily-report -append).
 	ActionDailyReportAppend = "daily_report.append"
 	// ActionTaskCloseWithParent is a subtask moved to a new status (done,

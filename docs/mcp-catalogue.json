@@ -1219,6 +1219,27 @@
   }
  },
  {
+  "name": "daily_report",
+  "write": true,
+  "description": "File your own daily report for today, as the signed-in person. Send the text of the report in body. It goes to your department like the Daily report page does, and there is one report a day: if today's is already filed, set append to true to add to it. It only ever files today, in the office's time zone (America/New_York). Show the person the text and get their OK before calling it.",
+  "input_schema": {
+   "properties": {
+    "append": {
+     "description": "Optional. Add this text to the end of today's report instead of filing a new one. Needed when today's report is already filed.",
+     "type": "boolean"
+    },
+    "body": {
+     "description": "The report, in the person's own words.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "body"
+   ],
+   "type": "object"
+  }
+ },
+ {
   "name": "device_revoke",
   "write": true,
   "description": "Sign a device out. Your own, or anybody's for an admin. The audit log records who did it.",
@@ -1595,6 +1616,24 @@
    "required": [
     "id"
    ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "list_daily_reports",
+  "write": false,
+  "description": "Your own daily reports, newest first, with their text, and whether today's is filed. Default the last 14 days. Use it before daily_report to see if today is already filed, and to read what you wrote on earlier days.",
+  "input_schema": {
+   "properties": {
+    "from": {
+     "description": "Optional. YYYY-MM-DD, the first day. Default 14 days ago.",
+     "type": "string"
+    },
+    "to": {
+     "description": "Optional. YYYY-MM-DD, the last day. Default today.",
+     "type": "string"
+    }
+   },
    "type": "object"
   }
  },

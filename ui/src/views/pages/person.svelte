@@ -337,6 +337,33 @@
         <button  type="submit"  class="ghost small">Save</button>
         <span  class="muted small">The Machine never lists them as owing a report and no count names them. With a date they owe reports again on that day; with none the exemption has no end. A report they do file still counts as filed.</span>
       </form>
+      <form  method="post"  action={"/people/" + S(v_id) + "/report-approval"}  class="row"  data-report-approval>
+        <input  type="hidden"  name="back"  value={S(v_back)}>
+        <label  class="small">Daily reports approved by
+          <select  name="approver">
+            <option  value=""  selected={!F.t(v_p?.ReportApproverID)}>Nobody</option>
+            {#each F.rng(dot?.Persons) as [k8, pp8]}
+            {#if S(pp8.PrincipalID) !== S(v_id) && S(pp8.Status) !== 'suspended'}<option  value={pp8.PrincipalID}  selected={S(v_p?.ReportApproverID) === S(pp8.PrincipalID)}>{pp8.DisplayName}</option>{/if}
+            {/each}
+          </select>
+        </label>
+        <label  class="small"><input  type="checkbox"  name="auto" {...(F.t(v_p?.ReportAutoApprove) ? {"checked": true} : {})}> Auto-approve their reports</label>
+        <button  type="submit"  class="ghost small">Save</button>
+        <span  class="muted small">An auto-approved report is approved the moment it is filed. Any other waits for its approver, who is told in Hearth.</span>
+      </form>
+      <form  method="post"  action={"/people/" + S(v_id) + "/report-space"}  class="row"  data-report-space>
+        <input  type="hidden"  name="back"  value={S(v_back)}>
+        <label  class="small">Daily reports file into
+          <select  name="space">
+            <option  value=""  selected={!F.t(v_p?.ReportSpaceID)}>The default department</option>
+            {#each F.rng(dot?.ReportSpaceOptions) as [k9, sp9]}
+            <option  value={sp9.ID}  selected={S(v_p?.ReportSpaceID) === S(sp9.ID)}>{sp9.Name}</option>
+            {/each}
+          </select>
+        </label>
+        <button  type="submit"  class="ghost small">Save</button>
+        <span  class="muted small">Where their daily report goes, from the web form, hearthctl and their assistant. The default is the department they file into most.</span>
+      </form>
     </div>
   {/if}
 

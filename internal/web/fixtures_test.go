@@ -16,6 +16,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/Embernet-ai/hearth/internal/github"
+	"github.com/Embernet-ai/hearth/internal/reportappr"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -514,6 +515,14 @@ func fixtures() map[string]page {
 			Test: &AITest{OK: true, Model: "llama3.1:8b", Models: []string{"llama3.1:8b", "gemma3:4b"}, Reply: "ready", Latency: "1.2s"}}},
 		"assistantsettings-failed": {Title: "Assistant settings", AI: &AIPage{On: true, Admin: true, Endpoint: "http://model.ns.svc.cluster.local:11434/v1", Model: "llama3.1:8b",
 			Test: &AITest{Model: "llama3.1:8b", Error: "assistant: the model server refused the API key"}}},
+		"aiconnect-admin": {Title: "Connect your AI", AIConnect: &AIConnectPage{MCPURL: "https://hearth.fireballz.ai/mcp", ClientID: "hearth-mcp", Audience: "hearth-mcp", Role: "fireball-staff",
+			AssistantOn: true, Prompt: dailyReportPrompt, ReportDay: "2026-12-22", ReportFiled: true, Admin: true, BYOAllowed: true,
+			Lines:       []AIConnectLine{{Name: "Claude (claude.ai, Desktop, mobile)", Steps: "Settings, Connectors, Add custom connector.", DocsURL: "https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp"}},
+			Connections: []AIConnection{{PrincipalID: "p1", Person: "Danny", Client: "claude", LastUsed: "2026-12-22 17:05", Calls: 4}, {PrincipalID: "p2", Person: "Jeff", Client: "grok", LastUsed: "2026-12-21 16:40", Calls: 2, Revoked: true}}}},
+		"reportapprovals-admin": {Title: "Report approvals", RA: &RAPage{Admin: true, Waiting: []RAWaiting{{DocID: "d1", Title: "Daily report, 2026-12-22", Author: "David", Approver: "Yessid", Day: "2026-12-22", FiledAt: "2026-12-22 17:10"}},
+			Departments: []reportappr.Department{{ID: "s1", Name: "Sales", AutoApprove: true}, {ID: "s2", Name: "Finance"}}}},
+		"reportapprovals-empty": {Title: "Report approvals", RA: &RAPage{}},
+		"aiconnect-person":      {Title: "Connect your AI", AIConnect: &AIConnectPage{MCPURL: "https://hearth.fireballz.ai/mcp", ClientID: "hearth-mcp", Prompt: dailyReportPrompt, ReportDay: "2026-12-22", BYOAllowed: true}},
 		"devices-admin": {Title: "Devices", WS: &WSPage{Admin: true, Devices: []workspace.Device{
 			{ID: "s-aa", Kind: "session", Person: "Ada Lovelace", Label: "Firefox on Linux", IP: "10.0.0.5"},
 			{ID: "p-bb", Kind: "push", Person: "Alan Turing", Label: "Android phone"}}}},

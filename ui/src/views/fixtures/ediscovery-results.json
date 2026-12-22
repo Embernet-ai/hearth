@@ -1,5 +1,6 @@
 {
  "AI": null,
+ "AIConnect": null,
  "APIBase": "",
  "APIScopes": null,
  "APITokens": null,
@@ -298,6 +299,7 @@
   "TaskAssignee": "",
   "Ungrouped": false
  },
+ "RA": null,
  "Readings": null,
  "RemovedAttachments": null,
  "RepBody": "",
@@ -478,6 +480,9 @@
     "LastLoginAt": null,
     "Phone": "",
     "PrincipalID": "u1",
+    "ReportApproverID": "",
+    "ReportAutoApprove": false,
+    "ReportSpaceID": "",
     "ReportsExempt": false,
     "ReportsExemptUntil": "",
     "Status": ""
@@ -492,6 +497,9 @@
     "LastLoginAt": null,
     "Phone": "",
     "PrincipalID": "u2",
+    "ReportApproverID": "",
+    "ReportAutoApprove": false,
+    "ReportSpaceID": "",
     "ReportsExempt": false,
     "ReportsExemptUntil": "",
     "Status": ""

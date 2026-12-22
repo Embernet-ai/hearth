@@ -9,6 +9,7 @@
 <section>
   <h1  class="row spread">
     <span>Daily reports</span>
+    <a  class="ghost"  href={("/reports/daily/approvals")}>Report approvals</a>
     {#if F.t(dot?.RepMineToday)}
       <a  class="ghost"  href={("/documents/" + S(dot?.RepMineToday))}>Open my report for today</a>
     {:else}

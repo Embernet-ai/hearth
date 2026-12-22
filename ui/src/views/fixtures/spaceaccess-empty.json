@@ -1,5 +1,6 @@
 {
  "AI": null,
+ "AIConnect": null,
  "APIBase": "",
  "APIScopes": null,
  "APITokens": null,
@@ -307,6 +308,7 @@
   "TaskAssignee": "",
   "Ungrouped": false
  },
+ "RA": null,
  "Readings": null,
  "RemovedAttachments": null,
  "RepBody": "",
