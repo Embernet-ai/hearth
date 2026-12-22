@@ -9,7 +9,9 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"regexp"
 	"strings"
+	"time"
 )
 
 // ErrNoTranscribeModel is an assistant with no speech-to-text model set.
@@ -22,6 +24,17 @@ func (c Config) TranscribeEnabled() bool {
 
 // MaxTranscribeBytes is the largest piece of audio one request carries: a few seconds of a meeting.
 const MaxTranscribeBytes = 4 << 20
+
+// TranscribeTimeout bounds one transcription call.
+const TranscribeTimeout = 90 * time.Second
+
+// markers are the bracketed sounds a whisper.cpp server writes for silence and noise, such as [BLANK_AUDIO] and [MUSIC]; they are not words.
+var markers = regexp.MustCompile(`\[[A-Za-z_ ]+\]`)
+
+// cleanTranscript trims a model's reply and drops those markers.
+func cleanTranscript(s string) string {
+	return strings.Join(strings.Fields(markers.ReplaceAllString(s, " ")), " ")
+}
 
 // Transcribe turns a short piece of audio into words with the company's own model (POST {media}/audio/transcriptions). Nothing leaves the building.
 func (c *Client) Transcribe(ctx context.Context, audio []byte, filename string) (string, error) {
@@ -51,12 +64,19 @@ func (c *Client) Transcribe(ctx context.Context, audio []byte, filename string) 
 	if err := mw.Close(); err != nil {
 		return "", err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.mediaBase()+"/audio/transcriptions", &body)
+	// a speech-to-text server answers within seconds for a few seconds of audio; one that does not is down, and the person is told so
+	ctx, cancel := context.WithTimeout(ctx, TranscribeTimeout)
+	defer cancel()
+	target := c.mediaBase() + "/audio/transcriptions"
+	if u := strings.TrimSpace(c.cfg.TranscribeURL); u != "" {
+		target = u
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, &body)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
-	if c.cfg.APIKey != "" {
+	if c.cfg.APIKey != "" && strings.TrimSpace(c.cfg.TranscribeURL) == "" { // the model's key goes to the model server, never to a speech server at its own address
 		req.Header.Set("Authorization", "Bearer "+c.cfg.APIKey)
 	}
 	resp, err := c.hc.Do(req)
@@ -74,7 +94,7 @@ func (c *Client) Transcribe(ctx context.Context, audio []byte, filename string) 
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
 		return "", errors.New("assistant: the transcription came back unreadable")
 	}
-	return strings.TrimSpace(out.Text), nil
+	return cleanTranscript(out.Text), nil
 }
 
 // TranscribeEnabled reports whether meetings can show live captions.

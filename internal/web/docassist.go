@@ -6,6 +6,7 @@ package web
 // Documents carries on.
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -253,7 +254,11 @@ func (s *Server) postDocAssistTranscribe(w http.ResponseWriter, r *http.Request)
 	}
 	ctx, stop := s.assistContext(r)
 	defer stop()
-	text, err := s.ai.Transcribe(ctx, id.OrgID, id.PrincipalID, audio, "audio.webm")
+	name := "audio.webm"
+	if bytes.HasPrefix(audio, []byte("RIFF")) { // the editor sends 16 kHz WAV, which a whisper.cpp server reads without help
+		name = "audio.wav"
+	}
+	text, err := s.ai.Transcribe(ctx, id.OrgID, id.PrincipalID, audio, name)
 	if err != nil {
 		s.assistFail(w, r, err)
 		return

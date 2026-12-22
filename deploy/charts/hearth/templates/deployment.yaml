@@ -252,6 +252,10 @@ spec:
             - name: HEARTH_ASSISTANT_TRANSCRIBE_MODEL
               value: {{ $trModel | quote }}
             {{- end }}
+            {{- if and $aiURL $trModel .Values.assistant.transcribeUrl }}
+            - name: HEARTH_ASSISTANT_TRANSCRIBE_URL
+              value: {{ .Values.assistant.transcribeUrl | quote }}
+            {{- end }}
             {{- $mediaURL := include "hearth.assistant.mediaBaseUrl" . }}
             {{- if and $aiURL $mediaURL (or $imgModel $spModel $trModel) }}
             - name: HEARTH_ASSISTANT_MEDIA_BASE_URL
