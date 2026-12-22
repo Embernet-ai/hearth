@@ -65,7 +65,7 @@ dependencies {
     // LiveKit mobile SDK (Apache-2.0): the native meeting room. WebRTC is bundled, so it needs no Google services.
     implementation("io.livekit:livekit-android:2.32.0")
     // MapLibre Native for Android (BSD-2-Clause): the map on the Locations screen, drawn from our own tile server.
-    implementation("org.maplibre.gl:android-sdk:13.8.1")
+    implementation("org.maplibre.gl:android-sdk:11.13.5")
     // The shared PDF viewer, signer and scanner (halyard android/pdftools) and the Go half it writes through (pdfcpu, bound by gomobile).
     implementation(project(":pdftools"))
     implementation(files("libs/pdfcore.aar"))
