@@ -115,3 +115,12 @@ export function ringPush(ring, chunk, maxSamples) {
   ring.len += chunk.length
   while (ring.chunks.length > 1 && ring.len - ring.chunks[0].length >= maxSamples) ring.len -= ring.chunks.shift().length
 }
+
+// windowSeconds is how much sound the next window holds. Normally the last ten seconds; when the model is slower than the microphone and unsent sound has
+// piled up, the window grows to cover all of it plus four seconds the one before had heard, up to thirty (a model's own limit).
+export const WINDOW_SEC = 10
+export const MAX_WINDOW_SEC = 30
+export const OVERLAP_SEC = 4
+export function windowSeconds(freshSec) {
+  return Math.min(MAX_WINDOW_SEC, Math.max(WINDOW_SEC, freshSec + OVERLAP_SEC))
+}

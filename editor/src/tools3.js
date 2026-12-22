@@ -2,7 +2,7 @@
 // Grammar runs in the browser on rules written here. Voice typing sends a few seconds of microphone audio at a time to the company's own speech-to-text
 // model over Hearth's server, and keeps none of it. Define asks the model the company connected to Hearth's assistant.
 import { check } from './grammar.js'
-import { joinWindow, stable, ringPush } from './voicejoin.js'
+import { joinWindow, stable, ringPush, windowSeconds, MAX_WINDOW_SEC } from './voicejoin.js'
 
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 const el = (tag, cls, text) => {
@@ -60,7 +60,6 @@ export function to16k(samples, rate) {
   return out
 }
 
-const WINDOW_SEC = 10 // each piece sent holds the last ten seconds heard
 const STEP_MS = 3000 // and a new one goes every three, so every word is in three or four pieces and none falls between
 
 // the grammar suggestions for every paragraph: where each one sits in the document, so Fix lands on the right words
@@ -140,7 +139,7 @@ export function installTools3(Session) {
       const d = new Float32Array(ev.inputBuffer.getChannelData(0))
       v.total += d.length
       // nothing older than one window is ever needed again
-      ringPush(v.ring, d, Math.round(actx.sampleRate * WINDOW_SEC))
+      ringPush(v.ring, d, Math.round(actx.sampleRate * MAX_WINDOW_SEC))
     }
     src.connect(proc)
     proc.connect(mute)
@@ -154,6 +153,8 @@ export function installTools3(Session) {
   P.voiceWindow = function (last) {
     const v = this.voice
     if (!v) return
+    // one piece is with the model at a time: when it is slower than the microphone the next window waits for it and then covers everything unsent
+    if (v.busy && !last) return
     const rate = v.actx.sampleRate
     const fresh = v.total - v.sent
     if (fresh < rate * (last ? 0.4 : 1.5)) return
@@ -163,7 +164,7 @@ export function installTools3(Session) {
       all.set(c, at)
       at += c.length
     }
-    const win = all.subarray(Math.max(0, all.length - Math.round(rate * WINDOW_SEC)))
+    const win = all.subarray(Math.max(0, all.length - Math.round(rate * windowSeconds(fresh / rate))))
     // the new audio alone decides whether anyone spoke, so a silent stretch sends nothing and asks the model for nothing
     const tail = win.subarray(Math.max(0, win.length - fresh))
     let sum = 0
@@ -171,7 +172,8 @@ export function installTools3(Session) {
     v.sent = v.total
     if (Math.sqrt(sum / Math.max(1, tail.length)) < 0.006) return
     const wav = new Blob([encodeWav(to16k(win, rate), 16000)], { type: 'audio/wav' })
-    v.chain = v.chain.then(() => this.voiceSend(wav, last)).catch(() => {})
+    v.busy = true
+    v.chain = v.chain.then(() => this.voiceSend(wav, last)).catch(() => {}).then(() => { v.busy = false })
   }
 
   P.voiceSend = async function (blob, last) {

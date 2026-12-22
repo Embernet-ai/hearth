@@ -1,6 +1,6 @@
 // Voice typing joins: overlapping windows of one sentence type the whole sentence once, with nothing lost and nothing said twice.
 import assert from 'node:assert/strict'
-import { newWords, joinWindow, overlap, windowRange, stable, ringPush } from '../src/voicejoin.js'
+import { newWords, joinWindow, overlap, windowRange, stable, ringPush, windowSeconds } from '../src/voicejoin.js'
 
 assert.equal(newWords('', 'And so my fellow Americans'), 'And so my fellow Americans')
 assert.equal(newWords('And so my fellow Americans ask not', 'fellow Americans, ask not what your country'), 'what your country')
@@ -65,4 +65,8 @@ assert.equal(joinWindow("By nine o'clock the warehouse was busy and forklifts ca
 assert.equal(joinWindow('the lights over the loading bay flickered on the last truck pulled away', 'over the loading bay flickered on, the last truck pulled away, and the building grew quiet'), 'and the building grew quiet')
 assert.equal(overlap('one two three four five six', 'nothing in common here at all friend').aligned, false)
 assert.equal(joinWindow('one two three four five six', 'nothing in common here at all friend'), 'in common here at all friend')
+// the window is the last ten seconds, grows to cover sound the model has not caught up with, and stops at thirty
+assert.equal(windowSeconds(3), 10)
+assert.equal(windowSeconds(8), 12)
+assert.equal(windowSeconds(40), 30)
 console.log('voicejoin: overlapping windows join into one sentence with nothing lost or said twice')
