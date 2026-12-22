@@ -1,6 +1,6 @@
 // Voice typing joins: overlapping windows of one sentence type the whole sentence once, with nothing lost and nothing said twice.
 import assert from 'node:assert/strict'
-import { newWords, windowRange, stable } from '../src/voicejoin.js'
+import { newWords, windowRange, stable, ringPush } from '../src/voicejoin.js'
 
 assert.equal(newWords('', 'And so my fellow Americans'), 'And so my fellow Americans')
 assert.equal(newWords('And so my fellow Americans ask not', 'fellow Americans, ask not what your country'), 'what your country')
@@ -45,5 +45,15 @@ assert.equal(stable('one two', false), '')
     prevKept = kept
   }
   assert.equal(typed, 'And so, my fellow Americans, ask not what your country can do for you.')
+}
+// the ring of microphone samples: after far more than a window has been heard it still holds a whole window (the live bug was that it kept one chunk)
+{
+  const ring = { chunks: [], len: 0 }
+  const rate = 1000
+  for (let i = 0; i < 100; i++) ringPush(ring, new Float32Array(100), rate * 8) // 10 seconds in 0.1 s chunks
+  assert.ok(ring.len >= rate * 8 && ring.len < rate * 8 + 100, 'holds about 8 s, holds ' + ring.len)
+  for (let i = 0; i < 1000; i++) ringPush(ring, new Float32Array(100), rate * 8) // 100 more seconds
+  assert.ok(ring.len >= rate * 8 && ring.len < rate * 8 + 100, 'still holds about 8 s after 110 s, holds ' + ring.len)
+  assert.equal(ring.chunks.reduce((n, c) => n + c.length, 0), ring.len)
 }
 console.log('voicejoin: overlapping windows join into one sentence with nothing lost or said twice')
