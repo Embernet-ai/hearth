@@ -52,3 +52,12 @@ export function windowRange(total, rate, winSec) {
   const len = Math.min(total, Math.round(rate * winSec))
   return [total - len, total]
 }
+
+// stable is the part of one window's text worth typing before the window after it has been heard: the last two words of a window are where the audio was cut,
+// so a model often writes half a word there ("ask not to" for "ask not what your country"). Those words are typed once the next window has heard them whole,
+// or at the end when there is no next window.
+export const HOLD = 2
+export function stable(text, last) {
+  const w = words(text)
+  return last ? w.join(' ') : w.slice(0, Math.max(0, w.length - HOLD)).join(' ')
+}
