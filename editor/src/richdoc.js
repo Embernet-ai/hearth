@@ -23,6 +23,7 @@ import { installPanels } from './panels.js'
 import { installEsign } from './esign.js'
 import { installAssist, composePlugin, composeOn } from './assist.js'
 import { installTools3 } from './tools3.js'
+import { installChords } from './chords.js'
 import { cleanPastedHTML } from './paste.js'
 import { LayoutPlugin, layoutState, geometry, redraw, GAP, rectOf, zoomOf } from './pages.js'
 
@@ -2257,6 +2258,7 @@ installExtras(Session)
 installPanels(Session)
 installEsign(Session)
 installAssist(Session)
+installChords(Session)
 installTools3(Session)
 
 function btn(label, title, cmd, active) {
@@ -2835,6 +2837,7 @@ export function mount(host) {
       s.drawLines()
       if (!canEdit) host.insertBefore(viewBar(s), host.querySelector('.rd-body'))
       s.extrasStart()
+      s.chordsStart()
       s.assistFloatStart()
       s.outline()
       s.editor.on('update', () => s.outlineSoon())
