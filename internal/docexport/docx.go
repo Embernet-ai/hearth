@@ -83,6 +83,8 @@ func (d *docxOut) rpr(c *Node, bold bool, size float64) string {
 			s.WriteString(`<w:u w:val="single"/>`)
 		case "strike":
 			s.WriteString("<w:strike/>")
+		case "smallCaps":
+			s.WriteString("<w:smallCaps/>")
 		case "superscript":
 			s.WriteString(`<w:vertAlign w:val="superscript"/>`)
 		case "subscript":

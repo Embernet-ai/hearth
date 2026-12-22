@@ -307,6 +307,9 @@ func (h *htmlOut) inline(n *Node) {
 						open += `<a href="` + html.EscapeString(href) + `">`
 						closeT = "</a>" + closeT
 					}
+				case "smallCaps":
+					open += `<span style="font-variant-caps:small-caps">`
+					closeT = "</span>" + closeT
 				case "highlight":
 					bg := "#ffff00"
 					if cc := m.str("color"); safeColor(cc) {
