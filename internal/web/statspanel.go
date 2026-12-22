@@ -335,7 +335,7 @@ func (s *Server) statsFor(ctx context.Context, id *auth.Identity, asked string, 
 				// Somebody exempt from daily reports owes none: the tile counts what they filed and asks for no number of days.
 				exempt := false
 				if s.auth != nil {
-					exempt, _ = s.auth.ReportsExempt(ctx, id.OrgID, person)
+					exempt, _ = s.auth.ReportsExempt(ctx, id.OrgID, person, today)
 				}
 				if exempt {
 					days = 0

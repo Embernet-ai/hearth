@@ -62,6 +62,8 @@ type Person struct {
 	// ReportsExempt is somebody who never owes a daily report: The Machine does not chase them and no owing count names them. What they
 	// do file still counts as filed.
 	ReportsExempt bool
+	// ReportsExemptUntil is the first day an exempt person owes reports again; empty means the exemption has no end.
+	ReportsExemptUntil string
 	// Guest marks somebody from outside the company who signed in with the guest role.
 	Guest bool
 	// Phone is the number on file for reaching them, empty when there is none.
@@ -396,7 +398,7 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT p.id::text, p.display_name, p.status, p.created_at,
 		       COALESCE(lc.email::text, ui.email::text, ''),
-		       GREATEST(lc.last_login_at, ui.last_seen), p.contractor, p.guest, p.reports_exempt, p.phone
+		       GREATEST(lc.last_login_at, ui.last_seen), p.contractor, p.guest, p.reports_exempt, COALESCE(to_char(p.reports_exempt_until, 'YYYY-MM-DD'), ''), p.phone
 		FROM principals p
 		LEFT JOIN local_credentials lc ON lc.principal_id = p.id
 		LEFT JOIN (
@@ -415,7 +417,7 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 	for rows.Next() {
 		var p Person
 		if err := rows.Scan(&p.PrincipalID, &p.DisplayName, &p.Status,
-			&p.CreatedAt, &p.Email, &p.LastLoginAt, &p.Contractor, &p.Guest, &p.ReportsExempt, &p.Phone); err != nil {
+			&p.CreatedAt, &p.Email, &p.LastLoginAt, &p.Contractor, &p.Guest, &p.ReportsExempt, &p.ReportsExemptUntil, &p.Phone); err != nil {
 			return nil, fmt.Errorf("auth: scan person: %w", err)
 		}
 		p.IsOwner = p.PrincipalID == owner
@@ -480,19 +482,24 @@ func (s *Service) SetContractor(ctx context.Context, orgID, actorID, principalID
 	return tx.Commit(ctx)
 }
 
-// ReportsExempt says whether a person never owes a daily report.
-func (s *Service) ReportsExempt(ctx context.Context, orgID, principalID string) (bool, error) {
+// ReportsExempt says whether a person owes no daily report on a day: they are marked exempt and the exemption has no end date or has not
+// reached it yet.
+func (s *Service) ReportsExempt(ctx context.Context, orgID, principalID string, day time.Time) (bool, error) {
 	var on bool
-	err := s.db.QueryRow(ctx, `SELECT reports_exempt FROM principals WHERE id = $1::uuid AND org_id = $2`, principalID, orgID).Scan(&on)
+	err := s.db.QueryRow(ctx, `SELECT reports_exempt AND (reports_exempt_until IS NULL OR $3::date < reports_exempt_until)
+		  FROM principals WHERE id = $1::uuid AND org_id = $2`, principalID, orgID, day.Format("2006-01-02")).Scan(&on)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	return on, err
 }
 
+// ErrExemptUntil is an end date that is not a date.
+var ErrExemptUntil = errors.New("auth: that is not a date")
+
 // SetReportsExempt sets or clears a person's exemption from daily reports. An exempt person is never listed as owing one, and what they
-// file still counts as filed. Owner or super admin only.
-func (s *Service) SetReportsExempt(ctx context.Context, orgID, actorID, principalID string, on bool) error {
+// file still counts as filed. until is empty for no end, or YYYY-MM-DD, the first day they owe reports again. Owner or super admin only.
+func (s *Service) SetReportsExempt(ctx context.Context, orgID, actorID, principalID string, on bool, until string) error {
 	admin, err := s.IsAdmin(ctx, orgID, actorID)
 	if err != nil {
 		return err
@@ -500,33 +507,46 @@ func (s *Service) SetReportsExempt(ctx context.Context, orgID, actorID, principa
 	if !admin {
 		return ErrNotOwner
 	}
+	until = strings.TrimSpace(until)
+	if !on {
+		until = ""
+	}
+	var untilArg any
+	if until != "" {
+		if _, perr := time.Parse("2006-01-02", until); perr != nil {
+			return ErrExemptUntil
+		}
+		untilArg = until
+	}
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("auth: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var before bool
+	var beforeUntil string
 	err = tx.QueryRow(ctx, `
-		SELECT reports_exempt FROM principals
+		SELECT reports_exempt, COALESCE(to_char(reports_exempt_until, 'YYYY-MM-DD'), '') FROM principals
 		 WHERE id = $1::uuid AND org_id = $2 AND kind = 'user' FOR UPDATE`,
-		principalID, orgID).Scan(&before)
+		principalID, orgID).Scan(&before, &beforeUntil)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNoPerson
 	}
 	if err != nil {
 		return fmt.Errorf("auth: read reports exempt: %w", err)
 	}
-	if before == on {
+	if before == on && beforeUntil == until {
 		return tx.Commit(ctx)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE principals SET reports_exempt = $3, updated_at = now()
-		 WHERE id = $1::uuid AND org_id = $2`, principalID, orgID, on); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE principals SET reports_exempt = $3, reports_exempt_until = $4::date, updated_at = now()
+		 WHERE id = $1::uuid AND org_id = $2`, principalID, orgID, on, untilArg); err != nil {
 		return fmt.Errorf("auth: set reports exempt: %w", err)
 	}
 	if err := audit.Record(ctx, tx, audit.Entry{
 		OrgID: orgID, ActorID: actorID, Action: audit.ActionPersonReportsExempt,
 		EntityType: "principal", EntityID: principalID,
-		Before: map[string]any{"reports_exempt": before}, After: map[string]any{"reports_exempt": on},
+		Before: map[string]any{"reports_exempt": before, "reports_exempt_until": beforeUntil},
+		After:  map[string]any{"reports_exempt": on, "reports_exempt_until": until},
 	}); err != nil {
 		return err
 	}

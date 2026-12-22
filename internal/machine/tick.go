@@ -216,7 +216,7 @@ type DayMissing struct {
 //   - A Monday to Friday is owed by every active person in the company who was here that day.
 //   - A Saturday or Sunday is owed only by people on the schedule that day (a shift that was not cancelled or declined).
 //   - Approved time off that covers the day excuses the person, and a company holiday excuses everybody.
-//   - Somebody marked exempt from daily reports (principals.reports_exempt) is never asked. Service and automation principals are not
+//   - Somebody marked exempt from daily reports (principals.reports_exempt) is never asked, until the day their exemption ends (reports_exempt_until, the first day they owe again). Service and automation principals are not
 //     people (kind agent, bot or system) and never appear.
 //   - Filed means a daily report document, not removed, dated that day, that the person wrote.
 func (s *Service) Missing(ctx context.Context, orgID string, day time.Time, loc *time.Location) (*DayMissing, error) {
@@ -234,7 +234,7 @@ func (s *Service) Missing(ctx context.Context, orgID string, day time.Time, loc 
 	rows, err := s.db.Query(ctx, `
 		SELECT p.id::text, COALESCE(NULLIF(p.display_name, ''), p.handle::text, ''), COALESCE(p.handle::text, ''), $3::boolean
 		  FROM principals p
-		 WHERE p.org_id = $1 AND p.kind = 'user' AND p.status = 'active' AND NOT p.guest AND NOT p.contractor AND NOT p.reports_exempt
+		 WHERE p.org_id = $1 AND p.kind = 'user' AND p.status = 'active' AND NOT p.guest AND NOT p.contractor AND NOT (p.reports_exempt AND (p.reports_exempt_until IS NULL OR $2::date < p.reports_exempt_until))
 		   AND (p.created_at AT TIME ZONE $4)::date <= $2::date
 		   AND (NOT $3::boolean OR EXISTS (
 		         SELECT 1 FROM shifts sh
