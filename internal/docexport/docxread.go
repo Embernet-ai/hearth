@@ -83,6 +83,9 @@ func (d *docxIn) marksOf(rpr *el) []Mark {
 	if on(rpr.find("strike")) {
 		ms = append(ms, Mark{Type: "strike"})
 	}
+	if on(rpr.find("smallCaps")) {
+		ms = append(ms, Mark{Type: "smallCaps"})
+	}
 	switch rpr.find("vertAlign").a("val") {
 	case "superscript":
 		ms = append(ms, Mark{Type: "superscript"})

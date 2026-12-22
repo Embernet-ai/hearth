@@ -3,6 +3,20 @@ import { TaskList, TaskItem, OrderedList } from '@tiptap/extension-list'
 import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table'
 import { TextStyle, Color, FontFamily, FontSize } from '@tiptap/extension-text-style'
 import Highlight from '@tiptap/extension-highlight'
+import { Mark } from '@tiptap/core'
+
+// Small caps (Ctrl+Shift+K): lower case letters drawn as smaller capitals, saved as a mark so every export can carry it.
+export const SmallCaps = Mark.create({
+  name: 'smallCaps',
+  parseHTML: () => [{ tag: 'span[data-small-caps]' }, { style: 'font-variant-caps', getAttrs: (v) => (v === 'small-caps' ? {} : false) }, { style: 'font-variant', getAttrs: (v) => (v === 'small-caps' ? {} : false) }],
+  renderHTML: () => ['span', { 'data-small-caps': '', style: 'font-variant-caps:small-caps' }, 0],
+  addCommands() {
+    return { toggleSmallCaps: () => ({ commands }) => commands.toggleMark(this.name) }
+  },
+  addKeyboardShortcuts() {
+    return { 'Mod-Shift-k': () => this.editor.commands.toggleSmallCaps() }
+  },
+})
 import TextAlign from '@tiptap/extension-text-align'
 import Subscript from '@tiptap/extension-subscript'
 import Superscript from '@tiptap/extension-superscript'
@@ -73,6 +87,7 @@ export function richExtensions(opts = {}) {
     FontFamily,
     FontSize,
     Highlight.configure({ multicolor: true }),
+    SmallCaps,
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
     ParaFormat,
     Subscript,

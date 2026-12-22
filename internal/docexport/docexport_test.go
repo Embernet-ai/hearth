@@ -485,3 +485,41 @@ func TestSectionsCarryTheirHeadersAndFooters(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func hasMarkIn(n *Node, typ string) bool {
+	for _, m := range n.Marks {
+		if m.Type == typ {
+			return true
+		}
+	}
+	for _, c := range n.Content {
+		if hasMarkIn(c, typ) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestSmallCapsTravelsThroughFiles(t *testing.T) {
+	doc := &Node{Type: "doc", Content: []*Node{p(tx("Quarterly report", mk("smallCaps")))}}
+	d, err := DOCX(doc, "t", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(zipParts(t, d)["word/document.xml"]), "<w:smallCaps/>") {
+		t.Error("docx lost small caps")
+	}
+	if back, err := FromDOCX(d); err != nil || !hasMarkIn(back.Doc, "smallCaps") {
+		t.Errorf("docx read lost small caps: %v", err)
+	}
+	o, err := ODT(doc, "t", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back, err := FromODT(o); err != nil || !hasMarkIn(back.Doc, "smallCaps") {
+		t.Errorf("odt read lost small caps: %v", err)
+	}
+	if !strings.Contains(string(HTMLBody(doc, nil)), "small-caps") {
+		t.Error("html lost small caps")
+	}
+}

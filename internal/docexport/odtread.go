@@ -87,6 +87,9 @@ func odtMarks(tp *el) []Mark {
 	if tp.a("font-style") == "italic" {
 		ms = append(ms, Mark{Type: "italic"})
 	}
+	if tp.a("font-variant") == "small-caps" {
+		ms = append(ms, Mark{Type: "smallCaps"})
+	}
 	if u := tp.a("text-underline-style"); u != "" && u != "none" {
 		ms = append(ms, Mark{Type: "underline"})
 	}

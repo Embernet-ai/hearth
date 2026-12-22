@@ -47,6 +47,8 @@ func (o *odtOut) textStyle(c *Node, bold bool, size float64) string {
 			props = append(props, `style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"`)
 		case "strike":
 			props = append(props, `style:text-line-through-style="solid"`)
+		case "smallCaps":
+			props = append(props, `fo:font-variant="small-caps"`)
 		case "superscript":
 			props = append(props, `style:text-position="super 58%"`)
 		case "subscript":
