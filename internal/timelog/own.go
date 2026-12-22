@@ -64,6 +64,22 @@ const approverClause = `(
 	            WHERE pd.principal_id = p.id AND m.principal_id = $2)
 )`
 
+// queueClause is who a person's time is QUEUED for: the person's own approver
+// and a manager of one of their departments, and nobody else. It is approverClause
+// without the super admin line. A super admin may still open any entry and decide
+// it (CanApprove and the decision itself keep approverClause), so no access is
+// lost, but somebody else's time never lands in a super admin's queue or badge
+// only because of what they are (Patrick 2026-12-22: "I should not have to
+// approve anyone elses time. They are not assigned to me."). Same parameters as
+// approverClause.
+const queueClause = `(
+	COALESCE(p.approver_id = $2, false)
+	OR EXISTS (SELECT 1
+	             FROM principal_departments pd
+	             JOIN space_managers m ON m.space_id = pd.space_id
+	            WHERE pd.principal_id = p.id AND m.principal_id = $2)
+)`
+
 // entryColumns is the full read of an entry with everything a page shows.
 // `t` is the entry, `d` the document it may point at, `dp` whoever decided it.
 //
@@ -209,7 +225,7 @@ func (s *Service) LogOwn(ctx context.Context, orgID string, actor core.Subjects,
 		INSERT INTO time_entries (id, org_id, document_id, principal_id,
 		                          started_at, ended_at, minutes, note,
 		                          approved, decided_at, decided_by, decided_note, auto_approved)
-		SELECT $1::uuid,$2::uuid,NULLIF($3::text,'')::uuid,$4::uuid,$5::timestamptz,$6::timestamptz,$7::int,$8::text,`+autoApproveColumns("$5::timestamptz")+`
+		SELECT $1::uuid,$2::uuid,NULLIF($3::text,'')::uuid,$4::uuid,$5::timestamptz,$6::timestamptz,$7::int,$8::text,`+autoApproveColumns()+`
 		  FROM principals p WHERE p.id = $4::uuid`,
 		e.ID, orgID, docID, e.PrincipalID, on, end, minutes, e.Note, AutoApprovedNote)
 	if err != nil {
@@ -244,7 +260,29 @@ func (s *Service) CanApprove(ctx context.Context, orgID, actorID, subjectID stri
 	return ok, nil
 }
 
-// Pending is the queue: finished work this actor may decide and has not.
+// InQueue reports whether this person's time is queued for the actor: the actor
+// is their approver or manages one of their departments. Unlike CanApprove it is
+// false for a super admin who is neither, and for the person themselves.
+func (s *Service) InQueue(ctx context.Context, orgID, actorID, subjectID string) (bool, error) {
+	if actorID == "" || actorID == subjectID {
+		return false, nil
+	}
+	var ok bool
+	err := s.db.QueryRow(ctx, `
+		SELECT `+queueClause+`
+		  FROM principals p WHERE p.id = $3 AND p.org_id = $1`,
+		orgID, actorID, subjectID).Scan(&ok)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("timelog: in queue: %w", err)
+	}
+	return ok, nil
+}
+
+// Pending is the queue: finished work waiting on this actor as the person's
+// approver or department manager, and not decided.
 //
 // Oldest first, because the entry that has been waiting longest is the one
 // somebody is chasing. A running timer never appears: there is nothing to
@@ -256,7 +294,7 @@ func (s *Service) Pending(ctx context.Context, orgID, actorID string) ([]Entry, 
 		  AND t.decided_at IS NULL
 		  AND t.deleted_at IS NULL
 		  AND t.principal_id <> $2
-		  AND `+approverClause+`
+		  AND `+queueClause+`
 		ORDER BY t.started_at`, orgID, actorID)
 	if err != nil {
 		return nil, fmt.Errorf("timelog: pending: %w", err)
@@ -276,7 +314,7 @@ func (s *Service) PendingCount(ctx context.Context, orgID, actorID string) (int,
 		   AND t.decided_at IS NULL
 		   AND t.deleted_at IS NULL
 		   AND t.principal_id <> $2
-		   AND `+approverClause, orgID, actorID).Scan(&n)
+		   AND `+queueClause, orgID, actorID).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("timelog: pending count: %w", err)
 	}

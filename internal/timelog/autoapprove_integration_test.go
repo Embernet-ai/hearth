@@ -1,7 +1,7 @@
 package timelog_test
 
-// Salaried staff: time that approves itself, from the moment a super admin turns
-// it on, and never before.
+// Salaried staff: time that approves itself once a super admin turns it on, and
+// every entry of theirs after that, whatever date it is for.
 
 import (
 	"context"
@@ -40,12 +40,15 @@ func (f *fx) decisionOf(t *testing.T, entryID string) decision {
 	return d
 }
 
-func TestTimeAutoApproveStartsWhenSwitchedOnAndNeverReachesBack(t *testing.T) {
+func TestTimeAutoApproveCoversEveryEntryOnceSwitchedOn(t *testing.T) {
 	f := setup(t)
 	extra(t, f)
 	ctx := context.Background()
 	f.superAdmin(t, f.bob)
 	alice := f.subj(t, f.alice)
+	if err := f.az.SetApprover(ctx, f.org, f.bob, f.alice, f.bob); err != nil {
+		t.Fatal(err)
+	}
 
 	// Off by default: everything waits.
 	e0, err := f.svc.LogOwn(ctx, f.org, alice, "", 30, time.Now(), "before the switch")
@@ -55,7 +58,7 @@ func TestTimeAutoApproveStartsWhenSwitchedOnAndNeverReachesBack(t *testing.T) {
 	if d := f.decisionOf(t, e0.ID); d.decided || d.auto {
 		t.Fatalf("an entry was decided with the setting off: %+v", d)
 	}
-	// A timer started before the switch and stopped after it stays pending.
+	// A timer started before the switch and stopped after it approves itself too.
 	if _, err := f.svc.Start(ctx, f.org, alice, "", "timer across the switch"); err != nil {
 		t.Fatal(err)
 	}
@@ -82,17 +85,19 @@ func TestTimeAutoApproveStartsWhenSwitchedOnAndNeverReachesBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := f.decisionOf(t, stopped.ID); d.decided {
-		t.Fatalf("a timer started before the switch was approved by it: %+v", d)
+	if d := f.decisionOf(t, stopped.ID); !d.approved || !d.auto {
+		t.Fatalf("a timer started before the switch was left pending: %+v", d)
 	}
 
-	// Entries dated before the switch stay pending, even when logged after it.
+	// Entries dated before the switch approve themselves too. Danny's manual entries
+	// that start at midnight on the day the switch was turned on went to Patrick's
+	// queue (2026-12-22).
 	back, err := f.svc.LogOwn(ctx, f.org, alice, "", 60, time.Now().Add(-48*time.Hour), "last week's work")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := f.decisionOf(t, back.ID); d.decided {
-		t.Fatalf("a backdated entry was approved: %+v", d)
+	if d := f.decisionOf(t, back.ID); !d.approved || !d.auto {
+		t.Fatalf("a backdated entry was left pending: %+v", d)
 	}
 
 	// New time approves itself, stamped as the system's decision.
@@ -130,7 +135,7 @@ func TestTimeAutoApproveStartsWhenSwitchedOnAndNeverReachesBack(t *testing.T) {
 	for _, p := range pend {
 		ids[p.ID] = true
 	}
-	if !ids[e0.ID] || !ids[stopped.ID] || !ids[back.ID] || ids[now.ID] || ids[timed.ID] {
+	if !ids[e0.ID] || ids[stopped.ID] || ids[back.ID] || ids[now.ID] || ids[timed.ID] {
 		t.Fatalf("pending queue = %v", ids)
 	}
 
@@ -290,5 +295,83 @@ func TestTimeAutoApproveFromAChosenDayCoversBackdatedEntries(t *testing.T) {
 	if err := f.pools.Web.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE org_id=$1 AND action='person.time_auto_approve' AND entity_id=$2 AND actor_id=$3`,
 		f.org, f.alice, f.bob).Scan(&n); err != nil || n < 2 {
 		t.Fatalf("turning it on and moving the day left %d audit rows (%v), want 2", n, err)
+	}
+}
+
+// A super admin who is not somebody's approver and manages none of their
+// departments has none of that person's time in the queue or the badge, and can
+// still decide it by id (Patrick 2026-12-22).
+func TestSuperAdminQueueHoldsOnlyTheirOwnReports(t *testing.T) {
+	f := setup(t)
+	extra(t, f)
+	ctx := context.Background()
+	f.superAdmin(t, f.bob)
+	e, err := f.svc.LogOwn(ctx, f.org, f.subj(t, f.alice), "", 30, time.Now(), "mine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pend, _ := f.svc.Pending(ctx, f.org, f.bob); len(pend) != 0 {
+		t.Fatalf("a super admin who is not the approver has %d entries queued", len(pend))
+	}
+	if n, _ := f.svc.PendingCount(ctx, f.org, f.bob); n != 0 {
+		t.Fatalf("the super admin's badge counts %d", n)
+	}
+	if ok, err := f.svc.InQueue(ctx, f.org, f.bob, f.alice); err != nil || ok {
+		t.Fatalf("InQueue = %v %v", ok, err)
+	}
+	if ok, err := f.svc.CanApprove(ctx, f.org, f.bob, f.alice); err != nil || !ok {
+		t.Fatalf("a super admin lost the right to decide: %v %v", ok, err)
+	}
+	if err := f.az.SetApprover(ctx, f.org, f.bob, f.alice, f.bob); err != nil {
+		t.Fatal(err)
+	}
+	pend, _ := f.svc.Pending(ctx, f.org, f.bob)
+	if len(pend) != 1 || pend[0].ID != e.ID {
+		t.Fatalf("the named approver's queue = %v", pend)
+	}
+}
+
+// The sweep approves waiting time of everybody whose time approves itself, whatever
+// way it arrived, leaves what a manager decided alone, and touches nobody else.
+func TestSweepApprovesWaitingTimeOfSalariedPeopleOnly(t *testing.T) {
+	f := setup(t)
+	extra(t, f)
+	ctx := context.Background()
+	f.superAdmin(t, f.bob)
+	alice, bob := f.subj(t, f.alice), f.subj(t, f.bob)
+
+	waiting, err := f.svc.LogOwn(ctx, f.org, alice, "", 30, time.Now().Add(-72*time.Hour), "filed with the setting off")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent, err := f.svc.LogOwn(ctx, f.org, alice, "", 30, time.Now().Add(-48*time.Hour), "sent back")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Decide(ctx, f.org, f.bob, sent.ID, false, "no"); err != nil {
+		t.Fatal(err)
+	}
+	others, err := f.svc.LogOwn(ctx, f.org, bob, "", 20, time.Now().Add(-24*time.Hour), "not salaried")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.az.SetTimeAutoApprove(ctx, f.org, f.bob, f.alice, true); err != nil {
+		t.Fatal(err)
+	}
+	n, err := timelog.SweepAutoApprove(ctx, f.pools.Web, f.svc, time.Now())
+	if err != nil || n != 1 {
+		t.Fatalf("sweep approved %d, %v; want 1", n, err)
+	}
+	if d := f.decisionOf(t, waiting.ID); !d.approved || !d.auto || d.by != f.alice {
+		t.Fatalf("waiting entry = %+v", d)
+	}
+	if d := f.decisionOf(t, sent.ID); d.approved || !d.decided {
+		t.Fatalf("a sent back entry was changed: %+v", d)
+	}
+	if d := f.decisionOf(t, others.ID); d.decided {
+		t.Fatalf("somebody without the setting was approved: %+v", d)
+	}
+	if n, err := timelog.SweepAutoApprove(ctx, f.pools.Web, f.svc, time.Now()); err != nil || n != 0 {
+		t.Fatalf("second sweep approved %d, %v; want 0", n, err)
 	}
 }

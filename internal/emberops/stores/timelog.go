@@ -528,12 +528,14 @@ func targetKind(kind string) string {
 
 // autoApproval is the approval an entry takes on the way in when its author's
 // time approves itself (the setting a super admin turns on for a salaried
-// person, kept on the person in Postgres): the entry's work starts at or after
-// the moment it was turned on. Nil when it does not apply. The setting is read
-// every time, so turning it on or off takes effect on the next entry.
-func (s *TimeLog) autoApproval(ctx context.Context, orgID, principalID string, start time.Time) (map[string]any, error) {
+// person, kept on the person in Postgres). It does not look at the date the work
+// is for, so a day logged after the fact, an entry that starts at midnight and
+// time dated before the switch all approve themselves. Nil when the setting is
+// off. The setting is read every time, so turning it on or off takes effect on
+// the next entry.
+func (s *TimeLog) autoApproval(ctx context.Context, orgID, principalID string) (map[string]any, error) {
 	since, err := s.Store.AutoApproveSince(ctx, orgID, principalID)
-	if err != nil || since == nil || start.Before(*since) {
+	if err != nil || since == nil {
 		return nil, err
 	}
 	return map[string]any{"hearth_approval": "approved", "hearth_decided_by": emberops.Ref(principalID),
@@ -572,7 +574,7 @@ func (s *TimeLog) record(ctx context.Context, orgID string, actor core.Subjects,
 	}
 	row := mapping.TZ{Loc: s.loc()}.TimeEntryRow(rec, nil, "")
 	delete(row, "doctype")
-	auto, err := s.autoApproval(ctx, orgID, actor.Principal(), on)
+	auto, err := s.autoApproval(ctx, orgID, actor.Principal())
 	if err != nil {
 		return nil, err
 	}
@@ -815,7 +817,7 @@ func (s *TimeLog) Stop(ctx context.Context, orgID, principalID string) (*timelog
 		return nil, err
 	}
 	es[0].PrincipalID = principalID
-	auto, err := s.autoApproval(ctx, orgID, principalID, es[0].StartedAt)
+	auto, err := s.autoApproval(ctx, orgID, principalID)
 	if err != nil {
 		return nil, err
 	}
@@ -865,7 +867,7 @@ func (s *TimeLog) Pending(ctx context.Context, orgID, actorID string) ([]timelog
 	if err != nil {
 		return nil, err
 	}
-	return s.mayDecide(ctx, orgID, actorID, es)
+	return s.filterBy(ctx, orgID, actorID, es, s.Store.InQueue)
 }
 
 func (s *TimeLog) PendingCount(ctx context.Context, orgID, actorID string) (int, error) {
@@ -885,6 +887,14 @@ func (s *TimeLog) pendingAll(ctx context.Context) ([]timelog.Entry, error) {
 // mayDecide keeps the entries whose author the actor may approve: one
 // CanApprove per distinct author, read from Hearth's structure.
 func (s *TimeLog) mayDecide(ctx context.Context, orgID, actorID string, es []timelog.Entry) ([]timelog.Entry, error) {
+	return s.filterBy(ctx, orgID, actorID, es, s.Store.CanApprove)
+}
+
+// filterBy keeps the entries whose author passes check for the actor, one check
+// per distinct author. The queue asks InQueue (approver or department manager
+// only); a decision asks CanApprove, which also lets a super admin act.
+func (s *TimeLog) filterBy(ctx context.Context, orgID, actorID string, es []timelog.Entry,
+	check func(ctx context.Context, orgID, actorID, subjectID string) (bool, error)) ([]timelog.Entry, error) {
 	ok := map[string]bool{}
 	var out []timelog.Entry
 	for _, e := range es {
@@ -894,7 +904,7 @@ func (s *TimeLog) mayDecide(ctx context.Context, orgID, actorID string, es []tim
 		allowed, seen := ok[e.PrincipalID]
 		if !seen {
 			var err error
-			if allowed, err = s.Store.CanApprove(ctx, orgID, actorID, e.PrincipalID); err != nil {
+			if allowed, err = check(ctx, orgID, actorID, e.PrincipalID); err != nil {
 				return nil, err
 			}
 			ok[e.PrincipalID] = allowed
@@ -1101,6 +1111,10 @@ func (s *TimeLog) userName(ctx context.Context, principalID string) (string, err
 
 func (s *TimeLog) CanApprove(ctx context.Context, orgID, actorID, subjectID string) (bool, error) {
 	return s.Store.CanApprove(ctx, orgID, actorID, subjectID)
+}
+
+func (s *TimeLog) InQueue(ctx context.Context, orgID, actorID, subjectID string) (bool, error) {
+	return s.Store.InQueue(ctx, orgID, actorID, subjectID)
 }
 
 // ---- tags ----

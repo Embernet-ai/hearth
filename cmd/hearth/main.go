@@ -1059,6 +1059,7 @@ func run() error {
 	// The time clock's auto clock-out, and the EmberOPS copy of the schedule. Both are idempotent, so every replica may run them.
 	if cfg.WorkerEnabled {
 		go keepClockTidy(ctx, schedSvc, log)
+		go keepTimeApproved(ctx, pools.Web, set.Time, log)
 		if vordSyncSvc != nil {
 			go keepPictures(ctx, authSvc, vordSyncSvc, cfg.OIDCIssuer, cfg.PublicBaseURL.String(), log)
 		}
@@ -1307,6 +1308,30 @@ func keepClockTidy(ctx context.Context, svc *schedule.Service, log *slog.Logger)
 				log.WarnContext(ctx, "shift alarms", "sent", n, "error", err)
 			}
 			cancel()
+		}
+	}
+}
+
+// keepTimeApproved approves the waiting time of everybody whose time approves itself, a minute after start and then every five
+// minutes, so no way time arrives or returns to waiting leaves a salaried person's entry in anybody's queue. Idempotent, so every
+// replica may run it.
+func keepTimeApproved(ctx context.Context, db *pgxpool.Pool, store timelog.Store, log *slog.Logger) {
+	t := time.NewTimer(time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			c, cancel := context.WithTimeout(ctx, 4*time.Minute)
+			n, err := timelog.SweepAutoApprove(c, db, store, time.Now())
+			cancel()
+			if err != nil {
+				log.WarnContext(ctx, "auto-approve sweep", "approved", n, "error", err)
+			} else if n > 0 {
+				log.InfoContext(ctx, "auto-approve sweep", "approved", n)
+			}
+			t.Reset(5 * time.Minute)
 		}
 	}
 }

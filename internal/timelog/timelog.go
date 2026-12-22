@@ -179,17 +179,20 @@ func (s *Service) Start(ctx context.Context, orgID string, actor core.Subjects, 
 // record reads as what it is: the system's rule, not a person signing off.
 const AutoApprovedNote = "Auto-approved by the system: this person's time is approved automatically."
 
-// autoApproveIf is the test for approving an entry on the way in: the person
-// (principals p) has the setting on, and the entry's work starts at or after the
-// moment it was turned on. startExpr is the entry's start. Never null.
-func autoApproveIf(startExpr string) string {
-	return "(p.time_auto_approve_since IS NOT NULL AND " + startExpr + " >= p.time_auto_approve_since)"
+// autoApproveIf is the one test for approving an entry on the way in: the person
+// (principals p) has the setting on. It does not look at the date the work is
+// for, so a day logged after the fact, a manual entry that starts at midnight and
+// time dated before the switch all approve themselves for a salaried person
+// (Patrick 2026-12-22: Danny's entries dated before the moment the setting was
+// turned on landed in his queue). Never null.
+func autoApproveIf() string {
+	return "(p.time_auto_approve_since IS NOT NULL)"
 }
 
 // autoApproveColumns is the five approval columns for an INSERT ... SELECT from
 // principals p, with $9 the note.
-func autoApproveColumns(startExpr string) string {
-	c := autoApproveIf(startExpr)
+func autoApproveColumns() string {
+	c := autoApproveIf()
 	return "NULLIF(" + c + ", false), CASE WHEN " + c + " THEN now() END, CASE WHEN " + c +
 		" THEN p.id END, CASE WHEN " + c + " THEN $9::text ELSE '' END, " + c
 }
@@ -204,11 +207,11 @@ func (s *Service) Stop(ctx context.Context, orgID, principalID string) (*Entry, 
 		UPDATE time_entries t
 		   SET ended_at = now(),
 		       minutes = GREATEST(0, ROUND(EXTRACT(EPOCH FROM (now() - t.started_at)) / 60))::int,
-		       approved = NULLIF(`+autoApproveIf("t.started_at")+`, false),
-		       decided_at = CASE WHEN `+autoApproveIf("t.started_at")+` THEN now() END,
-		       decided_by = CASE WHEN `+autoApproveIf("t.started_at")+` THEN p.id END,
-		       decided_note = CASE WHEN `+autoApproveIf("t.started_at")+` THEN $3::text ELSE '' END,
-		       auto_approved = `+autoApproveIf("t.started_at")+`
+		       approved = NULLIF(`+autoApproveIf()+`, false),
+		       decided_at = CASE WHEN `+autoApproveIf()+` THEN now() END,
+		       decided_by = CASE WHEN `+autoApproveIf()+` THEN p.id END,
+		       decided_note = CASE WHEN `+autoApproveIf()+` THEN $3::text ELSE '' END,
+		       auto_approved = `+autoApproveIf()+`
 		  FROM principals p
 		 WHERE t.principal_id = $1 AND t.org_id = $2 AND t.ended_at IS NULL AND p.id = t.principal_id
 		RETURNING t.id::text, COALESCE(t.document_id::text,''), t.started_at, t.ended_at, t.minutes, t.note`,
@@ -282,7 +285,7 @@ func (s *Service) Log(ctx context.Context, orgID string, actor core.Subjects,
 		INSERT INTO time_entries (id, org_id, document_id, principal_id,
 		                          started_at, ended_at, minutes, note,
 		                          approved, decided_at, decided_by, decided_note, auto_approved)
-		SELECT $1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::timestamptz,$6::timestamptz,$7::int,$8::text,`+autoApproveColumns("$5::timestamptz")+`
+		SELECT $1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::timestamptz,$6::timestamptz,$7::int,$8::text,`+autoApproveColumns()+`
 		  FROM principals p WHERE p.id = $4::uuid`,
 		e.ID, orgID, docID, e.PrincipalID, on, end, minutes, e.Note, AutoApprovedNote)
 	if err != nil {

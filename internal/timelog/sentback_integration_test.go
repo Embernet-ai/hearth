@@ -27,6 +27,9 @@ func TestSendBackTellsThePersonAndACorrectionResubmits(t *testing.T) {
 	extra(t, f)
 	ctx := context.Background()
 	f.superAdmin(t, f.bob)
+	if err := f.az.SetApprover(ctx, f.org, f.bob, f.alice, f.bob); err != nil {
+		t.Fatal(err)
+	}
 	n := &seen{}
 	f.svc.SetNotifier(n)
 
