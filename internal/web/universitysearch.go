@@ -136,3 +136,20 @@ func (s *Server) postUniversityBellHook(w http.ResponseWriter, r *http.Request) 
 	}
 	s.writeJSON(w, http.StatusOK, rep)
 }
+
+// postUniversityNotesHook is the Notes menu for the named person. With no query it lists their own notes (GET /notes/api); with a query it saves a
+// new note titled with it (POST /notes/api, a plain text note), exactly what Hearth's own Notes button does. Only that person's own notes.
+func (s *Server) postUniversityNotesHook(w http.ResponseWriter, r *http.Request) {
+	ctx, query, ok := s.hookActor(w, r)
+	if !ok {
+		return
+	}
+	if strings.TrimSpace(query) == "" {
+		s.getNotesAPI(w, httptest.NewRequest(http.MethodGet, "/notes/api", nil).WithContext(ctx))
+		return
+	}
+	b, _ := json.Marshal(map[string]any{"kind": "text", "title": strings.TrimSpace(query), "body": "", "color": "", "labels": []string{}})
+	inner := httptest.NewRequest(http.MethodPost, "/notes/api", strings.NewReader(string(b))).WithContext(ctx)
+	inner.Header.Set("Content-Type", "application/json")
+	s.postNotesAPI(w, inner)
+}
