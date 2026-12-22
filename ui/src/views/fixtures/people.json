@@ -307,6 +307,8 @@
    "LastLoginAt": null,
    "Phone": "",
    "PrincipalID": "p1",
+   "ReportApproverID": "",
+   "ReportAutoApprove": false,
    "ReportSpaceID": "",
    "ReportsExempt": false,
    "ReportsExemptUntil": "",
@@ -351,6 +353,7 @@
   "TaskAssignee": "",
   "Ungrouped": false
  },
+ "RA": null,
  "Readings": null,
  "RemovedAttachments": null,
  "RepBody": "",

@@ -89,6 +89,10 @@ const (
 	ActionPersonReportsExempt = "person.reports_exempt"
 	// ActionPersonReportSpace sets the department a person's daily reports file into.
 	ActionPersonReportSpace = "person.report_space"
+	// ActionPersonReportApproval sets a person's report approver and auto-approve flag, ActionDepartmentReportApproval a department's auto-approval, and ActionReportApprove approves one report.
+	ActionPersonReportApproval     = "person.report_approval"
+	ActionDepartmentReportApproval = "department.report_approval"
+	ActionReportApprove            = "daily_report.approve"
 	// ActionPersonPhone sets or clears the phone number on somebody's profile; the person or an admin does it.
 	ActionPersonPhone     = "person.phone"
 	ActionPasswordLink    = "person.password_link"

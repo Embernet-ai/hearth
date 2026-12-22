@@ -86,6 +86,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/push"
 	"github.com/Embernet-ai/hearth/internal/quicknotes"
 	"github.com/Embernet-ai/hearth/internal/realtime"
+	"github.com/Embernet-ai/hearth/internal/reportappr"
 	"github.com/Embernet-ai/hearth/internal/rules"
 	"github.com/Embernet-ai/hearth/internal/schedule"
 	"github.com/Embernet-ai/hearth/internal/scim"
@@ -204,6 +205,7 @@ type Server struct {
 	connect   *connect.Service
 	// mcpConn and the mcp fields are the Connect your AI page: the register of connected assistants and what a person needs to add Hearth's connector.
 	mcpConn                                   *mcpconn.Service
+	reportAppr                                *reportappr.Service
 	mcpURL, mcpClientID, mcpAudience, mcpRole string
 	// The Marketing, Forms and Social areas call the apps the installation runs for them, and tools is the launcher.
 	// Each is nil, or empty, when the installation has not set it up, and its page then says what to set.
@@ -365,6 +367,7 @@ type Deps struct {
 	Connect   *connect.Service
 	// MCPConn is the register of connected assistants, and MCPURL, MCPClientID, MCPAudience and MCPRole say how a person adds the connector.
 	MCPConn                                   *mcpconn.Service
+	ReportAppr                                *reportappr.Service
 	MCPURL, MCPClientID, MCPAudience, MCPRole string
 	Marketing                                 *mautic.Client
 	Remote                                    *remotearchive.Service
@@ -445,30 +448,30 @@ func New(d Deps) (*Server, error) {
 		maint: d.Maint, pm: d.PM, plant: d.Plant, crm: d.CRM, sales: d.Sales, crmViews: d.CRMViews,
 		mail: d.Mail, blocks: d.Blocks, uni: d.University, uniURL: d.UniversityURL, ws: d.Workspace, mbx: d.Mailbox, ai: d.Assistant, notebook: d.Notebook, aiKeySet: d.AssistantKeySet, aiAudit: d.AssistantAudit, mailset: d.MailSettings, orgMail: d.OrgMailer, calls: d.Calls,
 		agents: d.Agents, mcp: d.Connector, canvas: d.Canvas, api: d.API,
-		offline:   d.Offline,
-		teams:     d.Teams,
-		audit:     d.Audit,
-		az:        d.Authz,
-		calendar:  d.Calendar,
-		davPW:     d.DAV,
-		davServer: d.DAVServer,
-		google:    d.Google,
-		microsoft: d.Microsoft,
-		marketing: d.Marketing,
-		remote:    d.Remote,
-		crmOps:    newCRMOps(d.Ops),
-		crmMkt:    d.CRMMarketing,
-		audience:  d.Audience,
-		meet:      d.Meetings,
-		mailtools: d.MailTools,
-		crmForms:  d.CRMForms,
-		forms:     d.Forms,
-		social:    d.Social,
-		github:    d.GitHub,
-		tools:     d.Tools,
-		phoneURL:  d.PhoneURL,
-		connect:   d.Connect,
-		mcpConn:   d.MCPConn, mcpURL: d.MCPURL, mcpClientID: d.MCPClientID, mcpAudience: d.MCPAudience, mcpRole: d.MCPRole,
+		offline:    d.Offline,
+		teams:      d.Teams,
+		audit:      d.Audit,
+		az:         d.Authz,
+		calendar:   d.Calendar,
+		davPW:      d.DAV,
+		davServer:  d.DAVServer,
+		google:     d.Google,
+		microsoft:  d.Microsoft,
+		marketing:  d.Marketing,
+		remote:     d.Remote,
+		crmOps:     newCRMOps(d.Ops),
+		crmMkt:     d.CRMMarketing,
+		audience:   d.Audience,
+		meet:       d.Meetings,
+		mailtools:  d.MailTools,
+		crmForms:   d.CRMForms,
+		forms:      d.Forms,
+		social:     d.Social,
+		github:     d.GitHub,
+		tools:      d.Tools,
+		phoneURL:   d.PhoneURL,
+		connect:    d.Connect,
+		reportAppr: d.ReportAppr, mcpConn: d.MCPConn, mcpURL: d.MCPURL, mcpClientID: d.MCPClientID, mcpAudience: d.MCPAudience, mcpRole: d.MCPRole,
 		box:        d.Box,
 		scim:       d.SCIM,
 		inboundKey: d.InboundKey, mailReady: d.MailReady, baseURL: d.BaseURL,
@@ -1084,6 +1087,8 @@ type page struct {
 	DAV *DAVPage
 	// AI is the data of the assistant pages.
 	AI *AIPage
+	// RA is the data of the daily report approvals page.
+	RA *RAPage
 	// AIConnect is the data of the Connect your AI page.
 	AIConnect *AIConnectPage
 	// WS is the data of the workspace pages.
@@ -1772,6 +1777,10 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /assistant", s.postAssistant)
 	authed.HandleFunc("GET /settings/assistant", s.getAssistantSettings)
 	authed.HandleFunc("GET /settings/ai", s.getAIConnect)
+	authed.HandleFunc("GET /reports/daily/approvals", s.getReportApprovals)
+	authed.HandleFunc("POST /reports/daily/approvals/{doc}", s.postReportApprove)
+	authed.HandleFunc("POST /reports/daily/approvals/department", s.postReportApprovalDepartment)
+	authed.HandleFunc("POST /people/{id}/report-approval", s.postPersonReportApproval)
 	authed.HandleFunc("POST /settings/ai/policy", s.postAIConnectPolicy)
 	authed.HandleFunc("POST /settings/ai/revoke", s.postAIConnectRevoke)
 	authed.HandleFunc("POST /settings/assistant/test", s.postAssistantTest)

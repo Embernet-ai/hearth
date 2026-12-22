@@ -66,6 +66,9 @@ type Person struct {
 	ReportsExemptUntil string
 	// ReportSpaceID is the department this person's daily reports file into, set by an admin; empty leaves it to the default rule (hearth_report_home).
 	ReportSpaceID string
+	// ReportApproverID is who approves this person's daily reports, and ReportAutoApprove says their reports are approved the moment they are filed.
+	ReportApproverID  string
+	ReportAutoApprove bool
 	// Guest marks somebody from outside the company who signed in with the guest role.
 	Guest bool
 	// Phone is the number on file for reaching them, empty when there is none.
@@ -400,7 +403,7 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT p.id::text, p.display_name, p.status, p.created_at,
 		       COALESCE(lc.email::text, ui.email::text, ''),
-		       GREATEST(lc.last_login_at, ui.last_seen), p.contractor, p.guest, p.reports_exempt, COALESCE(to_char(p.reports_exempt_until, 'YYYY-MM-DD'), ''), p.phone, COALESCE(p.report_space_id::text, '')
+		       GREATEST(lc.last_login_at, ui.last_seen), p.contractor, p.guest, p.reports_exempt, COALESCE(to_char(p.reports_exempt_until, 'YYYY-MM-DD'), ''), p.phone, COALESCE(p.report_space_id::text, ''), COALESCE(p.report_approver_id::text, ''), p.report_auto_approve
 		FROM principals p
 		LEFT JOIN local_credentials lc ON lc.principal_id = p.id
 		LEFT JOIN (
@@ -419,7 +422,7 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 	for rows.Next() {
 		var p Person
 		if err := rows.Scan(&p.PrincipalID, &p.DisplayName, &p.Status,
-			&p.CreatedAt, &p.Email, &p.LastLoginAt, &p.Contractor, &p.Guest, &p.ReportsExempt, &p.ReportsExemptUntil, &p.Phone, &p.ReportSpaceID); err != nil {
+			&p.CreatedAt, &p.Email, &p.LastLoginAt, &p.Contractor, &p.Guest, &p.ReportsExempt, &p.ReportsExemptUntil, &p.Phone, &p.ReportSpaceID, &p.ReportApproverID, &p.ReportAutoApprove); err != nil {
 			return nil, fmt.Errorf("auth: scan person: %w", err)
 		}
 		p.IsOwner = p.PrincipalID == owner
