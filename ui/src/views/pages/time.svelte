@@ -11,7 +11,7 @@
 </script>
 
 {#snippet content(dot: any)}
-<section>
+<section class="schedpage">
   <Tabs path="/time" {pg} />
   <h1>{own ? 'My time' : `${dot?.TimeOf?.Name}'s time`}</h1>
   {#if own}
@@ -56,7 +56,7 @@
 
   
   {#if own}
-  <form  method="post"  action="/time"  class="stack card">
+  <form  method="post"  action="/time"  class="stack card timeform">
     <input  type="hidden"  name="week"  value={S(F.m(dot?.WeekFrom, "Format", "2006-01-02"))}>
     <div  class="row">
       <span>How long</span>
@@ -106,7 +106,7 @@
   {/if}
 
   {#if own && F.t(F.not(dot?.Timer))}
-    <form  method="post"  action="/time/start"  class="row">
+    <form  method="post"  action="/time/start"  class="row timerform">
       <input  type="hidden"  name="week"  value={S(F.m(dot?.WeekFrom, "Format", "2006-01-02"))}>
       <select  name="document"  aria-label="Start a timer against">
         <option  value="">No job, just my time</option>
@@ -160,12 +160,15 @@
                 </form>
               {:else if F.t(F.not(d5?.Running))}{@const v_entryID = d5?.ID}
                 
+                <details  class="rowfix"  open={dot?.TimeForm?.Fix?.ID === d5?.ID}>
+                  <summary  class="button ghost small">Correct</summary>
                 <form  method="post"  action={"/time/entries/" + S(d5?.ID)}  class="inline row">
                   <input  type="hidden"  name="back"  value={S(dot?.MyTimeBack)}>
                   {@render hoursmins("hours", "mins", dot?.TimeForm?.Fix?.ID === d5?.ID ? dot?.TimeForm?.Fix?.Hours : Math.floor((d5?.Minutes ?? 0) / 60), dot?.TimeForm?.Fix?.ID === d5?.ID ? dot?.TimeForm?.Fix?.Mins : (d5?.Minutes ?? 0) % 60, dot?.TimeForm?.Fix?.ID === d5?.ID ? dot?.TimeForm?.Fix?.Error : '', "fix-error-" + d5?.ID)}
                   <input  name="on"  type="date"  value={S(F.dateinput(d5?.StartedAt))}  style="width:9.5rem"                           aria-label="Corrected day">
                   <button  type="submit"  class="ghost small">Correct</button>
                 </form>
+                </details>
                 <form  method="post"  action={"/time/entries/" + S(d5?.ID) + "/delete"}  class="inline">
                   <input  type="hidden"  name="back"  value={S(dot?.MyTimeBack)}>
                   <button  type="submit"  class="ghost small">Remove</button>

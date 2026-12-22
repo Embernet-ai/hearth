@@ -180,28 +180,38 @@ main[data-screen='settings'] .sl-note { color: var(--muted); font-size: var(--t-
 
 /* ---- Tools: one tile size, a label and an icon, an open button on the same line in every tile ------------------------------------- */
 main[data-screen='tools'] .toolspage { min-width: 0; }
-main[data-screen='tools'] .toolsgrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); grid-auto-rows: 1fr; gap: var(--s-3); }
-main[data-screen='tools'] .toolcard { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); grid-template-rows: auto 1fr auto auto; column-gap: var(--s-3); row-gap: var(--s-2); align-items: center; padding: var(--s-4); margin: 0; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-main[data-screen='tools'] .toolicon { grid-column: 1; grid-row: 1; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 700; font-size: var(--t-md); }
-main[data-screen='tools'] .toolicon img { width: 1.5rem; height: 1.5rem; object-fit: contain; }
-main[data-screen='tools'] .toolname { grid-column: 2; grid-row: 1; margin: 0; font-size: var(--t-md); overflow-wrap: anywhere; }
-main[data-screen='tools'] .tooldesc { grid-column: 1 / -1; grid-row: 2; align-self: start; margin: 0; color: var(--muted); font-size: var(--t-sm); line-height: 1.45; }
-main[data-screen='tools'] .toolnote { grid-column: 1 / -1; grid-row: 3; margin: 0; color: var(--muted); font-size: var(--t-xs); }
-:root[data-theme] main[data-screen='tools'] a.toolopen { grid-column: 1 / -1; grid-row: 4; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); box-sizing: border-box; width: 100%; height: 2.5rem; min-height: 2.5rem; padding: 0 var(--s-3); border-radius: 8px; font-size: var(--t-sm); text-decoration: none; white-space: nowrap; }
+/* A tile is an icon beside a name, a line about it and the way in. Every tile is the same size and the whole tile opens the tool; the grid takes as many
+   columns as the width holds, so a wide screen is full of tiles and a phone is one column. */
+main[data-screen='tools'] .toolsgrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); grid-auto-rows: 1fr; gap: var(--s-3); }
+main[data-screen='tools'] .toolcard { position: relative; display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); grid-template-rows: auto 1fr auto auto; column-gap: var(--s-3); row-gap: 2px; align-items: start; padding: var(--s-4); margin: 0; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; transition: border-color var(--en-med, 0.2s), box-shadow var(--en-med, 0.2s); }
+main[data-screen='tools'] .toolcard:hover, main[data-screen='tools'] .toolcard:focus-within { border-color: var(--accent); box-shadow: var(--shadow); }
+main[data-screen='tools'] .toolicon { grid-column: 1; grid-row: 1 / span 4; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 700; font-size: var(--t-md); }
+main[data-screen='tools'] .toolicon img { width: 1.6rem; height: 1.6rem; object-fit: contain; }
+main[data-screen='tools'] .toolname { grid-column: 2; grid-row: 1; margin: 0; font-size: var(--t-md); line-height: 1.3; overflow-wrap: anywhere; }
+main[data-screen='tools'] .tooldesc { grid-column: 2; grid-row: 2; align-self: start; margin: 0; color: var(--muted); font-size: var(--t-sm); line-height: 1.45; }
+main[data-screen='tools'] .toolnote { grid-column: 2; grid-row: 3; margin: var(--s-1) 0 0; color: var(--muted); font-size: var(--t-xs); }
+:root[data-theme] main[data-screen='tools'] a.toolopen { grid-column: 2; grid-row: 4; justify-self: start; align-self: end; display: inline-flex; align-items: center; gap: var(--s-1); min-height: 0; height: auto; margin-top: var(--s-2); padding: 0; border: 0; border-radius: 0; background: none; color: var(--accent); font-size: var(--t-sm); font-weight: 650; text-decoration: none; white-space: nowrap; }
+:root[data-theme] main[data-screen='tools'] a.toolopen:hover { background: none; text-decoration: underline; }
+/* the link covers the whole tile, so a click anywhere on it opens the tool */
+main[data-screen='tools'] a.toolopen::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
 main[data-screen='tools'] a.toolopen > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 main[data-screen='tools'] .toolarrow { flex: none; }
-main[data-screen='tools'] a.toolopen:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main[data-screen='tools'] a.toolopen:focus-visible { outline: none; }
+main[data-screen='tools'] .toolcard:has(a.toolopen:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---- Unassigned ----------------------------------------------------------------------------------------------------------------------- */
 main[data-screen='unassigned'] .unassignedbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-5); margin: 0 0 var(--s-3); }
 main[data-screen='unassigned'] .unassignedbar > * { margin: 0; }
-main[data-screen='unassigned'] table[data-unassigned] th:first-child { width: 28%; }
+/* The same tight list as Custom fields: the ordinary row height, with Claim and the hand-off beside each other on one line instead of stacked (a flex cell
+   also lost its bottom border, which is what made the rows read as loose). */
+main[data-screen='unassigned'] table[data-unassigned] th:first-child { width: 30%; }
 main[data-screen='unassigned'] table[data-unassigned] th.col-md { width: 8rem; }
-main[data-screen='unassigned'] table[data-unassigned] td.claimcell { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); white-space: nowrap; }
-main[data-screen='unassigned'] table[data-unassigned] td.claimcell form { margin: 0; flex: 0 0 auto; }
-main[data-screen='unassigned'] table[data-unassigned] td.claimcell select { min-width: 11rem; }
+main[data-screen='unassigned'] table[data-unassigned] td.claimcell { white-space: nowrap; text-align: right; width: 1%; }
+main[data-screen='unassigned'] table[data-unassigned] td.claimcell form { display: inline-flex; align-items: center; margin: 0 0 0 var(--s-2); vertical-align: middle; }
+main[data-screen='unassigned'] table[data-unassigned] td.claimcell button { min-height: 2rem; padding-block: 0.2em; }
+main[data-screen='unassigned'] table[data-unassigned] td.claimcell select { min-width: 9rem; min-height: 2rem; padding-block: 0.2em; }
 main[data-screen='unassigned'] table[data-unassigned] th:last-child { text-align: right; width: 1%; white-space: nowrap; }
-@media (max-width: 40rem) { main[data-screen='unassigned'] table[data-unassigned] td.claimcell { justify-content: flex-start; } }
+@media (max-width: 40rem) { main[data-screen='unassigned'] table[data-unassigned] td.claimcell { text-align: left; white-space: normal; } main[data-screen='unassigned'] table[data-unassigned] td.claimcell form { margin: 0 var(--s-2) 0 0; } }
 
 /* ---- Channels ----------------------------------------------------------------------------------------------------------------------- */
 main[data-screen='channels'] .chpage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); align-items: start; }
@@ -274,3 +284,80 @@ main .filepick > input.filepick-input[type='file'] { position: absolute; left: 0
   main.fill { padding-inline: var(--s-4); }
   main.fill .inboxprefs, main.fill .chnew, main.fill .cadd { padding: var(--s-3); }
 }
+
+/* ---- Schedule & Time: one frame for every screen of the tool ---------------------------------------------------------------------------------
+   The same tab strip, the same heading row, then blocks that use the width: the schedule and My time sit under the same strip as the clock, shifts, time
+   off and the reports, so moving from one screen to the next changes only what is below the strip. Several blocks on a screen (the clock and who is in,
+   the requests and the form to ask) sit side by side where there is room and stack on a phone. */
+.schedpage { min-width: 0; }
+.schedpage > nav.sched-subnav { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 0 0 var(--s-4); padding: 0; border-bottom: 1px solid var(--line); }
+.schedpage > nav.sched-subnav a { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 2.5rem; padding: 0 0.65rem; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); font-size: var(--t-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.schedpage > nav.sched-subnav a:hover { color: var(--fg); background: var(--hover); border-radius: 8px 8px 0 0; }
+.schedpage > nav.sched-subnav a.on { color: var(--fg); font-weight: 700; border-bottom-color: var(--accent); }
+.schedpage > nav.sched-subnav .ncount { margin: 0; }
+.schedhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-5); margin: 0 0 var(--s-3); }
+.schedhead > h1, .schedpage > h1 { margin: 0 0 var(--s-3); }
+.schedhead > h1 { margin: 0; }
+.schedhead .sched-picker { margin: 0; }
+.schedpage > h1 + p.muted { max-width: 72ch; }
+.schedpage .sched-picker > label { display: flex; align-items: center; gap: var(--s-2); }
+
+/* the blocks of a screen: panels in as many columns as the width holds */
+.sched-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--s-4); align-items: start; }
+.sched-body > .sched-block { margin: 0; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--en-r-card, 16px); padding: var(--s-4) var(--s-5); }
+.sched-body > .sched-block > h2:first-child { margin: 0 0 var(--s-3); font-size: var(--t-md); }
+.sched-body > :not(.sched-block) { grid-column: 1 / -1; margin: 0; }
+.sched-block form.stack, .sched-inline { max-width: none; }
+.sched-block .sched-item:first-child { padding-top: 0; }
+.sched-block ul.plain { margin: 0; padding: 0; list-style: none; }
+.sched-block .sched-clock { justify-items: start; }
+.sched-block .sched-clock label { display: grid; gap: var(--s-1); width: min(100%, 22rem); }
+.sched-block .sched-clock select { width: 100%; }
+.sched-block .sched-clock button.primary { min-width: 9rem; justify-content: center; }
+.sched-block .sched-clock [data-geo-note] { margin: 0; }
+@media (min-width: 1100px) { .sched-body > .sched-block:has(> form.stack):not(:has(> ul)) { align-self: start; } }
+
+/* time off: the request form beside the lists */
+.schedcols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4) var(--s-5); align-items: start; }
+.schedcols > .schedcol { min-width: 0; }
+.schedcols > .schedcol > h2:first-child { margin-top: 0; }
+.schedpanel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--en-r-card, 16px); padding: var(--s-4) var(--s-5); }
+.schedpanel > h2 { margin: 0 0 var(--s-2); font-size: var(--t-md); }
+.schedcols form.timeoff-form { max-width: none; }
+.schedcols form.timeoff-form > .row:first-child { flex-wrap: wrap; }
+@media (min-width: 1100px) { .schedcols { grid-template-columns: minmax(22rem, 30rem) minmax(0, 1fr); } }
+.timeoff-list { margin: 0 0 var(--s-4); padding: 0; list-style: none; }
+.timeoff-item { padding: var(--s-3) 0; border-top: 1px solid var(--line); }
+.timeoff-item:first-child { border-top: 0; padding-top: 0; }
+
+/* My time: the entry form is one bar across the width, then the list; a correction opens only when asked for */
+@media (min-width: 1000px) {
+  main .schedpage form.timeform { max-width: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); padding: var(--s-3) var(--s-4); }
+  .schedpage form.timeform > .row { display: contents; }
+  .schedpage form.timeform > .row > input[name='note'] { flex: 1 1 14rem; min-width: 10rem; }
+  .schedpage form.timeform > .row > select { flex: 0 1 18rem; min-width: 10rem; }
+}
+.schedpage form.timeform { margin: var(--s-3) 0; }
+.schedpage form.timerform { margin: 0 0 var(--s-4); flex-wrap: wrap; }
+.schedpage form.timerform > select { flex: 0 1 18rem; min-width: 10rem; }
+.schedpage form.timerform > input { flex: 1 1 14rem; min-width: 10rem; }
+details.rowfix { display: inline-block; vertical-align: middle; margin-right: var(--s-2); }
+details.rowfix > summary { list-style: none; cursor: pointer; display: inline-flex; }
+details.rowfix > summary::-webkit-details-marker { display: none; }
+details.rowfix[open] { display: block; margin: 0 0 var(--s-2); }
+details.rowfix[open] > form { margin-top: var(--s-2); }
+/* a phone: the tab strip is one row that slides sideways, and the heading row stacks */
+@media (max-width: 700px) {
+  .schedpage > nav.sched-subnav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .schedpage > nav.sched-subnav::-webkit-scrollbar { display: none; }
+  .schedhead { align-items: flex-start; }
+  .schedhead .sched-picker { width: 100%; }
+  .schedhead .sched-picker > label, .schedhead .sched-picker select { width: 100%; }
+  .sched-body > .sched-block { padding: var(--s-3) var(--s-4); }
+}
+
+/* ---- every page: the page is the card ------------------------------------------------------------------------------------------------------
+   A whole-page card (account, archive, the old centered column's frame) is a box with empty space inside it once the page is wide, so on a wide
+   screen the frame goes and the content sits on the page, on the same gutter as every list. */
+main.fill > section.card { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; border-radius: 0; }
+main.fill > section.card > .card { margin-top: 0; }

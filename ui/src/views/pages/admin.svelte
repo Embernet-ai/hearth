@@ -26,7 +26,7 @@
 
 <style>
   .adminhead { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 1.1rem 0 0.25rem; }
-  .adminlist { list-style: none; margin: 0; padding: 0; }
+  .adminlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); column-gap: 2rem; }
   .adminlist li { display: flex; gap: 0.25rem 1rem; align-items: baseline; flex-wrap: wrap; padding: 0.45rem 0.25rem; border-bottom: 1px solid var(--line); }
   .adminname { flex: 0 0 11rem; font-weight: 600; }
   @media (max-width: 800px) { .adminname { flex-basis: 100%; } }

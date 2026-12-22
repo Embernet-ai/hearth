@@ -766,6 +766,9 @@ type page struct {
 	// Scheduling fill /schedule and a person's Scheduling & time tab; FlaggedPunches are the punches outside the geofence
 	// waiting for review on Approvals.
 	SchedulePending int
+	// ScheduleManage and ScheduleAdmin are what this person may open inside Schedule & Time, so the one tab strip is the same on every screen
+	// of the tool (My time, Time off and the reports draw it too, not only /schedule).
+	ScheduleManage, ScheduleAdmin bool
 	// SchedulingOn is whether the Scheduling & time tab exists, for the link on a person's profile.
 	SchedulingOn bool
 	// Coverage is the schedule's day against its punches, a section of the daily report for the people who build the schedule.
@@ -1353,6 +1356,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	}
 	p.SchedulingOn = s.schedule != nil
 	if p.Identity != nil && s.schedule != nil {
+		if caps, err := s.schedule.Caps(r.Context(), p.Identity.OrgID, p.Identity.PrincipalID); err == nil {
+			p.ScheduleManage, p.ScheduleAdmin = caps.Manage, caps.Admin
+		}
 		if reqs, err := s.schedule.Requests(r.Context(), p.Identity.OrgID, p.Identity.PrincipalID, "decide"); err == nil {
 			for _, x := range reqs {
 				if x.Status == "pending" {

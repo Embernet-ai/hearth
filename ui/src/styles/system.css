@@ -283,7 +283,7 @@ table.list td select, table.list td input:not([type=checkbox]):not([type=radio])
 form.inline.row { flex-wrap: wrap; row-gap: var(--s-2); max-width: 100%; min-width: 0; }
 li[data-entry] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); min-width: 0; }
 li[data-entry] > * { min-width: 0; max-width: 100%; }
-td:has(> form.inline.row) { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); align-items: center; }
+td:has(> form.inline.row) { white-space: normal; }
 
 /* ---- rows of buttons and file pickers wrap instead of running off a narrow card at larger text ------------------------------------- */
 .mdbar, .uploadrow, .uploadrow form.row { flex-wrap: wrap; min-width: 0; max-width: 100%; }
