@@ -1,6 +1,6 @@
 // Voice typing joins: overlapping windows of one sentence type the whole sentence once, with nothing lost and nothing said twice.
 import assert from 'node:assert/strict'
-import { newWords, windowRange } from '../src/voicejoin.js'
+import { newWords, windowRange, stable } from '../src/voicejoin.js'
 
 assert.equal(newWords('', 'And so my fellow Americans'), 'And so my fellow Americans')
 assert.equal(newWords('And so my fellow Americans ask not', 'fellow Americans, ask not what your country'), 'what your country')
@@ -29,4 +29,21 @@ assert.equal(typed, sentence.join(' '))
 // the windows cover the last winSec seconds, and all of it while less has been heard
 assert.deepEqual(windowRange(16000 * 5, 16000, 8), [0, 80000])
 assert.deepEqual(windowRange(16000 * 20, 16000, 8), [16000 * 12, 16000 * 20])
+// the end of a window is where the audio was cut, so a model writes half a word there; the last two words wait for the window after
+assert.equal(stable('And so my fellow Americans ask not to', false), 'And so my fellow Americans ask')
+assert.equal(stable('And so my fellow Americans ask not to', true), 'And so my fellow Americans ask not to')
+assert.equal(stable('one two', false), '')
+{
+  // replay with the live finding: the 4 second window heard "ask not to", the 8 second window "ask not what your country can do for you."
+  let prevKept = ''
+  let typed = ''
+  const windows = [['And so, my fellow Americans, ask not to', false], ['And so, my fellow Americans, ask not what your country can do for you.', true]]
+  for (const [text, last] of windows) {
+    const kept = stable(text, last)
+    const add = newWords(prevKept, kept)
+    if (add) typed = (typed ? typed + ' ' : '') + add
+    prevKept = kept
+  }
+  assert.equal(typed, 'And so, my fellow Americans, ask not what your country can do for you.')
+}
 console.log('voicejoin: overlapping windows join into one sentence with nothing lost or said twice')

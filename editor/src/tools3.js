@@ -2,7 +2,7 @@
 // Grammar runs in the browser on rules written here. Voice typing sends a few seconds of microphone audio at a time to the company's own speech-to-text
 // model over Hearth's server, and keeps none of it. Define asks the model the company connected to Hearth's assistant.
 import { check } from './grammar.js'
-import { newWords } from './voicejoin.js'
+import { newWords, stable } from './voicejoin.js'
 
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 const el = (tag, cls, text) => {
@@ -173,10 +173,10 @@ export function installTools3(Session) {
     v.sent = v.total
     if (Math.sqrt(sum / Math.max(1, tail.length)) < 0.006) return
     const wav = new Blob([encodeWav(to16k(win, rate), 16000)], { type: 'audio/wav' })
-    v.chain = v.chain.then(() => this.voiceSend(wav)).catch(() => {})
+    v.chain = v.chain.then(() => this.voiceSend(wav, last)).catch(() => {})
   }
 
-  P.voiceSend = async function (blob) {
+  P.voiceSend = async function (blob, last) {
     const v = this.voice || this.voiceEnding
     if (!v) return
     const r = await fetch(`/documents/${this.id}/assist/transcribe`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': blob.type || 'audio/wav' }, body: blob })
@@ -187,8 +187,14 @@ export function installTools3(Session) {
     }
     const heard = (j.text || '').trim()
     if (!heard) return
-    const add = newWords(v.prev, heard)
-    v.prev = heard
+    v.full = heard
+    this.voiceType(v, stable(heard, last))
+  }
+
+  // voiceType types the words of one window's stable text that the windows before it have not typed
+  P.voiceType = function (v, kept) {
+    const add = newWords(v.prev, kept)
+    v.prev = kept
     const text = spoken(add.trim())
     if (!text) return
     const { state } = this.editor
@@ -214,7 +220,11 @@ export function installTools3(Session) {
     } catch (_) { /* already apart */ }
     for (const t of v.stream.getTracks()) t.stop()
     v.actx.close().catch(() => {})
-    if (!failed) await v.chain
+    if (!failed) {
+      await v.chain
+      // the last window's own last words are typed now, when no window after it will hear them
+      if (v.full && stable(v.full, true) !== v.prev) this.voiceType(v, stable(v.full, true))
+    }
     this.voiceEnding = null
     this.setSaved('Voice typing is off')
   }
