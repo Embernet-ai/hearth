@@ -1480,6 +1480,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/avatar", s.postAvatarHook)
 	// The University's host cannot use a Hearth session (another site), so its search arrives signed and runs as the named person, read only.
 	mux.HandleFunc("POST /api/university/search", s.postUniversitySearchHook)
+	mux.HandleFunc("POST /api/university/ask", s.postUniversityAskHook)
+	mux.HandleFunc("POST /api/university/asked", s.postUniversityAskedHook)
+	mux.HandleFunc("POST /api/university/bell", s.postUniversityBellHook)
+	mux.HandleFunc("POST /api/university/notes", s.postUniversityNotesHook)
 	mux.HandleFunc("GET /p/docs/{token}", s.getPublicDoc)
 	mux.HandleFunc("GET /p/slides/{token}", s.getPublicDeck)
 	mux.HandleFunc("GET /p/slides/{token}/deck.json", s.getPublicDeckJSON)
