@@ -742,3 +742,42 @@ func TestRemovingALongTermShiftByScope(t *testing.T) {
 		t.Fatalf("a one-off shift removed %d: %v", n, err)
 	}
 }
+
+func TestAddALocationFromSchedule(t *testing.T) {
+	f := setup(t)
+	var company string
+	if err := f.db.QueryRow(f.ctx, `SELECT company_id::text FROM company_sites WHERE id = $1`, f.site).Scan(&company); err != nil {
+		t.Fatal(err)
+	}
+	lat, lng := 41.4993, -81.6944
+	in := NewSite{CompanyID: company, Name: "Cleveland plant", Location: "1 Public Sq, Cleveland, OH", Lat: &lat, Lng: &lng, Timezone: "America/New_York"}
+	if _, err := f.svc.CreateSite(f.ctx, f.org, f.ana, in); !errors.Is(err, ErrDenied) {
+		t.Fatalf("an employee added a location: %v", err)
+	}
+	x, err := f.svc.CreateSite(f.ctx, f.org, f.hr, in)
+	if err != nil || !x.Schedulable || !x.Rules.GeofenceOn || x.Rules.RadiusM != DefaultRadiusM || x.Company != "Steel Co" {
+		t.Fatalf("a new location starts scheduled, fenced at 150 m, under its company: %+v %v", x, err)
+	}
+	if cs, err := f.svc.Companies(f.ctx, f.org, f.hr); err != nil || len(cs) == 0 {
+		t.Fatalf("the company picker is empty: %v", err)
+	}
+	// The company is required, the name is unique inside it, and each error names its field.
+	var fe FieldErrors
+	if _, err := f.svc.CreateSite(f.ctx, f.org, f.hr, NewSite{Name: "No company"}); !errors.As(err, &fe) || fe["company_id"] == "" {
+		t.Fatalf("a location without a company saved: %v", err)
+	}
+	if _, err := f.svc.CreateSite(f.ctx, f.org, f.hr, in); !errors.As(err, &fe) || fe["name"] == "" {
+		t.Fatalf("a duplicate name saved: %v", err)
+	}
+	r := 5
+	in.Name, in.RadiusM, in.Timezone = "Other", &r, "Mars/Base"
+	if _, err := f.svc.CreateSite(f.ctx, f.org, f.hr, in); !errors.As(err, &fe) || fe["radius_m"] == "" || fe["timezone"] == "" {
+		t.Fatalf("a bad radius and zone saved: %v", err)
+	}
+	// Edit takes the same fields: the name, the address and a moved pin.
+	name, addr, lat2 := "Cleveland works", "2 Public Sq", 41.5
+	y, err := f.svc.SetSite(f.ctx, f.org, f.hr, x.ID, SiteUpdate{Name: &name, Location: &addr, Lat: &lat2, Lng: &lng})
+	if err != nil || y.Name != name || y.Location != addr || *y.Rules.Lat != lat2 {
+		t.Fatalf("edit did not take the name, address and pin: %+v %v", y, err)
+	}
+}

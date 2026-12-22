@@ -7,6 +7,7 @@ package web
 import (
 	"context"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -30,8 +31,12 @@ type SchedulePage struct {
 	Caps     schedule.Capabilities
 	Settings schedule.Settings
 	Sites    []schedule.Site
-	SiteID   string
-	Site     *schedule.Site
+	// Companies are the companies a new location can be added under (managers, on the Locations page).
+	Companies []schedule.CompanyRef
+	// AddOpen opens the Add location panel (/schedule/locations?add=1).
+	AddOpen bool
+	SiteID  string
+	Site    *schedule.Site
 	// SiteTimezone is the clock every time on the page is in.
 	SiteTimezone string
 	Positions    []schedule.Position
@@ -321,6 +326,13 @@ func (s *Server) getSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pg.Positions, _ = s.schedule.Positions(ctx, id.OrgID, false)
+	if section == "locations" && caps.Manage {
+		if pg.Companies, err = s.schedule.Companies(ctx, id.OrgID, id.PrincipalID); err != nil {
+			s.schedFail(w, r, err)
+			return
+		}
+		pg.AddOpen = q.Get("add") == "1"
+	}
 	pg.SiteID = q.Get("site")
 	for i := range pg.Sites {
 		if pg.Sites[i].ID == pg.SiteID {
@@ -1332,14 +1344,92 @@ func (s *Server) postScheduleSite(w http.ResponseWriter, r *http.Request) {
 	b := func(k string) *bool { v := r.FormValue(k) != ""; return &v }
 	str := func(k string) *string { v := r.FormValue(k); return &v }
 	ips := strings.FieldsFunc(r.FormValue("allowed_ips"), func(c rune) bool { return c == '\n' || c == ',' || c == ' ' || c == '\r' })
-	u := schedule.SiteUpdate{Lat: formFloat(r, "lat"), Lng: formFloat(r, "lng"), Timezone: str("timezone"), Schedulable: b("schedulable"), GeofenceOn: b("geofence_on"),
+	u := schedule.SiteUpdate{Name: optStr(r, "name"), Location: optStr(r, "location"), Lat: formFloat(r, "lat"), Lng: formFloat(r, "lng"), Timezone: str("timezone"), Schedulable: b("schedulable"), GeofenceOn: b("geofence_on"),
 		RadiusM: formInt(r, "radius_m"), PassRule: str("pass_rule"), AppliesTo: str("applies_to"), OutsideAction: str("outside_action"),
 		EarlyMinutes: formInt(r, "early_minutes"), AutoOutMins: formInt(r, "auto_out_minutes"), AllowedIPs: &ips}
-	if _, err := s.schedule.SetSite(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), u); err != nil {
-		s.schedFail(w, r, err)
+	x, err := s.schedule.SetSite(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), u)
+	if err != nil {
+		s.siteFail(w, r, err)
 		return
 	}
-	s.schedBack(w, r, "Location saved.")
+	s.siteDone(w, r, x, "Saved "+x.Name+": "+siteSummary(x)+".")
+}
+
+// optStr is a text field that is left alone when the form does not carry it.
+func optStr(r *http.Request, k string) *string {
+	if _, ok := r.Form[k]; !ok {
+		return nil
+	}
+	v := r.FormValue(k)
+	return &v
+}
+
+// siteFail answers a refused location save. A script gets each field's message to show beside the field.
+func (s *Server) siteFail(w http.ResponseWriter, r *http.Request, err error) {
+	var fe schedule.FieldErrors
+	if wantsJSON(r) && errors.As(err, &fe) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": strings.TrimPrefix(err.Error(), "schedule: invalid request: "), "fields": fe})
+		return
+	}
+	s.schedFail(w, r, err)
+}
+
+// siteDone says what was saved: the name, the company, the fence and the time zone.
+func (s *Server) siteDone(w http.ResponseWriter, r *http.Request, x *schedule.Site, msg string) {
+	if wantsJSON(r) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "id": x.ID, "message": msg, "site": x})
+		return
+	}
+	r.Form.Set("keep_site", x.ID)
+	s.schedBack(w, r, msg)
+}
+
+func siteSummary(x *schedule.Site) string {
+	parts := []string{"under " + x.Company}
+	switch {
+	case x.Rules.Lat != nil && x.Rules.GeofenceOn:
+		parts = append(parts, fmt.Sprintf("fence %d m around the pin", x.Rules.RadiusM))
+	case x.Rules.Lat != nil:
+		parts = append(parts, "pin set, geofence off")
+	default:
+		parts = append(parts, "no pin yet")
+	}
+	if x.Timezone != "" {
+		parts = append(parts, x.Timezone)
+	}
+	if x.Schedulable {
+		parts = append(parts, "people can be scheduled here")
+	}
+	return strings.Join(parts, ", ")
+}
+
+// postScheduleSiteNew adds a location under the company the form names.
+func (s *Server) postScheduleSiteNew(w http.ResponseWriter, r *http.Request) {
+	if !s.wantSchedule(w, r) {
+		return
+	}
+	id := auth.From(r.Context())
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	in := schedule.NewSite{CompanyID: r.FormValue("company_id"), Name: r.FormValue("name"), Location: r.FormValue("location"),
+		Lat: formFloat(r, "lat"), Lng: formFloat(r, "lng"), Timezone: r.FormValue("timezone"), RadiusM: formInt(r, "radius_m")}
+	on := r.FormValue("schedulable") != ""
+	in.Schedulable = &on
+	if r.FormValue("geofence_sent") != "" {
+		g := r.FormValue("geofence_on") != ""
+		in.GeofenceOn = &g
+	}
+	x, err := s.schedule.CreateSite(r.Context(), id.OrgID, id.PrincipalID, in)
+	if err != nil {
+		s.siteFail(w, r, err)
+		return
+	}
+	s.siteDone(w, r, x, "Added "+x.Name+": "+siteSummary(x)+".")
 }
 
 func (s *Server) postScheduleSettings(w http.ResponseWriter, r *http.Request) {

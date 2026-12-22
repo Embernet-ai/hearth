@@ -15,7 +15,8 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
 
-class ApiError(val code: Int, message: String) : IOException(message)
+/** A refused request. [fields] is one message per form field when the server says which field is wrong and how to fix it. */
+class ApiError(val code: Int, message: String, val fields: Map<String, String> = emptyMap()) : IOException(message)
 
 /** One Hearth server, and the calls this app makes to it with the phone's device token. */
 class Api(private val store: Store) {
@@ -28,7 +29,11 @@ class Api(private val store: Store) {
     private fun call(r: Request): String = http.newCall(r).execute().use { resp ->
         val body = resp.body?.string().orEmpty()
         if (resp.code == 401) { store.signOutLocal(); throw ApiError(401, "Signed out. Sign in again.") }
-        if (!resp.isSuccessful) throw ApiError(resp.code, runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty().ifEmpty { "Hearth answered ${resp.code}" })
+        if (!resp.isSuccessful) {
+            val j = runCatching { JSONObject(body) }.getOrNull()
+            val fields = j?.optJSONObject("fields")?.let { f -> f.keys().asSequence().associateWith { f.optString(it) } }.orEmpty()
+            throw ApiError(resp.code, j?.optString("error").orEmpty().ifEmpty { "Hearth answered ${resp.code}" }, fields)
+        }
         body
     }
 
@@ -40,10 +45,34 @@ class Api(private val store: Store) {
     fun bulkTasks(ids: List<String>, op: JSONObject): JSONObject = post("/app/tasks/bulk", JSONObject().put("ids", JSONArray(ids)).put("op", op))
     fun bulkTaskOptions(): JSONObject = get("/app/tasks/bulk/options")
     fun undoBulkTasks(batch: String): JSONObject = post("/app/tasks/bulk/undo", JSONObject().put("batch", batch))
+    /** The client the map draws with: the same one, with this phone's token on every request to this server (tiles and fonts included). */
+    fun mapHttp(): OkHttpClient {
+        val host = store.server.toHttpUrlOrNull()?.host
+        return http.newBuilder().addInterceptor { chain ->
+            val r = chain.request()
+            chain.proceed(if (host != null && r.url.host == host) r.newBuilder().header("Authorization", "Bearer ${store.token}").build() else r)
+        }.build()
+    }
+
+    fun patch(path: String, body: JSONObject): JSONObject =
+        call(req(path).patch(body.toString().toRequestBody(json)).build()).let { if (it.isBlank()) JSONObject() else JSONObject(it) }
 
     fun whoami(): JSONObject = get("/api/v1/whoami")
     fun clockNow(): JSONObject = get("/api/v1/time-clock/now")
     fun sites(): JSONArray = get("/api/v1/schedule/sites").optJSONArray("sites") ?: JSONArray()
+
+    /** The companies a location can be added under (managers). */
+    fun siteCompanies(): JSONArray = get("/api/v1/schedule/companies").optJSONArray("companies") ?: JSONArray()
+    fun addSite(body: JSONObject): JSONObject = post("/api/v1/schedule/sites", body)
+    fun editSite(id: String, body: JSONObject): JSONObject = patch("/api/v1/schedule/sites/$id", body)
+    /** Address search, the address under a pin and the time zone of a point, all from the geo service through Hearth. */
+    fun geoSearch(q: String, lat: Double?, lng: Double?): JSONArray =
+        get("/api/v1/geo/search?q=${Uri.encode(q)}" + if (lat != null && lng != null) "&lat=$lat&lng=$lng" else "").optJSONArray("results") ?: JSONArray()
+    fun geoReverse(lat: Double, lng: Double): String =
+        (get("/api/v1/geo/reverse?lat=$lat&lng=$lng").optJSONArray("results") ?: JSONArray()).optJSONObject(0)?.optString("label").orEmpty()
+    fun geoTimezone(lat: Double, lng: Double): String = get("/api/v1/geo/timezone?lat=$lat&lng=$lng").optString("timezone")
+    /** Where the map style comes from: the geo service's style, pointed back at this server for tiles and fonts. */
+    fun geoStyleUrl(): String = store.server + "/api/v1/geo/style.json?base=" + Uri.encode(store.server + "/api/v1/geo")
 
     fun clockIn(siteId: String, lat: Double?, lng: Double?, accuracy: Double?): JSONObject = post("/api/v1/time-clock/in", fix(siteId, lat, lng, accuracy))
     fun clockOut(siteId: String, lat: Double?, lng: Double?, accuracy: Double?): JSONObject = post("/api/v1/time-clock/out", fix(siteId, lat, lng, accuracy))

@@ -2959,6 +2959,48 @@
   }
  },
  {
+  "name": "schedule_create_site",
+  "write": true,
+  "description": "Add a location under a company, with its address, pin, geofence radius (default 150 m) and time zone (managers). The company is required; schedule_list_site_companies lists them.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "description": "The company that owns the location.",
+     "type": "string"
+    },
+    "lat": {
+     "description": "Optional. The pin.",
+     "type": "number"
+    },
+    "lng": {
+     "description": "Optional. The pin.",
+     "type": "number"
+    },
+    "location": {
+     "description": "Optional. The address.",
+     "type": "string"
+    },
+    "name": {
+     "description": "The location's name.",
+     "type": "string"
+    },
+    "radius_m": {
+     "description": "Optional. 25 to 1000, default 150.",
+     "type": "integer"
+    },
+    "timezone": {
+     "description": "Optional. IANA name.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "company_id",
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
   "name": "schedule_decide_availability",
   "write": true,
   "description": "Approve or deny an availability change.",
@@ -3106,6 +3148,15 @@
     "from",
     "to"
    ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule_list_site_companies",
+  "write": false,
+  "description": "List the companies a location can be added under (managers).",
+  "input_schema": {
+   "properties": {},
    "type": "object"
   }
  },
@@ -3404,6 +3455,14 @@
     "lng": {
      "description": "Optional.",
      "type": "number"
+    },
+    "location": {
+     "description": "Optional. The address.",
+     "type": "string"
+    },
+    "name": {
+     "description": "Optional.",
+     "type": "string"
     },
     "outside_action": {
      "description": "Optional. flag (allow and flag) or block.",
