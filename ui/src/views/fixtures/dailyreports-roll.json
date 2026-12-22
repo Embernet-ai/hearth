@@ -338,13 +338,23 @@
   "Day": "2026-12-22",
   "Departments": [
    {
-    "Away": null,
+    "Away": [
+     {
+      "DocID": "",
+      "ExemptUntil": "",
+      "ID": "p-jeff",
+      "Name": "Jeff",
+      "OutUntil": "2027-01-01",
+      "Status": ""
+     }
+    ],
     "Exempt": [
      {
       "DocID": "",
       "ExemptUntil": "2027-01-04",
       "ID": "p-lucas",
       "Name": "Lucas",
+      "OutUntil": "",
       "Status": ""
      },
      {
@@ -352,6 +362,7 @@
       "ExemptUntil": "",
       "ID": "p-patrick",
       "Name": "Patrick",
+      "OutUntil": "",
       "Status": ""
      }
     ],
@@ -361,6 +372,7 @@
       "ExemptUntil": "",
       "ID": "p-nidia",
       "Name": "Nidia",
+      "OutUntil": "",
       "Status": "approved"
      },
      {
@@ -368,6 +380,7 @@
       "ExemptUntil": "",
       "ID": "p-david",
       "Name": "David",
+      "OutUntil": "",
       "Status": "submitted"
      }
     ],
@@ -377,6 +390,7 @@
       "ExemptUntil": "",
       "ID": "p-owen",
       "Name": "Owen",
+      "OutUntil": "",
       "Status": ""
      }
     ],
@@ -392,6 +406,7 @@
       "ExemptUntil": "",
       "ID": "p-jeff",
       "Name": "Jeff",
+      "OutUntil": "",
       "Status": "approved"
      }
     ],

@@ -364,7 +364,8 @@ func fixtures() map[string]page {
 				{SpaceID: "rt", Path: "Engineering / Red Team",
 					Missing: []reportroll.Person{{ID: "p-owen", Name: "Owen"}},
 					Filed:   []reportroll.Person{{ID: "p-nidia", Name: "Nidia", DocID: "d-nidia", Status: "approved"}, {ID: "p-david", Name: "David", DocID: "d-david", Status: "submitted"}},
-					Exempt:  []reportroll.Person{{ID: "p-lucas", Name: "Lucas", ExemptUntil: "2027-01-04"}, {ID: "p-patrick", Name: "Patrick"}}},
+					Exempt:  []reportroll.Person{{ID: "p-lucas", Name: "Lucas", ExemptUntil: "2027-01-04"}, {ID: "p-patrick", Name: "Patrick"}},
+					Away:    []reportroll.Person{{ID: "p-jeff", Name: "Jeff", OutUntil: "2027-01-01"}}},
 				{SpaceID: "sales", Path: "Sales", Filed: []reportroll.Person{{ID: "p-jeff", Name: "Jeff", DocID: "d-jeff", Status: "approved"}}}}},
 			RepEntries: []*reportView{{
 				ReportEntry: &docs.ReportEntry{ID: "d-david", Day: "2026-12-22", Author: "David", SpacePath: "Finance", Status: "submitted", Approver: "Yessid"},

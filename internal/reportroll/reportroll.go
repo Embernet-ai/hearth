@@ -32,6 +32,9 @@ type Person struct {
 	DocID, Status string
 	// ExemptUntil is the first day an exempt person owes reports again; empty means the exemption has no end.
 	ExemptUntil string
+	// OutUntil is the last day somebody is out of office when they are out on the day: approved time off, a Google Calendar out-of-office
+	// event or a Gmail vacation responder.
+	OutUntil string
 }
 
 // Department is one department's day: who filed, who owes one and has not, and who is not asked.
@@ -41,7 +44,7 @@ type Department struct {
 	Missing       []Person
 	// Exempt is the people who owe nothing today and have not filed; somebody exempt who did file is under Filed.
 	Exempt []Person
-	// Away is the people excused for the day: approved time off, a weekend they are not scheduled, or a first day not yet reached.
+	// Away is the people excused for the day: out of office (see Person.OutUntil), a weekend they are not scheduled, or a first day not yet reached.
 	Away []Person
 }
 
@@ -86,12 +89,12 @@ func (s *Service) ForDay(ctx context.Context, orgID, viewerID, day, spaceID stri
 			        OR ($3::boolean AND NOT EXISTS (
 			              SELECT 1 FROM shifts sh WHERE sh.org_id = $1 AND sh.principal_id = p.id AND sh.template = '' AND sh.archived_at IS NULL
 			                 AND sh.status NOT IN ('cancelled', 'declined') AND (sh.starts_at AT TIME ZONE $4)::date = $2::date))
-			        OR EXISTS (SELECT 1 FROM time_off_requests t WHERE t.org_id = $1 AND t.requester_id = p.id AND t.status = 'approved'
-			                    AND $2::date BETWEEN t.starts_on AND t.ends_on)) AS away
+			        OR hearth_out_until(p.id, $2::date, $4) IS NOT NULL) AS away,
+			       COALESCE(to_char(hearth_out_until(p.id, $2::date, $4), 'YYYY-MM-DD'), '') AS out_until
 			  FROM principals p
 			 WHERE p.org_id = $1 AND p.kind = 'user' AND p.status = 'active' AND NOT p.guest AND NOT p.contractor
 		)
-		SELECT pe.id::text, pe.name, COALESCE(pe.home::text, ''), COALESCE(pa.path, 'No department'), pe.exempt, pe.until, pe.away,
+		SELECT pe.id::text, pe.name, COALESCE(pe.home::text, ''), COALESCE(pa.path, 'No department'), pe.exempt, pe.until, pe.away, pe.out_until,
 		       COALESCE(r.doc_id, ''), COALESCE(r.status, '')
 		  FROM people pe
 		  LEFT JOIN paths pa ON pa.id = pe.home
@@ -116,7 +119,7 @@ func (s *Service) ForDay(ctx context.Context, orgID, viewerID, day, spaceID stri
 		var p Person
 		var home, path string
 		var exempt, away bool
-		if err := rows.Scan(&p.ID, &p.Name, &home, &path, &exempt, &p.ExemptUntil, &away, &p.DocID, &p.Status); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &home, &path, &exempt, &p.ExemptUntil, &away, &p.OutUntil, &p.DocID, &p.Status); err != nil {
 			return nil, err
 		}
 		dep := byPath[path]
