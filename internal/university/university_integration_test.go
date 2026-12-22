@@ -441,3 +441,26 @@ func TestACertificateThatArrivesAfterTheFinishIsRecordedAndFiled(t *testing.T) {
 		t.Fatalf("filed %d, certificate %q", filed, rows[0].Certificate)
 	}
 }
+
+func TestUnassignTakesBackOnlyAnOpenAssignmentAndOnlyForAnAssigner(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	_ = f.svc.SeedAssigners(ctx, f.org, []string{"boss@example.invalid"})
+	in := university.AssignInput{OrgID: f.org, AssignerID: f.boss, People: []string{f.emp}, Course: "safety-101", CourseTitle: "Safety 101"}
+	if _, err := f.svc.Assign(ctx, in, f.task(t)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Unassign(ctx, f.org, f.emp, f.emp, "safety-101"); err != university.ErrNotAssigner {
+		t.Fatalf("a person who is not an assigner got %v", err)
+	}
+	doc, err := f.svc.Unassign(ctx, f.org, f.boss, f.emp, "safety-101")
+	if err != nil || doc == "" {
+		t.Fatalf("unassign: %q %v", doc, err)
+	}
+	if rows, _ := f.svc.ForPerson(ctx, f.org, f.emp); len(rows) != 0 {
+		t.Fatalf("the assignment is still there: %+v", rows)
+	}
+	if _, err := f.svc.Unassign(ctx, f.org, f.boss, f.emp, "safety-101"); err == nil {
+		t.Error("taking back what is not there reported success")
+	}
+}

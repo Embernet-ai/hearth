@@ -89,6 +89,12 @@ func main() {
 		err = runSpaceRemove(ctx, os.Args[2:])
 	case "space-create":
 		err = runSpaceCreate(ctx, os.Args[2:])
+	case "capability":
+		err = runCapability(ctx, os.Args[2:])
+	case "university-unassign":
+		err = runUniversityUnassign(ctx, os.Args[2:])
+	case "space-people":
+		err = runSpacePeople(ctx, os.Args[2:])
 	case "space-move":
 		err = runSpaceMove(ctx, os.Args[2:])
 	case "hubspot-import":
@@ -171,6 +177,9 @@ func usage() {
   mautic-sync [-write]        send contacts to Mautic and bring its activity and opt-outs back (dry run by default)
   doc-delete -source S -ids A,B [-go]  remove documents that carry a reference from S (checks first, nothing deleted without -go)
   space-create -as ADMIN -name N [-kind project] [-parent ID] [-agent HANDLE] [-team NAME]  make a space (or find it) and share it with a service and a team
+  space-people -as ADMIN -space ID [-manager EMAILS] [-member EMAILS]  put people in charge of a department, or add them to it, keeping what they hold
+  capability -as ADMIN -person EMAIL -grant CAP | -revoke CAP  grant or take back a capability the way the Admin page does
+  university-unassign -as ASSIGNER -person EMAIL -course SLUG  take back an open assignment and archive its task
   space-move -as ADMIN -space ID -parent ID [-agent HANDLE] [-team NAME]  move a space inside another and share it with a service and a team
   space-remove -space ID [-go]         cancel the open tasks in a space, take every item out of it, remove the space (nothing changes without -go)
   zoho-contacts-import -file X.xlsx -url U -owner ID [-dry-run]  add a Zoho Contacts export to the CRM through the API
