@@ -124,7 +124,7 @@ func TestTeammatesSeeEachOthersCalendarsAndAStrangerIsRefused(t *testing.T) {
 	}
 }
 
-func TestHolidayCalendarsAreOffTillTickedAndColoursAreKept(t *testing.T) {
+func TestHolidayCalendarsShowFromTheStartAndColoursAreKept(t *testing.T) {
 	f := newDeskFx(t)
 	f.srv.calendar = cal.WithSeries(cal.New(f.pool), cal.NewSeries(f.pool, nil))
 	f.mux.HandleFunc("GET /calendar", f.srv.getCalendar)
@@ -132,8 +132,18 @@ func TestHolidayCalendarsAreOffTillTickedAndColoursAreKept(t *testing.T) {
 	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM calendar_prefs WHERE org_id=$1`, f.org) })
 	jul := "?v=month&date=2026-07-01"
 	_, env := f.calPage(f.member, jul)
-	if len(env.Page.Entries) != 0 {
-		t.Fatalf("holidays are not drawn until ticked: %+v", env.Page.Entries)
+	seen := map[string]bool{}
+	for _, e := range env.Page.Entries {
+		seen[e.Title] = e.Kind == cal.KindHoliday
+	}
+	if !seen["Independence Day"] {
+		t.Fatalf("the holiday calendars show from the start: %+v", env.Page.Entries)
+	}
+	if _, un := f.calPage(f.member, jul+"&set=1&cal=me"); len(un.Page.Entries) != 0 {
+		t.Fatalf("holidays unticked still drawn: %+v", un.Page.Entries)
+	}
+	if env.Page.Cal.Lists[1].Title != "Holidays" {
+		t.Fatalf("Holidays sit right under My calendars: %+v", env.Page.Cal.Lists)
 	}
 	var keys []string
 	for _, l := range env.Page.Cal.Lists {

@@ -142,8 +142,17 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 		deptItems = append(deptItems, CalItem{Key: d.ID, Name: d.Name})
 		defaults = append(defaults, d.ID)
 	}
+	// the holiday calendars sit right under My calendar and show from the start
+	var hols []CalItem
+	for _, h := range cal.HolidayCalendars {
+		hols = append(hols, CalItem{Key: h.Key, Name: h.Name})
+		defaults = append(defaults, h.Key)
+	}
 	shown := s.shownCalendars(r, pr, prefs, defaults)
-	lists := []CalList{{Title: "My calendars", Items: []CalItem{{Key: "me", Name: "My calendar"}}}}
+	lists := []CalList{
+		{Title: "My calendars", Items: []CalItem{{Key: "me", Name: "My calendar"}}},
+		{Title: "Holidays", Items: hols},
+	}
 	// Vacations is everybody's approved time off, visible to the whole company, listed under My calendar.
 	if s.schedule != nil {
 		lists = append(lists, CalList{Title: "Vacations", Items: []CalItem{{Key: vacationsKey, Name: "Vacations"}}})
@@ -174,11 +183,6 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 	if len(deptItems) > 0 {
 		lists = append(lists, CalList{Title: "Departments", Items: deptItems})
 	}
-	var hols []CalItem
-	for _, h := range cal.HolidayCalendars {
-		hols = append(hols, CalItem{Key: h.Key, Name: h.Name})
-	}
-	lists = append(lists, CalList{Title: "Holidays", Items: hols})
 	known := map[string]bool{}
 	for li := range lists {
 		for i := range lists[li].Items {
