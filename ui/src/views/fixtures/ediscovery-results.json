@@ -479,6 +479,7 @@
     "Phone": "",
     "PrincipalID": "u1",
     "ReportsExempt": false,
+    "ReportsExemptUntil": "",
     "Status": ""
    },
    {
@@ -492,6 +493,7 @@
     "Phone": "",
     "PrincipalID": "u2",
     "ReportsExempt": false,
+    "ReportsExemptUntil": "",
     "Status": ""
    }
   ],

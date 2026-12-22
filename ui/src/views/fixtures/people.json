@@ -307,6 +307,7 @@
    "Phone": "",
    "PrincipalID": "p1",
    "ReportsExempt": false,
+   "ReportsExemptUntil": "",
    "Status": "active"
   }
  ],

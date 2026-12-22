@@ -334,6 +334,7 @@
    "Phone": "",
    "PrincipalID": "p1",
    "ReportsExempt": false,
+   "ReportsExemptUntil": "",
    "Status": "active"
   },
   {
@@ -347,6 +348,7 @@
    "Phone": "",
    "PrincipalID": "p2",
    "ReportsExempt": false,
+   "ReportsExemptUntil": "",
    "Status": "active"
   },
   {
@@ -360,6 +362,7 @@
    "Phone": "",
    "PrincipalID": "p3",
    "ReportsExempt": false,
+   "ReportsExemptUntil": "",
    "Status": "active"
   }
  ],

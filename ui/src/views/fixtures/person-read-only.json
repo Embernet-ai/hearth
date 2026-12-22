@@ -353,6 +353,7 @@
   "Phone": "",
   "PrincipalID": "p1",
   "ReportsExempt": false,
+  "ReportsExemptUntil": "",
   "Status": "active"
  },
  "PersonManaged": [
@@ -373,6 +374,7 @@
    "Phone": "",
    "PrincipalID": "p1",
    "ReportsExempt": false,
+   "ReportsExemptUntil": "",
    "Status": "active"
   }
  ],
