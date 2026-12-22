@@ -12,40 +12,50 @@ Single sign-on is not a premium feature here. Neither is the audit log. There is
 no Business Plus Pro Max Ultra plan, and no "contact sales," because there is only one tier and you are already on it.
 Congratulations. You're Enterprise now. You're welcome.
 
-> *"I looked at what my company was paying to rent its own to-do list back from a SaaS vendor, and I said 'absolutely
-> not' out loud, in a meeting, to people who did not ask. Then I went home and wrote this. In Go. With a White
-> Monster. A big one."*
+> *"I looked at what my company was paying to rent its own fucking to-do list back from a SaaS vendor, and I said
+> 'absolutely not' out loud, in a meeting, to people who did not ask. Then I went home and wrote this. In Go. With a
+> White Monster. A big one. I did not sleep. I did not need to. Spite is a renewable resource."*
 
-⚠️ **DISCLAIMER**: No SaaS vendors were harmed in the making of this README. (Several were roasted. Lightly. On an open
-flame. Until crispy.)
+⚠️ **DISCLAIMER**: No SaaS vendors were harmed in the making of this README. (Several were roasted. On an open flame.
+Until crispy. Then I put them out with a White Monster and lit them again, because I'm petty and the fire's free.)
 
 ---
 
-## 💀 Why This Exists (A Roast, Served Hot)
+## 💀 Why This Exists: Fuck ClickUp, Fuck Monday, and Fuck the Rest
 
-We are burning these bridges so we can light our way at night. Pull up a chair. It's warm by the hearth.
+We are burning these bridges so we can light our way at night. Pull up a chair. It's warm by the hearth. Bring
+marshmallows. The bridges are made of per-seat pricing and they burn *beautifully*.
 
-### 🟣 ClickUp: *"The Everything App"*
+Every single one of these apps took my company's work, put it in their building, and charged me rent to look at it.
+Every month. Per human. With a price increase email every spring like a fucking allergy. So I built my own, and now
+they can all go sit in the "Stuck" column together.
+
+### 🟣 ClickUp: *"The Everything App." Everything except the shit you're looking for.*
 
 ClickUp calls itself the everything app, and honestly? Fair. Everything is in there. Your tasks. Your docs. Your
 goals. Your whiteboards. Your will to live. A notification every time a coworker *breathes* near a task. It's all in
-there. You will never find any of it again, but it is *in there*. It's a junk drawer with a sales team.
+there. You will never find any of it again, but it is *in there*. It's a junk drawer with a sales team, a Series C,
+and the audacity.
 
 - ClickUp has more views than you have tasks. List. Board. Box. Gantt. Calendar. Timeline. Workload. Table. Mind Map.
   I opened the view picker in 2024 and I'm still scrolling. Tell my kids I love them.
 - Every update moves the button you use most. I'm convinced it's a cognitive fitness program. My hippocampus has abs now.
+  I didn't consent to the workout. Nobody consented to the workout. Fuck the workout.
+- The notifications. Jesus Christ, the notifications. Someone changed a due date on a subtask in a List I've never
+  opened and my phone vibrated so hard it walked off the desk. I have PTSD from a bell icon.
 - The sidebar has a sidebar. The sidebar's sidebar has settings. The settings have a Space. The Space has a Folder.
   The Folder has a List. The List has a task. The task has subtasks. The subtasks have a checklist. The checklist has
   my sanity, nested four levels deep, set to "Private."
 - We left in August 2026. Getting all of our own stuff back out took two trips, which is why `hearthctl clickup-gap`
   exists. That's right: I wrote a dedicated tool for going back to my ex's place for my hoodie. They'd rearranged the
   whole apartment. The hoodie was in a Folder. In a Space. Behind a view.
+  Set to "Private." **Fuck ClickUp.** I say that with my whole chest and a White Monster in my hand.
 
-### 🌈 monday.com: *Named after the worst day of the week, and it still undersold itself*
+### 🌈 monday.com: *Named after the worst day of the week, and somehow it's still worse than Monday*
 
 monday.com looks like a Fisher-Price toy that learned to invoice you. So many colors. So many little status pills.
 "Working on it" in orange. "Stuck" in red. "Done" in green. My actual status is none of those. My status is "White
-Monster #4, 2:47 AM, staring." They don't have a pill for that. It'd be on the Enterprise plan anyway.
+Monster #4, 2:47 AM, staring." They don't have a pill for that. It'd be on the Enterprise plan anyway. In a color called "Bright Invoice."
 
 - **Seat buckets.** You can't buy the number of seats you have. You buy 3, or 5, or 10, or 15. It's a bar that only
   sells pitchers. You have 11 people? Congratulations, you're paying for 15. Four ghosts on payroll. They don't do any
@@ -53,12 +63,13 @@ Monster #4, 2:47 AM, staring." They don't have a pill for that. It'd be on the E
 - Automations come with a monthly allowance, like you're twelve and you get five bucks for mowing the lawn. Run out of
   automations? The robots go on strike until the first of the month. Even the bots have a union and *you* don't.
 - The feature you actually need always lives one plan up. It will live one plan up until the heat death of the universe.
-  You could upgrade to God Tier and the button you want would be greyed out with a tooltip that says *"Available on
-  God Tier+."*
+  Upgrade to God Tier and the button you want is greyed out with a tooltip that says *"Available on
+  God Tier+."* **Fuck Monday.** Both of them. The website and the day.
 
-### 🧟 And the rest of the support group
+### 🧟 And the rest of the support group (fuck you too, specifically)
 
-- **Asana**: sounds like a yoga pose and costs like a yoga studio. Neither one fixed my back.
+- **Asana**: sounds like a yoga pose and costs like a yoga studio. Neither one fixed my back. Both made me cry in
+  a parking lot.
 - **Jira**: not project management. It's a hostage situation with a burndown chart. The ticket has been "In Review"
   since the Obama administration. Nobody remembers who the reviewer is. The reviewer is a workflow transition now.
   The workflow has eleven states and none of them are "done," just like my therapy.
@@ -68,7 +79,9 @@ Monster #4, 2:47 AM, staring." They don't have a pill for that. It'd be on the E
   `hearthctl hubspot-import`. Delta import. Dry run by default. Walked out with every company, contact, deal, note and
   call, and I didn't even have to talk to an account manager named Chad about "growing together."
 - **Slack**: the free plan hides everything older than 90 days, which is the only feature in tech that has ever
-  improved my mental health. Respect. Still not paying for it.
+  improved my mental health. Respect. Still not paying for it. We left. Chat lives in Hearth now, with the meetings,
+  on our own box, and nobody has to "huddle." Grown adults saying "huddle" at work. Fuck me.
+- **Microsoft Teams**: I don't have a joke. I just wanted you to feel the dread. You felt it. Moving on.
 
 ### 📞 "Contact Sales"
 
@@ -76,7 +89,7 @@ The two most expensive words in the English language. "Contact Sales" is a butto
 your LinkedIn, your headcount and your Series letter, and then decide what you can afford."* It's not a price. It's a
 vibe check with a quota.
 
-I don't have a sales team. I have a `go build`.
+I don't have a sales team. I have a `go build`, a White Monster, and zero fucks about your headcount.
 
 ### 🪪 The SSO Tax
 
@@ -87,7 +100,8 @@ You want an **audit log**, so you can know who deleted the Q3 folder? Enterprise
 *your* data, in *your* company? Believe it or not, Enterprise.
 
 Here, it's on. It's always been on. It's on in the free tier, which is the only tier, which is free. If you have to pay
-extra for a seatbelt, it's not a car. It's a ransom note with wheels.
+extra for a seatbelt, it's not a car. It's a ransom note with wheels. Charging extra for the audit log is the
+software equivalent of selling you a smoke detector and then billing you per fire.
 
 ---
 
@@ -136,7 +150,7 @@ Your company's work is not a "workspace" you're renting by the seat. It's your c
 
 ---
 
-## 🔥 What Your Monday Looks Like Now
+## 🔥 What Your Monday Looks Like Now (Spoiler: It Doesn't Suck)
 
 I got tired of apps that need a map. So the menu is one short column: Dashboard, Calendar right under it, Chat, Files, the
 Knowledge base, Admin. Files has one **New** button and an **Import** beside it. That's the whole tour. Your new hire finds
@@ -164,16 +178,17 @@ Still free. Still one tier. Still the source, right here. Pull it, run it, break
 
 ## ✅ Status
 
-**2.22.12. In production. Carrying a real company's work. Every day.**
+**2.56.35. In production. Carrying a real company's work. Every goddamn day.**
 
 A deployment behind single sign-on serving tasks, documents, messages, mail, contacts, companies, deals,
 time off, time logging and daily reports, with an importer that moved the work off ClickUp and left the tree in
-the shape the company *actually* has, not the shape a sidebar decided it should have. 476 Go files (tests included,
-because I'm not a coward) over 65 migrations, against Postgres, OpenSearch and object storage.
+the shape the company *actually* has, not the shape a sidebar decided it should have. 1,110 Go files (tests included,
+because I'm not a coward) over 145 migrations, against Postgres, OpenSearch and object storage.
 
 `hearthctl` takes a backup, verifies the archive, puts it back, and rehearses the whole thing against a spare database,
 so the recovery window is a number somebody *measured this quarter* rather than a paragraph somebody's marketing team
-wrote. Your vendor has a "99.99% uptime" badge. I have a restore drill. One of those is a JPEG.
+wrote. Your vendor has a "99.99% uptime" badge. I have a restore drill. One of those is a JPEG. The other one I run, on
+purpose, because I've lost data before and I'll be goddamned if it happens again.
 
 The version says it is depended on. It does not say it is finished. This is still one person's project and it still has
 the edges of one. Those edges are sharp. I machined them myself.
@@ -239,7 +254,7 @@ anxiety. A store you run, on disks you can touch, that you can kick if it misbeh
 - Still on MinIO from an older install? It's supported for migration only: copy across with `hearthctl blob-migrate`, which checks
   every object byte for byte and never deletes a thing, then flip `s3.backend`
   ([`docs/storage/migrating.md`](docs/storage/migrating.md)). MinIO pulled its own images off its public registries in 2025,
-  so a pod rescheduled onto a fresh node could just... not start. That's why we don't build on things we don't control.
+  so a pod rescheduled onto a fresh node just... didn't start. That's why we don't build on things we don't control.
   **That's the whole point of this entire README.**
 - Insist on a cloud bucket anyway? Any S3 API works in four settings (`endpoint`, `region`, `useSSL`, keys), and Azure Blob and
   Google Cloud Storage are built in too ([`docs/storage`](docs/storage/README.md)). It's your
@@ -356,8 +371,9 @@ want, and if anybody ever sells your data, make sure it's you.
 
 *Last updated: 3 AM, obviously. Between a White Monster and a release tag.*
 
-*P.S. If you work at one of the companies above and you read this whole thing: no hard feelings. Actually, some hard
-feelings. Come self-host with us. It's warm by the fire. Say sorry to your mom.*
+*P.S. If you work at one of the companies above and you read this whole thing: no hard feelings. Actually, a LOT of
+hard feelings. I've been holding them since your last price increase. Come self-host with us anyway. It's warm by the
+fire, there's a White Monster in the fridge, and nobody here will ever, ever send you a "huddle."*
 
 ---
 
