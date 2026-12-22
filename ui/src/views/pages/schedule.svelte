@@ -13,39 +13,38 @@
   import Locations from '../schedule/Locations.svelte';
   import Settings from '../schedule/Settings.svelte';
   import Payroll from '../schedule/Payroll.svelte';
-  import { visibleSections, extraTabs, href } from '../schedule/lib';
+  import Tabs from '../schedule/Tabs.svelte';
+  import { sections } from '../schedule/lib';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const s: any = $derived(pg?.Schedule);
   const section = $derived(s?.Section || 'schedule');
-  const nav = $derived(visibleSections(s));
-  const waiting = $derived((s?.Requests ?? []).length + (s?.TimeOffToDecide ?? []).length + (s?.Availability ?? []).length);
-  // A subscreen's link keeps the person and the location, and the range only for the screens drawn over one.
-  const link = (x) => (x.plain ? x.path : x.key === 'schedule' || x.key === 'shifts' ? href(s, x.path) : href(s, x.path, { view: '', d: '', group: '', filter: '' }));
+  // The heading is the screen's own name, the same as My time and Time off, which sit under the same tab strip; the first screen is named for the tool.
+  const title = $derived(section === 'schedule' ? 'Schedule & Time' : (sections.find((x) => x.key === section)?.label ?? 'Schedule & Time'));
 </script>
 
-<section class="card schedule" data-view={s?.View} data-section={section}>
-  <h1>Schedule &amp; Time</h1>
+<section class="schedule schedpage" data-view={s?.View} data-section={section}>
+  <Tabs {pg} {s} />
+
+  <header class="schedhead">
+    <h1>{title}</h1>
+    <Picker {s} {pg} />
+  </header>
   {#if pg?.Message}<p class="ok">{pg.Message}</p>{/if}
   {#if s?.Message}<p class="ok">{s.Message}</p>{/if}
 
-  <Picker {s} {pg} />
-
-  <nav class="tabs sched-subnav" aria-label="Schedule and Time">
-    {#each nav as x}
-      <a class={section === x.key ? 'on' : ''} href={link(x)} aria-current={section === x.key ? 'page' : undefined} data-section-link={x.key}>{x.label}{#if x.key === 'approvals' && waiting}<span class="ncount">{waiting}</span>{/if}</a>
-    {/each}
-    {#each extraTabs(pg) as x}<a href={x.href} data-section-link={x.href}>{x.label}</a>{/each}
-  </nav>
-
   {#if section === 'schedule'}<Grid {s} {pg} />
-  {:else if section === 'shifts'}<Shifts {s} {pg} />
-  {:else if section === 'positions'}<Positions {s} {pg} />
-  {:else if section === 'requests'}<Requests {s} {pg} />
-  {:else if section === 'availability'}<Availability {s} {pg} />
-  {:else if section === 'clock'}<Clock {s} {pg} />
-  {:else if section === 'approvals'}<Approvals {s} {pg} />
-  {:else if section === 'locations'}<Locations {s} {pg} />
-  {:else if section === 'settings'}<Settings {s} {pg} />
-  {:else if section === 'payroll'}<Payroll {s} {pg} />
+  {:else}
+    <div class="sched-body">
+      {#if section === 'shifts'}<Shifts {s} {pg} />
+      {:else if section === 'positions'}<Positions {s} {pg} />
+      {:else if section === 'requests'}<Requests {s} {pg} />
+      {:else if section === 'availability'}<Availability {s} {pg} />
+      {:else if section === 'clock'}<Clock {s} {pg} />
+      {:else if section === 'approvals'}<Approvals {s} {pg} />
+      {:else if section === 'locations'}<Locations {s} {pg} />
+      {:else if section === 'settings'}<Settings {s} {pg} />
+      {:else if section === 'payroll'}<Payroll {s} {pg} />
+      {/if}
+    </div>
   {/if}
 </section>

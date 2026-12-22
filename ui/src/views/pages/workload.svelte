@@ -7,7 +7,7 @@
 </script>
 
 {#snippet content(dot: any)}
-<section>
+<section class="schedpage">
   <Tabs path="/workload" {pg} />
   <div  class="row spread">
     <h1>Workload</h1>

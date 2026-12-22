@@ -27,6 +27,8 @@ export interface Page {
   ApprovalsWaiting?: number;
   TimeOffPending?: number;
   SchedulePending?: number;
+  ScheduleManage?: boolean;
+  ScheduleAdmin?: boolean;
   SchedulingOn?: boolean;
   Org?: OrgNode[] | null;
   CanManageSpaces?: boolean;

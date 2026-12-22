@@ -1,6 +1,8 @@
-/** The screens that read the width of the window and fill it, instead of sitting in a centered column. The rest of the app keeps its column. */
-export const FILL = new Set(['dashboard', 'inbox', 'outbox', 'settings', 'unassigned', 'channels', 'contacts',
-  // Social, Forms, Marketing and every CRM window: lists and tables run the full width, records get a side panel, builders put the canvas wide.
-  'social', 'forms', 'marketing', 'companies', 'contact', 'company', 'deals', 'deal', 'crmimport', 'imported', 'import', 'crmfavorites', 'followups',
-  'notes', 'sites', 'siteview', 'siteeditor', 'forecast', 'salesreports', 'duplicates', 'audiences', 'properties', 'companytypes', 'views', 'maillists']);
-export const fills = (template: string) => FILL.has(template);
+/**
+ * Every screen reads the width of the window and fills it, with the same even gutter, instead of sitting in a centered column
+ * (Patrick 2026-12-21 and again 2026-12-22: "fix all of that dead space centering shit"). The default is to fill: a new page is wide
+ * without anybody remembering to add it to a list. Only the screens drawn as a single small door, a one-question form or a
+ * full-screen kiosk keep a narrow column, because a form that stretches across a monitor is the dead space this rule removes.
+ */
+export const NARROW = new Set(['setpassword', 'passwordlink', 'setup', 'kiosk']);
+export const fills = (template: string) => !NARROW.has(template);

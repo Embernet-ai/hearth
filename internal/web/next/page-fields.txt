@@ -132,6 +132,8 @@ TimeOff
 TimeOffToDecide
 TimeOffKinds
 SchedulePending
+ScheduleManage
+ScheduleAdmin
 SchedulingOn
 Coverage
 CoverageDay

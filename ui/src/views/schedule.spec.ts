@@ -131,11 +131,12 @@ describe('the person picker', () => {
     expect(sel.querySelector('option[selected]')?.getAttribute('value')).toBe('me');
     expect(sel.querySelector('option[value=me]')?.textContent).toContain('(me)');
   });
-  test('sits above the sub-navigation', () => {
+  test('sits at the top of the screen, beside the heading and under the one tab strip', () => {
     const d = on('schedule');
     const picker = d.querySelector('[data-picker]')!;
     const nav = d.querySelector('.sched-subnav')!;
-    expect(picker.compareDocumentPosition(nav) & 4).toBeTruthy();
+    expect(nav.compareDocumentPosition(picker) & 4).toBeTruthy();
+    expect(picker.closest('header.schedhead')?.querySelector('h1')).not.toBeNull();
   });
   test('shows the picked person on a screen and keeps them in the links', () => {
     const d = on('availability', { PersonID: 'u1', PersonName: 'Ana Alvarez', PersonAvail: [{ ID: 'a2', Person: 'Ana Alvarez', Text: 'Every Monday: Available, all day', Status: 'approved' }] });
@@ -386,7 +387,8 @@ describe('the schedule as the server sends it when nothing is scheduled', () => 
     for (const caps of [{ Manage: true, Admin: true }, { Manage: false, Admin: false }]) {
       for (const section of ['schedule', 'shifts', 'positions', 'requests', 'availability', 'clock', 'approvals', 'locations', 'settings', 'payroll']) {
         const d = draw('schedule', pageOf(nulls({ Caps: caps, Section: section, Upcoming: null, Swappable: null, PersonAvail: null, Picker: null })));
-        expect(text(d), section).toContain('Schedule & Time');
+        expect(d.querySelector('h1')?.textContent, section).toBeTruthy();
+        expect(d.querySelector('nav[aria-label="Schedule and Time"]'), section).not.toBeNull();
       }
       expect(text(draw('schedule', pageOf(nulls({ Caps: caps, Section: 'approvals' }))))).toContain('Nothing is waiting on you.');
     }

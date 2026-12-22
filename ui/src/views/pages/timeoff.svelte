@@ -11,11 +11,36 @@
 </script>
 
 {#snippet content(dot: any)}
-<section  class="card timeoff">
+<section  class="timeoff schedpage">
   <Tabs path="/time-off" {pg} />
   <h1>Time off</h1>
   {#if F.t(dot?.Message)}<p  class="ok">{dot?.Message}</p>{/if}
 
+  <div class="schedcols">
+  <div class="schedcol schedpanel">
+  <h2>Request time off</h2>
+  <p  class="muted small">Your request goes to your approver. Only you, whoever approves it, and HR can see it. Your team only sees "Out" on the calendar once it's approved, never the reason.</p>
+  <form  method="post"  action="/time-off"  class="stack timeoff-form">
+    <div  class="row">
+      <label  class="stack">From <input  type="date"  name="starts_on"  required></label>
+      <label  class="stack">To <input  type="date"  name="ends_on"  required></label>
+    </div>
+    <label  class="stack">Type of leave
+      <select  name="kind"  required>
+        <option  value="">Choose…</option>
+        {#each F.rng(dot?.TimeOffKinds) as [k2, d2]}<option  value={S(d2?.Key)}>{d2?.Label}</option>{/each}
+      </select>
+    </label>
+    <label  class="stack">Reason <textarea  name="reason"  rows="2"  placeholder="Optional"></textarea></label>
+    <label  class="stack">Other comments <textarea  name="comments"  rows="2"  placeholder="Optional"></textarea></label>
+    <label  class="row"><input  type="checkbox"  name="half_day"  value="1"> The first day is a half day.</label>
+    <label  class="row"><input  type="checkbox"  name="acknowledged"  required> I understand that this request is subject to approval.</label>
+    <div  class="row"><button  type="submit"  class="primary">Send request</button></div>
+    <p  class="muted small">Working days (Monday to Friday) are counted for you.</p>
+  </form>
+
+  </div>
+  <div class="schedcol">
   {#if F.t(dot?.TimeOffToDecide)}
     
     <h2  id="to-decide">To decide</h2>
@@ -73,27 +98,6 @@
     </ul>
   {/if}
 
-  <h2>Request time off</h2>
-  <p  class="muted small">Your request goes to your approver. Only you, whoever approves it, and HR can see it. Your team only sees "Out" on the calendar once it's approved, never the reason.</p>
-  <form  method="post"  action="/time-off"  class="stack timeoff-form">
-    <div  class="row">
-      <label  class="stack">From <input  type="date"  name="starts_on"  required></label>
-      <label  class="stack">To <input  type="date"  name="ends_on"  required></label>
-    </div>
-    <label  class="stack">Type of leave
-      <select  name="kind"  required>
-        <option  value="">Choose…</option>
-        {#each F.rng(dot?.TimeOffKinds) as [k2, d2]}<option  value={S(d2?.Key)}>{d2?.Label}</option>{/each}
-      </select>
-    </label>
-    <label  class="stack">Reason <textarea  name="reason"  rows="2"  placeholder="Optional"></textarea></label>
-    <label  class="stack">Other comments <textarea  name="comments"  rows="2"  placeholder="Optional"></textarea></label>
-    <label  class="row"><input  type="checkbox"  name="half_day"  value="1"> The first day is a half day.</label>
-    <label  class="row"><input  type="checkbox"  name="acknowledged"  required> I understand that this request is subject to approval.</label>
-    <div  class="row"><button  type="submit"  class="primary">Send request</button></div>
-    <p  class="muted small">Working days (Monday to Friday) are counted for you.</p>
-  </form>
-
   <h2>My requests</h2>
   {#if F.t(dot?.TimeOff)}
     <ul  class="plain timeoff-list">
@@ -117,6 +121,8 @@
   {:else}
     <p  class="muted small">No requests yet.</p>
   {/if}
+  </div>
+  </div>
 </section>
 {/snippet}
 {@render content(dot)}

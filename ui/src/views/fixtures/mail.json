@@ -351,6 +351,8 @@
  "SavedViews": null,
  "ScanURL": "https://hearth.example.com/inbound/mail",
  "Schedule": null,
+ "ScheduleAdmin": false,
+ "ScheduleManage": false,
  "SchedulePending": 0,
  "Schedules": null,
  "Scheduling": null,

@@ -7,7 +7,7 @@
 </script>
 
 {#snippet content(dot: any)}
-<section>
+<section class="schedpage">
   <Tabs path="/time/approvals" {pg} />
   <h1>Approvals</h1>
   <p  class="muted small">

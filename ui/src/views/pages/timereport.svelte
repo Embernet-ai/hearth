@@ -40,7 +40,7 @@
 </script>
 
 {#snippet content(dot: any)}
-<section>
+<section class="schedpage">
   <Tabs path="/reports/time" {pg} />
   {#if F.t(dot?.ReportPerson)}
     <div  class="row spread">
