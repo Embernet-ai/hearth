@@ -582,3 +582,21 @@ func TestTheTrainingRosterRunsAtNoonEasternAcrossTheClockChange(t *testing.T) {
 		t.Fatalf("the channel holds %d roster posts, want one per noon", rosters)
 	}
 }
+
+// Somebody marked out of office in Google (a Calendar event or a vacation responder, stored in out_of_office) is not chased, and
+// the people around them still are.
+func TestOutOfOfficeExcuses(t *testing.T) {
+	f := setup(t)
+	f.exec(`INSERT INTO out_of_office (principal_id, org_id, source, starts_at, ends_at) VALUES ($1, $2, 'gmail', $3::date - 3, $3::date + 3)`,
+		f.ids["dan"], f.org, tue)
+	f.report("ana", tue)
+	f.report("ben", tue)
+	f.tick(at(wed, "08:00"))
+	p := f.posts()[0]
+	if strings.Contains(p, "@dan") {
+		t.Errorf("somebody out of office was chased:\n%s", p)
+	}
+	if !strings.Contains(p, "@eve") {
+		t.Errorf("an out-of-office mark excused somebody else:\n%s", p)
+	}
+}

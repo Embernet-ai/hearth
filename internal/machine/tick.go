@@ -215,7 +215,7 @@ type DayMissing struct {
 //
 //   - A Monday to Friday is owed by every active person in the company who was here that day.
 //   - A Saturday or Sunday is owed only by people on the schedule that day (a shift that was not cancelled or declined).
-//   - Approved time off that covers the day excuses the person, and a company holiday excuses everybody.
+//   - Anybody out of office that day owes none (hearth_out_until: approved time off, a Google Calendar out-of-office event, or a Gmail vacation responder), and a company holiday excuses everybody.
 //   - Somebody marked exempt from daily reports (principals.reports_exempt) is never asked, until the day their exemption ends (reports_exempt_until, the first day they owe again). Service and automation principals are not
 //     people (kind agent, bot or system) and never appear.
 //   - Filed means a daily report document, not removed, dated that day, that the person wrote.
@@ -241,10 +241,7 @@ func (s *Service) Missing(ctx context.Context, orgID string, day time.Time, loc 
 		          WHERE sh.org_id = $1 AND sh.principal_id = p.id AND sh.template = '' AND sh.archived_at IS NULL
 		            AND sh.status NOT IN ('cancelled', 'declined')
 		            AND (sh.starts_at AT TIME ZONE $4)::date = $2::date))
-		   AND NOT EXISTS (
-		         SELECT 1 FROM time_off_requests t
-		          WHERE t.org_id = $1 AND t.requester_id = p.id AND t.status = 'approved'
-		            AND $2::date BETWEEN t.starts_on AND t.ends_on)
+		   AND hearth_out_until(p.id, $2::date, $4) IS NULL
 		   AND NOT EXISTS (
 		         SELECT 1 FROM documents d
 		          WHERE d.org_id = $1 AND d.kind = 'daily_report' AND d.deleted_at IS NULL

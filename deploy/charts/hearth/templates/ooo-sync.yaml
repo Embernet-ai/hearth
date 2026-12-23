@@ -1,0 +1,74 @@
+{{- if and .Values.outOfOffice.enabled .Values.groupsSync.audience }}
+# Out of office read from Google into Hearth, so the daily report roll call and The Machine's morning post excuse people who are out.
+# hearthctl ooo-sync. Same keyless delegation as the groups sync: no Google key anywhere. It writes only Hearth's own table.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "hearth.fullname" . }}-ooo-sync
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "hearth.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ooo-sync
+spec:
+  schedule: {{ .Values.outOfOffice.schedule | quote }}
+  # Forbid: two runs at once would rewrite the same rows.
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  startingDeadlineSeconds: 3600
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            {{- include "hearth.componentSelectorLabels" (dict "root" . "component" "ooo-sync") | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          {{- with .Values.image.pullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          containers:
+            - name: ooo-sync
+              image: {{ include "hearth.image" . }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command:
+                - /usr/local/bin/hearthctl
+              args:
+                - ooo-sync
+                - -domain
+                - {{ .Values.outOfOffice.domain | quote }}
+              env:
+                - name: HEARTH_GOOGLE_GROUPS_VORD_TOKEN_URL
+                  value: {{ .Values.groupsSync.vordTokenUrl | quote }}
+                - name: HEARTH_GOOGLE_GROUPS_AUDIENCE
+                  value: {{ .Values.groupsSync.audience | quote }}
+                - name: HEARTH_GOOGLE_GROUPS_SERVICE_ACCOUNT
+                  value: {{ .Values.groupsSync.serviceAccount | quote }}
+                - name: HEARTH_GOOGLE_GROUPS_CLIENT_ID
+                  value: {{ .Values.groupsSync.clientId | quote }}
+                - name: HEARTH_GOOGLE_GROUPS_CLIENT_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.groupsSync.secretName }}
+                      key: {{ .Values.groupsSync.clientSecretKey }}
+                {{- include "hearth.database.env" . | nindent 16 }}
+                - name: HEARTH_PUBLIC_BASE_URL
+                  value: {{ .Values.hearth.publicBaseUrl | quote }}
+                - name: HEARTH_ENV
+                  value: {{ .Values.hearth.env | quote }}
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { memory: 256Mi }
+          volumes:
+            - name: tmp
+              emptyDir: {}
+{{- end }}

@@ -752,6 +752,14 @@ groupsSync:
   secretName: hearth-groups-client
   clientSecretKey: client-secret
 
+# Out of office: each person's Google Calendar out-of-office events and Gmail vacation responder are read into Hearth every 15 minutes, so
+# nobody owes a daily report while they are out. It uses the same keyless delegation values as groupsSync above (audience, serviceAccount,
+# clientId, secretName) and runs once audience is set.
+outOfOffice:
+  enabled: true
+  schedule: "*/15 * * * *"
+  domain: fireballz.ai
+
 # --- Mautic (email marketing) ----------------------------------------------------
 # Hearth's contacts and companies sent to Mautic, and what Mautic records (sent, opened, clicked, form, unsubscribe) brought back
 # onto the contact's timeline, with opt-outs honoured both ways. See docs/mautic-sync.md. Off until a person has read a dry run

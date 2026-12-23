@@ -66,7 +66,7 @@
               <li><span  class="status todo"  data-exempt>{de?.Name}<span  class="rollnote">{#if de?.ExemptUntil}not required until {de?.ExemptUntil}{:else}not required{/if}</span></span></li>
             {/each}
             {#each F.rng(dd?.Away) as [ka, da]}
-              <li><span  class="status todo"  data-away>{da?.Name}<span  class="rollnote">away today</span></span></li>
+              <li><span  class="status todo"  data-away>{da?.Name}<span  class="rollnote">{#if da?.OutUntil}out of office until {F.date(da?.OutUntil)}{:else}away today{/if}</span></span></li>
             {/each}
           </ul>
         </div>

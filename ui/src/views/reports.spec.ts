@@ -86,6 +86,7 @@ describe('daily report roll call', () => {
     expect(exempt.join('|')).toContain('Lucas');
     expect(exempt.join('|')).toContain('not required until 2027-01-04');
     expect(words(d.querySelector('[data-rolldept="Sales"]')!)).toContain('1 of 1 filed');
+    expect(words(red.querySelector('[data-away]')!)).toContain('out of office until 1 Jan 2027');
   });
 
   test('the filter has a status choice, and a report opens in place with who it waits for', () => {
