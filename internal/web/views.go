@@ -354,6 +354,11 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 	// picking a specific status there is a narrower question than this.
 	searchQuery := req.query
 	searchQuery.Light = true // a list never shows the text, so it is not read: 500 wiki pages are megabytes
+	// A task list opens on its first TaskPageRows rows, with a link for more. Everyone's tasks are thousands: reading 500 of them
+	// took three seconds and sent 630 KB, and the page showed only the Hearth logo until they arrived.
+	if req.query.Kind == docs.KindTask && searchQuery.Limit == 0 {
+		searchQuery.Limit = TaskPageRows
+	}
 	if !req.query.Closed && !hasStatusFilter(req.query.Filters) {
 		searchQuery.Filters = append(append([]docs.Filter{}, req.query.Filters...),
 			docs.Filter{Field: docs.Col("status"), Op: docs.OpIsNot, Values: []string{docs.StatusDone}},
@@ -468,6 +473,7 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 		ClosedHidden: closedHidden,
 		Viewing:      viewing,
 		Added:        s.justAdded(r),
+		MoreHref:     moreRowsHref(req, searchQuery.Limit, len(rows), total),
 		Shown:        len(rows),
 		Statuses:     docs.Statuses,
 		People:       s.onlyReachable(r, people),
@@ -1254,4 +1260,18 @@ func (s *Server) justAdded(r *http.Request) *AddedTask {
 		return nil
 	}
 	return &AddedTask{ID: d.ID, Title: d.Title}
+}
+
+// TaskPageRows is how many tasks a task list reads before it offers more.
+const TaskPageRows = 100
+
+// moreRowsHref is the link that reads TaskPageRows more of a task list, empty when everything is already showing or the most a
+// list ever reads (500) is.
+func moreRowsHref(req listRequest, limit, shown, total int) string {
+	if req.query.Kind != docs.KindTask || limit <= 0 || shown < limit || shown >= total || limit >= 500 {
+		return ""
+	}
+	q := req.query
+	q.Limit = limit + TaskPageRows
+	return listURL(req.base, q, req.viewKind)
 }

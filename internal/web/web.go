@@ -714,7 +714,9 @@ type page struct {
 	// Viewing is the task list's "whose tasks" picker, drawn for an admin only.
 	Viewing *TaskViewing
 	// Added is the task that was just made from this list, so the page can say so and link to it.
-	Added      *AddedTask
+	Added *AddedTask
+	// MoreHref reads more of a long task list; empty when nothing more is left to read.
+	MoreHref   string
 	Tabs       []ViewTab
 	GroupBy    string
 	GroupOpts  []FieldOption

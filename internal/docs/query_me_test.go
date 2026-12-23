@@ -20,3 +20,10 @@ func TestMeIsAssignedOnly(t *testing.T) {
 		t.Errorf("Me did not match the assignee: %s", sql)
 	}
 }
+
+func TestLimitRoundTrips(t *testing.T) {
+	q := ParseQuery(map[string][]string{"limit": {"200"}})
+	if q.Limit != 200 || q.Encode().Get("limit") != "200" {
+		t.Errorf("limit did not round trip: %+v", q.Limit)
+	}
+}

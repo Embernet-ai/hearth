@@ -59,6 +59,17 @@
   // clear. The bulk bar acts on whatever is selected; the server checks every task for the person asking.
   let sel = $state<Record<string, boolean>>({});
   let anchor = '';
+  // The select fields a filter can pick from, once each: an import can leave the same field twice, and each is one line of chips.
+  const propFields = (defs: any): any[] => {
+    const seen = new Set<string>();
+    return (defs ?? []).filter((d: any) => {
+      if (d?.DataType !== 'select' || !(d?.Options ?? []).length) return false;
+      const k = d.Label + '|' + d.Options.join(',');
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  };
   const picked = $derived(Object.keys(sel).filter((k) => sel[k]));
   const visibleIds = (scope?: Element | null) => [...(scope ?? document).querySelectorAll<HTMLInputElement>('#doclist input.selbox[data-sel]')].filter((b) => !b.closest('[hidden]')).map((b) => b.dataset.sel as string);
   function pick(ev: MouseEvent, id: string) {
@@ -119,7 +130,7 @@
 
   <div  class="toolbar row listbar">
     <button  type="button"  class="chip tb"  popovertarget="pop-filter"><svg  viewBox="0 0 16 16"  width="14"  height="14"  aria-hidden="true"  fill="none"  stroke="currentColor"  stroke-width="1.4"  stroke-linecap="round"  stroke-linejoin="round"><path d="M2 3h12l-4.5 5.5V13l-3-1.5V8.5z"/></svg>Filter</button>
-    <div  id="pop-filter"  popover class="popover">
+    <div  id="pop-filter"  popover class="popover"  style="max-height:70vh;overflow-y:auto">
       {#if F.len(dot?.SavedViews)}
         <p  class="muted small">Views</p>
         <nav  class="filters"  data-dept-views>
@@ -142,16 +153,18 @@
           <a  class={"chip " + S((F.t(F.m(dot?.Query, "Has", F.col("status"), v_s)) ? ("on") : ""))}               href={(S(dot?.Base) + S(F.withStatus(dot?.Query, dot?.ViewKind, v_s)))}>{F.statusLabel(v_s)}</a>
         {/each}
       </nav>
-      {#if F.t(dot?.PropDefs)}
-        <nav  class="filters">
-          {#each F.rng(dot?.PropDefs) as [k3, d3]}{@const v_d = d3}
-            {#if F.t(F.eq(v_d?.DataType, "select"))}
+      {#if propFields(dot?.PropDefs).length}
+        <details  class="propfilters">
+          <summary  class="muted small">Custom fields ({propFields(dot?.PropDefs).length})</summary>
+          {#each propFields(dot?.PropDefs) as v_d (v_d.Key)}
+            <p  class="muted small propname">{v_d.Label}</p>
+            <nav  class="filters">
               {#each F.rng(v_d?.Options) as [k4, d4]}{@const v_o = d4}
-                <a  class={"chip " + S((F.t(F.m(dot?.Query, "Has", F.prop(v_d?.Key), v_o)) ? ("on") : ""))}                     href={(S(dot?.Base) + S(F.toggleProp(dot?.Query, dot?.ViewKind, v_d?.Key, v_o)))}>{v_d?.Label}: {v_o}</a>
+                <a  class={"chip " + S((F.t(F.m(dot?.Query, "Has", F.prop(v_d?.Key), v_o)) ? ("on") : ""))}  href={(S(dot?.Base) + S(F.toggleProp(dot?.Query, dot?.ViewKind, v_d?.Key, v_o)))}>{v_o}</a>
               {/each}
-            {/if}
+            </nav>
           {/each}
-        </nav>
+        </details>
       {/if}
     </div>
 
@@ -357,6 +370,7 @@
       <span  class="muted small">
         {#if F.t(F.lt(dot?.Shown, dot?.Total))}{dot?.Shown} of {dot?.Total}{:else}{dot?.Total}{/if}
       </span>
+      {#if dot?.MoreHref}<a  class="small"  data-more-rows  href={S(dot?.MoreHref)}>Show more</a>{/if}
       {#if dot?.ClosedHidden}<a  class="muted small"  data-closed-hidden  href={(S(dot?.Base) + S(F.toggleClosed(dot?.Query, dot?.ViewKind)))}>{dot?.ClosedHidden} closed</a>{/if}
       {#if dot?.Viewing}
         <button  type="button"  class="chip tb"  popovertarget="pop-viewing"  data-viewing>Viewing: {dot?.Viewing?.Label}</button>
