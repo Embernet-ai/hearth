@@ -11,6 +11,9 @@ const KEEP = new Set(['dashboard']);
 /** How long a kept page may be shown before it is not shown at all, so a tab left open overnight opens on a spinner and not on yesterday. */
 export const KEEP_MS = 10 * 60 * 1000;
 
+/** The least time between two in-place refreshes of the page on screen. */
+export const REFRESH_GAP_MS = 3000;
+
 /** How many times a page the server sent as "still reading" is asked for again. */
 export const MAX_STALE_RETRIES = 4;
 

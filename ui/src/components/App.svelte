@@ -11,6 +11,7 @@
   import { bindInteractions, installInteractions } from '../lib/interact';
   import { remember, recall, forgetAll, staleRetryMs } from '../lib/pagecache';
   import { installChatAlerts } from '../lib/chatalerts';
+  import { REFRESH_GAP_MS } from '../lib/pagecache';
 
   let env = $state<Envelope | null>(null);
   // Changes whenever a different page, or the answer to a form, arrives, so a view is drawn fresh. A refresh in place does not
@@ -100,11 +101,17 @@
   installInteractions();
 
   // The server says something changed (live.js), or a field saved itself: fetch this page's data again and update in place.
+  // A refresh never runs more than once in REFRESH_GAP_MS and never while the tab is hidden (coming back to it refreshes, see live.js), so
+  // nothing that asks again and again can turn into a stream of page reads: a page read costs the server about half a second.
   let refreshing: number | undefined;
+  let lastRefresh = 0;
   function refresh(ev?: Event) {
     window.clearTimeout(refreshing);
     const now = (ev as CustomEvent | undefined)?.detail?.now;
+    const wait = Math.max(now ? 0 : 250, lastRefresh + REFRESH_GAP_MS - Date.now());
     refreshing = window.setTimeout(async () => {
+      if (document.visibilityState === 'hidden') return;
+      lastRefresh = Date.now();
       const want = router.current;
       try {
         const { env: e } = await getPage(want);
@@ -118,7 +125,7 @@
       } catch {
         /* the next change tries again */
       }
-    }, now ? 0 : 250);
+    }, wait);
   }
 
   $effect(() => installChatAlerts());
