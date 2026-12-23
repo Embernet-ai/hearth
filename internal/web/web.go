@@ -712,7 +712,9 @@ type page struct {
 	// panel's count (every live document at that level) can be read together.
 	ClosedHidden int
 	// Viewing is the task list's "whose tasks" picker, drawn for an admin only.
-	Viewing    *TaskViewing
+	Viewing *TaskViewing
+	// Added is the task that was just made from this list, so the page can say so and link to it.
+	Added      *AddedTask
 	Tabs       []ViewTab
 	GroupBy    string
 	GroupOpts  []FieldOption
@@ -2567,7 +2569,16 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, backTo(r, "/write/"+d.ID), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, backTo(r, "/documents/"+d.ID), http.StatusSeeOther)
+	to := backTo(r, "/documents/"+d.ID)
+	if d.Kind == docs.KindTask && strings.HasPrefix(to, "/") && !strings.HasPrefix(to, "/documents/"+d.ID) {
+		// Back on a list: say which task was just made, with a way into it, so it never seems to have vanished.
+		sep := "?"
+		if strings.Contains(to, "?") {
+			sep = "&"
+		}
+		to += sep + "added=" + d.ID
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 // docOpensInEditor says whether a document of this kind opens on the white-page editor. A plain document does; ?card=1 asks
@@ -3544,4 +3555,9 @@ func departmentPromptOwed(contractor bool, last *deptreq.Request) bool {
 		return false
 	}
 	return last == nil || last.Status != "pending"
+}
+
+// AddedTask is the task just added from a list.
+type AddedTask struct {
+	ID, Title string
 }

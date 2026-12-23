@@ -467,6 +467,7 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 		Total:        total,
 		ClosedHidden: closedHidden,
 		Viewing:      viewing,
+		Added:        s.justAdded(r),
 		Shown:        len(rows),
 		Statuses:     docs.Statuses,
 		People:       s.onlyReachable(r, people),
@@ -1238,4 +1239,19 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "account", page{Title: "Your account", Message: "Password changed."})
+}
+
+// justAdded is the task named by ?added= when a list was reached right after adding one. It is read through the caller's own
+// access, so a task they cannot open is not named.
+func (s *Server) justAdded(r *http.Request) *AddedTask {
+	want := r.URL.Query().Get("added")
+	id := auth.From(r.Context())
+	if id == nil || len(want) != 36 {
+		return nil
+	}
+	d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, want)
+	if err != nil || d.Kind != docs.KindTask {
+		return nil
+	}
+	return &AddedTask{ID: d.ID, Title: d.Title}
 }

@@ -21,6 +21,7 @@
  "AccessGroups": null,
  "AccessSpace": null,
  "Activities": null,
+ "Added": null,
  "AgentTokens": null,
  "Agents": null,
  "AllDepartments": null,
@@ -311,7 +312,8 @@
   "Sorts": null,
   "SpaceID": null,
   "TaskAssignee": "",
-  "Ungrouped": false
+  "Ungrouped": false,
+  "WithMade": ""
  },
  "RA": null,
  "Readings": null,

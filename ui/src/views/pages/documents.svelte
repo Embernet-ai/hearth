@@ -344,6 +344,7 @@
 
 {#snippet content(dot: any)}
 <section>
+  {#if dot?.Added}<p  class="card small"  role="status"  data-added>Added <a  href={"/documents/" + S(dot?.Added?.ID)}>{dot?.Added?.Title}</a>. Open it to fill in the details.</p>{/if}
   
   <div  class="row spread pageheader">
     <div  class="row">
