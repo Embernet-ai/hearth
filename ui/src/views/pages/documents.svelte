@@ -367,6 +367,7 @@
           </nav>
         </div>
       {/if}
+      {#if dot?.TeamLink}<a  class="chip tb"  href="/tasks/team"  data-team-link  title="Every task you manage, by person and by department">Team view</a>{/if}
       <nav  class="viewtabs">
         {#each F.rng(dot?.Tabs) as [k18, d18]}<a  class={"chip " + S((F.t(d18?.On) ? ("on") : ""))}  href={(S(d18?.Href))}>{d18?.Label}</a>{/each}
       </nav>

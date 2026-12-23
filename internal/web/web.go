@@ -1105,6 +1105,10 @@ type page struct {
 	AI *AIPage
 	// RA is the data of the daily report approvals page.
 	RA *RAPage
+	// TeamPage is the data of the Team view, /tasks/team.
+	TeamPage *TeamPage
+	// TeamLink is set on the task list for somebody who may open the Team view, so it draws the link to it.
+	TeamLink bool
 	// AIConnect is the data of the Connect your AI page.
 	AIConnect *AIConnectPage
 	// WS is the data of the workspace pages.
@@ -1585,6 +1589,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /work-orders", s.getList)
 	authed.HandleFunc("GET /assets", s.getList)
 	authed.HandleFunc("GET /tasks", s.getList)
+	authed.HandleFunc("GET /tasks/team", s.getTeamTasks)
+	authed.HandleFunc("POST /tasks/team/{id}/assign", s.postTeamTaskAssign)
 	authed.HandleFunc("GET /purchase-orders", s.toOps(opsFixed(opsPaths["/purchase-orders"])))
 
 	// A saved view is an address. That is the whole feature: a filtered list

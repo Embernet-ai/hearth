@@ -402,3 +402,5 @@ Sharing
 Exec
 Cal
 DAV
+TeamPage
+TeamLink

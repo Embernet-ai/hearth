@@ -85,6 +85,9 @@ type Store interface {
 	List(ctx context.Context, orgID string, actor core.Subjects, p ListParams) ([]*Document, error)
 	MatchesUnfiltered(ctx context.Context, orgID, docID string, q Query) (bool, error)
 	MayAssign(ctx context.Context, orgID string, actor core.Subjects, docID string) (bool, error)
+	TeamAccess(ctx context.Context, orgID string, subj core.Subjects) (TeamLevel, error)
+	Team(ctx context.Context, orgID string, subj core.Subjects, f TeamFilter) (*TeamView, error)
+	TeamReassign(ctx context.Context, orgID string, subj core.Subjects, docID, assignee string) error
 	PropertiesFor(ctx context.Context, orgID, kind, entityID string) ([]PropertyDef, error)
 	PropertyDefByKey(ctx context.Context, orgID, key string) (*PropertyDef, error)
 	PropertyDefsFor(ctx context.Context, orgID, kind string) ([]PropertyDef, error)

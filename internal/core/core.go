@@ -318,6 +318,31 @@ func TaskScopeOK(idExpr, principalExpr string) string {
 		"))"
 }
 
+// TeamScopeOK is the filter behind the Team view, for a row whose id is idExpr and whose caller is principalExpr (a placeholder or a
+// quoted literal, as text). It is true for anything that is not a task. It is the manager's half of the rule; the other half, the
+// people who see every task, is decided by docs.TeamAccess and never reaches this filter.
+//
+// A task is in a manager's team when either holds, and for nobody else:
+//   - it is filed in a department they manage, or in a department or folder under one;
+//   - it is assigned (primary or extra) to somebody who reports to them (principals.approver_id, which the EmberOps Employee
+//     reports_to line sets).
+//
+// It is used only by the Team view and by the reassign check behind it. It is never folded into TaskScopeOK, so nobody's own task
+// list widens because they manage people.
+func TeamScopeOK(idExpr, principalExpr string) string {
+	me := "NULLIF(" + principalExpr + "::text, '')::uuid"
+	return "NOT EXISTS (SELECT 1 FROM documents tmd WHERE tmd.id = " + idExpr + " AND tmd.kind = 'task' AND NOT (" +
+		"EXISTS (SELECT 1 FROM space_managers tmm WHERE tmm.principal_id = " + me + " AND tmm.space_id IN (" +
+		"WITH RECURSIVE tmup AS (SELECT tmd.space_id AS id WHERE tmd.space_id IS NOT NULL" +
+		" UNION ALL SELECT tms.parent_id FROM spaces tms JOIN tmup ON tms.id = tmup.id WHERE tms.parent_id IS NOT NULL)" +
+		" SELECT id FROM tmup))" +
+		" OR EXISTS (SELECT 1 FROM task_fields tmf JOIN principals tmp ON tmp.id = tmf.assignee_id" +
+		" WHERE tmf.document_id = tmd.id AND tmp.approver_id = " + me + ")" +
+		" OR EXISTS (SELECT 1 FROM document_assignees tmx JOIN principals tmq ON tmq.id = tmx.principal_id" +
+		" WHERE tmx.document_id = tmd.id AND tmq.approver_id = " + me + ")" +
+		"))"
+}
+
 // Super reports whether this caller may reach everything.
 //
 // Checked by the two places that decide access, LevelFor and VisibleFilter, so

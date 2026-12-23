@@ -338,6 +338,13 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 
 	// An admin's task list opens on their own tasks, with a picker for anybody else's.
 	viewing := s.taskViewing(r, id, &req)
+	// A manager gets a link to the Team view beside the task list. It is a choice they make, never where they land.
+	teamLink := false
+	if req.query.Kind == docs.KindTask {
+		if lvl, err := s.docs.TeamAccess(ctx, id.OrgID, id.Subjects); err == nil && lvl != docs.TeamNone {
+			teamLink = true
+		}
+	}
 
 	// A board needs something to group by, and status is what a board is for.
 	// Table gets the same default now -- an ungrouped table was the biggest
@@ -467,6 +474,7 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 		Total:        total,
 		ClosedHidden: closedHidden,
 		Viewing:      viewing,
+		TeamLink:     teamLink,
 		Added:        s.justAdded(r),
 		Shown:        len(rows),
 		Statuses:     docs.Statuses,

@@ -25,8 +25,9 @@ import (
 )
 
 // MayAssign reports whether the actor may set who a task is assigned to: a
-// super admin, the task's owner (its creator), or a manager of the space it is
-// filed in or any department above that space.
+// super admin, the task's owner (its creator), a manager of the space it is
+// filed in or any department above that space, or the person its assignee
+// reports to (principals.approver_id), so a manager can hand on a report's work.
 func (s *Service) MayAssign(ctx context.Context, orgID string, actor core.Subjects, docID string) (bool, error) {
 	if actor.Super() {
 		return true, nil
@@ -48,7 +49,9 @@ func (s *Service) MayAssign(ctx context.Context, orgID string, actor core.Subjec
 		)
 		SELECT EXISTS (SELECT 1 FROM here WHERE owner_id = $3::uuid)
 		    OR EXISTS (SELECT 1 FROM space_managers m JOIN up ON m.space_id = up.id
-		               WHERE m.org_id = $2 AND m.principal_id = $3::uuid)`,
+		               WHERE m.org_id = $2 AND m.principal_id = $3::uuid)
+		    OR EXISTS (SELECT 1 FROM task_fields tf JOIN principals r ON r.id = tf.assignee_id
+		               JOIN here ON here.id = tf.document_id WHERE r.approver_id = $3::uuid)`,
 		docID, orgID, principal).Scan(&allowed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
