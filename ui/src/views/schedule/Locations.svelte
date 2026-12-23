@@ -55,7 +55,7 @@
 <section class="sched-block sched-locations loc" aria-label="Locations">
   <div class="loc-head">
     <p class="muted small loc-count">{sites.length} {sites.length === 1 ? 'location' : 'locations'}</p>
-    <button type="button" class="primary small" aria-expanded={adding} onclick={() => (adding = !adding)}>{adding ? 'Close' : 'New location'}</button>
+    {#if !panel}<button type="button" class="primary small" onclick={() => (adding = true)}>New location</button>{/if}
   </div>
 
   <div class={'loc-body' + (panel ? ' open' : '')}>
