@@ -1646,6 +1646,9 @@ export function installExtras(Session) {
     this.editor.on('transaction', () => this.drawStyles())
     // a new, empty document takes the person's default styles the first time it is opened for editing
     const doc = this.editor.state.doc
-    if (this.canEdit && !doc.attrs.styles && doc.childCount === 1 && doc.firstChild.content.size === 0) this.useDefaultStyles()
+    if (this.canEdit && !doc.attrs.styles && doc.childCount === 1 && doc.firstChild.content.size === 0) {
+      this.useDefaultStyles()
+      if (!doc.attrs.page) this.useDefaultPage()
+    }
   }
 }
