@@ -5,6 +5,7 @@
   import Loader from '../../components/Loader.svelte';
   import Directory from '../../components/Directory.svelte';
   import DeptFilter from '../../components/DeptFilter.svelte';
+  import DeptTiles from '../../components/DeptTiles.svelte';
   import BulkBar from '../../components/BulkBar.svelte';
   // The quick view of a task, and the new panel: each is another page of the interface drawn inside a popover when its button is
   // pressed. n makes a second press on the same task fetch again.
@@ -396,7 +397,8 @@
     {/if}
   </div>
 
-  
+  <DeptTiles tiles={dot?.DeptTiles} />
+
   <Directory pg={dot} />
 
   

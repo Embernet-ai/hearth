@@ -492,6 +492,11 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 		CurrentURL: listURL(req.base, req.query, req.viewKind),
 	}
 
+	// A department's own page opens on its numbers: tiles counted here, as the viewer, each linking to the list it counts.
+	if req.query.SpaceID != nil && req.query.Kind == "" {
+		p.DeptTiles = s.deptTiles(ctx, id, *req.query.SpaceID)
+	}
+
 	// Daily reports for this space, a dedicated section rather than a filter
 	// on "All documents" -- Gabriel's actual complaint was findability, and a
 	// kind=daily_report filter you have to know to type does not fix that.

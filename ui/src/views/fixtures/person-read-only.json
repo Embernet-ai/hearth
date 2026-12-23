@@ -188,6 +188,7 @@
  ],
  "DeptApplyNow": false,
  "DeptPending": 0,
+ "DeptTiles": null,
  "DeptToDecide": null,
  "Desk": null,
  "Details": null,

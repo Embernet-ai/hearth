@@ -12,6 +12,7 @@ SpaceID
 SpaceChildren
 SpaceName
 DailyReports
+DeptTiles
 RepDay
 RepSpace
 RepFrom
