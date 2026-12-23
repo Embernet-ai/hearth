@@ -127,3 +127,16 @@ describe('the hidden view form that Group by, Columns and Sort submit', () => {
     expect(d.querySelector('#viewform input[name="tasksof"]')?.getAttribute('value')).toBe('me1');
   });
 });
+
+describe('the Filter popover on a list with many custom fields', () => {
+  const sel = (key: string, label: string, options: string[]) => ({ Key: key, Label: label, DataType: 'select', Options: options });
+  const defs = [sel('a', 'Payment Status', ['Pending', 'Paid']), sel('b', 'Payment Status', ['Pending', 'Paid']), sel('c', 'Plan', ['Business']), { Key: 'd', Label: 'Notes', DataType: 'text', Options: [] }];
+  const d = draw('documents', fixture('documents-dept', { ...base, PropDefs: defs }));
+  test('keeps custom fields behind one summary, each field once, so status and the rest stay reachable', () => {
+    const det = d.querySelector('#pop-filter details.propfilters');
+    expect(det).not.toBeNull();
+    expect(det?.querySelector('summary')?.textContent).toContain('Custom fields (2)');
+    expect([...det!.querySelectorAll('p.propname')].map((p) => p.textContent?.trim())).toEqual(['Payment Status', 'Plan']);
+    expect(d.querySelector('#pop-filter')?.getAttribute('style')).toContain('overflow-y:auto');
+  });
+});
