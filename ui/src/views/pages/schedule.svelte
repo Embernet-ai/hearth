@@ -27,7 +27,7 @@
 
   <header class="schedhead">
     <h1>{title}</h1>
-    <Picker {s} {pg} />
+    {#if section !== 'locations'}<Picker {s} {pg} />{/if}
   </header>
   {#if pg?.Message}<p class="ok">{pg.Message}</p>{/if}
   {#if s?.Message}<p class="ok">{s.Message}</p>{/if}

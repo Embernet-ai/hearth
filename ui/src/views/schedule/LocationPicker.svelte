@@ -203,7 +203,7 @@
   });
 </script>
 
-<div class="sched-picker">
+<div class="loc-picker">
   <div class="sched-search">
     <label>Find the address
       <input type="search" bind:value={q} oninput={onSearchInput} autocomplete="off" placeholder="Start typing a street, city or place" />
@@ -221,30 +221,30 @@
 
   <div class="sched-map-wrap" hidden={state === 'off'}>
     <div class="sched-map" bind:this={mapEl} role="region" aria-label={'Map with the pin and geofence' + (name ? ' of ' + name : '')}></div>
+    {#if state === 'loading'}
+      <svg class="sched-fence" viewBox="0 0 120 120" role="img" aria-label={'Geofence of ' + r + ' meters' + (name ? ' around ' + name : '')}>
+        <circle cx="60" cy="60" r="52" class="ring" />
+        <circle cx="60" cy="60" r="3" class="pin" />
+        <text x="60" y="114" text-anchor="middle">{r} m</text>
+      </svg>
+    {/if}
     <p class="muted small">Click the map or drag the red pin to place the location. Drag the round handle on the circle to size the geofence.</p>
   </div>
-  {#if state !== 'ready'}
-    <svg class="sched-fence" viewBox="0 0 120 120" role="img" aria-label={'Geofence of ' + r + ' meters' + (name ? ' around ' + name : '')}>
-      <circle cx="60" cy="60" r="52" class="ring" />
-      <circle cx="60" cy="60" r="3" class="pin" />
-      <text x="60" y="114" text-anchor="middle">{r} m</text>
-    </svg>
-  {/if}
   {#if state === 'off'}<p class="muted small" role="status">The map is not available right now. Type the address and the coordinates below instead.</p>{/if}
 
   <label>Address
     <input name="location" bind:value={address} oninput={() => (addressAuto = false)} placeholder="Street, city, state" aria-invalid={errors.location ? 'true' : undefined} />
   </label>
-  <div class="row">
+  <div class="loc-two">
     <label>Latitude <input name="lat" inputmode="decimal" bind:value={lat} aria-invalid={errors.lat ? 'true' : undefined} aria-describedby={errors.lat ? 'err-lat' : undefined} /></label>
     <label>Longitude <input name="lng" inputmode="decimal" bind:value={lng} aria-invalid={errors.lat ? 'true' : undefined} /></label>
   </div>
   {#if errors.lat}<p class="sched-error" id="err-lat" role="alert">{errors.lat}</p>{/if}
-  <div class="row">
-    <label>Geofence radius, meters ({MIN_RADIUS} to {MAX_RADIUS})
+  <div class="loc-two">
+    <label>Radius in meters
       <input type="number" name="radius_m" min={MIN_RADIUS} max={MAX_RADIUS} step="5" bind:value={radius} aria-invalid={errors.radius_m ? 'true' : undefined} aria-describedby={errors.radius_m ? 'err-radius' : undefined} />
     </label>
-    <label>Drag to size
+    <label>Size the fence
       <input type="range" min={MIN_RADIUS} max={MAX_RADIUS} step="5" value={r} oninput={(e) => (radius = Number(e.currentTarget.value))} aria-label="Geofence radius" />
     </label>
   </div>
