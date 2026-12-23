@@ -116,3 +116,14 @@ test('a task just added from the list is named, with a way into it', () => {
   expect(line.querySelector('a')!.getAttribute('href')).toBe('/documents/abc-1');
   expect(draw('documents', fixture('documents-dept', base)).querySelector('p[data-added]')).toBeNull();
 });
+
+describe('the hidden view form that Group by, Columns and Sort submit', () => {
+  test('keeps Everyone, so changing the sort does not drop a person back to Me', () => {
+    const d = draw('documents', fixture('documents-dept', { ...base, Query: { ...(base as any).Query, Everyone: true } }));
+    expect(d.querySelector('#viewform input[name="who"]')?.getAttribute('value')).toBe('all');
+  });
+  test('keeps the person an all-documents list is narrowed to', () => {
+    const d = draw('documents', fixture('documents-dept', { ...base, Query: { ...(base as any).Query, TaskAssignee: 'me1' } }));
+    expect(d.querySelector('#viewform input[name="tasksof"]')?.getAttribute('value')).toBe('me1');
+  });
+});

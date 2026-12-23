@@ -146,9 +146,6 @@ type Query struct {
 	// TaskAssignee narrows the tasks in a list of every kind to those assigned to this person, leaving everything that is not a
 	// task alone. It is how an admin's "All documents" opens on their own tasks.
 	TaskAssignee string `json:"task_assignee,omitempty"`
-	// WithMade adds, to an assignee filter that names this person, the tasks they created. It is how an admin's "Me" shows what
-	// they made and handed to somebody else, so a task added there never seems to vanish.
-	WithMade string `json:"with_made,omitempty"`
 	// Direct narrows SpaceID to the space itself, the level somebody is standing on, where the default is everything
 	// beneath it. A department page opens on its own level, with its folders drawn above, and "everything inside" asks for
 	// the subtree. Left false by every caller that builds a Query itself (the API, the agents), so they keep the subtree.
@@ -269,9 +266,6 @@ func ParseQuery(v url.Values) Query {
 	if t := v.Get("tasksof"); looksLikeUUID(t) {
 		q.TaskAssignee = t
 	}
-	if t := v.Get("madeby"); looksLikeUUID(t) {
-		q.WithMade = t
-	}
 
 	for _, raw := range v["f"] {
 		if f, ok := parseFilter(raw); ok {
@@ -353,9 +347,6 @@ func (q Query) Encode() url.Values {
 	if q.TaskAssignee != "" {
 		v.Set("tasksof", q.TaskAssignee)
 	}
-	if q.WithMade != "" {
-		v.Set("madeby", q.WithMade)
-	}
 	for _, f := range q.Filters {
 		s := f.Field.Key() + ":" + f.Op
 		if len(f.Values) > 0 {
@@ -417,8 +408,6 @@ func (q Query) Has(field Field, value string) bool {
 // never be written with the wrong placeholder number.
 type builder struct {
 	args []any
-	// made is the person whose created tasks an assignee filter naming them also matches (Query.WithMade).
-	made string
 }
 
 func (b *builder) arg(v any) string {
@@ -571,9 +560,6 @@ func (b *builder) assigneeWhere(f Filter) string {
 		if !ok {
 			return ""
 		}
-		if b.made != "" && strings.EqualFold(b.made, f.Values[0]) {
-			return "(t.assignee_id = " + v + " OR " + member(v) + " OR d.created_by = " + v + ")"
-		}
 		return "(t.assignee_id = " + v + " OR " + member(v) + ")"
 	case OpIsNot:
 		v, ok := b.bind(kindID, f.Values[0])
@@ -722,9 +708,6 @@ func looksLikeUUID(s string) bool {
 // compile builds the WHERE clause shared by Search and Count, so a count can
 // never disagree with the rows it is counting.
 func (b *builder) compile(orgID string, actor core.Subjects, q Query) string {
-	if looksLikeUUID(q.WithMade) {
-		b.made = q.WithMade
-	}
 	var sb strings.Builder
 	sb.WriteString("d.org_id = " + b.arg(orgID) + " AND d.deleted_at IS NULL")
 

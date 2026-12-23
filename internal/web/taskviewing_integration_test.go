@@ -1,7 +1,6 @@
 package web
 
-// An admin's task list opens on their own tasks, with a picker for anybody else's or everyone's; anybody else gets no picker and no
-// change to their list (the query keeps them to what is assigned to them).
+// Everybody's task list opens on their own assigned tasks, with a picker for somebody else's or everyone's.
 
 import (
 	"context"
@@ -98,10 +97,14 @@ func TestAnAdminsTaskListOpensOnTheirOwnTasks(t *testing.T) {
 		t.Fatalf("viewing everyone = %q %+v", v3.Label, rq.query.Filters)
 	}
 
-	// Somebody who is not an admin gets no picker and an untouched query.
+	// Everybody opens on their own assigned tasks, an admin or not; the query still decides what each may see.
 	req = taskReq()
-	if got := s.taskViewing(r, identity(ana), &req); got != nil || len(req.query.Filters) != 0 {
-		t.Fatalf("a non-admin was given a picker or a changed query: %+v %+v", got, req.query.Filters)
+	if got := s.taskViewing(r, identity(ana), &req); got == nil || got.Label != "Me" || len(req.query.Filters) != 1 || req.query.Filters[0].Values[0] != ana {
+		t.Fatalf("a person's default is not their own assigned tasks: %+v %+v", got, req.query.Filters)
+	}
+	// Me is assigned to me and nothing else: no created-by match rides along.
+	if req.query.Filters[0].Op != docs.OpIs {
+		t.Fatalf("Me is not a plain assignee filter: %+v", req.query.Filters)
 	}
 	// "All documents" opens an admin on their own tasks too, narrowing only the tasks in it.
 	every := listRequest{query: docs.Query{}, viewKind: docs.ViewTable, base: "/documents"}
