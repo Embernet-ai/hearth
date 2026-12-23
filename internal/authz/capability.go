@@ -19,6 +19,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/Embernet-ai/hearth/internal/audit"
 )
 
 // Capability is one named thing a person may be granted.
@@ -210,7 +212,12 @@ func (s *Service) GrantCapability(ctx context.Context, orgID, actorID, principal
 	if !actor.IsSuperAdmin() {
 		return ErrNotSuperAdmin
 	}
-	_, err = s.db.Exec(ctx, `
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("authz: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
 		INSERT INTO capability_grants (org_id, principal_id, capability, granted_by)
 		VALUES ($1,$2,$3,$4)
 		ON CONFLICT (org_id, principal_id, capability) DO NOTHING`,
@@ -218,7 +225,17 @@ func (s *Service) GrantCapability(ctx context.Context, orgID, actorID, principal
 	if err != nil {
 		return fmt.Errorf("authz: grant %s: %w", c, err)
 	}
-	return nil
+	// Granting what is already held changes nothing and writes no row.
+	if tag.RowsAffected() > 0 {
+		if err := audit.Record(ctx, tx, audit.Entry{
+			OrgID: orgID, ActorID: actorID, Action: audit.ActionCapabilityGrant,
+			EntityType: "principal", EntityID: principalID,
+			After: map[string]any{"capability": string(c), "granted_by": actorID},
+		}); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 // RevokeCapability takes one away.
@@ -249,14 +266,29 @@ func (s *Service) RevokeCapability(ctx context.Context, orgID, actorID, principa
 		}
 	}
 
-	_, err = s.db.Exec(ctx, `
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("authz: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
 		DELETE FROM capability_grants
 		 WHERE org_id = $1 AND principal_id = $2 AND capability = $3`,
 		orgID, principalID, string(c))
 	if err != nil {
 		return fmt.Errorf("authz: revoke %s: %w", c, err)
 	}
-	return nil
+	// Revoking what is not held changes nothing and writes no row.
+	if tag.RowsAffected() > 0 {
+		if err := audit.Record(ctx, tx, audit.Entry{
+			OrgID: orgID, ActorID: actorID, Action: audit.ActionCapabilityRevoke,
+			EntityType: "principal", EntityID: principalID,
+			Before: map[string]any{"capability": string(c)},
+		}); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 // HeldBy reads capabilities for several people at once.

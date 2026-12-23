@@ -456,3 +456,47 @@ func TestRevokingADepartmentTakesBackEverythingInIt(t *testing.T) {
 		t.Errorf("the page still lists access: %+v", all[f.bob])
 	}
 }
+
+// A grant and a revoke each leave an audit row naming who did it, to whom, and which
+// capability; doing either twice changes nothing and writes nothing more (Patrick
+// 2026-12-22: the temporary super admin a proof holds must be on the record).
+func TestGrantingAndRevokingACapabilityIsAudited(t *testing.T) {
+	f := setup(t)
+	caps(t, f)
+	ctx := context.Background()
+	f.makeSuper(t, f.alice)
+	t.Cleanup(func() { _, _ = f.pools.Web.Exec(context.Background(), `SELECT audit_purge_org($1)`, f.org) })
+
+	rows := func(action string) int {
+		var n int
+		if err := f.pools.Web.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE org_id=$1 AND action=$2 AND actor_id=$3 AND entity_id=$4 AND (after->>'capability' = 'people' OR before->>'capability' = 'people')`,
+			f.org, action, f.alice, f.bob).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for i := 0; i < 2; i++ {
+		if err := f.svc.GrantCapability(ctx, f.org, f.alice, f.bob, authz.People); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := rows("capability.grant"); n != 1 {
+		t.Fatalf("grant audit rows = %d, want 1 (the second grant changed nothing)", n)
+	}
+	for i := 0; i < 2; i++ {
+		if err := f.svc.RevokeCapability(ctx, f.org, f.alice, f.bob, authz.People); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := rows("capability.revoke"); n != 1 {
+		t.Fatalf("revoke audit rows = %d, want 1", n)
+	}
+	if err := f.svc.GrantCapability(ctx, f.org, f.bob, f.carol, authz.People); !errors.Is(err, authz.ErrNotSuperAdmin) {
+		t.Fatalf("a refusal: %v", err)
+	}
+	var n int
+	_ = f.pools.Web.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE org_id=$1 AND actor_id=$2 AND action LIKE 'capability.%'`, f.org, f.bob).Scan(&n)
+	if n != 0 {
+		t.Fatalf("a refused grant left %d audit rows", n)
+	}
+}

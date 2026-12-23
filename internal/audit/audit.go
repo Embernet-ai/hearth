@@ -111,9 +111,13 @@ const (
 	ActionTimeReassign    = "time.reassign"
 	ActionAssignBulk      = "assign.bulk"
 	ActionTimeAutoApprove = "person.time_auto_approve"
-	ActionApproverSet     = "person.approver"
-	ActionTimeImport      = "time.import"
-	ActionDailyReportFile = "daily_report.file"
+	// ActionCapabilityGrant and ActionCapabilityRevoke are a capability given to or taken from a person. The actor is the super admin, the entity is
+	// the person, and the entry names the capability and how it was done (the Admin page, hearthctl, or a suspension).
+	ActionCapabilityGrant  = "capability.grant"
+	ActionCapabilityRevoke = "capability.revoke"
+	ActionApproverSet      = "person.approver"
+	ActionTimeImport       = "time.import"
+	ActionDailyReportFile  = "daily_report.file"
 	// ActionMCPPolicy is an admin turning bring-your-own assistants on or off, and ActionMCPRevoke is one person's assistant connection revoked.
 	ActionMCPPolicy = "mcp.policy"
 	ActionMCPRevoke = "mcp.revoke"
