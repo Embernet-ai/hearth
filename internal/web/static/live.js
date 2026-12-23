@@ -31,6 +31,11 @@
       loadedBuild = document.body.getAttribute("data-build") || loadedBuild;
       if (!loadedBuild) { loadedBuild = ev.data; return; }
       if (ev.data && ev.data !== loadedBuild && !reloading) {
+        // Once per build, remembered by the tab: a page that still draws the old revision after a reload must not reload again for ever.
+        try {
+          if (sessionStorage.getItem("hearth.reloadedFor") === ev.data) { return; }
+          sessionStorage.setItem("hearth.reloadedFor", ev.data);
+        } catch (e) { /* no storage: reload once per page, as before */ }
         reloading = true;
         // A new build is serving. Reload once, and let the browser fetch the
         // revision-stamped assets that came with it.
