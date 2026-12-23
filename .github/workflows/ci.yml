@@ -296,6 +296,10 @@ jobs:
       - name: install
         working-directory: ui
         run: npm ci --no-audit --no-fund
+      # The shared ui tokens are vendored from Fireball-Red-Team/embernet-ui. The manifest beside them fails the job on any hand edit.
+      - name: vendored ui library is untouched
+        working-directory: ui
+        run: node src/vendor/ember-ui/verify.mjs
       - name: type check and build
         working-directory: ui
         run: npm run build
