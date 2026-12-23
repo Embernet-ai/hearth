@@ -2,10 +2,10 @@ package web
 
 // Whose tasks the task list shows.
 //
-// A person who is not an admin is only ever shown the tasks assigned to them: that is decided in the query
-// (core.TaskScopeOK), so nothing here is what keeps their list to their own. This file is the other half, for admins, who may
-// see every task and are therefore opened on their own. The list lands on "Me", and a picker beside the title switches to a
-// colleague or to everyone. The choice rides in the address (an assignee filter, or who=all), so a link carries it.
+// Everybody opens on the tasks assigned to them, and only those: Me never takes in what a person created and handed on. Who
+// else they may see is decided in the query (core.TaskScopeOK), so nothing here is what keeps a list to what a person may
+// read. A picker beside the title switches to a colleague or to Everyone, and the choice rides in the address (an assignee
+// filter, or who=all), so a link carries it.
 
 import (
 	"net/http"
@@ -50,7 +50,6 @@ func viewingAs(q docs.Query, who string) docs.Query {
 	out.Offset = 0
 	out.Everyone = false
 	out.TaskAssignee = ""
-	out.WithMade = ""
 	if who == "" {
 		out.Everyone = true
 		return out
@@ -64,11 +63,13 @@ func viewingAs(q docs.Query, who string) docs.Query {
 	return out
 }
 
-// taskViewing defaults an admin's task list to their own tasks and builds the picker. It returns nil for anybody who is not an
-// admin and for every list that is not the task list, and leaves the request untouched then.
+// taskViewing defaults everybody's task list to the tasks assigned to them, and builds the picker. Me is assigned to me and
+// nothing else: what a person created and handed on is not mixed in. Seeing somebody else, a department or Everyone is a
+// choice made in the picker or the filter, and the query still decides what each person may see. It returns nil for every
+// list that is not the task list, and leaves the request untouched then.
 func (s *Server) taskViewing(r *http.Request, id *auth.Identity, req *listRequest) *TaskViewing {
 	allKinds := req.query.Kind == ""
-	if (req.query.Kind != docs.KindTask && !allKinds) || id == nil || !id.Subjects.Super() {
+	if (req.query.Kind != docs.KindTask && !allKinds) || id == nil {
 		return nil
 	}
 	me := id.PrincipalID
@@ -102,22 +103,13 @@ func (s *Server) taskViewing(r *http.Request, id *auth.Identity, req *listReques
 		}
 	}
 
-	// Me is what is assigned to them and what they made, so a task they add and hand on is still in front of them.
-	if selected == me && !req.query.Everyone {
-		req.query.WithMade = me
-	}
-
 	people, err := s.docs.Assignable(r.Context(), id.OrgID)
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "load assignable", "error", err)
 	}
 	v := &TaskViewing{Label: label}
 	href := func(who string) string {
-		q := viewingAs(req.query, who)
-		if who == me {
-			q.WithMade = me
-		}
-		return listURL(req.base, q, req.viewKind)
+		return listURL(req.base, viewingAs(req.query, who), req.viewKind)
 	}
 	v.Options = append(v.Options,
 		TaskViewingOption{Label: "Me", Href: href(me), On: selected == me && !req.query.Everyone},

@@ -111,6 +111,10 @@
     {#each F.rng(dot?.Query?.Filters) as [k1, d1]}{@const v_f = d1}<input  type="hidden"  name="f"  value={S(F.filterValue(v_f))}>{/each}
     {#if F.t(F.ne(dot?.ViewKind, "table"))}<input  type="hidden"  name="view"  value={S(dot?.ViewKind)}>{/if}
     {#if F.t(dot?.Query?.Closed)}<input  type="hidden"  name="closed"  value="1">{/if}
+    {#if dot?.Query?.Everyone}<input  type="hidden"  name="who"  value="all">{/if}
+    {#if dot?.Query?.TaskAssignee}<input  type="hidden"  name="tasksof"  value={S(dot?.Query?.TaskAssignee)}>{/if}
+    {#if dot?.Query?.Kind && !['/tasks', '/work-orders', '/assets'].includes(S(dot?.Base))}<input  type="hidden"  name="kind"  value={S(dot?.Query?.Kind)}>{/if}
+    {#if dot?.Query?.SpaceID != null}<input  type="hidden"  name="space"  value={S(dot?.Query?.SpaceID)}>{#if !dot?.Query?.Direct}<input  type="hidden"  name="inside"  value="1">{/if}{/if}
   </form>
 
   <div  class="toolbar row listbar">
