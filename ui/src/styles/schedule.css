@@ -123,14 +123,54 @@
 .sched-legend i.k-open { border-style: dashed; border-color: var(--warn); border-left: 5px solid var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--panel)); }
 .sched-legend i.k-off { border: 0; border-left: 3px solid var(--en-info); border-radius: 2px; background: color-mix(in srgb, var(--en-info) 16%, var(--panel)); }
 
+/* Locations: one compact list, and a panel beside it for the one being added or edited. House tokens only, so dark follows. */
+.loc-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0 0 0.75rem; }
+.loc-count { margin: 0; }
+.loc-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
+.loc-body.open { grid-template-columns: minmax(0, 1fr) minmax(0, 30rem); }
+.loc-rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.loc-rows li + li { border-top: 1px solid var(--line); }
+.loc-row { display: grid; grid-template-columns: minmax(10rem, 1.2fr) minmax(0, 1.6fr) minmax(7rem, auto); gap: 0.75rem; align-items: center; padding: 0.6rem 0.9rem; color: var(--fg); text-decoration: none; }
+a.loc-row:hover { background: var(--hover); text-decoration: none; }
+a.loc-row.on { background: var(--surface); box-shadow: inset 3px 0 0 var(--accent-dim); }
+.loc-cols { font-size: var(--en-fs-2xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); background: var(--surface); padding-top: 0.4rem; padding-bottom: 0.4rem; }
+.loc-name { display: grid; min-width: 0; }
+.loc-name strong, .loc-addr { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loc-addr { color: var(--muted); font-size: var(--en-fs-xs); }
+.loc-fence { display: flex; gap: 0.35rem; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.loc-panel { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 0.9rem 1rem 1rem; min-width: 0; }
+.loc-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
+.loc-panel-head h3, .loc-panel-head p { margin: 0; }
+.loc-form { display: grid; gap: 0.75rem; }
+.loc-form h4 { margin: 0.25rem 0 0; font-size: var(--en-fs-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.loc-form label { display: grid; gap: 0.25rem; min-width: 0; }
+.loc-form input:not([type=checkbox]):not([type=range]), .loc-form select, .loc-form textarea { width: 100%; box-sizing: border-box; }
+.loc-form input[type=checkbox], .loc-form input[type=range] { accent-color: var(--accent-dim); }
+.loc-form input[type=range] { min-height: 2.5rem; padding: 0; width: 100%; }
+.loc-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.loc-checks { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+.loc-form label.loc-check { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 500; color: var(--fg); }
+.loc-foot { display: flex; gap: 0.5rem; align-items: center; padding-top: 0.75rem; border-top: 1px solid var(--line); }
+@media (max-width: 960px) {
+  .loc-body.open { grid-template-columns: minmax(0, 1fr); }
+  .loc-body.open .loc-list { display: none; }
+}
+@media (max-width: 720px) {
+  .loc-cols { display: none; }
+  .loc-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .loc-addr { grid-column: 1 / -1; grid-row: 2; }
+  .loc-two { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* The location map: a real map with a draggable pin and a fence you size by dragging its handle. */
-.sched-picker { display: grid; gap: 0.5rem; }
+.loc-picker { display: grid; gap: 0.75rem; }
+.sched-map-wrap { position: relative; display: grid; gap: 0.35rem; }
 .sched-map-wrap[hidden] { display: none; }
-.sched-map { height: 22rem; width: 100%; border: 1px solid var(--en-line, #d0d5dd); border-radius: 0.5rem; overflow: hidden; }
-.sched-handle { width: 1rem; height: 1rem; border-radius: 50%; background: #fff; border: 3px solid var(--en-teal-600, #0e7490); cursor: ew-resize; box-shadow: 0 1px 3px rgb(0 0 0 / 0.35); }
+.sched-map { height: 17rem; width: 100%; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.sched-map-wrap > .sched-fence { position: absolute; top: 4.5rem; left: 50%; transform: translateX(-50%); margin: 0; pointer-events: none; }
+.sched-handle { width: 1rem; height: 1rem; border-radius: 50%; background: #fff; border: 3px solid var(--accent-dim); cursor: ew-resize; box-shadow: 0 1px 3px rgb(0 0 0 / 0.35); }
 .sched-search { position: relative; }
-.sched-results { list-style: none; margin: 0.25rem 0 0; padding: 0.25rem; border: 1px solid var(--en-line, #d0d5dd); border-radius: 0.5rem; background: var(--en-surface, #fff); display: grid; gap: 0.125rem; }
-.sched-results button { width: 100%; text-align: left; }
-.sched-error { color: var(--en-ember, #b42318); font-size: 0.875rem; margin: 0; }
-.sched-add { border: 1px solid var(--en-line, #d0d5dd); border-radius: 0.5rem; padding: 0.75rem; margin-bottom: 1rem; }
-.sched-locations input[aria-invalid=true], .sched-locations select[aria-invalid=true] { border-color: var(--en-ember, #b42318); }
+.sched-results { list-style: none; margin: 0.25rem 0 0; padding: 0.25rem; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); display: grid; gap: 0.125rem; }
+.sched-results button { width: 100%; text-align: left; border-radius: 8px; }
+.sched-error { color: var(--err); font-size: var(--en-fs-xs); margin: 0; }
+.sched-locations input[aria-invalid=true], .sched-locations select[aria-invalid=true] { border-color: var(--err); }

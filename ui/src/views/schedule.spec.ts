@@ -213,16 +213,22 @@ describe('positions, locations, settings and payroll', () => {
   });
   test('locations carry the whole geofence form', () => {
     const site = schedule().Sites[0];
-    const d = on('locations', { Site: site });
+    const d = on('locations', { Site: site, SiteID: 'site1' });
     const f = d.querySelector('form[action="/schedule/sites/site1"]')!;
     for (const n of ['schedulable', 'geofence_on', 'lat', 'lng', 'radius_m', 'timezone', 'allowed_ips', 'pass_rule', 'applies_to', 'outside_action', 'early_minutes', 'auto_out_minutes']) {
       expect(f.querySelector(`[name=${n}]`), n).not.toBeNull();
     }
     expect(d.querySelector('svg.sched-fence')).not.toBeNull();
   });
+  test('every location is one row in a compact list, and the panel opens only for the one picked', () => {
+    const d = on('locations', { Site: schedule().Sites[0], SiteID: '' });
+    expect(d.querySelectorAll('.loc-rows a.loc-row').length).toBe(schedule().Sites.length);
+    expect(d.querySelector('.loc-panel')).toBeNull();
+    expect(on('locations', { Site: schedule().Sites[0], SiteID: 'site1' }).querySelector('.loc-panel form[action="/schedule/sites/site1"]')).not.toBeNull();
+  });
   test('a manager adds a location from the page, and the company is always picked', () => {
-    const closed = on('locations', { Site: schedule().Sites[0], Companies: [{ ID: 'c1', Name: 'Steel Co' }] });
-    expect([...closed.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Add location')).toBe(true);
+    const closed = on('locations', { Site: schedule().Sites[0], SiteID: '', Companies: [{ ID: 'c1', Name: 'Steel Co' }] });
+    expect([...closed.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'New location')).toBe(true);
     expect(closed.querySelector('form[action="/schedule/sites"]')).toBeNull();
     const d = on('locations', { Site: schedule().Sites[0], AddOpen: true, Companies: [{ ID: 'c1', Name: 'Steel Co' }, { ID: 'c2', Name: 'Acme' }] });
     {
@@ -238,7 +244,7 @@ describe('positions, locations, settings and payroll', () => {
     }
   });
   test('editing a location offers the name, the address and the same map picker', () => {
-    const f = on('locations', { Site: { ...schedule().Sites[0], Company: 'Steel Co' } }).querySelector('form[action="/schedule/sites/site1"]')!;
+    const f = on('locations', { Site: { ...schedule().Sites[0], Company: 'Steel Co' }, SiteID: 'site1' }).querySelector('form[action="/schedule/sites/site1"]')!;
     for (const n of ['name', 'location']) expect(f.querySelector(`[name=${n}]`), n).not.toBeNull();
     expect(f.querySelector('input[name=name]')?.getAttribute('value') ?? (f.querySelector('input[name=name]') as HTMLInputElement).value).toBe('Plant One');
   });
