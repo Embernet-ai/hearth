@@ -56,6 +56,8 @@ type TableRow struct {
 	Subtask bool
 	// Parent is the id of the row this one is folded under, empty at depth 0.
 	Parent string
+	// Eye is the task's eyeball, set only for somebody who may flip it.
+	Eye *docs.EyeState
 }
 
 // keepWithParents moves each subtask into the group its top-most listed
@@ -336,8 +338,19 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 	id := auth.From(r.Context())
 	ctx := r.Context()
 
+	// The toggle: Mine, or the wider view this person may have. It is settled first, because it decides who the Viewing picker starts on.
+	var toggle *ScopeToggle
+	if id2, t, status, msg := s.resolveScope(r, id, &req); status != 0 {
+		s.fail(w, r, status, msg)
+		return
+	} else {
+		id, toggle = id2, t
+	}
 	// An admin's task list opens on their own tasks, with a picker for anybody else's.
 	viewing := s.taskViewing(r, id, &req)
+	if viewing != nil && toggle != nil && toggle.Wide != "" && !hasAssignee(req.query) && req.query.TaskAssignee == "" {
+		viewing.Label = toggle.WideLabel
+	}
 
 	// A board needs something to group by, and status is what a board is for.
 	// Table gets the same default now -- an ungrouped table was the biggest
@@ -472,6 +485,7 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 		Total:        total,
 		ClosedHidden: closedHidden,
 		Viewing:      viewing,
+		ScopeToggle:  toggle,
 		Added:        s.justAdded(r),
 		MoreHref:     moreRowsHref(req, searchQuery.Limit, len(rows), total),
 		Shown:        len(rows),
@@ -554,6 +568,29 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 				Value: g.Value, Label: g.Label,
 				Rows: tableRows(g.Rows, cols, propValues, nameOf),
 			})
+		}
+		// The eyeball, drawn on a task row for somebody who may flip it: a manager, the executive team, a super admin.
+		if toggle != nil && toggle.Eye {
+			var taskIDs []string
+			for _, g := range groups {
+				for _, tr := range g.Rows {
+					if tr.Doc != nil && tr.Doc.Task != nil {
+						taskIDs = append(taskIDs, tr.Doc.ID)
+					}
+				}
+			}
+			if eyes, err := s.docs.Eyeballs(ctx, id.OrgID, id.Subjects, taskIDs); err == nil {
+				for gi := range groups {
+					for ri := range groups[gi].Rows {
+						if st, ok := eyes[groups[gi].Rows[ri].Doc.ID]; ok && st.Can {
+							st := st
+							groups[gi].Rows[ri].Eye = &st
+						}
+					}
+				}
+			} else {
+				s.log.ErrorContext(ctx, "load eyeballs", "error", err)
+			}
 		}
 		// Subtasks follow their parent's group, then fold under it.
 		for _, g := range keepWithParents(groups) {

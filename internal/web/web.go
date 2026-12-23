@@ -1113,6 +1113,11 @@ type page struct {
 	AI *AIPage
 	// RA is the data of the daily report approvals page.
 	RA *RAPage
+	// TaskEye is an open task's eyeball, set only for somebody who may flip it.
+	TaskEye *docs.EyeState
+	// ScopeToggle is the Mine / Everyone (or My departments, or My department) switch in a task list's header, drawn only for a person
+	// who has a wider view to switch to.
+	ScopeToggle *ScopeToggle
 	// AIConnect is the data of the Connect your AI page.
 	AIConnect *AIConnectPage
 	// WS is the data of the workspace pages.
@@ -1593,6 +1598,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /work-orders", s.getList)
 	authed.HandleFunc("GET /assets", s.getList)
 	authed.HandleFunc("GET /tasks", s.getList)
+	authed.HandleFunc("POST /documents/{id}/eyeball", s.postEyeball)
 	authed.HandleFunc("GET /purchase-orders", s.toOps(opsFixed(opsPaths["/purchase-orders"])))
 
 	// A saved view is an address. That is the whole feature: a filtered list
@@ -2926,7 +2932,16 @@ func (s *Server) showDocument(w http.ResponseWriter, r *http.Request, docID stri
 			}
 		}
 	}
+	var taskEye *docs.EyeState
+	if d.Task != nil {
+		if eyes, err := s.docs.Eyeballs(r.Context(), id.OrgID, id.Subjects, []string{d.ID}); err == nil {
+			if st, ok := eyes[d.ID]; ok && st.Can {
+				taskEye = &st
+			}
+		}
+	}
 	s.render(w, r, "document", page{
+		TaskEye:   taskEye,
 		OwnerName: ownerName,
 		CloudOn:   cloudOn, CloudLinks: cloudLinks,
 		Title: d.Title, Doc: d, Attachments: atts, RemovedAttachments: removedAtts, Links: linked,

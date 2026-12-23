@@ -297,7 +297,7 @@ func grantFilterFor(super bool, subjects core.Subjects, entityType, idExpr strin
 		only = " AND " + core.RestrictedOK(core.EntityDocument, idExpr, "'"+principal+"'")
 		// A person who is not an admin finds only the tasks assigned to them.
 		if subjects.TaskScoped() {
-			only += " AND " + core.TaskScopeOK(idExpr, "'"+principal+"'")
+			only += " AND " + core.TaskScopeFor(subjects, idExpr, "'"+principal+"'")
 		}
 	}
 	if super {

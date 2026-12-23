@@ -85,6 +85,13 @@ type Store interface {
 	List(ctx context.Context, orgID string, actor core.Subjects, p ListParams) ([]*Document, error)
 	MatchesUnfiltered(ctx context.Context, orgID, docID string, q Query) (bool, error)
 	MayAssign(ctx context.Context, orgID string, actor core.Subjects, docID string) (bool, error)
+	TeamAccess(ctx context.Context, orgID string, subj core.Subjects) (TeamLevel, error)
+	ScopeOf(ctx context.Context, orgID string, subj core.Subjects) (string, error)
+	ReachesSpace(ctx context.Context, orgID string, subj core.Subjects, spaceID string) (bool, error)
+	SetScope(ctx context.Context, orgID string, subj core.Subjects, scope string) error
+	SetTeamVisible(ctx context.Context, orgID string, actor core.Subjects, docID string, on bool) error
+	MayEyeball(ctx context.Context, orgID string, actor core.Subjects, docID string) (bool, error)
+	Eyeballs(ctx context.Context, orgID string, actor core.Subjects, ids []string) (map[string]EyeState, error)
 	PropertiesFor(ctx context.Context, orgID, kind, entityID string) ([]PropertyDef, error)
 	PropertyDefByKey(ctx context.Context, orgID, key string) (*PropertyDef, error)
 	PropertyDefsFor(ctx context.Context, orgID, kind string) ([]PropertyDef, error)

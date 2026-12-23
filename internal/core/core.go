@@ -154,6 +154,11 @@ const (
 	// never stored. It exists for one reason: the rule that a person who is not an admin sees only the tasks assigned to them
 	// (TaskScoped) is about people, and an agent doing work on the company's behalf must keep seeing the tasks it is given.
 	SubjectService SubjectKind = "service"
+
+	// SubjectScope marks a caller who flipped the task toggle from Mine to a wider view, and says which: "all" (Everyone, for the
+	// executive team) or "team" (My departments, or My department). It is not a grant and is never stored as one; SubjectsFor sets
+	// it from the person's saved choice, only when they are still entitled to it, so an opened task, a search and a list all agree.
+	SubjectScope SubjectKind = "scope"
 )
 
 // Subject is one entry in a caller's subject set: something they are, or
@@ -196,7 +201,7 @@ type Subjects []Subject
 func (s Subjects) Keys() []string {
 	keys := make([]string, 0, len(s))
 	for _, sub := range s {
-		if sub.Kind == SubjectSuper || sub.Kind == SubjectService {
+		if sub.Kind == SubjectSuper || sub.Kind == SubjectService || sub.Kind == SubjectScope {
 			continue
 		}
 		keys = append(keys, sub.Key())
@@ -260,7 +265,7 @@ func (s Subjects) GrantsExists(entityType EntityType, entityID string, arg func(
 		only = " AND " + RestrictedOK(entityType, entityID, arg(s.Principal()))
 	}
 	if s.TaskScoped() {
-		only += " AND " + TaskScopeOK(entityID, arg(s.Principal()))
+		only += " AND " + TaskScopeFor(s, entityID, arg(s.Principal()))
 	}
 	if s.Super() {
 		return "(TRUE" + only + ")"
@@ -280,11 +285,86 @@ func (s Subjects) TaskScoped() bool {
 		return false
 	}
 	for _, sub := range s {
-		if sub.Kind == SubjectSuper || sub.Kind == SubjectService {
+		if sub.Kind == SubjectSuper || sub.Kind == SubjectService || (sub.Kind == SubjectScope && sub.ID == ScopeAll) {
 			return false
 		}
 	}
 	return true
+}
+
+// TeamLevel says how wide a view of the tasks somebody may switch the toggle to.
+type TeamLevel string
+
+const (
+	// TeamNone: no toggle. Somebody in no department, who manages nobody.
+	TeamNone TeamLevel = ""
+	// TeamMember: Mine or My department (their peers, and what a manager opened to the department).
+	TeamMember TeamLevel = "member"
+	// TeamManager: Mine or My departments (the departments they manage and below, and the people who report to them).
+	TeamManager TeamLevel = "manager"
+	// TeamAll: Mine or Everyone. A super admin, and anybody filed directly under a members_only department (Executive).
+	TeamAll TeamLevel = "all"
+)
+
+// TeamLevelSQL reads, for $1 the org and $2 the person, whether they are filed under a members_only department, manage a
+// department or have people reporting to them, and belong to any department. TeamLevelOf turns the three into a level.
+const TeamLevelSQL = `
+	SELECT EXISTS (SELECT 1 FROM principal_departments pd JOIN spaces sp ON sp.id = pd.space_id
+	                WHERE pd.principal_id = $2::text::uuid AND pd.org_id = $1 AND sp.members_only AND sp.deleted_at IS NULL),
+	       EXISTS (SELECT 1 FROM space_managers m WHERE m.principal_id = $2::text::uuid AND m.org_id = $1)
+	    OR EXISTS (SELECT 1 FROM principals r WHERE r.org_id = $1 AND r.approver_id = $2::text::uuid AND r.status = 'active'),
+	       EXISTS (SELECT 1 FROM principal_departments pd JOIN spaces sp ON sp.id = pd.space_id
+	                WHERE pd.principal_id = $2::text::uuid AND pd.org_id = $1 AND sp.deleted_at IS NULL)`
+
+// TeamLevelOf is the one place the three answers of TeamLevelSQL become a level.
+func TeamLevelOf(super, executive, manager, member bool) TeamLevel {
+	switch {
+	case super || executive:
+		return TeamAll
+	case manager:
+		return TeamManager
+	case member:
+		return TeamMember
+	}
+	return TeamNone
+}
+
+// ScopeValidFor says whether a saved toggle choice is one this level may hold. "" (Mine) always is.
+func ScopeValidFor(level TeamLevel, scope string) bool {
+	switch scope {
+	case "":
+		return true
+	case ScopeAll:
+		return level == TeamAll
+	case ScopeTeam:
+		return level == TeamManager || level == TeamMember
+	}
+	return false
+}
+
+// The two wider views of the task toggle, besides Mine.
+const (
+	ScopeAll  = "all"
+	ScopeTeam = "team"
+)
+
+// Scope is the wider task view this caller has switched on: ScopeAll, ScopeTeam, or "" for Mine.
+func (s Subjects) Scope() string {
+	for _, sub := range s {
+		if sub.Kind == SubjectScope {
+			return sub.ID
+		}
+	}
+	return ""
+}
+
+// TaskScopeFor is the task filter for this caller: TaskScopeOK, and for somebody who switched the toggle to their team also the
+// tasks TeamScopeOK lets them see. Everyone (ScopeAll) never reaches it, because TaskScoped is false then.
+func TaskScopeFor(subjects Subjects, idExpr, principalExpr string) string {
+	if subjects.Scope() == ScopeTeam {
+		return "(" + TaskScopeOK(idExpr, principalExpr) + " OR " + TeamScopeOK(idExpr, principalExpr) + ")"
+	}
+	return TaskScopeOK(idExpr, principalExpr)
 }
 
 // TaskScopeOK is the filter that keeps a task to the people it concerns, for a row whose id is idExpr and whose caller is
@@ -315,6 +395,37 @@ func TaskScopeOK(idExpr, principalExpr string) string {
 		// a subtask of a task assigned to them
 		" OR EXISTS (SELECT 1 FROM task_fields tsp WHERE tsp.document_id = tsd.parent_id AND (tsp.assignee_id = " + me +
 		" OR EXISTS (SELECT 1 FROM document_assignees tspa WHERE tspa.document_id = tsp.document_id AND tspa.principal_id = " + me + ")))" +
+		"))"
+}
+
+// TeamScopeOK is the filter behind "My departments" and "My department", for a row whose id is idExpr and whose caller is
+// principalExpr (a placeholder or a quoted literal, as text). It is true for anything that is not a task.
+//
+// A task is in somebody's team view when any of these holds, and for nobody else:
+//   - it is filed in a department they manage, or in a department or folder under one;
+//   - it is assigned (primary or extra) to somebody who reports to them (principals.approver_id);
+//   - it is filed in a department they belong to, so a person sees their peers' tasks at their own level and not the tasks of the
+//     departments beneath it;
+//   - a manager turned its eyeball on (task_fields.team_visible) and it is filed in a department they belong to or above one.
+//
+// It is the query behind the toggle, and it only applies once somebody has flipped the toggle: nobody's Mine list is widened by it.
+func TeamScopeOK(idExpr, principalExpr string) string {
+	me := "NULLIF(" + principalExpr + "::text, '')::uuid"
+	return "NOT EXISTS (SELECT 1 FROM documents tmd WHERE tmd.id = " + idExpr + " AND tmd.kind = 'task' AND NOT (" +
+		"EXISTS (SELECT 1 FROM space_managers tmm WHERE tmm.principal_id = " + me + " AND tmm.space_id IN (" +
+		"WITH RECURSIVE tmup AS (SELECT tmd.space_id AS id WHERE tmd.space_id IS NOT NULL" +
+		" UNION ALL SELECT tms.parent_id FROM spaces tms JOIN tmup ON tms.id = tmup.id WHERE tms.parent_id IS NOT NULL)" +
+		" SELECT id FROM tmup))" +
+		" OR EXISTS (SELECT 1 FROM task_fields tmf JOIN principals tmp ON tmp.id = tmf.assignee_id" +
+		" WHERE tmf.document_id = tmd.id AND tmp.approver_id = " + me + ")" +
+		" OR EXISTS (SELECT 1 FROM document_assignees tmx JOIN principals tmq ON tmq.id = tmx.principal_id" +
+		" WHERE tmx.document_id = tmd.id AND tmq.approver_id = " + me + ")" +
+		" OR EXISTS (SELECT 1 FROM principal_departments tpd WHERE tpd.principal_id = " + me + " AND tpd.space_id = tmd.space_id)" +
+		" OR (EXISTS (SELECT 1 FROM task_fields tmv WHERE tmv.document_id = tmd.id AND tmv.team_visible)" +
+		" AND EXISTS (SELECT 1 FROM principal_departments tpe WHERE tpe.principal_id = " + me + " AND tpe.space_id IN (" +
+		"WITH RECURSIVE tmdn AS (SELECT tmd.space_id AS id WHERE tmd.space_id IS NOT NULL" +
+		" UNION ALL SELECT tmc.id FROM spaces tmc JOIN tmdn ON tmc.parent_id = tmdn.id)" +
+		" SELECT id FROM tmdn)))" +
 		"))"
 }
 

@@ -55,12 +55,14 @@ func (s *Service) SubjectsFor(ctx context.Context, orgID, principalID string) (c
 	// every list query carries, which is what makes "super admins see
 	// everything" true of documents and not only of pages.
 	var super, guest bool
+	var scope string
 	if err := s.db.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM capability_grants
 		                WHERE org_id = $1 AND principal_id = $2
 		                  AND capability = 'super_admin'),
-		       EXISTS (SELECT 1 FROM principals WHERE id = $2 AND guest)`,
-		orgID, principalID).Scan(&super, &guest); err != nil {
+		       EXISTS (SELECT 1 FROM principals WHERE id = $2 AND guest),
+		       COALESCE((SELECT task_scope FROM principals WHERE id = $2), '')`,
+		orgID, principalID).Scan(&super, &guest, &scope); err != nil {
 		return nil, fmt.Errorf("authz: check super admin: %w", err)
 	}
 	if guest {
@@ -79,6 +81,15 @@ func (s *Service) SubjectsFor(ctx context.Context, orgID, principalID string) (c
 	var person bool
 	if err := s.db.QueryRow(ctx, `SELECT kind = 'user' FROM principals WHERE id = $1`, principalID).Scan(&person); err == nil && (!person || guest) {
 		subjects = append(subjects, core.Subject{Kind: core.SubjectService, ID: principalID})
+	} else if scope != "" && !super && !guest {
+		// The task toggle: a person who switched it to a wider view keeps it, but only while the rule still entitles them to it.
+		var exec, mgr, mem bool
+		if err := s.db.QueryRow(ctx, core.TeamLevelSQL, orgID, principalID).Scan(&exec, &mgr, &mem); err != nil {
+			return nil, fmt.Errorf("authz: team level: %w", err)
+		}
+		if core.ScopeValidFor(core.TeamLevelOf(false, exec, mgr, mem), scope) {
+			subjects = append(subjects, core.Subject{Kind: core.SubjectScope, ID: scope})
+		}
 	}
 
 	rows, err := s.db.Query(ctx, `
@@ -183,7 +194,7 @@ func (s *Service) LevelFor(ctx context.Context, subjects core.Subjects, ref core
 	// none, which every caller turns into a 404.
 	if ref.Type == core.EntityDocument && subjects.TaskScoped() {
 		var ok bool
-		if err := s.db.QueryRow(ctx, `SELECT `+core.TaskScopeOK("$1::uuid", "$2"), ref.ID, subjects.Principal()).Scan(&ok); err != nil {
+		if err := s.db.QueryRow(ctx, `SELECT `+core.TaskScopeFor(subjects, "$1::uuid", "$2"), ref.ID, subjects.Principal()).Scan(&ok); err != nil {
 			return core.AccessNone, fmt.Errorf("authz: task scope: %w", err)
 		}
 		if !ok {
@@ -593,7 +604,7 @@ func VisibleFilter(idColumn string, entityType core.EntityType, subjects core.Su
 		only = " AND " + core.RestrictedOK(entityType, idColumn, "'"+p+"'")
 	}
 	if p := subjects.Principal(); p != "" && entityType == core.EntityDocument && subjects.TaskScoped() {
-		only += " AND " + core.TaskScopeOK(idColumn, "'"+p+"'")
+		only += " AND " + core.TaskScopeFor(subjects, idColumn, "'"+p+"'")
 	}
 	if subjects.Super() {
 		return "(TRUE" + only + ")", []any{string(entityType), subjects.Keys()}

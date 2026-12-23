@@ -104,6 +104,19 @@
   // The round box before a task's title marks it done, or opens it again. The row dims at once; the server is told after, and a refusal puts it back.
   let over = $state<Record<string, string>>({});
   const statusOf = (row: any) => over[row?.Doc?.ID] ?? row?.Doc?.Task?.Status;
+  // The eyeball: open a task to everyone in its department, or close it again. Saved on the server, which decides who may.
+  let eye = $state<Record<string, boolean>>({});
+  const eyeOf = (row: any) => eye[row?.Doc?.ID] ?? !!row?.Eye?.On;
+  async function flipEye(id: string, now: boolean) {
+    const to = !now;
+    eye[id] = to;
+    try {
+      const r = await fetch('/documents/' + id + '/eyeball', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ on: to ? '1' : '0' }).toString() });
+      if (!r.ok) throw new Error(String(r.status));
+    } catch {
+      delete eye[id];
+    }
+  }
   async function toggleDone(ev: MouseEvent, id: string, status: string) {
     const to = status === 'done' ? 'todo' : 'done';
     over[id] = to;
@@ -266,6 +279,11 @@
                   </td>
                 {/each}
                 <td  class="tl-act">
+                  {#if v_row?.Eye}
+                    <button  type="button"  class={"eyebtn iconbtn " + S(eyeOf(v_row) ? "on" : "")}  data-eyeball={S(v_row?.Doc?.ID)}  aria-pressed={eyeOf(v_row) ? "true" : "false"}  title={eyeOf(v_row) ? "Everyone in this department can see this task. Click to close it again." : "Open this task to everyone in its department"}  aria-label={"Let everyone in the department see " + titleOf(v_row)}  onclick={() => flipEye(S(v_row?.Doc?.ID), eyeOf(v_row))}>
+                      <svg  viewBox="0 0 16 16"  width="16"  height="16"  aria-hidden="true"><path  d="M1.5 8s2.3-4.25 6.5-4.25S14.5 8 14.5 8s-2.3 4.25-6.5 4.25S1.5 8 1.5 8Z"  fill="none"  stroke="currentColor"  stroke-width="1.4"  stroke-linejoin="round"/><circle  cx="8"  cy="8"  r="1.9"  fill="none"  stroke="currentColor"  stroke-width="1.4"/>{#if !eyeOf(v_row)}<path  d="M2.5 13.5 13.5 2.5"  stroke="currentColor"  stroke-width="1.4"  stroke-linecap="round"/>{/if}</svg>
+                    </button>
+                  {/if}
                   <button  type="button"  class="peekbtn iconbtn"  popovertarget="taskpanel"  onclick={() => (peek = { url: "/documents/" + S(v_row?.Doc?.ID) + "?peek=1", n: Date.now() })}  title="Open the side panel (Space)"  aria-label={"Open " + titleOf(v_row) + " in the side panel"}>
                     <svg  viewBox="0 0 16 16"  width="16"  height="16"  aria-hidden="true"><rect  x="1.75"  y="2.75"  width="12.5"  height="10.5"  rx="2"  fill="none"  stroke="currentColor"  stroke-width="1.4"/><path  d="M10 3v10"  stroke="currentColor"  stroke-width="1.4"/></svg>
                   </button>
@@ -381,6 +399,11 @@
             {#each F.rng(dot?.Viewing?.Options) as [kw, dw]}<a  class={"chip " + S((F.t(dw?.On) ? ("on") : ""))}  href={(S(dw?.Href))}>{dw?.Label}</a>{/each}
           </nav>
         </div>
+      {/if}
+      {#if dot?.ScopeToggle}
+        <nav  class="typechips scopetoggle"  data-scope-toggle  aria-label="Whose tasks">
+          {#each F.rng(dot?.ScopeToggle?.Options) as [ks, ds]}<a  class={"chip " + S((F.t(ds?.On) ? ("on") : ""))}  href={(S(ds?.Href))}  aria-current={ds?.On ? "true" : undefined}>{ds?.Label}</a>{/each}
+        </nav>
       {/if}
       <nav  class="viewtabs">
         {#each F.rng(dot?.Tabs) as [k18, d18]}<a  class={"chip " + S((F.t(d18?.On) ? ("on") : ""))}  href={(S(d18?.Href))}>{d18?.Label}</a>{/each}

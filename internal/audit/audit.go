@@ -62,6 +62,8 @@ func Restored(kind string) string { return kind + ".restore" }
 const (
 	ActionDocumentDelete = "document.delete"
 	ActionDocumentPurge  = "document.purge"
+	// ActionTaskEyeball is a manager turning a task's eyeball on or off, which opens it to or closes it from the members of its department.
+	ActionTaskEyeball = "task.eyeball"
 	// ActionDocumentRestore brings an archived document back.
 	ActionDocumentRestore = "document.restore"
 	// ActionCRMRestore brings an archived CRM record back.
