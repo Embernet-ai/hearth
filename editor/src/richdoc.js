@@ -123,7 +123,31 @@ function json(url, body, raw) {
     opt.headers['Content-Type'] = 'application/json'
     opt.body = raw ? body : JSON.stringify(body)
   }
-  return fetch(url, opt).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
+  return fetch(url, opt).then((r) => {
+    // The sign-in has ended: the server answers 401, or an older server redirects and fetch follows it to the sign-in page. A page of HTML read as an
+    // answer left the heartbeat asking every 4 seconds with nobody told, and an edit sent into it was lost. Say so once, and let the caller stop.
+    if (r.status === 401 || r.redirected) {
+      signInAgain()
+      return { status: 401, json: { error: 'your sign-in has ended; sign in again' } }
+    }
+    return r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j }))
+  })
+}
+
+// One line across the top with a way back in that returns to this page, however many calls find the sign-in over.
+function signInAgain() {
+  if (document.getElementById('hearth-signin-again')) return
+  const bar = document.createElement('div')
+  bar.id = 'hearth-signin-again'
+  bar.setAttribute('role', 'alert')
+  bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483000;padding:.6rem 1rem;background:#1f2933;color:#fff;text-align:center;font:14px system-ui,sans-serif'
+  bar.append('Your sign-in ended, so editing has paused. ')
+  const a = document.createElement('a')
+  a.href = '/login?next=' + encodeURIComponent(location.pathname + location.search)
+  a.textContent = 'Sign in again to keep editing'
+  a.style.cssText = 'color:#fff;font-weight:600;text-decoration:underline'
+  bar.append(a)
+  document.body.insertBefore(bar, document.body.firstChild)
 }
 
 class Session {
@@ -322,6 +346,11 @@ class Session {
       setTimeout(() => s.flush(), 1500)
       return
     }
+    if (r.status === 401) {
+      s.keepOffline() // what was typed stays on this device until signing in again
+      s.setSaved('Sign in again to save')
+      return
+    }
     if (r.status !== 200) {
       s.setSaved(r.json.error || 'Not saved')
       return
@@ -473,6 +502,10 @@ class Session {
     const sel = this.editor ? [this.editor.state.selection.anchor, this.editor.state.selection.head] : [0, 0]
     try {
       const r = await json(`/collab/${this.id}/presence`, { sel })
+      if (r.status === 401) {
+        clearInterval(this.beat) // the sign-in is over: no more beats until the page is signed in again
+        return
+      }
       if (r.status === 200) {
         this.me = r.json.me || this.me
         this.showPeers(r.json.peers || [])

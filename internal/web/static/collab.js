@@ -126,7 +126,33 @@
   Session.prototype.fetchJSON = function (url, body) {
     var opt = { credentials: "same-origin", headers: { "Accept": "application/json" } };
     if (body !== undefined) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
-    return fetch(url, opt).then(function (r) { return r.json().then(function (j) { return { status: r.status, json: j }; }); });
+    var s = this;
+    return fetch(url, opt).then(function (r) {
+      // The sign-in has ended: the server answers 401, or an older server redirects to the sign-in page and fetch follows it to a page that is not JSON.
+      // Say so once and stop calling, rather than ask every few seconds for good with nobody told.
+      if (r.status === 401 || r.redirected) { s.signedOut(); return { status: 401, json: { error: "your sign-in has ended; sign in again" } }; }
+      return r.json().then(function (j) { return { status: r.status, json: j }; });
+    });
+  };
+  // One prompt however many sessions a page has: a line across the top with a way back in that returns to this page.
+  Session.prototype.signedOut = function () {
+    if (this.dead) { return; }
+    this.stop();
+    this.h.signedOut && this.h.signedOut();
+    var d = window.document || (typeof document !== "undefined" ? document : null);
+    if (!d || !d.createElement || !d.body || (d.getElementById && d.getElementById("hearth-signin-again"))) { return; }
+    var bar = d.createElement("div");
+    bar.id = "hearth-signin-again";
+    bar.setAttribute("role", "alert");
+    bar.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:2147483000;padding:.6rem 1rem;background:#1f2933;color:#fff;text-align:center;font:14px system-ui,sans-serif";
+    var path = (window.location && window.location.pathname || "/") + (window.location && window.location.search || "");
+    bar.appendChild(d.createTextNode("Your sign-in ended, so editing has paused. "));
+    var a = d.createElement("a");
+    a.href = "/login?next=" + encodeURIComponent(path);
+    a.textContent = "Sign in again to keep editing";
+    a.style.cssText = "color:#fff;font-weight:600;text-decoration:underline";
+    bar.appendChild(a);
+    d.body.insertBefore(bar, d.body.firstChild);
   };
   Session.prototype.start = function () {
     var s = this;

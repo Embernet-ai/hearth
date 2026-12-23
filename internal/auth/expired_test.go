@@ -146,3 +146,31 @@ func TestFlushReachesTheClientThroughWrappedWriters(t *testing.T) {
 		t.Fatal("the flush never reached the real writer, so a live event would sit in the buffer")
 	}
 }
+
+// Found live 2026-12-23: a closed proof document's page kept calling presence every 4 seconds with no session. The redirect to
+// the sign-in page was followed by fetch and read as a page, so nothing ever told the person or stopped the calls.
+func TestLiveEditingCallsAnswer401NotARedirect(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Fatal("reached the handler with no session") })
+	for _, p := range []string{"/collab/abc/presence", "/collab/abc/open", "/collab/abc/ops?since=3"} {
+		rec := httptest.NewRecorder()
+		Require(next).ServeHTTP(rec, httptest.NewRequest("POST", p, nil))
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: status %d, want 401", p, rec.Code)
+		}
+		if rec.Header().Get("Location") != "" || rec.Header().Get("Content-Type") != "application/json" {
+			t.Fatalf("%s: headers %v", p, rec.Header())
+		}
+	}
+	rec := httptest.NewRecorder()
+	Require(next).ServeHTTP(rec, httptest.NewRequest("GET", "/tasks", nil))
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("a page still redirects: %d", rec.Code)
+	}
+}
+
+func TestEndedVordSessionOnALiveEditingCallAnswers401(t *testing.T) {
+	rec := serve(t, ErrTokenExpired, 500, httptest.NewRequest("POST", "/collab/abc/presence", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status %d, want 401", rec.Code)
+	}
+}

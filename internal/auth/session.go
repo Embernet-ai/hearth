@@ -375,6 +375,13 @@ func Require(next http.Handler) http.Handler {
 				http.Error(w, "Hearth could not check your sign-in just now. Try again in a moment.", http.StatusServiceUnavailable)
 				return
 			}
+			// A script on an open page (the live editing calls) cannot show a sign-in page: it is told 401, and the page says so once.
+			if strings.HasPrefix(r.URL.Path, "/collab/") {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"error":"your sign-in has ended; sign in again"}` + "\n"))
+				return
+			}
 			// HTMX needs a header to redirect; a browser needs a 303. Sending
 			// a plain redirect to an HTMX request swaps the login page into a
 			// fragment, which looks like the app has fallen apart.

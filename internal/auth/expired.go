@@ -92,7 +92,7 @@ func (e *expiryWriter) replace() {
 		to += "?next=" + url.QueryEscape(next)
 	}
 	switch {
-	case strings.HasPrefix(e.r.URL.Path, "/api/"):
+	case machinePath(e.r.URL.Path):
 		h.Set("Content-Type", "application/json")
 		e.ResponseWriter.WriteHeader(http.StatusUnauthorized)
 		_, _ = e.ResponseWriter.Write([]byte(`{"error":"your sign-in has ended; sign in again"}` + "\n"))
@@ -100,6 +100,14 @@ func (e *expiryWriter) replace() {
 		h.Set("Location", to)
 		e.ResponseWriter.WriteHeader(http.StatusSeeOther)
 	}
+}
+
+// machinePath is a route a script on an open page calls, never one a person navigates to: the machine API and the live
+// editing calls (open, ops, presence). A redirect there is followed by fetch to the sign-in page, which answers 200 with HTML,
+// so the script saw a page where it wanted data and kept calling every few seconds with nobody told (found live 2026-12-23:
+// two closed proof documents answered 303 then /login every 4 seconds for hours). These answer 401 with a JSON body instead.
+func machinePath(path string) bool {
+	return strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/collab/")
 }
 
 // wantsJSON is kept for the callers that decide by Accept. The expired-session answer no longer uses it: the interface
