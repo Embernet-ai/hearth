@@ -59,7 +59,7 @@
             {#if s?.View === 'month'}<span class="sched-dnum">{cell.Date.slice(8)}</span>{/if}
             {#each cell.Off ?? [] as o}<span class="sched-off" title="Approved time off">{s?.View === 'month' ? o + ' out' : o}</span>{/each}
             {#each cell.Shifts ?? [] as sh}
-              <details class={'sched-chip' + (sh.Draft ? ' draft' : '') + (sh.Mine ? ' mine' : '')} id={'s-' + sh.ID} data-shift={sh.ID} draggable={manage ? 'true' : 'false'}
+              <details class={'sched-chip' + (sh.Draft ? ' draft' : '') + (sh.Open ? ' open' : '') + (sh.Mine ? ' mine' : '')} id={'s-' + sh.ID} data-shift={sh.ID} draggable={manage ? 'true' : 'false'}
                 style={'--chip:' + sh.PositionColor}>
                 <summary>
                   <span class="sched-time">{sh.Label}</span>
@@ -87,4 +87,11 @@
       </div>
     {/if}
   </div>
+  <ul class="plain sched-legend" aria-label="What the colors mean">
+    <li><i class="k-today"></i>Today</li>
+    <li><i></i>Shift, in its position color</li>
+    <li><i class="k-draft"></i>Unpublished</li>
+    <li><i class="k-open"></i>Open, needs someone</li>
+    <li><i class="k-off"></i>Approved time off</li>
+  </ul>
 </div>
