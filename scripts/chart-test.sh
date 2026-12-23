@@ -21,6 +21,16 @@ expect "the default database URL points at the bundled server" "$out" 'sslmode=d
 expect "the app has a writable /tmp on its read-only root filesystem, so an upload can be spooled" "$out" 'mountPath: /tmp'
 expect "that /tmp is an emptyDir" "$out" 'name: tmp'
 
+# An upgrade never leaves Hearth without a pod: the new one starts beside the old, the old keeps serving until the new has been Ready a while,
+# and the old one waits for the ingress to move on before it drains (2.56.44 found rolling this way only by Kubernetes' rounding).
+app=$(render | awk 'BEGIN{RS="\n---\n"} /kind: Deployment/ && /component: app/')
+expect "the roll surges one new pod" "$app" 'maxSurge: 1'
+expect "the roll never takes the old pod before the new is Ready" "$app" 'maxUnavailable: 0'
+expect "the new pod stays Ready a while before the old one goes" "$app" 'minReadySeconds: 10'
+expect "the old pod waits for the ingress to move on" "$app" 'seconds: 10'
+expect "the grace period covers the wait and the drain" "$app" 'terminationGracePeriodSeconds: 45'
+reject "a chart that turns the wait off renders no preStop" "$(render --set rollout.preStopSeconds=0 | awk 'BEGIN{RS="\n---\n"} /kind: Deployment/ && /component: app/')" 'preStop:'
+
 out=$(render --set postgresPasswordSecret=pg-only --set crmSync.enabled=true --set mauticSync.enabled=true --set groupsSync.enabled=true)
 expect "a separate password Secret is read by the app and every job" "$out" 'name: pg-only'
 [ "$(grep -c 'name: pg-only' <<<"$out")" -ge 5 ] && echo "ok: every reader uses it" || { echo "FAIL: only some readers use the separate password Secret"; fail=1; }
