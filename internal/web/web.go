@@ -2503,6 +2503,11 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 		}
 		if v := r.FormValue("assignee"); v != "" {
 			t.AssigneeID = &v
+		} else if kind == docs.KindTask && id.Subjects.Super() {
+			// Added from a list: it lands on the person the list is showing, so it is there when the page comes back.
+			if v := assigneeFromList(r.FormValue("back"), id.PrincipalID); v != "" {
+				t.AssigneeID = &v
+			}
 		}
 		p.Task = t
 	}
