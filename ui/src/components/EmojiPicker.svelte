@@ -2,6 +2,7 @@
   // Every Unicode emoji, found by name or keyword in the browser's languages, with skin tones, recents and frequents. Used for the
   // message composer and for reactions. The data is bundled with the app (lib/emoji); nothing is fetched from anyone else.
   import { onMount } from 'svelte';
+  import { anchored } from '../lib/anchored';
   import { emojiImg } from '../lib/emojiimg';
   import { load, search, withTone, readPrefs, writePrefs, used, frequent, TONES, TONE_NAMES, GROUP_LABELS, GROUP_ICONS, type EmojiItem, type Prefs } from '../lib/emoji';
 
@@ -19,7 +20,7 @@
   let searchEl: HTMLInputElement | undefined = $state();
 
   onMount(async () => {
-    searchEl?.focus();
+    searchEl?.focus({ preventScroll: true });
     try {
       const d = await load(typeof navigator !== 'undefined' ? navigator.languages ?? [navigator.language] : ['en']);
       items = d.items; groups = d.groups; wanted = d.langs; ready = true;
@@ -51,7 +52,7 @@
   function submitFirst(e: KeyboardEvent) { if (e.key === 'Enter' && hits[0]) { e.preventDefault(); e.stopPropagation(); pick(hits[0]); } }
 </script>
 
-<div class="emojipick" class:below role="dialog" aria-label="Emoji">
+<div class="emojipick" class:below use:anchored={{ prefer: below ? 'below' : 'above', height: 420, width: 360, sheet: true }} role="dialog" aria-label="Emoji">
   <div class="ephead">
     <input bind:this={searchEl} type="search" bind:value={q} placeholder="Search emoji" aria-label="Search emoji by name or keyword" onkeydown={submitFirst} autocomplete="off" />
     <div class="eptone">
