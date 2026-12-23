@@ -8,6 +8,14 @@ metadata:
     app.kubernetes.io/component: app
 spec:
   replicas: {{ .Values.replicaCount }}
+  # An upgrade starts the new pod beside the old one and keeps the old one serving until the new one has been Ready for
+  # minReadySeconds, so the roll never leaves Hearth with no pod behind the Service.
+  minReadySeconds: {{ .Values.rollout.minReadySeconds }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ .Values.rollout.maxSurge }}
+      maxUnavailable: {{ .Values.rollout.maxUnavailable }}
   selector:
     matchLabels:
       {{- include "hearth.componentSelectorLabels" (dict "root" . "component" "app") | nindent 6 }}
@@ -22,6 +30,9 @@ spec:
         embernet.ai/gui-port: {{ default .Values.service.ports.http .Values.dashboardIntegration.guiPort | quote }}
         {{- end }}
     spec:
+      # The old pod waits preStopSeconds for the ingress to stop sending it requests, then finishes what it holds for up to
+      # HEARTH_SHUTDOWN_TIMEOUT (20 s), so the grace period has to cover both.
+      terminationGracePeriodSeconds: {{ .Values.rollout.terminationGracePeriodSeconds }}
       {{- with .Values.image.pullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -467,6 +478,15 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
+          {{- if gt (int .Values.rollout.preStopSeconds) 0 }}
+          # The ingress learns a pod is leaving a moment after the pod is told, so for that moment it still sends the pod
+          # requests. Sleeping here keeps the pod serving until the ingress has moved on, and only then does SIGTERM start the
+          # drain. The image has no shell, so this is the kubelet's own sleep action.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.rollout.preStopSeconds }}
+          {{- end }}
           {{- if .Values.startupProbe.enabled }}
           # Kubernetes suspends liveness and readiness until this succeeds, so
           # a boot that spends four minutes migrating is a slow start rather

@@ -37,6 +37,18 @@ image:
 
 replicaCount: 1
 
+# How an upgrade replaces the pod. The new pod starts beside the old one (maxSurge 1) and the old one keeps serving until the new one
+# has been Ready for minReadySeconds (maxUnavailable 0), then the old one waits preStopSeconds for the ingress to stop sending it
+# requests before it drains. Nobody is left without a pod, and a request in flight finishes on the pod that took it. Hearth
+# 2.56.44 rolled this way by Kubernetes' default percentages; these make it a stated guarantee instead of a rounding accident.
+rollout:
+  maxSurge: 1
+  maxUnavailable: 0
+  minReadySeconds: 10
+  preStopSeconds: 10
+  # preStopSeconds plus HEARTH_SHUTDOWN_TIMEOUT (20 s) plus room.
+  terminationGracePeriodSeconds: 45
+
 # The zone every time a person reads is shown and counted in. Fireball is in Cleveland, so Eastern, with daylight saving read from
 # the zone. Stored times stay UTC; this only sets what a page, a report and a digest show.
 timezone: America/New_York
