@@ -9,6 +9,7 @@ export interface AnchoredOpts {
   height?: number; // a panel with a set height (the emoji picker); others are as tall as their content, up to the room
   width?: number;
   sheet?: boolean; // a phone shows it as a sheet from the bottom, styled in CSS, so nothing is placed there
+  off?: boolean; // an inline panel that sits in the page keeps its CSS, nothing is placed
   key?: unknown; // changes when the panel is shown again, so it is placed again
 }
 
@@ -17,6 +18,7 @@ export function anchored(node: HTMLElement, opts: AnchoredOpts = {}) {
   function place() {
     const btn = o.anchor ? o.anchor(node) : node.parentElement;
     if (!btn) return;
+    if (o.off) { node.removeAttribute('style'); return; }
     if (o.sheet && window.matchMedia('(max-width: 800px)').matches) { node.removeAttribute('style'); return; }
     node.style.cssText = 'position:fixed;top:0;left:0;right:auto;bottom:auto;max-height:none;visibility:hidden';
     if (o.width) node.style.width = o.width + 'px';

@@ -2,6 +2,7 @@
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
   import { shortcut, isEditable } from '../../lib/kbd';
+  import { anchored } from '../../lib/anchored';
   import { box, describe, hours, isAllDay, linkLabel, monthNames, place, when, HOUR_PX } from '../calendar/lib';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
@@ -311,7 +312,7 @@
     <button  type="button"  class="ghost iconbtn"  aria-label="Show or hide the day list"  aria-expanded={agendaOpen}  data-agenda-toggle  onclick={toggleAgenda}  title="The day list">&#9636;</button>
     <details  class="plus"  bind:this={menu}  data-plus>
       <summary  class="plusbtn"  aria-label="Add"  title="Add (c)">+</summary>
-      <div  class="plusmenu"  role="menu">
+      <div  class="plusmenu"  role="menu"  use:anchored={{ prefer: 'below', align: 'end' }}>
         <button  type="button"  role="menuitem"  data-add-event  onclick={openAdd}>Add event</button>
         <button  type="button"  role="menuitem"  data-add-phone  onclick={openPhone}>Add to your phone or desktop calendar</button>
       </div>

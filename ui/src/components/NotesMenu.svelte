@@ -2,6 +2,7 @@
   // The Notes button in the top bar, right of the search field and before the bell: a notepad that opens a short list of your own notes
   // (pinned first, then the newest), a New note action, and a link to the whole Notes page. Only you ever see your notes.
   import { layer } from '../lib/kbd';
+  import { anchored } from '../lib/anchored';
 
   type Note = { id: string; kind: 'text' | 'list'; title: string; body: string; color: string; pinned: boolean };
   const SHOWN = 6;
@@ -72,7 +73,7 @@
     <svg class="caret" viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>
   {#if open}
-    <div class="notesdrop" id="notesdrop" role="menu" aria-label="Notes">
+    <div class="notesdrop" id="notesdrop" role="menu" aria-label="Notes" use:anchored={{ prefer: 'below', align: 'end', key: writing }}>
       {#if writing}
         <form class="nd-new" onsubmit={add}>
           <!-- svelte-ignore a11y_autofocus -->

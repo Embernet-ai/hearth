@@ -7,8 +7,8 @@ type: application
 # with no tag and no published image between them. A chart-only change now
 # republishes an identical image, and that is cheaper than the ambiguity was.
 # RELEASING.md has the rest.
-version: 2.56.60
-appVersion: "2.56.60"
+version: 2.56.61
+appVersion: "2.56.61"
 home: https://embernet.ai/hearth.html
 icon: https://embernet-ai.github.io/hearth/icon.png
 sources:
@@ -30,7 +30,7 @@ annotations:
       url: https://github.com/Embernet-ai/hearth
   artifacthub.io/images: |
     - name: hearth
-      image: ghcr.io/embernet-ai/hearth-community:2.56.60
+      image: ghcr.io/embernet-ai/hearth-community:2.56.61
 
 # Garage is the object store, and the default. The packaged chart is vendored in
 # charts/ so an upgrade from a copied chart directory needs no repo access, and
