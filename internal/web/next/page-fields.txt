@@ -104,6 +104,7 @@ Total
 Shown
 ClosedHidden
 Viewing
+Added
 Tabs
 GroupBy
 GroupOpts

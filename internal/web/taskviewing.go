@@ -9,7 +9,6 @@ package web
 
 import (
 	"net/http"
-	"net/url"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/docs"
@@ -51,6 +50,7 @@ func viewingAs(q docs.Query, who string) docs.Query {
 	out.Offset = 0
 	out.Everyone = false
 	out.TaskAssignee = ""
+	out.WithMade = ""
 	if who == "" {
 		out.Everyone = true
 		return out
@@ -102,12 +102,23 @@ func (s *Server) taskViewing(r *http.Request, id *auth.Identity, req *listReques
 		}
 	}
 
+	// Me is what is assigned to them and what they made, so a task they add and hand on is still in front of them.
+	if selected == me && !req.query.Everyone {
+		req.query.WithMade = me
+	}
+
 	people, err := s.docs.Assignable(r.Context(), id.OrgID)
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "load assignable", "error", err)
 	}
 	v := &TaskViewing{Label: label}
-	href := func(who string) string { return listURL(req.base, viewingAs(req.query, who), req.viewKind) }
+	href := func(who string) string {
+		q := viewingAs(req.query, who)
+		if who == me {
+			q.WithMade = me
+		}
+		return listURL(req.base, q, req.viewKind)
+	}
 	v.Options = append(v.Options,
 		TaskViewingOption{Label: "Me", Href: href(me), On: selected == me && !req.query.Everyone},
 		TaskViewingOption{Label: "Everyone", Href: href(""), On: req.query.Everyone})
@@ -122,31 +133,4 @@ func (s *Server) taskViewing(r *http.Request, id *auth.Identity, req *listReques
 		v.Options = append(v.Options, TaskViewingOption{Label: p.Name, Href: href(p.ID), On: on})
 	}
 	return v
-}
-
-// assigneeFromList says who a task added from a list belongs to when nobody was picked. An admin's task list shows one person's
-// tasks (themselves unless the address says otherwise), so a task added there with no assignee would be saved and then be missing
-// from the very list it was typed into. It goes to the person the list is showing; on Everyone, or off the task list, it stays
-// unassigned.
-func assigneeFromList(back, me string) string {
-	u, err := url.Parse(back)
-	if err != nil || (u.Path != "/tasks" && u.Path != "/documents") {
-		return ""
-	}
-	q := docs.ParseQuery(u.Query())
-	if q.Everyone {
-		return ""
-	}
-	if q.Kind == "" && u.Path == "/documents" {
-		return ""
-	}
-	for _, f := range q.Filters {
-		if f.Field.Column == "assignee" && !f.Field.IsProperty() && f.Op == docs.OpIs && len(f.Values) == 1 {
-			return f.Values[0]
-		}
-	}
-	if hasAssignee(q) {
-		return ""
-	}
-	return me
 }

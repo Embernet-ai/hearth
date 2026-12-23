@@ -108,3 +108,11 @@ describe('the viewing picker on the task list', () => {
     expect(d.querySelector('#pop-viewing')).toBeNull();
   });
 });
+
+test('a task just added from the list is named, with a way into it', () => {
+  const d = draw('documents', fixture('documents-dept', { ...base, Added: { ID: 'abc-1', Title: 'PLC migration' } }));
+  const line = d.querySelector('p[data-added]')!;
+  expect(line.textContent).toContain('PLC migration');
+  expect(line.querySelector('a')!.getAttribute('href')).toBe('/documents/abc-1');
+  expect(draw('documents', fixture('documents-dept', base)).querySelector('p[data-added]')).toBeNull();
+});
