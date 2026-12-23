@@ -6,6 +6,8 @@
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { layer, pasteTarget, shortcut } from '../lib/kbd';
   import EmojiPicker from './EmojiPicker.svelte';
+  import { anchored } from '../lib/anchored';
+  import { enterAction, mentionAt } from '../lib/chatkeys';
   import ChatMeetings from './ChatMeetings.svelte';
   import ChatBooking from './ChatBooking.svelte';
   import { renderChat, wrapSelection, sizeSelection, SIZES, type Mark } from '../lib/chatfmt';
@@ -306,6 +308,7 @@
     if (!text.trim() && !atts.length && !(gif && !parent)) return;
     try {
       await j(`/chat/api/channels/${chId}/messages`, { method: 'POST', body: JSON.stringify({ body: text, parent, attachments: atts.map((a) => ({ id: a.id, kind: a.kind, durationMs: a.durationMs, waveform: a.waveform })), gif: parent ? null : gif }) });
+      mention = [];
       if (parent) { replyDraft = ''; await openThread(thread, true); } else { draft = ''; pending = []; gif = null; showGifs = false; nearBottom = true; }
       await loadLatest(true); loadRail();
       if (ta) { ta.style.height = ''; ta.focus(); }
@@ -313,8 +316,14 @@
   }
   function key(e: KeyboardEvent, parent = '') {
     if (fmtKey(e, parent)) return;
-    if (mention.length && (e.key === 'Tab' || e.key === 'Enter')) { e.preventDefault(); pick(mention[0]); return; }
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(parent); }
+    const el = e.target as HTMLTextAreaElement;
+    // a list left from text that is gone must not take the Enter that sends
+    if (mention.length && mentionAt(el.value, el.selectionStart ?? el.value.length) === null) mention = [];
+    const open = !parent && mention.length > 0;
+    if (open && e.key === 'Tab' && !e.isComposing) { e.preventDefault(); pick(mention[0]); return; }
+    const act = enterAction(e, open);
+    if (act === 'pick') { e.preventDefault(); pick(mention[0]); return; }
+    if (act === 'send') { e.preventDefault(); send(parent); return; }
     if (e.key === 'Escape') { mention = []; showGifs = false; }
   }
   function typing(e: Event) {
@@ -586,7 +595,7 @@
             {#each memberList.slice(0, 3) as p}<Avatar id={p.PrincipalID} name={p.Name} cls="sm" />{/each}
             <span class="count">{memberNames.length}</span>
           </button>
-            <div class="pop members" role="dialog" aria-label="Members" hidden={!membersOpen}>
+            <div class="pop members" role="dialog" aria-label="Members" hidden={!membersOpen} use:anchored={{ prefer: 'below', align: 'end', key: membersOpen }}>
               <p class="sec">Members</p>
               <ul>{#each memberList as p}<li><Avatar id={p.PrincipalID} name={p.Name} cls="sm" />{p.Name}{#if p.Role === 'admin' && !isRoom} <span class="tag">admin</span>{/if}{#if isRoom && runsRooms && ch.Member && !archived}<button type="button" class="ghost small rm" aria-label={'Remove ' + p.Name} onclick={() => removeFromRoom(p)}>Remove</button>{/if}</li>{/each}</ul>
               {#if isRoom}
@@ -601,7 +610,7 @@
         </div>
         <details class="toolmore">
           <summary class="ib" aria-label="More">⋯</summary>
-          <div class="pop">
+          <div class="pop" use:anchored={{ prefer: 'below', align: 'end' }}>
             {#if locked && settings.admin}<button type="button" class="ghost" onclick={(e) => openMachine(e)}>Schedule and holidays</button>{/if}
             {#if restricted && settings.admin}<button type="button" class="ghost" onclick={(e) => openPosters(e)}>Who can post</button>{/if}
             {#if settings.admin && !locked}<button type="button" class="ghost" onclick={openSettings}>Chat settings</button>{/if}
@@ -688,7 +697,7 @@
               <div class="mb">
                 {#if !r.joined}<div class="meta"><strong>{m.author}</strong><time datetime={m.createdAt} title={companyStamp(m.createdAt)}>{clock(m.createdAt)}</time>{#if m.editedAt}<span class="muted small">edited</span>{/if}</div>{/if}
                 {#if editing === m.id}
-                  <textarea class="edit" bind:value={editText} rows="3"></textarea>
+                  <textarea class="edit" bind:value={editText} rows="3" aria-label="Edit message" onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); editing = null; } else if (enterAction(e, false) === 'send') { e.preventDefault(); saveEdit(m); } }}></textarea>
                   <div class="row"><button type="button" class="primary small" onclick={() => saveEdit(m)}>Save</button><button type="button" class="ghost small" onclick={() => (editing = null)}>Cancel</button></div>
                 {:else if html(m.body)}<p class="text" class:jumbo={big > 0} class:jumbo1={big === 1}>{@html html(m.body)}</p>{/if}
                 {#each m.attachments as a (a.id)}
@@ -752,7 +761,7 @@
             <div class="recbar"><span class="dotrec"></span> Recording {mmss(recMs)}<div class="wave live">{#each recWave as v}<i style={`height:${Math.max(8, v)}%`}></i>{/each}</div><button type="button" class="primary small" onclick={record}>Stop</button></div>
           {/if}
           {#if mention.length}
-            <ul class="mentions-pop" role="listbox">{#each mention as p}<li><button type="button" onclick={() => pick(p)}>@{p.handle} <span class="muted small">{p.name}</span></button></li>{/each}</ul>
+            <ul class="mentions-pop" role="listbox" use:anchored={{ prefer: 'above', align: 'start', anchor: (n) => n.parentElement?.querySelector('.cbox') ?? null, key: mention.length }}>{#each mention as p}<li><button type="button" onclick={() => pick(p)}>@{p.handle} <span class="muted small">{p.name}</span></button></li>{/each}</ul>
           {/if}
           <div class="cbox">
             <div class="fmt">
@@ -776,7 +785,7 @@
             <button type="submit" class="primary send" disabled={uploading > 0 || (!draft.trim() && !pending.length && !gif)}>Send</button>
           </div>
           {#if showGifs}
-            <div class="gifpick">
+            <div class="gifpick" use:anchored={{ prefer: 'above', align: 'center', width: 420, height: 360, anchor: (n) => n.parentElement?.querySelector('.gifb') ?? null }}>
               <input type="search" placeholder="Search GIFs" bind:value={gifQ} oninput={gifInput} aria-label="Search GIFs" />
               <div class="gifgrid">{#each gifs as g}<button type="button" onclick={() => chooseGif(g)}><img src={g.previewUrl} alt={g.title} loading="lazy" /></button>{:else}<p class="muted small pad">{gifsOn ? 'No GIFs found.' : 'GIFs are off for this workspace.'}</p>{/each}</div>
             </div>
