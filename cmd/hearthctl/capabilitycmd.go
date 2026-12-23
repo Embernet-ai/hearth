@@ -68,7 +68,13 @@ func runCapability(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	personID, err := personByEmail(ctx, pools.Web, orgID, *person)
+	// Taking a capability back finds the person whatever their status, so a grant a
+	// suspended account left behind can still be removed; granting needs an active one.
+	find := personByEmail
+	if *revoke != "" {
+		find = personByEmailAnyStatus
+	}
+	personID, err := find(ctx, pools.Web, orgID, *person)
 	if err != nil {
 		return err
 	}

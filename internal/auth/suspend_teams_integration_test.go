@@ -110,3 +110,60 @@ func TestSuspendingAnAccountTakesItOffItsTeams(t *testing.T) {
 		t.Errorf("Cy, never suspended, has %d teams", n)
 	}
 }
+
+// Suspending an account drops its capability grants in the same step and says so in
+// the audit entry, so a suspended proof admin or a leaver cannot leave a super_admin
+// row behind (hcl-a, 2026-12-22). The last super admin of an active person keeps theirs.
+func TestSuspendingAnAccountDropsItsCapabilityGrants(t *testing.T) {
+	db := freshInstall(t)
+	ctx := context.Background()
+	svc := auth.New(db, authz.New(db), false)
+	owner, err := svc.Setup(ctx, "Fireball", "Pat", "owner@example.com", "a-long-enough-password")
+	if err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	var orgID string
+	if err := db.QueryRow(ctx, `SELECT id::text FROM orgs LIMIT 1`).Scan(&orgID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `SELECT audit_purge_org($1)`, orgID) })
+	ana, _ := svc.AddPerson(ctx, orgID, owner, "Ana", "ana@example.com", "a-long-enough-password")
+	for _, c := range []string{"super_admin", "finance"} {
+		if _, err := db.Exec(ctx, `INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,$3,$4)`, orgID, ana, c, owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	held := func(who string) int {
+		var n int
+		if err := db.QueryRow(ctx, `SELECT count(*) FROM capability_grants WHERE principal_id = $1`, who).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	ownerHeld := held(owner)
+	if err := svc.SetPersonStatus(ctx, orgID, owner, ana, "suspended"); err != nil {
+		t.Fatal(err)
+	}
+	if n := held(ana); n != 0 {
+		t.Errorf("a suspended account still holds %d capabilities", n)
+	}
+	if n := held(owner); n != ownerHeld {
+		t.Errorf("suspending Ana changed the owner's capabilities: %d, was %d", n, ownerHeld)
+	}
+	var after []byte
+	if err := db.QueryRow(ctx, `SELECT after FROM audit_log WHERE entity_id = $1 AND action = 'person.status'
+		ORDER BY at DESC LIMIT 1`, ana).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	var rec struct {
+		Caps []string `json:"removed_capabilities"`
+	}
+	_ = json.Unmarshal(after, &rec)
+	if len(rec.Caps) != 2 {
+		t.Errorf("the audit entry names %v, want both capabilities", rec.Caps)
+	}
+	// The last super admin keeps theirs: suspending the owner while Ana is suspended too.
+	if err := svc.SetPersonStatus(ctx, orgID, owner, owner, "suspended"); err == nil && held(owner) == 0 {
+		t.Errorf("the last super admin lost super_admin and nobody can appoint another")
+	}
+}

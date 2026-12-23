@@ -72,3 +72,44 @@ func TestBlocklistCommandIsAuditedAsTheAdminAndRefusesEverybodyElse(t *testing.T
 		t.Fatal("an unknown subcommand was accepted")
 	}
 }
+
+// A capability a suspended account left behind can be taken back from the command
+// line: revoking finds the person whatever their status.
+func TestCapabilityRevokeFindsASuspendedPerson(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pools, err := pg.Open(ctx, pg.DefaultOptions(dsn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pools.Close)
+	if err := pg.Migrate(ctx, pools, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))); err != nil {
+		t.Fatal(err)
+	}
+	db := pools.Web
+	org, gone := uuid.NewString(), uuid.NewString()
+	exec := func(q string, a ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, q, a...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO orgs (id, slug, name) VALUES ($1,$2,'Cap Ctl')`, org, "cc-"+org[:8])
+	exec(`INSERT INTO principals (id, org_id, kind, display_name, status) VALUES ($1,$2,'user','Gone','suspended')`, gone, org)
+	exec(`INSERT INTO user_identities (principal_id, issuer, subject, email) VALUES ($1,'t',$2,'gone-cap@example.com')`, gone, gone)
+	t.Cleanup(func() {
+		for _, q := range []string{`DELETE FROM principals WHERE org_id=$1`, `DELETE FROM orgs WHERE id=$1`} {
+			_, _ = db.Exec(context.Background(), q, org)
+		}
+	})
+	if _, err := personByEmail(ctx, db, org, "gone-cap@example.com"); err == nil {
+		t.Fatal("the active-only lookup found a suspended person")
+	}
+	got, err := personByEmailAnyStatus(ctx, db, org, "gone-cap@example.com")
+	if err != nil || got != gone {
+		t.Fatalf("lookup of a suspended person = %q %v", got, err)
+	}
+}
