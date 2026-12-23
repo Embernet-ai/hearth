@@ -140,3 +140,13 @@ describe('the Filter popover on a list with many custom fields', () => {
     expect(d.querySelector('#pop-filter')?.getAttribute('style')).toContain('overflow-y:auto');
   });
 });
+
+describe('a long task list', () => {
+  test('offers to read more rows', () => {
+    const d = draw('documents', fixture('documents-dept', { ...base, Total: 900, Shown: 100, MoreHref: '/tasks?limit=200' }));
+    expect(d.querySelector('a[data-more-rows]')?.getAttribute('href')).toBe('/tasks?limit=200');
+  });
+  test('says nothing when everything is showing', () => {
+    expect(draw('documents', fixture('documents-dept', base)).querySelector('a[data-more-rows]')).toBeNull();
+  });
+});

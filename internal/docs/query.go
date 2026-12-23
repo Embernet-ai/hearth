@@ -294,6 +294,9 @@ func ParseQuery(v url.Values) Query {
 	if n, err := strconv.Atoi(v.Get("offset")); err == nil && n > 0 {
 		q.Offset = n
 	}
+	if n, err := strconv.Atoi(v.Get("limit")); err == nil && n > 0 {
+		q.Limit = n
+	}
 	return q
 }
 
@@ -378,6 +381,9 @@ func (q Query) Encode() url.Values {
 	}
 	if q.Offset > 0 {
 		v.Set("offset", strconv.Itoa(q.Offset))
+	}
+	if q.Limit > 0 {
+		v.Set("limit", strconv.Itoa(q.Limit))
 	}
 	return v
 }

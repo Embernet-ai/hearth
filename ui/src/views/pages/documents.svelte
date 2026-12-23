@@ -370,6 +370,7 @@
       <span  class="muted small">
         {#if F.t(F.lt(dot?.Shown, dot?.Total))}{dot?.Shown} of {dot?.Total}{:else}{dot?.Total}{/if}
       </span>
+      {#if dot?.MoreHref}<a  class="small"  data-more-rows  href={S(dot?.MoreHref)}>Show more</a>{/if}
       {#if dot?.ClosedHidden}<a  class="muted small"  data-closed-hidden  href={(S(dot?.Base) + S(F.toggleClosed(dot?.Query, dot?.ViewKind)))}>{dot?.ClosedHidden} closed</a>{/if}
       {#if dot?.Viewing}
         <button  type="button"  class="chip tb"  popovertarget="pop-viewing"  data-viewing>Viewing: {dot?.Viewing?.Label}</button>
