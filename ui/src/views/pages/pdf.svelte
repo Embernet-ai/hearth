@@ -49,6 +49,7 @@
       await new Promise<void>((done) => { sheet.onload = () => done(); sheet.onerror = () => done(); document.head.appendChild(sheet); });
       lib = core;
       core.GlobalWorkerOptions.workerSrc = workerUrl;
+      host.addEventListener('wheel', onWheel, { passive: false });
       bus = new web.EventBus();
       const linkService = new web.PDFLinkService({ eventBus: bus });
       const findController = new web.PDFFindController({ eventBus: bus, linkService });
@@ -82,6 +83,19 @@
   function go(n: number) { if (pdfViewer && n >= 1 && n <= pages) pdfViewer.currentPageNumber = n; }
   function jump(e: Event) { e.preventDefault(); const n = parseInt(pageInput, 10); if (Number.isFinite(n)) go(Math.min(Math.max(n, 1), pages)); pageInput = String(page); }
   function zoom(by: number) { fit = false; pdfViewer.currentScale = Math.min(5, Math.max(0.25, +(pdfViewer.currentScale * by).toFixed(3))); }
+  // Ctrl+wheel and a trackpad pinch zoom the pages, not the browser's page, and the point under the pointer stays under it.
+  // A wheel notch moves one zoom button step; a pinch sends many small deltas and zooms smoothly.
+  function onWheel(e: WheelEvent) {
+    if (!(e.ctrlKey || e.metaKey) || !pdfViewer || state !== 'ready') return;
+    e.preventDefault();
+    const cur = pdfViewer.currentScale;
+    const notch = e.deltaMode !== 0 || Math.abs(e.deltaY) >= 50;
+    const want = notch ? (e.deltaY < 0 ? cur * 1.2 : cur / 1.2) : cur * Math.exp(-e.deltaY * 0.01);
+    const next = Math.min(5, Math.max(0.25, want));
+    if (Math.abs(next - cur) < 0.005) return;
+    fit = false;
+    pdfViewer.updateScale({ scaleFactor: next / cur, origin: [e.clientX, e.clientY] });
+  }
   function fitWidth() { fit = true; pdfViewer.currentScaleValue = 'page-width'; }
   function fitPage() { fit = false; pdfViewer.currentScaleValue = 'page-fit'; }
   function rotate() { rotation = (rotation + 90) % 360; pdfViewer.pagesRotation = rotation; thumbDone.clear(); queueThumbs(); }

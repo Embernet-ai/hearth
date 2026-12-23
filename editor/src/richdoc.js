@@ -16,6 +16,7 @@ import { richExtensions } from './rich-ext.js'
 import { SuggestPlugin, suggestKey, suggestions, resolve as resolveSuggestions } from './suggest.js'
 import { headings, findState, findSet, findStep, replaceOne, replaceAll } from './features.js'
 import { pageOf, PAPER, PAGE_DEFAULT } from './layout-nodes.js'
+
 import { TYPES as PARA_TYPES, snap, cleanTabs, stopsOf, LEADERS } from './indent.js'
 import { Marks, marksKey } from './marks.js'
 import { installExtras } from './extras-ui.js'
@@ -26,6 +27,9 @@ import { installTools3 } from './tools3.js'
 import { installChords } from './chords.js'
 import { cleanPastedHTML } from './paste.js'
 import { LayoutPlugin, layoutState, geometry, redraw, GAP, rectOf, zoomOf } from './pages.js'
+
+// the zoom menu's levels; a wheel notch moves one step
+const ZOOM_STEPS = [0.25, 0.5, 0.75, 0.9, 1, 1.25, 1.5, 2, 3, 4]
 
 const carets = new PluginKey('hearthCarets')
 const Carets = Extension.create({
@@ -1062,8 +1066,59 @@ class Session {
     this.applyZoom()
   }
 
+  // Ctrl+wheel and a trackpad pinch zoom the page itself, never the browser's page, and the point under the pointer stays under it
+  zoomAt(next, clientX, clientY) {
+    const scroll = this.host.querySelector('.rd-scroll')
+    const zin = this.host.querySelector('.rd-zin')
+    if (!scroll || !zin) return
+    const z0 = this.zoomValue()
+    const r0 = zin.getBoundingClientRect()
+    const u = (clientX - r0.left) / z0
+    const v = (clientY - r0.top) / z0
+    this.setZoom(next)
+    const z1 = this.zoomValue()
+    const r1 = zin.getBoundingClientRect()
+    scroll.scrollLeft += r1.left + u * z1 - clientX
+    scroll.scrollTop += r1.top + v * z1 - clientY
+  }
+
+  wheelZoomStart() {
+    const scroll = this.host.querySelector('.rd-scroll')
+    if (!scroll) return
+    scroll.addEventListener(
+      'wheel',
+      (ev) => {
+        if (!ev.ctrlKey && !ev.metaKey) return
+        ev.preventDefault()
+        const z = this.zoomValue()
+        // a mouse wheel notch moves one menu step; a pinch sends many small deltas and zooms smoothly
+        const notch = ev.deltaMode !== 0 || Math.abs(ev.deltaY) >= 50
+        if (notch) {
+          const steps = ZOOM_STEPS
+          const next = ev.deltaY < 0 ? steps.find((x) => x > z + 0.001) : [...steps].reverse().find((x) => x < z - 0.001)
+          if (next) this.zoomAt(next, ev.clientX, ev.clientY)
+        } else {
+          const next = Math.max(0.25, Math.min(4, z * Math.exp(-ev.deltaY * 0.01)))
+          if (Math.round(next * 100) !== Math.round(z * 100)) this.zoomAt(next, ev.clientX, ev.clientY)
+        }
+      },
+      { passive: false },
+    )
+    scroll.addEventListener('scroll', () => this.pinRuler(), { passive: true })
+    // Safari reports a pinch as gesture events
+    let base = 1
+    scroll.addEventListener('gesturestart', (ev) => {
+      ev.preventDefault()
+      base = this.zoomValue()
+    })
+    scroll.addEventListener('gesturechange', (ev) => {
+      ev.preventDefault()
+      this.zoomAt(Math.max(0.25, Math.min(4, base * ev.scale)), ev.clientX, ev.clientY)
+    })
+  }
+
   stepZoom(dir) {
-    const steps = [0.25, 0.5, 0.75, 0.9, 1, 1.25, 1.5, 2, 3, 4]
+    const steps = ZOOM_STEPS
     const z = this.zoomValue()
     const next = dir > 0 ? steps.find((x) => x > z + 0.001) : [...steps].reverse().find((x) => x < z - 0.001)
     if (next) this.setZoom(next)
@@ -1075,7 +1130,18 @@ class Session {
     if (!zoom || !zin || !this.editor) return
     const z = this.zoomValue()
     const sel = this.host.querySelector('.rd-zoomsel')
-    if (sel) sel.value = this.zoomMode === 'fit' ? 'fit' : String(Math.round(z * 100))
+    if (sel) {
+      const pct = String(Math.round(z * 100))
+      for (const o of [...sel.options]) if (o.dataset.live) o.remove()
+      if (this.zoomMode !== 'fit' && ![...sel.options].some((o) => o.value === pct)) {
+        const o = document.createElement('option')
+        o.value = pct
+        o.textContent = pct + '%'
+        o.dataset.live = '1'
+        sel.appendChild(o)
+      }
+      sel.value = this.zoomMode === 'fit' ? 'fit' : pct
+    }
     if (this.zoomObs) {
       this.zoomObs.disconnect()
       this.zoomObs = null
@@ -1101,8 +1167,27 @@ class Session {
       this.zoomObs = new ResizeObserver(fit)
       this.zoomObs.observe(zin)
     }
+    this.pinRuler()
     redraw(this.editor.view)
     this.drawLines()
+  }
+
+  // The ruler stays at the top of the window while the page scrolls. Sticky positioning measures in the page's own units, so inside a scaled page
+  // it sits the zoom too far down; zoomed, the ruler is moved by hand by the part of the page scrolled off, in the page's units.
+  pinRuler() {
+    const scroll = this.host.querySelector('.rd-scroll')
+    const zin = this.host.querySelector('.rd-zin')
+    const ruler = this.host.querySelector('.rd-ruler')
+    if (!scroll || !zin || !ruler) return
+    const z = this.zoomValue()
+    if (z === 1) {
+      ruler.style.position = ''
+      ruler.style.top = ''
+      return
+    }
+    ruler.style.position = 'relative'
+    const off = (scroll.getBoundingClientRect().top - zin.getBoundingClientRect().top) / z
+    ruler.style.top = Math.max(0, Math.round(off)) + 'px'
   }
 
   fullScreen() {
@@ -2891,6 +2976,7 @@ export function mount(host) {
       host.querySelector('.rd-compactbtn').addEventListener('click', () => s.compact())
       window.addEventListener('resize', () => s.zoomMode === 'fit' && s.applyZoom())
       s.applyZoom()
+      s.wheelZoomStart()
       s.drawLines()
       if (!canEdit) host.insertBefore(viewBar(s), host.querySelector('.rd-body'))
       s.extrasStart()
