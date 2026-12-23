@@ -42,7 +42,7 @@ func TestBlocklistCommandIsAuditedAsTheAdminAndRefusesEverybodyElse(t *testing.T
 	exec(`INSERT INTO principals (id, org_id, kind, display_name, created_at) VALUES ($1,$2,'user','Patrick', now() - interval '1 day')`, owner, org)
 	exec(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user','Plain')`, plain, org)
 	t.Cleanup(func() {
-		for _, q := range []string{`SELECT audit_purge_org($1)`, `DELETE FROM blocklist_entries WHERE org_id=$1`, `DELETE FROM principals WHERE org_id=$1`, `DELETE FROM orgs WHERE id=$1`} {
+		for _, q := range []string{`SELECT audit_purge_org($1)`, `DELETE FROM blocklist_entries WHERE org_id=$1`, `DELETE FROM capability_grants WHERE org_id=$1`, `DELETE FROM principals WHERE org_id=$1`, `DELETE FROM orgs WHERE id=$1`} {
 			_, _ = db.Exec(context.Background(), q, org)
 		}
 	})
@@ -101,7 +101,7 @@ func TestCapabilityRevokeFindsASuspendedPerson(t *testing.T) {
 	exec(`INSERT INTO principals (id, org_id, kind, display_name, status) VALUES ($1,$2,'user','Gone','suspended')`, gone, org)
 	exec(`INSERT INTO user_identities (principal_id, issuer, subject, email) VALUES ($1,'t',$2,'gone-cap@example.com')`, gone, gone)
 	t.Cleanup(func() {
-		for _, q := range []string{`DELETE FROM principals WHERE org_id=$1`, `DELETE FROM orgs WHERE id=$1`} {
+		for _, q := range []string{`DELETE FROM capability_grants WHERE org_id=$1`, `DELETE FROM principals WHERE org_id=$1`, `DELETE FROM orgs WHERE id=$1`} {
 			_, _ = db.Exec(context.Background(), q, org)
 		}
 	})
@@ -111,5 +111,13 @@ func TestCapabilityRevokeFindsASuspendedPerson(t *testing.T) {
 	got, err := personByEmailAnyStatus(ctx, db, org, "gone-cap@example.com")
 	if err != nil || got != gone {
 		t.Fatalf("lookup of a suspended person = %q %v", got, err)
+	}
+	// Two suspended accounts share the email: the lookup lands on the one still holding a capability.
+	twin := uuid.NewString()
+	exec(`INSERT INTO principals (id, org_id, kind, display_name, status, created_at) VALUES ($1,$2,'user','Twin','suspended', now() + interval '1 hour')`, twin, org)
+	exec(`INSERT INTO user_identities (principal_id, issuer, subject, email) VALUES ($1,'t',$2,'gone-cap@example.com')`, twin, twin)
+	exec(`INSERT INTO capability_grants (org_id, principal_id, capability, granted_by) VALUES ($1,$2,'finance',$2)`, org, twin)
+	if got, err := personByEmailAnyStatus(ctx, db, org, "gone-cap@example.com"); err != nil || got != twin {
+		t.Fatalf("lookup with two suspended accounts = %q %v, want the one holding a capability", got, err)
 	}
 }

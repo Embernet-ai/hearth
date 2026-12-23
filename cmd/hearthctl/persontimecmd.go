@@ -41,7 +41,8 @@ func personByEmail(ctx context.Context, db *pgxpool.Pool, orgID, email string) (
 }
 
 // personByEmailAnyStatus finds a person in the org by sign-in email whatever their status, so a grant a suspended
-// account left behind can still be taken back.
+// account left behind can still be taken back. When two accounts share an email, the active one comes first, then the one that
+// still holds a capability, so a leftover grant is found on whichever account carries it.
 func personByEmailAnyStatus(ctx context.Context, db *pgxpool.Pool, orgID, email string) (string, error) {
 	var id string
 	err := db.QueryRow(ctx, `
@@ -50,7 +51,8 @@ func personByEmailAnyStatus(ctx context.Context, db *pgxpool.Pool, orgID, email 
 		  LEFT JOIN local_credentials l ON l.principal_id = p.id
 		 WHERE p.org_id = $1
 		   AND lower(COALESCE(u.email::text, l.email::text)) = lower($2)
-		 ORDER BY (p.status = 'active') DESC LIMIT 1`, orgID, email).Scan(&id)
+		 ORDER BY (p.status = 'active') DESC,
+		          EXISTS (SELECT 1 FROM capability_grants g WHERE g.principal_id = p.id) DESC, p.created_at LIMIT 1`, orgID, email).Scan(&id)
 	if err != nil {
 		return "", fmt.Errorf("find %s: %w", email, err)
 	}
