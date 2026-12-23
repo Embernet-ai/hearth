@@ -1,0 +1,852 @@
+{
+ "AI": null,
+ "AIConnect": null,
+ "APIBase": "",
+ "APIScopes": null,
+ "APITokens": null,
+ "AccessGroups": null,
+ "AccessSpace": null,
+ "Activities": null,
+ "AgentTokens": null,
+ "Agents": null,
+ "AllDepartments": null,
+ "Approval": null,
+ "ApprovalGroups": null,
+ "Approvals": null,
+ "ApprovalsWaiting": 0,
+ "ArchiveGroups": null,
+ "ArchivedView": false,
+ "AskDept": null,
+ "AskParts": null,
+ "Asset": null,
+ "AssetCode": "",
+ "AssetFields": {
+  "Code": "",
+  "InstalledAt": null,
+  "ParentAssetID": null,
+  "RetiredAt": null
+ },
+ "AssetPath": null,
+ "AssetTime": null,
+ "Assets": null,
+ "Assignable": null,
+ "AssigneeIDs": null,
+ "AssigneePrimary": "",
+ "AttachedDocs": null,
+ "Attachments": null,
+ "Audit": null,
+ "AuditCount": 0,
+ "AuditFilter": {
+  "Action": "",
+  "ActorID": "",
+  "Before": 0,
+  "EntityID": "",
+  "Limit": 0,
+  "Since": null,
+  "Until": null
+ },
+ "AuditKinds": null,
+ "AuditMore": 0,
+ "Bars": null,
+ "Base": "",
+ "BaseURL": "",
+ "Blocked": null,
+ "Blocklist": null,
+ "BlocklistRemoved": null,
+ "BodyHTML": "",
+ "Build": {
+  "Dirty": false,
+  "GoVersion": "",
+  "Profile": "",
+  "Revision": "",
+  "Time": ""
+ },
+ "CRMGroup": "",
+ "CRMGroupCounts": null,
+ "CRMGroupOptions": null,
+ "CRMImport": null,
+ "CRMRowGroups": null,
+ "CRMViews": null,
+ "CRMViewsOn": false,
+ "Cal": null,
+ "CallOutcomes": null,
+ "Calls": null,
+ "Can": null,
+ "CanAdminSpaces": false,
+ "CanAssign": false,
+ "CanGrant": false,
+ "CanManageBlocklist": false,
+ "CanManageSpaces": false,
+ "CanManageTags": false,
+ "CanManageTypes": false,
+ "CanMovePeople": false,
+ "CanStorePassword": false,
+ "Canvas": null,
+ "Canvases": null,
+ "Channel": null,
+ "ChannelMembers": null,
+ "Channels": null,
+ "Chart": null,
+ "ChatPane": "",
+ "ChatUnread": 0,
+ "Checklist": null,
+ "ChecklistOpen": false,
+ "Children": null,
+ "ClosedHidden": 0,
+ "Cloud": null,
+ "CloudLinks": null,
+ "CloudOn": false,
+ "ColumnOpts": null,
+ "Columns": null,
+ "CommentRemoved": "",
+ "Comments": null,
+ "Companies": null,
+ "Company": null,
+ "CompanyKinds": null,
+ "CompanyRows": null,
+ "CompanyTypeNames": null,
+ "CompanyTypes": null,
+ "Compliance": null,
+ "Connectors": null,
+ "ConnectorsOn": false,
+ "Contact": null,
+ "ContactRows": null,
+ "Contacts": null,
+ "Coverage": null,
+ "CoverageDay": "",
+ "Crumbs": null,
+ "CurrentURL": "",
+ "DAV": null,
+ "DailyReports": null,
+ "Dash": null,
+ "Days": null,
+ "Dead": null,
+ "Deal": null,
+ "DealCols": null,
+ "DealStage": "",
+ "DealStages": null,
+ "Deals": null,
+ "Decided": null,
+ "DecidedTime": null,
+ "Decks": null,
+ "Delegations": null,
+ "Departments": null,
+ "DeptApplyNow": false,
+ "DeptPending": 0,
+ "DeptToDecide": null,
+ "Desk": null,
+ "Details": null,
+ "Diff": null,
+ "DiffFrom": null,
+ "DiffTo": null,
+ "Doc": null,
+ "Documents": null,
+ "Done": false,
+ "Downtime": null,
+ "Edges": null,
+ "Effort": null,
+ "EmberOps": null,
+ "Engines": null,
+ "Entries": null,
+ "Exec": null,
+ "ExportURL": "",
+ "FavoriteItems": null,
+ "FavoriteType": "",
+ "FeedMadeAt": "0001-01-01T00:00:00Z",
+ "FeedToken": "",
+ "Files": null,
+ "Filter": "",
+ "FlaggedPunches": null,
+ "Flash": "",
+ "FormsArea": null,
+ "From": null,
+ "GitHubArea": null,
+ "Google": null,
+ "GoogleOn": false,
+ "Grantable": null,
+ "Grants": null,
+ "GroupBy": "",
+ "GroupOpts": null,
+ "GroupedTable": null,
+ "Groups": null,
+ "Guests": null,
+ "HasFeed": false,
+ "HasTask": false,
+ "Heading": "",
+ "HiddenCount": 0,
+ "HideLocalLogin": false,
+ "History": null,
+ "Hits": null,
+ "Hooks": null,
+ "Identity": null,
+ "Import": null,
+ "ImportSources": null,
+ "ImportedByPerson": null,
+ "ImportedCount": 0,
+ "ImportedManual": null,
+ "ImportedMinutes": 0,
+ "ImportedSettled": 0,
+ "InPlayground": false,
+ "InboundAddresses": null,
+ "InboundReady": false,
+ "IndexState": null,
+ "IsAdmin": true,
+ "IsFavorite": false,
+ "JustRemoved": "",
+ "KBURL": "",
+ "Kind": "",
+ "KindChoice": false,
+ "KindLabel": "",
+ "Labels": null,
+ "LinkEmail": "",
+ "LinkEmailed": false,
+ "LinkExpires": "",
+ "LinkName": "",
+ "LinkURL": "",
+ "LinkedMail": null,
+ "Links": null,
+ "ListFrom": "",
+ "Load": null,
+ "MCPURL": "",
+ "MX": null,
+ "MailReady": false,
+ "MailThread": null,
+ "Mailbox": null,
+ "ManageableSpaces": null,
+ "Marketing": null,
+ "Me": "",
+ "Meet": null,
+ "MeetingsOn": false,
+ "MentionedIn": null,
+ "Message": "",
+ "Messages": null,
+ "MeterKeys": null,
+ "Month": "0001-01-01T00:00:00Z",
+ "MovedLabel": "",
+ "MovedTo": "",
+ "MustChange": false,
+ "MyDepartments": null,
+ "MyDeptRequest": null,
+ "MyMinutes": 0,
+ "MyOpenWork": null,
+ "MyPending": 0,
+ "MyTime": null,
+ "MyTimeBack": "",
+ "NeedsDepartment": false,
+ "NewToken": "",
+ "Next": "",
+ "NextMonth": "",
+ "NextWeek": "",
+ "Nodes": null,
+ "Notifications": null,
+ "Org": null,
+ "OutboundMail": null,
+ "Outbox": null,
+ "OutboxRecent": null,
+ "OutboxTitles": null,
+ "OwnerName": "",
+ "OwnerSel": "",
+ "Owners": null,
+ "PMHistory": null,
+ "Pager": null,
+ "Panel": false,
+ "ParentDoc": null,
+ "Parties": null,
+ "Parts": null,
+ "PartsCents": 0,
+ "PartsUsed": null,
+ "Path": "/schedule",
+ "Peek": false,
+ "People": null,
+ "Person": null,
+ "PersonManaged": null,
+ "Persons": null,
+ "PhoneURL": "",
+ "Prefs": {
+  "DigestAt": 0,
+  "Email": "",
+  "QuietFrom": null,
+  "QuietTo": null,
+  "Timezone": ""
+ },
+ "PrevMonth": "",
+ "PrevWeek": "",
+ "Progress": {
+  "Done": 0,
+  "Total": 0
+ },
+ "ProjectCount": 0,
+ "ProjectGroups": null,
+ "PropDefs": null,
+ "Properties": null,
+ "QR": "",
+ "Query": {
+  "Closed": false,
+  "Columns": null,
+  "Direct": false,
+  "Everyone": false,
+  "Filters": null,
+  "GroupBy": {
+   "Column": "",
+   "Key": "",
+   "Property": ""
+  },
+  "Kind": "",
+  "Limit": 0,
+  "Offset": 0,
+  "Sorts": null,
+  "SpaceID": null,
+  "TaskAssignee": "",
+  "Ungrouped": false
+ },
+ "RA": null,
+ "Readings": null,
+ "RemovedAttachments": null,
+ "RepBody": "",
+ "RepComment": "",
+ "RepDay": "",
+ "RepEntries": null,
+ "RepError": "",
+ "RepFrom": "",
+ "RepMineToday": "",
+ "RepOpen": false,
+ "RepPDFHref": "",
+ "RepPeople": null,
+ "RepPerson": "",
+ "RepRoll": null,
+ "RepSpace": "",
+ "RepStatus": "",
+ "RepTo": "",
+ "RepTree": null,
+ "Report": null,
+ "ReportApproval": "",
+ "ReportFilterQS": "",
+ "ReportFrom": "",
+ "ReportNotice": "",
+ "ReportPerson": "",
+ "ReportPersonName": "",
+ "ReportSpace": "",
+ "ReportSpaceID": "",
+ "ReportSpaceNames": null,
+ "ReportSpaceOptions": null,
+ "ReportSpaces": null,
+ "ReportTag": "",
+ "ReportTagOptions": null,
+ "ReportTeam": "",
+ "ReportTeams": null,
+ "ReportTo": "",
+ "ReportTotal": 0,
+ "ReportTree": null,
+ "ReportWho": null,
+ "ReportWhoOptions": null,
+ "Results": null,
+ "RollDay": "",
+ "RollToday": "",
+ "Routes": null,
+ "RuleRuns": null,
+ "Rules": null,
+ "SCIMBase": "",
+ "SCIMTokens": null,
+ "SSO": false,
+ "SSOName": "",
+ "SalesNav": false,
+ "SalesOn": false,
+ "SaveTarget": "",
+ "SavedView": null,
+ "SavedViews": null,
+ "ScanURL": "",
+ "Schedule": {
+  "Section": "schedule",
+  "View": "week",
+  "Group": "employee",
+  "SiteID": "",
+  "PersonID": "p1",
+  "Me": "p1",
+  "Everyone": false,
+  "Anchor": "2026-12-23",
+  "SelectedDay": "2026-12-23",
+  "WeekISO": "2026-W52",
+  "Prev": "2026-12-16",
+  "Next": "2026-12-30",
+  "RangeLabel": "Dec 21 to Dec 27, 2026",
+  "RangeFrom": "2026-12-21",
+  "RangeTo": "2026-12-27",
+  "Filter": "",
+  "Caps": {
+   "Manage": true,
+   "Admin": true
+  },
+  "Sites": [
+   {
+    "ID": "a",
+    "Name": "Cleveland plant"
+   },
+   {
+    "ID": "b",
+    "Name": "Macedonia office"
+   }
+  ],
+  "Picker": [
+   {
+    "ID": "p1",
+    "Name": "Patrick Ryan"
+   },
+   {
+    "ID": "p2",
+    "Name": "Yessid Rivera"
+   },
+   {
+    "ID": "p3",
+    "Name": "Eric Seme"
+   }
+  ],
+  "Days": [
+   {
+    "Date": "2026-12-21",
+    "Label": "Mon 21",
+    "Short": "Mon",
+    "Today": false,
+    "Selected": false
+   },
+   {
+    "Date": "2026-12-22",
+    "Label": "Tue 22",
+    "Short": "Tue",
+    "Today": false,
+    "Selected": false
+   },
+   {
+    "Date": "2026-12-23",
+    "Label": "Wed 23",
+    "Short": "Wed",
+    "Today": true,
+    "Selected": true
+   },
+   {
+    "Date": "2026-12-24",
+    "Label": "Thu 24",
+    "Short": "Thu",
+    "Today": false,
+    "Selected": false
+   },
+   {
+    "Date": "2026-12-25",
+    "Label": "Fri 25",
+    "Short": "Fri",
+    "Today": false,
+    "Selected": false
+   },
+   {
+    "Date": "2026-12-26",
+    "Label": "Sat 26",
+    "Short": "Sat",
+    "Today": false,
+    "Selected": false
+   },
+   {
+    "Date": "2026-12-27",
+    "Label": "Sun 27",
+    "Short": "Sun",
+    "Today": false,
+    "Selected": false
+   }
+  ],
+  "Rows": [
+   {
+    "Key": "p1",
+    "Name": "Patrick Ryan",
+    "Hours": 32,
+    "Open": false,
+    "Cells": [
+     {
+      "Date": "2026-12-21",
+      "Shifts": [
+       {
+        "ID": "s1",
+        "Label": "08:00-16:00",
+        "PersonName": "Patrick Ryan",
+        "PositionName": "Engineer",
+        "PositionColor": "#2563EB",
+        "Open": false,
+        "Draft": false,
+        "Mine": true
+       }
+      ],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-22",
+      "Shifts": [
+       {
+        "ID": "s2",
+        "Label": "08:00-16:00",
+        "PersonName": "Patrick Ryan",
+        "PositionName": "Engineer",
+        "PositionColor": "#2563EB",
+        "Open": false,
+        "Draft": false,
+        "Mine": true
+       }
+      ],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-23",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-24",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-25",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-26",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-27",
+      "Shifts": [],
+      "Off": []
+     }
+    ]
+   },
+   {
+    "Key": "p2",
+    "Name": "Yessid Rivera",
+    "Hours": 40,
+    "Open": false,
+    "Cells": [
+     {
+      "Date": "2026-12-21",
+      "Shifts": [
+       {
+        "ID": "s3",
+        "Label": "07:00-15:00",
+        "PersonName": "Yessid Rivera",
+        "PositionName": "Safety",
+        "PositionColor": "#039855",
+        "Open": false,
+        "Draft": false,
+        "Mine": false
+       }
+      ],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-22",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-23",
+      "Shifts": [
+       {
+        "ID": "s4",
+        "Label": "07:00-15:00",
+        "PersonName": "Yessid Rivera",
+        "PositionName": "Safety",
+        "PositionColor": "#039855",
+        "Open": false,
+        "Draft": true,
+        "Mine": false
+       }
+      ],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-24",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-25",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-26",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-27",
+      "Shifts": [],
+      "Off": []
+     }
+    ]
+   },
+   {
+    "Key": "p3",
+    "Name": "Eric Seme",
+    "Hours": 24,
+    "Open": false,
+    "Cells": [
+     {
+      "Date": "2026-12-21",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-22",
+      "Shifts": [
+       {
+        "ID": "s5",
+        "Label": "09:00-17:00",
+        "PersonName": "Eric Seme",
+        "PositionName": "Sales",
+        "PositionColor": "#D97706",
+        "Open": false,
+        "Draft": false,
+        "Mine": false
+       }
+      ],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-23",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-24",
+      "Shifts": [
+       {
+        "ID": "s6",
+        "Label": "09:00-17:00",
+        "PersonName": "Eric Seme",
+        "PositionName": "Sales",
+        "PositionColor": "#D97706",
+        "Open": false,
+        "Draft": false,
+        "Mine": false
+       }
+      ],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-25",
+      "Shifts": [],
+      "Off": [
+       "Eric Seme"
+      ]
+     },
+     {
+      "Date": "2026-12-26",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-27",
+      "Shifts": [],
+      "Off": []
+     }
+    ]
+   },
+   {
+    "Key": "open",
+    "Name": "Open shifts",
+    "Hours": 16,
+    "Open": true,
+    "Cells": [
+     {
+      "Date": "2026-12-21",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-22",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-23",
+      "Shifts": [
+       {
+        "ID": "s7",
+        "Label": "15:00-23:00",
+        "PersonName": "",
+        "PositionName": "Line lead",
+        "PositionColor": "#7A5AF8",
+        "Open": true,
+        "Draft": false,
+        "Mine": false
+       }
+      ],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-24",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-25",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-26",
+      "Shifts": [],
+      "Off": []
+     },
+     {
+      "Date": "2026-12-27",
+      "Shifts": [],
+      "Off": []
+     }
+    ]
+   }
+  ],
+  "KPI": {
+   "Shifts": 7,
+   "OpenShifts": 1,
+   "PendingReqs": 2,
+   "ClockedIn": 1,
+   "Unpublished": 1,
+   "LaborUnknown": false
+  },
+  "KPIHours": "112",
+  "KPILabor": "3,480",
+  "KPIOvertime": "0",
+  "Foot": [
+   {
+    "Date": "2026-12-21",
+    "Hours": 8,
+    "Heads": 1
+   },
+   {
+    "Date": "2026-12-22",
+    "Hours": 8,
+    "Heads": 1
+   },
+   {
+    "Date": "2026-12-23",
+    "Hours": 8,
+    "Heads": 1
+   },
+   {
+    "Date": "2026-12-24",
+    "Hours": 8,
+    "Heads": 1
+   },
+   {
+    "Date": "2026-12-25",
+    "Hours": 8,
+    "Heads": 1
+   },
+   {
+    "Date": "2026-12-26",
+    "Hours": 8,
+    "Heads": 1
+   },
+   {
+    "Date": "2026-12-27",
+    "Hours": 8,
+    "Heads": 1
+   }
+  ],
+  "Requests": [],
+  "TimeOffToDecide": [],
+  "Availability": [],
+  "Templates": [],
+  "Unpublished": 1
+ },
+ "ScheduleAdmin": false,
+ "ScheduleManage": false,
+ "SchedulePending": 0,
+ "Schedules": null,
+ "Scheduling": null,
+ "SchedulingOn": false,
+ "Scopes": null,
+ "SearchText": "",
+ "SeeAllTime": false,
+ "ServiceSpaces": null,
+ "Sharing": null,
+ "Sheets": null,
+ "ShowRemoved": false,
+ "ShowSuspended": false,
+ "Shown": 0,
+ "Sites": null,
+ "SocialArea": null,
+ "Sort": "",
+ "SortLinks": null,
+ "Space": null,
+ "SpaceChildren": null,
+ "SpaceGrants": null,
+ "SpaceHasChildren": null,
+ "SpaceID": "",
+ "SpaceName": "",
+ "SpaceParent": "",
+ "Spaces": null,
+ "Stats": null,
+ "Status": 0,
+ "Statuses": null,
+ "Subtasks": null,
+ "Suggestions": null,
+ "SupplierRequired": false,
+ "Suppliers": null,
+ "SvcCSV": "",
+ "SvcDays": 0,
+ "SvcEvents": 0,
+ "SvcPDF": "",
+ "SvcRecords": 0,
+ "SvcShown": null,
+ "Tabs": null,
+ "TagList": null,
+ "TagSel": "",
+ "Tags": null,
+ "Team": null,
+ "TeamMembers": null,
+ "Teams": null,
+ "Templates": null,
+ "TimeEntries": null,
+ "TimeForm": null,
+ "TimeMonth": false,
+ "TimeOf": null,
+ "TimeOff": null,
+ "TimeOffKinds": null,
+ "TimeOffPending": 0,
+ "TimeOffToDecide": null,
+ "TimelineFrom": "0001-01-01T00:00:00Z",
+ "TimelineTo": "0001-01-01T00:00:00Z",
+ "Timer": null,
+ "Title": "Schedule & Time",
+ "ToApprove": 0,
+ "Today": "",
+ "Token": "",
+ "ToolsList": null,
+ "ToolsOn": false,
+ "Total": 0,
+ "Totals": null,
+ "TypeCounts": null,
+ "TypeSel": "",
+ "Undecided": 0,
+ "Uni": null,
+ "UniversityOn": false,
+ "Unowned": null,
+ "UnownedCounts": null,
+ "UnownedType": "",
+ "Unread": 0,
+ "UnreadOnly": false,
+ "Uptime": null,
+ "Version": "",
+ "ViewKind": "",
+ "ViewMode": "",
+ "Viewing": null,
+ "WS": null,
+ "WSImport": null,
+ "Watching": false,
+ "WeekFrom": "0001-01-01T00:00:00Z",
+ "WeekTo": "0001-01-01T00:00:00Z",
+ "Weeks": null,
+ "Wide": false,
+ "WorkerOn": false,
+ "Write": null
+}
