@@ -272,6 +272,15 @@ func (s *Service) SetSite(ctx context.Context, orgID, actorID, siteID string, u 
 		return nil, err
 	}
 	n := *before
+	if u.Name != nil {
+		n.Name = strings.TrimSpace(*u.Name)
+	}
+	if u.Location != nil {
+		n.Location = strings.TrimSpace(*u.Location)
+	}
+	if u.ClearPin {
+		n.Rules.Lat, n.Rules.Lng = nil, nil
+	}
 	if u.Lat != nil {
 		n.Rules.Lat = u.Lat
 	}
@@ -279,12 +288,7 @@ func (s *Service) SetSite(ctx context.Context, orgID, actorID, siteID string, u 
 		n.Rules.Lng = u.Lng
 	}
 	if u.Timezone != nil {
-		if *u.Timezone != "" {
-			if _, err := time.LoadLocation(*u.Timezone); err != nil {
-				return nil, fmt.Errorf("%w: unknown timezone", ErrInvalid)
-			}
-		}
-		n.Timezone = *u.Timezone
+		n.Timezone = strings.TrimSpace(*u.Timezone)
 	}
 	set := func(dst *bool, v *bool) {
 		if v != nil {
@@ -320,17 +324,18 @@ func (s *Service) SetSite(ctx context.Context, orgID, actorID, siteID string, u 
 		}
 		n.Rules.AllowedIPs = ips
 	}
-	if n.Rules.GeofenceOn && n.Schedulable && (n.Rules.Lat == nil || n.Rules.Lng == nil) && len(n.Rules.AllowedIPs) == 0 {
-		return nil, fmt.Errorf("%w: give the location an address or a dropped pin before the geofence can be turned on", ErrInvalid)
-	}
-	if (n.Rules.Lat == nil) != (n.Rules.Lng == nil) {
-		return nil, fmt.Errorf("%w: latitude and longitude go together", ErrInvalid)
+	if fe := validateSite(&n); len(fe) > 0 {
+		return nil, fe
 	}
 	if _, err := tx.Exec(ctx, `UPDATE company_sites SET lat=$3, lng=$4, timezone=$5, schedulable=$6, geofence_on=$7, radius_m=$8,
-		pass_rule=$9, applies_to=$10, outside_action=$11, early_minutes=$12, auto_out_minutes=$13, allowed_ips=$14, updated_at=now()
+		pass_rule=$9, applies_to=$10, outside_action=$11, early_minutes=$12, auto_out_minutes=$13, allowed_ips=$14,
+		name=$15, location=$16, updated_at=now()
 		WHERE id=$2 AND org_id=$1`, orgID, siteID, n.Rules.Lat, n.Rules.Lng, n.Timezone, n.Schedulable, n.Rules.GeofenceOn,
 		n.Rules.RadiusM, n.Rules.PassRule, n.Rules.AppliesTo, n.Rules.OutsideAction, n.Rules.EarlyMinutes, n.Rules.AutoOutMins,
-		append([]string{}, n.Rules.AllowedIPs...)); err != nil {
+		append([]string{}, n.Rules.AllowedIPs...), n.Name, n.Location); err != nil {
+		if strings.Contains(err.Error(), "company_sites_name_idx") {
+			return nil, FieldErrors{"name": "This company already has a location with that name. Pick another name."}
+		}
 		if strings.Contains(err.Error(), "company_sites_") {
 			return nil, fmt.Errorf("%w: a rule is out of range", ErrInvalid)
 		}

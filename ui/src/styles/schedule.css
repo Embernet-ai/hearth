@@ -122,3 +122,15 @@
 .sched-legend i.k-draft { border-style: dashed; border-left-style: solid; }
 .sched-legend i.k-open { border-style: dashed; border-color: var(--warn); border-left: 5px solid var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--panel)); }
 .sched-legend i.k-off { border: 0; border-left: 3px solid var(--en-info); border-radius: 2px; background: color-mix(in srgb, var(--en-info) 16%, var(--panel)); }
+
+/* The location map: a real map with a draggable pin and a fence you size by dragging its handle. */
+.sched-picker { display: grid; gap: 0.5rem; }
+.sched-map-wrap[hidden] { display: none; }
+.sched-map { height: 22rem; width: 100%; border: 1px solid var(--en-line, #d0d5dd); border-radius: 0.5rem; overflow: hidden; }
+.sched-handle { width: 1rem; height: 1rem; border-radius: 50%; background: #fff; border: 3px solid var(--en-teal-600, #0e7490); cursor: ew-resize; box-shadow: 0 1px 3px rgb(0 0 0 / 0.35); }
+.sched-search { position: relative; }
+.sched-results { list-style: none; margin: 0.25rem 0 0; padding: 0.25rem; border: 1px solid var(--en-line, #d0d5dd); border-radius: 0.5rem; background: var(--en-surface, #fff); display: grid; gap: 0.125rem; }
+.sched-results button { width: 100%; text-align: left; }
+.sched-error { color: var(--en-ember, #b42318); font-size: 0.875rem; margin: 0; }
+.sched-add { border: 1px solid var(--en-line, #d0d5dd); border-radius: 0.5rem; padding: 0.75rem; margin-bottom: 1rem; }
+.sched-locations input[aria-invalid=true], .sched-locations select[aria-invalid=true] { border-color: var(--en-ember, #b42318); }

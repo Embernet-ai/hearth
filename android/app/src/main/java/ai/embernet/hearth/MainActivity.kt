@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** The screens, in the order a field day goes. Phones show five of them along the bottom and the rest under More; a tablet shows every one down the side. */
-    private val screens = listOf("Today", "Tasks", "Schedule", "Time", "Calendar", "Chat", "Meetings", "Files", "People", "Forms", "University", "Notes", "Sites", "CRM", "Search", "Settings")
+    private val screens = listOf("Today", "Tasks", "Schedule", "Locations", "Time", "Calendar", "Chat", "Meetings", "Files", "People", "Forms", "University", "Notes", "Sites", "CRM", "Search", "Settings")
     private val primary = listOf("Today", "Tasks", "Chat", "Calendar", "More")
 
     @Composable
@@ -161,6 +161,7 @@ class MainActivity : ComponentActivity() {
                 "Today" -> Today()
                 "Tasks" -> TasksTab()
                 "Schedule" -> ScheduleTab(api, store.me)
+                "Locations" -> LocationsTab(api)
                 "Time" -> TimeTab()
                 "Calendar" -> CalendarTab()
                 "Chat" -> ChatTab(dm) { dm = null }

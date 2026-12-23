@@ -220,6 +220,28 @@ describe('positions, locations, settings and payroll', () => {
     }
     expect(d.querySelector('svg.sched-fence')).not.toBeNull();
   });
+  test('a manager adds a location from the page, and the company is always picked', () => {
+    const closed = on('locations', { Site: schedule().Sites[0], Companies: [{ ID: 'c1', Name: 'Steel Co' }] });
+    expect([...closed.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Add location')).toBe(true);
+    expect(closed.querySelector('form[action="/schedule/sites"]')).toBeNull();
+    const d = on('locations', { Site: schedule().Sites[0], AddOpen: true, Companies: [{ ID: 'c1', Name: 'Steel Co' }, { ID: 'c2', Name: 'Acme' }] });
+    {
+      const f = d.querySelector('form[action="/schedule/sites"]')!;
+      expect(f).not.toBeNull();
+      const company = f.querySelector('select[name=company_id]')!;
+      expect(company.hasAttribute('required')).toBe(true);
+      expect([...company.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Choose a company', 'Steel Co', 'Acme']);
+      expect(company.querySelector('option[selected]')).toBeNull();
+      for (const n of ['name', 'location', 'lat', 'lng', 'radius_m', 'timezone', 'schedulable', 'geofence_on']) expect(f.querySelector(`[name=${n}]`), n).not.toBeNull();
+      expect(f.querySelector('input[name=radius_m]')?.getAttribute('value') ?? (f.querySelector('input[name=radius_m]') as HTMLInputElement).value).toBe('150');
+      expect(f.querySelector('input[name=schedulable]')?.hasAttribute('checked')).toBe(true);
+    }
+  });
+  test('editing a location offers the name, the address and the same map picker', () => {
+    const f = on('locations', { Site: { ...schedule().Sites[0], Company: 'Steel Co' } }).querySelector('form[action="/schedule/sites/site1"]')!;
+    for (const n of ['name', 'location']) expect(f.querySelector(`[name=${n}]`), n).not.toBeNull();
+    expect(f.querySelector('input[name=name]')?.getAttribute('value') ?? (f.querySelector('input[name=name]') as HTMLInputElement).value).toBe('Plant One');
+  });
   test('settings and the payroll file are for an admin', () => {
     expect(on('settings').querySelector('form[action="/schedule/settings"] input[name=allow_swaps]')).not.toBeNull();
     expect(on('payroll').querySelector('form[action="/schedule/gusto.csv"] input[name=from]')).not.toBeNull();

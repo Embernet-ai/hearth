@@ -63,6 +63,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/esign"
 	"github.com/Embernet-ai/hearth/internal/files"
 	"github.com/Embernet-ai/hearth/internal/forms"
+	"github.com/Embernet-ai/hearth/internal/geoproxy"
 	"github.com/Embernet-ai/hearth/internal/github"
 	"github.com/Embernet-ai/hearth/internal/google"
 	"github.com/Embernet-ai/hearth/internal/importer"
@@ -2226,6 +2227,13 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /schedule/positions", s.postSchedulePosition)
 	authed.HandleFunc("POST /schedule/positions/{id}", s.postSchedulePosition)
 	authed.HandleFunc("POST /schedule/sites/{id}", s.postScheduleSite)
+	authed.HandleFunc("POST /schedule/sites", s.postScheduleSiteNew)
+	authed.HandleFunc("GET /geo/tiles/{z}/{x}/{file}", geoproxy.Tile)
+	authed.HandleFunc("GET /geo/glyphs/{stack}/{file}", geoproxy.Glyphs)
+	authed.HandleFunc("GET /geo/search", geoproxy.Query("/v1/search"))
+	authed.HandleFunc("GET /geo/reverse", geoproxy.Query("/v1/reverse"))
+	authed.HandleFunc("GET /geo/timezone", geoproxy.Query("/v1/timezone"))
+	authed.HandleFunc("GET /geo/status", geoproxy.Query("/v1/status"))
 	authed.HandleFunc("POST /schedule/settings", s.postScheduleSettings)
 	authed.HandleFunc("POST /schedule/clock", s.postScheduleClock)
 	authed.HandleFunc("POST /schedule/punches/{id}/review", s.postScheduleReviewPunch)

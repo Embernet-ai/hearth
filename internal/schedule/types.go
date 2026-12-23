@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"errors"
+	"sort"
 	"time"
 )
 
@@ -50,6 +51,8 @@ type Site struct {
 
 // SiteUpdate is what an admin sets on a location. Nil leaves a field alone.
 type SiteUpdate struct {
+	Name          *string   `json:"name"`
+	Location      *string   `json:"location"`
 	Lat           *float64  `json:"lat"`
 	Lng           *float64  `json:"lng"`
 	ClearPin      bool      `json:"clear_pin"`
@@ -340,3 +343,42 @@ type CoverageRow struct {
 	Flagged   int     `json:"flagged"`
 	Hours     float64 `json:"hours"`
 }
+
+// NewSite is a location added from Schedule. It always names the company that owns it, because a location is a
+// company site.
+type NewSite struct {
+	CompanyID   string   `json:"company_id"`
+	Name        string   `json:"name"`
+	Location    string   `json:"location"`
+	Lat         *float64 `json:"lat"`
+	Lng         *float64 `json:"lng"`
+	Timezone    string   `json:"timezone"`
+	RadiusM     *int     `json:"radius_m"`
+	Schedulable *bool    `json:"schedulable"`
+	GeofenceOn  *bool    `json:"geofence_on"`
+}
+
+// CompanyRef is a company a location can belong to, for the picker.
+type CompanyRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// FieldErrors say what is wrong with a location form, one message per field, each one saying how to fix it.
+// It is an ErrInvalid, so a caller that only knows ErrInvalid still reports the first message.
+type FieldErrors map[string]string
+
+func (f FieldErrors) Error() string {
+	keys := make([]string, 0, len(f))
+	for k := range f {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	if len(keys) == 0 {
+		return ErrInvalid.Error()
+	}
+	return ErrInvalid.Error() + ": " + f[keys[0]]
+}
+
+// Is makes a FieldErrors match ErrInvalid.
+func (f FieldErrors) Is(target error) bool { return target == ErrInvalid }

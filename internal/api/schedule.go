@@ -11,6 +11,8 @@ package api
 //	POST  /v1/schedule/copy-week, /v1/schedule/templates, /v1/schedule/templates/apply
 //	GET|POST|PATCH /v1/schedule/positions, POST /v1/schedule/positions/{id}/archive
 //	GET   /v1/schedule/sites, PATCH /v1/schedule/sites/{id}            a location's coordinates and clock-in rules
+//	POST  /v1/schedule/sites                                           {"company_id","name","location","lat","lng","radius_m","timezone"} adds a location
+//	GET   /v1/schedule/companies                                       the companies a location can be added under
 //	GET|PUT /v1/schedule/settings
 //	GET|POST /v1/schedule/requests, POST /v1/schedule/requests/{id}/decide|cancel   swaps, drops, claims
 //	GET|POST /v1/schedule/availability, POST /v1/schedule/availability/{id}/decide|archive
@@ -34,6 +36,7 @@ import (
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/agents"
+	"github.com/Embernet-ai/hearth/internal/geoproxy"
 	"github.com/Embernet-ai/hearth/internal/platform/httpx"
 	"github.com/Embernet-ai/hearth/internal/schedule"
 	"github.com/Embernet-ai/hearth/internal/timelog"
@@ -62,6 +65,16 @@ func (s *Service) scheduleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /v1/schedule/positions/{id}", h(s.savePosition))
 	mux.HandleFunc("POST /v1/schedule/positions/{id}/archive", h(s.archivePosition))
 	mux.HandleFunc("GET /v1/schedule/sites", h(s.listSites))
+	mux.HandleFunc("POST /v1/schedule/sites", h(s.createSite))
+	// The map the phone's location screen draws, from the same geo service the web page uses.
+	mux.HandleFunc("GET /v1/geo/tiles/{z}/{x}/{file}", h(geoproxy.Tile))
+	mux.HandleFunc("GET /v1/geo/glyphs/{stack}/{file}", h(geoproxy.Glyphs))
+	mux.HandleFunc("GET /v1/geo/style.json", h(geoproxy.Query("/v1/style.json")))
+	mux.HandleFunc("GET /v1/geo/search", h(geoproxy.Query("/v1/search")))
+	mux.HandleFunc("GET /v1/geo/reverse", h(geoproxy.Query("/v1/reverse")))
+	mux.HandleFunc("GET /v1/geo/timezone", h(geoproxy.Query("/v1/timezone")))
+	mux.HandleFunc("GET /v1/geo/status", h(geoproxy.Query("/v1/status")))
+	mux.HandleFunc("GET /v1/schedule/companies", h(s.listSiteCompanies))
 	mux.HandleFunc("PATCH /v1/schedule/sites/{id}", h(s.setSite))
 	mux.HandleFunc("GET /v1/schedule/settings", h(s.getSettings))
 	mux.HandleFunc("PUT /v1/schedule/settings", h(s.putSettings))
@@ -111,6 +124,11 @@ func schedErr(w http.ResponseWriter, err error, ws []schedule.Warning) {
 	case errors.Is(err, schedule.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not found")
 	case errors.Is(err, schedule.ErrInvalid):
+		var fe schedule.FieldErrors
+		if errors.As(err, &fe) {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": strings.TrimPrefix(err.Error(), "schedule: invalid request: "), "fields": fe})
+			return
+		}
 		writeErr(w, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "schedule: invalid request: "))
 	case errors.Is(err, schedule.ErrBlocked):
 		writeErr(w, http.StatusConflict, "this location does not allow a punch from where you are")
@@ -474,6 +492,31 @@ func (s *Service) listSites(w http.ResponseWriter, r *http.Request) {
 		l = []schedule.Site{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"sites": l})
+}
+
+func (s *Service) createSite(w http.ResponseWriter, r *http.Request) {
+	c := from(r)
+	var in schedule.NewSite
+	if err := decode(r, &in); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	x, err := s.sched.CreateSite(r.Context(), c.OrgID, c.PrincipalID, in)
+	if err != nil {
+		schedErr(w, err, nil)
+		return
+	}
+	writeJSON(w, http.StatusCreated, x)
+}
+
+func (s *Service) listSiteCompanies(w http.ResponseWriter, r *http.Request) {
+	c := from(r)
+	l, err := s.sched.Companies(r.Context(), c.OrgID, c.PrincipalID)
+	if err != nil {
+		schedErr(w, err, nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"companies": l})
 }
 
 func (s *Service) setSite(w http.ResponseWriter, r *http.Request) {
@@ -1020,8 +1063,13 @@ var scheduleTools = []crmTool{
 	{name: "schedule_archive_position", method: "POST", path: "/v1/schedule/positions/{id}/archive", write: true, desc: "Archive a position, or archive false to restore it (managers).",
 		props: map[string]any{"id": p("string", "The position id."), "archive": p("boolean", "Optional. Default true.")}, required: []string{"id"}},
 	{name: "schedule_list_sites", method: "GET", path: "/v1/schedule/sites", desc: "List the locations that can be scheduled, with coordinates and clock-in rules (geofence radius, allowed IPs, pass rule, outside action, earliest clock-in, auto clock-out)."},
+	{name: "schedule_create_site", method: "POST", path: "/v1/schedule/sites", write: true, desc: "Add a location under a company, with its address, pin, geofence radius (default 150 m) and time zone (managers). The company is required; schedule_list_site_companies lists them.",
+		props: map[string]any{"company_id": p("string", "The company that owns the location."), "name": p("string", "The location's name."), "location": p("string", "Optional. The address."),
+			"lat": p("number", "Optional. The pin."), "lng": p("number", "Optional. The pin."), "radius_m": p("integer", "Optional. 25 to 1000, default 150."), "timezone": p("string", "Optional. IANA name.")},
+		required: []string{"company_id", "name"}},
+	{name: "schedule_list_site_companies", method: "GET", path: "/v1/schedule/companies", desc: "List the companies a location can be added under (managers)."},
 	{name: "schedule_set_site", method: "PATCH", path: "/v1/schedule/sites/{id}", write: true, desc: "Set a location's coordinates, timezone, whether it is schedulable, and its clock-in rules. Only the fields named change; the change is audit logged.",
-		props: map[string]any{"id": p("string", "The location (company site) id."), "lat": p("number", "Optional."), "lng": p("number", "Optional."), "timezone": p("string", "Optional. IANA name."),
+		props: map[string]any{"id": p("string", "The location (company site) id."), "name": p("string", "Optional."), "location": p("string", "Optional. The address."), "lat": p("number", "Optional."), "lng": p("number", "Optional."), "timezone": p("string", "Optional. IANA name."),
 			"schedulable": p("boolean", "Optional."), "geofence_on": p("boolean", "Optional."), "radius_m": p("integer", "Optional. 25 to 1000."), "pass_rule": p("string", "Optional. or or and."),
 			"applies_to": p("string", "Optional. in (clock in only) or both."), "outside_action": p("string", "Optional. flag (allow and flag) or block."),
 			"early_minutes": p("integer", "Optional."), "auto_out_minutes": p("integer", "Optional."), "allowed_ips": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional. Addresses or CIDR ranges."}},

@@ -18,6 +18,8 @@ type Store interface {
 	// Locations.
 	Sites(ctx context.Context, orgID, actorID string) ([]Site, error)
 	SetSite(ctx context.Context, orgID, actorID, siteID string, u SiteUpdate) (*Site, error)
+	CreateSite(ctx context.Context, orgID, actorID string, in NewSite) (*Site, error)
+	Companies(ctx context.Context, orgID, actorID string) ([]CompanyRef, error)
 
 	// People are who can be put on the schedule: active people not hidden from it.
 	People(ctx context.Context, orgID, actorID string) ([]PersonRef, error)
