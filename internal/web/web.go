@@ -57,6 +57,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/dav"
 	"github.com/Embernet-ai/hearth/internal/deckpub"
 	"github.com/Embernet-ai/hearth/internal/deckqa"
+	"github.com/Embernet-ai/hearth/internal/deptmetrics"
 	"github.com/Embernet-ai/hearth/internal/deptreq"
 	"github.com/Embernet-ai/hearth/internal/dlp"
 	"github.com/Embernet-ai/hearth/internal/docs"
@@ -206,8 +207,10 @@ type Server struct {
 	microsoft *m365.Service
 	connect   *connect.Service
 	// mcpConn and the mcp fields are the Connect your AI page: the register of connected assistants and what a person needs to add Hearth's connector.
-	mcpConn                                   *mcpconn.Service
-	reportAppr                                *reportappr.Service
+	mcpConn    *mcpconn.Service
+	reportAppr *reportappr.Service
+	// deptm is the numbers on a department's landing page that no document query gives: hours, time off, training and reports waiting.
+	deptm                                     *deptmetrics.Service
 	reportRoll                                *reportroll.Service
 	mcpURL, mcpClientID, mcpAudience, mcpRole string
 	// The Marketing, Forms and Social areas call the apps the installation runs for them, and tools is the launcher.
@@ -371,6 +374,7 @@ type Deps struct {
 	// MCPConn is the register of connected assistants, and MCPURL, MCPClientID, MCPAudience and MCPRole say how a person adds the connector.
 	MCPConn                                   *mcpconn.Service
 	ReportAppr                                *reportappr.Service
+	DeptMetrics                               *deptmetrics.Service
 	ReportRoll                                *reportroll.Service
 	MCPURL, MCPClientID, MCPAudience, MCPRole string
 	Marketing                                 *mautic.Client
@@ -475,7 +479,7 @@ func New(d Deps) (*Server, error) {
 		tools:      d.Tools,
 		phoneURL:   d.PhoneURL,
 		connect:    d.Connect,
-		reportAppr: d.ReportAppr, reportRoll: d.ReportRoll, mcpConn: d.MCPConn, mcpURL: d.MCPURL, mcpClientID: d.MCPClientID, mcpAudience: d.MCPAudience, mcpRole: d.MCPRole,
+		reportAppr: d.ReportAppr, deptm: d.DeptMetrics, reportRoll: d.ReportRoll, mcpConn: d.MCPConn, mcpURL: d.MCPURL, mcpClientID: d.MCPClientID, mcpAudience: d.MCPAudience, mcpRole: d.MCPRole,
 		box:        d.Box,
 		scim:       d.SCIM,
 		inboundKey: d.InboundKey, mailReady: d.MailReady, baseURL: d.BaseURL,
@@ -538,6 +542,8 @@ type page struct {
 	// DailyReports are the space's own daily reports, a dedicated section on
 	// the list page rather than a filter someone has to know to type.
 	DailyReports []*docs.Row
+	// DeptTiles are the numbers at the top of a department's page, the viewer's own view of that department.
+	DeptTiles []statTile
 
 	// Daily report pages (dailyreportpage.go).
 	RepDay       string
