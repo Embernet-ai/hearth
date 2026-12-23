@@ -158,9 +158,13 @@ func TestPersonMergeMovesEverythingAndSuspendsTheOldAccount(t *testing.T) {
 	if n := count(`SELECT count(*) FROM capability_grants WHERE principal_id=$1`, keep); n != 2 {
 		t.Errorf("the kept account holds %d capabilities, want finance and people", n)
 	}
-	// Nothing deleted: the duplicate rows are still on the old account.
-	if n := count(`SELECT count(*) FROM capability_grants WHERE principal_id=$1`, old); n != 1 {
-		t.Errorf("the duplicate capability row is gone from the old account (%d)", n)
+	// Suspending the old account drops the duplicate capability it still held, since a suspended account
+	// keeps no grants, and the suspension's audit row names it so the record is not lost.
+	if n := count(`SELECT count(*) FROM capability_grants WHERE principal_id=$1`, old); n != 0 {
+		t.Errorf("the suspended old account still holds %d capabilities", n)
+	}
+	if n := count(`SELECT count(*) FROM audit_log WHERE org_id=$1 AND action='person.status' AND entity_id=$2 AND after ? 'removed_capabilities'`, org, old); n != 1 {
+		t.Errorf("%d person.status rows name the dropped capability, want 1", n)
 	}
 	// Suspended, not deleted; its sign-in untouched; the audit log not rewritten and a merge row written.
 	var status string

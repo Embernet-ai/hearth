@@ -278,7 +278,7 @@ func (s *Service) setStatus(ctx context.Context, orgID, actorID, principalID, st
 	}
 	// Suspension has to take effect now rather than in up to thirty days, which
 	// is how long an existing session would otherwise keep working.
-	var offTeams []string
+	var offTeams, offCaps []string
 	if status == "suspended" {
 		// And off every team in the same step. A team is a grant subject, so a
 		// suspended account that stays in one keeps counting everywhere grants
@@ -305,6 +305,34 @@ func (s *Service) setStatus(ctx context.Context, orgID, actorID, principalID, st
 			return fmt.Errorf("auth: take off teams: %w", err)
 		}
 		sort.Strings(offTeams)
+		// And every capability grant, in the same step, so a suspended proof admin or
+		// leaver cannot leave a super_admin row behind (hcl-a, 2026-12-22). The one
+		// grant kept is the last super_admin of an active person: an installation with
+		// none has nobody who can appoint one. Reinstating does not restore them; the
+		// names are in the audit entry.
+		crows, err := tx.Query(ctx, `
+			DELETE FROM capability_grants g
+			 WHERE g.principal_id = $1 AND g.org_id = $2
+			   AND NOT (g.capability = 'super_admin' AND NOT EXISTS (
+			        SELECT 1 FROM capability_grants o JOIN principals op ON op.id = o.principal_id
+			         WHERE o.org_id = $2 AND o.capability = 'super_admin' AND o.principal_id <> $1 AND op.status = 'active'))
+			RETURNING g.capability::text`, principalID, orgID)
+		if err != nil {
+			return fmt.Errorf("auth: drop capabilities: %w", err)
+		}
+		for crows.Next() {
+			var c string
+			if err := crows.Scan(&c); err != nil {
+				crows.Close()
+				return fmt.Errorf("auth: read dropped capability: %w", err)
+			}
+			offCaps = append(offCaps, c)
+		}
+		crows.Close()
+		if err := crows.Err(); err != nil {
+			return fmt.Errorf("auth: drop capabilities: %w", err)
+		}
+		sort.Strings(offCaps)
 		if _, err := tx.Exec(ctx,
 			// impersonated_by too: suspending somebody must also end any
 			// playground session they are in, which belongs to their
@@ -317,7 +345,7 @@ func (s *Service) setStatus(ctx context.Context, orgID, actorID, principalID, st
 		OrgID: orgID, ActorID: actorID, Action: audit.ActionPersonStatus,
 		EntityType: "principal", EntityID: principalID,
 		Before: map[string]any{"status": was},
-		After:  afterStatus(status, offTeams),
+		After:  afterStatus(status, offTeams, offCaps),
 	}); err != nil {
 		return err
 	}
@@ -326,8 +354,11 @@ func (s *Service) setStatus(ctx context.Context, orgID, actorID, principalID, st
 
 // afterStatus is the audit entry's after: the status, and the teams the account
 // was taken off when it was suspended.
-func afterStatus(status string, offTeams []string) map[string]any {
+func afterStatus(status string, offTeams, offCaps []string) map[string]any {
 	after := map[string]any{"status": status}
+	if len(offCaps) > 0 {
+		after["removed_capabilities"] = offCaps
+	}
 	if len(offTeams) > 0 {
 		after["removed_from_teams"] = offTeams
 	}

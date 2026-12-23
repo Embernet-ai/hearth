@@ -40,6 +40,23 @@ func personByEmail(ctx context.Context, db *pgxpool.Pool, orgID, email string) (
 	return id, nil
 }
 
+// personByEmailAnyStatus finds a person in the org by sign-in email whatever their status, so a grant a suspended
+// account left behind can still be taken back.
+func personByEmailAnyStatus(ctx context.Context, db *pgxpool.Pool, orgID, email string) (string, error) {
+	var id string
+	err := db.QueryRow(ctx, `
+		SELECT p.id::text FROM principals p
+		  LEFT JOIN user_identities u ON u.principal_id = p.id
+		  LEFT JOIN local_credentials l ON l.principal_id = p.id
+		 WHERE p.org_id = $1
+		   AND lower(COALESCE(u.email::text, l.email::text)) = lower($2)
+		 ORDER BY (p.status = 'active') DESC LIMIT 1`, orgID, email).Scan(&id)
+	if err != nil {
+		return "", fmt.Errorf("find %s: %w", email, err)
+	}
+	return id, nil
+}
+
 func runPersonTime(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("person-time", flag.ExitOnError)
 	dsn := envFlag(fs, "dsn", "HEARTH_DATABASE_URL", "Postgres URL, or HEARTH_DATABASE_URL")
