@@ -12,7 +12,7 @@
     if (!root || root.hearthSheet) { return; }
     root.hearthSheet = true;
     var docId = root.dataset.sheet, canEdit = root.dataset.edit === "1";
-    var state = { sel: { r: 0, c: 0, r2: 0, c2: 0 }, peers: [], me: "", editing: null, scrollTop: 0, dragging: false, ev: null, status: "", view: "", fill: null };
+    var state = { sel: { r: 0, c: 0, r2: 0, c2: 0 }, peers: [], me: "", editing: null, scrollTop: 0, scrollLeft: 0, dragging: false, ev: null, status: "", view: "", fill: null };
     var doc = S.emptyGrid(), grid = doc, active = ""; // the whole sheet, the tab on show, and its ID (empty for the first)
     var session;
 
@@ -319,7 +319,16 @@
       var s = norm(state.sel);
       var peerCells = {};
       state.peers.forEach(function (p) { if (p.id !== state.me && p.cell) { peerCells[p.cell] = p; } });
-      var colList = L.cols, fl = L.fl;
+      var fl = L.fl;
+      // only the columns on show are drawn (a sheet reaches column ZZZ, 18,278 of them); the table sits at the width the skipped ones take
+      var colList = [], skipW = 0, totW = HEAD_W, sl = state.scrollLeft || 0, vw = scroller.clientWidth || 1200, xx = HEAD_W, ci, cw0, cc0, edgeL = sl - 240, edgeR = sl + vw + 240;
+      for (ci = 0; ci < L.cols.length; ci++) {
+        cc0 = L.cols[ci]; cw0 = colW(cc0);
+        if (cc0 < fc || (xx + cw0 > edgeL && xx < edgeR)) { colList.push(cc0); } else if (xx + cw0 <= edgeL) { skipW += cw0; }
+        xx += cw0;
+      }
+      totW = xx;
+      spacer.style.width = totW + "px"; table.style.left = skipW + "px";
       // columns frozen on the left stick at their running offset
       var leftAt = {}, run = HEAD_W, li;
       for (li = 0; li < colList.length; li++) { leftAt[colList[li]] = run; run += colW(colList[li]); }
@@ -807,7 +816,7 @@
     function switchTo(id) {
       if (id === active) { return; }
       active = id; show(doc); ev = null;
-      state.sel = { r: 0, c: 0, r2: 0, c2: 0 }; state.editing = null; scroller.scrollTop = 0; scroller.scrollLeft = 0; state.scrollTop = 0;
+      state.sel = { r: 0, c: 0, r2: 0, c2: 0 }; state.editing = null; scroller.scrollTop = 0; scroller.scrollLeft = 0; state.scrollTop = 0; state.scrollLeft = 0;
       draw();
     }
     function ask(label, def) { var v = window.prompt(label, def || ""); return v === null ? null : v.trim(); }
@@ -921,6 +930,14 @@
     });
     fx.addEventListener("blur", function () { if (state.editing !== null) { commit(null); } });
 
+    // bring a column into view sideways, past the frozen ones
+    function showCol(c) {
+      var L = layout(), fc = Math.min(grid.fc || 0, colsN()), x = HEAD_W, fw = 0, i, left = 0, w = 0;
+      if (c < fc) { return; }
+      for (i = 0; i < L.cols.length; i++) { var q = L.cols[i], qw = colW(q); if (q < fc) { fw += qw; } if (q === c) { left = x; w = qw; break; } x += qw; }
+      if (left < scroller.scrollLeft + HEAD_W + fw) { scroller.scrollLeft = Math.max(0, left - HEAD_W - fw); } else if (left + w > scroller.scrollLeft + scroller.clientWidth) { scroller.scrollLeft = left + w - scroller.clientWidth + 4; }
+      state.scrollLeft = scroller.scrollLeft;
+    }
     function go(dr, dc, extend) {
       var r0 = extend ? state.sel.r2 : state.sel.r, c0 = extend ? state.sel.c2 : state.sel.c;
       var r = Math.max(0, Math.min(rowsN() - 1, r0 + dr));
@@ -930,6 +947,7 @@
       if (extend) { state.sel.r2 = r; state.sel.c2 = c; } else { state.sel = { r: r, c: c, r2: r, c2: c }; }
       var top = topOf(r), h = scroller.clientHeight - ROW_H * 2;
       if (top < scroller.scrollTop) { scroller.scrollTop = top; } else if (top > scroller.scrollTop + h) { scroller.scrollTop = top - h; }
+      showCol(c);
       ping(); draw();
     }
 
@@ -984,7 +1002,7 @@
       }
       document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
     }
-    scroller.addEventListener("scroll", function () { state.scrollTop = scroller.scrollTop; draw(); });
+    scroller.addEventListener("scroll", function () { state.scrollTop = scroller.scrollTop; state.scrollLeft = scroller.scrollLeft; draw(); });
 
     // ---- keyboard: the shortcuts Google Sheets has ----
     var pasteNext = "";
