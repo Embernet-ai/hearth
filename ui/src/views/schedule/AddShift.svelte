@@ -3,6 +3,7 @@
   // Add a shift, one day or repeating, for any of the people picked or for nobody (an open shift). When the server refused a form it
   // sends it back with everything that was in it and the reason, and this draws it again as it was.
   import Keep from './Keep.svelte';
+  import { anchored } from '../../lib/anchored';
   let { s, date = '', rowKey = '', cls = 'sched-pop sched-detail' }: { s: any; date?: string; rowKey?: string; cls?: string } = $props();
   const back = $derived(s?.Add ?? null);
   // Who starts picked: the people of a refused form; else the row of the grid's cell (when it is a person's); else the person
@@ -16,7 +17,7 @@
   const mins = [0, 15, 30, 45, 60];
 </script>
 
-<div class={cls}>
+<div class={cls} use:anchored={{ prefer: 'below', align: 'start', off: cls.includes('sched-inline') }}>
   {#if back?.Error}<p class="err" role="alert" data-add-error>{back.Error}</p>{/if}
   <form method="post" action="/schedule/shifts" class="stack">
     {#if date}<input type="hidden" name="date" value={date} />{:else}<label>Date <input type="date" name="date" value={back?.Date || s?.Anchor} required /></label>{/if}

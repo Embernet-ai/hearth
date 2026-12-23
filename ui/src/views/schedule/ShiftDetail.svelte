@@ -3,11 +3,12 @@
   // One shift: what it is, and what the signed-in person may do with it. A manager changes or removes it, its person confirms
   // or declines it or gives it away, and anybody else asks to take it when it is open.
   import Keep from './Keep.svelte';
+  import { anchored } from '../../lib/anchored';
   let { s, sh, cls = 'sched-pop sched-detail' }: { s: any; sh: any; cls?: string } = $props();
   const manage = $derived(!!s?.Caps?.Manage);
 </script>
 
-<div class={cls}>
+<div class={cls} use:anchored={{ prefer: 'below', align: 'start', off: cls.includes('sched-inline') }}>
   <p class="small">{sh.DayLabel} at {sh.SiteName} · {sh.HoursText}{sh.BreakMinutes ? ' with a ' + sh.BreakMinutes + ' min break' : ''}{sh.Draft ? ' · not published' : ''}</p>
   {#if sh.Notes}<p class="muted small">{sh.Notes}</p>{/if}
   {#if manage}

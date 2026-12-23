@@ -1,6 +1,7 @@
 <script lang="ts" module>
   // @ts-nocheck
   import { F, S, A } from '../../lib/gofuncs';
+  import { anchored } from '../../lib/anchored';
   // Show only one kind of timeline entry. The entries stay on the page, so the filter needs no round trip and is undone by "All".
   function filterTimeline(btn, kind) {
     const box = btn.closest('[data-timeline-box]');
@@ -124,7 +125,7 @@
   {/each}
   <details  class="moretypes"  data-more-types>
     <summary  class={"chip" + (dot?.TypeSel === "none" ? " on" : "")}>More types</summary>
-    <div  class="menu">
+    <div  class="menu"  use:anchored={{ prefer: 'below', align: 'start' }}>
       {#each rest as tc}<a  class="chip"  href={href(tc.Type.Key)}  data-type-chip={tc.Type.Key}>{tc.Type.Label}</a>{/each}
       <a  class={"chip" + (dot?.TypeSel === "none" ? " on" : "")}  href={href("none")}  data-type-chip="none">No type yet</a>
     </div>
@@ -135,7 +136,7 @@
 {#snippet crmmore(dot, o)}
 <details  class="moremenu"  data-more>
   <summary  class="chip">More</summary>
-  <div  class="menu">
+  <div  class="menu"  use:anchored={{ prefer: 'below', align: 'end' }}>
     {#if o?.exportURL}<a  href={o.exportURL}>Export CSV</a>{/if}
     <a  href="/crm/import">Import CSV</a>
     <a  href="/crm/favorites">Favorites</a>

@@ -3,6 +3,7 @@
   // The location, the grouping, the range and the view, for the screens that are drawn over a range of days.
   import { href, sections } from './lib';
   import Keep from './Keep.svelte';
+  import { anchored } from '../../lib/anchored';
   let { s, pg, group = true }: { s: any; pg: any; group?: boolean } = $props();
   const path = $derived(sections.find((x) => x.key === s?.Section)?.path ?? '/schedule');
   const go = (over: Record<string, string>) => href(s, path, over);
@@ -49,7 +50,7 @@
     <div class="row sched-actions">
       <details class="sched-pop">
         <summary class="ghost small">Templates</summary>
-        <form method="post" action="/schedule/templates" class="stack">
+        <form method="post" action="/schedule/templates" class="stack" use:anchored={{ prefer: 'below', align: 'start' }}>
           <input type="hidden" name="week" value={s?.WeekISO} />
           <input type="hidden" name="site" value={s?.SiteID} />
           <Keep {s} />
@@ -65,7 +66,7 @@
       </details>
       <details class="sched-pop">
         <summary class="ghost small">Copy week</summary>
-        <form method="post" action="/schedule/copy-week" class="stack">
+        <form method="post" action="/schedule/copy-week" class="stack" use:anchored={{ prefer: 'below', align: 'start' }}>
           <input type="hidden" name="site" value={s?.SiteID} />
           <input type="hidden" name="to" value={s?.WeekISO} />
           <Keep {s} />
