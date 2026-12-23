@@ -1637,21 +1637,44 @@ class Session {
     }
     size.addEventListener('change', sync)
     sync()
-    this.dialog('Page setup', body, () =>
-      this.setPage({
-        view: view.value,
-        size: size.value,
-        w: +w.value,
-        h: +h.value,
-        orient: orient.value,
-        mt: +mt.value,
-        mb: +mb.value,
-        ml: +ml.value,
-        mr: +mr.value,
-        color: theme.checked ? '' : color.value,
-        start: Math.round(+start.value),
-      }),
-    )
+    const fromFields = () => ({
+      view: view.value,
+      size: size.value,
+      w: +w.value,
+      h: +h.value,
+      orient: orient.value,
+      mt: +mt.value,
+      mb: +mb.value,
+      ml: +ml.value,
+      mr: +mr.value,
+      color: theme.checked ? '' : color.value,
+    })
+    const d = this.dialog('Page setup', body, () => this.setPage({ ...fromFields(), start: Math.round(+start.value) }))
+    // Set as default: the next new document opens with these sheets, as in Google Docs
+    const def = document.createElement('button')
+    def.type = 'button'
+    def.className = 'ghost'
+    def.textContent = 'Set as default'
+    def.addEventListener('click', () => {
+      try {
+        window.localStorage.setItem('hearth.docs.defaultPage', JSON.stringify(fromFields()))
+        this.setPage({ ...fromFields(), start: Math.round(+start.value) })
+      } catch (_) {
+        /* the browser refused: nothing is saved */
+      }
+      d.close()
+    })
+    d.querySelector('.rd-dialog-row').appendChild(def)
+  }
+
+  // a new, empty document takes the page setup the person saved with Set as default
+  useDefaultPage() {
+    try {
+      const v = JSON.parse(window.localStorage.getItem('hearth.docs.defaultPage') || 'null')
+      if (v && typeof v === 'object') this.setPage(v)
+    } catch (_) {
+      /* none saved */
+    }
   }
 
   headerFooterDialog() {
