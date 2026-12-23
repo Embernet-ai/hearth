@@ -2455,6 +2455,22 @@
     var zoomSel = el("select"); zoomSel.setAttribute("aria-label", "Zoom");
     [50, 75, 90, 100, 125, 150, 200].forEach(function (z) { var o = el("option", "", z + "%"); o.value = String(z); zoomSel.appendChild(o); }); zoomSel.value = "100";
     zoomSel.addEventListener("change", function () { setZoom(+zoomSel.value / 100); scroller.focus(); });
+    // Ctrl+wheel and a pinch zoom the grid, not the browser's page, one menu level at a time, and the cell under the pointer stays under it
+    var wheelAcc = 0;
+    scroller.addEventListener("wheel", function (e) {
+      if (!e.ctrlKey && !e.metaKey) { return; }
+      e.preventDefault();
+      wheelAcc += e.deltaMode !== 0 ? e.deltaY * 50 : e.deltaY;
+      if (Math.abs(wheelAcc) < 40) { return; }
+      var dir = wheelAcc < 0 ? 1 : -1; wheelAcc = 0;
+      var levels = [50, 75, 90, 100, 125, 150, 200], cur = Math.round(ZOOM * 100), i = levels.indexOf(cur);
+      var nx = levels[Math.max(0, Math.min(levels.length - 1, i + dir))];
+      if (nx === cur) { return; }
+      var sr = scroller.getBoundingClientRect(), px = e.clientX - sr.left, py = e.clientY - sr.top, k = nx / cur;
+      setZoom(nx / 100); zoomSel.value = String(nx); paint();
+      scroller.scrollTop = Math.max(0, (scroller.scrollTop + py) * k - py); scroller.scrollLeft = Math.max(0, (scroller.scrollLeft + px) * k - px);
+      state.scrollTop = scroller.scrollTop; state.scrollLeft = scroller.scrollLeft; draw();
+    }, { passive: false });
     tbBtn("undo", "Undo (Ctrl+Z)", doUndo); tbBtn("redo", "Redo (Ctrl+Y)", doRedo); tbBtn("print", "Print (Ctrl+P)", printPdf, true);
     tbBtn("paint", "Paint format (copy the look of the selected cell, then click where it goes)", paintFormat);
     tsep(); ctxbar.appendChild(zoomSel); HC.adopt(zoomSel, { tip: "Zoom", width: "4.4rem" }); tsep();

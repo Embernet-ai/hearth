@@ -967,6 +967,9 @@
       var c = el("button", "ghost small", "Close"); c.type = "button"; c.addEventListener("click", function () { o.remove(); }); box.appendChild(c);
       o.appendChild(box); o.addEventListener("click", function (e) { if (e.target === o) { o.remove(); } }); document.body.appendChild(o);
     }
+    btn(tools, "Zoom in", "Zoom the slide in (Ctrl+scroll up, or pinch)", function () { slideZoomStep(1); }, "", true);
+    btn(tools, "Zoom out", "Zoom the slide out (Ctrl+scroll down, or pinch)", function () { slideZoomStep(-1); }, "", true);
+    btn(tools, "Fit slide", "Fit the slide to the window", function () { slideZoomTo(1); }, "", true);
     btn(tools, "High contrast", "Draw the menus, toolbar and focus marks in high contrast", function () { root.classList.toggle("dk-hc"); try { window.localStorage.setItem("hearth.hc", root.classList.contains("dk-hc") ? "1" : "0"); } catch (x) { /* storage off */ } st.status = root.classList.contains("dk-hc") ? "High contrast is on." : "High contrast is off."; draw(); }, "", true);
     if (window.localStorage && window.localStorage.getItem("hearth.hc") === "1") { root.classList.add("dk-hc"); }
     btn(tools, "Accessibility check", "List the pictures and shapes that have no description for a screen reader", function () {
@@ -1448,7 +1451,7 @@
     var MENUS = [
       ["File", ["!Rename", "!All presentations", "|", "Templates", "|", "Download", "Publish to the web", "|", "!Version history", "!Move to trash", "|", "!Print"]],
       ["Edit", ["@Undo", "@Redo", "|", "Cut", "Copy", "Paste", "!Select all", "Remove", "|", "Find"]],
-      ["View", ["@Present", "From start", "Presenter view", "|", "Sorter", "Master", "Edit layouts", "Comments", "Questions", "|", "Suggesting", "Review suggestions", "|", "High contrast"]],
+      ["View", ["@Present", "From start", "Presenter view", "|", "Sorter", "Master", "Edit layouts", "Comments", "Questions", "|", "Suggesting", "Review suggestions", "|", "Zoom in", "Zoom out", "Fit slide", "|", "High contrast"]],
       ["Insert", ["+ Slide", "New slide with layout", "Slide number", "|", "Text", "Shape", "Line", "Arrow", "Elbow connector", "Curved connector", "Insert table", "Diagram", "Word art", "|", "Picture", "From Hearth files", "By link", "Video", "Audio", "From Sheets", "|", "@Link", "Comment", "|", "Equation", "Special characters"]],
       ["Format", ["@Bold", "@Italic", "@Underline", "@Strikethrough", "|", "@Bullets", "@Numbers", "@Align left", "@Align center", "@Align right", "Top", "Middle", "Bottom", "|", "Text fit", "Spacing", "Space before", "Space after", "Increase indent", "Decrease indent", "First line indent", "Superscript", "Subscript", "|", "Weight", "Dash", "Arrowhead", "Transparency", "Shadow", "Gradient", "L:Gradient end", "|", "L:Background", "Background gradient", "L:Background end", "Background image", "Background from files", "Remove background image", "All slides", "|", "Image mask", "Crop", "Crop handles", "Brightness", "Contrast", "Gray", "Recolor", "|", "Connector start side", "Connector end side", "Attach connector", "Detach connector", "|", "|", "Alt text", "Edit equation", "Autoplay", "Loop", "Start/stop", "|", "Merge right", "Merge down", "Unmerge", "Row above", "Row below", "Column left", "Column right", "Delete row", "Delete column", "Header row", "L:Cell fill", "L:Border color", "Border weight", "Border dash", "Distribute rows", "Distribute columns"]],
       ["Slide", ["Duplicate", "Delete slide", "Skip", "|", "Move up", "Move down", "|", "Theme", "Slide size", "|", "Transition", "Animation", "Start", "By paragraph"]],
@@ -1984,7 +1987,7 @@
     }
 
     // painting
-    var queued = false, stageScale = 1, guides = [];
+    var queued = false, stageScale = 1, slideZoom = 1, guides = [];
     function draw() { if (st.busy) { return; } if (queued) { return; } queued = true; requestAnimationFrame(function () { queued = false; paint(); }); }
     function onSlide(sl) { return st.peers.filter(function (p) { return p.id !== st.me && p.cell && p.cell.split("|")[0] === sl.id; }); }
     var dragFrom = -1;
@@ -2027,7 +2030,9 @@
       var focusId = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("dk-el") && stageBox.contains(document.activeElement) ? document.activeElement.dataset.id : "";
       stageBox.textContent = "";
       if (!s) { stageBox.appendChild(el("p", "muted", canEdit ? "No slides. Add one." : "This deck has no slides.")); notes.value = ""; return; }
-      var avail = Math.max(240, stageBox.clientWidth || 880); if (stageBox.clientHeight > 120 && stageBox.closest("main.ed")) { avail = Math.max(240, Math.min(avail, Math.floor(stageBox.clientHeight * deck.w / deck.h))); } else { avail = Math.min(avail, 1280); }
+      var avail = Math.max(240, stageBox.clientWidth || 880); var zoomed = slideZoom !== 1; if (stageBox.clientHeight > 120 && stageBox.closest("main.ed")) { avail = Math.max(240, Math.min(avail, Math.floor(stageBox.clientHeight * deck.w / deck.h))); } else { avail = Math.min(avail, 1280); }
+      if (zoomed) { avail = Math.round(avail * slideZoom); }
+      stageBox.classList.toggle("zoomed", zoomed);
       stageScale = avail / deck.w;
       var frame = el("div", "dk-frame"); frame.style.width = avail + "px"; frame.style.height = (deck.h * stageScale) + "px";
       var canvas = drawSlide(deck, s); canvas.style.transform = "scale(" + stageScale + ")"; canvas.style.transformOrigin = "0 0";
@@ -2067,6 +2072,28 @@
       if (fid) { var fn = canvas.querySelector('[data-id="' + fid + '"]'); if (fn && !st.busy) { fn.focus({ preventScroll: true }); } }
       spellPass(canvas); sgRender();
     }
+    // Ctrl+wheel and a pinch zoom the slide, not the browser's page; 100% is the slide fitted to the window, and the point under the pointer stays under it
+    var SLIDE_ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+    function slideZoomTo(z, cx, cy) {
+      z = Math.max(0.5, Math.min(3, Math.round(z * 100) / 100));
+      var fr = stageBox.querySelector(".dk-frame"), r0 = fr ? fr.getBoundingClientRect() : null, k0 = slideZoom;
+      if (cx === undefined && r0) { var sb = stageBox.getBoundingClientRect(); cx = sb.left + sb.width / 2; cy = sb.top + sb.height / 2; }
+      slideZoom = z; paint();
+      var fr1 = stageBox.querySelector(".dk-frame");
+      if (r0 && fr1) { var r1 = fr1.getBoundingClientRect(), u = (cx - r0.left) / r0.width, v = (cy - r0.top) / r0.height; stageBox.scrollLeft += r1.left + u * r1.width - cx; stageBox.scrollTop += r1.top + v * r1.height - cy; }
+      st.status = "Zoom " + Math.round(z * 100) + "%"; status.textContent = st.status;
+      return k0;
+    }
+    function slideZoomStep(dir, cx, cy) {
+      var next = dir > 0 ? SLIDE_ZOOMS.filter(function (x) { return x > slideZoom + 0.001; })[0] : SLIDE_ZOOMS.filter(function (x) { return x < slideZoom - 0.001; }).pop();
+      if (next) { slideZoomTo(next, cx, cy); }
+    }
+    stageBox.addEventListener("wheel", function (e) {
+      if (!e.ctrlKey && !e.metaKey) { return; }
+      e.preventDefault();
+      if (e.deltaMode !== 0 || Math.abs(e.deltaY) >= 50) { slideZoomStep(e.deltaY < 0 ? 1 : -1, e.clientX, e.clientY); }
+      else { var nz = Math.max(0.5, Math.min(3, slideZoom * Math.exp(-e.deltaY * 0.01))); if (Math.round(nz * 100) !== Math.round(slideZoom * 100)) { slideZoomTo(nz, e.clientX, e.clientY); } }
+    }, { passive: false });
     window.addEventListener("resize", draw); if (window.ResizeObserver) { var roW = 0, roH = 0; new ResizeObserver(function () { if (Math.abs(stageBox.clientWidth - roW) > 1 || Math.abs(stageBox.clientHeight - roH) > 1) { roW = stageBox.clientWidth; roH = stageBox.clientHeight; draw(); } }).observe(stageBox); }
 
     function snapTargets(excl) {

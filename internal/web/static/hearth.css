@@ -2258,3 +2258,6 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 @font-face { font-family: "Merriweather"; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/merriweather-latin-700-normal.woff2) format("woff2"); }
 @font-face { font-family: "Merriweather"; font-style: italic; font-weight: 700; font-display: swap; src: url(fonts/merriweather-latin-700-italic.woff2) format("woff2"); }
 /* fonts:end */
+
+.dk-stage-box.zoomed { overflow: auto; flex: 1 1 auto; min-height: 0; }
+.dk-stage-box.zoomed .dk-frame { flex: none; margin: 0 auto; }
