@@ -227,7 +227,7 @@ describe('positions, locations, settings and payroll', () => {
     expect(on('locations', { Site: schedule().Sites[0], SiteID: 'site1' }).querySelector('.loc-panel form[action="/schedule/sites/site1"]')).not.toBeNull();
   });
   test('a manager adds a location from the page, and the company is always picked', () => {
-    const closed = on('locations', { Site: schedule().Sites[0], Companies: [{ ID: 'c1', Name: 'Steel Co' }] });
+    const closed = on('locations', { Site: schedule().Sites[0], SiteID: '', Companies: [{ ID: 'c1', Name: 'Steel Co' }] });
     expect([...closed.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'New location')).toBe(true);
     expect(closed.querySelector('form[action="/schedule/sites"]')).toBeNull();
     const d = on('locations', { Site: schedule().Sites[0], AddOpen: true, Companies: [{ ID: 'c1', Name: 'Steel Co' }, { ID: 'c2', Name: 'Acme' }] });
