@@ -227,6 +227,9 @@ func (s *Server) deptTiles(ctx context.Context, id *auth.Identity, spaceID strin
 		s.log.WarnContext(ctx, "dept tiles: space tree", "error", err)
 		return nil
 	}
+	if ws, err := s.plant.WorkspaceFor(ctx, id.OrgID, id.Subjects); err == nil {
+		tree = ws.Filter(tree)
+	}
 	found := false
 	for _, sp := range tree {
 		if sp.ID == spaceID {

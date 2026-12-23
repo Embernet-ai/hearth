@@ -338,6 +338,14 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, req listRequ
 	id := auth.From(r.Context())
 	ctx := r.Context()
 
+	// A department's page is a workspace: a department that is not one this person works in (Executive, to somebody filed in Finance, or
+	// a sibling) does not open, whatever address was typed.
+	if req.query.SpaceID != nil && id != nil && s.plant != nil {
+		if ws, err := s.plant.WorkspaceFor(ctx, id.OrgID, id.Subjects); err == nil && !ws.Allows(*req.query.SpaceID) {
+			s.fail(w, r, http.StatusNotFound, "That department is not part of your workspace.")
+			return
+		}
+	}
 	// The toggle: Mine, or the wider view this person may have. It is settled first, because it decides who the Viewing picker starts on.
 	var toggle *ScopeToggle
 	if id2, t, status, msg := s.resolveScope(r, id, &req); status != 0 {

@@ -1345,6 +1345,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	// bar, where a 500 is nothing at all.
 	if p.Identity != nil && s.plant != nil && p.Org == nil {
 		if flat, err := s.plant.SpaceTree(r.Context(), p.Identity.OrgID, p.Identity.Subjects); err == nil {
+			// A department is a workspace of its own: somebody filed in Finance sees Finance, not Executive or Sales.
+			if ws, err := s.plant.WorkspaceFor(r.Context(), p.Identity.OrgID, p.Identity.Subjects); err == nil {
+				flat = ws.Filter(flat)
+			}
 			p.Org = buildOrgTree(flat, p.SpaceID)
 			if p.SpaceID != "" && p.Crumbs == nil {
 				p.Crumbs = spaceCrumbs(flat, p.SpaceID)
