@@ -52,3 +52,19 @@ describe('loadPage', () => {
     expect(n).toBe(1);
   });
 });
+
+describe('a protocol-relative path', () => {
+  test.each([['//', '/'], ['///x', '/x'], ['//tasks?a=1', '/tasks?a=1'], ['/tasks', '/tasks']])('%s is fetched as %s, never as a host-less URL', async (given, want) => {
+    const seen: string[] = [];
+    vi.stubGlobal('fetch', (p: string) => { seen.push(p); return Promise.resolve(ok()); });
+    await loadPage(given);
+    expect(seen).toEqual([want]);
+  });
+});
+
+describe('a signed-out fetch that the browser refuses', () => {
+  test('a network TypeError (a cross-origin sign-in redirect) reaches the caller as a TypeError, which the app answers by opening the address itself', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    await expect(loadPage('/')).rejects.toBeInstanceOf(TypeError);
+  });
+});

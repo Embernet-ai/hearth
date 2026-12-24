@@ -57,12 +57,14 @@
         })
         .catch((err) => {
           if (ctl.signal.aborted) return;
+          // The real cause goes to the console, so a screen that says only "could not be reached" can be traced.
+          console.error('hearth: page load failed', want, err);
           // A page already on the screen stays; the failure to refresh it is not shown over it.
           if (seen) return;
           // The page could not be had as data. With no signal the service worker answers with the page it last saved (HTML) or its
           // no-signal page; the server's own answer is what knows how to show those, so go there rather than leave a dead end.
           // Once: a second failure for the same address is shown, not retried forever.
-          if (err instanceof PageError && /not page data/.test(err.message) && askedFor !== want) { askedFor = want; try { sessionStorage.setItem('hearth.asked', want); } catch { /* nothing remembered */ } location.replace(want); return; }
+          if (((err instanceof PageError && /not page data/.test(err.message)) || (err instanceof TypeError && navigator.onLine)) && askedFor !== want) { askedFor = want; try { sessionStorage.setItem('hearth.asked', want); } catch { /* nothing remembered */ } location.replace(want); return; }
           failure = err instanceof PageError ? err.message : 'Hearth could not be reached. Check the connection and try again.';
         })
         .finally(() => {
