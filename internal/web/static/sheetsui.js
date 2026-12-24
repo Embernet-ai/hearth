@@ -406,6 +406,8 @@
             if (v.k === "e") { td.classList.add("err"); }
           }
           var look = (grid.cond && grid.cond.length && evaluator().pre) ? evaluator().pre.look(a) : null;
+          var tb = tableCell(ar, ac);
+          if (tb) { td.classList.add(tb.head ? "tbl-h" : "tbl-d"); if (tb.alt) { td.classList.add("tbl-alt"); } td.style.setProperty("--tbl", tb.color); }
           if (f) { style(td, f, color); }
           if (look) { style(td, look, color); }
           if (td.classList.contains("angled") && td.firstChild && td.firstChild.nodeType === 3) { var sp = el("span", "angled-text", td.textContent); td.textContent = ""; td.appendChild(sp); }
@@ -907,6 +909,7 @@
         if (ck.s === "no") { state.status = ck.help || "That value is not allowed in " + a + "."; scroller.focus(); draw(); return; }
         if (ck.s === "warn") { state.status = ck.help || "That value does not fit the rule for " + a + "."; }
         setCells([{ c: a, v: v }]);
+        if (v !== "") { growTable(a); }
       }
       scroller.focus();
       if (move) { go(move.r, move.c); } else { draw(); }
@@ -1410,6 +1413,54 @@
       if (grid.filter) { send({ t: "filter" }); return; }
       send({ t: "filter", filter: blockToFilter() });
     }
+    // ---- tables: Convert to table (Ctrl+Alt+T) names a block, bands its rows and puts the filter buttons on its header ----
+    // sendTogether sends edits that are one act to the person, so one undo takes all of them back
+    function sendTogether(list) {
+      var n0 = undoS.length; list.forEach(send);
+      if (undoS.length >= n0 + 2) { var merged = []; undoS.splice(n0).reverse().forEach(function (x) { merged = merged.concat(x); }); undoS.push(merged); }
+    }
+    function tableBlocks() { return (grid.tables || []).map(function (t) { return { t: t, b: S.rangesOf(t.range)[0] }; }).filter(function (x) { return x.b; }); }
+    function tableCell(r, c) {
+      var list = grid.tables; if (!list || !list.length) { return null; }
+      for (var i = 0; i < list.length; i++) {
+        var b = S.rangesOf(list[i].range)[0];
+        if (b && r >= b.r1 && r <= b.r2 && c >= b.c1 && c <= b.c2) { return { head: r === b.r1, alt: !list[i].noband && r > b.r1 && (r - b.r1) % 2 === 0, color: list[i].color || "#1c7ed6" }; }
+      }
+      return null;
+    }
+    function tableAtSel() { var q = norm(state.sel), l = tableBlocks(), i; for (i = 0; i < l.length; i++) { if (q.r1 >= l[i].b.r1 && q.r2 <= l[i].b.r2 && q.c1 >= l[i].b.c1 && q.c2 <= l[i].b.c2) { return l[i]; } } return null; }
+    function nextTableName() { var n = 1, names = (grid.tables || []).map(function (t) { return t.name.toLowerCase(); }); while (names.indexOf("table" + n) >= 0) { n++; } return "Table" + n; }
+    function convertToTable() {
+      if (!canEdit) { return; }
+      if (tableAtSel()) { state.status = "That block is already a table."; draw(); return; }
+      var b = blockToFilter(), rng = S.addr(b.r1, b.c1) + ":" + S.addr(b.r2, b.c2), hit = tableBlocks().some(function (x) { return x.b.r1 <= b.r2 && x.b.r2 >= b.r1 && x.b.c1 <= b.c2 && x.b.c2 >= b.c1; });
+      if (hit) { state.status = "That block runs into another table."; draw(); return; }
+      var id = "t" + Date.now().toString(36);
+      var ops = [{ t: "table", id: id, table: { id: id, name: nextTableName(), range: rng } }];
+      if (!grid.filter) { ops.push({ t: "filter", filter: { r1: b.r1, c1: b.c1, r2: b.r2, c2: b.c2 } }); }
+      sendTogether(ops);
+      state.status = "Made a table over " + rng + "."; draw();
+    }
+    function removeTable() { var x = tableAtSel(); if (!x) { state.status = "Select a cell in a table first."; draw(); return; } var ops = [{ t: "table", id: x.t.id }]; if (grid.filter && grid.filter.r1 === x.b.r1 && grid.filter.c1 === x.b.c1 && grid.filter.r2 === x.b.r2 && grid.filter.c2 === x.b.c2) { ops.push({ t: "filter" }); } sendTogether(ops); state.status = "Removed the table " + x.t.name + "; its cells stay."; draw(); }
+    function renameTable() {
+      var x = tableAtSel(); if (!x) { state.status = "Select a cell in a table first."; draw(); return; }
+      var nm = window.prompt("Table name", x.t.name); if (nm === null) { return; }
+      nm = nm.trim(); if (!nm) { return; }
+      var nt = clone(x.t); nt.name = nm; send({ t: "table", id: x.t.id, table: nt });
+    }
+    function bandTable() { var x = tableAtSel(); if (!x) { state.status = "Select a cell in a table first."; draw(); return; } var nt = clone(x.t); if (nt.noband) { delete nt.noband; } else { nt.noband = true; } send({ t: "table", id: x.t.id, table: nt }); }
+    // a value typed straight under a table makes the table one row longer, and its filter with it
+    function growTable(a) {
+      var p = S.parseAddr(a); if (!p) { return; }
+      tableBlocks().forEach(function (x) {
+        if (p.r !== x.b.r2 + 1 || p.c < x.b.c1 || p.c > x.b.c2) { return; }
+        var nt = clone(x.t); nt.range = S.addr(x.b.r1, x.b.c1) + ":" + S.addr(p.r, x.b.c2);
+        var f = grid.filter, ops = [{ t: "table", id: x.t.id, table: nt }];
+        if (f && f.r1 === x.b.r1 && f.c1 === x.b.c1 && f.r2 === x.b.r2 && f.c2 === x.b.c2) { var nf = clone(f); nf.r2 = p.r; ops.push({ t: "filter", filter: nf }); }
+        sendTogether(ops);
+      });
+    }
+    document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && (e.key === "t" || e.key === "T") && root.isConnected && state.editing === null) { e.preventDefault(); convertToTable(); } });
     function sendFilter(f) {
       if (state.view) { f.id = state.view; send({ t: "fview", id: state.view, filter: f }); } else { delete f.id; delete f.name; send({ t: "filter", filter: f }); }
     }
@@ -2019,7 +2070,7 @@
     function dupe(x) { return x === undefined || x === null ? x : JSON.parse(JSON.stringify(x)); }
     var TABOPS = { addtab: 1, duptab: 1, deltab: 1, rntab: 1, mvtab: 1, tabcolor: 1 };
     // the lists an edit keeps by id: the op, the tab list it lives in, and the field that carries the item
-    var BYID = { cf: ["cond", "cond"], dv: ["valid", "rule"], chart: ["charts", "chart"], pivot: ["pivots", "pivot"], protect: ["prot", "prot"], fview: ["views", "filter"] };
+    var BYID = { cf: ["cond", "cond"], dv: ["valid", "rule"], chart: ["charts", "chart"], pivot: ["pivots", "pivot"], protect: ["prot", "prot"], table: ["tables", "table"], fview: ["views", "filter"] };
     // invert says how to put things back, worked out from the sheet as it is now (before the change goes in)
     function invert(ops) {
       var out = [];
@@ -2410,6 +2461,8 @@
         selSub(p, "Vertical align", "Align/Vertical alignment", pth); selSub(p, "Wrapping", "Align/Text wrapping", pth); selSub(p, "Rotation", "Align/Text rotation", pth);
         K(p, "Align/Indent +", "Increase indent", "", pth); K(p, "Align/Indent -", "Decrease indent", "", pth); sep(p);
         K(p, "Cells/Merge", "Merge cells", "", pth); K(p, "Cells/Unmerge", "Unmerge cells", "", pth); sep(p);
+        row(p, "Convert to table", "Ctrl+Alt+T", convertToTable, false, pth);
+        submenu(p, "Table", function (sp, q) { row(sp, "Rename the table", "", renameTable, false, q); row(sp, "Banded rows on or off", "", bandTable, false, q); row(sp, "Remove the table", "", removeTable, false, q); }, pth); sep(p);
         selSub(p, "Borders", "Borders/Borders", pth); ctl(p, "Borders/Border style", "Border style"); ctl(p, "Borders/Border color", "Border color"); sep(p);
         K(p, "Rules/Format rules", "Conditional formatting", "", pth); sep(p);
         row(p, "Tab color", "", function () { tabColorPanel(active); }, false, pth);
@@ -2582,7 +2635,11 @@
       ["Top, right, bottom, left border", "Alt+Shift+1, 2, 3, 4"], ["Remove borders", "Alt+Shift+6"], ["Outer border", "Alt+Shift+7 or Ctrl+Shift+7"],
       ["Format as decimal, time, date, currency, percent, exponent", "Ctrl+Shift+1 to 6"], ["Insert or edit a note", "Shift+F2"], ["Insert or edit a comment", "Ctrl+Alt+M"],
       ["Open a menu", "Alt+F, E, V, I, O, D, T, N, H"], ["Filter drop-down of the cell", "Ctrl+Alt+R"], ["Sheet menu of the active tab", "Alt+Shift+S"], ["Move focus to the toolbar", "Ctrl+Alt+. or Ctrl+Alt+,"], ["Open the comments", "Ctrl+Alt+Shift+A"], ["Context menu", "Ctrl+Shift+\\ or Shift+F10"],
+<<<<<<< HEAD
       ["Show all formulas", "Ctrl+`"], ["Array formula (while typing)", "Ctrl+Shift+Enter"], ["Absolute or relative reference (while typing)", "F4"], ["Open, fold the formula bar (while typing)", "Ctrl+Down, Ctrl+Up"], ["New line in the cell (while typing)", "Alt+Enter"], ["Edit the cell", "F2"],
+=======
+      ["Show all formulas", "Ctrl+`"], ["Array formula (while typing)", "Ctrl+Shift+Enter"], ["Absolute or relative reference (while typing)", "F4"], ["Convert the range to a table", "Ctrl+Alt+T"], ["Edit the cell", "F2"],
+>>>>>>> 0043a705 (feat(sheets): convert a range to a table with ctrl+alt+t)
       ["Read the column, read the row aloud", "Ctrl+Alt+Shift+C, Ctrl+Alt+Shift+R"], ["Say the sum of the selection", "Alt+Shift+Q"], ["Screen reader note", "Ctrl+Alt+Z"]];
     function openShortcuts() {
       panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Keyboard shortcuts"));

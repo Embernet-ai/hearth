@@ -2262,3 +2262,8 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 
 .dk-stage-box.zoomed { overflow: auto; flex: 1 1 auto; min-height: 0; }
 .dk-stage-box.zoomed .dk-frame { flex: none; margin: 0 auto; }
+
+/* tables (Format > Convert to table): a header in the table's color and quiet banding under it; a cell's own fill still wins */
+.sheet-grid td.tbl-d.in-filter, .sheet-grid td.tbl-d { background: transparent; }
+.sheet-grid td.tbl-h, .sheet-grid td.tbl-h.in-filter { background: color-mix(in srgb, var(--tbl, #1c7ed6) 78%, transparent); color: #fff; font-weight: 600; }
+.sheet-grid td.tbl-alt, .sheet-grid td.tbl-alt.in-filter { background: color-mix(in srgb, var(--tbl, #1c7ed6) 14%, transparent); }

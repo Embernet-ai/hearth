@@ -2255,6 +2255,136 @@
      }
     ]
    }
+  },
+  {
+   "cells": {
+    "A1": "1",
+    "A2": "2",
+    "A3": "=SUM(A1:A2)+A2",
+    "B2": "=A2*2",
+    "C3": "=\"A1\"\u0026A2"
+   },
+   "op": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "rows": 100,
+    "cols": 26,
+    "cells": {
+     "A1": {
+      "v": "1"
+     },
+     "A2": {
+      "v": "2"
+     },
+     "A3": {
+      "v": "=SUM(A1:A2)+A2"
+     },
+     "B2": {
+      "v": "=A2*2"
+     },
+     "C3": {
+      "v": "=\"A1\"\u0026A2"
+     }
+    },
+    "tables": [
+     {
+      "id": "t1",
+      "name": "Sales",
+      "range": "A1:C3"
+     }
+    ]
+   }
+  },
+  {
+   "cells": {
+    "A1": "1",
+    "A2": "2",
+    "A3": "=SUM(A1:A2)+A2",
+    "B2": "=A2*2",
+    "C3": "=\"A1\"\u0026A2"
+   },
+   "op": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "rows": 100,
+    "cols": 26,
+    "cells": {
+     "A1": {
+      "v": "1"
+     },
+     "A2": {
+      "v": "2"
+     },
+     "A3": {
+      "v": "=SUM(A1:A2)+A2"
+     },
+     "B2": {
+      "v": "=A2*2"
+     },
+     "C3": {
+      "v": "=\"A1\"\u0026A2"
+     }
+    }
+   }
+  },
+  {
+   "cells": {
+    "A1": "1",
+    "A2": "2",
+    "A3": "=SUM(A1:A2)+A2",
+    "B2": "=A2*2",
+    "C3": "=\"A1\"\u0026A2"
+   },
+   "op": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "rows": 100,
+    "cols": 26,
+    "cells": {
+     "A1": {
+      "v": "1"
+     },
+     "A2": {
+      "v": "2"
+     },
+     "A3": {
+      "v": "=SUM(A1:A2)+A2"
+     },
+     "B2": {
+      "v": "=A2*2"
+     },
+     "C3": {
+      "v": "=\"A1\"\u0026A2"
+     }
+    },
+    "tables": [
+     {
+      "id": "t2",
+      "name": "Plain",
+      "range": "B2:C3",
+      "noband": true,
+      "color": "#1c7ed6"
+     }
+    ]
+   }
   }
  ],
  "over": [
@@ -3175,6 +3305,72 @@
   },
   {
    "a": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
     "t": "del",
     "axis": "r",
     "at": 1,
@@ -4087,6 +4283,72 @@
   },
   {
    "a": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
     "t": "ins",
     "axis": "c",
     "n": 2
@@ -4912,6 +5174,66 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -5745,6 +6067,66 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -7413,6 +7795,126 @@
   },
   {
    "a": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "a": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "a": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "a": {
     "t": "w",
     "col": "B",
     "px": 200
@@ -8245,6 +8747,66 @@
   },
   {
    "a": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   }
+  },
+  {
+   "a": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   }
+  },
+  {
+   "a": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   }
+  },
+  {
+   "a": {
     "t": "chart",
     "chart": {
      "id": "c1",
@@ -9401,6 +9963,90 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   }
+  },
+  {
+   "a": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   }
+  },
+  {
+   "a": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   }
+  },
+  {
+   "a": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -10240,6 +10886,66 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -11084,6 +11790,66 @@
   {
    "a": {
     "t": "del",
+    "axis": "r",
+    "n": 2
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "del",
+    "axis": "r",
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "r",
+    "n": 2
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "del",
+    "axis": "r",
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "r",
+    "n": 2
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "del",
+    "axis": "r",
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "del",
     "axis": "c",
     "at": 1,
     "n": 3
@@ -11997,6 +12763,72 @@
   },
   {
    "a": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   }
+  },
+  {
+   "a": {
     "t": "ins",
     "axis": "c",
     "at": 1,
@@ -12903,6 +13735,72 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -14078,6 +14976,90 @@
   },
   {
    "a": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   }
+  },
+  {
+   "a": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   }
+  },
+  {
+   "a": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   }
+  },
+  {
+   "a": {
     "t": "w",
     "col": "C",
     "px": 90
@@ -14910,6 +15892,66 @@
   },
   {
    "a": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   }
+  },
+  {
+   "a": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   }
+  },
+  {
+   "a": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   }
+  },
+  {
+   "a": {
     "t": "freeze",
     "rows": 2,
     "cols": 1
@@ -15734,6 +16776,66 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   }
+  },
+  {
+   "a": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   }
+  },
+  {
+   "a": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   }
+  },
+  {
+   "a": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -16900,6 +18002,90 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -18149,6 +19335,96 @@
    "a": {
     "t": "merge",
     "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
      "r1": 0,
      "c1": 2,
      "r2": 0,
@@ -19297,6 +20573,90 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -20707,6 +22067,108 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -22220,6 +23682,114 @@
   },
   {
    "a": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   }
+  },
+  {
+   "a": {
     "t": "cf",
     "id": "k1"
    },
@@ -22970,6 +24540,60 @@
   },
   {
    "a": {
+    "t": "cf",
+    "id": "k1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "cf",
+    "id": "k1"
+   }
+  },
+  {
+   "a": {
+    "t": "cf",
+    "id": "k1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "cf",
+    "id": "k1"
+   }
+  },
+  {
+   "a": {
+    "t": "cf",
+    "id": "k1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "cf",
+    "id": "k1"
+   }
+  },
+  {
+   "a": {
     "t": "sort",
     "merge": {
      "r1": 0,
@@ -24557,6 +26181,126 @@
     },
     "keys": [
      {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   }
+  },
+  {
+   "a": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   }
+  },
+  {
+   "a": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   }
+  },
+  {
+   "a": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
       "col": 1
      }
     ],
@@ -26106,6 +27850,126 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   }
+  },
+  {
+   "a": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   }
+  },
+  {
+   "a": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   }
+  },
+  {
+   "a": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -27032,6 +28896,72 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -28045,6 +29975,78 @@
   {
    "a": {
     "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
     "axis": "c",
     "n": 1
    },
@@ -28867,6 +30869,66 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -29702,6 +31764,66 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -30627,6 +32749,72 @@
     "t": "group",
     "axis": "r",
     "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
     "n": 1,
     "un": true
    },
@@ -31618,6 +33806,78 @@
   },
   {
    "a": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   }
+  },
+  {
+   "a": {
     "t": "fold",
     "axis": "r",
     "n": 3
@@ -32443,6 +34703,66 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   }
+  },
+  {
+   "a": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -33372,6 +35692,72 @@
   },
   {
    "a": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   }
+  },
+  {
+   "a": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   }
+  },
+  {
+   "a": {
     "t": "group",
     "axis": "c",
     "at": 1,
@@ -34275,6 +36661,72 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   }
+  },
+  {
+   "a": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -36037,6 +38489,132 @@
   },
   {
    "a": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
     "t": "filter"
    },
    "b": {
@@ -36695,6 +39273,54 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "filter"
+   }
+  },
+  {
+   "a": {
+    "t": "filter"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "filter"
+   }
+  },
+  {
+   "a": {
+    "t": "filter"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "filter"
+   }
+  },
+  {
+   "a": {
+    "t": "filter"
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -38790,6 +41416,156 @@
   {
    "a": {
     "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "fview",
     "id": "v1"
    },
    "b": {
@@ -39530,6 +42306,60 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "fview",
+    "id": "v1"
+   }
+  },
+  {
+   "a": {
+    "t": "fview",
+    "id": "v1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "fview",
+    "id": "v1"
+   }
+  },
+  {
+   "a": {
+    "t": "fview",
+    "id": "v1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "fview",
+    "id": "v1"
+   }
+  },
+  {
+   "a": {
+    "t": "fview",
+    "id": "v1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -41466,6 +44296,144 @@
   {
    "a": {
     "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "pivot",
     "id": "p1"
    },
    "b": {
@@ -42215,6 +45183,60 @@
   },
   {
    "a": {
+    "t": "pivot",
+    "id": "p1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "pivot",
+    "id": "p1"
+   }
+  },
+  {
+   "a": {
+    "t": "pivot",
+    "id": "p1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "pivot",
+    "id": "p1"
+   }
+  },
+  {
+   "a": {
+    "t": "pivot",
+    "id": "p1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "pivot",
+    "id": "p1"
+   }
+  },
+  {
+   "a": {
     "t": "name",
     "id": "n1",
     "named": {
@@ -43386,6 +46408,90 @@
   {
    "a": {
     "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "name",
     "id": "n1"
    },
    "b": {
@@ -44126,6 +47232,60 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "name",
+    "id": "n1"
+   }
+  },
+  {
+   "a": {
+    "t": "name",
+    "id": "n1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    },
    "out": {
@@ -45300,6 +48460,90 @@
   {
    "a": {
     "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
     "id": "q1"
    },
    "b": {
@@ -46050,6 +49294,60 @@
   {
    "a": {
     "t": "protect",
+    "id": "q1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "protect",
+    "id": "q1"
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
+    "id": "q1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "protect",
+    "id": "q1"
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
+    "id": "q1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "protect",
+    "id": "q1"
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
     "id": "q2",
     "prot": {
      "id": "q2"
@@ -47046,6 +50344,3562 @@
     "id": "q2",
     "prot": {
      "id": "q2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C4"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C2"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "C1:E3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:B3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A4:C6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "del",
+    "axis": "r",
+    "n": 2
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C1"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:A3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:D3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "cf",
+    "id": "k1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "filter"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "fview",
+    "id": "v1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "pivot",
+    "id": "p1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "protect",
+    "id": "q1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "del",
+    "axis": "r",
+    "n": 2
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "cf",
+    "id": "k1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "filter"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "fview",
+    "id": "v1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "pivot",
+    "id": "p1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "protect",
+    "id": "q1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t1"
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t1"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "ins",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B3:C4",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "del",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C2",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "ins",
+    "axis": "c",
+    "n": 2
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "D2:E3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "del",
+    "axis": "c",
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "A2:B3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "D4",
+      "v": "hi"
+     },
+     {
+      "c": "A1",
+      "f": {
+       "b": true
+      }
+     }
+    ]
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "w",
+    "col": "B",
+    "px": 200
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "chart",
+    "chart": {
+     "id": "c1",
+     "type": "bar",
+     "range": "A1:B2"
+    },
+    "id": "c1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "ins",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B5:C6",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "del",
+    "axis": "r",
+    "n": 2
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B1:C1",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "del",
+    "axis": "c",
+    "at": 1,
+    "n": 3
+   },
+   "out": {
+    "t": "noop"
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "ins",
+    "axis": "c",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "C2:D3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "set",
+    "cells": [
+     {
+      "c": "B3",
+      "v": "=A1+A2"
+     }
+    ]
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "w",
+    "col": "C",
+    "px": 90
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "freeze",
+    "rows": 2,
+    "cols": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 0,
+     "r2": 2,
+     "c2": 1
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 1,
+     "c1": 1,
+     "r2": 1,
+     "c2": 1
+    },
+    "un": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "merge",
+    "merge": {
+     "r1": 0,
+     "c1": 2,
+     "r2": 0,
+     "c2": 4
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "cf",
+    "cond": {
+     "id": "k1",
+     "range": "A1:A3",
+     "kind": "gt",
+     "v1": "1",
+     "look": {
+      "bg": "#ffc9c9"
+     }
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "dv",
+    "rule": {
+     "id": "d1",
+     "range": "B2:B4",
+     "kind": "list",
+     "items": [
+      "a",
+      "b"
+     ],
+     "strict": true
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "cf",
+    "id": "k1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 0,
+      "desc": true
+     }
+    ]
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "sort",
+    "merge": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2
+    },
+    "keys": [
+     {
+      "col": 1
+     }
+    ],
+    "header": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "hide",
+    "axis": "r",
+    "at": 1,
+    "n": 2
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "hide",
+    "axis": "r",
+    "at": 2,
+    "n": 1,
+    "un": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "hide",
+    "axis": "c",
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "group",
+    "axis": "r",
+    "at": 1,
+    "n": 1,
+    "un": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "fold",
+    "axis": "r",
+    "n": 3,
+    "un": true
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "group",
+    "axis": "c",
+    "at": 1,
+    "n": 2
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "filter",
+    "filter": {
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 1,
+       "kind": "gt",
+       "v1": "1"
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "filter"
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "fview",
+    "id": "v1",
+    "filter": {
+     "id": "v1",
+     "name": "Big",
+     "r1": 0,
+     "c1": 0,
+     "r2": 2,
+     "c2": 2,
+     "cols": [
+      {
+       "c": 0,
+       "hide": [
+        "1"
+       ]
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "fview",
+    "id": "v1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "pivot",
+    "pivot": {
+     "id": "p1",
+     "src": "A1:C3",
+     "rows": [
+      {
+       "c": 0
+      }
+     ],
+     "vals": [
+      {
+       "c": 1,
+       "fn": "SUM"
+      }
+     ]
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "pivot",
+    "id": "p1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1",
+    "named": {
+     "id": "n1",
+     "name": "Nums",
+     "range": "Sheet1!A1:A2"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "name",
+    "id": "n1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "protect",
+    "id": "q1",
+    "prot": {
+     "id": "q1",
+     "range": "A1:B2",
+     "desc": "x"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "protect",
+    "id": "q1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "protect",
+    "id": "q2",
+    "prot": {
+     "id": "q2"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1",
+    "table": {
+     "id": "t1",
+     "name": "Sales",
+     "range": "A1:C3"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t1"
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   }
+  },
+  {
+   "a": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "b": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
+    }
+   },
+   "out": {
+    "t": "table",
+    "id": "t2",
+    "table": {
+     "id": "t2",
+     "name": "Plain",
+     "range": "B2:C3",
+     "noband": true,
+     "color": "#1c7ed6"
     }
    }
   }
@@ -47633,6 +54487,63 @@
      {
       "id": "q1",
       "range": "A4:A5"
+     }
+    ]
+   }
+  },
+  {
+   "cells": {
+    "A1": "1",
+    "A2": "2",
+    "A3": "=SUM(A1:A2)+A2",
+    "B2": "=A2*2",
+    "C3": "=\"A1\"\u0026A2"
+   },
+   "ops": [
+    {
+     "t": "table",
+     "id": "t1",
+     "table": {
+      "id": "t1",
+      "name": "Sales",
+      "range": "B2:C3"
+     }
+    },
+    {
+     "t": "ins",
+     "axis": "r",
+     "n": 2
+    },
+    {
+     "t": "del",
+     "axis": "c",
+     "n": 1
+    },
+    {
+     "t": "table",
+     "id": "t2",
+     "table": {
+      "id": "t2",
+      "name": "Other",
+      "range": "E1:F4"
+     }
+    },
+    {
+     "t": "del",
+     "axis": "r",
+     "at": 3,
+     "n": 2
+    }
+   ],
+   "out": {
+    "rows": 100,
+    "cols": 25,
+    "cells": {},
+    "tables": [
+     {
+      "id": "t2",
+      "name": "Other",
+      "range": "E1:F3"
      }
     ]
    }

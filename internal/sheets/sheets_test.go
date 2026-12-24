@@ -173,6 +173,7 @@ func TestVectors(t *testing.T) {
 		{T: "pivot", Pivot: &Pivot{ID: "p1", Src: "A1:C3", Rows: []PField{{Col: 0}}, Vals: []PVal{{Col: 1, Fn: "SUM"}}}}, {T: "pivot", ID: "p1"},
 		{T: "name", ID: "n1", Named: &Named{ID: "n1", Name: "Nums", Range: "Sheet1!A1:A2"}}, {T: "name", ID: "n1"},
 		{T: "protect", ID: "q1", Prot: &Protect{ID: "q1", Range: "A1:B2", Desc: "x"}}, {T: "protect", ID: "q1"}, {T: "protect", ID: "q2", Prot: &Protect{ID: "q2"}},
+		{T: "table", ID: "t1", Table: &Table{ID: "t1", Name: "Sales", Range: "A1:C3"}}, {T: "table", ID: "t1"}, {T: "table", ID: "t2", Table: &Table{ID: "t2", Name: "Plain", Range: "B2:C3", NoBand: true, Color: "#1c7ed6"}},
 	}
 	for _, a := range all {
 		for _, b := range all {
@@ -197,6 +198,7 @@ func TestVectors(t *testing.T) {
 		{{T: "group", Axis: "r", At: 0, N: 3}, {T: "group", Axis: "r", At: 1, N: 1}, {T: "fold", Axis: "r", At: 1, N: 1}, {T: "ins", Axis: "r", At: 1, N: 2}, {T: "group", Un: true, Axis: "r", At: 2, N: 1}},
 		{{T: "filter", Filter: &Filter{R1: 0, C1: 0, R2: 2, C2: 2, Cols: []Crit{{Col: 1, Kind: "gt", V1: "1"}, {Col: 2, Hide: []string{"x"}}}}}, {T: "ins", Axis: "c", At: 1, N: 1}, {T: "del", Axis: "c", At: 3, N: 1}, {T: "ins", Axis: "r", At: 0, N: 2}},
 		{{T: "protect", ID: "q1", Prot: &Protect{ID: "q1", Range: "B2:C3"}}, {T: "ins", Axis: "r", At: 0, N: 2}, {T: "del", Axis: "c", At: 0, N: 2}},
+		{{T: "table", ID: "t1", Table: &Table{ID: "t1", Name: "Sales", Range: "B2:C3"}}, {T: "ins", Axis: "r", At: 0, N: 2}, {T: "del", Axis: "c", At: 0, N: 1}, {T: "table", ID: "t2", Table: &Table{ID: "t2", Name: "Other", Range: "E1:F4"}}, {T: "del", Axis: "r", At: 3, N: 2}},
 		{{T: "pivot", Pivot: &Pivot{ID: "p1", Src: "A1:C3", Rows: []PField{{Col: 0}}, Vals: []PVal{{Col: 1}}}}, {T: "ins", Axis: "r", At: 0, N: 2}, {T: "del", Axis: "c", At: 0, N: 1}},
 		{{T: "name", ID: "n1", Named: &Named{ID: "n1", Name: "Nums", Range: "Sheet1!A1:B2"}}, {T: "ins", Axis: "r", At: 0, N: 2}, {T: "del", Axis: "c", At: 0, N: 1}, {T: "name", ID: "n2", Named: &Named{ID: "n2", Name: "Other", Range: "Sheet1!C1"}}},
 		{{T: "fview", ID: "v1", Filter: &Filter{ID: "v1", Name: "A", R1: 0, C1: 0, R2: 2, C2: 2}}, {T: "del", Axis: "r", At: 0, N: 3}},

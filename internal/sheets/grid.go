@@ -138,6 +138,8 @@ type Grid struct {
 	Pivots []Pivot `json:"pivots,omitempty"`
 	// Prot are the protection rules of the tab (see protect.go).
 	Prot []Protect `json:"prot,omitempty"`
+	// Tables are the tables of the tab (see tables.go).
+	Tables []Table `json:"tables,omitempty"`
 	// Notes are the plain notes pinned to cells (see notes.go); they move with their cell.
 	Notes []Note `json:"notes,omitempty"`
 
@@ -324,6 +326,8 @@ type Op struct {
 	Pivot *Pivot `json:"pivot,omitempty"`
 	// Prot is the protection rule a protect edit sets; absent, the edit lifts the rule named by ID.
 	Prot *Protect `json:"prot,omitempty"`
+	// Table is the table a table edit sets; absent, the edit removes the table named by ID.
+	Table *Table `json:"table,omitempty"`
 	// PrintSetup is the print setup a print edit sets; absent, the edit returns printing to its defaults.
 	PrintSetup *PrintSetup `json:"ps,omitempty"`
 	// Note is the text of a note edit, for the cell named by ID; empty lifts the note.
@@ -654,6 +658,8 @@ func (g *Grid) applyIn(op Op) error {
 		return g.setPivot(op)
 	case "protect":
 		return g.setProtect(op, "")
+	case "table":
+		return g.setTable(op)
 	case "note":
 		return g.setNote(op)
 	case "set":
@@ -835,6 +841,7 @@ func (g *Grid) structure(op Op) error {
 	g.moveLayout(row, op)
 	g.movePivots(row, op.T == "del", op.At, op.N, true, g.TabName())
 	g.moveProt(row, op)
+	g.moveTables(row, op)
 	g.moveNotes(row, op)
 	return nil
 }
@@ -1062,6 +1069,14 @@ func TransformOp(a, b Op) Op {
 					return Op{T: "noop"}
 				}
 				a.Prot = &np
+			}
+		case "table":
+			if a.Table != nil {
+				nt := *a.Table
+				if nt.Range = shiftRanges(nt.Range, b.Axis == "r", b.T == "del", b.At, b.N); nt.Range == "" {
+					return Op{T: "noop"}
+				}
+				a.Table = &nt
 			}
 		case "pivot":
 			if a.Pivot != nil {
