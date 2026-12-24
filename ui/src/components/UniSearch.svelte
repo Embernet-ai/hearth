@@ -4,6 +4,7 @@
   import { router } from '../lib/router.svelte';
   import { usearch, openSearch, closeSearch } from '../lib/usearch.svelte';
   import { runQuick, quickStatus, quick, MIN_CHARS, searchURL, emptyFilters, type QuickState, type Hit } from '../lib/usearch';
+  import { APPBAR_ICONS } from '../vendor/ember-ui/icons/appbar.mjs';
   import { iconPaths } from '../lib/usearchicons';
   import { searchHook } from '../lib/searchhook';
   import { layer } from '../lib/kbd';
@@ -197,9 +198,10 @@
 </script>
 
 <div class="us-field" class:open={opened} bind:this={field}>
-  <label class="us-input">
-    <svg class="us-glass" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html iconPaths('search')}</svg>
+  <label class="us-input en-abs__field">
+    <svg class="us-glass en-abs__glass" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={APPBAR_ICONS.search} /></svg>
     <input
+      class="en-abs__input"
       bind:this={input}
       bind:value={query}
       onfocus={onFocus}
@@ -222,7 +224,7 @@
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">{@html iconPaths('close')}</svg>
       </button>
     {:else}
-      <kbd class="us-kbd">{mac ? '⌘' : 'Ctrl'} K</kbd>
+      <kbd class="us-kbd en-abs__kbd">{mac ? '⌘' : 'Ctrl'} K</kbd>
     {/if}
   </label>
   <div class="us-bar" class:on={searching && opened} aria-hidden="true"></div>

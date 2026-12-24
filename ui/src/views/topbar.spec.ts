@@ -21,7 +21,7 @@ function bar(extra: Record<string, unknown> = {}) {
   return win.document as unknown as Document;
 }
 // Where each piece sits, in document order, among the bar's own children.
-const order = (d: Document) => [...d.querySelector('header.topbar')!.children].map((e) => (e.matches('.assistbtn') ? 'assistant' : e.matches('.topsearch') ? 'search' : e.matches('.notesmenu') ? 'notes' : e.matches('.bell') ? 'bell' : ''));
+const order = (d: Document) => [...d.querySelectorAll('header.topbar .en-appbar__tools > *')].map((e) => (e.matches('.en-ab--assistant') ? 'assistant' : e.matches('.en-appbar__search') ? 'search' : e.matches('.notesmenu') ? 'notes' : e.matches('.en-ab--bell') ? 'bell' : ''));
 
 describe('the top bar', () => {
   test('Assistant sits left of the search field, Notes right of it and before the bell', () => {
@@ -30,9 +30,14 @@ describe('the top bar', () => {
   });
 
   test('Assistant opens the assistant page', () => {
-    const a = bar().querySelector('a.assistbtn')!;
+    const a = bar().querySelector('a.en-ab--assistant')!;
     expect(a.getAttribute('href')).toBe('/assistant');
     expect(a.getAttribute('aria-label')).toBe('Assistant');
+  });
+
+  test('the user side is the moon, the name and the exit door, in that order', () => {
+    const k = [...bar().querySelectorAll('header.topbar .en-appbar__user > *')].map((e) => (e.matches('.en-ab--theme') ? 'moon' : e.matches('.en-ab__who') ? 'name' : e.matches('.en-ab--exit') ? 'exit' : ''));
+    expect(k).toEqual(['moon', 'name', 'exit']);
   });
 
   test('Notes is a dropdown button with a notepad icon, closed until it is opened', () => {
@@ -53,16 +58,16 @@ describe('the top bar', () => {
 
   test('the bell, search, theme and sign out are all still there', () => {
     const d = bar();
-    expect(d.querySelector('a.bell[href="/inbox"]')).not.toBeNull();
+    expect(d.querySelector('a.en-ab--bell[href="/inbox"]')).not.toBeNull();
     expect(d.querySelector('.topsearch')).not.toBeNull();
     expect(d.querySelector('button[aria-label="Sign out"]')).not.toBeNull();
     expect(d.querySelector('button[aria-label^="Switch between"]')).not.toBeNull();
-    expect(d.querySelector('a.who[href="/account"]')).not.toBeNull();
+    expect(d.querySelector('a.en-ab__who[href="/account"]')).not.toBeNull();
   });
 
   test('a contractor account gets neither button, since the server refuses both pages to it', () => {
     const d = bar({ Identity: { PrincipalID: 'c1', DisplayName: 'Carol', Contractor: true } });
-    expect(d.querySelector('.assistbtn')).toBeNull();
+    expect(d.querySelector('.en-ab--assistant')).toBeNull();
     expect(d.querySelector('.notesmenu')).toBeNull();
   });
 });

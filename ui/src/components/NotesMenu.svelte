@@ -68,9 +68,8 @@
 </script>
 
 <div class="notesmenu" bind:this={root}>
-  <button type="button" class="ib ghost notesbtn" aria-haspopup="true" aria-expanded={open} aria-controls="notesdrop" aria-label="Notes" data-tip="Notes" onclick={toggle}>
+  <button type="button" class="en-ab notesbtn" aria-haspopup="true" aria-expanded={open} aria-controls="notesdrop" aria-label="Notes" data-tip="Notes" onclick={toggle}>
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 3v3M15 3v3M9 11h6M9 15h4"/></svg>
-    <svg class="caret" viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>
   {#if open}
     <div class="notesdrop" id="notesdrop" role="menu" aria-label="Notes" use:anchored={{ prefer: 'below', align: 'end', key: writing }}>
@@ -98,8 +97,6 @@
 
 <style>
   .notesmenu { position: relative; flex: none; }
-  .notesbtn { width: auto !important; min-width: 2.25rem; padding: 0 0.35rem !important; gap: 0.2rem; display: inline-flex !important; align-items: center; justify-content: center; }
-  .caret { opacity: 0.7; }
   .notesdrop { position: absolute; right: 0; top: calc(100% + 0.4rem); z-index: 30; width: min(20rem, calc(100vw - 1.5rem)); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.25); padding: 0.4rem; display: grid; gap: 0.25rem; }
   .nd-act, .nd-all { display: block; width: 100%; text-align: left; padding: 0.5rem 0.65rem; border-radius: 6px; border: 0; background: transparent; color: var(--fg); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
   .nd-act:hover, .nd-all:hover, .nd-row:hover { background: var(--hover); }

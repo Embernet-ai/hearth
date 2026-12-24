@@ -166,9 +166,6 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .lightbox a { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); color: #fff; }
 .lightbox button { position: absolute; top: 12px; right: 16px; font-size: 28px; background: none; border: 0; color: #fff; }
 
-.topbar .bell { position: relative; display: inline-grid; place-items: center; width: 40px; height: 40px; color: var(--fg); border-radius: 999px; text-decoration: none; flex: none; }
-.topbar .bell:hover { background: var(--hover); }
-.topbar .bellbadge { position: absolute; top: 2px; right: 0; font-size: 11px; min-width: 16px; line-height: 16px; padding: 0 4px; border-radius: 999px; text-align: center; background: var(--accent-dim); color: #fff; }
 
 /* narrow screens: the list, or one conversation, never both */
 @media (max-width: 1100px) {

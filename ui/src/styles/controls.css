@@ -99,3 +99,9 @@
 .topbar .ib svg { display: block; }
 .topbar .railbtn-label { display: none; }
 @media (max-width: 860px) { .topbar .railbtn.ib { display: none; } }
+
+/* The phone's menu button shows only on a phone, and the side panel button only on a wide screen; both are bar buttons (en-ab) like the rest. */
+.topbar .menubtn { display: none; }
+@media (max-width: 860px) { .topbar .menubtn { display: inline-grid; } .topbar .railbtn { display: none; } }
+:root[data-theme] button.en-ab:not([class*='hc-']):not(.primary):not(.navbackdrop):not(.chipb) { background: transparent; border-color: transparent; box-shadow: none; color: var(--en-ink-soft); }
+:root[data-theme] button.en-ab:not([class*='hc-']):not(.primary):not(.navbackdrop):not(.chipb):hover, :root[data-theme] button.en-ab[aria-expanded='true'] { background: var(--en-hover); color: var(--en-ink); }
