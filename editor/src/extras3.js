@@ -6,7 +6,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '')
 
 // ---- chips: date, dropdown, variable, person, file, place, cross-reference, citation -----------------------------------------
-export const KINDS = ['date', 'dropdown', 'variable', 'person', 'file', 'place', 'ref', 'cite']
+export const KINDS = ['date', 'dropdown', 'variable', 'person', 'file', 'place', 'event', 'link', 'ref', 'cite']
 export const Chip = Node.create({
   name: 'chip',
   group: 'inline',
@@ -50,16 +50,17 @@ export const Chip = Node.create({
         dom.dataset.kind = cur.attrs.kind
         dom.textContent = text(cur)
         if (cur.attrs.kind === 'dropdown') dom.title = 'Click to choose'
-        if (cur.attrs.kind === 'file' || cur.attrs.kind === 'place') dom.title = cur.attrs.href || ''
+        if (['file', 'place', 'event', 'link'].includes(cur.attrs.kind)) dom.title = cur.attrs.href || ''
       }
       draw()
       const live = cur.attrs.kind === 'ref' || cur.attrs.kind === 'cite'
       if (live) editor.on('update', draw)
       dom.addEventListener('click', (ev) => {
-        if (!editor.isEditable && cur.attrs.kind !== 'file') return
+        if (!editor.isEditable && !['file', 'event', 'link'].includes(cur.attrs.kind)) return
         const pos = getPos()
         const a = cur.attrs
-        if (a.kind === 'file' && a.href && (ev.ctrlKey || ev.metaKey || !editor.isEditable)) window.open(a.href, '_blank', 'noopener')
+        const opens = ['file', 'event', 'link'].includes(a.kind)
+        if (opens && a.href && (ev.ctrlKey || ev.metaKey || !editor.isEditable || a.kind !== 'file')) window.open(a.href, '_blank', 'noopener')
         else if (a.kind === 'file' && a.href) dom.dispatchEvent(new CustomEvent('chip-card', { bubbles: true, detail: { pos, href: a.href } }))
         else dom.dispatchEvent(new CustomEvent('chip-edit', { bubbles: true, detail: { pos, node: cur } }))
       })
