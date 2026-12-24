@@ -61,3 +61,10 @@ describe('a protocol-relative path', () => {
     expect(seen).toEqual([want]);
   });
 });
+
+describe('a signed-out fetch that the browser refuses', () => {
+  test('a network TypeError (a cross-origin sign-in redirect) reaches the caller as a TypeError, which the app answers by opening the address itself', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    await expect(loadPage('/')).rejects.toBeInstanceOf(TypeError);
+  });
+});
