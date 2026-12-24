@@ -925,7 +925,6 @@
       fx.value = v.slice(0, hit.index) + next + v.slice(hit.index + hit[0].length); fx.setSelectionRange(hit.index + next.length, hit.index + next.length);
     }
     if (window.HearthInput) { window.HearthInput.attach(fx, function (n) { return n.value.charAt(0) === "="; }); }
-    document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === "k" || e.key === "K") && root.isConnected && window.HearthInput) { e.preventDefault(); window.HearthInput.toggle(); } });
     fx.addEventListener("keydown", function (e) {
       if (e.key === "F4") { e.preventDefault(); cycleRef(); return; }
       // Ctrl+Down opens the formula bar to several lines, Ctrl+Up folds it back to one (Google Sheets does the same)

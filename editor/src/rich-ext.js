@@ -5,16 +5,13 @@ import { TextStyle, Color, FontFamily, FontSize } from '@tiptap/extension-text-s
 import Highlight from '@tiptap/extension-highlight'
 import { Mark } from '@tiptap/core'
 
-// Small caps (Ctrl+Shift+K): lower case letters drawn as smaller capitals, saved as a mark so every export can carry it.
+// Small caps (Format > Text, no shortcut: Ctrl+Shift+K is input tools, as in Google Docs): lower case letters drawn as smaller capitals, saved as a mark so every export can carry it.
 export const SmallCaps = Mark.create({
   name: 'smallCaps',
   parseHTML: () => [{ tag: 'span[data-small-caps]' }, { style: 'font-variant-caps', getAttrs: (v) => (v === 'small-caps' ? {} : false) }, { style: 'font-variant', getAttrs: (v) => (v === 'small-caps' ? {} : false) }],
   renderHTML: () => ['span', { 'data-small-caps': '', style: 'font-variant-caps:small-caps' }, 0],
   addCommands() {
     return { toggleSmallCaps: () => ({ commands }) => commands.toggleMark(this.name) }
-  },
-  addKeyboardShortcuts() {
-    return { 'Mod-Shift-k': () => this.editor.commands.toggleSmallCaps() }
   },
 })
 import TextAlign from '@tiptap/extension-text-align'
