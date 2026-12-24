@@ -19,7 +19,7 @@
     // ---- layout ----
     var bar = el("div", "sheet-bar");
     var cellBox = el("input", "sheet-addr"); cellBox.readOnly = true; cellBox.setAttribute("aria-label", "Cell");
-    var fx = el("input", "sheet-fx"); fx.setAttribute("aria-label", "Formula"); fx.placeholder = "Type a value, or = for a formula";
+    var fx = el("textarea", "sheet-fx"); fx.rows = 1; fx.spellcheck = false; fx.setAttribute("aria-label", "Formula"); fx.placeholder = "Type a value, or = for a formula";
     var tools = el("div", "sheet-tools");
     var statusEl = el("span", "muted small sheet-status");
     var scroller = el("div", "sheet-scroll"); scroller.tabIndex = 0;
@@ -923,6 +923,10 @@
     }
     fx.addEventListener("keydown", function (e) {
       if (e.key === "F4") { e.preventDefault(); cycleRef(); return; }
+      // Ctrl+Down opens the formula bar to several lines, Ctrl+Up folds it back to one (Google Sheets does the same)
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); var open = e.key === "ArrowDown"; fx.classList.toggle("sheet-fx-open", open); fx.setAttribute("aria-expanded", open ? "true" : "false"); return; }
+      // Alt+Enter puts a new line in the cell
+      if (e.key === "Enter" && e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); var a0 = fx.selectionStart, a1 = fx.selectionEnd; fx.value = fx.value.slice(0, a0) + "\n" + fx.value.slice(a1); fx.setSelectionRange(a0 + 1, a0 + 1); fx.dispatchEvent(new Event("input")); return; }
       if (e.key === "Enter" && e.shiftKey && (e.ctrlKey || e.metaKey)) { e.preventDefault(); var t = fx.value.trim(); if (t.charAt(0) === "=" && !/^=ARRAYFORMULA\(/i.test(t)) { fx.value = "=ARRAYFORMULA(" + t.slice(1) + ")"; } commit({ r: 1, c: 0 }); return; }
       if (e.key === "Enter") { e.preventDefault(); commit({ r: 1, c: 0 }); }
       else if (e.key === "Tab") { e.preventDefault(); commit({ r: 0, c: e.shiftKey ? -1 : 1 }); }
@@ -2578,7 +2582,7 @@
       ["Top, right, bottom, left border", "Alt+Shift+1, 2, 3, 4"], ["Remove borders", "Alt+Shift+6"], ["Outer border", "Alt+Shift+7 or Ctrl+Shift+7"],
       ["Format as decimal, time, date, currency, percent, exponent", "Ctrl+Shift+1 to 6"], ["Insert or edit a note", "Shift+F2"], ["Insert or edit a comment", "Ctrl+Alt+M"],
       ["Open a menu", "Alt+F, E, V, I, O, D, T, N, H"], ["Filter drop-down of the cell", "Ctrl+Alt+R"], ["Sheet menu of the active tab", "Alt+Shift+S"], ["Move focus to the toolbar", "Ctrl+Alt+. or Ctrl+Alt+,"], ["Open the comments", "Ctrl+Alt+Shift+A"], ["Context menu", "Ctrl+Shift+\\ or Shift+F10"],
-      ["Show all formulas", "Ctrl+`"], ["Array formula (while typing)", "Ctrl+Shift+Enter"], ["Absolute or relative reference (while typing)", "F4"], ["Edit the cell", "F2"],
+      ["Show all formulas", "Ctrl+`"], ["Array formula (while typing)", "Ctrl+Shift+Enter"], ["Absolute or relative reference (while typing)", "F4"], ["Open, fold the formula bar (while typing)", "Ctrl+Down, Ctrl+Up"], ["New line in the cell (while typing)", "Alt+Enter"], ["Edit the cell", "F2"],
       ["Read the column, read the row aloud", "Ctrl+Alt+Shift+C, Ctrl+Alt+Shift+R"], ["Say the sum of the selection", "Alt+Shift+Q"], ["Screen reader note", "Ctrl+Alt+Z"]];
     function openShortcuts() {
       panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Keyboard shortcuts"));
