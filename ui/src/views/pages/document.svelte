@@ -6,6 +6,19 @@
   import { hoursmins } from './shared.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
+  // The eyeball on a task: opens it to everyone in its department. Saved on the server, which decides who may.
+  let eyeSet = $state<boolean | null>(null);
+  const eyeOn = $derived(eyeSet ?? !!dot?.TaskEye?.On);
+  async function flipTaskEye() {
+    const to = !eyeOn;
+    eyeSet = to;
+    try {
+      const r = await fetch('/documents/' + dot?.Doc?.ID + '/eyeball', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ on: to ? '1' : '0' }).toString() });
+      if (!r.ok) throw new Error(String(r.status));
+    } catch {
+      eyeSet = null;
+    }
+  }
   // A log-time form that was refused comes back inside the document, with the reason beside the field. The form lives in a
   // popover that a redraw closes, so open it again and put the cursor on the field the reason is about.
   $effect(() => {
@@ -136,6 +149,12 @@
 
       {#if F.t(dot?.Doc?.Task?.CompletedAt)}
         <span  class="muted small">completed {F.ago(dot?.Doc?.Task?.CompletedAt)}</span>
+      {/if}
+      {#if dot?.TaskEye}
+        <button  type="button"  class={"eyebtn " + S(eyeOn ? "on" : "")}  data-eyeball={S(dot?.Doc?.ID)}  aria-pressed={eyeOn ? "true" : "false"}  title={eyeOn ? "Everyone in this department can see this task. Click to close it again." : "Open this task to everyone in its department"}  onclick={flipTaskEye}>
+          <svg  viewBox="0 0 16 16"  width="16"  height="16"  aria-hidden="true"><path  d="M1.5 8s2.3-4.25 6.5-4.25S14.5 8 14.5 8s-2.3 4.25-6.5 4.25S1.5 8 1.5 8Z"  fill="none"  stroke="currentColor"  stroke-width="1.4"  stroke-linejoin="round"/><circle  cx="8"  cy="8"  r="1.9"  fill="none"  stroke="currentColor"  stroke-width="1.4"/>{#if !eyeOn}<path  d="M2.5 13.5 13.5 2.5"  stroke="currentColor"  stroke-width="1.4"  stroke-linecap="round"/>{/if}</svg>
+          <span  class="small">{eyeOn ? "Everyone in the department sees this" : "Open to the department"}</span>
+        </button>
       {/if}
     </form>
   {/if}

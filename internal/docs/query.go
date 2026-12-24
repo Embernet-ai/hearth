@@ -143,6 +143,12 @@ type Query struct {
 	// the query itself (the permission filter decides what anybody may see); the web layer reads it to know whether to
 	// default the list to the admin's own tasks.
 	Everyone bool `json:"everyone,omitempty"`
+	// Scope is the toggle choice in the address: "mine", "all" or "team". The web layer checks it against what the person may have and
+	// saves it; the query itself never reads it, so a forged scope in a saved view does nothing here.
+	Scope string `json:"scope,omitempty"`
+	// TeamFor, set by the web layer after it has checked the person's level, keeps the tasks in a list to core.TeamScopeOK for that
+	// person: the "My departments" and "My department" views. It never comes from an address.
+	TeamFor string `json:"-"`
 	// TaskAssignee narrows the tasks in a list of every kind to those assigned to this person, leaving everything that is not a
 	// task alone. It is how an admin's "All documents" opens on their own tasks.
 	TaskAssignee string `json:"task_assignee,omitempty"`
@@ -263,6 +269,9 @@ func ParseQuery(v url.Values) Query {
 	}
 	q.Closed = v.Get("closed") == "1"
 	q.Everyone = v.Get("who") == "all"
+	if sc := v.Get("scope"); sc != "" {
+		q.Scope = sc
+	}
 	if t := v.Get("tasksof"); looksLikeUUID(t) {
 		q.TaskAssignee = t
 	}
@@ -346,6 +355,9 @@ func (q Query) Encode() url.Values {
 	}
 	if q.Everyone {
 		v.Set("who", "all")
+	}
+	if q.Scope != "" {
+		v.Set("scope", q.Scope)
 	}
 	if q.TaskAssignee != "" {
 		v.Set("tasksof", q.TaskAssignee)
@@ -761,6 +773,9 @@ func (b *builder) compile(orgID string, actor core.Subjects, q Query) string {
 		if frag := b.assigneeWhere(Filter{Op: OpIs, Values: []string{q.TaskAssignee}}); frag != "" {
 			sb.WriteString(" AND (d.kind <> 'task' OR " + frag + ")")
 		}
+	}
+	if looksLikeUUID(q.TeamFor) {
+		sb.WriteString(" AND " + core.TeamScopeOK("d.id", b.arg(q.TeamFor)))
 	}
 	for _, f := range q.Filters {
 		if frag := b.where(orgID, f); frag != "" {

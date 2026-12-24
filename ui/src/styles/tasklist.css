@@ -72,6 +72,8 @@ main .viewtabs .chip.on, :root[data-theme] main .viewtabs a.chip.on { color: var
 .tasklist td.tl-act { padding: 0 var(--s-1); text-align: right; overflow: visible; }
 .tasklist .iconbtn { min-height: 0 !important; width: 1.75rem; height: 1.75rem; padding: 0 !important; margin: 0 !important; display: inline-grid; place-items: center; background: none !important; border: 0 !important; color: var(--muted); border-radius: 6px !important; opacity: 0; box-shadow: none !important; }
 .tasklist tr.trow:hover .iconbtn, .tasklist tr.trow:focus-within .iconbtn, .tasklist .iconbtn:focus-visible { opacity: 1; }
+.tasklist .eyebtn.on { opacity: 1; color: var(--accent); }
+.scopetoggle { margin-left: var(--s-2); }
 .tasklist .iconbtn:hover { background: var(--ctl-tonal, var(--hover)) !important; color: var(--fg); }
 @media (hover: none) { .tasklist .iconbtn { opacity: 0.8; } }
 
@@ -151,3 +153,7 @@ tr.trow.picked, .card2.picked { background: var(--tint); }
 .bulkbar .bulknote { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .bulkbar .bulknote ul { flex: 1 0 100%; margin: 0; padding-left: var(--s-4); }
 @media (max-width: 40rem) { .bulkbar { left: var(--s-2); right: var(--s-2); transform: none; max-width: none; } }
+/* the eyeball on a task's page: small, quiet, in the line of the other task fields */
+.eyebtn:not(.iconbtn) { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 0; padding: 2px var(--s-2); background: none; border: 0; color: var(--muted); border-radius: 6px; cursor: pointer; }
+.eyebtn:not(.iconbtn):hover { background: var(--ctl-tonal, var(--hover)); color: var(--fg); }
+.eyebtn:not(.iconbtn).on { color: var(--accent); }

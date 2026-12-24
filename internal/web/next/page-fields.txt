@@ -404,3 +404,5 @@ Sharing
 Exec
 Cal
 DAV
+ScopeToggle
+TaskEye
