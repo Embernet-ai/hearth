@@ -819,11 +819,12 @@
     moveRules(g, row, op);
     moveLayout(g, row, op);
     moveProt(g, row, op);
+    moveTables(g, row, op);
     moveNotes(g, row, op);
     movePivots(g, row, op.t === "del", op.at, op.n, true, selfName);
   }
   // apply returns a new grid; the one it is given is left as it was.
-  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0, filter: op.filter, pivot: op.pivot, named: op.named, prot: op.prot, note: op.note, ps: op.ps, color: op.color }; }
+  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0, filter: op.filter, pivot: op.pivot, named: op.named, prot: op.prot, table: op.table, note: op.note, ps: op.ps, color: op.color }; }
   // ---- merged blocks and the frozen edge ----
   // shiftSpan moves the span lo..hi for a row or column insert or delete; null when a delete takes all of it
   function shiftSpan(lo, hi, del, at, n) {
@@ -1115,6 +1116,32 @@
     if (!replaced && op.prot) { if (out.length >= 100) { throw new Error("bad edit"); } var n2 = clone(op.prot); n2.id = id; out.push(n2); }
     setList(g, "prot", out);
   }
+  // ---- tables (internal/sheets/tables.go): a named block, header row first, banded, its filter buttons the tab's filter ----
+  function tableBlock(t) { var rs = rangesOf(t.range); if (rs.length !== 1 || /,/.test(t.range || "") || rs[0].r2 < rs[0].r1 || rs[0].c2 < rs[0].c1) { return null; } return rs[0]; }
+  function setTable(g, op) {
+    var id = op.id || (op.table && op.table.id) || "";
+    if (!id || id.length > 40) { throw new Error("bad edit"); }
+    var nt = null;
+    if (op.table) {
+      nt = clone(op.table); nt.id = id; nt.name = String(nt.name || "").trim();
+      var b = tableBlock(nt);
+      if (!b || !nt.name || nt.name.length > 100 || (nt.color && !/^#[0-9a-fA-F]{6}$/.test(nt.color)) || b.r2 >= 1048576 || b.c2 >= 18278) { throw new Error("bad edit"); }
+      (g.tables || []).forEach(function (x) {
+        if (x.id === id) { return; }
+        var xb = tableBlock(x);
+        if (x.name.toLowerCase() === nt.name.toLowerCase() || (xb && xb.r1 <= b.r2 && xb.r2 >= b.r1 && xb.c1 <= b.c2 && xb.c2 >= b.c1)) { throw new Error("bad edit"); }
+      });
+    }
+    var out = [], replaced = false;
+    (g.tables || []).forEach(function (x) { if (x.id !== id) { out.push(x); return; } replaced = true; if (nt) { out.push(nt); } });
+    if (!replaced && nt) { if (out.length >= 50) { throw new Error("bad edit"); } out.push(nt); }
+    setList(g, "tables", out);
+  }
+  function moveTables(g, row, op) {
+    var out = [];
+    (g.tables || []).forEach(function (t) { t.range = shiftRanges(t.range, row, op.t === "del", op.at, op.n); if (t.range) { out.push(t); } });
+    setList(g, "tables", out);
+  }
   // ---- notes pinned to cells (internal/sheets/notes.go); they move with the cell and go when it does ----
   function setNote(g, op) {
     var cell = String(op.id || "").trim().toUpperCase(), p = parseAddr(cell), text = op.note || "";
@@ -1265,6 +1292,7 @@
       case "fview": setView(g, op); break;
       case "pivot": setPivot(g, op); break;
       case "protect": setProtect(g, op); break;
+      case "table": setTable(g, op); break;
       case "print":
         if (op.ps) { var okp = { o: ["l", "p"], p: ["a4", "letter", "legal", "a3"], fit: ["width"], m: ["narrow", "normal", "wide"] }, kk2; for (kk2 in okp) { if (op.ps[kk2] && okp[kk2].indexOf(op.ps[kk2]) < 0) { throw new Error("bad edit"); } } if (op.ps.pct && (op.ps.pct < 25 || op.ps.pct > 200)) { throw new Error("bad edit"); } root.print = clone(op.ps); } else { delete root.print; }
         break;
@@ -1365,6 +1393,10 @@
     }
     if (a.t === "protect" && a.prot) {
       if ((a.prot.range || "").trim() !== "") { var pr = clone(a.prot); pr.range = shiftRanges(pr.range, b.axis === "r", b.t === "del", b.at, b.n); if (!pr.range) { return { t: "noop" }; } a.prot = pr; }
+      return a;
+    }
+    if (a.t === "table" && a.table) {
+      var tr = clone(a.table); tr.range = shiftRanges(tr.range, b.axis === "r", b.t === "del", b.at, b.n); if (!tr.range) { return { t: "noop" }; } a.table = tr;
       return a;
     }
     if (a.t === "pivot" && a.pivot) { a.pivot.src = rewriteRefs(a.pivot.src, b.axis === "r", b.t === "del", b.at, b.n); return a; }
