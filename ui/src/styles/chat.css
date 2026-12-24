@@ -160,6 +160,7 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .tmsg p { margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .threply { display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--line); }
 .threply textarea { width: 100%; box-sizing: border-box; }
+.threplyrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
 .lightbox { position: fixed; inset: 0; background: rgba(0, 0, 0, .86); display: grid; place-items: center; z-index: 50; cursor: zoom-out; }
 .lightbox img { max-width: 94vw; max-height: 88vh; border-radius: 8px; }

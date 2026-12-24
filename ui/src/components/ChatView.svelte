@@ -108,6 +108,8 @@
   let membersOpen = $state(false);
   let lastRead: string | null = $state(null);
   let emojiOpen = $state(false);
+  let replyEmojiOpen = $state(false);
+  let replyTa: HTMLTextAreaElement | undefined = $state();
   let chip = $state('all');
   const listOnly = $derived(!chId && !dot?.ChatPane);
   let scroller: HTMLElement | undefined = $state();
@@ -269,6 +271,12 @@
   const unreadOnly = (l: any[]) => (chip === 'unread' ? l.filter((c) => c.unread > 0) : l);
   const memberNames = $derived(memberList.map((m: any) => m.Name as string));
   function fmt(mark: Mark) { applyFmt(ta, () => draft, (v) => (draft = v), (t, a, b) => wrapSelection(t, a, b, mark)); }
+  // The thread reply box takes the same full picker as the composer: the emoji lands where the cursor is.
+  function addReplyEmoji(e: string) {
+    const a = replyTa?.selectionStart ?? replyDraft.length, b = replyTa?.selectionEnd ?? replyDraft.length;
+    replyDraft = replyDraft.slice(0, a) + e + replyDraft.slice(b); replyEmojiOpen = false;
+    tick().then(() => { replyTa?.focus(); replyTa?.setSelectionRange(a + e.length, a + e.length); });
+  }
   function addEmoji(e: string) {
     const a = ta?.selectionStart ?? draft.length, b = ta?.selectionEnd ?? draft.length;
     draft = draft.slice(0, a) + e + draft.slice(b); emojiOpen = false;
@@ -358,6 +366,7 @@
   $effect(() => { if (lightbox) return layer(() => (lightbox = null)); });
   $effect(() => { if (membersOpen) return layer(() => (membersOpen = false)); });
   $effect(() => { if (emojiOpen) return layer(() => (emojiOpen = false)); });
+  $effect(() => { if (replyEmojiOpen) return layer(() => (replyEmojiOpen = false)); });
   $effect(() => { if (reactPicker) return layer(() => (reactPicker = null)); });
   $effect(() => { if (newDM) return layer(() => (newDM = false)); });
   $effect(() => { if (newRoom) return layer(() => (newRoom = false)); });
@@ -811,7 +820,9 @@
         <p class="sec">{replies.length} {replies.length === 1 ? 'reply' : 'replies'}</p>
         {#each replies as r}<div class="tmsg"><Avatar id={r.authorId} name={r.author} /><div><div class="meta"><strong>{r.author}</strong><time>{clock(r.createdAt)}</time></div><p class="text">{@html html(r.body)}</p></div></div>{/each}
       </div>
-      {#if canPost}<div class="threply"><textarea bind:value={replyDraft} rows="2" placeholder="Reply" aria-label="Reply" onkeydown={(e) => key(e, thread.id)}></textarea><button type="button" class="primary" onclick={() => send(thread.id)}>Reply</button></div>{/if}
+      {#if canPost}<div class="threply"><textarea bind:this={replyTa} bind:value={replyDraft} rows="2" placeholder="Reply" aria-label="Reply" onkeydown={(e) => key(e, thread.id)}></textarea>
+        <div class="threplyrow"><div class="emowrap"><button type="button" class="ic" onclick={() => (replyEmojiOpen = !replyEmojiOpen)} aria-label="Reply emoji" aria-expanded={replyEmojiOpen} title="Emoji"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01"/></svg></button>
+          {#if replyEmojiOpen}<EmojiPicker onpick={addReplyEmoji} />{/if}</div><button type="button" class="primary" onclick={() => send(thread.id)}>Reply</button></div></div>{/if}
     </aside>
   {/if}
 </div>

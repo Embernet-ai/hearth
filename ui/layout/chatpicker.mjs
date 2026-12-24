@@ -29,7 +29,11 @@ const env = (template, data, scripts = []) => ({ template, page: { ...baseP, ...
 const channels = fx('channels-full');
 const MSGS = Array.from({ length: 24 }, (_, i) => ({ id: 'm' + i, author: i % 2 ? 'Me' : 'Dana', authorId: i % 2 ? 'me' : 'd', body: 'Message ' + i, createdAt: '2026-12-23T1' + (i % 10) + ':00:00Z', mine: i % 2 === 1, reactions: [], replies: 0, attachments: [] }));
 const chan = { ...channels.Channels[0], Member: true, CanPost: true };
+const machine = { ...channels.Channels[0], ID: 'ch1', Name: 'The Machine', Slug: 'machine', System: true, Member: true, CanPost: false };
+const announce = { ...channels.Channels[0], ID: 'ch1', Name: 'Announcements', Slug: 'announcements', Restricted: true, Member: true, CanPost: false };
 const pages = {
+  '/channels/machine': env('channel', { ...channels, Channel: machine, Title: machine.Name }),
+  '/channels/announcements': env('channel', { ...channels, Channel: announce, Title: announce.Name }),
   '/': env('dashboard', fx('dashboard-full')),
   '/cloud': env('cloud', fx('cloud-browse')),
   '/channels/ch1': env('channel', { ...channels, Channel: chan, Title: chan.Name }),
@@ -53,6 +57,7 @@ async function open(width, height, route, posts) {
     if (u.origin !== base) return r.continue();
     if (u.pathname.startsWith('/chat/api/')) {
       if (req.method() === 'POST') { posts.push({ path: u.pathname, body: req.postData() ?? '' }); return r.fulfill({ json: u.pathname.endsWith('/media') ? { id: 'm1', kind: 'image', name: 'pasted.png' } : { ok: true } }); }
+      if (u.pathname.endsWith('/replies')) return r.fulfill({ json: { messages: [] } });
       if (u.pathname.endsWith('/channels')) return r.fulfill({ json: { channels: channels.Channels } });
       if (u.pathname.endsWith('/messages')) return r.fulfill({ json: { messages: MSGS, more: false } });
       if (u.pathname.endsWith('/settings')) return r.fulfill({ json: { maxImageMb: 25, maxVideoMb: 500, maxVoiceSecs: 600, gifRating: 'r', gifEnabled: true, admin: false } });
@@ -134,6 +139,45 @@ for (const theme of ['day', 'dark']) for (const [w, h] of [[1440, 900], [390, 84
     await p.waitForTimeout(300);
     await fits(p, '.emojipick', 'the reaction picker');
     await shot(p, 'emoji-reaction');
+  });
+
+  for (const [cn, route] of [['The Machine', '/channels/machine'], ['Announcements', '/channels/announcements']]) {
+    await run(`Chat ${tag}: ${cn} reaction picker is the full picker, whole in the window`, w, h, route, async (p) => {
+      await dark(p);
+      const msg = p.locator('.msg').nth(1);
+      await msg.waitFor();
+      await msg.scrollIntoViewIfNeeded();
+      if (w > 800) await msg.hover(); else await msg.locator('.mb').click();
+      await msg.getByRole('button', { name: 'More reactions' }).click();
+      await p.waitForSelector('.emojipick');
+      await p.waitForTimeout(300);
+      await fits(p, '.emojipick', 'the reaction picker');
+      assert.ok(await p.locator('.emojipick input[type=search]').count(), 'it has search');
+      assert.ok(await p.locator('.emojipick .eptone').count(), 'it has skin tones');
+      assert.ok((await p.locator('.emojipick .epgrid button').count()) > 200, 'it holds the whole set');
+      await shot(p, 'emoji-' + cn.replace(/\W/g, ''));
+    });
+  }
+
+  await run(`Chat ${tag}: the thread reply box has the full emoji picker, whole in the window, and the pick lands in the reply`, w, h, '/channels/ch1', async (p) => {
+    await dark(p);
+    const msg = p.locator('.msg').nth(3);
+    await msg.waitFor();
+    await msg.scrollIntoViewIfNeeded();
+    if (w > 800) await msg.hover(); else await msg.locator('.mb').click();
+    await msg.getByRole('button', { name: 'Reply', exact: true }).click();
+    await p.locator('textarea[aria-label=Reply]').waitFor();
+    await p.getByRole('button', { name: 'Reply emoji' }).click();
+    await p.waitForSelector('.emojipick');
+    await p.waitForTimeout(300);
+    await fits(p, '.emojipick', 'the reply emoji picker');
+    assert.ok(await p.locator('.emojipick input[type=search]').count(), 'it has search');
+    assert.ok(await p.locator('.emojipick .eptone').count(), 'it has skin tones');
+    await shot(p, 'emoji-reply');
+    await p.locator('.emojipick .epgrid button').first().click();
+    const v = await p.locator('textarea[aria-label=Reply]').inputValue();
+    assert.ok(v.length > 0, 'the emoji is in the reply box: ' + JSON.stringify(v));
+    assert.equal(await p.locator('.emojipick').count(), 0, 'the picker closes after a pick');
   });
 
   await run(`Chat ${tag}: the members panel opens whole in the window`, w, h, '/channels/ch1', async (p) => {
