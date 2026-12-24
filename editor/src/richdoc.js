@@ -1387,6 +1387,15 @@ class Session {
     }
     restart.value = p.lines.restart
     mk('Numbering', restart)
+    const scope = document.createElement('select')
+    for (const [v, t] of [['document', 'Whole document'], ['section', 'This section only']]) {
+      const o = document.createElement('option')
+      o.value = v
+      o.textContent = t
+      scope.appendChild(o)
+    }
+    scope.value = p.lines.scope
+    mk('Apply to', scope)
     if (p.view === 'pageless') {
       const n = document.createElement('p')
       n.className = 'muted small'
@@ -1395,7 +1404,30 @@ class Session {
     }
     on.dataset.f = ''
     restart.dataset.f = ''
-    this.dialog('Line numbers', body, () => this.setPage({ lines: { on: on.checked, restart: restart.value } }))
+    scope.dataset.f = ''
+    this.dialog('Line numbers', body, () => this.setPage({ lines: { on: on.checked, restart: restart.value, scope: scope.value, section: scope.value === 'section' ? this.sectionAtCaret() : 0 } }))
+  }
+
+  // the section the caret sits in: a run of top-level blocks that are all columns or all not columns, counted from the top of the page
+  sectionAtCaret() {
+    const root = this.editor.view.dom
+    let at
+    try {
+      at = this.editor.view.domAtPos(this.editor.state.selection.from).node
+    } catch (e) {
+      return 0
+    }
+    if (at.nodeType === 3) at = at.parentElement
+    let sec = 0
+    let was = null
+    for (const c of root.children) {
+      if (c.classList.contains('rd-pgw')) continue
+      const isCols = c.classList.contains('rd-columns')
+      if (was !== null && (isCols || was)) sec++
+      was = isCols
+      if (c === at || c.contains(at)) return sec
+    }
+    return 0
   }
 
   drawLines() {
@@ -1468,6 +1500,7 @@ class Session {
       let top = b
       while (top.parentElement && top.parentElement !== root) top = top.parentElement
       const sid = sections.get(top) || 0
+      if (ls.page.lines.scope === 'section' && sid !== ls.page.lines.section) continue
       for (const l of lines) {
         const pg = pageAt(l.top)
         if ((restart === 'page' && pg !== lastPage) || (restart === 'section' && sid !== lastSec)) n = 0
@@ -2488,7 +2521,7 @@ function toolbar(s) {
     btn('<i>I</i>', 'Italic (Ctrl+I)', () => e().toggleItalic().run(), 'italic'),
     btn('<u>U</u>', 'Underline (Ctrl+U)', () => e().toggleUnderline().run(), 'underline'),
     btn('<s>S</s>', 'Strikethrough (Ctrl+Shift+X)', () => e().toggleStrike().run(), 'strike'),
-    btn('Small caps', 'Small caps (Ctrl+Shift+K)', () => e().toggleSmallCaps().run(), 'smallCaps'),
+    btn('Small caps', 'Small caps', () => e().toggleSmallCaps().run(), 'smallCaps'),
     btn('x<sup>2</sup>', 'Superscript (Ctrl+.)', () => e().toggleSuperscript().run(), 'superscript'),
     btn('x<sub>2</sub>', 'Subscript (Ctrl+,)', () => e().toggleSubscript().run(), 'subscript'),
     sep(),
@@ -2528,6 +2561,8 @@ function toolbar(s) {
     btn('Dropdown chip', 'Insert a dropdown chip', () => s.insertDropdownChip()),
     btn('Variable chip', 'Insert a variable chip', () => s.insertVariableChip()),
     btn('Place chip', 'Insert a place chip', () => s.insertPlaceChip()),
+    btn('Event chip', 'Insert an event from your calendar', () => s.insertEventChip()),
+    btn('Link chip', 'Insert a chip for a GitHub, Jira, Asana, Salesforce or Drive item', () => s.insertLinkChip()),
     btn('Equation', 'Insert an equation', () => s.equationDialog()),
     btn('Blocks', 'Building blocks', () => s.blocksDialog()),
     btn('Caption', 'Caption the paragraph: Figure or Table', () => s.captionDialog()),
@@ -2702,13 +2737,13 @@ function arrange(flat, s) {
     ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', 'Activity on this document', '|', 'Make a copy', 'Keep available offline', 'Keep available offline', 'Email this document', 'Publish to the web and sharing limits', '|', 'Template gallery', '|', 'Page setup', 'Print (Ctrl+P)']],
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)', 'Paint format']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
-    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Insert an equation', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', 'Insert audio narration', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert section break (next page)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
-    ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Small caps (Ctrl+Shift+K)', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
+    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Insert an event from your calendar', 'Insert a chip for a GitHub, Jira, Asana, Salesforce or Drive item', 'Insert an equation', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', 'Insert audio narration', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert section break (next page)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
+    ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Strikethrough (Ctrl+Shift+X)', 'Small caps', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
     ['Tools', ['Spelling and grammar check, and your dictionary', 'Translate document', 'Help me write', 'Smart Compose', 'Voice typing (Ctrl+Shift+S)', 'Define the selected word', '@audio', '|', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', 'Request signatures (eSignature)', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
   ]
   const EXTRA = {
     Tools: (p, path) => {
-      kit.row(p, 'Input tools', 'Ctrl+Alt+Shift+K', () => { if (window.HearthInput) window.HearthInput.openPanel(null) }, false, path)
+      kit.row(p, 'Input tools', 'Ctrl+Shift+K', () => { if (window.HearthInput) window.HearthInput.openPanel(null) }, false, path)
     },
     Edit: (p, path) => {
       proxy(p, 'Undo (Ctrl+Z)', path)

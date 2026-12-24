@@ -787,8 +787,8 @@ zuo:"作做坐左座昨琢佐唑嘬岞怍捽撮柞祚笮胙酢阼"
     }
     document.addEventListener("mousedown", function (e) { if (panel && !panel.contains(e.target) && !(e.target.closest && e.target.closest(".hc-it-badge"))) { closePanel(); } });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && panel) { closePanel(); } });
-    // Ctrl+Alt+Shift+K works on every page; Sheets also answers to Ctrl+Shift+K (Documents keeps that one for small caps)
-    document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.altKey && (e.code === "KeyK" || e.key === "k" || e.key === "K")) { e.preventDefault(); toggle(); } });
+    // Ctrl+Shift+K turns input tools on or off on every page, as in Google Docs and Sheets (Ctrl+Alt+Shift+K does the same)
+    document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.code === "KeyK" || e.key === "k" || e.key === "K")) { e.preventDefault(); toggle(); } });
     paint();
     api.wordKey = wordKey; api.attach = attach; api.feed = feed; api.active = active; api.toggle = toggle; api.openPanel = openPanel; api.setLang = setLang; api.state = function () { return { lang: st.lang, on: active() }; };
     api.onChange = function (f) { listeners.push(f); };

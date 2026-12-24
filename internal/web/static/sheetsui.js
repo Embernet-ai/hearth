@@ -925,7 +925,6 @@
       fx.value = v.slice(0, hit.index) + next + v.slice(hit.index + hit[0].length); fx.setSelectionRange(hit.index + next.length, hit.index + next.length);
     }
     if (window.HearthInput) { window.HearthInput.attach(fx, function (n) { return n.value.charAt(0) === "="; }); }
-    document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === "k" || e.key === "K") && root.isConnected && window.HearthInput) { e.preventDefault(); window.HearthInput.toggle(); } });
     fx.addEventListener("keydown", function (e) {
       if (e.key === "F4") { e.preventDefault(); cycleRef(); return; }
       // Ctrl+Down opens the formula bar to several lines, Ctrl+Up folds it back to one (Google Sheets does the same)
@@ -2582,6 +2581,11 @@
 
     // ---- right-click menus on cells, rows and columns ----
     function showCtx(e, build) { kit.context(e, build); }
+    // after a right-click menu item the page has no focus owner, so undo and the arrow keys went nowhere until the grid was clicked; give the grid back its focus unless the item opened a box of its own
+    document.addEventListener("click", function (e) {
+      if (!root.isConnected || !e.target.closest || !e.target.closest(".hc-ctxmenu")) { return; }
+      setTimeout(function () { var a = document.activeElement; if (root.isConnected && (!a || a === document.body)) { scroller.focus(); } }, 0);
+    }, true);
     function clipRows(p, path) {
       row(p, "Cut", "Ctrl+X", function () { scroller.focus(); document.execCommand("cut"); }, false, path); row(p, "Copy", "Ctrl+C", function () { scroller.focus(); document.execCommand("copy"); }, true, path);
       row(p, "Paste", "Ctrl+V", function () { pasteFromSystem("all"); }, false, path);

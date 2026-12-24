@@ -859,6 +859,71 @@ export function installExtras(Session) {
     })
   }
 
+  // ---- event chips (from the person's own calendar) and third-party link chips (GitHub, Jira, Asana, Salesforce, Drive and the rest) ----
+  const PROVIDERS = [
+    [/(^|\.)github\.com$/, 'GitHub'], [/(^|\.)gitlab\.com$/, 'GitLab'], [/(^|\.)atlassian\.net$|(^|\.)jira\./, 'Jira'], [/(^|\.)asana\.com$/, 'Asana'],
+    [/(^|\.)salesforce\.com$|(^|\.)force\.com$/, 'Salesforce'], [/(^|\.)trello\.com$/, 'Trello'], [/(^|\.)notion\.(so|site)$/, 'Notion'], [/(^|\.)figma\.com$/, 'Figma'],
+    [/(^|\.)linear\.app$/, 'Linear'], [/(^|\.)zoom\.us$/, 'Zoom'], [/(^|\.)(drive|docs)\.google\.com$/, 'Google Drive'], [/(^|\.)youtube\.com$|(^|\.)youtu\.be$/, 'YouTube'],
+    [/(^|\.)dropbox\.com$/, 'Dropbox'], [/(^|\.)monday\.com$/, 'monday.com'], [/(^|\.)hubspot\.com$/, 'HubSpot'], [/(^|\.)sharepoint\.com$/, 'SharePoint'],
+  ]
+  // linkChipFor(text): the chip a pasted or typed address makes, or null when it is not an http or https address
+  const linkChipFor = (text) => {
+    let u
+    try {
+      u = new URL(String(text).trim())
+    } catch (_) {
+      return null
+    }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null
+    const host = u.hostname.toLowerCase()
+    const hit = PROVIDERS.find(([re]) => re.test(host))
+    const provider = hit ? hit[1] : host.replace(/^www\./, '')
+    const tail = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '').replace(/[-_]+/g, ' ').trim()
+    const label = (provider + (tail ? ': ' + tail : '')).slice(0, 60)
+    return { kind: 'link', label, value: provider, href: u.href }
+  }
+  P.insertLinkChip = function () {
+    const url = el('input')
+    url.type = 'url'
+    url.dataset.f = 'chiplink'
+    url.placeholder = 'https://github.com/your-team/your-repo/issues/12'
+    const body = el('div', 'rd-fields')
+    body.append(field('Address of the item', url))
+    this.dialog('Link chip', body, () => {
+      const c = linkChipFor(url.value)
+      if (c) this.editor.chain().focus().insertChip(c).run()
+    })
+  }
+  const evText = (e) => {
+    const d = new Date(e.starts)
+    const day = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    return String(e.title || 'Event').slice(0, 50) + ', ' + day + (e.all_day ? '' : ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))
+  }
+  P.insertEventChip = async function () {
+    const from = new Date()
+    from.setHours(0, 0, 0, 0)
+    const to = new Date(from.getTime() + 60 * 86400000)
+    let list = []
+    try {
+      const r = await fetch('/calendar.json?from=' + encodeURIComponent(from.toISOString()) + '&to=' + encodeURIComponent(to.toISOString()), { credentials: 'include' })
+      list = r.ok ? (await r.json()).events || [] : []
+    } catch (_) {
+      list = []
+    }
+    if (!Array.isArray(list)) list = []
+    list = list.filter((e) => e && e.kind !== 'holiday').sort((a, b) => String(a.starts).localeCompare(String(b.starts))).slice(0, 80)
+    const body = el('div', 'rd-fields')
+    if (!list.length) body.appendChild(el('p', 'muted small', 'No events in the next 60 days. Add one in Calendar and it shows here.'))
+    const sel = selectOf(list.map((e, i) => [String(i), evText(e)]), '0')
+    sel.dataset.f = 'event'
+    if (list.length) body.append(field('Event', sel))
+    this.dialog('Event', body, () => {
+      const e = list[Number(sel.value)]
+      if (!e) return
+      this.editor.chain().focus().insertChip({ kind: 'event', label: evText(e), value: e.id, href: e.link || '/calendar?date=' + String(e.starts).slice(0, 10) }).run()
+    })
+  }
+
   // a chip is clicked: change what it says
   P.chipEdit = function (pos, node) {
     const a = node.attrs
@@ -1221,6 +1286,8 @@ export function installExtras(Session) {
       out.push({ label: 'Dropdown', kind: 'd', run: () => s.insertDropdownChip() })
       out.push({ label: 'Variable', kind: 'd', run: () => s.insertVariableChip() })
       out.push({ label: 'Place', kind: 'd', run: () => s.insertPlaceChip() })
+      out.push({ label: 'Event', kind: 'd', run: () => s.insertEventChip() })
+      out.push({ label: 'Link chip', kind: 'd', run: () => s.insertLinkChip() })
       out.push({ label: 'Meeting notes', kind: 'b', run: () => s.insertBlock('Meeting notes') })
       for (const n of [...Object.keys(BLOCKS).filter((x) => x !== 'Meeting notes'), ...customBlocks().map((b) => b.name)]) out.push({ label: n, kind: 'b', run: () => s.insertBlock(n) })
       out.push({ label: 'Drawing', kind: 'd', run: () => s.drawingDialog() })
@@ -1600,7 +1667,7 @@ export function installExtras(Session) {
     ['Leave the editor', 'Ctrl+Shift+M, or Escape then Tab'],
     ['Save', 'Ctrl+S'], ['Open the documents list', 'Ctrl+O'], ['Find', 'Ctrl+F'], ['Find again, find previous', 'Ctrl+G, Ctrl+Shift+G'], ['Menu search', 'Alt+/, Alt+Z, Alt+Shift+Z'],
     ['Edit, suggest, view', 'Ctrl+Alt+Shift+Z, X, C'], ['Version history', 'Ctrl+Alt+Shift+H'], ['Spelling and grammar', 'Ctrl+Alt+X, F7'],
-    ['Define', 'Ctrl+Shift+Y'], ['Word count', 'Ctrl+Shift+C'], ['Toggle a checkbox', 'Ctrl+Alt+Enter'], ['Menus', 'Alt+F, E, V, I, O (Format), T, H'], ['Strikethrough', 'Alt+Shift+5, Ctrl+Shift+X'], ['Small caps', 'Ctrl+Shift+K'], ['Input tools on or off', 'Ctrl+Alt+Shift+K'],
+    ['Define', 'Ctrl+Shift+Y'], ['Word count', 'Ctrl+Shift+C'], ['Toggle a checkbox', 'Ctrl+Alt+Enter'], ['Menus', 'Alt+F, E, V, I, O (Format), T, H'], ['Strikethrough', 'Alt+Shift+5, Ctrl+Shift+X'], ['Input tools on or off', 'Ctrl+Shift+K'],
     ['Copy, paste text formatting', 'Ctrl+Alt+C, Ctrl+Alt+V'], ['Clear formatting', 'Ctrl+\\, Ctrl+Space'], ['Bigger, smaller text', 'Ctrl+Shift+., Ctrl+Shift+,'], ['Normal text, headings 1 to 6', 'Ctrl+Alt+0, Ctrl+Alt+1 to 6'],
     ['Move paragraph up, down', 'Ctrl+Shift+Up, Ctrl+Shift+Down'], ['Open link', 'Alt+Enter'], ['Picture alt text', 'Ctrl+Alt+Y'], ['Picture larger, smaller', 'Ctrl+Alt+K, Ctrl+Alt+J (B, W wide; I, Q tall)'],
     ['Rotate picture 15, 1 degrees', 'Alt+Left or Right, Alt+Shift+Left or Right'], ['Next, previous tab', 'Ctrl+Shift+Page Down, Ctrl+Shift+Page Up'], ['Comments', 'Ctrl+Alt+Shift+A'],
