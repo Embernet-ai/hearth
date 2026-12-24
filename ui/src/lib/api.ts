@@ -6,6 +6,14 @@ import type { Envelope } from './types';
 const NOT_PAGES = /^\/(files|avatar|export|calendar\/feed|inbound|static|api|events|login\/sso|auth\/|integrations\/[a-z0-9]+\/connect|logout$|_astro|theme-next\.js|sw\.js|healthz|readyz|manifest)|\.(csv|ics|pdf|png|jpg|svg|zip|xlsx|js|css|webmanifest)(\?|$)|\/(avatar|qr|label|download|export)(\?|$|\/)/;
 
 /** Whether an address (path and query, same origin) is a page the interface draws. */
+/**
+ * An address with its leading slashes collapsed to one. "//" is a protocol-relative URL with no host, which fetch refuses before
+ * any request leaves the browser (the page then said Hearth could not be reached), and "//tasks" would name a host called tasks.
+ */
+export function cleanPath(address: string): string {
+  return address.replace(/^\/{2,}/, '/');
+}
+
 export function isPage(address: string): boolean {
   const path = address.split('?')[0];
   return !NOT_PAGES.test(address) && !isFile(address) && !/\.[a-z0-9]{2,4}$/i.test(path);
@@ -41,12 +49,17 @@ export class PageError extends Error {
  * sign-in page, and that arrives here as the login page's data.
  */
 export async function getPage(path: string, signal?: AbortSignal, cache?: RequestCache): Promise<{ env: Envelope; url: string; status: number }> {
+  path = cleanPath(path);
   const res = await fetch(path, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal, ...(cache ? { cache } : {}) });
   const ct = res.headers.get('Content-Type') ?? '';
   if (!ct.includes('application/json')) {
     throw new PageError(res.status, `The server answered ${res.status} with something that is not page data.`);
   }
-  return { env: (await res.json()) as Envelope, url: new URL(res.url).pathname + new URL(res.url).search, status: res.status };
+  // A response the service worker made itself (a copy it kept, the no-signal page) can carry no address; the address asked for stands in.
+  const origin = typeof location === 'undefined' ? 'http://localhost' : location.origin;
+  let where: URL;
+  try { where = new URL(res.url || path, origin); } catch { where = new URL(path, origin); }
+  return { env: (await res.json()) as Envelope, url: where.pathname + where.search, status: res.status };
 }
 
 /** How long a page's data may take before the load is given up on and tried once more. */
@@ -58,6 +71,7 @@ export const PAGE_TIMEOUT_MS = 15000;
  * second silence is an error the page shows with Try again. The caller's signal still cancels everything.
  */
 export async function loadPage(path: string, signal?: AbortSignal, timeoutMs: number = PAGE_TIMEOUT_MS): Promise<{ env: Envelope; url: string; status: number }> {
+  path = cleanPath(path);
   const attempt = async (cache?: RequestCache) => {
     const timer = new AbortController();
     const both = signal ? AbortSignal.any([signal, timer.signal]) : timer.signal;

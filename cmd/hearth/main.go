@@ -1016,7 +1016,7 @@ func run() error {
 		// The headers sit INSIDE recovery on purpose. A panic that the recovery
 		// middleware turns into a 500 is still a response rendered in somebody's
 		// browser, and it should carry the same policy every other page does.
-		Handler:           httpx.Trace(httpx.MiddlewareFrom(log, proxies)(guard.Headers(reg.Middleware(mux)))),
+		Handler:           httpx.Trace(httpx.MiddlewareFrom(log, proxies)(guard.Headers(web.CollapseLeadingSlashes(reg.Middleware(mux))))),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),

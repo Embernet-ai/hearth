@@ -62,24 +62,6 @@ export const mine: RailGroup = {
 
 export const groups: RailGroup[] = [
   {
-    key: 'g-crm',
-    heading: 'CRM',
-    dot: 'talk',
-    items: [
-      { label: 'Contacts', href: '/contacts', on: pre('/contacts') },
-      { label: 'Companies', href: '/companies', on: pre('/companies') },
-      { label: 'Deals', href: '/deals', on: pre('/deals'), show: (pg) => !!pg.SalesNav },
-      { label: 'Follow-ups', href: '/crm/followups', show: (pg) => !!pg.SalesNav },
-      { label: 'Forecast', href: '/crm/forecast', show: (pg) => !!pg.SalesNav },
-      // Sales reports used to sit in Admin; whoever works the CRM finds it here (Patrick 2026-12-21).
-      { label: 'Sales reports', href: '/crm/reports', show: (pg) => !!pg.SalesNav },
-      { label: 'Unassigned', href: '/crm/unassigned', show: (pg) => !!pg.SalesNav },
-      { label: 'Duplicates', href: '/crm/duplicates', show: (pg) => !!pg.SalesNav },
-      // Custom fields used to sit in Admin; whoever works the CRM finds it here (Patrick 2026-12-21).
-      { label: 'Custom fields', href: '/crm/properties', show: (pg) => !!pg.SalesNav },
-    ],
-  },
-  {
     key: 'g-work',
     heading: 'Work',
     dot: 'know',
@@ -97,6 +79,24 @@ export const groups: RailGroup[] = [
       // The wiki and the knowledge base are one thing, and it lives in EmberOps. An install with no EmberOps keeps its own wiki here.
       // Hearth's own wiki, only where there is no EmberOps. With EmberOps, the Knowledge base entry sits above University (Mine).
       { label: 'Wiki', href: '/wiki', on: pre('/wiki'), show: (pg) => !pg.KBURL },
+    ],
+  },
+  {
+    key: 'g-crm',
+    heading: 'CRM',
+    dot: 'talk',
+    items: [
+      { label: 'Contacts', href: '/contacts', on: pre('/contacts') },
+      { label: 'Companies', href: '/companies', on: pre('/companies') },
+      { label: 'Deals', href: '/deals', on: pre('/deals'), show: (pg) => !!pg.SalesNav },
+      { label: 'Follow-ups', href: '/crm/followups', show: (pg) => !!pg.SalesNav },
+      { label: 'Forecast', href: '/crm/forecast', show: (pg) => !!pg.SalesNav },
+      // Sales reports used to sit in Admin; whoever works the CRM finds it here (Patrick 2026-12-21).
+      { label: 'Sales reports', href: '/crm/reports', show: (pg) => !!pg.SalesNav },
+      { label: 'Unassigned', href: '/crm/unassigned', show: (pg) => !!pg.SalesNav },
+      { label: 'Duplicates', href: '/crm/duplicates', show: (pg) => !!pg.SalesNav },
+      // Custom fields used to sit in Admin; whoever works the CRM finds it here (Patrick 2026-12-21).
+      { label: 'Custom fields', href: '/crm/properties', show: (pg) => !!pg.SalesNav },
     ],
   },
   {

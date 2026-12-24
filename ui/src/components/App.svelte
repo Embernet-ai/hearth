@@ -57,6 +57,8 @@
         })
         .catch((err) => {
           if (ctl.signal.aborted) return;
+          // The real cause goes to the console, so a screen that says only "could not be reached" can be traced.
+          console.error('hearth: page load failed', want, err);
           // A page already on the screen stays; the failure to refresh it is not shown over it.
           if (seen) return;
           // The page could not be had as data. With no signal the service worker answers with the page it last saved (HTML) or its

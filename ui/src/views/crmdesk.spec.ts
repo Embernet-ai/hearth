@@ -18,7 +18,8 @@ describe('the CRM group of the rail', () => {
   test('is called CRM, and Calendar sits right under Dashboard and team chat right after it', () => {
     expect(groups.map((g) => g.heading)).not.toContain('Conversation');
     expect(groups.map((g) => g.heading)).not.toContain('Chat');
-    expect(groups[0].heading).toBe('CRM');
+    // Work sits directly above CRM (Patrick 2026-12-23).
+    expect(groups.map((g) => g.heading).slice(0, 2)).toEqual(['Work', 'CRM']);
     const top = visibleItems(mine.items, page()).map((i) => i.label);
     expect(top.slice(0, 3)).toEqual(['Dashboard', 'Calendar', 'Chat']);
   });

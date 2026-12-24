@@ -98,6 +98,8 @@ func serveBuilt(dist fs.FS) http.Handler {
 // /next/, to the same address at the root. A permanent redirect that keeps the query.
 func movedFromNext(w http.ResponseWriter, r *http.Request) {
 	to := strings.TrimPrefix(r.URL.Path, "/next")
+	// "/next//host" would otherwise leave "//host", an address on another site.
+	to = "/" + strings.TrimLeft(to, "/")
 	if to == "" {
 		to = "/"
 	}

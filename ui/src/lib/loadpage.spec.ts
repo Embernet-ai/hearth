@@ -52,3 +52,12 @@ describe('loadPage', () => {
     expect(n).toBe(1);
   });
 });
+
+describe('a protocol-relative path', () => {
+  test.each([['//', '/'], ['///x', '/x'], ['//tasks?a=1', '/tasks?a=1'], ['/tasks', '/tasks']])('%s is fetched as %s, never as a host-less URL', async (given, want) => {
+    const seen: string[] = [];
+    vi.stubGlobal('fetch', (p: string) => { seen.push(p); return Promise.resolve(ok()); });
+    await loadPage(given);
+    expect(seen).toEqual([want]);
+  });
+});
