@@ -169,6 +169,7 @@ func readSheet(f *excelize.File, sheet string, styles map[int]*Format) (*Grid, e
 	readHidden(f, sheet, g, r)
 	readRules(f, sheet, g)
 	readLinksAndColor(f, sheet, g)
+	readPictures(f, sheet, g)
 	return g, nil
 }
 
@@ -453,7 +454,9 @@ func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Fo
 	for _, k := range g.SortedKeys() {
 		cell := g.Cells[k]
 		if cell.V != "" {
-			if strings.HasPrefix(cell.V, "=") {
+			if _, _, isPic := pictureOf(cell.V); isPic {
+				// writePictures draws the picture on the cell, so the cell holds it and not a long address
+			} else if strings.HasPrefix(cell.V, "=") {
 				if err := f.SetCellFormula(sheet, k, cell.V[1:]); err != nil {
 					return err
 				}
@@ -576,6 +579,9 @@ func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Fo
 		return err
 	}
 	if err := g.writeCharts(f, sheet); err != nil {
+		return err
+	}
+	if err := g.writePictures(f, sheet); err != nil {
 		return err
 	}
 	if g.Fr > 0 || g.Fc > 0 {
