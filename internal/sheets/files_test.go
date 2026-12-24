@@ -306,3 +306,31 @@ func TestXLSXChartsTravel(t *testing.T) {
 		t.Fatalf("series colors lost: %+v", c.Colors)
 	}
 }
+
+func TestXLSXPicturesTravel(t *testing.T) {
+	// a 1x1 png
+	png := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+	img := `=IMAGE("data:image/png;base64,` + png + `")`
+	g := grid(map[string]string{"A1": "Logo", "B2": img, "C3": `=IMAGE("https://example.com/a.png")`})
+	data, err := g.XLSX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := FromXLSX(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := back.Cells["B2"]; got == nil || got.V != img {
+		t.Fatalf("the picture on B2 did not come back: %+v", got)
+	}
+	if got := back.Cells["A1"]; got == nil || got.V != "Logo" {
+		t.Fatalf("A1 changed: %+v", got)
+	}
+	if got := back.Cells["C3"]; got == nil || got.V != `=IMAGE("https://example.com/a.png")` {
+		t.Fatalf("an address picture changed: %+v", got)
+	}
+	// a cell that holds something keeps it when a picture sits on it
+	if _, _, ok := pictureOf(`=IMAGE("data:image/svg+xml;base64,AAAA")`); ok {
+		t.Fatal("an svg is not a picture the file can carry")
+	}
+}
