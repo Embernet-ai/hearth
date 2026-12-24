@@ -2582,6 +2582,11 @@
 
     // ---- right-click menus on cells, rows and columns ----
     function showCtx(e, build) { kit.context(e, build); }
+    // after a right-click menu item the page has no focus owner, so undo and the arrow keys went nowhere until the grid was clicked; give the grid back its focus unless the item opened a box of its own
+    document.addEventListener("click", function (e) {
+      if (!root.isConnected || !e.target.closest || !e.target.closest(".hc-ctxmenu")) { return; }
+      setTimeout(function () { var a = document.activeElement; if (root.isConnected && (!a || a === document.body)) { scroller.focus(); } }, 0);
+    }, true);
     function clipRows(p, path) {
       row(p, "Cut", "Ctrl+X", function () { scroller.focus(); document.execCommand("cut"); }, false, path); row(p, "Copy", "Ctrl+C", function () { scroller.focus(); document.execCommand("copy"); }, true, path);
       row(p, "Paste", "Ctrl+V", function () { pasteFromSystem("all"); }, false, path);
