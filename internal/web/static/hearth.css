@@ -1251,10 +1251,11 @@ form.quick.sending label{opacity:.6;pointer-events:none}
 main .sheet-tools select { width: auto; min-height: 2rem; padding: 0 .5rem; font-size: .85rem; }
 .sheet-color { display: inline-flex; align-items: center; gap: .35rem; padding: 0 .4rem; }
 main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; min-width: 2rem; padding: 2px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
-.sheet-bar { display: flex; align-items: center; gap: .5rem; }
-.sheet-addr { width: 5rem; text-align: center; font-weight: 600; }
-.sheet-fxl { font: italic 600 .95rem Georgia, serif; color: var(--muted, #8b949e); padding: 0 .1rem; }
-.sheet-fx { flex: 1; font-family: ui-monospace, monospace; }
+.sheet-bar { display: flex; align-items: flex-start; gap: .5rem; }
+.sheet-addr { height: 2.25rem; box-sizing: border-box; width: 5rem; text-align: center; font-weight: 600; }
+.sheet-fxl { font: italic 600 .95rem Georgia, serif; color: var(--muted, #8b949e); padding: 0 .1rem; height: 2.25rem; display: inline-flex; align-items: center; }
+.sheet-fx { flex: 1; font-family: ui-monospace, monospace; resize: none; height: 2.25rem; min-height: 2.25rem; overflow: hidden; white-space: nowrap; line-height: 1.4; padding-top: .4rem; padding-bottom: .4rem; box-sizing: border-box; align-self: flex-start; }
+.sheet-fx.sheet-fx-open { height: 9rem; overflow: auto; white-space: pre-wrap; }
 .sheet-peers { margin-left: auto; align-self: center; }
 @media (max-width: 700px) {
   /* One scrolling strip of tools, so the grid is what you see first */
