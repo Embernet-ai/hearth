@@ -2267,3 +2267,18 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .sheet-grid td.tbl-d.in-filter, .sheet-grid td.tbl-d { background: transparent; }
 .sheet-grid td.tbl-h, .sheet-grid td.tbl-h.in-filter { background: color-mix(in srgb, var(--tbl, #1c7ed6) 78%, transparent); color: #fff; font-weight: 600; }
 .sheet-grid td.tbl-alt, .sheet-grid td.tbl-alt.in-filter { background: color-mix(in srgb, var(--tbl, #1c7ed6) 14%, transparent); }
+
+/* input tools: the language list, the badge that says one is on, and the Chinese character list */
+.hc-it-badge { position: fixed; right: 12px; bottom: 12px; z-index: 60; padding: .3rem .7rem; border-radius: 999px; border: 1px solid var(--line, #8886); background: var(--panel, #fff); color: var(--fg, #111); font: 600 .8rem/1.2 system-ui, sans-serif; cursor: pointer; box-shadow: 0 2px 8px #0003; }
+.hc-it-badge[hidden], .hc-it-cand[hidden] { display: none; }
+.hc-it-panel { position: fixed; z-index: 80; width: 330px; max-height: min(70vh, 560px); overflow: auto; padding: .4rem; border-radius: 10px; border: 1px solid var(--line, #8886); background: var(--panel, #fff); color: var(--fg, #111); box-shadow: 0 8px 28px #0005; }
+.hc-it-h { padding: .35rem .5rem; font-weight: 600; font-size: .85rem; }
+.hc-it-l { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; width: 100%; padding: .4rem .6rem; border: 0; border-radius: 6px; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.hc-it-l:hover, .hc-it-l:focus-visible { background: color-mix(in srgb, var(--fg, #111) 8%, transparent); outline: none; }
+.hc-it-l.on { background: color-mix(in srgb, #1c7ed6 18%, transparent); }
+.hc-it-n { font-weight: 600; }
+.hc-it-s { font-size: .75rem; opacity: .7; }
+.hc-it-cand { position: fixed; z-index: 90; display: flex; flex-wrap: wrap; gap: .1rem .35rem; max-width: 320px; padding: .35rem .5rem; border-radius: 8px; border: 1px solid var(--line, #8886); background: var(--panel, #fff); color: var(--fg, #111); box-shadow: 0 4px 16px #0004; font-size: 1.05rem; }
+.hc-it-cand .hc-it-py { width: 100%; font-size: .75rem; opacity: .7; }
+.hc-it-cand button { border: 0; background: none; color: inherit; font: inherit; padding: .1rem .25rem; border-radius: 4px; cursor: pointer; }
+.hc-it-cand button:hover { background: color-mix(in srgb, #1c7ed6 20%, transparent); }

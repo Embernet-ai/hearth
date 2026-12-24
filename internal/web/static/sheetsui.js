@@ -924,6 +924,8 @@
       var next = q[1] && q[3] ? q[2] + "$" + q[4] : !q[1] && q[3] ? "$" + q[2] + q[4] : q[1] && !q[3] ? q[2] + q[4] : "$" + q[2] + "$" + q[4];
       fx.value = v.slice(0, hit.index) + next + v.slice(hit.index + hit[0].length); fx.setSelectionRange(hit.index + next.length, hit.index + next.length);
     }
+    if (window.HearthInput) { window.HearthInput.attach(fx, function (n) { return n.value.charAt(0) === "="; }); }
+    document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === "k" || e.key === "K") && root.isConnected && window.HearthInput) { e.preventDefault(); window.HearthInput.toggle(); } });
     fx.addEventListener("keydown", function (e) {
       if (e.key === "F4") { e.preventDefault(); cycleRef(); return; }
       // Ctrl+Down opens the formula bar to several lines, Ctrl+Up folds it back to one (Google Sheets does the same)
@@ -1116,7 +1118,11 @@
         case "Home": e.preventDefault(); go(0, -state.sel.c); return;
       }
       if (mod && (e.key === "b" || e.key === "i" || e.key === "u")) { e.preventDefault(); formatSel(e.key === "b" ? { b: "toggle" } : e.key === "i" ? { i: "toggle" } : { u: "toggle" }); return; }
-      if (!mod && !e.altKey && e.key.length === 1 && canEdit) { e.preventDefault(); beginEdit(e.key, true); }
+      if (!mod && !e.altKey && e.key.length === 1 && canEdit) {
+        e.preventDefault();
+        // with input tools on, a letter that starts a word is read in the chosen script from the first key
+        if (window.HearthInput && window.HearthInput.active() && window.HearthInput.wordKey(window.HearthInput.state().lang, e.key, false) && !/^=/.test(e.key)) { beginEdit("", true); window.HearthInput.feed(fx, e.key); } else { beginEdit(e.key, true); }
+      }
     });
     scroller.addEventListener("copy", function (e) { e.clipboardData.setData("text/plain", copyOut(false)); e.preventDefault(); });
     scroller.addEventListener("cut", function (e) { if (!canEdit) { return; } e.clipboardData.setData("text/plain", copyOut(true)); e.preventDefault(); state.status = "Cut: select where it goes and paste."; draw(); });
@@ -2477,6 +2483,7 @@
       ["Tools", function (p, pth) {
         K(p, "Filter/Comment", "Comment", "Ctrl+Alt+M", pth); K(p, "Filter/Note", "Note", "Shift+F2", pth); K(p, "Filter/Comments", "Show or hide the comments", "", pth);
         K(p, "Filter/History", "History of the selected cells", "", pth); sep(p);
+        row(p, "Input tools", "Ctrl+Shift+K", function () { if (window.HearthInput) { window.HearthInput.openPanel(null); } }, true, pth);
         row(p, "Close the open panel", "Esc", function () { panel.hidden = true; scroller.focus(); }, true, pth);
       }],
       ["Extensions", function (p, pth) {
@@ -2635,11 +2642,7 @@
       ["Top, right, bottom, left border", "Alt+Shift+1, 2, 3, 4"], ["Remove borders", "Alt+Shift+6"], ["Outer border", "Alt+Shift+7 or Ctrl+Shift+7"],
       ["Format as decimal, time, date, currency, percent, exponent", "Ctrl+Shift+1 to 6"], ["Insert or edit a note", "Shift+F2"], ["Insert or edit a comment", "Ctrl+Alt+M"],
       ["Open a menu", "Alt+F, E, V, I, O, D, T, N, H"], ["Filter drop-down of the cell", "Ctrl+Alt+R"], ["Sheet menu of the active tab", "Alt+Shift+S"], ["Move focus to the toolbar", "Ctrl+Alt+. or Ctrl+Alt+,"], ["Open the comments", "Ctrl+Alt+Shift+A"], ["Context menu", "Ctrl+Shift+\\ or Shift+F10"],
-<<<<<<< HEAD
-      ["Show all formulas", "Ctrl+`"], ["Array formula (while typing)", "Ctrl+Shift+Enter"], ["Absolute or relative reference (while typing)", "F4"], ["Open, fold the formula bar (while typing)", "Ctrl+Down, Ctrl+Up"], ["New line in the cell (while typing)", "Alt+Enter"], ["Edit the cell", "F2"],
-=======
-      ["Show all formulas", "Ctrl+`"], ["Array formula (while typing)", "Ctrl+Shift+Enter"], ["Absolute or relative reference (while typing)", "F4"], ["Convert the range to a table", "Ctrl+Alt+T"], ["Edit the cell", "F2"],
->>>>>>> 0043a705 (feat(sheets): convert a range to a table with ctrl+alt+t)
+      ["Show all formulas", "Ctrl+`"], ["Array formula (while typing)", "Ctrl+Shift+Enter"], ["Absolute or relative reference (while typing)", "F4"], ["Open, fold the formula bar (while typing)", "Ctrl+Down, Ctrl+Up"], ["New line in the cell (while typing)", "Alt+Enter"], ["Convert the range to a table", "Ctrl+Alt+T"], ["Edit the cell", "F2"], ["Input tools on or off", "Ctrl+Shift+K"],
       ["Read the column, read the row aloud", "Ctrl+Alt+Shift+C, Ctrl+Alt+Shift+R"], ["Say the sum of the selection", "Alt+Shift+Q"], ["Screen reader note", "Ctrl+Alt+Z"]];
     function openShortcuts() {
       panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Keyboard shortcuts"));

@@ -2707,6 +2707,9 @@ function arrange(flat, s) {
     ['Tools', ['Spelling and grammar check, and your dictionary', 'Translate document', 'Help me write', 'Smart Compose', 'Voice typing (Ctrl+Shift+S)', 'Define the selected word', '@audio', '|', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', 'Request signatures (eSignature)', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
   ]
   const EXTRA = {
+    Tools: (p, path) => {
+      kit.row(p, 'Input tools', 'Ctrl+Alt+Shift+K', () => { if (window.HearthInput) window.HearthInput.openPanel(null) }, false, path)
+    },
     Edit: (p, path) => {
       proxy(p, 'Undo (Ctrl+Z)', path)
       proxy(p, 'Redo (Ctrl+Y)', path)
