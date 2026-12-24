@@ -27,7 +27,7 @@ const identity = { PrincipalID: 'me', OrgID: 'o', DisplayName: 'Me', Subjects: [
 const baseP = { Title: '', Path: '/', Version: '', Message: '', Today: '2026-12-17', Identity: identity, Build: { Revision: 'test', Profile: 'test' }, Can: {}, IsAdmin: false, SalesNav: true };
 const env = (template, data, scripts = []) => ({ template, page: { ...baseP, ...data, Identity: data.Identity ?? identity, Build: baseP.Build, Can: data.Can ?? {} }, assets: { css: ['/static/hearth.css'], scripts } });
 const channels = fx('channels-full');
-const MSGS = Array.from({ length: 24 }, (_, i) => ({ id: 'm' + i, author: i % 2 ? 'Me' : 'Dana', authorId: i % 2 ? 'me' : 'd', body: 'Message ' + i, createdAt: '2026-12-23T1' + (i % 10) + ':00:00Z', mine: i % 2 === 1, reactions: [], replies: 0, attachments: [] }));
+const MSGS = Array.from({ length: 24 }, (_, i) => ({ id: 'm' + i, author: i % 2 ? 'Me' : 'Dana', authorId: i % 2 ? 'me' : 'd', body: 'Message ' + i, createdAt: '2026-12-23T1' + (i % 10) + ':00:00Z', mine: i % 2 === 1, reactions: i === 5 ? [{ emoji: '👍', count: 1, mine: false, people: ['Dana'] }] : [], replies: 0, attachments: [] }));
 const chan = { ...channels.Channels[0], Member: true, CanPost: true };
 const machine = { ...channels.Channels[0], ID: 'ch1', Name: 'The Machine', Slug: 'machine', System: true, Member: true, CanPost: false };
 const announce = { ...channels.Channels[0], ID: 'ch1', Name: 'Announcements', Slug: 'announcements', Restricted: true, Member: true, CanPost: false };
@@ -158,6 +158,24 @@ for (const theme of ['day', 'dark']) for (const [w, h] of [[1440, 900], [390, 84
       await shot(p, 'emoji-' + cn.replace(/\W/g, ''));
     });
   }
+
+  await run(`Chat ${tag}: the add-reaction button beside a message's reactions opens the full picker, and a pick reacts`, w, h, '/channels/ch1', async (p, posts) => {
+    await dark(p);
+    const msg = p.locator('.msg').nth(5);
+    await msg.waitFor();
+    await msg.scrollIntoViewIfNeeded();
+    await msg.getByRole('button', { name: 'Add reaction' }).click();
+    await p.waitForSelector('.emojipick');
+    await p.waitForTimeout(300);
+    await fits(p, '.emojipick', 'the add-reaction picker');
+    assert.ok(await p.locator('.emojipick input[type=search]').count(), 'it has search');
+    assert.ok(await p.locator('.emojipick .eptone').count(), 'it has skin tones');
+    assert.ok((await p.locator('.emojipick .epgrid button').count()) > 200, 'it holds the whole set');
+    await shot(p, 'emoji-addreaction');
+    await p.locator('.emojipick .epgrid button').first().click();
+    await p.waitForTimeout(200);
+    assert.ok(posts.some((x) => x.path.endsWith('/m5/reactions')), 'the pick is sent as a reaction on that message');
+  });
 
   await run(`Chat ${tag}: the thread reply box has the full emoji picker, whole in the window, and the pick lands in the reply`, w, h, '/channels/ch1', async (p) => {
     await dark(p);

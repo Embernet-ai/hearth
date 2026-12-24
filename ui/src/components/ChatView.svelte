@@ -736,13 +736,13 @@
                   {/if}
                 {/each}
                 {#if m.reactions.length}
-                  <div class="reacts">{#each m.reactions as rx}<button type="button" class="rx" class:mine={rx.mine} title={rx.people.join(', ')} onclick={() => react(m, rx.emoji)}>{@html emojiImg(rx.emoji)}<span class="n">{rx.count}</span></button>{/each}</div>
+                  <div class="reacts">{#each m.reactions as rx}<button type="button" class="rx" class:mine={rx.mine} title={rx.people.join(', ')} onclick={() => react(m, rx.emoji)}>{@html emojiImg(rx.emoji)}<span class="n">{rx.count}</span></button>{/each}<div class="more"><button type="button" class="rx addrx" aria-label="Add reaction" aria-expanded={reactPicker === m.id} onclick={(e) => { e.stopPropagation(); reactPicker = reactPicker === m.id ? null : m.id; }}>+</button>{#if reactPicker === m.id}<EmojiPicker below onpick={(e) => reactWith(m, e)} />{/if}</div></div>
                 {/if}
                 {#if m.replies}<button type="button" class="threadlink" onclick={() => openThread(m)}>{m.replies} {m.replies === 1 ? 'reply' : 'replies'}{#if m.lastReplyAt}&nbsp;·&nbsp;last at {clock(m.lastReplyAt)}{/if}</button>{/if}
               </div>
               <div class="actions" role="toolbar" aria-label="Message actions">
                 {#each QUICK.slice(0, 3) as e}<button type="button" onclick={() => react(m, e)} aria-label={'React ' + e}>{@html emojiImg(e)}</button>{/each}
-                <div class="more"><button type="button" aria-label="More reactions" aria-expanded={reactPicker === m.id} onclick={() => (reactPicker = reactPicker === m.id ? null : m.id)}>☺</button>{#if reactPicker === m.id}<EmojiPicker below onpick={(e) => reactWith(m, e)} />{/if}</div>
+                <div class="more"><button type="button" aria-label="More reactions" aria-expanded={reactPicker === m.id} onclick={() => (reactPicker = reactPicker === m.id ? null : m.id)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01"/></svg></button>{#if reactPicker === m.id}<EmojiPicker below onpick={(e) => reactWith(m, e)} />{/if}</div>
                 {#if canPost}<button type="button" onclick={() => openThread(m)}>Reply</button>{/if}
                 {#if m.mine && !locked}<button type="button" onclick={() => startEdit(m)}>Edit</button>{/if}
                 {#if !locked && (m.mine || ch.Member)}<button type="button" onclick={() => remove(m)}>Delete</button>{/if}

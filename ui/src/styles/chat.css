@@ -113,6 +113,7 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .preview .pd, .preview .pu { font-size: 13px; }
 .reacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .rx { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; line-height: 1.6; color: var(--fg); }
+.rx.addrx { font-weight: 700; min-width: 32px; cursor: pointer; }
 .rx.mine { background: var(--tint); border-color: var(--accent-dim); }
 .threadlink { background: none; border: 0; color: var(--accent); padding: 2px 0; font-size: 13px; font-weight: 600; cursor: pointer; }
 .actions { position: absolute; right: 20px; top: -14px; display: none; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 2px; box-shadow: var(--shadow); z-index: 2; }
