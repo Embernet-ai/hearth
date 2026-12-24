@@ -158,8 +158,10 @@ func fingerprint(tok string) string {
 }
 
 // do performs one call and returns the response body. GETs retry on transient
-// failures; writes never do, because a retried upsert is safe but a retried
-// insert is not. A 401 invalidates the token once and tries again.
+// failures, and so do the addon's upserts, because an upsert is keyed on the
+// Hearth id and a repeat makes the same record. Other writes never retry,
+// because a retried insert makes a second record. A 401 invalidates the token
+// once and tries again.
 func (c *Client) do(ctx context.Context, method, path string, q url.Values, body any, cacheable, reference bool) ([]byte, error) {
 	// path arrives already escaped (names may hold spaces or slashes), so both
 	// forms are set and the URL is not escaped twice.
@@ -185,9 +187,15 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 		c.flush()
 	}
 
+	// An upsert is safe to send again, so a restart or a deadlock on EmberOPS's side does not fail the call.
+	repeatable := write && isUpsertCall(method, path)
+	tries := 3
+	if repeatable {
+		tries = 5
+	}
 	refreshed := false
 	var lastErr error
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := 0; attempt < tries; attempt++ {
 		ts, tok, err := c.token(ctx)
 		if err != nil {
 			return nil, err
@@ -228,7 +236,7 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 		resp, err := c.hc.Do(req)
 		if err != nil {
 			lastErr = fmt.Errorf("emberops: %s %s: %w", method, path, err)
-			if write || ctx.Err() != nil {
+			if (write && !repeatable) || ctx.Err() != nil {
 				return nil, lastErr
 			}
 			if c.sleep(ctx, attempt) != nil {
@@ -240,7 +248,7 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 		resp.Body.Close()
 		if rerr != nil {
 			lastErr = fmt.Errorf("emberops: read %s: %w", path, rerr)
-			if write || ctx.Err() != nil {
+			if (write && !repeatable) || ctx.Err() != nil {
 				return nil, lastErr
 			}
 			if c.sleep(ctx, attempt) != nil {
@@ -258,6 +266,12 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 				continue
 			}
 			return nil, parseError(resp.StatusCode, path, b)
+		case repeatable && transientWrite(resp.StatusCode, b):
+			lastErr = parseError(resp.StatusCode, path, b)
+			if c.sleep(ctx, attempt) != nil {
+				return nil, lastErr
+			}
+			continue
 		case !write && (resp.StatusCode == 429 || resp.StatusCode == 500 || resp.StatusCode == 502 || resp.StatusCode == 503 || resp.StatusCode == 504):
 			lastErr = parseError(resp.StatusCode, path, b)
 			if c.sleep(ctx, attempt) != nil {
@@ -352,6 +366,25 @@ const maxQuery = 3000
 
 // isReadCall is a POST that only reads: frappe.client.get_list and get_count accept their arguments in a JSON body. It is
 // neither flushed like a write nor refused a retry.
+// isUpsertCall reports whether a call is one of the addon's upserts, which are keyed on the Hearth id.
+func isUpsertCall(method, path string) bool {
+	return method == http.MethodPost && (path == "/api/method/emberops_hearth.api.upsert" || path == "/api/method/emberops_hearth.api.bulk_upsert")
+}
+
+// transientWrite reports whether an upsert's answer says EmberOPS was busy or restarting, and not that it refused the
+// record: 429, a bad gateway, unavailable or gateway timeout, or a 500 that is a database deadlock or lock wait.
+func transientWrite(status int, body []byte) bool {
+	switch status {
+	case 429, 502, 503, 504:
+		return true
+	case 500:
+		b := string(body)
+		return strings.Contains(b, "QueryDeadlockError") || strings.Contains(b, "QueryTimeoutError") ||
+			strings.Contains(b, "try restarting transaction") || strings.Contains(b, "Lock wait timeout")
+	}
+	return false
+}
+
 func isReadCall(method, path string) bool {
 	return method == http.MethodPost && (path == "/api/method/frappe.client.get_list" || path == "/api/method/frappe.client.get_count")
 }
