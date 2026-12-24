@@ -243,7 +243,7 @@
   .en-appbar__user { display: none; }
   .en-ab { width: 44px; height: 44px; }
   .en-appbar .en-abs__input { font-size: 1rem; }
-  .en-appbar__search { flex: none; width: 44px; min-width: 0; }
+  .en-appbar .en-appbar__search { flex: none; width: 44px; min-width: 0; }
   .en-appbar .en-appbar__search:not(.open):not(:has(.open)) .en-abs__field { position: relative; width: 44px; height: 44px; padding: 0; justify-content: center; border-width: 0; background: transparent; }
   .en-appbar .en-appbar__search:not(.open):not(:has(.open)) .en-abs__input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
   .en-appbar .en-appbar__search:not(.open):not(:has(.open)) .en-abs__kbd { display: none; }
