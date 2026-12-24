@@ -98,6 +98,10 @@ rules:
     resources: ["clusterrolebindings"]
     resourceNames: [{{ $crdb | quote }}, {{ $name | quote }}]
     verbs: ["get", "update", "patch"]
+  # Helm 4 lists every kind a chart renders before it applies, and a list cannot be limited to a name (embernet-iac #1486). Read only.
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles", "clusterrolebindings"]
+    verbs: ["list", "watch"]
   # The chart reads the node of its Postgres volume (templates/postgres.yaml) so an upgrade keeps the database where its data is.
   - apiGroups: [""]
     resources: ["persistentvolumes"]
