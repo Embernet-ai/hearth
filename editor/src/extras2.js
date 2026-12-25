@@ -22,6 +22,16 @@ export const TableExtras = Extension.create({
             parseHTML: (el) => el.getAttribute('data-shade'),
             renderHTML: (a) => (a.shade && COLOR.test(a.shade) ? { 'data-shade': a.shade, style: `background-color:${a.shade}` } : {}),
           },
+          valign: {
+            default: null,
+            parseHTML: (el) => (['top', 'middle', 'bottom'].includes(el.getAttribute('data-valign')) ? el.getAttribute('data-valign') : null),
+            renderHTML: (a) => (['top', 'middle', 'bottom'].includes(a.valign) ? { 'data-valign': a.valign, style: `vertical-align:${a.valign}` } : {}),
+          },
+          pad: {
+            default: null,
+            parseHTML: (el) => (+el.getAttribute('data-pad') >= 0 && el.hasAttribute('data-pad') ? Math.min(40, +el.getAttribute('data-pad')) : null),
+            renderHTML: (a) => (typeof a.pad === 'number' && a.pad >= 0 ? { 'data-pad': String(Math.min(40, a.pad)), style: `padding:${Math.min(40, a.pad)}px` } : {}),
+          },
           border: {
             default: null,
             parseHTML: (el) => {
@@ -45,6 +55,11 @@ export const TableExtras = Extension.create({
       {
         types: ['table'],
         attributes: {
+          talign: {
+            default: null,
+            parseHTML: (el) => (['left', 'center', 'right'].includes(el.getAttribute('data-talign')) ? el.getAttribute('data-talign') : null),
+            renderHTML: (a) => (a.talign === 'center' ? { 'data-talign': 'center', style: 'margin-left:auto;margin-right:auto' } : a.talign === 'right' ? { 'data-talign': 'right', style: 'margin-left:auto;margin-right:0' } : a.talign === 'left' ? { 'data-talign': 'left' } : {}),
+          },
           pinHeader: {
             default: false,
             parseHTML: (el) => el.hasAttribute('data-pin'),
@@ -118,6 +133,13 @@ export const TableExtras = Extension.create({
         }
         if (!list.length) return false
         if (dispatch) for (const c of list) tr.setNodeMarkup(c.pos, undefined, { ...c.node.attrs, ...patch })
+        return true
+      },
+      // left, center or right for the whole table the caret is in (null is the default)
+      setTableAlign: (v) => ({ state, tr, dispatch }) => {
+        const t = tableAt(state)
+        if (!t) return false
+        if (dispatch) tr.setNodeMarkup(t.pos, undefined, { ...t.node.attrs, talign: ['left', 'center', 'right'].includes(v) ? v : null })
         return true
       },
       togglePinHeader: () => ({ state, tr, dispatch }) => {
@@ -225,6 +247,25 @@ export function cropOf(c) {
   return k.t || k.r || k.b || k.l ? k : null
 }
 
+// Picture adjustments (Docs, Image options, Recolor and Adjustments): transparency, brightness and contrast as percentages and one recolor, drawn with a CSS filter
+export const RECOLORS = [['none', 'No recolor'], ['grayscale', 'Grayscale'], ['sepia', 'Sepia'], ['invert', 'Negative']]
+export function adjustOf(a) {
+  if (!a || typeof a !== 'object') return null
+  const k = { tr: num(+a.tr, 0, 100), br: num(+a.br, -100, 100), ct: num(+a.ct, -100, 100), rc: RECOLORS.some((r) => r[0] === a.rc && r[0] !== 'none') ? a.rc : null }
+  return k.tr || k.br || k.ct || k.rc ? k : null
+}
+export function adjustCss(a) {
+  const k = adjustOf(a)
+  if (!k) return ''
+  const f = []
+  if (k.br) f.push(`brightness(${(100 + k.br) / 100})`)
+  if (k.ct) f.push(`contrast(${(100 + k.ct) / 100})`)
+  if (k.rc === 'grayscale') f.push('grayscale(1)')
+  if (k.rc === 'sepia') f.push('sepia(1)')
+  if (k.rc === 'invert') f.push('invert(1)')
+  return (f.length ? `filter:${f.join(' ')};` : '') + (k.tr ? `opacity:${(100 - k.tr) / 100}` : '')
+}
+
 export const HearthImage = Image.extend({
   addAttributes() {
     return {
@@ -249,6 +290,17 @@ export const HearthImage = Image.extend({
         rendered: false,
       },
       ratio: { default: null, parseHTML: (el) => +el.getAttribute('data-ratio') || null, rendered: false },
+      adjust: {
+        default: null,
+        parseHTML: (el) => {
+          try {
+            return adjustOf(JSON.parse(el.getAttribute('data-adjust') || 'null'))
+          } catch (_) {
+            return null
+          }
+        },
+        rendered: false,
+      },
       border: {
         default: null,
         parseHTML: (el) => {
@@ -281,8 +333,11 @@ export const HearthImage = Image.extend({
       data['data-border'] = JSON.stringify({ width: w, color: c })
       css.push(`border:${w}px solid ${c}`)
     }
+    const adj = adjustOf(a.adjust)
+    if (adj) data['data-adjust'] = JSON.stringify(adj)
     const img = { src: a.src, alt: a.alt || null, title: a.title || null, ...data }
     if (!crop) {
+      if (adj) css.push(adjustCss(adj))
       if (a.width) css.push(`width:${a.width}`)
       return ['img', { ...img, style: css.join(';') || null }]
     }
@@ -295,7 +350,7 @@ export const HearthImage = Image.extend({
     if (a.wrap && a.wrap !== 'inline') outer['data-wrap'] = a.wrap
     if (a.align) outer['data-align'] = a.align
     if (a.rotate) outer['data-rotate'] = String(a.rotate)
-    return ['span', outer, ['img', { ...img, 'data-crop': JSON.stringify(crop), 'data-ratio': String(ratio), 'data-wrap': null, 'data-align': null, 'data-border': null }]]
+    return ['span', outer, ['img', { ...img, 'data-crop': JSON.stringify(crop), 'data-ratio': String(ratio), style: adj ? adjustCss(adj) : null, 'data-wrap': null, 'data-align': null, 'data-border': null }]]
   },
   parseHTML() {
     return [{ tag: 'span.rd-crop > img[src]' }, { tag: 'img[src]' }]

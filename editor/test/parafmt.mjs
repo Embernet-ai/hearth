@@ -22,3 +22,18 @@ assert.equal(recase('plant NOTES', 'lower'), 'plant notes')
 assert.equal(recase('plant notes', 'upper'), 'PLANT NOTES')
 assert.equal(recase("the pump's o-ring, in x2 units", 'title'), "The Pump's O-Ring, In X2 Units")
 console.log('parafmt: attributes, repairs and case change hold')
+
+// pictures: adjustments; tables: alignment, vertical alignment and padding
+import { adjustOf, adjustCss, RECOLORS } from '../src/extras2.js'
+assert.equal(adjustOf({ tr: 0, br: 0, ct: 0, rc: 'none' }), null, 'no adjustment is none')
+assert.deepEqual(adjustOf({ tr: 500, br: -500, ct: 20, rc: 'sepia' }), { tr: 100, br: -100, ct: 20, rc: 'sepia' }, 'values are clamped')
+assert.equal(adjustOf({ rc: 'bogus' }), null)
+assert.equal(adjustCss({ tr: 25, br: 50, ct: -50, rc: 'grayscale' }), 'filter:brightness(1.5) contrast(0.5) grayscale(1);opacity:0.75')
+assert.equal(RECOLORS.length, 4)
+const tdoc = { type: 'doc', content: [{ type: 'table', attrs: { talign: 'center' }, content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { valign: 'middle', pad: 12 }, content: [{ type: 'paragraph' }] }] }] }, { type: 'paragraph', content: [{ type: 'image', attrs: { src: 'https://x.test/a.png', adjust: { tr: 10, br: 0, ct: 0, rc: 'invert' } } }] }] }
+const tn = schema.nodeFromJSON(tdoc)
+assert.equal(tn.child(0).attrs.talign, 'center')
+assert.equal(tn.child(0).child(0).child(0).attrs.valign, 'middle')
+assert.equal(tn.child(0).child(0).child(0).attrs.pad, 12)
+assert.deepEqual(schema.nodeFromJSON(tn.toJSON()).toJSON(), tn.toJSON())
+console.log('parafmt: picture adjustments and table properties hold')
