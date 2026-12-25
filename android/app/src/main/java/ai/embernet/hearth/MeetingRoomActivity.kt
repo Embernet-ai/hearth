@@ -45,18 +45,30 @@ class MeetingRoomActivity : ComponentActivity() {
         super.onCreate(b)
         val id = intent.getStringExtra("id") ?: run { finish(); return }
         val title = intent.getStringExtra("title").orEmpty()
+        val audioOnly = intent.getBooleanExtra("audio", false)
         val store = Store(this); val api = Api(store)
-        setContent { MaterialTheme { Column(Modifier.fillMaxSize().safeDrawingPadding()) { Room(api, id, title) { finish() } } } }
+        setContent { HearthTheme { Column(Modifier.fillMaxSize().safeDrawingPadding()) { Room(api, id, title, audioOnly) { finish() } } } }
     }
 
     @Composable
-    private fun Room(api: Api, id: String, title: String, leave: () -> Unit) {
+    private fun Room(api: Api, id: String, title: String, audioOnly: Boolean, leave: () -> Unit) {
         val room = remember { LiveKit.create(applicationContext) }
         val tracks = remember { mutableStateListOf<VideoTrack>() }
         var status by remember { mutableStateOf("Joining") }
         var mic by remember { mutableStateOf(true) }
-        var cam by remember { mutableStateOf(true) }
+        var cam by remember { mutableStateOf(!audioOnly) }
         var granted by remember { mutableStateOf(false) }
+        var sharing by remember { mutableStateOf(false) }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        // Sharing the screen: the person says yes in the system's own dialog; LiveKit runs the media projection foreground service (its own, merged into the manifest) while the share does.
+        val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+            val data = r.data
+            if (r.resultCode == android.app.Activity.RESULT_OK && data != null) {
+                scope.launch {
+                    runCatching { room.localParticipant.setScreenShareEnabled(true, io.livekit.android.room.track.screencapture.ScreenCaptureParams(data)) }.onSuccess { sharing = true }.onFailure { status = it.message ?: "Could not share the screen" }
+                }
+            }
+        }
         val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> granted = r[Manifest.permission.RECORD_AUDIO] == true }
         LaunchedEffect(Unit) { ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)) }
         LaunchedEffect(granted) {
@@ -65,7 +77,7 @@ class MeetingRoomActivity : ComponentActivity() {
                 val j = withContext(Dispatchers.IO) { api.joinMeeting(id) }
                 room.connect(j.getString("url"), j.getString("token"))
                 room.localParticipant.setMicrophoneEnabled(true)
-                room.localParticipant.setCameraEnabled(true)
+                room.localParticipant.setCameraEnabled(!audioOnly)
                 // The person's own picture first, so they see what the others see.
                 (room.localParticipant.getTrackPublication(io.livekit.android.room.track.Track.Source.CAMERA)?.track as? VideoTrack)?.let { if (it !in tracks) tracks.add(0, it) }
                 status = "In the meeting"
@@ -86,10 +98,16 @@ class MeetingRoomActivity : ComponentActivity() {
             Text(title.ifEmpty { "Meeting" }, style = MaterialTheme.typography.titleLarge)
             Text(status)
             tracks.forEach { t -> VideoTile(room, t) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { mic = !mic }) { Text(if (mic) "Mute" else "Unmute") }
-                OutlinedButton(onClick = { cam = !cam }) { Text(if (cam) "Camera off" else "Camera on") }
-                Button(onClick = leave) { Text("Leave") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(modifier = Modifier.weight(1f), onClick = { mic = !mic }) { Text(if (mic) "Mute" else "Unmute", maxLines = 1) }
+                OutlinedButton(modifier = Modifier.weight(1f), onClick = { cam = !cam }) { Text(if (cam) "Camera off" else "Camera on", maxLines = 1) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                    if (sharing) { scope.launch { runCatching { room.localParticipant.setScreenShareEnabled(false) }; sharing = false } }
+                    else capture.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent())
+                }) { Text(if (sharing) "Stop sharing" else "Share screen", maxLines = 1) }
+                Button(modifier = Modifier.weight(1f), onClick = leave) { Text("Leave", maxLines = 1) }
             }
         }
         LaunchedEffect(mic) { runCatching { room.localParticipant.setMicrophoneEnabled(mic) } }
