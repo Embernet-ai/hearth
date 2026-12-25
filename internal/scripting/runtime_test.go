@@ -56,7 +56,10 @@ func TestInfiniteLoopIsStopped(t *testing.T) {
 }
 
 func TestMemoryIsCapped(t *testing.T) {
-	r := run(t, `function f() { let a = []; for (;;) a.push("x".repeat(1e6)); }`, "f")
+	// big pieces, so the cap is reached in a few steps even on a slow runner with the race detector on
+	l := LimitsMenu
+	l.Timeout = 30 * time.Second
+	r := Run(context.Background(), Request{Files: []File{{Name: "Code.js", Code: `function f() { let a = []; for (;;) a.push(new ArrayBuffer(8 << 20)); }`}}, Function: "f", Limits: l})
 	if r.Err == nil || r.Err.Kind != ErrKindMemory {
 		t.Fatalf("%+v", r.Err)
 	}

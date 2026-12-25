@@ -300,6 +300,7 @@ func run() error {
 	collabEngine := collab.New(pools.Web, azSvc, hub, log)
 	collabEngine.Register(docs.KindSheet, sheets.Kind{})
 	// Scripts run as a person; a trigger set up earlier runs as the person who set it, so the service can read anyone's access.
+	go scripting.Warm() // compile the engine in the background so the first script is not the one to wait for
 	scriptSvc := scripting.NewService(pools.Web, collabEngine).WithRecords(docsSvc).WithFetcher(safefetch.New(safefetch.Options{MaxBytes: 5 << 20, Timeout: 12 * time.Second, CacheFor: time.Minute, CacheMax: 64}))
 	scriptSvc.SetSubjects(azSvc.SubjectsFor)
 	collabEngine.Register(docs.KindDeck, slides.Kind{})

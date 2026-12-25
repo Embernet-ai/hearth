@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -24,6 +25,20 @@ var prelude string
 
 //go:embed prelude_doc.js
 var preludeDoc string
+
+// warmOnce compiles the WebAssembly module the first time it is needed. Compiling takes most of a second (several under the race detector), so it is done
+// outside any run's deadline: the first script after a start would otherwise spend its time budget on the compiler.
+var warmOnce sync.Once
+
+// Warm compiles the script engine now. A server calls it at start so no person waits for it.
+func Warm() {
+	warmOnce.Do(func() {
+		// the same options a run uses: the compiled module is shared by them
+		if rt, err := qjs.New(qjs.Option{MemoryLimit: 16 << 20, MaxExecutionTime: 60000, DisableFilesystem: true, Context: context.Background(), CloseOnContextDone: true}); err == nil {
+			rt.Close()
+		}
+	})
+}
 
 // Limits bound one run.
 type Limits struct {
@@ -106,6 +121,7 @@ type Result struct {
 func Run(ctx context.Context, req Request) (res Result) {
 	start := time.Now()
 	defer func() { res.Duration = time.Since(start) }()
+	Warm()
 	lim := req.Limits
 	if lim.Timeout <= 0 {
 		lim = LimitsMenu
