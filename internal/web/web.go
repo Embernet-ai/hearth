@@ -2107,6 +2107,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /write/{id}", s.getWrite)
 	authed.HandleFunc("POST /sealed", s.postSealedNew)
 	authed.HandleFunc("GET /sealed/keys.json", s.getSealedKeys)
+	authed.HandleFunc("GET /sealed/keys", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/files", http.StatusSeeOther) }) // a form's address is not a page
 	authed.HandleFunc("POST /sealed/keys", s.postSealedKeys)
 	authed.HandleFunc("POST /sealed/keys/reset", s.postSealedKeysReset)
 	authed.HandleFunc("POST /sealed/keys/passphrase", s.postSealedPassphrase)

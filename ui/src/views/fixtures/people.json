@@ -423,6 +423,7 @@
  "SchedulingOn": false,
  "ScopeToggle": null,
  "Scopes": null,
+ "Sealed": null,
  "SearchText": "dav",
  "SeeAllTime": false,
  "ServiceSpaces": null,
