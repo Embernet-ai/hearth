@@ -266,13 +266,43 @@
 .en-appbar .en-appbar__search.open .en-abs__kbd, .en-appbar .en-appbar__search:has(.open) .en-abs__kbd { display: none; }
 @media (max-width: 860px) {
   .en-appbar { gap: var(--en-s1); padding: var(--en-s2) var(--en-s3); flex-wrap: nowrap; }
-  .en-appbar__user { display: none; }
+  .en-appbar__user { display: none; } /* the user cluster lives in the phone user button (user-fab.js) */
   .en-ab { width: 44px; height: 44px; }
   .en-appbar .en-abs__input { font-size: 1rem; }
   .en-appbar .en-appbar__search { flex: none; width: 44px; min-width: 0; }
   .en-appbar .en-appbar__search:not(.open):not(:has(.open)) .en-abs__field { position: relative; width: 44px; height: 44px; padding: 0; justify-content: center; border-width: 0; background: transparent; }
   .en-appbar .en-appbar__search:not(.open):not(:has(.open)) .en-abs__input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
   .en-appbar .en-appbar__search:not(.open):not(:has(.open)) .en-abs__kbd { display: none; }
+}
+
+/* ---------- phone user button: the user cluster of the app bar on a phone ----------
+   At 860 px and below the moon, name and exit door leave the bar and live in one round button that floats over the page (user-fab.js).
+   Tap it for the menu: name, Notes, dark mode, Sign out. It hides on scroll down or after a few seconds, leaving a short translucent
+   triangle tab at the right edge; tap or pull the tab and the button returns. */
+.en-fab, .en-fab *, .en-fab *::before, .en-fab *::after { box-sizing: border-box; }
+.en-fab { display: none; }
+@media (max-width: 860px) {
+  .en-fab { display: block; position: fixed; z-index: 70; right: var(--en-s3); bottom: calc(var(--en-bottom-bar-h) + var(--en-s4) + env(safe-area-inset-bottom, 0px)); width: 48px; height: 48px; font-family: var(--en-font); color: var(--en-ink); }
+  .en-fab__btn { position: absolute; inset: 0; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 2px solid var(--en-card); border-radius: var(--en-r-pill); background: var(--en-card); color: var(--en-ink); box-shadow: var(--en-sh-2); cursor: pointer; font: inherit; transition: transform 220ms ease, opacity 180ms ease; }
+  .en-fab__btn:focus-visible, .en-fab__row:focus-visible, .en-fab__tab:focus-visible { outline: 2px solid var(--en-focus); outline-offset: 2px; }
+  .en-fab__face { display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; border-radius: var(--en-r-pill); background: var(--en-ember-tint); color: var(--en-ember-ink); font-size: var(--en-fs-sm); font-weight: 700; line-height: 1; }
+  .en-fab__face--sm { flex: none; width: 32px; height: 32px; font-size: var(--en-fs-xs); }
+  .en-fab__img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .en-fab__ico { flex: none; width: 20px; height: 20px; }
+  .en-fab__menu { position: absolute; right: 0; bottom: calc(100% + var(--en-s2)); width: min(18rem, calc(100vw - var(--en-s6))); padding: var(--en-s1); border: 1px solid var(--en-line); border-radius: var(--en-r-md); background: var(--en-card); box-shadow: var(--en-sh-2); }
+  .en-fab__menu[hidden] { display: none; }
+  .en-fab__row { display: flex; align-items: center; gap: var(--en-s3); width: 100%; min-height: 44px; padding: var(--en-s2) var(--en-s3); line-height: 1.25; border: 0; border-radius: var(--en-r-sm); background: transparent; color: var(--en-ink); font: inherit; font-size: var(--en-fs-sm); text-align: left; cursor: pointer; }
+  .en-fab__row[hidden] { display: none; }
+  .en-fab__row:hover, .en-fab__row:active { background: var(--en-hover); }
+  .en-fab__row--name { padding-bottom: var(--en-s3); margin-bottom: var(--en-s1); border-bottom: 1px solid var(--en-line); border-radius: var(--en-r-sm) var(--en-r-sm) 0 0; font-weight: 700; }
+  .en-fab__rowname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .en-fab__state { flex: none; color: var(--en-ink-faint); font-size: var(--en-fs-xs); font-weight: 600; }
+  .en-fab__row[aria-checked='true'] .en-fab__state { color: var(--en-ember-ink); }
+  /* the tab: a short, tall triangle on the screen edge, base on the edge and point toward the page */
+  .en-fab__tab { position: absolute; top: 50%; right: calc(var(--en-s3) * -1); width: 24px; height: 64px; padding: 0; border: 0; background: color-mix(in srgb, var(--en-ink) 34%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); clip-path: polygon(100% 0, 100% 100%, 0 50%); transform: translate(8px, -50%); opacity: 0; pointer-events: none; cursor: pointer; transition: opacity 220ms ease, transform 220ms ease; touch-action: none; }
+  .en-fab[data-state='hidden'] .en-fab__btn { transform: translateX(calc(100% + var(--en-s4))); opacity: 0; pointer-events: none; }
+  .en-fab[data-state='hidden'] .en-fab__tab { opacity: 1; pointer-events: auto; transform: translate(0, -50%); }
+  @media (prefers-reduced-motion: reduce) { .en-fab__btn, .en-fab__tab { transition: none; } }
 }
 
 @media (max-width: 720px) {
