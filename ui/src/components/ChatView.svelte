@@ -591,7 +591,7 @@
     if (first) { flash = first.id; setTimeout(() => { if (flash === first.id) flash = null; }, 2500); }
   }
   let railNote = $state('');
-  let noteTimer: any;
+  let railTimer: any;
   async function markRead(list: any[], label: string) {
     const ids = list.filter((c) => c.unread > 0).map((c) => c.id);
     if (!ids.length) return;
@@ -600,7 +600,7 @@
     try {
       await j('/chat/api/read', { method: 'POST', body: JSON.stringify({ channels: ids }) });
       railNote = `${label}: ${ids.length} ${ids.length === 1 ? 'conversation' : 'conversations'} marked read.`;
-      clearTimeout(noteTimer); noteTimer = setTimeout(() => (railNote = ''), 4000);
+      clearTimeout(railTimer); railTimer = setTimeout(() => (railNote = ''), 4000);
     } catch (e: any) { railList = was; err = e.message; }
   }
   // Opens a conversation the way a click on its row does: the app's own link handler keeps it from reloading the page.
@@ -618,7 +618,7 @@
       if (c.id !== chId && c.unread > 0) { goTo(c.id); return; }
     }
     railNote = 'Nothing unread.';
-    clearTimeout(noteTimer); noteTimer = setTimeout(() => (railNote = ''), 3000);
+    clearTimeout(railTimer); railTimer = setTimeout(() => (railNote = ''), 3000);
   }
 
   // ---- search inside this conversation. The same search as the top one, kept to this channel or direct message; a result scrolls to the
