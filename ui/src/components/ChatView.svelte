@@ -40,7 +40,7 @@
   let more = $state(false);
   let loading = $state(true);
   let err = $state('');
-  const fromPage = (l: any[]) => (l ?? []).map((c: any) => ({ id: c.ID, name: c.Name, topic: c.Topic, private: c.Visibility === 'private', member: c.Member, unread: c.Unread, kind: c.Kind, system: !!c.System, room: !!c.Room, restricted: !!c.Restricted, peers: c.Peers ?? [], slug: c.Slug, lastLine: c.LastLine, lastAt: c.LastAt }));
+  const fromPage = (l: any[]) => (l ?? []).map((c: any) => ({ id: c.ID, name: c.Name, topic: c.Topic, private: c.Visibility === 'private', member: c.Member, unread: c.Unread, kind: c.Kind, system: !!c.System, room: !!c.Room, restricted: !!c.Restricted, peers: c.Peers ?? [], peersReal: c.PeersReal ?? [], slug: c.Slug, lastLine: c.LastLine, lastAt: c.LastAt }));
   let railList: any[] = $state(untrack(() => (dot?.ArchivedView ? [] : fromPage(dot?.Channels))));
   let thread: any = $state(null);
   let replies: any[] = $state([]);
@@ -65,6 +65,31 @@
   let undo: string | null = $state(null);
   let settings: any = $state({ maxImageMb: 25, maxVideoMb: 500, maxVoiceSecs: 600, gifRating: 'r', gifEnabled: true, admin: false, canManageRooms: false, meetings: false });
   let showSettings = $state(false);
+  // A nickname shows wherever chat shows a name, and the person's own name shows on hover.
+  const real = (shown: string | undefined, own: string | undefined) => (own && own !== shown ? own : undefined);
+  const realList = (shown: string[] | undefined, own: string[] | undefined) => (own && own.join(', ') !== (shown ?? []).join(', ') ? own.join(', ') : undefined);
+  let nickPanel = $state(false);
+  let nickMe: any = $state(null);
+  let nickWho = $state('');
+  let nickText = $state('');
+  let nickMsg = $state('');
+  const nickTarget = $derived(nickWho === nickMe?.id || !nickWho ? nickMe : people.find((p) => p.id === nickWho));
+  async function openNick(e?: Event) {
+    (e?.currentTarget as HTMLElement | null)?.closest('details')?.removeAttribute('open');
+    nickMsg = '';
+    try { nickMe = await j('/chat/api/nicknames'); nickWho = nickMe.me.id; nickText = nickMe.me.nickname; nickMe = { ...nickMe.me, admin: nickMe.admin, max: nickMe.max }; nickPanel = true; } catch (er: any) { err = er.message; }
+  }
+  function pickNick() { const t = nickWho === nickMe.id ? nickMe : people.find((p) => p.id === nickWho); nickText = t?.nickname ?? ''; nickMsg = ''; }
+  async function saveNick(clear = false) {
+    nickMsg = '';
+    try {
+      const r = await j(`/chat/api/people/${nickWho}/nickname`, { method: 'PUT', body: JSON.stringify({ nickname: clear ? '' : nickText }) });
+      if (r.id === nickMe.id) nickMe = { ...nickMe, nickname: r.nickname, name: r.name };
+      else people = people.map((p) => (p.id === r.id ? { ...p, nickname: r.nickname, name: r.name } : p));
+      nickText = r.nickname; nickMsg = r.nickname ? 'Saved.' : 'Cleared.';
+      await loadRail(); if (chId) { await loadLatest(true); try { setMembers((await j(`/chat/api/channels/${chId}/members`)).members); } catch { /* members keep what they had */ } }
+    } catch (er: any) { nickMsg = er.message; }
+  }
   // Only a Hearth admin, or somebody given Manage rooms, makes and runs rooms; everybody in one reads it, posts in it and leaves it. The server refuses anybody else.
   const runsRooms = $derived(!!settings.canManageRooms);
   let areas: any[] = $state([]);
@@ -129,7 +154,7 @@
   let newDM = $state(false);
   let dmQ = $state('');
   let dmPick: any[] = $state([]);
-  const dmMatches = $derived(people.filter((p) => !dmPick.some((x) => x.id === p.id) && (p.name + ' ' + p.handle).toLowerCase().includes(dmQ.toLowerCase())).slice(0, 8));
+  const dmMatches = $derived(people.filter((p) => !dmPick.some((x) => x.id === p.id) && (p.name + ' ' + p.handle + ' ' + (p.real ?? '')).toLowerCase().includes(dmQ.toLowerCase())).slice(0, 8));
   async function startDM() { if (!dmPick.length) return; try { const d = await j('/dm', { method: 'POST', body: JSON.stringify({ people: dmPick.map((p) => p.id) }) }); location.assign('/channels/' + d.id); } catch (e: any) { err = e.message; } }
   let sel: string | null = $state(null);
 
@@ -140,7 +165,7 @@
   let roomQ = $state('');
   let roomPick: any[] = $state([]);
   let roomBusy = $state(false);
-  const roomMatches = $derived(people.filter((p) => !roomPick.some((x) => x.id === p.id) && (p.name + ' ' + p.handle).toLowerCase().includes(roomQ.toLowerCase())).slice(0, 8));
+  const roomMatches = $derived(people.filter((p) => !roomPick.some((x) => x.id === p.id) && (p.name + ' ' + p.handle + ' ' + (p.real ?? '')).toLowerCase().includes(roomQ.toLowerCase())).slice(0, 8));
   async function makeRoom() {
     if (!roomName.trim() || roomBusy) return;
     roomBusy = true;
@@ -149,7 +174,7 @@
   let archivedRooms: any[] | null = $state(null);
   async function toggleArchivedRooms() {
     if (archivedRooms) { archivedRooms = null; return; }
-    try { archivedRooms = fromPage((await j('/chat/api/channels?archived=1')).channels.map((c: any) => ({ ID: c.id, Name: c.name, Topic: c.topic, Visibility: c.private ? 'private' : 'public', Member: c.member, Unread: 0, Kind: c.kind, System: c.system, Room: c.room, Restricted: c.restricted, Peers: c.peers, Slug: c.slug, LastLine: c.lastLine, LastAt: c.lastAt }))).filter((c: any) => c.room && c.member); } catch (e: any) { err = e.message; }
+    try { archivedRooms = fromPage((await j('/chat/api/channels?archived=1')).channels.map((c: any) => ({ ID: c.id, Name: c.name, Topic: c.topic, Visibility: c.private ? 'private' : 'public', Member: c.member, Unread: 0, Kind: c.kind, System: c.system, Room: c.room, Restricted: c.restricted, Peers: c.peers, PeersReal: c.peersReal, Slug: c.slug, LastLine: c.lastLine, LastAt: c.lastAt }))).filter((c: any) => c.room && c.member); } catch (e: any) { err = e.message; }
   }
   // Who is in the room, kept fresh after an add or a remove without reloading the page.
   let memberNow: any[] | null = $state(null);
@@ -169,7 +194,7 @@
   let addPick = $state('');
   let renaming = $state(false);
   let renameTo = $state('');
-  const setMembers = (l: any[]) => { memberNow = l.map((m: any) => ({ PrincipalID: m.id, Name: m.name, Role: m.role })); };
+  const setMembers = (l: any[]) => { memberNow = l.map((m: any) => ({ PrincipalID: m.id, Name: m.name, Real: m.real, Role: m.role })); };
   async function addToRoom() {
     if (!addPick) return;
     try { setMembers((await j(`/chat/api/channels/${chId}/members`, { method: 'POST', body: JSON.stringify({ people: [addPick] }) })).members); addPick = ''; } catch (e: any) { err = e.message; }
@@ -474,7 +499,7 @@
     t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px';
     const before = t.value.slice(0, t.selectionStart);
     const m = /(?:^|\s)@([A-Za-z0-9._-]*)$/.exec(before);
-    mention = m ? people.filter((p) => (p.handle + ' ' + p.name).toLowerCase().includes(m[1].toLowerCase())).slice(0, 6) : [];
+    mention = m ? people.filter((p) => (p.handle + ' ' + p.name + ' ' + (p.real ?? '') + ' ' + (p.nickname ?? '')).toLowerCase().includes(m[1].toLowerCase())).slice(0, 6) : [];
   }
   function pick(p: any) {
     if (!ta) return;
@@ -788,7 +813,7 @@
           {#each unreadOnly(dmsSorted) as c (c.id)}
             <a href={'/chat/' + c.id} class="crow dm" class:on={c.id === chId} class:hasnew={c.unread > 0}>
               {@render face(c.peers)}
-              <span class="two"><span class="nm">{c.peers.join(', ') || 'Direct message'}</span><span class="last">{#if c.lastLine}{@html textWithEmoji(c.lastLine)}{:else}No messages yet{/if}</span></span>
+              <span class="two"><span class="nm" title={realList(c.peers, c.peersReal)}>{c.peers.join(', ') || 'Direct message'}</span><span class="last">{#if c.lastLine}{@html textWithEmoji(c.lastLine)}{:else}No messages yet{/if}</span></span>
               <span class="when">{stamp(c.lastAt)}{#if c.unread}<span class="badge">{c.unread > 99 ? '99+' : c.unread}</span>{/if}</span>
             </a>
           {:else}<p class="muted pad small">Start one with the pencil above.</p>{/each}
@@ -810,7 +835,7 @@
               <a class="shit" href={'/chat/' + h.channel + '?m=' + h.id} onclick={(e) => openHit(e, h)}>
                 <Avatar id={h.authorId} name={h.author} />
                 <span class="sb">
-                  <span class="sm"><strong>{h.author}</strong><span class="sch">{h.channelName}{#if h.archived} · archived{/if}</span><time datetime={h.at} title={companyStamp(h.at)}>{companyStamp(h.at)}</time></span>
+                  <span class="sm"><strong title={real(h.author, h.authorReal)}>{h.author}</strong><span class="sch">{h.channelName}{#if h.archived} · archived{/if}</span><time datetime={h.at} title={companyStamp(h.at)}>{companyStamp(h.at)}</time></span>
                   <span class="sx">{@html marked(h.excerpt.replace(/<\/?b>/g, ''), query)}</span>
                 </span>
               </a>
@@ -828,7 +853,7 @@
       <header class="cvhead">
         <a class="back" href="/chat?list=1" aria-label="Conversations">‹</a>
         {#if isDM}{@render face(ch.Peers ?? [])}{/if}
-        <div class="ttl"><h2>{#if locked}<span class="mico lg" aria-hidden="true">{@render robot()}</span>{:else if !isDM}# {/if}{title}{#if locked}<span class="lockic" title="Locked: only the system posts here" aria-label="Locked">{@render lock()}</span>{/if}</h2>{#if ch.Topic && !isDM}<p class="muted">{ch.Topic}</p>{/if}</div>
+        <div class="ttl"><h2>{#if locked}<span class="mico lg" aria-hidden="true">{@render robot()}</span>{:else if !isDM}# {/if}<span title={isDM ? realList(ch?.Peers, ch?.PeersReal) : undefined}>{title}</span>{#if locked}<span class="lockic" title="Locked: only the system posts here" aria-label="Locked">{@render lock()}</span>{/if}</h2>{#if ch.Topic && !isDM}<p class="muted">{ch.Topic}</p>{/if}</div>
         {#if archived}<span class="tag">archived</span>{/if}
         <span class="grow"></span>
         {#if pinned.length}<button type="button" class="ghost small pinchip" title="Jump to a pinned message" onclick={nextPin}>Pinned {pinned.length}</button>{/if}
@@ -848,7 +873,7 @@
           </button>
             <div class="pop members" role="dialog" aria-label="Members" hidden={!membersOpen} use:anchored={{ prefer: 'below', align: 'end', key: membersOpen }}>
               <p class="sec">Members</p>
-              <ul>{#each memberList as p}<li><Avatar id={p.PrincipalID} name={p.Name} cls="sm" />{p.Name}{#if p.Role === 'admin' && !isRoom} <span class="tag">admin</span>{/if}{#if isRoom && runsRooms && ch.Member && !archived}<button type="button" class="ghost small rm" aria-label={'Remove ' + p.Name} onclick={() => removeFromRoom(p)}>Remove</button>{/if}</li>{/each}</ul>
+              <ul>{#each memberList as p}<li><Avatar id={p.PrincipalID} name={p.Name} cls="sm" /><span title={real(p.Name, p.Real)}>{p.Name}</span>{#if p.Role === 'admin' && !isRoom} <span class="tag">admin</span>{/if}{#if isRoom && runsRooms && ch.Member && !archived}<button type="button" class="ghost small rm" aria-label={'Remove ' + p.Name} onclick={() => removeFromRoom(p)}>Remove</button>{/if}</li>{/each}</ul>
               {#if isRoom}
                 {#if runsRooms && ch.Member && !archived}<div class="invite"><label for="addroom">Add somebody</label>
                   <select id="addroom" bind:value={addPick}><option value="">Choose a person</option>{#each people.filter((x) => !memberList.some((m: any) => m.PrincipalID === x.id)) as p}<option value={p.id}>{p.name}</option>{/each}</select><button type="button" class="primary small" disabled={!addPick} onclick={addToRoom}>Add</button></div>{/if}
@@ -864,6 +889,7 @@
           <div class="pop" use:anchored={{ prefer: 'below', align: 'end' }}>
             {#if locked && settings.admin}<button type="button" class="ghost" onclick={(e) => openMachine(e)}>Schedule and holidays</button>{/if}
             {#if restricted && settings.admin}<button type="button" class="ghost" onclick={(e) => openPosters(e)}>Who can post</button>{/if}
+            <button type="button" class="ghost" onclick={(e) => openNick(e)}>Chat nickname</button>
             {#if settings.admin && !locked}<button type="button" class="ghost" onclick={openSettings}>Chat settings</button>{/if}
             {#if isRoom && ch.Member}
               {#if runsRooms && !archived}<button type="button" class="ghost" onclick={(e) => openRename(e)}>Rename room</button>{/if}
@@ -911,7 +937,7 @@
             <ul class="convhits">
               {#each chits as h, i (h.id)}
                 <li><button type="button" class="convhit" class:on={i === csel} onclick={() => pickHit(i)}>
-                  <span class="sm"><strong>{h.author}</strong><time datetime={h.at}>{companyStamp(h.at)}</time></span>
+                  <span class="sm"><strong title={real(h.author, h.authorReal)}>{h.author}</strong><time datetime={h.at}>{companyStamp(h.at)}</time></span>
                   <span class="sx">{@html marked(h.excerpt.replace(/<\/?b>/g, ''), cq)}</span>
                 </button></li>
               {:else}<li class="muted pad small">Nothing found for that here.</li>{/each}
@@ -925,6 +951,18 @@
           <h3>Rename room</h3>
           <div class="mrow"><label for="rn">Name</label><input id="rn" type="text" maxlength="80" bind:value={renameTo} /></div>
           <div class="mfoot"><button type="button" class="ghost" onclick={() => (renaming = false)}>Cancel</button><button type="submit" class="primary" disabled={!renameTo.trim()}>Save</button></div>
+        </form>
+      {/if}
+
+      {#if nickPanel && nickMe}
+        <form class="machpanel nickpanel" onsubmit={(e) => { e.preventDefault(); saveNick(); }} aria-label="Chat nickname">
+          <h3>Chat nickname</h3>
+          <p class="muted small">{#if nickMe.admin}You are an admin, so you can set or clear anybody's nickname.{:else}Pick the name chat shows for you. Your own name still shows on hover and in your profile.{/if}</p>
+          {#if nickMe.admin}
+            <div class="mrow"><label for="nk-who">Person</label><select id="nk-who" bind:value={nickWho} onchange={pickNick}><option value={nickMe.id}>{nickMe.real} (you)</option>{#each people.filter((x) => x.id !== nickMe.id) as p (p.id)}<option value={p.id}>{p.real || p.name}{p.nickname ? ' (' + p.nickname + ')' : ''}</option>{/each}</select></div>
+          {/if}
+          <div class="mrow"><label for="nk-text">Nickname</label><input id="nk-text" type="text" maxlength={nickMe.max} placeholder={nickTarget?.real || 'No nickname'} bind:value={nickText} /></div>
+          <div class="mfoot">{#if nickMsg}<span class="small muted" role="status">{nickMsg}</span>{/if}<button type="button" class="ghost" onclick={() => (nickPanel = false)}>Close</button><button type="button" class="ghost" disabled={!nickText} onclick={() => saveNick(true)}>Clear</button><button type="submit" class="primary">Save</button></div>
         </form>
       {/if}
 
@@ -994,7 +1032,7 @@
             <article class="msg" class:joined={r.joined} class:own={m.mine} class:sel={sel === m.id} class:flash={flash === m.id} data-message={m.id} oncontextmenu={(e) => onCtxMenu(e, m)} onpointerdown={(e) => pressStart(e, m)} onpointermove={pressMove} onpointerup={pressEnd} onpointercancel={pressEnd} onclick={() => { if (pressed) { pressed = false; return; } sel = sel === m.id ? null : m.id; }}>
               {#if !r.joined}{#if locked}<div class="av machine" aria-hidden="true">{@render robot()}</div>{:else}<Avatar id={m.authorId} name={m.author} />{/if}{:else}<div class="av blank"></div>{/if}
               <div class="mb">
-                {#if !r.joined}<div class="meta"><strong>{m.author}</strong><time datetime={m.createdAt} title={companyStamp(m.createdAt)}>{clock(m.createdAt)}</time>{#if m.editedAt}<span class="muted small">edited</span>{/if}{#if m.pinned}<span class="pintag">Pinned</span>{/if}</div>{/if}
+                {#if !r.joined}<div class="meta"><strong title={real(m.author, m.authorReal)}>{m.author}</strong><time datetime={m.createdAt} title={companyStamp(m.createdAt)}>{clock(m.createdAt)}</time>{#if m.editedAt}<span class="muted small">edited</span>{/if}{#if m.pinned}<span class="pintag">Pinned</span>{/if}</div>{/if}
                 {#if editing === m.id}
                   <textarea class="edit" bind:value={editText} rows="3" aria-label="Edit message" onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); editing = null; } else if (enterAction(e, false) === 'send') { e.preventDefault(); saveEdit(m); } }}></textarea>
                   <div class="row"><button type="button" class="primary small" onclick={() => saveEdit(m)}>Save</button><button type="button" class="ghost small" onclick={() => (editing = null)}>Cancel</button></div>
@@ -1060,7 +1098,7 @@
             <div class="recbar"><span class="dotrec"></span> Recording {mmss(recMs)}<div class="wave live">{#each recWave as v}<i style={`height:${Math.max(8, v)}%`}></i>{/each}</div><button type="button" class="primary small" onclick={record}>Stop</button></div>
           {/if}
           {#if mention.length}
-            <ul class="mentions-pop" role="listbox" use:anchored={{ prefer: 'above', align: 'start', anchor: (n) => n.parentElement?.querySelector('.cbox') ?? null, key: mention.length }}>{#each mention as p}<li><button type="button" onclick={() => pick(p)}>@{p.handle} <span class="muted small">{p.name}</span></button></li>{/each}</ul>
+            <ul class="mentions-pop" role="listbox" use:anchored={{ prefer: 'above', align: 'start', anchor: (n) => n.parentElement?.querySelector('.cbox') ?? null, key: mention.length }}>{#each mention as p}<li><button type="button" title={real(p.name, p.real)} onclick={() => pick(p)}>@{p.handle} <span class="muted small">{p.name}{#if real(p.name, p.real)} ({p.real}){/if}</span></button></li>{/each}</ul>
           {/if}
           <div class="cbox">
             <div class="fmt">
@@ -1106,9 +1144,9 @@
     <aside class="th" aria-label="Thread">
       <header class="thhead"><h2>Thread</h2><button type="button" class="ib" onclick={() => (thread = null)} aria-label="Close thread">×</button></header>
       <div class="thbody">
-        <div class="tmsg"><Avatar id={thread.authorId} name={thread.author} /><div><div class="meta"><strong>{thread.author}</strong><time>{clock(thread.createdAt)}</time></div><p class="text">{@html html(thread.body)}</p></div></div>
+        <div class="tmsg"><Avatar id={thread.authorId} name={thread.author} /><div><div class="meta"><strong title={real(thread.author, thread.authorReal)}>{thread.author}</strong><time>{clock(thread.createdAt)}</time></div><p class="text">{@html html(thread.body)}</p></div></div>
         <p class="sec">{replies.length} {replies.length === 1 ? 'reply' : 'replies'}</p>
-        {#each replies as r}<!-- svelte-ignore a11y_no_static_element_interactions --><div class="tmsg" oncontextmenu={(e) => onCtxMenu(e, r, true)} onpointerdown={(e) => pressStart(e, r, true)} onpointermove={pressMove} onpointerup={pressEnd} onpointercancel={pressEnd}><Avatar id={r.authorId} name={r.author} /><div><div class="meta"><strong>{r.author}</strong><time>{clock(r.createdAt)}</time></div><p class="text">{@html html(r.body)}</p></div></div>{/each}
+        {#each replies as r}<!-- svelte-ignore a11y_no_static_element_interactions --><div class="tmsg" oncontextmenu={(e) => onCtxMenu(e, r, true)} onpointerdown={(e) => pressStart(e, r, true)} onpointermove={pressMove} onpointerup={pressEnd} onpointercancel={pressEnd}><Avatar id={r.authorId} name={r.author} /><div><div class="meta"><strong title={real(r.author, r.authorReal)}>{r.author}</strong><time>{clock(r.createdAt)}</time></div><p class="text">{@html html(r.body)}</p></div></div>{/each}
       </div>
       {#if canPost}<div class="threply"><textarea bind:this={replyTa} bind:value={replyDraft} rows="2" placeholder="Reply" aria-label="Reply" onkeydown={(e) => key(e, thread.id)}></textarea>
         <div class="threplyrow"><div class="emowrap"><button type="button" class="ic" onclick={() => (replyEmojiOpen = !replyEmojiOpen)} aria-label="Reply emoji" aria-expanded={replyEmojiOpen} title="Emoji"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01"/></svg></button>

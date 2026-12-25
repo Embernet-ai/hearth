@@ -156,6 +156,10 @@ const (
 	// ActionChannelArchive is an admin taking a channel out of every list (hearthctl channel-remove).
 	ActionChannelArchive = "channel.archive"
 
+	// ActionChatNickname is a chat nickname set or cleared, by the person or by an admin. The entity is the person it is for; before
+	// and after hold the nickname (an empty one means none), and the actor is who changed it.
+	ActionChatNickname = "chat.nickname"
+
 	// ActionBlocklistAdd and ActionBlocklistRemove are a person or a company put on the block list, or taken off it.
 	// The entity is the block list entry; after holds what it covers and the reason, before holds the same on a removal.
 	ActionBlocklistAdd    = "blocklist.add"

@@ -4,8 +4,10 @@
   import { onDestroy, onMount } from 'svelte';
   import { Room, RoomEvent, Track, type Participant, type TrackPublication } from 'livekit-client';
 
-  type Tile = { id: string; name: string; me: boolean; camOn: boolean; micOn: boolean; speaking: boolean; screen: boolean; hand?: boolean; el?: HTMLElement };
+  type Tile = { id: string; name: string; real?: string; me: boolean; camOn: boolean; micOn: boolean; speaking: boolean; screen: boolean; hand?: boolean; el?: HTMLElement };
   type Poll = { id: string; q: string; opts: string[]; by: string; open: boolean };
+  // A person who goes by a nickname carries their own name in the token; the tile shows it on hover.
+  const realOf = (p: any): string | undefined => { try { const r = JSON.parse(p.metadata || '{}').realName; return typeof r === 'string' && r !== p.name ? r : undefined; } catch { return undefined; } };
   let { url, token, name, host = false, recording = false, title = '', dialIn = '', pin = '', meetingId = '', captions = false, audioOnly = false, seed = null }:
     { url: string; token: string; name: string; host?: boolean; recording?: boolean; title?: string; dialIn?: string; pin?: string; meetingId?: string; captions?: boolean; audioOnly?: boolean; seed?: Tile[] | null } = $props();
 
@@ -83,7 +85,7 @@
       const scr = video(scrPub);
       if (scr) out.push({ id: p.identity + ':screen', name: (p.name || p.identity) + ' (screen)', me, camOn: true, micOn: true, speaking: false, screen: true, el: scr });
       const v = video(camPub);
-      out.push({ id: p.identity, name: p.name || p.identity, me, camOn: !!v, micOn: p.isMicrophoneEnabled, speaking: p.isSpeaking, screen: false, hand: hands.includes(p.identity), el: v });
+      out.push({ id: p.identity, name: p.name || p.identity, real: realOf(p), me, camOn: !!v, micOn: p.isMicrophoneEnabled, speaking: p.isSpeaking, screen: false, hand: hands.includes(p.identity), el: v });
       if (!me) {
         const a = p.getTrackPublication(Track.Source.Microphone);
         if (a?.track && !audio.has(a.trackSid)) { const ae = a.track.attach(); audio.set(a.trackSid, ae); document.body.appendChild(ae); }
@@ -285,7 +287,7 @@
         {#each tiles as t (t.id)}
           <div class="mr-tile" class:speaking={t.speaking} data-tile={t.id}>
             {#if t.camOn}<div class="mr-vid" use:hold={t.el}></div>{:else}<div class="mr-avatar" style={tint(t.name)} aria-hidden="true">{initials(t.name)}</div>{/if}
-            <span class="mr-cap">{#if t.hand}<span title="Hand raised">&#9995;</span>{/if}{#if !t.micOn && !t.screen}<span class="mr-mutedmic" title="Muted">{@render ico('<path d="M1 1l22 22"/><path d="M9 9v3a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.9-.8"/><path d="M17 16.9A7 7 0 0 1 5 12v-1M19 11v1a7 7 0 0 1-.1 1.2M12 19v3"/>')}</span>{/if}{t.name}{#if t.me}&nbsp;(you){/if}</span>
+            <span class="mr-cap" title={t.real}>{#if t.hand}<span title="Hand raised">&#9995;</span>{/if}{#if !t.micOn && !t.screen}<span class="mr-mutedmic" title="Muted">{@render ico('<path d="M1 1l22 22"/><path d="M9 9v3a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.9-.8"/><path d="M17 16.9A7 7 0 0 1 5 12v-1M19 11v1a7 7 0 0 1-.1 1.2M12 19v3"/>')}</span>{/if}{t.name}{#if t.me}&nbsp;(you){/if}</span>
           </div>
         {:else}
           <p class="muted mr-waiting">{phase === 'joining' ? 'Joining…' : 'Nobody here yet.'}</p>
@@ -305,7 +307,7 @@
             <h3>In the meeting <span class="muted">{tiles.filter((t) => !t.screen).length}</span></h3>
             <ul>
               {#each tiles.filter((t) => !t.screen).sort((x, y) => Number(!!y.hand) - Number(!!x.hand)) as t (t.id)}
-                <li><span class="av" style={tint(t.name)} aria-hidden="true">{initials(t.name)}</span><span class="nm">{t.name}{#if t.me}&nbsp;(you){/if}</span>
+                <li><span class="av" style={tint(t.name)} aria-hidden="true">{initials(t.name)}</span><span class="nm" title={t.real}>{t.name}{#if t.me}&nbsp;(you){/if}</span>
                   {#if t.hand}<span class="mr-handmark" title="Hand raised" aria-label="Hand raised">&#9995;</span>{/if}
                   <span class="state muted">{#if !t.micOn}{@render ico('<path d="M1 1l22 22"/><path d="M9 9v3a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.9-.8"/>')}{/if}</span></li>
               {/each}

@@ -47,7 +47,7 @@ func (s *Server) chatMembers(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]map[string]string, 0, len(list))
 	for _, m := range list {
-		out = append(out, map[string]string{"id": m.PrincipalID, "name": m.Name, "role": m.Role})
+		out = append(out, map[string]string{"id": m.PrincipalID, "name": m.Name, "real": m.Real, "role": m.Role})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"members": out})
 }

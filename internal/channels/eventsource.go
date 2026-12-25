@@ -33,7 +33,7 @@ func (s *Service) EventSourceOf(ctx context.Context, orgID, principalID, message
 	var kind string
 	var parent *string
 	err = s.db.QueryRow(ctx, `
-		SELECT COALESCE(NULLIF(p.display_name,''), m.author_id::text), m.author_id::text, m.body, m.created_at, m.parent_id::text,
+		SELECT COALESCE(NULLIF(p.chat_name,''), m.author_id::text), m.author_id::text, m.body, m.created_at, m.parent_id::text,
 		       COALESCE(c.name,''), c.kind
 		  FROM messages m
 		  JOIN principals p ON p.id = m.author_id
@@ -55,13 +55,13 @@ func (s *Service) EventSourceOf(ctx context.Context, orgID, principalID, message
 		root = *parent
 	}
 	rows, err := s.db.Query(ctx, `
-		SELECT p.id::text, COALESCE(NULLIF(p.display_name,''), p.id::text)
+		SELECT p.id::text, COALESCE(NULLIF(p.chat_name,''), p.id::text)
 		  FROM principals p
 		 WHERE p.org_id = $2 AND p.status = 'active' AND p.kind = 'user' AND p.id <> $3
 		   AND (p.id = $4::uuid
 		        OR p.id IN (SELECT m.author_id FROM messages m WHERE m.org_id = $2 AND m.deleted_at IS NULL AND (m.id = $1::uuid OR m.parent_id = $1::uuid))
 		        OR ($5 AND p.id IN (SELECT cm.principal_id FROM channel_members cm WHERE cm.channel_id = $6::uuid)))
-		 ORDER BY (p.id = $4::uuid) DESC, lower(p.display_name)`,
+		 ORDER BY (p.id = $4::uuid) DESC, lower(p.chat_name)`,
 		root, orgID, principalID, e.AuthorID, e.Direct, ch)
 	if err != nil {
 		return nil, fmt.Errorf("channels: event people: %w", err)

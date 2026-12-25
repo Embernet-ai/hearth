@@ -283,6 +283,7 @@ func (s *Service) messagesOrdered(ctx context.Context, orgID, where string, filt
 		SELECT m.id::text, m.org_id::text, m.channel_id::text,
 		       m.entity_type, m.entity_id::text, m.parent_id::text,
 		       m.author_id::text,
+		       COALESCE(NULLIF(p.chat_name,''), m.author_id::text),
 		       COALESCE(NULLIF(p.display_name,''), m.author_id::text),
 		       m.body, m.created_at, m.edited_at,
 		       (SELECT count(*) FROM messages r
@@ -306,7 +307,7 @@ func (s *Service) messagesOrdered(ctx context.Context, orgID, where string, filt
 	for rows.Next() {
 		m := &Message{}
 		if err := rows.Scan(&m.ID, &m.OrgID, &m.ChannelID, &m.EntityType, &m.EntityID,
-			&m.ParentID, &m.AuthorID, &m.AuthorName, &m.Body,
+			&m.ParentID, &m.AuthorID, &m.AuthorName, &m.AuthorReal, &m.Body,
 			&m.CreatedAt, &m.EditedAt, &m.Replies, &m.LastReplyAt); err != nil {
 			return nil, fmt.Errorf("channels: scan message: %w", err)
 		}
@@ -338,6 +339,7 @@ func (s *Service) Replies(ctx context.Context, orgID, parentID string, limit int
 	rows, err := s.db.Query(ctx, `
 		SELECT m.id::text, m.org_id::text, m.channel_id::text,
 		       m.entity_type, m.entity_id::text, m.parent_id::text, m.author_id::text,
+		       COALESCE(NULLIF(p.chat_name,''), m.author_id::text),
 		       COALESCE(NULLIF(p.display_name,''), m.author_id::text),
 		       m.body, m.created_at, m.edited_at, 0
 		FROM messages m
@@ -353,7 +355,7 @@ func (s *Service) Replies(ctx context.Context, orgID, parentID string, limit int
 	for rows.Next() {
 		m := &Message{}
 		if err := rows.Scan(&m.ID, &m.OrgID, &m.ChannelID, &m.EntityType, &m.EntityID,
-			&m.ParentID, &m.AuthorID, &m.AuthorName, &m.Body,
+			&m.ParentID, &m.AuthorID, &m.AuthorName, &m.AuthorReal, &m.Body,
 			&m.CreatedAt, &m.EditedAt, &m.Replies); err != nil {
 			return nil, fmt.Errorf("channels: scan reply: %w", err)
 		}
@@ -554,7 +556,7 @@ func (s *Service) recordMentions(ctx context.Context, tx pgx.Tx, orgID, authorID
 		// who else is here. A super admin is never narrowed.
 		err := tx.QueryRow(ctx, `
 			WITH RECURSIVE `+core.ReachablePeople("$3", "$4")+`
-			SELECT id::text, COALESCE(NULLIF(display_name,''), handle::text)
+			SELECT id::text, COALESCE(NULLIF(chat_name,''), handle::text)
 			FROM principals WHERE org_id=$1 AND handle=$2 AND status='active'
 			  AND ($5::boolean
 			       OR NOT EXISTS (SELECT 1 FROM principals a WHERE a.id = $3::uuid AND a.contractor)
@@ -618,7 +620,7 @@ func (s *Service) loadMentions(ctx context.Context, orgID string, messages []*Me
 		SELECT l.from_id::text, l.to_type, l.to_id::text,
 		       COALESCE(
 		         (SELECT COALESCE(NULLIF(d.title,''), 'Untitled') FROM documents d WHERE d.id = l.to_id),
-		         (SELECT COALESCE(NULLIF(pr.display_name,''), pr.handle::text) FROM principals pr WHERE pr.id = l.to_id),
+		         (SELECT COALESCE(NULLIF(pr.chat_name,''), pr.handle::text) FROM principals pr WHERE pr.id = l.to_id),
 		         (SELECT c.name FROM channels c WHERE c.id = l.to_id),
 		         '')
 		FROM entity_links l
@@ -665,6 +667,7 @@ func (s *Service) MentionedIn(ctx context.Context, orgID string, actor core.Subj
 	rows, err := s.db.Query(ctx, `
 		SELECT m.id::text, m.org_id::text, m.channel_id::text, m.entity_type,
 		       m.entity_id::text, m.parent_id::text, m.author_id::text,
+		       COALESCE(NULLIF(p.chat_name,''), m.author_id::text),
 		       COALESCE(NULLIF(p.display_name,''), m.author_id::text),
 		       m.body, m.created_at, m.edited_at, 0
 		FROM entity_links l
@@ -686,7 +689,7 @@ func (s *Service) MentionedIn(ctx context.Context, orgID string, actor core.Subj
 	for rows.Next() {
 		m := &Message{}
 		if err := rows.Scan(&m.ID, &m.OrgID, &m.ChannelID, &m.EntityType, &m.EntityID,
-			&m.ParentID, &m.AuthorID, &m.AuthorName, &m.Body,
+			&m.ParentID, &m.AuthorID, &m.AuthorName, &m.AuthorReal, &m.Body,
 			&m.CreatedAt, &m.EditedAt, &m.Replies); err != nil {
 			return nil, fmt.Errorf("channels: scan mention row: %w", err)
 		}

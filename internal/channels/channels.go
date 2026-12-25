@@ -87,6 +87,8 @@ type Channel struct {
 	Kind string
 	// Peers is who else is in a dm, by name, for the person looking.
 	Peers []string
+	// PeersReal is the same people by their own names, in the same order, for the hover when a peer goes by a nickname.
+	PeersReal []string
 	// LastLine and LastAt are the newest message in it, for the list. LastRead is when this person last opened it.
 	LastLine string
 	LastAt   *time.Time
@@ -113,6 +115,8 @@ type Message struct {
 	ParentID   *string
 	AuthorID   string
 	AuthorName string
+	// AuthorReal is the author's own name, for the hover when AuthorName is a nickname.
+	AuthorReal string
 	Body       string
 	CreatedAt  time.Time
 	EditedAt   *time.Time
@@ -240,7 +244,8 @@ func (s *Service) list(ctx context.Context, orgID, principalID string, archived 
 		         WHERE g.entity_type = 'document'
 		           AND g.subject_key = 'channel:' || c.id::text),
 		       c.archived_at, c.source, c.kind,
-		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id AND pp.status = 'active' WHERE mm.channel_id = c.id AND mm.principal_id <> $2 ORDER BY 1) ELSE ARRAY[]::text[] END,
+		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.chat_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id AND pp.status = 'active' WHERE mm.channel_id = c.id AND mm.principal_id <> $2 ORDER BY COALESCE(NULLIF(pp.chat_name,''), pp.id::text)) ELSE ARRAY[]::text[] END,
+		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id AND pp.status = 'active' WHERE mm.channel_id = c.id AND mm.principal_id <> $2 ORDER BY COALESCE(NULLIF(pp.chat_name,''), pp.id::text)) ELSE ARRAY[]::text[] END,
 		       COALESCE((SELECT left(regexp_replace(lm.body, E'[\\n\\r]+', ' ', 'g'), 90) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL ORDER BY lm.created_at DESC LIMIT 1), ''),
 		       (SELECT max(lm.created_at) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL),
 		       me.last_read_at, c.system, c.post_restricted,
@@ -260,7 +265,7 @@ func (s *Service) list(ctx context.Context, orgID, principalID string, archived 
 		c := &Channel{}
 		if err := rows.Scan(&c.ID, &c.OrgID, &c.Slug, &c.Name, &c.Topic,
 			&c.Visibility, &c.CreatedBy, &c.CreatedAt,
-			&c.Member, &c.Members, &c.Unread, &c.Attached, &c.ArchivedAt, &c.Source, &c.Kind, &c.Peers, &c.LastLine, &c.LastAt, &c.LastRead, &c.System, &c.Restricted, &c.CanPost); err != nil {
+			&c.Member, &c.Members, &c.Unread, &c.Attached, &c.ArchivedAt, &c.Source, &c.Kind, &c.Peers, &c.PeersReal, &c.LastLine, &c.LastAt, &c.LastRead, &c.System, &c.Restricted, &c.CanPost); err != nil {
 			return nil, fmt.Errorf("channels: scan: %w", err)
 		}
 		c.LastLine = markdown.PlainSnippet(c.LastLine)
@@ -283,7 +288,8 @@ func (s *Service) Get(ctx context.Context, orgID, principalID, id string) (*Chan
 		         WHERE g.entity_type = 'document'
 		           AND g.subject_key = 'channel:' || c.id::text),
 		       c.archived_at, c.source, c.kind,
-		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id AND pp.status = 'active' WHERE mm.channel_id = c.id AND mm.principal_id <> $3 ORDER BY 1) ELSE ARRAY[]::text[] END,
+		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.chat_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id AND pp.status = 'active' WHERE mm.channel_id = c.id AND mm.principal_id <> $3 ORDER BY COALESCE(NULLIF(pp.chat_name,''), pp.id::text)) ELSE ARRAY[]::text[] END,
+		       CASE WHEN c.kind = 'dm' THEN ARRAY(SELECT COALESCE(NULLIF(pp.display_name,''), pp.id::text) FROM channel_members mm JOIN principals pp ON pp.id = mm.principal_id AND pp.status = 'active' WHERE mm.channel_id = c.id AND mm.principal_id <> $3 ORDER BY COALESCE(NULLIF(pp.chat_name,''), pp.id::text)) ELSE ARRAY[]::text[] END,
 		       COALESCE((SELECT left(regexp_replace(lm.body, E'[\\n\\r]+', ' ', 'g'), 90) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL ORDER BY lm.created_at DESC LIMIT 1), ''),
 		       (SELECT max(lm.created_at) FROM messages lm WHERE lm.channel_id = c.id AND lm.deleted_at IS NULL AND lm.parent_id IS NULL),
 		       me.last_read_at, c.system, c.post_restricted,
@@ -295,7 +301,7 @@ func (s *Service) Get(ctx context.Context, orgID, principalID, id string) (*Chan
 		id, orgID, principalID).
 		Scan(&c.ID, &c.OrgID, &c.Slug, &c.Name, &c.Topic, &c.Visibility,
 			&c.CreatedBy, &c.CreatedAt, &c.Member, &c.Members, &c.Unread, &c.Attached,
-			&c.ArchivedAt, &c.Source, &c.Kind, &c.Peers, &c.LastLine, &c.LastAt, &c.LastRead, &c.System, &c.Restricted, &c.CanPost)
+			&c.ArchivedAt, &c.Source, &c.Kind, &c.Peers, &c.PeersReal, &c.LastLine, &c.LastAt, &c.LastRead, &c.System, &c.Restricted, &c.CanPost)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, ErrNotFound
@@ -407,13 +413,15 @@ func (s *Service) IsMember(ctx context.Context, channelID, principalID string) (
 type Member struct {
 	PrincipalID string
 	Name        string
-	Role        string
-	JoinedAt    time.Time
+	// Real is the person's own name, for the hover when Name is a nickname.
+	Real     string
+	Role     string
+	JoinedAt time.Time
 }
 
 func (s *Service) Members(ctx context.Context, channelID string) ([]Member, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT p.id::text, COALESCE(NULLIF(p.display_name,''), p.id::text), m.role, m.joined_at
+		SELECT p.id::text, COALESCE(NULLIF(p.chat_name,''), p.id::text), COALESCE(NULLIF(p.display_name,''), p.id::text), m.role, m.joined_at
 		FROM channel_members m
 		JOIN principals p ON p.id = m.principal_id AND p.status = 'active'
 		WHERE m.channel_id = $1
@@ -426,7 +434,7 @@ func (s *Service) Members(ctx context.Context, channelID string) ([]Member, erro
 	var out []Member
 	for rows.Next() {
 		var m Member
-		if err := rows.Scan(&m.PrincipalID, &m.Name, &m.Role, &m.JoinedAt); err != nil {
+		if err := rows.Scan(&m.PrincipalID, &m.Name, &m.Real, &m.Role, &m.JoinedAt); err != nil {
 			return nil, fmt.Errorf("channels: scan member: %w", err)
 		}
 		out = append(out, m)

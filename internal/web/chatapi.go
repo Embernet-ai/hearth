@@ -34,6 +34,7 @@ type chatMsg struct {
 	ParentID    string           `json:"parentId,omitempty"`
 	AuthorID    string           `json:"authorId"`
 	Author      string           `json:"author"`
+	AuthorReal  string           `json:"authorReal"`
 	Body        string           `json:"body"`
 	CreatedAt   time.Time        `json:"createdAt"`
 	EditedAt    *time.Time       `json:"editedAt,omitempty"`
@@ -71,7 +72,7 @@ type chatMention struct {
 func chatDTO(me string, list []*channels.Message) []chatMsg {
 	out := make([]chatMsg, 0, len(list))
 	for _, m := range list {
-		d := chatMsg{ID: m.ID, AuthorID: m.AuthorID, Author: m.AuthorName, Body: m.Body, CreatedAt: m.CreatedAt,
+		d := chatMsg{ID: m.ID, AuthorID: m.AuthorID, Author: m.AuthorName, AuthorReal: m.AuthorReal, Body: m.Body, CreatedAt: m.CreatedAt,
 			EditedAt: m.EditedAt, Replies: m.Replies, LastReplyAt: m.LastReplyAt, Mine: m.AuthorID == me, Pinned: m.Pinned,
 			Reactions: []chatReaction{}, Attachments: []chatAttachment{}, Embeds: []channels.Embed{}, Mentions: []chatMention{}}
 		if m.ParentID != nil {
@@ -231,7 +232,7 @@ func (s *Server) chatPostMessage(w http.ResponseWriter, r *http.Request) {
 		_ = s.channels.SetEmbeds(r.Context(), id.OrgID, m.ID, []channels.Embed{g})
 	}
 	s.hub.Publish(realtime.ChannelTopic(chID), realtime.Event{Name: "message", Data: chID})
-	s.chatAlert(r.Context(), id.OrgID, id.PrincipalID, id.DisplayName, chID, body, m.Mentions)
+	s.chatAlert(r.Context(), id.OrgID, id.PrincipalID, s.chatNameOf(r.Context(), id.OrgID, id.PrincipalID, id.DisplayName), chID, body, m.Mentions)
 	// Links are previewed after the reply is sent, so a slow site never slows a message.
 	if first := firstLink(body); first != "" && in.Gif == nil {
 		org, mid := id.OrgID, m.ID
@@ -293,7 +294,7 @@ func (s *Server) chatSearch(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(hits))
 	for _, h := range hits {
 		out = append(out, map[string]any{"id": h.MessageID, "channel": h.ChannelID, "channelName": h.ChannelName,
-			"archived": h.Archived, "author": h.AuthorName, "authorId": h.AuthorID, "excerpt": h.Excerpt, "at": h.CreatedAt})
+			"archived": h.Archived, "author": h.AuthorName, "authorReal": h.AuthorReal, "authorId": h.AuthorID, "excerpt": h.Excerpt, "at": h.CreatedAt})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"hits": out})
 }
@@ -345,7 +346,7 @@ func (s *Server) chatPeople(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]map[string]string, 0, len(people))
 	for _, p := range people {
-		out = append(out, map[string]string{"id": p.ID, "name": p.Name, "handle": p.Handle})
+		out = append(out, map[string]string{"id": p.ID, "name": p.Name, "handle": p.Handle, "real": p.Real, "nickname": p.Nickname})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"people": out})
 }
@@ -838,7 +839,7 @@ func (s *Server) chatChannels(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(list))
 	for _, c := range list {
 		out = append(out, map[string]any{"id": c.ID, "name": c.Name, "topic": c.Topic, "private": c.Visibility == channels.Private,
-			"member": c.Member, "unread": c.Unread, "kind": c.Kind, "room": c.Room, "system": c.System, "restricted": c.Restricted, "canPost": c.CanPost, "peers": c.Peers, "slug": c.Slug,
+			"member": c.Member, "unread": c.Unread, "kind": c.Kind, "room": c.Room, "system": c.System, "restricted": c.Restricted, "canPost": c.CanPost, "peers": c.Peers, "peersReal": c.PeersReal, "slug": c.Slug,
 			"lastLine": c.LastLine, "lastAt": c.LastAt, "lastRead": c.LastRead, "notify": modes[c.ID].Mode, "mutedUntil": modes[c.ID].MutedUntil})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"channels": out})
@@ -1113,7 +1114,7 @@ func (s *Server) chatForward(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.hub.Publish(realtime.ChannelTopic(in.Channel), realtime.Event{Name: "message", Data: in.Channel})
-	s.chatAlert(r.Context(), id.OrgID, id.PrincipalID, id.DisplayName, in.Channel, body, m.Mentions)
+	s.chatAlert(r.Context(), id.OrgID, id.PrincipalID, s.chatNameOf(r.Context(), id.OrgID, id.PrincipalID, id.DisplayName), in.Channel, body, m.Mentions)
 	s.writeJSON(w, http.StatusOK, map[string]string{"id": m.ID, "channel": in.Channel})
 }
 

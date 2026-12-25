@@ -23,7 +23,7 @@ func (s *Service) Posters(ctx context.Context, orgID, channelID string) (restric
 		return false, nil, fmt.Errorf("channels: posters: %w", err)
 	}
 	rows, err := s.db.Query(ctx, `
-		SELECT p.id::text, COALESCE(NULLIF(p.display_name, ''), p.handle::text, '')
+		SELECT p.id::text, COALESCE(NULLIF(p.chat_name,''), p.handle::text, '')
 		  FROM channel_posters cp JOIN principals p ON p.id = cp.principal_id
 		 WHERE cp.channel_id = $1::uuid AND p.status = 'active' ORDER BY 2`, channelID)
 	if err != nil {

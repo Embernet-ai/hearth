@@ -2157,6 +2157,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /chat/api/messages/{id}/restore", s.chatRestore)
 	authed.HandleFunc("GET /chat/api/unread", s.chatUnread)
 	authed.HandleFunc("GET /chat/api/people", s.chatPeople)
+	authed.HandleFunc("GET /chat/api/nicknames", s.chatNicknames)
+	authed.HandleFunc("PUT /chat/api/people/{id}/nickname", s.chatSetNickname)
 	authed.HandleFunc("GET /chat/api/settings", s.chatSettingsGet)
 	authed.HandleFunc("POST /chat/api/settings", s.chatSettingsSave)
 	authed.HandleFunc("GET /chat/api/machine", s.machineGet)

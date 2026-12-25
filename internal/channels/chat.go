@@ -217,7 +217,7 @@ func (s *Service) loadChatExtras(ctx context.Context, msgs []*Message) error {
 	}
 
 	rows, err := s.db.Query(ctx, `
-		SELECT r.message_id::text, r.emoji, r.principal_id::text, COALESCE(NULLIF(p.display_name,''), r.principal_id::text)
+		SELECT r.message_id::text, r.emoji, r.principal_id::text, COALESCE(NULLIF(p.chat_name,''), r.principal_id::text)
 		FROM message_reactions r JOIN principals p ON p.id = r.principal_id
 		WHERE r.message_id = ANY($1::uuid[]) ORDER BY r.created_at`, ids)
 	if err != nil {
@@ -311,6 +311,7 @@ type SearchHit struct {
 	ChannelName string
 	Archived    bool
 	AuthorName  string
+	AuthorReal  string
 	AuthorID    string
 	Excerpt     string
 	CreatedAt   time.Time
@@ -335,7 +336,7 @@ func (s *Service) SearchIn(ctx context.Context, orgID, principalID, channelID, q
 	}
 	rows, err := s.db.Query(ctx, `
 		SELECT m.id::text, c.id::text, c.name, c.archived_at IS NOT NULL,
-		       COALESCE(NULLIF(p.display_name,''), m.author_id::text), m.author_id::text,
+		       COALESCE(NULLIF(p.chat_name,''), m.author_id::text), COALESCE(NULLIF(p.display_name,''), m.author_id::text), m.author_id::text,
 		       ts_headline('simple', m.body, plainto_tsquery('simple', $3), 'MaxFragments=1,MaxWords=24,MinWords=8'),
 		       m.created_at
 		FROM messages m
@@ -346,6 +347,7 @@ func (s *Service) SearchIn(ctx context.Context, orgID, principalID, channelID, q
 		  AND (c.visibility = 'public' OR me.principal_id IS NOT NULL)
 		  AND ($5 = '' OR c.id::text = $5)
 		  AND (m.body_tsv @@ plainto_tsquery('simple', $3)
+		       OR p.display_name ILIKE '%' || $3 || '%' OR p.nickname ILIKE '%' || $3 || '%'
 		       OR EXISTS (SELECT 1 FROM message_attachments a JOIN files f ON f.id = a.file_id
 		                  WHERE a.message_id = m.id AND f.filename ILIKE '%' || $3 || '%'))
 		ORDER BY m.created_at DESC LIMIT $4`, orgID, principalID, q, limit, channelID)
@@ -356,7 +358,7 @@ func (s *Service) SearchIn(ctx context.Context, orgID, principalID, channelID, q
 	var out []SearchHit
 	for rows.Next() {
 		var h SearchHit
-		if err := rows.Scan(&h.MessageID, &h.ChannelID, &h.ChannelName, &h.Archived, &h.AuthorName, &h.AuthorID, &h.Excerpt, &h.CreatedAt); err != nil {
+		if err := rows.Scan(&h.MessageID, &h.ChannelID, &h.ChannelName, &h.Archived, &h.AuthorName, &h.AuthorReal, &h.AuthorID, &h.Excerpt, &h.CreatedAt); err != nil {
 			return nil, err
 		}
 		h.Excerpt = markdown.PlainSnippet(h.Excerpt)
@@ -437,7 +439,7 @@ func (s *Service) ForwardOf(ctx context.Context, orgID, principalID, messageID s
 	}
 	f := &ForwardSource{ChannelID: ch}
 	err = s.db.QueryRow(ctx, `
-		SELECT COALESCE(NULLIF(p.display_name,''), m.author_id::text), c.name, c.kind, m.body
+		SELECT COALESCE(NULLIF(p.chat_name,''), m.author_id::text), c.name, c.kind, m.body
 		  FROM messages m JOIN principals p ON p.id = m.author_id JOIN channels c ON c.id = m.channel_id WHERE m.id = $1`, messageID).Scan(&f.Author, &f.Channel, new(string), &f.Body)
 	if err != nil {
 		return nil, ErrNotFound
@@ -475,7 +477,8 @@ func (s *Service) SetArchived(ctx context.Context, orgID, principalID, channelID
 }
 
 // Person is somebody a message can mention.
-type Person struct{ ID, Name, Handle string }
+// Name is what chat shows (the nickname when there is one), Real the person's own name, Nickname the nickname or empty.
+type Person struct{ ID, Name, Handle, Real, Nickname string }
 
 // People lists who can be mentioned by handle, for the @ picker. A contractor's mentions are still narrowed when the message is
 // posted, so this list shows nothing a mention would act on.
@@ -483,7 +486,7 @@ func (s *Service) People(ctx context.Context, orgID string, actor core.Subjects)
 	me := actor.Principal()
 	rows, err := s.db.Query(ctx, `
 		WITH RECURSIVE `+core.ReachablePeople("$2", "$3")+`
-		SELECT id::text, COALESCE(NULLIF(display_name,''), handle::text), handle::text
+		SELECT id::text, COALESCE(NULLIF(chat_name,''), handle::text), handle::text, COALESCE(display_name,''), COALESCE(nickname,'')
 		FROM principals WHERE org_id = $1 AND status = 'active' AND handle IS NOT NULL
 		  AND kind = 'user' AND id <> $2::uuid
 		  AND ($4::boolean
@@ -497,7 +500,7 @@ func (s *Service) People(ctx context.Context, orgID string, actor core.Subjects)
 	var out []Person
 	for rows.Next() {
 		var p Person
-		if err := rows.Scan(&p.ID, &p.Name, &p.Handle); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Handle, &p.Real, &p.Nickname); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
