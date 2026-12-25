@@ -425,6 +425,21 @@ func (s *Service) Create(ctx context.Context, orgID string, actor core.Subjects,
 		return nil, fmt.Errorf("docs: grant to creator: %w", err)
 	}
 
+	// Being given a job grants you the job, here as on every later change of
+	// assignee: a task made with somebody already in its assignee field (the
+	// New task form, a row added under a person's group) has to open for them,
+	// or it sits in their Mine list's query and nowhere they can read it.
+	if d.Task != nil && d.Task.AssigneeID != nil && *d.Task.AssigneeID != principal {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by)
+			VALUES (gen_random_uuid(), $1, 'document', $2, $3, 'edit', $4)
+			ON CONFLICT (entity_type, entity_id, subject_key) DO NOTHING`,
+			orgID, d.ID, core.Subject{Kind: core.SubjectPrincipal, ID: *d.Task.AssigneeID}.Key(), principal,
+		); err != nil {
+			return nil, fmt.Errorf("docs: grant to assignee: %w", err)
+		}
+	}
+
 	// The event, in the same transaction as the row. If this commit fails,
 	// nothing downstream ever hears about a document that does not exist.
 	if err := jobs.Publish(ctx, tx, jobs.EventSpec{
