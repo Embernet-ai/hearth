@@ -77,7 +77,9 @@
   "date2": "19.3.2026",
   "datetime": "4.3.2026 klo 15.05.09",
   "time": "klo 15.05.09",
-  "time2": "klo 3.05.09"
+  "time2": "klo 3.05.09",
+  "currency_negative": "−1 234,50 €",
+  "number_negative": "−1 234,5"
  },
  "fr-CA": {
   "currency": "1 234,50 $",
@@ -149,7 +151,9 @@
   "date2": "19.03.2026",
   "datetime": "04.03.2026 kl. 15.05.09",
   "time": "kl. 15.05.09",
-  "time2": "kl. 03.05.09"
+  "time2": "kl. 03.05.09",
+  "currency_negative": "−1 234,50 kr",
+  "number_negative": "−1 234,5"
  },
  "nl-NL": {
   "currency": "€ 1.234,50",
@@ -205,7 +209,9 @@
   "date2": "19. 3. 2026",
   "datetime": "4. 3. 2026 15:05:09",
   "time": "15:05:09",
-  "time2": "3:05:09"
+  "time2": "3:05:09",
+  "currency_negative": "−€ 1.234,50",
+  "number_negative": "−1.234,5"
  },
  "sv-SE": {
   "currency": "1 234,50 kr",
@@ -213,7 +219,9 @@
   "date2": "2026-03-19",
   "datetime": "2026-03-04 15.05.09",
   "time": "15.05.09",
-  "time2": "03.05.09"
+  "time2": "03.05.09",
+  "currency_negative": "−1 234,50 kr",
+  "number_negative": "−1 234,5"
  },
  "tr-TR": {
   "currency": "1.234,50 TRY",

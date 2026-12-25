@@ -169,6 +169,9 @@ func FormatNumberIn(code string, x float64, locale string) (string, string) {
 		if strings.Contains(ld.Cur, ".") { // a symbol such as р. keeps its dot, which the marks swap turned into the decimal mark
 			t = strings.Replace(t, ld.swapMarks(ld.Cur), ld.Cur, 1)
 		}
+		if ld.Minus != "" && x < 0 && strings.HasPrefix(t, "-") { // the true minus where Google writes it
+			t = ld.Minus + t[1:]
+		}
 	}
 	return t, c
 }

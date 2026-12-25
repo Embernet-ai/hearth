@@ -85,7 +85,10 @@ func (e *Eval) locale() string {
 // LocalizeNumber rewrites a formatted number's separators for the locale: 1,234.50 becomes 1.234,50 in de-DE.
 func LocalizeNumber(s, locale string) string {
 	if ld := localeOf(locale); ld != nil && ld.Dec != "." {
-		return ld.swapMarks(s)
+		s = ld.swapMarks(s)
+		if ld.Minus != "" && len(s) > 1 && s[0] == '-' && s[1] >= '0' && s[1] <= '9' { // the true minus where Google writes it
+			s = ld.Minus + s[1:]
+		}
 	}
 	return s
 }
