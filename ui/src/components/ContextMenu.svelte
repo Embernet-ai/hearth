@@ -33,8 +33,12 @@
   $effect(() => { if (at) { view = ''; opened = Date.now(); } });
   $effect(() => { if (at) return layer(() => onclose()); });
 
-  function pick(it: CtxItem) {
+  // The click that ends a long press lands where the finger is, which by then is on the menu. It belongs to the press that opened the
+  // menu, so a click whose press began before the menu was there is not a choice. A keyboard click (detail 0) always is.
+  let lastDown = 0;
+  function pick(it: CtxItem, e?: MouseEvent) {
     if (it.disabled) return;
+    if (e && e.detail > 0 && lastDown < opened) return;
     if (it.more) { view = it.id; return; }
     onpick(it.id);
   }
@@ -67,6 +71,7 @@
   function focusFirst(n: HTMLElement) { queueMicrotask(() => n.querySelector<HTMLElement>('[role="menuitem"]:not([disabled]), input, select')?.focus({ preventScroll: true })); }
   // A click or touch outside closes it. The press that opened a menu on a phone ends with a click of its own, so the first moments are ignored.
   function outside(e: Event) {
+    lastDown = Date.now();
     if (!at || Date.now() - opened < 400) return;
     if (!(e.target as HTMLElement).closest('.ctxm, .ctxpt')) onclose();
   }
@@ -85,7 +90,7 @@
       {:else}
         {#each items as it (it.id)}
           {#if it.sep}<hr>{/if}
-          <button type="button" role="menuitem" class="hc-ctxi" class:danger={it.danger} disabled={it.disabled} aria-haspopup={it.more ? 'true' : undefined} data-ctx={it.id} onclick={() => pick(it)}>
+          <button type="button" role="menuitem" class="hc-ctxi" class:danger={it.danger} disabled={it.disabled} aria-haspopup={it.more ? 'true' : undefined} data-ctx={it.id} onclick={(e) => pick(it, e)}>
             <span class="ctxl">{it.label}{#if it.hint}<small>{it.hint}</small>{/if}</span>
             {#if it.more}<span class="ctxmore" aria-hidden="true">&#8250;</span>{/if}
           </button>
