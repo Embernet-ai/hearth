@@ -10,6 +10,25 @@ const COLOR = /^#[0-9a-f]{3,8}$/i
 const STYLES = ['solid', 'dashed', 'dotted', 'double', 'none']
 
 // ---- D1: tables ----------------------------------------------------------------------------------------------------------------
+// text wrapped around a table (Docs, Table properties, Text wrapping): the room around it, 0 to 48 px, and the style that floats it
+export const cleanMargin = (v) => {
+  const n = parseFloat(v)
+  return isFinite(n) ? Math.max(0, Math.min(48, Math.round(n))) : null
+}
+export function tableWrapCss(a) {
+  if (!a || (a.twrap !== 'left' && a.twrap !== 'right')) return ''
+  const m = cleanMargin(a.tmargin) ?? 8
+  return a.twrap === 'left' ? `float:left;margin:0 ${m}px ${m}px 0` : `float:right;margin:0 0 ${m}px ${m}px`
+}
+// quick layouts (Docs, Table properties, Layout): a header row and the rows under it, each cell given a border and a shade
+const rule = (c) => ({ width: 1, style: 'solid', color: c })
+export const LAYOUTS = {
+  plain: { label: 'Plain, no borders', cell: () => ({ border: { width: 0, style: 'none', color: '#000000' }, shade: null }) },
+  grid: { label: 'Grid with a gray header', cell: (r, head) => ({ border: rule('#8a8f98'), shade: r === 0 || head ? '#e8eaed' : null }) },
+  banded: { label: 'Blue header, striped rows', cell: (r, head) => ({ border: rule('#c9d3e6'), shade: r === 0 || head ? '#d9e2f3' : r % 2 === 1 ? '#f3f6fb' : null }) },
+  lines: { label: 'Lines between rows', cell: (r) => ({ border: rule(r === 0 ? '#555555' : '#d0d4da'), shade: null }) },
+}
+
 export const TableExtras = Extension.create({
   name: 'tableExtras',
   addGlobalAttributes() {
@@ -65,6 +84,17 @@ export const TableExtras = Extension.create({
             parseHTML: (el) => (+el.getAttribute('data-twidth') >= 10 && +el.getAttribute('data-twidth') <= 100 ? +el.getAttribute('data-twidth') : null),
             renderHTML: (a) => (typeof a.twidth === 'number' && a.twidth >= 10 && a.twidth < 100 ? { 'data-twidth': String(a.twidth), style: `width:${a.twidth}%` } : {}),
           },
+          // text wraps around the table: "left" or "right" floats it, with tmargin pixels of room between it and the words
+          twrap: {
+            default: null,
+            parseHTML: (el) => (['left', 'right'].includes(el.getAttribute('data-twrap')) ? el.getAttribute('data-twrap') : null),
+            renderHTML: () => ({}),
+          },
+          tmargin: {
+            default: null,
+            parseHTML: (el) => cleanMargin(el.getAttribute('data-tmargin')),
+            renderHTML: () => ({}),
+          },
           pinHeader: {
             default: false,
             parseHTML: (el) => el.hasAttribute('data-pin'),
@@ -103,6 +133,8 @@ export const TableExtras = Extension.create({
               if (w) css.push(`width:${w}%`)
               if (al === 'center') css.push('margin-left:auto;margin-right:auto')
               else if (al === 'right') css.push('margin-left:auto;margin-right:0')
+              const wrapCss = tableWrapCss(n.attrs)
+              if (wrapCss) { css.push(wrapCss); a['data-twrap'] = n.attrs.twrap; a['data-tmargin'] = String(cleanMargin(n.attrs.tmargin) ?? 8) }
               if (css.length) { a.style = css.join(';'); a['data-talign'] = al || '' }
               if (Object.keys(a).length) (ds = ds || []).push(Decoration.node(off, off + n.nodeSize, a))
             })
@@ -159,6 +191,33 @@ export const TableExtras = Extension.create({
         if (v !== undefined && v !== '') next.talign = ['left', 'center', 'right'].includes(v) ? v : null
         if (width !== undefined) next.twidth = typeof width === 'number' && width >= 10 && width < 100 ? width : null
         if (dispatch) tr.setNodeMarkup(t.pos, undefined, next)
+        return true
+      },
+      // wrap text around the table the caret is in ("none" puts it back in line), and the room around it
+      setTableWrap: (wrap, margin) => ({ state, tr, dispatch }) => {
+        const t = tableAt(state)
+        if (!t) return false
+        const next = { ...t.node.attrs, twrap: wrap === 'left' || wrap === 'right' ? wrap : null }
+        if (margin !== undefined) next.tmargin = cleanMargin(margin)
+        if (next.twrap && !(typeof next.twidth === 'number' && next.twidth >= 10 && next.twidth < 100)) next.twidth = 50
+        if (dispatch) tr.setNodeMarkup(t.pos, undefined, next)
+        return true
+      },
+      // a quick layout: a look for the whole table, header row first (see LAYOUTS)
+      applyTableLayout: (name) => ({ state, tr, dispatch }) => {
+        const t = tableAt(state)
+        const L = LAYOUTS[name]
+        if (!t || !L) return false
+        if (dispatch) {
+          let row = -1
+          t.node.forEach((r, off) => {
+            row++
+            r.forEach((cell, o2) => {
+              const patch = L.cell(row, cell.type.name === 'tableHeader')
+              tr.setNodeMarkup(t.pos + 1 + off + 1 + o2, undefined, { ...cell.attrs, ...patch })
+            })
+          })
+        }
         return true
       },
       togglePinHeader: () => ({ state, tr, dispatch }) => {
@@ -255,7 +314,7 @@ export const TableExtras = Extension.create({
 })
 
 // ---- D2: pictures ----------------------------------------------------------------------------------------------------------------
-export const WRAPS = [['inline', 'In line with text'], ['left', 'Wrap text, picture on the left'], ['right', 'Wrap text, picture on the right'], ['break', 'Break text, picture on its own line']]
+export const WRAPS = [['inline', 'In line with text'], ['left', 'Wrap text, picture on the left'], ['right', 'Wrap text, picture on the right'], ['break', 'Break text, picture on its own line'], ['behind', 'Behind text'], ['front', 'In front of text']]
 
 const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0)
 export function cropOf(c) {

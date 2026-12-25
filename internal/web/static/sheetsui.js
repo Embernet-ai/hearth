@@ -493,6 +493,16 @@
           var edc = el("button", "ghost small", "Edit chart"); edc.type = "button"; edc.addEventListener("click", function () { openChartEditor(ch); }); cap.appendChild(document.createTextNode(" ")); cap.appendChild(edc);
           var x = el("button", "ghost small", "Remove"); x.type = "button"; x.addEventListener("click", function () { send({ t: "chart", id: ch.id }); }); cap.appendChild(document.createTextNode(" ")); cap.appendChild(ty); cap.appendChild(document.createTextNode(" ")); cap.appendChild(x);
         }
+        // paste it into a Documents page and it stays tied to this range: the figure carries the sheet, the tab and the range
+        var cp = el("button", "ghost small", "Copy chart for Documents"); cp.type = "button";
+        cp.addEventListener("click", function () {
+          var rg = String(ch.range || ""), bang = rg.lastIndexOf("!"), tabName = bang > 0 ? rg.slice(0, bang).replace(/^'|'$/g, "").replace(/''/g, "'") : S.tabName(grid), cells = bang > 0 ? rg.slice(bang + 1) : rg;
+          var esc = function (t) { return String(t).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); };
+          var html = '<figure data-linked="" data-kind="sheet" data-id="' + esc(docId) + '" data-tab="' + esc(tabName) + '" data-range="' + esc(cells.toUpperCase()) + '" data-n="1" data-view="chart" data-title="' + esc(ch.title || cells) + '">' + esc(ch.title || "Linked chart") + "</figure>";
+          var done = function () { state.status = "Chart copied: paste it into a Documents page and it keeps reading this range."; draw(); };
+          if (navigator.clipboard && window.ClipboardItem) { navigator.clipboard.write([new window.ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([ch.title || cells], { type: "text/plain" }) })]).then(done, function () { state.status = "The browser did not allow the copy."; draw(); }); }
+        });
+        cap.appendChild(document.createTextNode(" ")); cap.appendChild(cp);
         box.appendChild(cap);
         box.appendChild(chartSVG(ch));
         charts.appendChild(box);

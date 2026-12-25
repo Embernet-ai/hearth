@@ -8,6 +8,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { markdownToRich } from './convert.js'
 import { Reader, narrationInfo, savedNarrator, saveNarrator } from './narrate.js'
 import { cleanRate, cleanSize, cleanColor, readTime } from './listen.js'
+import { installPlayer } from './player.js'
 
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 const json = (url) => fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
@@ -59,6 +60,7 @@ const saveStyle = (v) => {
 const NO_MODEL = 'No assistant model is connected to Hearth. An admin connects one under Settings, Assistant, or installs Hearth with Private AI.'
 
 export function installAssist(Session) {
+  installPlayer(Session)
   const P = Session.prototype
 
   // whether a model is connected, what it can draw, and the languages Translate offers
@@ -182,6 +184,24 @@ export function installAssist(Session) {
         if (!list.length) sourcesBox.appendChild(el('span', 'muted small', 'You have no other documents to write from.'))
         if (style && list.some((d) => d.id === style.id)) styleSel.value = style.id
       })
+      // mail from the person's own inbox, and web pages they name: both are read by Hearth's server and handed to the model as sources
+      const mailBox = el('div', 'rd-assist-mail')
+      mailBox.dataset.f = 'assist-mail'
+      json(`/documents/${this.id}/assist/mail.json`).then((r) => {
+        const msgs = (r.json && r.json.messages) || []
+        for (const m of msgs.slice(0, 15)) {
+          const lb = el('label', 'rd-assist-src')
+          const cb = Object.assign(el('input'), { type: 'checkbox', value: String(m.uid) })
+          lb.append(cb, el('span', '', (m.subject || '(no subject)') + ' \u2014 ' + (m.from || '')))
+          mailBox.appendChild(lb)
+        }
+        if (!msgs.length) mailBox.appendChild(el('span', 'muted small', 'No mail to write from.'))
+      })
+      const webBox = el('textarea')
+      webBox.rows = 2
+      webBox.dataset.f = 'assist-web'
+      webBox.placeholder = 'Web page addresses, one per line (up to 3)'
+      webBox.setAttribute('aria-label', 'Web page addresses')
       styleSel.addEventListener('change', () => saveStyle(styleSel.value ? { id: styleSel.value, title: styleSel.selectedOptions[0].textContent } : null))
       const persona = el('select')
       persona.dataset.f = 'assist-persona'
@@ -200,7 +220,7 @@ export function installAssist(Session) {
         out.appendChild(el('div', 'muted small', 'Working on it\u2026'))
         const style = savedStyle()
         const chosen = [...sourcesBox.querySelectorAll('input:checked')].map((x) => x.value).slice(0, 5)
-        const res = await post(`/documents/${this.id}/assist`, { action: act, prompt: extra && extra.prompt !== undefined ? extra.prompt : prompt.value, text: extra && extra.text !== undefined ? extra.text : r2.text || (act === 'summarize' ? this.documentText() : ''), context: this.documentText().slice(0, 12000), styleDoc: style ? style.id : '', sourceDocs: chosen, persona: persona.value === '*' ? personaOther.value : persona.value })
+        const res = await post(`/documents/${this.id}/assist`, { action: act, prompt: extra && extra.prompt !== undefined ? extra.prompt : prompt.value, text: extra && extra.text !== undefined ? extra.text : r2.text || (act === 'summarize' ? this.documentText() : ''), context: this.documentText().slice(0, 12000), styleDoc: style ? style.id : '', sourceDocs: chosen, persona: persona.value === '*' ? personaOther.value : persona.value, mailUIDs: [...mailBox.querySelectorAll('input:checked')].map((x) => +x.value).slice(0, 3), web: webBox.value.split(/\s+/).filter((x) => /^https?:\/\//i.test(x)).slice(0, 3), search: !!(extra && extra.search) })
         out.textContent = ''
         if (res.status !== 200) return out.appendChild(el('p', 'rd-assist-off', res.json.error || 'The assistant could not answer'))
         last = { act, label, range: extra && extra.whole ? { from: 0, to: this.editor.state.doc.content.size, text: this.documentText() } : r2, text: res.json.text }
@@ -248,7 +268,9 @@ export function installAssist(Session) {
           up.setAttribute('aria-pressed', String(last.rating === 1))
           down.setAttribute('aria-pressed', String(last.rating === -1))
         }
-        row.append(gbtn('Try again', () => run(last.act, last.label, last.extra), 'Ask again for a different answer'), up, down, gbtn('Discard', () => (out.textContent = '')))
+        const again = gbtn('Try again with search', () => run(last.act, last.label, { ...(last.extra || {}), search: true }), 'Look the words up on the web first, then write from what is found')
+        again.dataset.f = 'assist-search'
+        row.append(gbtn('Try again', () => run(last.act, last.label, last.extra), 'Ask again for a different answer'), again, up, down, gbtn('Discard', () => (out.textContent = '')))
         const follow = el('input')
         follow.type = 'text'
         follow.dataset.f = 'assist-follow'
@@ -305,6 +327,10 @@ export function installAssist(Session) {
         field('Match the style of', styleSel),
         el('div', 'rd-outline-title', 'Write from these documents'),
         sourcesBox,
+        el('div', 'rd-outline-title', 'Write from your mail'),
+        mailBox,
+        el('div', 'rd-outline-title', 'Write from web pages'),
+        webBox,
         el('div', 'rd-outline-title', 'Refine'),
         refine,
         el('div', 'rd-outline-title', 'Improve the whole document'),
@@ -466,6 +492,7 @@ export function installAssist(Session) {
         a.appendChild(shown)
       }
       if (this.reader) this.reader.stop()
+      let floater = null
       const status = el('div', 'muted small')
       status.setAttribute('aria-live', 'polite')
       status.dataset.f = 'listen-status'
@@ -473,6 +500,7 @@ export function installAssist(Session) {
         narrator: savedNarrator(),
         onState: (s, d) => {
           status.textContent = { loading: 'Getting the voice ready\u2026', playing: d && d.of > 1 ? `Reading part ${d.part} of ${d.of}` : 'Reading', paused: 'Paused', done: 'Finished', stopped: 'Stopped', error: d || 'The voice stopped' }[s] || ''
+          if (floater) floater.state(s, status.textContent)
         },
       })
       this.reader = reader
@@ -501,9 +529,17 @@ export function installAssist(Session) {
         vsel.addEventListener('change', () => { reader.voice = synth.getVoices().find((v) => v.voiceURI === vsel.value) || null })
         if (!synth.getVoices().length) status.textContent = 'This device has no voices installed yet.'
       }
+      // Play also floats the player over the page, so it can be moved out of the way and stays while the panel is closed
+      const playNow = () => {
+        reader.narrator = narr.speech ? vsel.value : reader.narrator
+        if (!floater) floater = this.floatPlayer(reader, playNow)
+        floater.show()
+        if (reader.state === 'paused') reader.resume()
+        else reader.start(text)
+      }
       const row = el('div', 'row')
       row.append(
-        gbtn('Play', () => { reader.narrator = narr.speech ? vsel.value : reader.narrator; if (reader.state === 'paused') reader.resume(); else reader.start(text) }),
+        gbtn('Play', () => playNow()),
         gbtn('Pause', () => reader.pause()),
         gbtn('Stop', () => reader.stop()),
       )

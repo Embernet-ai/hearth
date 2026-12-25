@@ -48,6 +48,8 @@ import { HearthImage, TableExtras, FoldHeadings } from './extras2.js'
 import { SignField } from './esign.js'
 import { SymbolNames } from './symbols.js'
 import { Cover } from './cover.js'
+import { FontWeight } from './fonts.js'
+import { TableMove } from './tablemove.js'
 import { Chip, Equation, Captions, Bibliography, Drawing, Video, Linked } from './extras3.js'
 import { Listen } from './listen.js'
 import { ListStyle, Bookmark, DocTab, Tabs, AutoCorrect } from './extras.js'
@@ -110,6 +112,7 @@ export function richExtensions(opts = {}) {
     Highlight.configure({ multicolor: true }),
     SmallCaps,
     LetterSpacing,
+    FontWeight,
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
     ParaFormat,
     FoldHeadings,
@@ -133,6 +136,7 @@ export function richExtensions(opts = {}) {
     Columns,
     Footnote,
     TableExtras,
+    TableMove,
     Chip,
     Equation,
     SymbolNames,

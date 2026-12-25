@@ -114,18 +114,42 @@ export function replaceAll(view, text) {
 }
 
 // ---- table of contents: a block that lists the headings of the document and follows them as they change ----
+// the options of a table of contents, repaired: an unknown look is the page-number one, levels stay 1 to 6 and in order, the indent stays between 0 and 4 rem
+export function cleanToc(a) {
+  a = a || {}
+  const kind = ['pages', 'links', 'plain'].includes(a.kind) ? a.kind : 'pages'
+  let from = Math.round(Number(a.from))
+  let to = Math.round(Number(a.to))
+  if (!(from >= 1 && from <= 6)) from = 1
+  if (!(to >= 1 && to <= 6)) to = 6
+  if (to < from) to = from
+  let indent = Number(a.indent)
+  if (!isFinite(indent) || a.indent === null || a.indent === undefined || a.indent === '') indent = 0.9
+  return { kind, from, to, indent: Math.max(0, Math.min(4, Math.round(indent * 10) / 10)) }
+}
 export const TableOfContents = Node.create({
   name: 'tableOfContents',
   group: 'block',
   atom: true,
   selectable: true,
   draggable: true,
+  // how it looks (Docs, Insert, Table of contents): kind "pages" has the page numbers, "links" has the headings as plain links, "plain" has the words alone;
+  // from and to are the heading levels it lists, and indent is the space added for each level below the first, in rem
+  addAttributes() {
+    return {
+      kind: { default: 'pages', parseHTML: (el) => cleanToc({ kind: el.getAttribute('data-toc-kind') }).kind, renderHTML: (a) => ({ 'data-toc-kind': cleanToc(a).kind }) },
+      from: { default: 1, parseHTML: (el) => cleanToc({ from: el.getAttribute('data-toc-from') }).from, renderHTML: (a) => ({ 'data-toc-from': String(cleanToc(a).from) }) },
+      to: { default: 6, parseHTML: (el) => cleanToc({ to: el.getAttribute('data-toc-to') }).to, renderHTML: (a) => ({ 'data-toc-to': String(cleanToc(a).to) }) },
+      indent: { default: 0.9, parseHTML: (el) => cleanToc({ indent: el.getAttribute('data-toc-indent') }).indent, renderHTML: (a) => ({ 'data-toc-indent': String(cleanToc(a).indent) }) },
+    }
+  },
   parseHTML: () => [{ tag: 'nav[data-toc]' }],
-  renderHTML: () => ['nav', { 'data-toc': '' }, 'Table of contents'],
+  renderHTML: ({ HTMLAttributes }) => ['nav', { 'data-toc': '', ...HTMLAttributes }, 'Table of contents'],
   // A table of contents is built from the headings, so a Markdown copy of the document has nothing to write for it.
   renderMarkdown: () => '',
   addNodeView() {
-    return ({ editor }) => {
+    return ({ editor, node: first }) => {
+      let opts = cleanToc(first.attrs)
       const dom = document.createElement('nav')
       dom.className = 'rd-toc'
       dom.setAttribute('data-toc', '')
@@ -137,7 +161,8 @@ export const TableOfContents = Node.create({
         title.className = 'rd-toc-title'
         title.textContent = 'Table of contents'
         dom.appendChild(title)
-        const hs = headings(editor.state.doc)
+        const all = headings(editor.state.doc)
+        const hs = all.filter((h) => h.level >= opts.from && h.level <= opts.to)
         if (!hs.length) {
           const p = document.createElement('div')
           p.className = 'muted small'
@@ -151,12 +176,14 @@ export const TableOfContents = Node.create({
           const a = document.createElement('a')
           a.href = '#'
           a.className = 'rd-toc-' + h.level
+          a.dataset.kind = opts.kind
+          a.style.setProperty('padding-left', (h.level - opts.from) * opts.indent + 'rem', 'important')
           const label = document.createElement('span')
           label.className = 'rd-toc-text'
           label.textContent = h.text
           a.appendChild(label)
           // the page the heading is on, from the last layout, with a dotted leader between; a pageless document has no pages to number
-          if (ls && ls.paged) {
+          if (opts.kind === 'pages' && ls && ls.paged) {
             const lead = document.createElement('span')
             lead.className = 'rd-toc-leader'
             const num = document.createElement('span')
@@ -178,11 +205,21 @@ export const TableOfContents = Node.create({
       }
       editor.on('update', draw)
       editor.on('transaction', redo)
-      return { dom, destroy: () => (editor.off('update', draw), editor.off('transaction', redo)), ignoreMutation: () => true }
+      return {
+        dom,
+        update: (n) => {
+          if (n.type.name !== 'tableOfContents') return false
+          opts = cleanToc(n.attrs)
+          draw()
+          return true
+        },
+        destroy: () => (editor.off('update', draw), editor.off('transaction', redo)),
+        ignoreMutation: () => true,
+      }
     }
   },
   addCommands() {
-    return { insertTableOfContents: () => ({ commands }) => commands.insertContent({ type: this.name }) }
+    return { insertTableOfContents: (attrs) => ({ commands }) => commands.insertContent({ type: this.name, attrs: cleanToc(attrs) }), setTableOfContents: (attrs) => ({ commands }) => commands.updateAttributes(this.name, cleanToc(attrs)) }
   },
 })
 

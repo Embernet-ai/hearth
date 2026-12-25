@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/comments"
@@ -38,7 +39,28 @@ func (s *Server) commentsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	people, _ := s.comments.People(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"))
-	s.writeJSON(w, http.StatusOK, map[string]any{"comments": list, "me": id.PrincipalID, "people": people})
+	s.writeJSON(w, http.StatusOK, map[string]any{"comments": list, "me": id.PrincipalID, "people": people, "away": s.awayToday(r.Context(), id.OrgID)})
+}
+
+// awayToday is the people who are out of the office today and the last day they are out, so the page can say so when somebody names or assigns them.
+// Only that they are away, never why.
+func (s *Server) awayToday(ctx context.Context, orgID string) map[string]string {
+	out := map[string]string{}
+	st, ok := s.timeoff.(interface {
+		OutToday(context.Context, string, time.Time) (map[string]time.Time, error)
+	})
+	if !ok {
+		return out
+	}
+	m, err := st.OutToday(ctx, orgID, time.Now())
+	if err != nil {
+		s.log.Error("comments: out today", "error", err)
+		return out
+	}
+	for who, until := range m {
+		out[who] = until.Format("2006-01-02")
+	}
+	return out
 }
 
 func (s *Server) commentsCreate(w http.ResponseWriter, r *http.Request) {

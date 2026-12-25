@@ -51,7 +51,7 @@ func Text(doc *Node) string {
 			}
 			b.WriteString("\n")
 		case "tableOfContents":
-			for _, h := range headingsOf(doc) {
+			for _, h := range tocHeadings(doc, n) {
 				b.WriteString(indent + strings.Repeat("  ", h.level-1) + h.text + "\n")
 			}
 			b.WriteString("\n")
@@ -78,6 +78,27 @@ func Text(doc *Node) string {
 type heading struct {
 	level int
 	text  string
+	n     int // its place among all the headings, which is the number its anchor carries
+}
+
+// tocHeadings is what a table of contents lists: only the levels the contents asks for (from and to, 1 to 6), the shallowest of them written
+// at the left edge, and the kind "plain" or "links" or "pages" left to the caller.
+func tocHeadings(doc, toc *Node) []heading {
+	from, to := int(toc.num("from", 1)), int(toc.num("to", 6))
+	if from < 1 || from > 6 {
+		from = 1
+	}
+	if to < from || to > 6 {
+		to = 6
+	}
+	var out []heading
+	for _, h := range headingsOf(doc) {
+		if h.level >= from && h.level <= to {
+			h.level = h.level - from + 1
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 func headingsOf(doc *Node) []heading {
@@ -86,7 +107,7 @@ func headingsOf(doc *Node) []heading {
 	walk = func(n *Node) {
 		if n.Type == "heading" {
 			if t := strings.TrimSpace(plain(n)); t != "" {
-				out = append(out, heading{level: int(n.num("level", 1)), text: t})
+				out = append(out, heading{level: int(n.num("level", 1)), text: t, n: len(out) + 1})
 			}
 			return
 		}
@@ -310,6 +331,11 @@ func (h *htmlOut) inline(n *Node) {
 				case "smallCaps":
 					open += `<span style="font-variant-caps:small-caps">`
 					closeT = "</span>" + closeT
+				case "fontWeight":
+					if w, ok := m.Attrs["w"].(float64); ok && w >= 100 && w <= 900 {
+						open += fmt.Sprintf(`<span style="font-weight:%d">`, int(w))
+						closeT = "</span>" + closeT
+					}
 				case "highlight":
 					bg := "#ffff00"
 					if cc := m.str("color"); safeColor(cc) {
@@ -466,8 +492,8 @@ func (h *htmlOut) block(n *Node, doc *Node) {
 		h.b.WriteString("</table>\n")
 	case "tableOfContents":
 		h.b.WriteString("<nav>\n")
-		for i, hd := range headingsOf(doc) {
-			fmt.Fprintf(&h.b, `<div style="margin-left:%dem"><a href="#h%d">%s</a></div>`+"\n", hd.level-1, i+1, html.EscapeString(hd.text))
+		for _, hd := range tocHeadings(doc, n) {
+			fmt.Fprintf(&h.b, `<div style="margin-left:%gem"><a href="#h%d">%s</a></div>`+"\n", float64(hd.level-1)*n.num("indent", 1), hd.n, html.EscapeString(hd.text))
 		}
 		h.b.WriteString("</nav>\n")
 	case "pageBreak":

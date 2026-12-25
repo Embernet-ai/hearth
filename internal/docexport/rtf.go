@@ -259,8 +259,8 @@ func (w *rtfOut) block(n *Node, indent int, doc *Node) {
 		}
 		w.b.WriteString(`{\pard \par}` + "\n")
 	case "tableOfContents":
-		for _, h := range headingsOf(doc) {
-			fmt.Fprintf(&w.b, `{\pard\li%d %s\par}`+"\n", (h.level-1)*360, rtfText(h.text))
+		for _, h := range tocHeadings(doc, n) {
+			fmt.Fprintf(&w.b, `{\pard\li%d %s\par}`+"\n", int(float64(h.level-1)*n.num("indent", 1)*360), rtfText(h.text))
 		}
 	case "pageBreak":
 		w.b.WriteString(`{\pard\page\par}` + "\n")
