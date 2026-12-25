@@ -48,4 +48,9 @@ class ChatLogicTest {
         assertEquals(null, ChatLogic.nextUnread(order, mapOf("a" to 1), "a")); assertEquals(null, ChatLogic.nextUnread(emptyList(), u, "a"))
     }
     @Test fun markAllReadNamesOnlyUnread() = assertEquals(setOf("a", "c"), ChatLogic.toMarkRead(mapOf("a" to 2, "b" to 0, "c" to 1)).toSet())
+    @Test fun callOnlyInOneOnOne() {
+        assertEquals(listOf("Call"), ChatLogic.startButtons("dm", 1)); assertEquals(listOf("Meeting", "Huddle"), ChatLogic.startButtons("dm", 2))
+        assertEquals(listOf("Meeting", "Huddle"), ChatLogic.startButtons("channel", 0)); assertEquals(listOf("Meeting", "Huddle"), ChatLogic.startButtons("room", 1))
+    }
+    @Test fun excerptDropsTheMarks() = assertEquals("Who has the torque spec & more", ChatLogic.excerpt("Who has the <b>torque</b> spec &amp; more"))
 }

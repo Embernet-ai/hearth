@@ -45,17 +45,18 @@ class MeetingRoomActivity : ComponentActivity() {
         super.onCreate(b)
         val id = intent.getStringExtra("id") ?: run { finish(); return }
         val title = intent.getStringExtra("title").orEmpty()
+        val audioOnly = intent.getBooleanExtra("audio", false)
         val store = Store(this); val api = Api(store)
-        setContent { MaterialTheme { Column(Modifier.fillMaxSize().safeDrawingPadding()) { Room(api, id, title) { finish() } } } }
+        setContent { MaterialTheme { Column(Modifier.fillMaxSize().safeDrawingPadding()) { Room(api, id, title, audioOnly) { finish() } } } }
     }
 
     @Composable
-    private fun Room(api: Api, id: String, title: String, leave: () -> Unit) {
+    private fun Room(api: Api, id: String, title: String, audioOnly: Boolean, leave: () -> Unit) {
         val room = remember { LiveKit.create(applicationContext) }
         val tracks = remember { mutableStateListOf<VideoTrack>() }
         var status by remember { mutableStateOf("Joining") }
         var mic by remember { mutableStateOf(true) }
-        var cam by remember { mutableStateOf(true) }
+        var cam by remember { mutableStateOf(!audioOnly) }
         var granted by remember { mutableStateOf(false) }
         val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> granted = r[Manifest.permission.RECORD_AUDIO] == true }
         LaunchedEffect(Unit) { ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)) }
@@ -65,7 +66,7 @@ class MeetingRoomActivity : ComponentActivity() {
                 val j = withContext(Dispatchers.IO) { api.joinMeeting(id) }
                 room.connect(j.getString("url"), j.getString("token"))
                 room.localParticipant.setMicrophoneEnabled(true)
-                room.localParticipant.setCameraEnabled(true)
+                room.localParticipant.setCameraEnabled(!audioOnly)
                 // The person's own picture first, so they see what the others see.
                 (room.localParticipant.getTrackPublication(io.livekit.android.room.track.Track.Source.CAMERA)?.track as? VideoTrack)?.let { if (it !in tracks) tracks.add(0, it) }
                 status = "In the meeting"

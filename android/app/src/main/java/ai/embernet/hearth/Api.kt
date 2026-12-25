@@ -187,6 +187,8 @@ class Api(private val store: Store) {
     }
     fun meetings(): JSONObject = get("/app/meetings")
     fun startMeeting(title: String): JSONObject = post("/app/meetings", JSONObject().put("title", title))
+    /** A huddle or a one-on-one call from a conversation (hearth#626): the answer is {id, title, audio}, and the line that rings the other person is left in the conversation. */
+    fun startChannelMeeting(channelId: String, call: Boolean): JSONObject = post("/app/meetings", JSONObject().put("channel", channelId).put(if (call) "call" else "huddle", true))
     fun joinMeeting(id: String): JSONObject = post("/app/meetings/$id/join")
 
     /** Opens (or finds) the direct message with one person and returns its channel id. */

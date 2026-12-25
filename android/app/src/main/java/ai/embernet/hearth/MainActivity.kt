@@ -702,8 +702,21 @@ class MainActivity : ComponentActivity() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = onBack) { Text("Back") }
                 Text("  $name", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { searching = !searching; if (!searching) { q = ""; hits = emptyList() } }) { Text("Search") }
-                OutlinedButton(onClick = {
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val here = chans.firstOrNull { it.optString("id") == id }
+                val peerN = here?.optJSONArray("peers")?.length() ?: 0
+                fun startCall(call: Boolean) { scope.launch { runCatching { withContext(Dispatchers.IO) { api.startChannelMeeting(id, call) } }.onSuccess { m -> startActivity(Intent(this@MainActivity, MeetingRoomActivity::class.java).putExtra("id", m.getString("id")).putExtra("title", if (call) "Call" else "Huddle").putExtra("audio", m.optBoolean("audio"))) }.onFailure { err = it.message ?: "Could not start it" } } }
+                ChatLogic.startButtons(here?.optString("kind").orEmpty(), peerN).forEach { b ->
+                    OutlinedButton(modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp), onClick = {
+                        when (b) { "Call" -> startCall(true); "Huddle" -> startCall(false)
+                            else -> scope.launch { runCatching { withContext(Dispatchers.IO) { api.startMeeting(name) } }.onSuccess { m -> startActivity(Intent(this@MainActivity, MeetingRoomActivity::class.java).putExtra("id", m.getString("id")).putExtra("title", m.optString("title"))) }.onFailure { err = it.message ?: "Could not start it" } } }
+                    }) { Text(b, maxLines = 1) }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp), onClick = { searching = !searching; if (!searching) { q = ""; hits = emptyList() } }) { Text("Search", maxLines = 1) }
+                OutlinedButton(modifier = Modifier.weight(1.2f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp), onClick = {
                     scope.launch {
                         runCatching { withContext(Dispatchers.IO) { api.channels().let { x -> (0 until x.length()).map { x.getJSONObject(it) }.filter { it.optBoolean("member") } } } }.onSuccess { l ->
                             chans = l
@@ -715,9 +728,9 @@ class MainActivity : ComponentActivity() {
                             } else note = "Nothing else is unread"
                         }.onFailure { err = it.message ?: "Could not look" }
                     }
-                }) { Text("Next unread") }
-                Box {
-                    OutlinedButton(onClick = { bellMenu = true }) { Text(if (ChatLogic.muted(mutedUntil)) "Bell: Muted" else "Bell: " + bell.label) }
+                }) { Text("Next unread", maxLines = 1) }
+                Box(Modifier.weight(1.2f)) {
+                    OutlinedButton(modifier = Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp), onClick = { bellMenu = true }) { Text(if (ChatLogic.muted(mutedUntil)) "Bell: Muted" else "Bell: " + bell.short, maxLines = 1) }
                     DropdownMenu(bellMenu, { bellMenu = false }) {
                         Bell.entries.forEach { b ->
                             DropdownMenuItem(text = { Text((if (b == bell) "\u2713 " else "") + b.label) }, onClick = {
@@ -750,7 +763,7 @@ class MainActivity : ComponentActivity() {
                     TextButton(onClick = {
                         val at = msgs.indexOfFirst { it.optString("id") == h.optString("id") }
                         if (at >= 0) { searching = false; q = ""; hits = emptyList(); scope.launch { listState.animateScrollToItem(at) } } else note = "That message is further back"
-                    }) { Text(h.optString("author") + ": " + h.optString("excerpt"), maxLines = 1) }
+                    }) { Text(h.optString("author") + ": " + ChatLogic.excerpt(h.optString("excerpt")), maxLines = 1) }
                 }
             }
             val bar = ChatLogic.unread(msgs.map { ChatLogic.Line(it.optString("createdAt"), it.optBoolean("mine")) }, lastRead)

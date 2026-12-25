@@ -4,10 +4,10 @@ package ai.embernet.hearth
 enum class MsgAction { React, ReplyInThread, CopyText, CopyLink, Pin, MarkUnread, Forward, MakeTask, Edit, Delete }
 
 /** The bell on a conversation: all messages, only when I am named, or off. The words are the web's, the server's modes are all, mentions and off. */
-enum class Bell(val mode: String, val label: String) {
-    All("all", "All messages"),
-    Mentions("mentions", "Only when I am named"),
-    Off("off", "Off");
+enum class Bell(val mode: String, val label: String, val short: String) {
+    All("all", "All messages", "All"),
+    Mentions("mentions", "Only when I am named", "Named"),
+    Off("off", "Off", "Off");
 
     companion object { fun of(mode: String): Bell = entries.firstOrNull { it.mode == mode } ?: All }
 }
@@ -73,4 +73,10 @@ object ChatLogic {
 
     /** The channels Mark all read sends: those with something unread. */
     fun toMarkRead(unread: Map<String, Int>): List<String> = unread.filter { it.value > 0 }.keys.toList()
+
+    /** What the room header offers to start: one Call in a one-on-one direct message, Meeting and Huddle everywhere else. */
+    fun startButtons(kind: String, peers: Int): List<String> = if (kind == "dm" && peers == 1) listOf("Call") else listOf("Meeting", "Huddle")
+
+    /** A search hit's excerpt as plain text: the server marks the match with b tags, the phone shows it without them. */
+    fun excerpt(html: String): String = html.replace(Regex("<[^>]*>"), "").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").trim()
 }
