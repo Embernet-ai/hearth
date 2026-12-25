@@ -608,10 +608,10 @@ class MainActivity : ComponentActivity() {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f)) { ChannelList { id, name -> open = id to name } }
                 Column(Modifier.weight(1.6f)) {
-                    if (o != null) key(o.first) { ChatRoom(o.first, o.second) { open = null } } else Text("Pick a conversation.", Modifier.padding(24.dp))
+                    if (o != null) key(o.first) { ChatRoom(o.first, o.second, { i, n -> open = i to n }) { open = null } } else Text("Pick a conversation.", Modifier.padding(24.dp))
                 }
             }
-        } else if (o == null) ChannelList { id, name -> open = id to name } else ChatRoom(o.first, o.second) { open = null }
+        } else if (o == null) ChannelList { id, name -> open = id to name } else ChatRoom(o.first, o.second, { i, n -> open = i to n }) { open = null }
     }
 
     @Composable
@@ -630,8 +630,15 @@ class MainActivity : ComponentActivity() {
                 while (true) { kotlinx.coroutines.delay(30_000); look() }
             }
         }
+        val scopeL = rememberCoroutineScope()
         LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (err.isNotEmpty()) item { Text(err) }
+            if (list.any { it.optInt("unread") > 0 }) item {
+                OutlinedButton(onClick = {
+                    val ids = ChatLogic.toMarkRead(list.associate { it.optString("id") to it.optInt("unread") })
+                    scopeL.launch { runCatching { withContext(Dispatchers.IO) { api.markRead(ids) } }.onSuccess { list = list.map { c -> if (c.optString("id") in ids) JSONObject(c.toString()).put("unread", 0) else c } }.onFailure { err = it.message ?: "Could not mark read" } }
+                }) { Text("Mark all read") }
+            }
             items(list) { c ->
                 val peers = c.optJSONArray("peers")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
                 val name = c.optString("name").ifEmpty { peers.joinToString(", ").ifEmpty { "Direct message" } }
@@ -650,7 +657,7 @@ class MainActivity : ComponentActivity() {
 
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
-    private fun ChatRoom(id: String, name: String, onBack: () -> Unit) {
+    private fun ChatRoom(id: String, name: String, onOpen: (String, String) -> Unit, onBack: () -> Unit) {
         val scope = rememberCoroutineScope()
         var msgs by remember { mutableStateOf(listOf<JSONObject>()) }
         var draft by remember { mutableStateOf("") }
@@ -661,6 +668,11 @@ class MainActivity : ComponentActivity() {
         var forwarding by remember { mutableStateOf<JSONObject?>(null) }
         var chans by remember { mutableStateOf(listOf<JSONObject>()) }
         var note by remember { mutableStateOf("") }
+        var lastRead by remember(id) { mutableStateOf("") }
+        var searching by remember(id) { mutableStateOf(false) }
+        var q by remember(id) { mutableStateOf("") }
+        var hits by remember(id) { mutableStateOf(listOf<JSONObject>()) }
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
         var menuFor by remember { mutableStateOf("") }
         var editing by remember { mutableStateOf<JSONObject?>(null) }
         var thread by remember { mutableStateOf<JSONObject?>(null) }
@@ -673,8 +685,8 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(id) {
             suspend fun look() {
-                runCatching { withContext(Dispatchers.IO) { api.messages(id).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } } }
-                    .onSuccess { l -> msgs = l.sortedBy { it.optString("createdAt") }; err = "" }
+                runCatching { withContext(Dispatchers.IO) { api.messagesPage(id) } }
+                    .onSuccess { r -> if (lastRead.isEmpty()) lastRead = r.optString("lastRead"); msgs = (r.optJSONArray("messages") ?: org.json.JSONArray()).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.sortedBy { it.optString("createdAt") }; err = "" }
                     .onFailure { err = it.message ?: "Could not read the channel" }
             }
             look()
@@ -690,6 +702,20 @@ class MainActivity : ComponentActivity() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = onBack) { Text("Back") }
                 Text("  $name", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { searching = !searching; if (!searching) { q = ""; hits = emptyList() } }) { Text("Search") }
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { api.channels().let { x -> (0 until x.length()).map { x.getJSONObject(it) }.filter { it.optBoolean("member") } } } }.onSuccess { l ->
+                            chans = l
+                            val n = ChatLogic.nextUnread(l.map { it.optString("id") }, l.associate { it.optString("id") to it.optInt("unread") }, id)
+                            val c = l.firstOrNull { it.optString("id") == n }
+                            if (n != null && c != null) {
+                                val peers = c.optJSONArray("peers")?.let { x -> (0 until x.length()).map { x.optString(it) } }.orEmpty()
+                                onOpen(n, c.optString("name").ifEmpty { peers.joinToString(", ").ifEmpty { "Direct message" } })
+                            } else note = "Nothing else is unread"
+                        }.onFailure { err = it.message ?: "Could not look" }
+                    }
+                }) { Text("Next unread") }
                 Box {
                     OutlinedButton(onClick = { bellMenu = true }) { Text(if (ChatLogic.muted(mutedUntil)) "Bell: Muted" else "Bell: " + bell.label) }
                     DropdownMenu(bellMenu, { bellMenu = false }) {
@@ -717,7 +743,23 @@ class MainActivity : ComponentActivity() {
             if (ChatLogic.muted(mutedUntil)) Text("Muted until " + mutedUntil.take(16).replace('T', ' '), style = MaterialTheme.typography.labelSmall)
             if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.labelMedium)
             if (err.isNotEmpty()) Text(err)
-            LazyColumn(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (searching) {
+                OutlinedTextField(q, { q = it; scope.launch { hits = if (it.trim().length < 2) emptyList() else runCatching { withContext(Dispatchers.IO) { api.searchIn(id, it.trim()).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } } }.getOrElse { err = it.message ?: "Search failed"; emptyList() } } },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Search this conversation") })
+                hits.take(8).forEach { h ->
+                    TextButton(onClick = {
+                        val at = msgs.indexOfFirst { it.optString("id") == h.optString("id") }
+                        if (at >= 0) { searching = false; q = ""; hits = emptyList(); scope.launch { listState.animateScrollToItem(at) } } else note = "That message is further back"
+                    }) { Text(h.optString("author") + ": " + h.optString("excerpt"), maxLines = 1) }
+                }
+            }
+            val bar = ChatLogic.unread(msgs.map { ChatLogic.Line(it.optString("createdAt"), it.optBoolean("mine")) }, lastRead)
+            if (bar.second > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${bar.second} new since " + lastRead.take(16).replace('T', ' '), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                TextButton(onClick = { scope.launch { listState.animateScrollToItem(bar.first) } }) { Text("Jump to first unread") }
+                TextButton(onClick = { lastRead = msgs.lastOrNull()?.optString("createdAt").orEmpty() }) { Text("Dismiss") }
+            }
+            LazyColumn(Modifier.weight(1f).padding(vertical = 8.dp), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(msgs, key = { it.optString("id") }) { m ->
                     val mid = m.optString("id")
                     Box {

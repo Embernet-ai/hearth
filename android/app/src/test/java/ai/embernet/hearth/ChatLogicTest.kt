@@ -36,4 +36,16 @@ class ChatLogicTest {
     @Test fun muteStillRunning() {
         assertTrue(ChatLogic.muted("2999-01-01T00:00:00-05:00")); assertFalse(ChatLogic.muted("2001-01-01T00:00:00Z")); assertFalse(ChatLogic.muted("")); assertFalse(ChatLogic.muted("junk"))
     }
+    @Test fun unreadBar() {
+        val l = listOf(ChatLogic.Line("2026-12-25T10:00:00Z", false), ChatLogic.Line("2026-12-25T11:00:00Z", true), ChatLogic.Line("2026-12-25T12:00:00Z", false), ChatLogic.Line("2026-12-25T13:00:00Z", false))
+        assertEquals(2 to 2, ChatLogic.unread(l, "2026-12-25T10:30:00Z"))
+        assertEquals(-1 to 0, ChatLogic.unread(l, "2026-12-25T13:00:00Z")); assertEquals(-1 to 0, ChatLogic.unread(l, ""))
+    }
+    @Test fun nextUnreadWraps() {
+        val order = listOf("a", "b", "c", "d"); val u = mapOf("a" to 2, "c" to 1)
+        assertEquals("c", ChatLogic.nextUnread(order, u, "a")); assertEquals("a", ChatLogic.nextUnread(order, u, "c"))
+        assertEquals("a", ChatLogic.nextUnread(order, u, "d")); assertEquals("a", ChatLogic.nextUnread(order, u, "zz"))
+        assertEquals(null, ChatLogic.nextUnread(order, mapOf("a" to 1), "a")); assertEquals(null, ChatLogic.nextUnread(emptyList(), u, "a"))
+    }
+    @Test fun markAllReadNamesOnlyUnread() = assertEquals(setOf("a", "c"), ChatLogic.toMarkRead(mapOf("a" to 2, "b" to 0, "c" to 1)).toSet())
 }

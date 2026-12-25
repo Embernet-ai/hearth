@@ -91,6 +91,12 @@ class Api(private val store: Store) {
     fun channels(): JSONArray = get("/chat/api/channels").optJSONArray("channels") ?: JSONArray()
     fun messages(channelId: String): JSONArray = get("/chat/api/channels/$channelId/messages?limit=60").optJSONArray("messages") ?: JSONArray()
     fun postMessage(channelId: String, body: String, parent: String = ""): JSONObject = post("/chat/api/channels/$channelId/messages", JSONObject().put("body", body).apply { if (parent.isNotEmpty()) put("parent", parent) })
+    /** The newest page with where the person had read to: {messages, more, lastRead}. */
+    fun messagesPage(channelId: String): JSONObject = get("/chat/api/channels/$channelId/messages?limit=60")
+    /** Marks these conversations read; the answer names those that moved. */
+    fun markRead(channelIds: List<String>): JSONObject = post("/chat/api/read", JSONObject().put("channels", JSONArray(channelIds)))
+    /** Searches one conversation: up to 40 hits, newest first. */
+    fun searchIn(channelId: String, q: String): JSONArray = get("/chat/api/search?channel=${Uri.encode(channelId)}&q=${Uri.encode(q)}").optJSONArray("hits") ?: JSONArray()
     /** The replies in one message's thread, oldest first. */
     fun replies(messageId: String): JSONArray = get("/chat/api/messages/$messageId/replies").optJSONArray("messages") ?: JSONArray()
     /** Adds the person's reaction, or takes it back when they already left that one. */

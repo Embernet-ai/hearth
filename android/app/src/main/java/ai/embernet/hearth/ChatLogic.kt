@@ -49,4 +49,28 @@ object ChatLogic {
 
     /** Whether a mute given as an ISO moment is still running. */
     fun muted(until: String): Boolean = until.isNotEmpty() && runCatching { java.time.OffsetDateTime.parse(until).toInstant().isAfter(java.time.Instant.now()) }.getOrDefault(false)
+
+    /** One message as the unread bar sees it: when it was written (ISO 8601, so text order is time order) and whether the person wrote it. */
+    data class Line(val at: String, val mine: Boolean)
+
+    /** Where the person had read to, and what came after: the index of the first message not theirs and newer than [lastRead], and how many such messages there are. */
+    fun unread(lines: List<Line>, lastRead: String): Pair<Int, Int> {
+        if (lastRead.isEmpty()) return -1 to 0
+        val idx = lines.indices.filter { !lines[it].mine && lines[it].at > lastRead }
+        return (idx.firstOrNull() ?: -1) to idx.size
+    }
+
+    /** The conversation Next unread jumps to: the next one after [current] in list order that has unread messages, wrapping to the top. Null when none has. */
+    fun nextUnread(order: List<String>, unread: Map<String, Int>, current: String): String? {
+        if (order.isEmpty()) return null
+        val start = order.indexOf(current)
+        for (step in 1..order.size) {
+            val id = order[((if (start < 0) -1 else start) + step) % order.size]
+            if (id != current && (unread[id] ?: 0) > 0) return id
+        }
+        return null
+    }
+
+    /** The channels Mark all read sends: those with something unread. */
+    fun toMarkRead(unread: Map<String, Int>): List<String> = unread.filter { it.value > 0 }.keys.toList()
 }
