@@ -53,7 +53,7 @@
   }
   // On a phone the sheet sits on the bottom edge of what the person sees. When a page is wider than the screen the browser lays it out wider
   // than the screen, and the bottom of the layout is not the bottom of the screen, so the sheet follows the visible part.
-  function sheetFit(node: HTMLElement) {
+  function sheetFit(node: HTMLElement, _again?: unknown) {
     const fit = () => {
       const vv = window.visualViewport;
       if (!vv || !window.matchMedia('(max-width: 800px)').matches) return;
@@ -66,7 +66,7 @@
     const vv = window.visualViewport;
     vv?.addEventListener('resize', later); vv?.addEventListener('scroll', later);
     window.addEventListener('resize', later); document.addEventListener('scroll', later, true);
-    return { destroy() { vv?.removeEventListener('resize', later); vv?.removeEventListener('scroll', later); window.removeEventListener('resize', later); document.removeEventListener('scroll', later, true); } };
+    return { update() { later(); }, destroy() { vv?.removeEventListener('resize', later); vv?.removeEventListener('scroll', later); window.removeEventListener('resize', later); document.removeEventListener('scroll', later, true); } };
   }
   function focusFirst(n: HTMLElement) { queueMicrotask(() => n.querySelector<HTMLElement>('[role="menuitem"]:not([disabled]), input, select')?.focus({ preventScroll: true })); }
   // A click or touch outside closes it. The press that opened a menu on a phone ends with a click of its own, so the first moments are ignored.
@@ -82,7 +82,7 @@
 
 {#if at}
   <div class="ctxpt" style={`left:${at.x}px;top:${at.y}px`}>
-    <div class="ctxm" role="menu" aria-label={label} tabindex="-1" onkeydown={keys} use:anchored={{ prefer: 'below', align: 'start', width: 248, key: key + ':' + view, sheet: true }} use:sheetFit use:focusFirst data-ctx-menu>
+    <div class="ctxm" role="menu" aria-label={label} tabindex="-1" onkeydown={keys} use:anchored={{ prefer: 'below', align: 'start', width: 248, key: key + ':' + view, sheet: true }} use:sheetFit={key + ':' + view} use:focusFirst data-ctx-menu>
       {#if title}<p class="ctxt">{title}</p>{/if}
       {#if view && panel}
         <button type="button" class="hc-ctxi hc-ctxback" role="menuitem" onclick={back}><span aria-hidden="true">&#8249;</span> {items.find((i) => i.id === view)?.label ?? 'Back'}</button>
