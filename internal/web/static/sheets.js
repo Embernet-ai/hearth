@@ -231,7 +231,7 @@
   function shapeOf(root) {
     var t = tabList(root);
     // the rules ride with the shape: conditional formatting and validation read cells, so the engine needs them
-    function ruled(x) { return { id: x.id, name: x.name, rows: x.rows, cols: x.cols, cond: x.cond, valid: x.valid, pivots: x.pivots }; }
+    function ruled(x) { return { id: x.id, name: x.name, rows: x.rows, cols: x.cols, cond: x.cond, valid: x.valid, pivots: x.pivots, slicers: x.slicers }; }
     var top = ruled(root); delete top.id; top.names = root.names; top.funcs = root.funcs; top.settings = root.settings;
     top.tabs = t.slice(1).map(ruled);
     return JSON.stringify(top);
@@ -849,6 +849,7 @@
     moveProt(g, row, op);
     moveTables(g, row, op);
     moveNotes(g, row, op);
+    moveSlicers(g, row, op);
     movePivots(g, row, op.t === "del", op.at, op.n, true, selfName);
   }
   // apply returns a new grid; the one it is given is left as it was.
@@ -1193,6 +1194,50 @@
     if (!replaced && nt) { if (out.length >= 50) { throw new Error("bad edit"); } out.push(nt); }
     setList(g, "tables", out);
   }
+  // ---- slicers (internal/sheets/slicers.go): a column of a block of data, filtering the charts and pivot tables made from it ----
+  function slicerBlock(s) { var rs = rangesOf(s.range); if (rs.length !== 1 || /,/.test(s.range || "") || rs[0].r2 <= rs[0].r1 || rs[0].c2 < rs[0].c1) { return null; } return rs[0]; }
+  function critOk(c) { return c && c.c >= 0 && c.c < MAX_COLS && (c.hide || []).length <= 20000 && String(c.v1 || "").length <= 500 && String(c.v2 || "").length <= 500; }
+  function setSlicer(g, op) {
+    var id = op.id || (op.slicer && op.slicer.id) || "";
+    if (!id || id.length > 40) { throw new Error("bad edit"); }
+    var ns = null;
+    if (op.slicer) {
+      ns = clone(op.slicer); ns.id = id;
+      var b = slicerBlock(ns);
+      if (!b || (ns.title || "").length > 100 || b.r2 >= MAX_ROWS || b.c2 >= MAX_COLS || !critOk(ns.crit) || ns.crit.c < b.c1 || ns.crit.c > b.c2 || (ns.apply || []).length > 100) { throw new Error("bad edit"); }
+      if (ns.def && (!critOk(ns.def) || ns.def.c !== ns.crit.c)) { throw new Error("bad edit"); }
+    }
+    var out = [], replaced = false;
+    (g.slicers || []).forEach(function (x) { if (x.id !== id) { out.push(x); return; } replaced = true; if (ns) { out.push(ns); } });
+    if (!replaced && ns) { if (out.length >= 50) { throw new Error("bad edit"); } out.push(ns); }
+    setList(g, "slicers", out);
+  }
+  function moveSlicers(g, row, op) {
+    var out = [];
+    (g.slicers || []).forEach(function (s) {
+      s.range = shiftRanges(s.range, row, op.t === "del", op.at, op.n);
+      if (!s.range) { return; }
+      if (!row) {
+        var col = rewriteRefs(addr(0, s.crit.c), false, op.t === "del", op.at, op.n);
+        if (!col || col.indexOf("#REF!") >= 0) { return; }
+        s.crit.c = parseAddr(col).c; if (s.def) { s.def.c = s.crit.c; }
+      }
+      out.push(s);
+    });
+    setList(g, "slicers", out);
+  }
+  // slicerHidden is the rows of the data block (r1..r2, c1..c2) that this tab's slicers turn away from the chart or pivot table with the id
+  function slicerHidden(g, id, data, e) {
+    var out = {};
+    (g.slicers || []).forEach(function (s) {
+      var b = slicerBlock(s); if (!b || (!(s.crit.hide || []).length && !s.crit.kind)) { return; }
+      var hit = (s.apply || []).length ? s.apply.indexOf(id) >= 0 : (b.r1 <= data.r2 && data.r1 <= b.r2 && b.c1 <= data.c2 && data.c1 <= b.c2);
+      if (!hit) { return; }
+      var h = filterHidden(g, { r1: b.r1, c1: b.c1, r2: b.r2, c2: b.c2, cols: [s.crit] }, e), r;
+      for (r in h) { out[r] = true; }
+    });
+    return out;
+  }
   function moveTables(g, row, op) {
     var out = [];
     (g.tables || []).forEach(function (t) { t.range = shiftRanges(t.range, row, op.t === "del", op.at, op.n); if (t.range) { out.push(t); } });
@@ -1353,6 +1398,7 @@
         if (op.ps) { var okp = { o: ["l", "p"], p: ["a4", "letter", "legal", "a3"], fit: ["width"], m: ["narrow", "normal", "wide"] }, kk2; for (kk2 in okp) { if (op.ps[kk2] && okp[kk2].indexOf(op.ps[kk2]) < 0) { throw new Error("bad edit"); } } if (op.ps.pct && (op.ps.pct < 25 || op.ps.pct > 200)) { throw new Error("bad edit"); } root.print = clone(op.ps); } else { delete root.print; }
         break;
       case "note": setNote(g, op); break;
+      case "slicer": setSlicer(g, op); break;
       case "dir":
         if (op.dir && op.dir !== "rtl") { throw new Error("bad edit"); }
         if (op.dir) { g.dir = op.dir; } else { delete g.dir; }
@@ -1453,6 +1499,12 @@
     }
     if (a.t === "protect" && a.prot) {
       if ((a.prot.range || "").trim() !== "") { var pr = clone(a.prot); pr.range = shiftRanges(pr.range, b.axis === "r", b.t === "del", b.at, b.n); if (!pr.range) { return { t: "noop" }; } a.prot = pr; }
+      return a;
+    }
+    if (a.t === "slicer" && a.slicer) {
+      var sl = clone(a.slicer); sl.range = shiftRanges(sl.range, b.axis === "r", b.t === "del", b.at, b.n); if (!sl.range) { return { t: "noop" }; }
+      if (b.axis === "c") { var sc = rewriteRefs(addr(0, sl.crit.c), false, b.t === "del", b.at, b.n); if (!sc || sc.indexOf("#REF!") >= 0) { return { t: "noop" }; } sl.crit.c = parseAddr(sc).c; if (sl.def) { sl.def.c = sl.crit.c; } }
+      a.slicer = sl;
       return a;
     }
     if (a.t === "table" && a.table) {
@@ -1645,7 +1697,7 @@
   window.HearthSheets = {
     colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
     Eval: Eval, loadEngine: loadEngine, wanted: wanted, feed: feed, fromTyped: fromTyped, text: text, display: display, formatted: formatted, drawnOf: drawnOf, rangesOf: rangesOf, ruleAt: ruleAt, shiftFormula: shiftFormula, fillSeries: fillSeries, smartFill: smartFill,
-    rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, validName: validName, setManual: setManual, setLocale: setLocale, calcNow: calcNow, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, trimText: trimText, SEPS: SEPS, detectSeparator: detectSeparator, splitText: splitText, uniqueRows: uniqueRows, emptyGrid: emptyGrid,
+    rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, validName: validName, setManual: setManual, slicerHidden: slicerHidden, slicerBlock: slicerBlock, filterHiddenOf: filterHidden, setLocale: setLocale, calcNow: calcNow, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, trimText: trimText, SEPS: SEPS, detectSeparator: detectSeparator, splitText: splitText, uniqueRows: uniqueRows, emptyGrid: emptyGrid,
     MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
   };
 })();

@@ -465,6 +465,7 @@
     // ---- charts: drawn from a range, the first row and column are labels ----
     function drawCharts() {
       charts.textContent = "";
+      drawSlicers();
       (grid.charts || []).forEach(function (ch) {
         var box = el("figure", "sheet-chart card");
         var cap = el("figcaption", "small", ch.title || ch.range);
@@ -505,7 +506,7 @@
       var vbX = ch.yt ? -16 : 0, vbH = ch.xt ? 236 : 220;
       svg.setAttribute("viewBox", vbX + " 0 " + (420 - vbX) + " " + vbH); svg.setAttribute("class", "chart"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", ch.title || ch.range);
       if (!m) { return svg; }
-      var c1 = S.colIndex(m[1]), r1 = +m[2] - 1, c2 = S.colIndex(m[3]), r2 = +m[4] - 1, e = evaluator(), T = ch.type || "bar";
+      var c1 = S.colIndex(m[1]), r1 = +m[2] - 1, c2 = S.colIndex(m[3]), r2 = +m[4] - 1, e = evaluator(), T = ch.type || "bar", sliced = S.slicerHidden(grid, ch.id, { r1: r1, c1: c1, r2: r2, c2: c2 }, e); // the rows the sheet's slicers turn away
       function add(tag, attrs, txt, parent) { var n = document.createElementNS(NS, tag); for (var k in attrs) { n.setAttribute(k, attrs[k]); } if (txt !== undefined && txt !== null) { n.textContent = txt; } (parent || svg).appendChild(n); return n; }
       function cellV(r, c) { return e.cell(S.addr(r, c)); }
       function numAt(r, c) { var v = cellV(r, c); return v.k === "n" ? v.n : (v.k === "s" && v.s !== "" && !isNaN(parseFloat(v.s)) ? parseFloat(v.s) : null); }
@@ -516,7 +517,7 @@
       // the labels down the first column and the series along the rest, the first row naming them
       var labels = [], series = [];
       for (j = c1 + 1; j <= c2; j++) { series.push({ name: txtAt(r1, j), v: [] }); }
-      for (i = r1 + 1; i <= r2; i++) {
+      for (i = r1 + 1; i <= r2; i++) { if (sliced[i]) { continue; }
         labels.push(txtAt(i, c1));
         for (j = c1 + 1; j <= c2; j++) { var nv = numAt(i, j); series[j - c1 - 1].v.push(nv === null ? 0 : nv); }
       }
@@ -532,7 +533,7 @@
         loadGeo();
         if (!window.HearthGeo) { add("text", { x: 210, y: 110, "font-size": 12, "text-anchor": "middle", fill: "currentColor", "fill-opacity": .6 }, "Loading the map"); return svg; }
         var geoVal = {}, glo = Infinity, ghi = -Infinity, gi;
-        for (gi = r1 + 1; gi <= r2; gi++) {
+        for (gi = r1 + 1; gi <= r2; gi++) { if (sliced[gi]) { continue; }
           var gk = txtAt(gi, c1).trim().toLowerCase(), gv2 = numAt(gi, c1 + 1); if (!gk || gv2 === null) { continue; }
           geoVal[GEO_ALIAS[gk] || gk] = gv2; glo = Math.min(glo, gv2); ghi = Math.max(ghi, gv2);
         }
@@ -557,7 +558,7 @@
       }
       if (T === "table") {
         var fo = add("foreignObject", { x: 0, y: 0, width: 420, height: 220 }), tb = document.createElement("table"); tb.className = "sheet-chart-table";
-        for (i = r1; i <= r2 && i < r1 + 12; i++) { var tr = document.createElement("tr"); for (j = c1; j <= c2; j++) { var td = document.createElement(i === r1 ? "th" : "td"); td.textContent = txtAt(i, j); tr.appendChild(td); } tb.appendChild(tr); }
+        for (i = r1; i <= r2 && i < r1 + 12; i++) { if (i > r1 && sliced[i]) { continue; } var tr = document.createElement("tr"); for (j = c1; j <= c2; j++) { var td = document.createElement(i === r1 ? "th" : "td"); td.textContent = txtAt(i, j); tr.appendChild(td); } tb.appendChild(tr); }
         fo.appendChild(tb); return svg;
       }
       if (T === "score") {
@@ -583,7 +584,7 @@
       if (T === "org") {
         // name, boss
         var nodes = {}, kids = {}, roots = [];
-        for (i = r1 + 1; i <= r2; i++) { var nm = txtAt(i, c1), bs = c2 > c1 ? txtAt(i, c1 + 1) : ""; if (!nm) { continue; } nodes[nm] = bs; }
+        for (i = r1 + 1; i <= r2; i++) { if (sliced[i]) { continue; } var nm = txtAt(i, c1), bs = c2 > c1 ? txtAt(i, c1 + 1) : ""; if (!nm) { continue; } nodes[nm] = bs; }
         Object.keys(nodes).forEach(function (n) { var b = nodes[n]; if (b && nodes[b] !== undefined && b !== n) { (kids[b] = kids[b] || []).push(n); } else { roots.push(n); } });
         var lv = [], widthOf = {};
         function w(n, seen) { if (seen[n]) { return 1; } seen[n] = true; var ks = kids[n] || []; widthOf[n] = ks.length ? ks.reduce(function (a2, k2) { return a2 + w(k2, seen); }, 0) : 1; return widthOf[n]; }
@@ -599,7 +600,7 @@
         // label, start, end (dates like 2026-01-31, or numbers)
         function tv(r, c) { var v = cellV(r, c); if (v.k === "n") { return v.n; } var t = Date.parse(S.text(v)); return isNaN(t) ? null : t; }
         var items = [], lo2 = Infinity, hi2 = -Infinity;
-        for (i = r1 + 1; i <= r2; i++) { var a3 = tv(i, c1 + 1), b3 = tv(i, c1 + 2); if (a3 === null || b3 === null) { continue; } items.push({ n: txtAt(i, c1), a: a3, b: Math.max(a3, b3) }); lo2 = Math.min(lo2, a3); hi2 = Math.max(hi2, b3); }
+        for (i = r1 + 1; i <= r2; i++) { if (sliced[i]) { continue; } var a3 = tv(i, c1 + 1), b3 = tv(i, c1 + 2); if (a3 === null || b3 === null) { continue; } items.push({ n: txtAt(i, c1), a: a3, b: Math.max(a3, b3) }); lo2 = Math.min(lo2, a3); hi2 = Math.max(hi2, b3); }
         if (!items.length) { return svg; } if (hi2 === lo2) { hi2 = lo2 + 1; }
         var rowH = Math.min(26, 190 / items.length);
         items.forEach(function (it, ix) { var x = 90 + (it.a - lo2) / (hi2 - lo2) * 320, ww2 = Math.max(3, (it.b - it.a) / (hi2 - lo2) * 320); add("text", { x: 4, y: 18 + ix * rowH + rowH / 2, "font-size": 10, fill: "currentColor" }, it.n.slice(0, 13)); add("rect", { x: x - (x + ww2 > 410 ? Math.max(0, x + ww2 - 410) : 0), y: 12 + ix * rowH, width: ww2, height: rowH - 4, rx: 3, fill: colors[ix % colors.length] }); });
@@ -624,7 +625,7 @@
       if (T === "scatter" || T === "bubble") {
         var pts = [], xs0 = Infinity, xs1 = -Infinity, ys0 = Infinity, ys1 = -Infinity, sz1 = 0;
         var yc = T === "bubble" ? c1 + 2 : c1 + 1, lc = T === "bubble" ? c1 : -1, xc = T === "bubble" ? c1 + 1 : c1, szc = c1 + 3;
-        for (i = r1 + 1; i <= r2; i++) {
+        for (i = r1 + 1; i <= r2; i++) { if (sliced[i]) { continue; }
           var px = numAt(i, xc), py = numAt(i, yc); if (px === null || py === null) { continue; }
           var sz = T === "bubble" ? (numAt(i, szc) || 1) : 0; pts.push({ x: px, y: py, s: sz, l: lc >= 0 ? txtAt(i, lc) : "" });
           xs0 = Math.min(xs0, px); xs1 = Math.max(xs1, px); ys0 = Math.min(ys0, py); ys1 = Math.max(ys1, py); sz1 = Math.max(sz1, sz);
@@ -637,7 +638,7 @@
       }
       // ---- histogram: the first column of numbers, in equal bins ----
       if (T === "hist") {
-        var hv = []; for (i = r1 + 1; i <= r2; i++) { var hn = numAt(i, c1); if (hn !== null) { hv.push(hn); } }
+        var hv = []; for (i = r1 + 1; i <= r2; i++) { if (sliced[i]) { continue; } var hn = numAt(i, c1); if (hn !== null) { hv.push(hn); } }
         if (!hv.length) { return svg; }
         var hmin = Math.min.apply(null, hv), hmax = Math.max.apply(null, hv), nb = Math.max(1, Math.ceil(Math.log2(hv.length) + 1)); if (hmax === hmin) { hmax = hmin + 1; }
         var bw2 = (hmax - hmin) / nb, bins = []; for (i = 0; i < nb; i++) { bins.push(0); }
@@ -651,7 +652,7 @@
       // ---- candlestick: label, low, open, close, high ----
       if (T === "candle") {
         var cs = [], clo = Infinity, chi = -Infinity;
-        for (i = r1 + 1; i <= r2; i++) { var lw = numAt(i, c1 + 1), op = numAt(i, c1 + 2), cl = numAt(i, c1 + 3), hg = numAt(i, c1 + 4); if ([lw, op, cl, hg].some(function (x) { return x === null; })) { continue; } cs.push({ l: txtAt(i, c1), lw: lw, op: op, cl: cl, hg: hg }); clo = Math.min(clo, lw); chi = Math.max(chi, hg); }
+        for (i = r1 + 1; i <= r2; i++) { if (sliced[i]) { continue; } var lw = numAt(i, c1 + 1), op = numAt(i, c1 + 2), cl = numAt(i, c1 + 3), hg = numAt(i, c1 + 4); if ([lw, op, cl, hg].some(function (x) { return x === null; })) { continue; } cs.push({ l: txtAt(i, c1), lw: lw, op: op, cl: cl, hg: hg }); clo = Math.min(clo, lw); chi = Math.max(chi, hg); }
         if (!cs.length) { return svg; } if (chi === clo) { chi = clo + 1; }
         var CX0 = 44, CX1 = 410, CY0 = 10, CY1 = 180, cw = (CX1 - CX0) / cs.length;
         function cy(v) { return CY1 - (v - clo) / (chi - clo) * (CY1 - CY0); }
@@ -661,7 +662,7 @@
       }
       // ---- tree map: label, size (a parent column in between groups them) ----
       if (T === "tree") {
-        var tn = []; for (i = r1 + 1; i <= r2; i++) { var sv = numAt(i, c2); if (sv !== null && sv > 0) { tn.push({ l: txtAt(i, c1), v: sv, g: c2 - c1 >= 2 ? txtAt(i, c1 + 1) : "" }); } }
+        var tn = []; for (i = r1 + 1; i <= r2; i++) { if (sliced[i]) { continue; } var sv = numAt(i, c2); if (sv !== null && sv > 0) { tn.push({ l: txtAt(i, c1), v: sv, g: c2 - c1 >= 2 ? txtAt(i, c1 + 1) : "" }); } }
         if (!tn.length) { return svg; }
         tn.sort(function (a2, b2) { return b2.v - a2.v; });
         var groups = {}, gorder = []; tn.forEach(function (q) { if (!groups[q.g]) { groups[q.g] = []; gorder.push(q.g); } groups[q.g].push(q); });
@@ -2077,7 +2078,7 @@
     function dupe(x) { return x === undefined || x === null ? x : JSON.parse(JSON.stringify(x)); }
     var TABOPS = { addtab: 1, duptab: 1, deltab: 1, rntab: 1, mvtab: 1, tabcolor: 1 };
     // the lists an edit keeps by id: the op, the tab list it lives in, and the field that carries the item
-    var BYID = { cf: ["cond", "cond"], dv: ["valid", "rule"], chart: ["charts", "chart"], pivot: ["pivots", "pivot"], protect: ["prot", "prot"], table: ["tables", "table"], fview: ["views", "filter"] };
+    var BYID = { slicer: ["slicers", "slicer"], cf: ["cond", "cond"], dv: ["valid", "rule"], chart: ["charts", "chart"], pivot: ["pivots", "pivot"], protect: ["prot", "prot"], table: ["tables", "table"], fview: ["views", "filter"] };
     // invert says how to put things back, worked out from the sheet as it is now (before the change goes in)
     function invert(ops) {
       var out = [];
@@ -2477,6 +2478,97 @@
         host.appendChild(b);
       });
     }
+    // ---- slicers: a column of a block of data, filtering every chart and pivot table made from it (internal/sheets/slicers.go; Google's help 9245556) ----
+    var slicerBar = el("div", "sheet-slicers");
+    function slicerData(sl) {
+      var b = S.slicerBlock(sl), e = evaluator(), counts = {}, want = [], r;
+      if (!b) { return null; }
+      for (r = b.r1 + 1; r <= b.r2; r++) { want.push(S.addr(r, sl.crit.c)); }
+      e.warm(want);
+      want.forEach(function (a) { var cell = grid.cells[a], v = e.cell(a), t = v.k === "" ? "" : S.formatted(v, cell && cell.f).t; counts[t] = (counts[t] || 0) + 1; });
+      var vals = Object.keys(counts).sort(function (x, y) { if (x === "") { return 1; } if (y === "") { return -1; } return x.localeCompare(y, undefined, { numeric: true }); });
+      return { b: b, counts: counts, vals: vals, head: S.text(e.cell(S.addr(b.r1, sl.crit.c))) };
+    }
+    function slicerEdit(sl, patch) { var n = clone(sl), k; for (k in patch) { n[k] = patch[k]; } send({ t: "slicer", id: sl.id, slicer: n }); }
+    function slicerSummary(sl, d) {
+      var off = (sl.crit.hide || []).length;
+      if (sl.crit.kind) { return (COND_KINDS.filter(function (k) { return k[0] === sl.crit.kind; })[0] || ["", sl.crit.kind])[1] + (sl.crit.v1 ? " " + sl.crit.v1 : ""); }
+      return off ? (d.vals.length - off) + " of " + d.vals.length + " selected" : "All";
+    }
+    function drawSlicers() {
+      slicerBar.textContent = "";
+      var list = grid.slicers || [];
+      if (!list.length) { return; }
+      list.forEach(function (sl) {
+        var d = slicerData(sl); if (!d) { return; }
+        var card = el("div", "sheet-slicer card"); card.dataset.id = sl.id; card.setAttribute("role", "group"); card.setAttribute("aria-label", "Slicer " + (sl.title || d.head));
+        card.appendChild(el("strong", "sheet-slicer-title", sl.title || d.head));
+        card.appendChild(el("div", "small muted sheet-slicer-sum", slicerSummary(sl, d)));
+        var row = el("div", "sheet-slicer-act"), fb = el("button", "ghost small", "Filter"), eb = el("button", "ghost small", "Edit"), rb = el("button", "ghost small", "Remove");
+        [fb, eb, rb].forEach(function (b) { b.type = "button"; });
+        fb.addEventListener("click", function () { slicerFilter(sl); });
+        row.appendChild(fb);
+        if (canEdit) { eb.addEventListener("click", function () { slicerSetup(sl); }); rb.addEventListener("click", function () { send({ t: "slicer", id: sl.id }); }); row.appendChild(eb); row.appendChild(rb); }
+        card.appendChild(row); slicerBar.appendChild(card);
+      });
+      charts.appendChild(slicerBar);
+    }
+    // the filter panel of a slicer: tick the values to keep or give a condition; anyone who can see the sheet can use a slicer
+    function slicerFilter(sl) {
+      var d = slicerData(sl); if (!d) { return; }
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Slicer: " + (sl.title || d.head)));
+      var off = {}; (sl.crit.hide || []).forEach(function (h) { off[h] = true; });
+      var kind = choose(CRIT_KINDS, sl.crit.kind || ""), v1 = input(sl.crit.v1 || "", "value or formula"), v2 = input(sl.crit.v2 || "", "and");
+      panel.appendChild(field("Filter by condition", kind)); panel.appendChild(v1); panel.appendChild(v2);
+      function syncK() { var one = ["", "empty", "nempty"].indexOf(kind.value) >= 0; v1.hidden = one; v2.hidden = kind.value !== "between" && kind.value !== "nbetween"; }
+      kind.addEventListener("change", syncK); syncK();
+      var all = el("button", "ghost small", "Select all"), none = el("button", "ghost small", "Clear"), links = el("div", "small"); all.type = none.type = "button"; links.appendChild(all); links.appendChild(none); panel.appendChild(links);
+      var listEl = el("div", "sheet-flist"), boxes = []; panel.appendChild(listEl);
+      d.vals.slice(0, 500).forEach(function (t) { var rw = el("label", "sheet-fitem"), cb = el("input"); cb.type = "checkbox"; cb.checked = !off[t]; rw.appendChild(cb); rw.appendChild(document.createTextNode(" " + (t === "" ? "(Blanks)" : t) + " ")); rw.appendChild(el("span", "muted small", "(" + d.counts[t] + ")")); listEl.appendChild(rw); boxes.push({ t: t, cb: cb }); });
+      all.addEventListener("click", function () { boxes.forEach(function (b) { b.cb.checked = true; }); }); none.addEventListener("click", function () { boxes.forEach(function (b) { b.cb.checked = false; }); });
+      var ok = el("button", "ghost small primary", "Apply"), rs = el("button", "ghost small", "Reset to default"), df = el("button", "ghost small", "Set current filters as default");
+      [ok, rs, df].forEach(function (b) { b.type = "button"; panel.appendChild(b); });
+      function current() {
+        var nc = { c: sl.crit.c }, hide = [], listed = {};
+        boxes.forEach(function (b) { listed[b.t] = true; if (!b.cb.checked) { hide.push(b.t); } });
+        (sl.crit.hide || []).forEach(function (h) { if (!listed[h] && d.counts[h] === undefined) { hide.push(h); } });
+        if (hide.length) { nc.hide = hide; }
+        if (kind.value) { nc.kind = kind.value; nc.v1 = v1.value; if (!v2.hidden) { nc.v2 = v2.value; } }
+        return nc;
+      }
+      ok.addEventListener("click", function () { slicerEdit(sl, { crit: current() }); panel.hidden = true; scroller.focus(); });
+      df.addEventListener("click", function () { slicerEdit(sl, { crit: current(), def: current() }); panel.hidden = true; scroller.focus(); });
+      rs.addEventListener("click", function () { slicerEdit(sl, { crit: sl.def ? clone(sl.def) : { c: sl.crit.c } }); panel.hidden = true; scroller.focus(); });
+    }
+    // Data > Add a slicer, and a slicer's own settings: its data range, the column, the title, and which charts and pivot tables it drives
+    function slicerSetup(sl) {
+      var isNew = !sl, b = cleanBlock();
+      if (isNew) { sl = { id: ruleId(), title: "", range: S.addr(b.r1, b.c1) + ":" + S.addr(b.r2, b.c2), crit: { c: Math.min(Math.max(state.sel.c, b.c1), b.c2) } }; }
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", isNew ? "Add a slicer" : "Slicer settings"));
+      var rng = input(sl.range), ti = input(sl.title || "", "Title"), colSel = el("select", "small");
+      function fillCols() {
+        colSel.textContent = ""; var bl = S.rangesOf(rng.value.trim().toUpperCase())[0]; if (!bl) { return; }
+        for (var c = bl.c1; c <= bl.c2; c++) { var h = S.text(evaluator().cell(S.addr(bl.r1, c))), o = el("option", "", S.colName(c) + (h ? ": " + h : "")); o.value = String(c); colSel.appendChild(o); }
+        colSel.value = String(sl.crit.c); if (colSel.selectedIndex < 0) { colSel.selectedIndex = 0; }
+      }
+      rng.addEventListener("change", fillCols); fillCols();
+      panel.appendChild(field("Data range", rng)); panel.appendChild(field("Column", colSel)); panel.appendChild(field("Title", ti));
+      var targets = [], tbox = el("div", "sheet-fset"), applied = {}; (sl.apply || []).forEach(function (a) { applied[a] = true; });
+      (grid.charts || []).forEach(function (ch) { targets.push([ch.id, "Chart: " + (ch.title || ch.range)]); }); (grid.pivots || []).forEach(function (p) { targets.push([p.id, "Pivot table: " + p.src]); });
+      var every = el("input"); every.type = "checkbox"; every.checked = !(sl.apply || []).length; tbox.appendChild(checkRow("Every chart and pivot table on this data", every));
+      var tcs = targets.map(function (t) { var cb = el("input"); cb.type = "checkbox"; cb.checked = !!applied[t[0]]; tbox.appendChild(checkRow(t[1], cb)); return { id: t[0], cb: cb }; });
+      panel.appendChild(el("div", "small muted", "Apply to")); panel.appendChild(tbox);
+      var ok = el("button", "ghost small primary", isNew ? "Add slicer" : "Save"); ok.type = "button";
+      ok.addEventListener("click", function () {
+        var bl = S.rangesOf(rng.value.trim().toUpperCase())[0], col = parseInt(colSel.value, 10);
+        if (!bl || bl.r2 <= bl.r1 || isNaN(col)) { state.status = "Give a block of data with a header row and a column in it."; draw(); return; }
+        var n = clone(sl); n.range = S.addr(bl.r1, bl.c1) + ":" + S.addr(bl.r2, bl.c2); n.title = ti.value.trim(); if (col !== n.crit.c) { n.crit = { c: col }; delete n.def; }
+        var ap = every.checked ? [] : tcs.filter(function (t) { return t.cb.checked; }).map(function (t) { return t.id; }); if (ap.length) { n.apply = ap; } else { delete n.apply; }
+        if (!n.title) { delete n.title; }
+        send({ t: "slicer", id: n.id, slicer: n }); panel.hidden = true; scroller.focus();
+      });
+      panel.appendChild(ok);
+    }
     function selectAll() { state.sel = { r: 0, c: 0, r2: rowsN() - 1, c2: colsN() - 1 }; draw(); }
 
     // ---- small commands the toolbar and menus share ----
@@ -2715,6 +2807,7 @@
         submenu(p, "Data cleanup", function (sp, q) { row(sp, "Remove duplicates", "", removeDuplicatesPanel, false, q); row(sp, "Trim whitespace", "", trimWhitespace, false, q); }, pth);
         row(p, "Split text to columns", "", splitTextPanel, false, pth);
         sep(p);
+        row(p, "Add a slicer", "", function () { slicerSetup(null); }, false, pth);
         row(p, "Column stats", "", columnStats, true, pth);
         row(p, "Named functions", "", function () { openFuncs(null); }, true, pth);
       }],

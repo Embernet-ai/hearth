@@ -96,7 +96,7 @@ var arrayMakers = map[string]bool{
 	"SPLIT": true, "FLATTEN": true, "TOCOL": true, "TOROW": true, "HSTACK": true, "VSTACK": true, "CHOOSECOLS": true,
 	"CHOOSEROWS": true, "WRAPCOLS": true, "WRAPROWS": true, "ARRAY_CONSTRAIN": true, "MMULT": true, "MINVERSE": true,
 	"MUNIT": true, "FREQUENCY": true, "TREND": true, "GROWTH": true, "LINEST": true, "LOGEST": true, "MAP": true,
-	"SCAN": true, "MAKEARRAY": true, "BYROW": true, "BYCOL": true, "ARRAYFORMULA": true, "QUERY": true, "MODE.MULT": true,
+	"SCAN": true, "MAKEARRAY": true, "BYROW": true, "BYCOL": true, "ARRAYFORMULA": true, "QUERY": true, "PIVOTTABLE": true, "MODE.MULT": true,
 	"LET": true, "LAMBDA": true, "OFFSET": true, "INDEX": true, "XLOOKUP": true, "IMPORTRANGE": true, "IMPORTDATA": true, "IMPORTHTML": true, "IMPORTXML": true, "IMPORTFEED": true,
 }
 
