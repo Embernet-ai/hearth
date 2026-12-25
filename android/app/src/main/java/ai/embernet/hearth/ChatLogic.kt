@@ -1,7 +1,7 @@
 package ai.embernet.hearth
 
 /** What the long-press menu on a message offers, in the order the web menu shows it. */
-enum class MsgAction { React, ReplyInThread, CopyText, CopyLink, Pin, MarkUnread, Forward, MakeTask, Edit, Delete }
+enum class MsgAction { React, ReplyInThread, CopyText, CopyLink, Pin, MarkUnread, Forward, MakeTask, MakeEvent, Edit, Delete }
 
 /** The bell on a conversation: all messages, only when I am named, or off. The words are the web's, the server's modes are all, mentions and off. */
 enum class Bell(val mode: String, val label: String, val short: String) {
@@ -22,7 +22,7 @@ object ChatLogic {
         if (deleted) return listOf(MsgAction.CopyLink)
         val l = mutableListOf(MsgAction.React, MsgAction.ReplyInThread, MsgAction.CopyText, MsgAction.CopyLink)
         if (member) l += listOf(MsgAction.Pin, MsgAction.MarkUnread)
-        l += listOf(MsgAction.Forward, MsgAction.MakeTask)
+        l += listOf(MsgAction.Forward, MsgAction.MakeTask, MsgAction.MakeEvent)
         if (mine) l += MsgAction.Edit
         if (mine || member) l += MsgAction.Delete
         return l
@@ -93,4 +93,25 @@ object ChatLogic {
 
     /** The long-press line that tells whose message it is when a nickname is showing: "Real name: X", or "" when the shown name is the real one. */
     fun realNameLine(shown: String, real: String): String = if (real.isNotBlank() && real != shown) "Real name: $real" else ""
+
+    private val when_ = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
+
+    /** Why a message cannot become an event yet, or "" when it can: a title, a start the server can read, and an end that is not before it. [ends] may be empty. */
+    fun eventError(title: String, starts: String, ends: String): String {
+        if (title.isBlank()) return "Give the event a title."
+        val s = runCatching { java.time.LocalDateTime.parse(starts.trim(), when_) }.getOrNull() ?: return "Start as 2026-12-31T09:00."
+        if (ends.isBlank()) return ""
+        val e = runCatching { java.time.LocalDateTime.parse(ends.trim(), when_) }.getOrNull() ?: return "End as 2026-12-31T10:00."
+        return if (e.isBefore(s)) "The event cannot end before it starts." else ""
+    }
+
+    /** The sharing levels Files offers, the web's labels over the server's words. */
+    val shareLevels = listOf("view" to "Viewer", "comment" to "Commenter", "edit" to "Editor")
+
+    /** Why a share cannot go yet, or "": a person, and a last day that is a date when one is given. */
+    fun shareError(person: String, expires: String): String = when {
+        person.isBlank() -> "Pick who to share it with."
+        expires.isNotBlank() && runCatching { java.time.LocalDate.parse(expires.trim()) }.isFailure -> "The last day is a date like 2026-12-31."
+        else -> ""
+    }
 }

@@ -112,6 +112,16 @@ class Api(private val store: Store) {
     fun forward(messageId: String, channelId: String): JSONObject = post("/chat/api/messages/$messageId/forward", JSONObject().put("channel", channelId))
     /** Makes a task from the message; the answer has its title and url. */
     fun makeTask(messageId: String): JSONObject = post("/chat/api/messages/$messageId/task")
+    /** What a message would start as an event, and who is in its thread: {title, notes, starts, ends, thread:[{id,name}], people:[{id,name}], me}. */
+    fun eventDraft(messageId: String): JSONObject = get("/chat/api/messages/$messageId/event")
+    /** Makes the event from the message (title, notes, place, starts, ends, allDay, guests); the answer has its id, how many were invited and the calendar url. */
+    fun makeEvent(messageId: String, body: JSONObject): JSONObject = post("/chat/api/messages/$messageId/event", body)
+    /** What the Files long-press menu may offer for one file: rename, move and share flags, the guests, and the people and folders to pick from. */
+    fun fileMenu(id: String): JSONObject = get("/files/menu/$id")
+    fun fileRename(id: String, title: String): JSONObject = post("/files/menu/$id/rename", JSONObject().put("title", title))
+    fun fileMove(id: String, space: String): JSONObject = post("/files/menu/$id/move", JSONObject().put("space", space))
+    fun fileShare(id: String, person: String, level: String, expires: String): JSONObject = post("/files/menu/$id/share", JSONObject().put("person", person).put("level", level).put("expires", expires))
+    fun fileUnshare(id: String, person: String): JSONObject = post("/files/menu/$id/unshare", JSONObject().put("person", person))
     /** My chat nickname and the room the server allows for it: {me:{id,real,nickname,name}, admin, max}. */
     fun nicknames(): JSONObject = get("/chat/api/nicknames")
     /** Sets a chat nickname for "me" or for a person id (an admin only); an empty one clears it. */

@@ -14,7 +14,8 @@ Read from the app's code (`android/app/src/main/java/ai/embernet/hearth/`) and m
 | REQUEST_IGNORE_BATTERY_OPTIMIZATIONS | Ask once to let Hearth stay connected, because an app Android puts to sleep misses notifications. |
 | ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION | The place of a clock in or clock out punch, checked against the work location's geofence. Read only at the moment of the punch, while the app is open; never in the background and never stored on the phone. |
 | CAMERA | Photos attached to a job, scanning a document, and video in a meeting. |
-| RECORD_AUDIO, MODIFY_AUDIO_SETTINGS | Audio in a meeting. |
+| RECORD_AUDIO, MODIFY_AUDIO_SETTINGS | Audio in a meeting or a call. |
+| FOREGROUND_SERVICE_MEDIA_PROJECTION | Share your screen into a huddle, call or meeting. Android shows its own prompt and a sharing notice each time, and sharing stops when the person stops it. |
 
 No contacts, SMS, call log, storage or accessibility permission. Files are added through Android's own picker.
 
@@ -28,8 +29,8 @@ Collected, all for app functionality, all linked to the person's account on thei
 |---|---|---|
 | Personal info: Name, Email address | the person's account | their company's Hearth |
 | Location: Precise location | the place of a clock in or out punch, at the moment of the punch | their company's Hearth |
-| Photos and videos | photos attached to a job; video in a meeting | their company's Hearth and its meeting server |
-| Audio: Voice or sound recordings | meeting audio in transit (stored only if the meeting is recorded by its host) | their company's meeting server |
+| Photos and videos | photos attached to a job; video in a meeting; your screen when you choose to share it | their company's Hearth and its meeting server |
+| Audio: Voice or sound recordings | meeting and call audio in transit (stored only if the meeting is recorded by its host) | their company's meeting server |
 | Files and docs | PDFs opened, signed, scanned and saved to Hearth Files | their company's Hearth |
 | Messages: Other in-app messages | chat | their company's Hearth |
 | App activity | hours, tasks, notes, time off | their company's Hearth |

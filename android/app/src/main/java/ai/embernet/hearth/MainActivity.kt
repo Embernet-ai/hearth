@@ -667,6 +667,7 @@ class MainActivity : ComponentActivity() {
         var bellMenu by remember { mutableStateOf(false) }
         var mutedUntil by remember(id) { mutableStateOf("") }
         var forwarding by remember { mutableStateOf<JSONObject?>(null) }
+        var eventing by remember { mutableStateOf<String?>(null) }
         var chans by remember { mutableStateOf(listOf<JSONObject>()) }
         var note by remember { mutableStateOf("") }
         var lastRead by remember(id) { mutableStateOf("") }
@@ -812,6 +813,7 @@ class MainActivity : ComponentActivity() {
                             if (MsgAction.MarkUnread in acts) DropdownMenuItem(text = { Text("Mark unread from here") }, onClick = { menuFor = ""; act { api.markUnreadFrom(mid) }; note = "Marked unread from here" })
                             if (MsgAction.Forward in acts) DropdownMenuItem(text = { Text("Forward") }, onClick = { menuFor = ""; forwarding = m })
                             if (MsgAction.MakeTask in acts) DropdownMenuItem(text = { Text("Make a task") }, onClick = { menuFor = ""; scope.launch { runCatching { withContext(Dispatchers.IO) { api.makeTask(mid) } }.onSuccess { note = "Task made: " + it.optString("title") }.onFailure { err = it.message ?: "Could not make the task" } } })
+                            if (MsgAction.MakeEvent in acts) DropdownMenuItem(text = { Text("Make an event") }, onClick = { menuFor = ""; eventing = mid })
                             if (MsgAction.Edit in acts) DropdownMenuItem(text = { Text("Edit") }, onClick = { menuFor = ""; editing = m })
                             if (MsgAction.Delete in acts) DropdownMenuItem(text = { Text("Delete") }, onClick = { menuFor = ""; act { api.deleteMessage(mid) } })
                         }
@@ -829,6 +831,7 @@ class MainActivity : ComponentActivity() {
                 }) { Text("Send") }
             }
         }
+        eventing?.let { mid -> EventFromMessage(api, mid, onDone = { eventing = null; if (it.isNotEmpty()) note = it }) }
         forwarding?.let { m ->
             var q by remember { mutableStateOf("") }
             val targets = chans.filter { it.optBoolean("member") && it.optBoolean("canPost", true) }.filter { c ->
