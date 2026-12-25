@@ -23,9 +23,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: android/pdfcore/go.mod
 
@@ -34,18 +34,18 @@ jobs:
         run: echo "sha=$(cat android/HALYARD_SHA)" >> "$GITHUB_OUTPUT"
 
       # The shared PDF viewer, signer and scanner live in the public halyard repository; the build takes its Gradle module from a checkout at the pinned sha.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: patrickryan01/halyard
           ref: ${{ steps.halyard.outputs.sha }}
           path: halyard
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.11.1'
 
@@ -96,7 +96,7 @@ jobs:
       - name: Read back the upload certificate fingerprint
         run: keytool -printcert -jarfile hearth-release.aab | grep -E "Owner|SHA256"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: hearth-release
           path: |
