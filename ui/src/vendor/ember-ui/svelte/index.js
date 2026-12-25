@@ -14,6 +14,8 @@ export { default as Card } from './Card.svelte';
 export { default as MetricCard } from './MetricCard.svelte';
 export { default as Tabs } from './Tabs.svelte';
 export { default as Dialog } from './Dialog.svelte';
+export { default as ShortcutSheet } from './ShortcutSheet.svelte';
+export { isSheetKey, keyCaps, groupShortcuts } from './shortcuts.js';
 export { default as Toasts } from './Toasts.svelte';
 export { toast, dismiss, toasts } from './toasts.svelte.ts';
 export { default as MenuBar } from './MenuBar.svelte';

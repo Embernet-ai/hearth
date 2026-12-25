@@ -26,6 +26,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/channels"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/realtime"
+	"github.com/google/uuid"
 )
 
 type chatMsg struct {
@@ -267,7 +268,19 @@ func (s *Server) chatReact(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) chatSearch(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
-	hits, err := s.channels.SearchMessages(r.Context(), id.OrgID, id.PrincipalID, r.URL.Query().Get("q"), 40)
+	// ?channel= keeps the search to one conversation, for the box inside a channel or a direct message. The channel is read with the same rule
+	// the page uses, so a person cannot search one they cannot open.
+	var hits []channels.SearchHit
+	var err error
+	if chID := r.URL.Query().Get("channel"); chID != "" {
+		if _, gerr := s.channels.Get(r.Context(), id.OrgID, id.PrincipalID, chID); gerr != nil {
+			s.chatErr(w, gerr)
+			return
+		}
+		hits, err = s.channels.SearchIn(r.Context(), id.OrgID, id.PrincipalID, chID, r.URL.Query().Get("q"), 40)
+	} else {
+		hits, err = s.channels.SearchMessages(r.Context(), id.OrgID, id.PrincipalID, r.URL.Query().Get("q"), 40)
+	}
 	if err != nil {
 		s.chatErr(w, err)
 		return
@@ -283,6 +296,34 @@ func (s *Server) chatSearch(w http.ResponseWriter, r *http.Request) {
 			"archived": h.Archived, "author": h.AuthorName, "authorId": h.AuthorID, "excerpt": h.Excerpt, "at": h.CreatedAt})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"hits": out})
+}
+
+// chatMarkRead is "mark all read" for a section of the list: the channels the page names, those this person is in and has something unread in.
+func (s *Server) chatMarkRead(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	var in struct {
+		Channels []string `json:"channels"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil || len(in.Channels) == 0 || len(in.Channels) > 500 {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name the channels to mark read"})
+		return
+	}
+	for _, c := range in.Channels {
+		if _, err := uuid.Parse(c); err != nil {
+			s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "that is not a channel"})
+			return
+		}
+	}
+	moved, err := s.channels.MarkChannelsRead(r.Context(), id.OrgID, id.PrincipalID, in.Channels)
+	if err != nil {
+		s.chatErr(w, err)
+		return
+	}
+	// Clears the badge in the person's other windows and in EmberOps and Thoth, the same event opening a channel sends.
+	if len(moved) > 0 {
+		s.hub.Publish(realtime.PersonTopic(id.PrincipalID), realtime.Event{Name: "inbox", Data: "read"})
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"marked": moved})
 }
 
 func (s *Server) chatUnread(w http.ResponseWriter, r *http.Request) {

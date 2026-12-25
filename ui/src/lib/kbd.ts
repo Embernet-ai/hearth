@@ -197,7 +197,7 @@ export function dispatch(e: KeyLike): 'escape' | 'palette' | 'search' | 'sheet' 
     const r = registry[i];
     if (!r.run || !matches(e, r.keys)) continue;
     if (r.when && !r.when(e)) continue;
-    const modified = r.keys.toLowerCase().includes('mod+');
+    const modified = /(^|\+)(mod|alt)\+/.test(r.keys.toLowerCase());
     if (typing && !(modified && r.whileTyping)) continue;
     prevent(e);
     r.run(e);
