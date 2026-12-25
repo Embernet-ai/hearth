@@ -64,6 +64,12 @@ func Open(shape string, cells string) (*Session, error) {
 	}
 	s := &Session{root: root, asts: map[string]*node{}, makers: map[*Grid]map[string]bool{}, feeds: NewFeeds()}
 	root.feeds = s.feeds
+	var extra struct {
+		Customs []string `json:"customs"`
+	}
+	if json.Unmarshal([]byte(shape), &extra) == nil {
+		s.feeds.SetCustoms(extra.Customs) // the page tells the engine which functions the sheet's script defines
+	}
 	// the cells are allocated together, one slab for the lot, which is much of what opening a big sheet costs
 	s.slab = make([]Cell, 0, strings.Count(cells, string(sepRecord)))
 	for _, t := range root.All() {

@@ -3523,6 +3523,114 @@
   }
  },
  {
+  "name": "scripts_read",
+  "write": false,
+  "description": "The scripts of a sheet or document: each file's code, and the functions that can be run.",
+  "input_schema": {
+   "properties": {
+    "document": {
+     "description": "The id of the sheet or document.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "document"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "scripts_run",
+  "write": true,
+  "description": "Run one function of a sheet's or document's script, as the person connected. The script can only use the permissions that person granted it under Extensions, Script permissions; a run that needs another says which, and only the person can allow it.",
+  "input_schema": {
+   "properties": {
+    "args": {
+     "description": "Optional. The arguments, as JSON values.",
+     "type": "array"
+    },
+    "document": {
+     "description": "The id of the sheet or document.",
+     "type": "string"
+    },
+    "function": {
+     "description": "The function to run.",
+     "type": "string"
+    },
+    "tab": {
+     "description": "Optional. For a sheet, the tab the script's active sheet is.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "document",
+    "function"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "scripts_runs",
+  "write": false,
+  "description": "The recent runs of a sheet's or document's scripts: who ran what, from where, whether it worked, and its log.",
+  "input_schema": {
+   "properties": {
+    "document": {
+     "description": "The id of the sheet or document.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "document"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "scripts_write",
+  "write": true,
+  "description": "Save the scripts of a sheet or document (JavaScript files; the API is in the Reference tab of Extensions > Script editor: Sheets.active(), Docs.active(), UI, Utilities, Storage). Replaces every file. Needs the version scripts_read gave, or 0 for a document with no scripts yet.",
+  "input_schema": {
+   "properties": {
+    "document": {
+     "description": "The id of the sheet or document.",
+     "type": "string"
+    },
+    "files": {
+     "description": "Every file of the project.",
+     "items": {
+      "properties": {
+       "code": {
+        "description": "The JavaScript.",
+        "type": "string"
+       },
+       "name": {
+        "description": "File name, like Code.js.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "name",
+       "code"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "version": {
+     "description": "The version scripts_read gave, 0 for a first save.",
+     "type": "number"
+    }
+   },
+   "required": [
+    "document",
+    "version",
+    "files"
+   ],
+   "type": "object"
+  }
+ },
+ {
   "name": "search",
   "write": false,
   "description": "Search work orders, assets, documents, contacts, and attachments. Returns only what this agent has been granted.",

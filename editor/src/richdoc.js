@@ -2825,8 +2825,15 @@ function arrange(flat, s) {
     ['Insert', ['Add to document outline', 'Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Insert an event from your calendar', 'Insert a chip for a GitHub, Jira, Asana, Salesforce or Drive item', 'Insert an equation', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', 'Insert audio narration', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert section break (next page)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
     ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Custom spacing', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Keep with next', 'Keep lines together', 'Prevent single lines', 'Paragraph borders and shading', 'Reset borders and color', '|', 'Strikethrough (Ctrl+Shift+X)', 'Small caps', 'Capitalization: lowercase', 'Capitalization: UPPERCASE', 'Capitalization: Title Case', 'Letter spacing', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
     ['Tools', ['Spelling and grammar check, and your dictionary', 'Translate document', 'Help me write', 'Smart Compose', 'Voice typing (Ctrl+Shift+S)', 'Define the selected word', '@audio', '|', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', 'Request signatures (eSignature)', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
+    ['Extensions', []],
   ]
+  let scripts = null
   const EXTRA = {
+    Extensions: (p, path) => {
+      if (!window.HearthScripts) return
+      scripts = window.HearthScripts.attach({ docId: s.id, kind: 'doc', canEdit: s.canEdit, getTab: () => '', getSelection: () => '' })
+      scripts.buildMenu(kit, p, path)
+    },
     Tools: (p, path) => {
       kit.row(p, 'Input tools', 'Ctrl+Shift+K', () => { if (window.HearthInput) window.HearthInput.openPanel(null) }, false, path)
     },
@@ -2875,7 +2882,7 @@ function arrange(flat, s) {
       }
     },
   ])
-  kit.mount(menubar, menuDefs, { f: 0, e: 1, v: 2, i: 3, o: 4, t: 5 })
+  kit.mount(menubar, menuDefs, { f: 0, e: 1, v: 2, i: 3, o: 4, t: 5, n: 6 })
   s.finder = () => kit.openFinder(kit.findBtn)
   // ---- the toolbar: flat icons, styled dropdowns, a tooltip with the key ----
   const tb = HC.toolbar('Formatting')

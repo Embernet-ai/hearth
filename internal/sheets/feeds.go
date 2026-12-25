@@ -34,6 +34,8 @@ type Answer struct {
 type Feeds struct {
 	data map[string]Answer
 	want map[string]Request
+	// customs are the names of the functions the sheet's script defines, in capitals (customfuncs.go).
+	customs map[string]bool
 }
 
 // NewFeeds starts an empty set.

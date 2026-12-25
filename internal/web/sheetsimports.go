@@ -18,6 +18,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/safefetch"
+	"github.com/Embernet-ai/hearth/internal/scripting"
 	"github.com/Embernet-ai/hearth/internal/sheets"
 )
 
@@ -63,7 +64,7 @@ func (l *aiLimits) allow(who string) bool {
 // sheetResolver answers requests for one person: another sheet is read as they may read it.
 func (s *Server) sheetResolver(r *http.Request) *sheets.Resolver {
 	id := auth.From(r.Context())
-	return &sheets.Resolver{
+	res := &sheets.Resolver{
 		Fetch: func(ctx context.Context, u string) ([]byte, error) {
 			res, err := pages.Get(ctx, u)
 			return res.Body, err
@@ -120,6 +121,12 @@ func (s *Server) sheetResolver(r *http.Request) *sheets.Resolver {
 			return text, nil
 		},
 	}
+	if s.scripts != nil && r.PathValue("id") != "" && strings.HasPrefix(r.URL.Path, "/sheets/") {
+		res.Custom = func(ctx context.Context, name string, args []string) ([][]any, error) {
+			return s.scripts.RunCustom(ctx, scripting.DocContext{OrgID: id.OrgID, DocID: r.PathValue("id"), Principal: id.PrincipalID, Actor: id.Subjects}, id.DisplayName, name, args)
+		}
+	}
+	return res
 }
 
 // postSheetImports answers a page's list of requests. Anyone who can open the sheet may ask.
@@ -130,15 +137,17 @@ func (s *Server) postSheetImports(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Reqs []sheets.Request `json:"reqs"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&in); err != nil || len(in.Reqs) == 0 || len(in.Reqs) > 12 {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&in); err != nil || len(in.Reqs) == 0 || len(in.Reqs) > 40 {
 		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
 		return
 	}
 	res := s.sheetResolver(r)
 	out := make([]sheets.Answer, len(in.Reqs))
 	var wg sync.WaitGroup
+	slots := make(chan struct{}, 6) // a script runtime each: a burst of custom functions is worked through, not all at once
 	for i, q := range in.Reqs {
-		if !importFns[q.Fn] || len(q.Args) == 0 || len(q.Args) > 4 {
+		custom := strings.HasPrefix(q.Fn, sheets.CustomPrefix) && len(q.Fn) > len(sheets.CustomPrefix)
+		if !custom && (!importFns[q.Fn] || len(q.Args) == 0 || len(q.Args) > 4) || custom && len(q.Args) > 20 {
 			out[i] = sheets.Answer{Key: q.Key, Err: sheets.ErrValue}
 			continue
 		}
@@ -156,6 +165,8 @@ func (s *Server) postSheetImports(w http.ResponseWriter, r *http.Request) {
 		wg.Add(1)
 		go func(i int, q sheets.Request) {
 			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
 			ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 			defer cancel()
 			out[i] = res.Answer(ctx, q)
@@ -163,4 +174,36 @@ func (s *Server) postSheetImports(w http.ResponseWriter, r *http.Request) {
 	}
 	wg.Wait()
 	s.writeJSON(w, http.StatusOK, map[string]any{"answers": out})
+}
+
+// resolveSheetFeeds fetches what the sheet's formulas ask for from outside it, imports and the assistant and the functions of the sheet's script, so a
+// file or a block shows what the page shows.
+func (s *Server) resolveSheetFeeds(r *http.Request, g *sheets.Grid) {
+	res := s.sheetResolver(r)
+	if s.scripts != nil {
+		id := auth.From(r.Context())
+		if names, err := s.scripts.CustomFunctions(r.Context(), scripting.DocContext{OrgID: id.OrgID, DocID: r.PathValue("id"), Principal: id.PrincipalID, Actor: id.Subjects}, "sheet"); err == nil {
+			for _, n := range names {
+				if usesFunction(g, n) {
+					res.Customs = append(res.Customs, n)
+				}
+			}
+		}
+	}
+	if sheets.UsesFeeds(g) || len(res.Customs) > 0 {
+		sheets.ResolveFeeds(r.Context(), g, res)
+	}
+}
+
+// usesFunction says whether any formula of the sheet calls the function.
+func usesFunction(g *sheets.Grid, name string) bool {
+	call := strings.ToUpper(name) + "("
+	for _, t := range g.All() {
+		for _, c := range t.Cells {
+			if c != nil && strings.HasPrefix(c.V, "=") && strings.Contains(strings.ToUpper(c.V), call) {
+				return true
+			}
+		}
+	}
+	return false
 }

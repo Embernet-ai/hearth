@@ -62,9 +62,7 @@ func (s *Server) getSheetRange(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusInternalServerError, "that sheet could not be read")
 		return
 	}
-	if sheets.UsesFeeds(g) {
-		sheets.ResolveFeeds(r.Context(), g, s.sheetResolver(r))
-	}
+	s.resolveSheetFeeds(r, g) // the file shows what the page shows
 	rows, err := g.RangeValues(r.URL.Query().Get("tab"), r.URL.Query().Get("range"))
 	if err != nil {
 		s.fail(w, r, http.StatusBadRequest, err.Error())
