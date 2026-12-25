@@ -94,6 +94,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/schedule"
 	"github.com/Embernet-ai/hearth/internal/scim"
 	"github.com/Embernet-ai/hearth/internal/search"
+	"github.com/Embernet-ai/hearth/internal/sheetnotify"
 	"github.com/Embernet-ai/hearth/internal/sites"
 	"github.com/Embernet-ai/hearth/internal/social"
 	"github.com/Embernet-ai/hearth/internal/teams"
@@ -239,6 +240,7 @@ type Server struct {
 	relay         *jobs.Relay
 	hub           *realtime.Hub
 	collab        *collab.Engine
+	sheetNotify   *sheetnotify.Service
 	// bodyPush sends an edited document's body to the system that keeps a copy (EmberOps) a few seconds after the last edit.
 	bodyPush *debouncedPush
 	pushOnce sync.Once
@@ -348,8 +350,10 @@ type Deps struct {
 	Connector    *agents.Connector
 	Canvas       canvas.Store
 	// Collab lets several people edit one document at once. Nil switches it off.
-	Collab   *collab.Engine
-	Comments *comments.Service
+	Collab *collab.Engine
+	// SheetNotify keeps the trigger history of a sheet's conditional notifications. Nil answers an empty history.
+	SheetNotify *sheetnotify.Service
+	Comments    *comments.Service
 	// Notes is quick notes.
 	Notes *quicknotes.Service
 	// DLP is the data loss prevention rules.
@@ -484,7 +488,7 @@ func New(d Deps) (*Server, error) {
 		scim:       d.SCIM,
 		inboundKey: d.InboundKey, mailReady: d.MailReady, baseURL: d.BaseURL,
 		version: d.Version,
-		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, comments: d.Comments, notes: d.Notes, sites: d.Sites, dlp: d.DLP, deckqa: d.DeckQA, deckpub: d.DeckPub, esign: d.ESign, oidc: d.OIDC,
+		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, sheetNotify: d.SheetNotify, comments: d.Comments, notes: d.Notes, sites: d.Sites, dlp: d.DLP, deckqa: d.DeckQA, deckpub: d.DeckPub, esign: d.ESign, oidc: d.OIDC,
 		oidcName: d.OIDCName, hideLocalLogin: d.HideLocalLogin,
 		notifyDB: d.NotifyDB, searchDB: d.NotifyDB, workerOn: d.WorkerOn, log: d.Log,
 	}
@@ -2088,6 +2092,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /sheets/{id}/range.json", s.getSheetRange)
 	authed.HandleFunc("GET /slides/{id}/slide.svg", s.getDeckSlide)
 	authed.HandleFunc("GET /sheets/{id}/history", s.getSheetHistory)
+	authed.HandleFunc("GET /sheets/{id}/notifications/history", s.getSheetNotifyHistory)
 	authed.HandleFunc("POST /sheets/{id}/imports", s.postSheetImports)
 	authed.HandleFunc("POST /sheets/{id}/title", s.postSheetTitle)
 	authed.HandleFunc("GET /slides", s.getDecks)

@@ -73,6 +73,18 @@ type Mover interface {
 // MoveHook is told, inside the edit's transaction, of each Move an edit made.
 type MoveHook func(ctx context.Context, tx pgx.Tx, docID string, m Move) error
 
+// Commit is an edit that has been written, handed to the hook OnCommit sets: the document, who made the edit, the body before
+// and after, and the edit as the log keeps it.
+type Commit struct {
+	OrgID, DocID, Kind, By, Title string
+	Old, New                      string
+	Op                            json.RawMessage
+}
+
+// OnCommit sets a hook that is told of every committed edit, after the commit and off the edit's own path, so it can never
+// slow or fail an edit (conditional notifications on a sheet use it).
+func (e *Engine) OnCommit(h func(Commit)) { e.committed = h }
+
 // OnMove sets the hook that carries what is pinned to a place along with it.
 func (e *Engine) OnMove(h MoveHook) { e.moved = h }
 
@@ -100,12 +112,13 @@ type Authorizer interface {
 
 // Engine commits edits.
 type Engine struct {
-	db    *pgxpool.Pool
-	az    Authorizer
-	hub   *realtime.Hub
-	log   *slog.Logger
-	kinds map[string]Kind // by documents.kind
-	moved MoveHook
+	db        *pgxpool.Pool
+	az        Authorizer
+	hub       *realtime.Hub
+	log       *slog.Logger
+	kinds     map[string]Kind // by documents.kind
+	moved     MoveHook
+	committed func(Commit)
 	// byKind maps a document kind to the Kind that edits it.
 	pmu      sync.Mutex
 	presence map[string]map[string]*Peer // doc id -> principal -> peer
@@ -316,6 +329,13 @@ func (e *Engine) Submit(ctx context.Context, orgID string, actor core.Subjects, 
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
+	}
+	if e.committed != nil {
+		h, c := e.committed, Commit{OrgID: orgID, DocID: docID, Kind: kind, By: principal, Title: title, Old: body, New: nb, Op: append(json.RawMessage(nil), op...)}
+		go func() {
+			defer func() { _ = recover() }()
+			h(c)
+		}()
 	}
 	data, _ := json.Marshal(map[string]any{"rev": rev, "by": principal})
 	e.hub.Publish(realtime.DocTopic(docID), realtime.Event{Name: "collab", Data: string(data)})

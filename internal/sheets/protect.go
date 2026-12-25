@@ -172,6 +172,11 @@ func (Kind) ApplyAs(body string, raw json.RawMessage, who string) (string, error
 	if g.Refuses(op, who) {
 		return "", ErrProtected
 	}
+	if op.T == "notify" && op.Notify != nil {
+		n := *op.Notify
+		n.By = who // the mail goes out as the person who set the rule up or last edited it
+		op.Notify = &n
+	}
 	if op.T == "protect" {
 		t := g.Tab(op.Tab)
 		if t == nil {

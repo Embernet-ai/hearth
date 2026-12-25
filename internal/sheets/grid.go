@@ -146,6 +146,8 @@ type Grid struct {
 	Notes []Note `json:"notes,omitempty"`
 	// Slicers are the slicers of the tab (see slicers.go); each filters the charts and pivot tables made from its data.
 	Slicers []Slicer `json:"slicers,omitempty"`
+	// Notify are the conditional notification rules of the tab (see notifyrules.go).
+	Notify []NotifyRule `json:"notify,omitempty"`
 
 	// Name and ID belong to a tab. The grid a document holds is its first tab and has no ID; the others are in Tabs,
 	// each a grid of its own. A document with one tab reads exactly as it did before tabs.
@@ -342,6 +344,8 @@ type Op struct {
 	PrintSetup *PrintSetup `json:"ps,omitempty"`
 	// Note is the text of a note edit, for the cell named by ID; empty lifts the note.
 	Note string `json:"note,omitempty"`
+	// Notify is the rule a notify edit sets; absent, the edit removes the one named by ID.
+	Notify *NotifyRule `json:"notify,omitempty"`
 	// Slicer is the slicer a slicer edit sets; absent, the edit removes the one named by ID.
 	Slicer *Slicer `json:"slicer,omitempty"`
 	// Func is the named function a func edit sets; absent, the edit removes the one named by ID.
@@ -692,6 +696,8 @@ func (g *Grid) applyIn(op Op) error {
 		return g.setNote(op)
 	case "slicer":
 		return g.setSlicer(op)
+	case "notify":
+		return g.setNotify(op)
 	case "set":
 		for _, s := range op.Cells {
 			r, c, ok := ParseAddr(s.C)
@@ -877,6 +883,7 @@ func (g *Grid) structure(op Op) error {
 	g.moveTables(row, op)
 	g.moveNotes(row, op)
 	g.moveSlicers(row, op)
+	g.moveNotify(row, op)
 	return nil
 }
 
@@ -1111,6 +1118,24 @@ func TransformOp(a, b Op) Op {
 					return Op{T: "noop"}
 				}
 				a.Table = &nt
+			}
+		case "notify":
+			if a.Notify != nil {
+				nr := *a.Notify
+				if nr.Range = shiftRanges(nr.Range, b.Axis == "r", b.T == "del", b.At, b.N); nr.Range == "" {
+					return Op{T: "noop"}
+				}
+				if nr.ToRange != "" {
+					nr.ToRange = shiftRanges(nr.ToRange, b.Axis == "r", b.T == "del", b.At, b.N)
+				}
+				var cs []NotifyCond
+				for _, c := range nr.Conds {
+					if c.Range = shiftRanges(c.Range, b.Axis == "r", b.T == "del", b.At, b.N); c.Range != "" {
+						cs = append(cs, c)
+					}
+				}
+				nr.Conds = cs
+				a.Notify = &nr
 			}
 		case "slicer":
 			if a.Slicer != nil {

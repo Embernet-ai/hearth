@@ -2078,7 +2078,7 @@
     function dupe(x) { return x === undefined || x === null ? x : JSON.parse(JSON.stringify(x)); }
     var TABOPS = { addtab: 1, duptab: 1, deltab: 1, rntab: 1, mvtab: 1, tabcolor: 1 };
     // the lists an edit keeps by id: the op, the tab list it lives in, and the field that carries the item
-    var BYID = { slicer: ["slicers", "slicer"], cf: ["cond", "cond"], dv: ["valid", "rule"], chart: ["charts", "chart"], pivot: ["pivots", "pivot"], protect: ["prot", "prot"], table: ["tables", "table"], fview: ["views", "filter"] };
+    var BYID = { notify: ["notify", "notify"], slicer: ["slicers", "slicer"], cf: ["cond", "cond"], dv: ["valid", "rule"], chart: ["charts", "chart"], pivot: ["pivots", "pivot"], protect: ["prot", "prot"], table: ["tables", "table"], fview: ["views", "filter"] };
     // invert says how to put things back, worked out from the sheet as it is now (before the change goes in)
     function invert(ops) {
       var out = [];
@@ -2569,6 +2569,48 @@
       });
       panel.appendChild(ok);
     }
+    // ---- Tools > Conditional notifications: mail people when a value in a range changes (internal/sheets/notifyrules.go; Google's help 14099459) ----
+    function notifyPanel(edit) {
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Conditional notifications"));
+      (grid.notify || []).forEach(function (r) {
+        var line = el("div", "small sheet-rule", r.name + "  watches " + r.range + (r.conds && r.conds.length ? " when " + r.conds.map(function (c) { return (COND_KINDS.filter(function (k) { return k[0] === c.kind; })[0] || ["", c.kind])[1] + (c.v1 ? " " + c.v1 : ""); }).join(" and ") : "") + "  to " + ((r.to || []).concat(r.torange ? ["the addresses in " + r.torange] : [])).join(", ") + "  "), eb = el("button", "ghost small", "Edit"), rb = el("button", "ghost small", "Remove"); eb.type = rb.type = "button";
+        eb.addEventListener("click", function () { notifyPanel(r); }); rb.addEventListener("click", function () { send({ t: "notify", id: r.id }); panel.hidden = true; });
+        if (canEdit) { line.appendChild(eb); line.appendChild(rb); } panel.appendChild(line);
+      });
+      var hist = el("button", "ghost small", "View trigger history"); hist.type = "button"; hist.addEventListener("click", notifyHistory); panel.appendChild(hist);
+      if (!canEdit) { return; }
+      var nm = input(edit ? edit.name : "", "Rule name"), tr = input(edit ? edit.range : selRange(), "Column or range to watch, like C2:C99");
+      var cond = choose([["", "No extra condition"]].concat(CRIT_KINDS.filter(function (k) { return k[0]; })), edit && edit.conds && edit.conds[0] ? edit.conds[0].kind : ""), cr = input(edit && edit.conds && edit.conds[0] ? edit.conds[0].range : "", "Cell range the condition reads, like C2:C99"), cv = input(edit && edit.conds && edit.conds[0] ? edit.conds[0].v1 || "" : "", "value"), cv2 = input(edit && edit.conds && edit.conds[0] ? edit.conds[0].v2 || "" : "", "and");
+      var to = input(edit ? (edit.to || []).join(", ") : "", "Email addresses, separated by commas"), tor = input(edit ? edit.torange || "" : "", "Or a range of cells holding addresses");
+      panel.appendChild(field("Rule name", nm)); panel.appendChild(field("Notify when a value changes in", tr)); panel.appendChild(field("Only if", cond)); panel.appendChild(cr); panel.appendChild(cv); panel.appendChild(cv2);
+      panel.appendChild(field("Send to", to)); panel.appendChild(tor);
+      function syncC() { var on = !!cond.value, one = ["empty", "nempty"].indexOf(cond.value) >= 0; cr.hidden = !on; cv.hidden = !on || one; cv2.hidden = cond.value !== "between" && cond.value !== "nbetween"; }
+      cond.addEventListener("change", syncC); syncC();
+      var ok = el("button", "ghost small primary", edit ? "Save rule" : "Add rule"); ok.type = "button";
+      ok.addEventListener("click", function () {
+        var id = edit ? edit.id : ruleId(), r = { id: id, name: nm.value.trim(), range: tr.value.trim().toUpperCase() };
+        var addrs = to.value.split(/[,;\s]+/).filter(Boolean); if (addrs.length) { r.to = addrs; } if (tor.value.trim()) { r.torange = tor.value.trim().toUpperCase(); }
+        if (cond.value) { var c = { range: cr.value.trim().toUpperCase(), kind: cond.value }; if (!cv.hidden && cv.value !== "") { c.v1 = cv.value; } if (!cv2.hidden && cv2.value !== "") { c.v2 = cv2.value; } r.conds = [c]; }
+        if (!r.name) { say2("Name the rule."); return; }
+        if (!notifyOk2(r)) { say2("Check the rule: it needs a range to watch, valid email addresses or a range of them, and condition ranges as tall as the watched range."); return; }
+        send({ t: "notify", id: id, notify: r }); panel.hidden = true; scroller.focus();
+      });
+      panel.appendChild(ok);
+    }
+    function notifyOk2(r) { try { S.apply(doc, { t: "notify", id: r.id, notify: r, tab: active }); return true; } catch (_) { return false; } }
+    function notifyHistory() {
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Trigger history, last 30 days"));
+      var rule = input("", "Filter by rule name"), st = choose([["", "Any status"], ["successful", "Successful"], ["failed", "Failed"], ["partial", "Partial"]], ""), host = el("div", "sheet-nhist");
+      var row = el("div", "sheet-panel-row"); row.appendChild(rule); row.appendChild(st); panel.appendChild(row); panel.appendChild(host);
+      function load() {
+        host.textContent = "";
+        fetch("/sheets/" + docId + "/notifications/history?rule=" + encodeURIComponent(rule.value) + "&status=" + encodeURIComponent(st.value), { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
+          if (!(d.runs || []).length) { host.appendChild(el("div", "small muted", "No notifications in the last 30 days.")); return; }
+          d.runs.forEach(function (x) { host.appendChild(el("div", "small sheet-rule", new Date(x.at).toLocaleString() + "  " + x.rule + "  " + x.status + "  cells " + x.cells + "  to " + (x.recipients || []).join(", ") + (x.detail ? "  (" + x.detail + ")" : ""))); });
+        }).catch(function () { host.appendChild(el("div", "small muted", "The history could not be read.")); });
+      }
+      rule.addEventListener("input", load); st.addEventListener("change", load); load();
+    }
     function selectAll() { state.sel = { r: 0, c: 0, r2: rowsN() - 1, c2: colsN() - 1 }; draw(); }
 
     // ---- small commands the toolbar and menus share ----
@@ -2812,6 +2854,7 @@
         row(p, "Named functions", "", function () { openFuncs(null); }, true, pth);
       }],
       ["Tools", function (p, pth) {
+        row(p, "Conditional notifications", "", function () { notifyPanel(null); }, true, pth);
         K(p, "Filter/Comment", "Comment", "Ctrl+Alt+M", pth); K(p, "Filter/Note", "Note", "Shift+F2", pth); K(p, "Filter/Comments", "Show or hide the comments", "", pth);
         K(p, "Filter/History", "History of the selected cells", "", pth); sep(p);
         row(p, "Input tools", "Ctrl+Shift+K", function () { if (window.HearthInput) { window.HearthInput.openPanel(null); } }, true, pth);

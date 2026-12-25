@@ -16,6 +16,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/plant"
 	"github.com/Embernet-ai/hearth/internal/safefetch"
+	"github.com/Embernet-ai/hearth/internal/sheetnotify"
 	"github.com/Embernet-ai/hearth/internal/sheets"
 )
 
@@ -223,6 +224,25 @@ func (s *Server) getSheetHistory(w http.ResponseWriter, r *http.Request) {
 		entries = []sheets.HistoryEntry{}
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "kept": len(vs)})
+}
+
+// getSheetNotifyHistory is the trigger history of the sheet's conditional notifications for the last 30 days, filtered by the
+// rule's name and the status (successful, failed, partial). Anyone who can read the sheet can read it.
+func (s *Server) getSheetNotifyHistory(w http.ResponseWriter, r *http.Request) {
+	d, _, ok := s.openSheet(w, r)
+	if !ok {
+		return
+	}
+	runs := []sheetnotify.Run{}
+	if s.sheetNotify != nil {
+		var err error
+		runs, err = s.sheetNotify.History(r.Context(), auth.From(r.Context()).OrgID, d.ID, r.URL.Query().Get("rule"), r.URL.Query().Get("status"))
+		if err != nil {
+			s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the history could not be read"})
+			return
+		}
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"runs": runs, "days": 30})
 }
 
 func (s *Server) postSheetTitle(w http.ResponseWriter, r *http.Request) {
