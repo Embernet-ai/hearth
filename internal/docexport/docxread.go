@@ -605,6 +605,7 @@ func FromDOCX(data []byte) (*Result, error) {
 func (d *docxIn) pageFrom(sect *el, doc *Node, root *el) {
 	w, h := 8.5, 11.0
 	mt, mb, ml, mr := 1.0, 1.0, 1.0, 1.0
+	hdrM, ftrM := 0.5, 0.5
 	if sz := sect.find("pgSz"); sz != nil {
 		if v, err := strconv.ParseFloat(sz.a("w"), 64); err == nil && v > 0 {
 			w = v / twip
@@ -621,6 +622,7 @@ func (d *docxIn) pageFrom(sect *el, doc *Node, root *el) {
 			return def
 		}
 		mt, mb, ml, mr = f("top", 1), f("bottom", 1), f("left", 1), f("right", 1)
+		hdrM, ftrM = f("header", 0.5), f("footer", 0.5)
 	}
 	color := ""
 	if bg := root.find("background"); bg != nil {
@@ -650,6 +652,11 @@ func (d *docxIn) pageFrom(sect *el, doc *Node, root *el) {
 		}
 		if d.evenOdd {
 			bars[kind]["oddEven"] = true
+		}
+		if kind == "header" {
+			bars[kind]["margin"] = hdrM
+		} else {
+			bars[kind]["margin"] = ftrM
 		}
 		if len(bars[kind]) > 0 {
 			page[kind] = bars[kind]

@@ -21,6 +21,8 @@ import { TYPES as PARA_TYPES, snap, cleanTabs, stopsOf, LEADERS } from './indent
 import { Marks, marksKey } from './marks.js'
 import { installExtras } from './extras-ui.js'
 import { installParaFormat } from './parafmt.js'
+import { installPageNumbers } from './pagenum.js'
+import { installCover } from './cover.js'
 import { installPanels } from './panels.js'
 import { installEsign } from './esign.js'
 import { installAssist, composePlugin, composeOn } from './assist.js'
@@ -1832,15 +1834,35 @@ class Session {
         first: field(T + ' on the first page', text(p[k].first)),
         oddEven: field('Different odd and even pages', check(p[k].oddEven)),
         even: field(T + ' on even pages', text(p[k].even)),
+        show: field('Show the ' + k, check(!p[k].off)),
+        margin: field(T + (k === 'header' ? ' margin from the top (in)' : ' margin from the bottom (in)'), Object.assign(document.createElement('input'), { type: 'number', min: '0', max: '5', step: '0.05', value: String(p[k].margin) })),
       }
+      got[k].margin.dataset.f = k + '-margin'
+      got[k].show.dataset.f = k + '-show'
+    }
+    // the margins can be for one section only: the one the cursor is in, found by the section breaks before it
+    let sec = -1
+    this.editor.state.doc.descendants((n, pos) => {
+      if (n.type.name === 'sectionBreak' && pos < this.editor.state.selection.from) sec = pos
+      return n.type.name !== 'sectionBreak'
+    })
+    let scope = null
+    if (sec >= 0) {
+      scope = field('Apply the margins to', Object.assign(document.createElement('select'), { innerHTML: '<option value="doc">The whole document</option><option value="section">This section</option>' }))
+      scope.dataset.f = 'margin-scope'
     }
     this.dialog('Headers, footers and page numbers', body, () => {
       const out = {}
+      const secAttrs = {}
       for (const k of ['header', 'footer']) {
         const g = got[k]
-        out[k] = { text: g.text.value, align: g.align.value, diffFirst: g.diffFirst.checked, first: g.first.value, oddEven: g.oddEven.checked, even: g.even.value }
+        const m = Math.max(0, Math.min(5, +g.margin.value || 0))
+        out[k] = { text: g.text.value, align: g.align.value, diffFirst: g.diffFirst.checked, first: g.first.value, oddEven: g.oddEven.checked, even: g.even.value, off: !g.show.checked }
+        if (scope && scope.value === 'section') secAttrs[k === 'header' ? 'hmargin' : 'fmargin'] = m
+        else out[k].margin = m
       }
       this.setPage(out)
+      if (Object.keys(secAttrs).length) this.setSectionAttrs(sec, secAttrs)
     })
   }
 
@@ -1848,7 +1870,7 @@ class Session {
   pageNumber(kind, align) {
     const b = this.page()[kind]
     const text = /\{page\}/i.test(b.text) ? b.text : (b.text ? b.text + '  ' : '') + '{page}'
-    this.setPage({ [kind]: { text, align } })
+    this.setPage({ [kind]: { text, align, off: false } })
   }
 
   columnsDialog() {
@@ -2501,6 +2523,8 @@ async function uploadImage(id, file) {
 
 installExtras(Session)
 installParaFormat(Session)
+installPageNumbers(Session)
+installCover(Session)
 installPanels(Session)
 installEsign(Session)
 installAssist(Session)
@@ -2724,6 +2748,13 @@ function toolbar(s) {
     btn('Full', 'Full screen', () => s.fullScreen()),
     btn('Finder', 'Search the menus (Alt+/)', () => s.finder && s.finder()),
     btn('Make a copy', 'Make a copy', () => s.makeCopy()),
+    btn('Camera', 'Take a photo', () => s.cameraPicture()),
+    btn('Cover', 'Insert a cover image', () => s.pickCover()),
+    btn('Draw cover', 'Draw a cover image', () => s.drawCover()),
+    btn('No cover', 'Remove the cover image', () => s.removeCover()),
+    btn('Style', 'Writing style and sources', () => s.assistPanel()),
+    btn('Improve', 'Improve the document', () => s.assistPanel()),
+    btn('Paste style', 'Paste and match my writing style', () => s.pasteMatchStyle()),
     btn('Offline', 'Keep available offline', () => s.togglePinned()),
     btn('Special', 'Special characters and emoji', () => s.specialCharsDialog()),
     btn('Paint', 'Paint format', () => s.paintFormat()),
@@ -2739,6 +2770,13 @@ function toolbar(s) {
     btn('Ruler', 'Show or hide the ruler', () => s.toggleRuler()),
     btn('&para;', 'Show or hide non-printing characters', () => s.toggleMarks()),
     btn('Headers', 'Headers, footers and page numbers', () => s.headerFooterDialog()),
+    btn('Numbers', 'Page numbers', () => s.pageNumbersDialog()),
+    btn('No numbers', 'Remove page numbers', () => s.removePageNumbers()),
+    btn('Count', 'Page count', () => s.insertPageCount()),
+    btn('No header', 'Remove header', () => s.setBarShown('header', false)),
+    btn('No footer', 'Remove footer', () => s.setBarShown('footer', false)),
+    btn('Header on', 'Insert header', () => s.setBarShown('header', true)),
+    btn('Footer on', 'Insert footer', () => s.setBarShown('footer', true)),
     btn('No. top', 'Page number, top right', () => s.pageNumber('header', 'right')),
     btn('No. bottom', 'Page number, bottom center', () => s.pageNumber('footer', 'center')),
     btn('Footnote', 'Insert footnote (Ctrl+Alt+F)', () => s.addFootnote()),
@@ -2820,11 +2858,11 @@ function arrange(flat, s) {
   }
   const menus = [
     ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', 'Activity on this document', '|', 'Make a copy', 'Keep available offline', 'Keep available offline', 'Email this document', 'Publish to the web and sharing limits', '|', 'Template gallery', '|', 'Page setup', 'Print (Ctrl+P)']],
-    ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)', 'Paint format']],
+    ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)', 'Paint format', 'Paste and match my writing style']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Collapse all headings (pageless)', 'Expand all headings (pageless)', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
-    ['Insert', ['Add to document outline', 'Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Insert an event from your calendar', 'Insert a chip for a GitHub, Jira, Asana, Salesforce or Drive item', 'Insert an equation', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', 'Insert audio narration', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert section break (next page)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
+    ['Insert', ['Take a photo', 'Insert a cover image', 'Draw a cover image', 'Remove the cover image', '|', 'Add to document outline', 'Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Insert an event from your calendar', 'Insert a chip for a GitHub, Jira, Asana, Salesforce or Drive item', 'Insert an equation', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', 'Insert audio narration', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert section break (next page)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page numbers', 'Page number, top right', 'Page number, bottom center', 'Page count', 'Remove page numbers', '|', 'Insert header', 'Insert footer', 'Remove header', 'Remove footer', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
     ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Custom spacing', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Keep with next', 'Keep lines together', 'Prevent single lines', 'Paragraph borders and shading', 'Reset borders and color', '|', 'Strikethrough (Ctrl+Shift+X)', 'Small caps', 'Capitalization: lowercase', 'Capitalization: UPPERCASE', 'Capitalization: Title Case', 'Letter spacing', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
-    ['Tools', ['Spelling and grammar check, and your dictionary', 'Translate document', 'Help me write', 'Smart Compose', 'Voice typing (Ctrl+Shift+S)', 'Define the selected word', '@audio', '|', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', 'Request signatures (eSignature)', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
+    ['Tools', ['Spelling and grammar check, and your dictionary', 'Translate document', 'Help me write', 'Writing style and sources', 'Improve the document', 'Smart Compose', 'Voice typing (Ctrl+Shift+S)', 'Define the selected word', '@audio', '|', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', 'Request signatures (eSignature)', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
     ['Extensions', []],
   ]
   let scripts = null

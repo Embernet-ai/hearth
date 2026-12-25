@@ -6,6 +6,7 @@ const json = (url) => fetch(url, { credentials: 'same-origin', headers: { Accept
 import { WRAPS, cropOf, adjustOf, RECOLORS } from './extras2.js'
 import { drawMath, drawingSvg, captionsOf, sourcesOf, CITE_STYLES, youtubeId } from './extras3.js'
 import { headings } from './features.js'
+import { SYMBOL_GROUPS } from './symbols.js'
 import {
   BULLETS, NUMBERS, uid, bookmarks, targetPos, slug, tabsOf, tabsKey, MAIN_TAB, STYLE_KEYS, STYLE_NAMES, stylesCss, AUTO_DEFAULT, autoPrefs,
 } from './extras.js'
@@ -793,8 +794,45 @@ export function installExtras(Session) {
     })
     const dl = el('label', 'rd-field')
     dl.append(disp, el('span', '', 'Show on its own line'))
+    // the equation toolbar: a row of groups, each a row of symbols that go into the formula at the caret
+    const bar = el('div', 'rd-eq-bar')
+    bar.setAttribute('role', 'toolbar')
+    bar.setAttribute('aria-label', 'Equation symbols')
+    const tabs = el('div', 'rd-eq-tabs')
+    const grid = el('div', 'rd-eq-grid')
+    const put = (t) => {
+      const a = tex.selectionStart, z = tex.selectionEnd
+      const ins = t[0] === '\\' && /[A-Za-z]$/.test(t) ? t + ' ' : t
+      tex.value = tex.value.slice(0, a) + ins + tex.value.slice(z)
+      const brace = ins.indexOf('{}')
+      tex.focus()
+      tex.selectionStart = tex.selectionEnd = brace >= 0 ? a + brace + 1 : a + ins.length
+      redraw()
+    }
+    const show = (gi) => {
+      grid.textContent = ''
+      ;[...tabs.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === gi)))
+      for (const s of SYMBOL_GROUPS[gi][1]) {
+        const b = el('button', 'rd-eq-sym', s.ch)
+        b.type = 'button'
+        b.title = s.name + '  (' + s.tex + ')'
+        b.setAttribute('aria-label', s.name)
+        b.dataset.tex = s.tex
+        b.addEventListener('click', () => put(s.tex))
+        grid.appendChild(b)
+      }
+    }
+    SYMBOL_GROUPS.forEach(([name], gi) => {
+      const b = el('button', 'rd-eq-tab', name)
+      b.type = 'button'
+      b.dataset.group = name
+      b.addEventListener('click', () => show(gi))
+      tabs.appendChild(b)
+    })
+    bar.append(tabs, grid)
+    show(0)
     const body = el('div', 'rd-fields')
-    body.append(field('Example', sel), field('LaTeX', tex), dl, el('div', 'muted small', 'Preview'), prev)
+    body.append(field('Example', sel), bar, field('LaTeX', tex), dl, el('div', 'muted small', 'Preview'), prev)
     redraw()
     this.dialog(node ? 'Edit equation' : 'Equation', body, () => {
       const t = tex.value.trim().slice(0, 2000)
@@ -1323,6 +1361,8 @@ export function installExtras(Session) {
       out.push({ label: 'Drawing', kind: 'd', run: () => s.drawingDialog() })
       out.push({ label: 'Video', kind: 'd', run: () => s.videoDialog() })
       out.push({ label: 'Table of contents', kind: 'd', run: () => s.editor.chain().focus().insertTableOfContents().run() })
+      out.push({ label: 'Cover image', kind: 'd', run: () => s.pickCover() })
+      out.push({ label: 'Audio', kind: 'd', run: () => s.insertAudio() })
       return out.filter((x) => !q || x.label.toLowerCase().includes(q.toLowerCase()))
     }
     let timer = 0
@@ -1405,6 +1445,7 @@ export function installExtras(Session) {
       const n2 = s.editor.state.doc.nodeAt(at)
       if (n2 && n2.type.name === 'sectionBreak') s.sectionDialog(at, n2)
     })
+    s.pageEl.addEventListener('cover-action', (ev) => s.onCoverAction(ev))
     s.pageEl.addEventListener('equation-edit', (ev) => s.canEdit && s.mode !== 'view' && s.equationDialog(ev.detail.pos, ev.detail.node))
     s.pageEl.addEventListener('chip-edit', (ev) => s.canEdit && s.mode !== 'view' && s.chipEdit(ev.detail.pos, ev.detail.node))
     s.pageEl.addEventListener('drawing-edit', (ev) => {

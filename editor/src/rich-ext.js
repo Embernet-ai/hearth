@@ -46,6 +46,8 @@ import { RichDocument, PageBreak, SectionBreak, ColumnBreak, Columns, Footnote }
 import { ParaFormat } from './indent.js'
 import { HearthImage, TableExtras, FoldHeadings } from './extras2.js'
 import { SignField } from './esign.js'
+import { SymbolNames } from './symbols.js'
+import { Cover } from './cover.js'
 import { Chip, Equation, Captions, Bibliography, Drawing, Video, Linked } from './extras3.js'
 import { Listen } from './listen.js'
 import { ListStyle, Bookmark, DocTab, Tabs, AutoCorrect } from './extras.js'
@@ -133,6 +135,8 @@ export function richExtensions(opts = {}) {
     TableExtras,
     Chip,
     Equation,
+    SymbolNames,
+    Cover,
     SignField,
     Captions,
     Bibliography,

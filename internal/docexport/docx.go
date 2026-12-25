@@ -286,7 +286,7 @@ func (d *docxOut) sect(cols int, gap float64, cont bool) string {
 		orient = ` w:orient="landscape"`
 	}
 	fmt.Fprintf(&s, `<w:pgSz w:w="%d" w:h="%d"%s/>`, int(w*twip), int(h*twip), orient)
-	fmt.Fprintf(&s, `<w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" w:header="%d" w:footer="%d" w:gutter="0"/>`, int(p.MT*twip), int(p.MR*twip), int(p.MB*twip), int(p.ML*twip), int(p.MT*twip/2), int(p.MB*twip/2))
+	fmt.Fprintf(&s, `<w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" w:header="%d" w:footer="%d" w:gutter="0"/>`, int(p.MT*twip), int(p.MR*twip), int(p.MB*twip), int(p.ML*twip), int(p.Header.Margin*twip), int(p.Footer.Margin*twip))
 	if d.cur == 0 {
 		fmt.Fprintf(&s, `<w:pgNumType w:start="%d"/>`, p.Start)
 	} else if d.cur-1 < len(d.secs) && d.secs[d.cur-1].Restart != nil && !d.started[d.cur] {

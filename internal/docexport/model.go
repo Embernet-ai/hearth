@@ -41,6 +41,15 @@ func Parse(body string) (*Node, error) {
 // where each tab began.
 func tabsAsHeadings(n *Node) {
 	for _, c := range n.Content {
+		if c.Type == "cover" {
+			// the cover image is a banner in the editor; a file has it as the picture that opens the document
+			src := c.str("src")
+			c.Type, c.Attrs, c.Content = "paragraph", nil, nil
+			if src != "" {
+				c.Content = []*Node{{Type: "image", Attrs: map[string]any{"src": src, "alt": "Cover image"}}}
+			}
+			continue
+		}
 		if c.Type == "signField" {
 			// a signature field not yet filled reads as its own label, so a plain export still shows where it sits
 			c.Type = "text"
@@ -168,6 +177,8 @@ type Bar struct {
 	Text, First, Even  string
 	DiffFirst, OddEven bool
 	Align              string
+	Margin             float64 // inches from the sheet edge to the header or footer, half an inch unless set
+	Off                bool    // the header or footer was removed
 }
 
 var paper = map[string][2]float64{
@@ -186,7 +197,7 @@ func clamp(v, lo, hi float64) float64 {
 
 // PageOf reads the page setup of a document, falling back to Letter, portrait and one inch margins the way the editor does.
 func PageOf(doc *Node) Page {
-	p := Page{W: 8.5, H: 11, MT: 1, MB: 1, ML: 1, MR: 1, Start: 1, Header: Bar{Align: "left"}, Footer: Bar{Align: "center"}}
+	p := Page{W: 8.5, H: 11, MT: 1, MB: 1, ML: 1, MR: 1, Start: 1, Header: Bar{Align: "left", Margin: 0.5}, Footer: Bar{Align: "center", Margin: 0.5}}
 	raw, _ := doc.Attrs["page"].(map[string]any)
 	if raw == nil {
 		return p
@@ -224,6 +235,11 @@ func PageOf(doc *Node) Page {
 		b := Bar{Text: get(m, "text"), First: get(m, "first"), Even: get(m, "even"), Align: get(m, "align")}
 		b.DiffFirst, _ = m["diffFirst"].(bool)
 		b.OddEven, _ = m["oddEven"].(bool)
+		b.Off, _ = m["off"].(bool)
+		b.Margin = f(m, "margin", 0.5, 0, 5)
+		if b.Off {
+			b.Text, b.First, b.Even = "", "", ""
+		}
 		if b.Align != "left" && b.Align != "center" && b.Align != "right" {
 			b.Align = def.Align
 		}

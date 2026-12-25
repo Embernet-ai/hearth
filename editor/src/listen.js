@@ -3,6 +3,20 @@
 import { Node } from '@tiptap/core'
 import { Reader, narrationInfo, savedNarrator } from './narrate.js'
 
+export const SIZES = { s: 1.1, m: 1.5, l: 2.1 }
+export const cleanRate = (v) => {
+  const n = +v
+  return Number.isFinite(n) && n >= 0.5 && n <= 3 ? Math.round(n * 100) / 100 : 1
+}
+export const cleanSize = (v) => (SIZES[v] ? v : 'm')
+export const cleanColor = (v) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : '')
+// how long the words take to read aloud at a speed: about 150 words a minute at normal speed
+export function readTime(text, rate) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean).length
+  const sec = Math.max(1, Math.round((words / 150) * 60 / cleanRate(rate)))
+  return sec < 60 ? sec + ' sec' : Math.round(sec / 60) + ' min'
+}
+
 export const Listen = Node.create({
   name: 'listen',
   group: 'inline',
@@ -11,7 +25,13 @@ export const Listen = Node.create({
   marks: '',
   selectable: true,
   addAttributes() {
-    return { narrator: { default: '', parseHTML: (el) => el.getAttribute('data-narrator') || '', renderHTML: (a) => (a.narrator ? { 'data-narrator': a.narrator } : {}) } }
+    return {
+      narrator: { default: '', parseHTML: (el) => el.getAttribute('data-narrator') || '', renderHTML: (a) => (a.narrator ? { 'data-narrator': a.narrator } : {}) },
+      // how fast it reads, how big the button is and what color, as Docs lets the author set them
+      rate: { default: 1, parseHTML: (el) => cleanRate(el.getAttribute('data-rate')), renderHTML: (a) => (cleanRate(a.rate) !== 1 ? { 'data-rate': String(cleanRate(a.rate)) } : {}) },
+      size: { default: 'm', parseHTML: (el) => cleanSize(el.getAttribute('data-size')), renderHTML: (a) => (cleanSize(a.size) !== 'm' ? { 'data-size': cleanSize(a.size) } : {}) },
+      color: { default: '', parseHTML: (el) => cleanColor(el.getAttribute('data-color')), renderHTML: (a) => (cleanColor(a.color) ? { 'data-color': cleanColor(a.color) } : {}) },
+    }
   },
   parseHTML: () => [{ tag: 'span[data-listen]', contentElement: '.rd-listen-text' }],
   renderHTML: ({ node }) => ['span', { 'data-listen': '', class: 'rd-listen', 'data-narrator': node.attrs.narrator || null }, ['span', { class: 'rd-listen-text' }, 0]],
@@ -63,7 +83,10 @@ export const Listen = Node.create({
         const info = await narrationInfo(docId())
         const id = cur.attrs.narrator || savedNarrator()
         const nn = info.narrators.find((x) => x.id === id) || info.narrators[0]
-        who.textContent = info.speech && nn ? nn.name : ''
+        who.textContent = [info.speech && nn ? nn.name : '', cur.textContent.trim() ? readTime(cur.textContent, cur.attrs.rate) : ''].filter(Boolean).join(', ')
+        const k = SIZES[cleanSize(cur.attrs.size)]
+        btn.style.width = btn.style.height = k + 'em'
+        btn.style.background = cleanColor(cur.attrs.color) || ''
       }
       btn.addEventListener('mousedown', (e) => e.preventDefault())
       btn.addEventListener('click', () => {
@@ -84,6 +107,7 @@ export const Listen = Node.create({
         if (reader.state === 'playing' || reader.state === 'loading') return reader.pause()
         if (reader.state === 'paused') return reader.resume()
         reader.narrator = cur.attrs.narrator || savedNarrator()
+        reader.setRate(cleanRate(cur.attrs.rate))
         reader.start(text)
       })
       label()

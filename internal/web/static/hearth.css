@@ -2370,3 +2370,21 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .hs-scopes { margin: 0; padding-left: 1.1rem; }
 .hs-muted { opacity: .7; }
 .hs-addons { min-width: min(34rem, 86vw); }
+.rd-eq-bar { border: 1px solid var(--line, #dadce0); border-radius: 6px; padding: .35rem; }
+.rd-eq-tabs { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .35rem; }
+.rd-eq-tab { font: inherit; font-size: .8rem; padding: .15rem .5rem; border: 1px solid var(--line, #dadce0); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+.rd-eq-tab[aria-pressed="true"] { background: var(--accent-soft, #e8f0fe); }
+.rd-eq-grid { display: flex; flex-wrap: wrap; gap: 2px; max-height: 7.5rem; overflow-y: auto; }
+.rd-eq-sym { min-width: 2rem; height: 2rem; font: inherit; font-size: 1rem; border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+.rd-eq-sym:hover, .rd-eq-sym:focus-visible { border-color: var(--line, #dadce0); background: var(--hover, rgba(0,0,0,.06)); }
+.rd-assist-sources { display: flex; flex-direction: column; gap: 2px; max-height: 8rem; overflow-y: auto; margin-bottom: .5rem; }
+.rd-assist-src { display: flex; align-items: center; gap: .4rem; font-size: .85rem; }
+.rd-assist-hist { display: flex; flex-direction: column; gap: 2px; margin-top: .5rem; }
+.rd-assist-hist button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ghost[aria-pressed="true"] { background: var(--accent-soft, #e8f0fe); }
+.rd-cover { position: relative; margin: 0 0 1rem; border-radius: 6px; overflow: hidden; }
+.rd-cover-img { display: block; width: 100%; height: 11.5rem; object-fit: cover; cursor: ns-resize; user-select: none; }
+.rd-cover-bar { position: absolute; right: .5rem; bottom: .5rem; display: flex; gap: .35rem; align-items: center; opacity: 0; transition: opacity .15s; background: var(--surface, #fff); border-radius: 6px; padding: .2rem .3rem; box-shadow: 0 1px 4px #0003; }
+.rd-cover:hover .rd-cover-bar, .rd-cover:focus-within .rd-cover-bar { opacity: 1; }
+.rd-cover-hint { font-size: .75rem; opacity: .7; }
+.rd-camera { width: 100%; max-height: 22rem; background: #000; border-radius: 6px; }
