@@ -102,6 +102,7 @@ func (s *Service) AppTools() agents.ToolSet {
 		t.tools = append(t.tools, x)
 	}
 	t.tools = append(t.tools, workTools...)
+	t.tools = append(t.tools, docMakeTools...)
 	if s.comments != nil {
 		t.tools = append(t.tools, commentTools...)
 	}

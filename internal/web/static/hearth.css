@@ -2452,3 +2452,21 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 .rd-pic:hover, .rd-pic:focus { border-color: var(--accent, #1a73e8); }
 .rd-doc [data-twrap] table { width: 100%; }
 .rd-player { max-width: calc(100vw - 12px); flex-wrap: wrap; }
+
+/* Encrypted documents (K36): the unlock, share and key dialogs, and the banner that says what changes. */
+.sealed-banner { margin: .25rem 0 .5rem; padding: .5rem .75rem; border: 1px solid var(--line, #cfd4dc); border-radius: 8px; background: color-mix(in srgb, currentColor 6%, transparent); font-size: .9rem; }
+.sealed-banner details { display: inline; }
+.sealed-banner summary { display: inline; cursor: pointer; text-decoration: underline; }
+.sealed-banner ul { margin: .4rem 0 0 1.1rem; padding: 0; }
+.sealed-back { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .45); }
+.sealed-box { width: min(32rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto; padding: 1.25rem; border-radius: 12px; background: var(--bg, #fff); color: var(--fg, #111); box-shadow: 0 12px 40px rgba(0, 0, 0, .35); }
+.sealed-box h2 { margin: 0 0 .75rem; font-size: 1.15rem; }
+.sealed-field { display: flex; flex-direction: column; gap: .25rem; margin: .5rem 0; }
+.sealed-field input, .sealed-box select { width: 100%; padding: .5rem; }
+.sealed-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
+.sealed-err { color: #b42318; margin: .4rem 0 0; min-height: 1.2em; }
+.sealed-note { color: var(--muted, #5b6472); font-size: .85rem; margin: .5rem 0 0; }
+.sealed-rk { padding: .6rem; border-radius: 8px; background: color-mix(in srgb, currentColor 8%, transparent); font-size: 1rem; letter-spacing: .04em; white-space: pre-wrap; word-break: break-all; user-select: all; }
+.sealed-person { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid var(--line, #e3e6ea); }
+.sealed-person button { margin-left: auto; }
+.sealed-check { display: flex; align-items: center; gap: .4rem; margin: .5rem 0; }

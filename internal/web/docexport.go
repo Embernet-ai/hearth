@@ -139,6 +139,10 @@ func (s *Server) getExport(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusNotFound, "no such document")
 		return
 	}
+	if d.BodyFormat == docs.BodySealed {
+		s.fail(w, r, http.StatusConflict, "this document is encrypted, so Hearth's server cannot export it. Open it and download from your browser.")
+		return
+	}
 	format := r.PathValue("format")
 	if _, ok := exportTypes[format]; !ok {
 		s.fail(w, r, http.StatusNotFound, "no such format")
@@ -165,6 +169,10 @@ func (s *Server) postExport(w http.ResponseWriter, r *http.Request) {
 	d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"))
 	if err != nil || d.Kind != docs.KindDoc {
 		s.fail(w, r, http.StatusNotFound, "no such document")
+		return
+	}
+	if d.BodyFormat == docs.BodySealed {
+		s.fail(w, r, http.StatusConflict, "this document is encrypted, so Hearth's server never receives its text. Download it from your browser.")
 		return
 	}
 	if s.refuseViewerDownload(w, r, id, d) {
@@ -335,7 +343,7 @@ func (s *Server) getExportAll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, did)
-		if err != nil || d.Kind != docs.KindDoc {
+		if err != nil || d.Kind != docs.KindDoc || d.BodyFormat == docs.BodySealed {
 			continue
 		}
 		var doc *docexport.Node

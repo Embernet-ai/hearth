@@ -522,6 +522,10 @@ func (s *Server) postFileNew(w http.ResponseWriter, r *http.Request) {
 	}
 	title := strings.TrimSpace(r.FormValue("title"))
 	space := r.FormValue("space")
+	if r.FormValue("kind") == "sealed" {
+		s.postSealedNew(w, r) // an encrypted document: its name is chosen inside it, in the browser
+		return
+	}
 	switch filesKind(r.FormValue("kind")) {
 	case docs.KindSheet:
 		s.postSheetCreate(w, r)

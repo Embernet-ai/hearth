@@ -153,8 +153,9 @@
         <label class="chip" class:on={kind === 'doc'}><input type="radio" name="kind" value="doc" bind:group={kind}> Documents</label>
         <label class="chip" class:on={kind === 'sheet'}><input type="radio" name="kind" value="sheet" bind:group={kind}> Sheets</label>
         <label class="chip" class:on={kind === 'deck'}><input type="radio" name="kind" value="deck" bind:group={kind}> Slides</label>
+        <label class="chip" class:on={kind === 'sealed'} title="Locked on your device before it reaches Hearth. The server stores only scrambled text."><input type="radio" name="kind" value="sealed" bind:group={kind}> Encrypted document</label>
       </fieldset>
-      <label for="file-title">Name</label><input id="file-title" name="title" placeholder={namePh}>
+      {#if kind === 'sealed'}<p class="muted small" data-sealed-note>An encrypted document is locked on your device. Hearth search cannot read inside it, and the assistant, translate, email and server downloads are off for it. You name it inside the editor.</p>{:else}<label for="file-title">Name</label><input id="file-title" name="title" placeholder={namePh}>{/if}
       <label for="file-space">Folder</label>
       <select id="file-space" name="space"><option value="">Not filed</option>{#each F.rng(f?.Spaces) as [k1, d1]}<option value={S(d1?.ID)} selected={d1?.ID === f?.Space}>{d1?.Path}</option>{/each}</select>
       <div class="row"><button type="submit" class="primary">Make it and open it</button></div>

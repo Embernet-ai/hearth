@@ -148,6 +148,11 @@ export function installAssist(Session) {
     ed.chain().focus().insertContentAt(after, blocks.length ? blocks : [{ type: 'paragraph', content: [{ type: 'text', text }] }]).run()
   }
 
+  // Insert, Sheet from a prompt and Presentation from a prompt: the Help me write panel, ready for the prompt
+  P.makeFromPrompt = function () {
+    this.assistPanel()
+  }
+
   P.assistPanel = function (action) {
     const open = this.host.querySelector('.rd-side[data-side="assist"]')
     if (open && !open.hidden && action) open.hidden = true // a Refine pick draws the panel again for the new selection
@@ -309,6 +314,35 @@ export function installAssist(Session) {
         if (k === 'match' && !savedStyle()) b.title = 'Choose a writing style below first'
         refine.appendChild(b)
       }
+      // a whole Sheet or Slides file from the same prompt: the model writes the table or the outline, Hearth files it as the person (K34)
+      const makeOut = el('div', 'rd-assist-out')
+      makeOut.setAttribute('aria-live', 'polite')
+      const make = async (kind) => {
+        if (!prompt.value.trim()) {
+          makeOut.textContent = ''
+          return makeOut.appendChild(el('p', 'rd-assist-off', kind === 'sheet' ? 'Say what the sheet is for, then press Sheet.' : 'Say what the presentation is about, then press Slides.'))
+        }
+        makeOut.textContent = ''
+        makeOut.appendChild(el('div', 'muted small', 'Making the ' + (kind === 'sheet' ? 'sheet' : 'presentation') + '\u2026'))
+        const res = await post(`/documents/${this.id}/make`, { kind, prompt: prompt.value })
+        makeOut.textContent = ''
+        if (res.status !== 200) return makeOut.appendChild(el('p', 'rd-assist-off', res.json.error || 'The assistant could not make it'))
+        const link = el('a', '', res.json.title)
+        link.href = res.json.url
+        link.target = '_blank'
+        link.rel = 'noopener'
+        const row = el('div', 'row')
+        row.append(gbtn('Insert link in the document', () => this.editor.chain().focus().insertContent({ type: 'text', text: res.json.title, marks: [{ type: 'link', attrs: { href: res.json.url } }] }).run(), 'Put a link to the new file at the caret'))
+        makeOut.append(el('div', 'muted small', 'Made and filed under your name: '), link, row)
+      }
+      const makeRow = el('div', 'rd-assist-refine')
+      makeRow.setAttribute('role', 'group')
+      makeRow.setAttribute('aria-label', 'Make a file from the prompt')
+      const mkSheet = gbtn('Sheet', () => make('sheet'), 'Make a Sheet from this prompt')
+      mkSheet.dataset.make = 'sheet'
+      const mkDeck = gbtn('Slides', () => make('deck'), 'Make a Slides presentation from this prompt')
+      mkDeck.dataset.make = 'deck'
+      makeRow.append(mkSheet, mkDeck)
       // the refine buttons follow the selection, so words selected after the panel opened can be refined too
       if (this.assistSync) this.editor.off('selectionUpdate', this.assistSync)
       this.assistSync = () => {
@@ -338,6 +372,9 @@ export function installAssist(Session) {
         personaOther,
         el('div', 'row').appendChild(imp).parentNode,
         out,
+        el('div', 'rd-outline-title', 'Make a file from the prompt'),
+        makeRow,
+        makeOut,
       )
       if (action && range.text) run(action)
       else if (action === 'summarize') run('summarize')

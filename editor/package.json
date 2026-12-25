@@ -5,7 +5,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test/roundtrip.mjs && node test/convert.mjs && node test/collab.mjs && node test/collab-session.mjs && node test/suggest.mjs && node test/pages.mjs && node test/indent.mjs && node test/listen.mjs && node test/grammar.mjs && node test/voice.mjs && node test/voicejoin.mjs && node test/paste.mjs && node test/chords.mjs && node test/collab-signout.mjs && node test/inputtools.mjs && node test/sheetscleanup.mjs && node test/sheetsgoalseek.mjs && node test/parafmt.mjs && node test/pagenum.mjs && node test/blankclick.mjs && node test/fonts.mjs && node test/toc.mjs && node test/tablemove.mjs && node test/commentx.mjs && node test/editors.mjs && node test/player.mjs && node test/collab-save.mjs"
+    "test": "node test/roundtrip.mjs && node test/convert.mjs && node test/collab.mjs && node test/collab-session.mjs && node test/suggest.mjs && node test/pages.mjs && node test/indent.mjs && node test/listen.mjs && node test/grammar.mjs && node test/voice.mjs && node test/voicejoin.mjs && node test/paste.mjs && node test/chords.mjs && node test/collab-signout.mjs && node test/inputtools.mjs && node test/sheetscleanup.mjs && node test/sheetsgoalseek.mjs && node test/parafmt.mjs && node test/pagenum.mjs && node test/blankclick.mjs && node test/fonts.mjs && node test/toc.mjs && node test/tablemove.mjs && node test/commentx.mjs && node test/editors.mjs && node test/player.mjs && node test/collab-save.mjs && node test/sealed.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "5.3.2",
@@ -13,6 +13,8 @@
     "@fontsource/merriweather": "5.3.1",
     "@fontsource/open-sans": "5.3.1",
     "@fontsource/roboto": "5.3.1",
+    "@noble/hashes": "2.5.1",
+    "@noble/post-quantum": "0.8.1",
     "@tiptap/core": "3.31.4",
     "@tiptap/extension-document": "3.31.4",
     "@tiptap/extension-highlight": "3.31.4",

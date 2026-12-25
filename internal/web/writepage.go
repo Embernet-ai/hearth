@@ -30,6 +30,14 @@ func (s *Server) openWrite(w http.ResponseWriter, r *http.Request) (*docs.Docume
 		s.fail(w, r, http.StatusNotFound, "no such document")
 		return nil, false, false
 	}
+	if d.BodyFormat == docs.BodySealed && r.Method == http.MethodGet {
+		http.Redirect(w, r, "/sealed/"+d.ID, http.StatusSeeOther) // an encrypted document opens in its own page
+		return nil, false, false
+	}
+	if d.BodyFormat == docs.BodySealed {
+		s.fail(w, r, http.StatusConflict, "this document is encrypted: its name is inside it, so it is renamed in the editor")
+		return nil, false, false
+	}
 	can := s.az.Require(r.Context(), id.Subjects, core.Ref{Type: core.EntityDocument, ID: d.ID}, core.AccessEdit) == nil
 	return d, can, true
 }

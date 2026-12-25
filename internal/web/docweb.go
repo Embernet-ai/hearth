@@ -20,7 +20,8 @@ import (
 // canEditDoc says whether the person can edit the document, and that it is one they can open.
 func (s *Server) canEditDoc(r *http.Request, id *auth.Identity, docID string) (*docs.Document, bool, bool) {
 	d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, docID)
-	if err != nil || d.Kind != docs.KindDoc {
+	if err != nil || d.Kind != docs.KindDoc || d.BodyFormat == docs.BodySealed {
+		// an encrypted document is closed to every server-side feature (assistant, translate, listen, email, e-sign, publish): the server cannot read it
 		return nil, false, false
 	}
 	return d, s.az.Require(r.Context(), id.Subjects, core.Ref{Type: core.EntityDocument, ID: d.ID}, core.AccessEdit) == nil, true

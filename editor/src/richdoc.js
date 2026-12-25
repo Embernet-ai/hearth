@@ -112,7 +112,7 @@ function docJSONString(doc) {
 }
 
 // after a long document opens, its blocks are turned into text a few at a time while nobody is typing, so the first save does not have to do all of them at once
-function warmJSON(doc, alive) {
+export function warmJSON(doc, alive) {
   const kids = []
   doc.forEach((c) => kids.push(c))
   let i = 0
@@ -162,7 +162,7 @@ function signInAgain() {
   document.body.insertBefore(bar, document.body.firstChild)
 }
 
-class Session {
+export class Session {
   constructor(host, id, canEdit) {
     this.host = host
     this.id = id
@@ -2527,7 +2527,13 @@ function footnoteCount(doc, pos) {
 }
 
 // A picture goes to the document's files and comes back as an address the page can show.
+// an encrypted document keeps its pictures inside its own ciphertext, so a picture there never goes to the server's file store
+let imageSink = null
+export function setImageSink(f) {
+  imageSink = f
+}
 async function uploadImage(id, file) {
+  if (imageSink) return imageSink(file)
   const fd = new FormData()
   fd.append('file', file, file.name || 'picture.png')
   const r = await fetch(`/documents/${id}/files?json=1`, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } })
@@ -2598,7 +2604,7 @@ const ICON = {
   delTable: svg(GRID + '<path d="M6 6l6 6M12 6l-6 6"/>'),
 }
 
-function toolbar(s) {
+export function toolbar(s) {
   // at phone width the three lists carry short labels so none is cut off
   const small = window.matchMedia && window.matchMedia('(max-width: 640px)').matches
   const e = () => s.editor.chain().focus()
@@ -2731,6 +2737,8 @@ function toolbar(s) {
     btn('Define', 'Define the selected word', () => s.definePanel()),
     btn('Generate', 'Generate an image', () => s.imagePanel()),
     btn('Web pictures', 'Search the web for pictures', () => s.pictureSearch()),
+    btn('Sheet', 'Sheet from a prompt', () => s.makeFromPrompt()),
+    btn('Slides', 'Presentation from a prompt', () => s.makeFromPrompt()),
     btn('Listen', 'Listen to this tab', () => s.listenPanel(false)),
     btn('Listen summary', 'Listen to document summary', () => s.listenPanel(true)),
     btn('Notes', 'Notes beside the document', () => s.notesPanel()),
@@ -2864,7 +2872,7 @@ function toolbar(s) {
 
 // The controls toolbar() makes are laid out the way Docs does: a menu bar, one compact row of icons, and a bar for tables that shows only inside one.
 // Every control keeps its title, shortcut and behavior; the menus only decide where it sits.
-function arrange(flat, s) {
+export function arrange(flat, s) {
   const HC = window.HearthChrome
   const el = HC.el
   const pool = new Map()
@@ -2896,11 +2904,18 @@ function arrange(flat, s) {
     const [l, key] = HC.split(k)
     kit.row(panel, label || l, key, () => n.click(), true, path)
   }
+  if (s.sealedMode) {
+    // an encrypted document is closed to everything that needs the server to read it, so those controls are not offered
+    const BLOCKED = ['Import a file', 'Download as Word', 'Download as OpenDocument', 'Download as Rich Text', 'Download as EPUB', 'Download as PDF', 'Activity on this document', 'Version history', 'Save the document as a named version', 'Make a copy', 'Keep available offline', 'Email this document', 'Publish to the web', 'Template gallery', 'Translate', 'Help me write', 'Smart Compose', 'Voice typing', '@audio', 'Notes beside', 'Meeting notes', 'Meet beside', 'Request signatures', 'Generate an image', 'Sheet from a prompt', 'Presentation from a prompt', 'Insert audio', 'Record a video', 'Link a Sheets range', 'Insert an event from your calendar', 'Insert a chip for a GitHub', 'Show or hide the comments', 'Show or hide the suggestions', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', 'Building blocks', 'Comment', 'Suggestions', 'Listen', 'Define the selected word', '.docx', '.pdf', 'Email']
+    for (const k of [...pool.keys()]) if (BLOCKED.some((b) => k.startsWith(b))) pool.delete(k)
+    for (const k of [...all.keys()]) if (BLOCKED.some((b) => k.startsWith(b))) all.delete(k)
+    s.blockedMenu = BLOCKED
+  }
   const menus = [
     ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', 'Show editors on the selected words', 'Activity on this document', '|', 'Make a copy', 'Keep available offline', 'Keep available offline', 'Email this document', 'Publish to the web and sharing limits', '|', 'Template gallery', '|', 'Page setup', 'Print (Ctrl+P)']],
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)', 'Paint format', 'Paste and match my writing style', '|', 'Copy the pictures in the selection (up to 50)']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Collapse all headings (pageless)', 'Expand all headings (pageless)', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
-    ['Insert', ['Take a photo', 'Insert a cover image', 'Draw a cover image', 'Remove the cover image', '|', 'Add to document outline', 'Insert table', 'Insert a table of contents', 'Table of contents options', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Insert an event from your calendar', 'Insert a chip for a GitHub, Jira, Asana, Salesforce or Drive item', 'Insert an equation', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Search the web for pictures', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', 'Insert audio narration', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert section break (next page)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page numbers', 'Page number, top right', 'Page number, bottom center', 'Page count', 'Remove page numbers', '|', 'Insert header', 'Insert footer', 'Remove header', 'Remove footer', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
+    ['Insert', ['Take a photo', 'Insert a cover image', 'Draw a cover image', 'Remove the cover image', '|', 'Add to document outline', 'Insert table', 'Insert a table of contents', 'Table of contents options', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Insert an event from your calendar', 'Insert a chip for a GitHub, Jira, Asana, Salesforce or Drive item', 'Insert an equation', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Sheet from a prompt', 'Presentation from a prompt', 'Search the web for pictures', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', 'Insert audio narration', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert section break (next page)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page numbers', 'Page number, top right', 'Page number, bottom center', 'Page count', 'Remove page numbers', '|', 'Insert header', 'Insert footer', 'Remove header', 'Remove footer', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
     ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Custom spacing', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Keep with next', 'Keep lines together', 'Prevent single lines', 'Paragraph borders and shading', 'Reset borders and color', '|', 'Strikethrough (Ctrl+Shift+X)', 'Small caps', 'Capitalization: lowercase', 'Capitalization: UPPERCASE', 'Capitalization: Title Case', 'Letter spacing', '@weight', 'Search fonts (Alt+/ in the Font box)', 'More fonts', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
     ['Tools', ['Spelling and grammar check, and your dictionary', 'Translate document', 'Help me write', 'Writing style and sources', 'Improve the document', 'Smart Compose', 'Voice typing (Ctrl+Shift+S)', 'Define the selected word', '@audio', '|', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', 'Request signatures (eSignature)', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
     ['Extensions', []],
@@ -2942,6 +2957,7 @@ function arrange(flat, s) {
     },
   }
   const toolsPanel = { p: null, path: 'Tools' }
+  if (s.sealedMode) for (const m of menus) m[1] = m[1].filter((x) => x === '|' || !s.blockedMenu.some((b) => x.startsWith(b)))
   const menuDefs = menus.map(([name, keys]) => [
     name,
     (p, path) => {
@@ -3084,7 +3100,7 @@ function docHeader(host, id) {
   if (rb) bar.querySelector('.hc-head-right').prepend(rb)
 }
 
-function findBar(s) {
+export function findBar(s) {
   const bar = document.createElement('div')
   bar.className = 'rd-find-bar'
   bar.hidden = true
@@ -3138,7 +3154,7 @@ function findBar(s) {
 }
 
 // A reader who cannot edit still gets the outline and find.
-function viewBar(s) {
+export function viewBar(s) {
   const b = document.createElement('div')
   b.className = 'rd-toolbar'
   b.appendChild(btn('Outline', 'Show or hide the outline', () => s.toggleOutline(), 'outline-toggle'))
@@ -3156,21 +3172,22 @@ function viewBar(s) {
   return b
 }
 
-export function mount(host) {
+export function mount(host, opts = {}) {
   if (host.hearthRichdoc) return
   host.hearthRichdoc = true
-  const id = host.dataset.richdoc
-  const canEdit = host.dataset.edit === '1'
+  const id = opts.id || host.dataset.richdoc
+  const canEdit = opts.canEdit !== undefined ? opts.canEdit : host.dataset.edit === '1'
   const canComment = host.dataset.comment === '1'
   host.classList.add('rd')
   host.innerHTML = '<div class="rd-bar"><span class="rd-peers"></span><span class="rd-saved muted small" role="status" aria-live="polite"></span></div><div class="rd-body"><aside class="rd-outline" aria-label="Outline" hidden></aside><div class="rd-scroll"><div class="rd-zoom"><div class="rd-zin"></div></div></div><aside class="rd-comments" aria-label="Comments" hidden></aside><aside class="rd-suggest" aria-label="Suggestions" hidden></aside></div><div class="rd-status muted small"><span class="rd-count"></span><span class="rd-viewctl"><label class="rd-zoomlbl">Zoom <select class="rd-zoomsel" aria-label="Zoom"><option value="fit">Fit width</option><option value="50">50%</option><option value="75">75%</option><option value="90">90%</option><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></label><button type="button" class="ghost small rd-compactbtn" aria-pressed="false" title="Compact controls (Ctrl+Shift+F)">Controls</button></span></div>'
-  const s = new Session(host, id, canEdit)
+  const s = opts.factory ? opts.factory(host, id, canEdit) : new Session(host, id, canEdit)
   s.canComment = canComment
   host.hearthSession = s
   s.start()
     .then(() => {
       if (canEdit) host.insertBefore(arrange(toolbar(s), s), host.querySelector('.rd-body'))
-      docHeader(host, id)
+      if (opts.header) opts.header(host, s)
+      else docHeader(host, id)
       host.insertBefore(findBar(s), host.querySelector('.rd-body'))
       const ruler = document.createElement('div')
       ruler.className = 'rd-ruler'
@@ -3194,11 +3211,13 @@ export function mount(host) {
       if (!canEdit) host.insertBefore(viewBar(s), host.querySelector('.rd-body'))
       s.extrasStart()
       s.chordsStart()
-      s.assistFloatStart()
+      if (!opts.sealed) s.assistFloatStart()
       s.outline()
       s.editor.on('update', () => s.outlineSoon())
-      s.loadComments()
-      s.restoreFromHistory()
+      if (!opts.sealed) {
+        s.loadComments()
+        s.restoreFromHistory()
+      }
       const ex = /[?&]export=([a-z]+)/.exec(window.location.search)
       if (ex) {
         window.history.replaceState(null, '', window.location.pathname)
