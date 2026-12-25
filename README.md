@@ -13,7 +13,7 @@ no Business Plus Pro Max Ultra plan, and no "contact sales," because there is on
 Congratulations. You're Enterprise now. You're welcome.
 
 > *"I looked at what my company was paying to rent its own fucking to-do list back from a SaaS vendor, and I said
-> 'absolutely not' out loud, in a meeting, to people who did not ask. Then I went home and wrote this. In Go. With a
+> 'Fuck No' out loud, in a meeting, to people who did not ask. Then I went home and wrote this. In Go. With a
 > White Monster. A big one. I did not sleep. I did not need to. Spite is a renewable resource."*
 
 ⚠️ **DISCLAIMER**: No SaaS vendors were harmed in the making of this README. (Several were roasted. On an open flame.
