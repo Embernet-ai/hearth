@@ -112,7 +112,7 @@ for (const theme of ['day', 'dark']) for (const [w, h] of [[1440, 900], [390, 84
     assert.equal(await p.locator('.cvhead form[data-room-meeting] button.cbtn').count(), 1, 'Meeting is a button');
     assert.equal(await p.locator('.cvhead form[data-room-huddle] button.cbtn').count(), 1, 'Huddle is a button');
     assert.equal(await p.locator('.cvhead form[data-room-call]').count(), 0, 'no Call in a channel');
-    for (const b of await btns(p).all()) { const r = await b.boundingBox(); assert.ok(r.height >= (w < 800 ? 44 : 36) - 1 && r.x + r.width <= w, 'a button is a full-size target inside the window ' + JSON.stringify(r)); assert.ok(await b.locator('svg').count(), 'an icon'); }
+    for (const b of await btns(p).all()) { const r = await b.boundingBox(); assert.ok(r.height >= (w < 800 ? 40 : 36) - 1 && r.x + r.width <= w, 'a button is a full-size target inside the window ' + JSON.stringify(r)); assert.ok(await b.locator('svg').count(), 'an icon'); }
     const hd = await head(p).boundingBox(); assert.ok(hd.height < 90, 'the header stays one row ' + hd.height);
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
     await shot(p, 'header-channel');

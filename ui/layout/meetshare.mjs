@@ -85,8 +85,14 @@ for (const [mode, audio, flag, label, surface] of ([
     assert.deepEqual(ds, [surface], `the browser captured a ${surface} and gave back ${JSON.stringify(ds)}`);
     assert.ok(info.w > 0 && info.h > 0 && t1 > info.t0, `the shared ${mode} plays on the other side ${JSON.stringify(info)} t1=${t1}`);
     if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await B.page.screenshot({ path: path.join(process.env.SHOTS, `share-${mode}-viewer.png`) }); await A.page.screenshot({ path: path.join(process.env.SHOTS, `share-${mode}-sharer.png`) }); }
+    if (process.env.SHOTS && mode === 'screen') for (const [w, h] of [[1440, 900], [390, 844]]) for (const theme of ['day', 'dark']) {
+      await B.page.setViewportSize({ width: w, height: h });
+      await B.page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await B.page.waitForTimeout(800);
+      await B.page.screenshot({ path: path.join(process.env.SHOTS, `call-share-${w}-${theme}.png`) });
+    }
     await A.page.locator('button[aria-label="Stop sharing"]').click();
-    await B.page.waitForFunction(() => !document.querySelector('.mr-tile[data-tile$=":screen"]'), null, { timeout: 20000 }).catch(async (e) => { console.log('STOP DEBUG B tiles', JSON.stringify(await B.page.evaluate(() => [...document.querySelectorAll('.mr-tile')].map((t) => t.dataset.tile + ' vids=' + t.querySelectorAll('video').length))), 'A btn', JSON.stringify(await A.page.evaluate(() => [...document.querySelectorAll('.mr-cb')].slice(2, 3).map((b) => b.getAttribute('aria-label')))), 'A tiles', JSON.stringify(await A.page.evaluate(() => [...document.querySelectorAll('.mr-tile')].map((t) => t.dataset.tile)))); throw e; });
+    await B.page.waitForFunction(() => !document.querySelector('.mr-tile[data-tile$=":screen"]'), null, { timeout: 20000 });
     results.push(`ok   ${label}: displaySurface=${ds[0]}, ${info.w}x${info.h}, plays on the other side, and stops`);
   } catch (e) { failed++; results.push(`FAIL ${label}\n   ${String(e.stack).split('\n').slice(0, 3).join('\n   ')}`); if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); } }
   await bA.close(); await bB.close();
