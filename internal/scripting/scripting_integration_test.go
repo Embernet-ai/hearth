@@ -31,6 +31,7 @@ type env struct {
 	alice, bob string
 	as, bs     core.Subjects
 	sheet      string
+	docs       *docs.Service
 }
 
 func setup(t *testing.T) *env {
@@ -77,6 +78,7 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	e.sheet = d.ID
+	e.docs = docSvc
 	// Bob may only view it.
 	exec(`INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by) VALUES (gen_random_uuid(), $1, 'document', $2, $3, 'view', $4)`, e.org, d.ID, "principal:"+e.bob, e.alice)
 	if e.bs, err = az.SubjectsFor(ctx, e.org, e.bob); err != nil {
@@ -606,5 +608,98 @@ function broken() { throw new Error("nope"); }`}}); err != nil {
 	}
 	if left, _ := e.svc.Store.Triggers(e.ctx, e.sheet, ""); len(left) != 0 {
 		t.Fatalf("the schedules stayed after the add-on went: %+v", left)
+	}
+}
+
+const richBody = `{"type":"doc","content":[{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Plant report"}]},{"type":"paragraph","content":[{"type":"text","text":"Line one is fine."}]},{"type":"paragraph","content":[{"type":"text","text":"Second paragraph"}]}]}`
+
+// A script works on a rich document by block, and what it did arrives as one edit: a run that fails leaves the document as it was, the selection the page reported
+// reaches the script, and the paragraph a script reads is the one the person selected.
+func TestRichDocumentByBlock(t *testing.T) {
+	e := setup(t)
+	d, err := e.docs.Create(e.ctx, e.org, e.as, docs.CreateParams{Kind: docs.KindDoc, Title: "Report", Body: "# Plant report"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur, err := e.eng.Open(e.ctx, e.org, e.as, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.eng.Convert(e.ctx, e.org, e.as, d.ID, json.RawMessage(richBody), cur.Version); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Store.Save(e.ctx, e.org, d.ID, e.alice, 0, []scripting.File{{Name: "Code.js", Code: `
+function build() {
+  var body = Docs.active().getBody();
+  body.getParagraphs()[1].setHeading(DocumentApp.ParagraphHeading.HEADING2).editAsText().setBold(0, 3, true);
+  body.appendParagraph("Totals").setHeading(DocumentApp.ParagraphHeading.HEADING2);
+  body.appendTable([["Item", "Qty"], ["Bolts", "10"]]);
+  body.appendListItem("check the bolts");
+  body.replaceText("Second (\\w+)", "Third $1");
+  return body.getNumChildren();
+}
+function broken() { var b = Docs.active().getBody(); b.appendParagraph("never"); b.getChild(99); }
+function selected() {
+  var r = Docs.active().getSelection(), el = r.getRangeElements()[0];
+  return [el.getElement().getText(), el.getStartOffset(), el.getEndOffsetInclusive(), el.isPartial()];
+}
+function stampSelected() { var el = Docs.active().getSelection().getRangeElements()[0]; el.getElement().editAsText().setItalic(el.getStartOffset(), el.getEndOffsetInclusive(), true); }`}}); err != nil {
+		t.Fatal(err)
+	}
+	proj, _ := e.svc.Store.Project(e.ctx, e.org, d.ID)
+	if err := e.svc.Store.SetGrants(e.ctx, proj.ID, e.alice, []string{"doc.read", "doc.write"}); err != nil {
+		t.Fatal(err)
+	}
+	doc := scripting.DocContext{OrgID: e.org, DocID: d.ID, Principal: e.alice, Actor: e.as}
+	run := func(fn, sel string) *scripting.Outcome {
+		dc := doc
+		dc.Selection = sel
+		o, err := e.svc.Run(e.ctx, scripting.RunInput{Doc: dc, UserName: "Alice", Function: fn, Source: scripting.SrcEditor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	rev := func() int64 { st, _ := e.eng.Open(e.ctx, e.org, e.as, d.ID); return st.Rev }
+	before := rev()
+	if o := run("broken", ""); o.Err == nil || rev() != before {
+		t.Fatalf("a failed run must change nothing: %+v rev %d was %d", o.Err, rev(), before)
+	}
+	if o := run("build", ""); o.Err != nil || o.Applied != 1 || rev() != before+1 {
+		t.Fatalf("%+v applied %d rev %d was %d", o.Err, o.Applied, rev(), before)
+	}
+	st, _ := e.eng.Open(e.ctx, e.org, e.as, d.ID)
+	m, err := collab.DocModel(st.Body, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bl := m["blocks"].([]map[string]any)
+	if len(bl) != 6 || bl[1]["type"] != "heading" || bl[1]["level"] != 2 || bl[2]["text"] != "Third paragraph" || bl[3]["text"] != "Totals" || bl[4]["type"] != "table" || bl[5]["type"] != "bulletList" {
+		t.Fatalf("%+v", bl)
+	}
+	if runs := bl[1]["runs"]; !strings.Contains(fmt.Sprintf("%v", runs), "bold") {
+		t.Fatalf("bold: %v", runs)
+	}
+	// the selection the page reports: "ine one" of the first paragraph (block 1 starts after the 14-unit heading block)
+	h, _ := collab.DocModel(st.Body, "")
+	_ = h
+	first := 2 + len("Plant report") // the heading block's size
+	sel := fmt.Sprintf(`{"from":%d,"to":%d}`, first+1+2, first+1+9)
+	if o := run("selected", sel); o.Err != nil || string(o.Value) != `["Line one is fine.",2,8,true]` {
+		t.Fatalf("%+v %s", o.Err, o.Value)
+	}
+	if o := run("stampSelected", sel); o.Err != nil || o.Applied != 1 {
+		t.Fatalf("%+v", o.Err)
+	}
+	st, _ = e.eng.Open(e.ctx, e.org, e.as, d.ID)
+	if !strings.Contains(st.Body, `"italic"`) {
+		t.Fatalf("italic on the selection: %s", st.Body)
+	}
+	if o := run("selected", ""); o.Err == nil {
+		t.Fatal("no selection reported, yet a selection was read")
+	}
+	// the plain-text API still works on the same document
+	if o := run("build", ""); o.Err != nil {
+		t.Fatalf("%+v", o.Err)
 	}
 }

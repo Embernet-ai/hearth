@@ -2869,7 +2869,7 @@ function arrange(flat, s) {
   const EXTRA = {
     Extensions: (p, path) => {
       if (!window.HearthScripts) return
-      scripts = window.HearthScripts.attach({ docId: s.id, kind: 'doc', canEdit: s.canEdit, getTab: () => '', getSelection: () => '' })
+      scripts = window.HearthScripts.attach({ docId: s.id, kind: 'doc', canEdit: s.canEdit, getTab: () => '', getSelection: () => { const ed = s.editor; if (!ed || !ed.state) return ''; const { from, to } = ed.state.selection; return JSON.stringify({ from, to }) } })
       scripts.buildMenu(kit, p, path)
     },
     Tools: (p, path) => {

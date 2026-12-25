@@ -14,7 +14,7 @@
     ["Sheets", "Sheets.active() is the open sheet. getSheets(), getSheetByName(n), getActiveSheet(), insertSheet(n), deleteSheet(s), getActiveRange()."],
     ["Sheet", "getName, setName, getRange(\"A1:B2\") or getRange(row, col, rows, cols), getDataRange, getLastRow, getLastColumn, appendRow(values), insertRowsBefore/After, deleteRows, insertColumnsBefore/After, deleteColumns, setFrozenRows, setFrozenColumns, clear."],
     ["Range", "getValues, getValue, getDisplayValues, getFormulas, setValues, setValue, setFormula, setFormulas, setNote, clear, clearContent, clearFormat, setBackground, setFontColor, setFontWeight, setFontStyle, setFontSize, setFontFamily, setNumberFormat, setHorizontalAlignment, setVerticalAlignment, setWrap, setLink, merge, breakApart, sort({column, ascending}), offset."],
-    ["Docs", "Docs.active(): getTitle, getText, append(text), replace(find, with, all)."],
+    ["Docs", "Docs.active() (also DocumentApp.getActiveDocument()) is the open document: getBody(), getText(), getSelection(), getCursor(), append(text), replace(find, with, all). The body has getParagraphs, getTables, getLists, appendParagraph(text), insertParagraph(index, text), appendListItem(text, numbered), appendTable(rows), appendHorizontalRule, replaceText(regex, text), findText(regex), clear. A paragraph has getText, setText, setHeading(DocumentApp.ParagraphHeading.HEADING1), editAsText(); text has setBold, setItalic, setUnderline, setStrikethrough and setLinkUrl, for the whole paragraph or (start, endInclusive, on). A table has getRow, getCell, appendTableRow(values), removeRow; a cell has getText and setText."],
     ["UI", "UI.alert(text), UI.toast(text), UI.dialog({title, fields, submit}), UI.html({title, html, sidebar}), UI.menu(name).item(label, fn).separator().add()."],
     ["Utilities", "formatDate, base64Encode, base64Decode, sha256, uuid, parseCsv, formatCsv, sleep."],
     ["Hearth", "Hearth.tasks.list({status, limit}), Hearth.tasks.create({title, body}), Hearth.documents.list({kind, limit}), Hearth.me(). They see what you can see and change what you can change."],
@@ -98,7 +98,7 @@
       if (ty && api.types[ty]) { api.types[ty].forEach(function (x) { add(x.n, x.sig, x.doc, "method"); }); }
       else if (/^[A-Za-z_$]/.test(word) || force) {
         // a type we cannot work out: offer every method a script has, so a typo is not a dead end
-        ["Spreadsheet", "Sheet", "Range", "Doc", "Menu"].forEach(function (t) { api.types[t].forEach(function (x) { add(x.n, x.sig, x.doc, "method"); }); });
+        (api.union || ["Spreadsheet", "Sheet", "Range", "Menu"]).forEach(function (t) { (api.types[t] || []).forEach(function (x) { add(x.n, x.sig, x.doc, "method"); }); });
       }
     } else if (word || force) {
       (api.globals || []).forEach(function (g) { add(g.n, g.n, g.doc, "api"); });

@@ -80,7 +80,19 @@
     "n": "active",
     "sig": "active()",
     "doc": "The open document.",
-    "ret": "Doc"
+    "ret": "Document"
+   },
+   {
+    "n": "getActiveDocument",
+    "sig": "getActiveDocument()",
+    "doc": "The open document, as in Apps Script.",
+    "ret": "Document"
+   },
+   {
+    "n": "ParagraphHeading",
+    "sig": "ParagraphHeading",
+    "doc": "The heading levels: NORMAL, HEADING1 to HEADING6.",
+    "ret": "ParagraphHeading"
    }
   ],
   "Spreadsheet": [
@@ -424,34 +436,6 @@
     "doc": "The first cell's note."
    }
   ],
-  "Doc": [
-   {
-    "n": "getTitle",
-    "sig": "getTitle()",
-    "doc": "The document's title."
-   },
-   {
-    "n": "getId",
-    "sig": "getId()",
-    "doc": "The document's id."
-   },
-   {
-    "n": "getText",
-    "sig": "getText()",
-    "doc": "All the text, one line per paragraph."
-   },
-   {
-    "n": "append",
-    "sig": "append(text)",
-    "doc": "Adds paragraphs at the end.",
-    "ret": "Doc"
-   },
-   {
-    "n": "replace",
-    "sig": "replace(find, with, all)",
-    "doc": "Replaces text and says how many places changed."
-   }
-  ],
   "Menu": [
    {
     "n": "item",
@@ -648,6 +632,614 @@
     "sig": "log(...values)",
     "doc": "Writes to the run's log."
    }
+  ],
+  "ParagraphHeading": [
+   {
+    "n": "NORMAL",
+    "sig": "ParagraphHeading.NORMAL",
+    "doc": ""
+   },
+   {
+    "n": "HEADING1",
+    "sig": "ParagraphHeading.HEADING1",
+    "doc": ""
+   },
+   {
+    "n": "HEADING2",
+    "sig": "ParagraphHeading.HEADING2",
+    "doc": ""
+   },
+   {
+    "n": "HEADING3",
+    "sig": "ParagraphHeading.HEADING3",
+    "doc": ""
+   },
+   {
+    "n": "HEADING4",
+    "sig": "ParagraphHeading.HEADING4",
+    "doc": ""
+   },
+   {
+    "n": "HEADING5",
+    "sig": "ParagraphHeading.HEADING5",
+    "doc": ""
+   },
+   {
+    "n": "HEADING6",
+    "sig": "ParagraphHeading.HEADING6",
+    "doc": ""
+   }
+  ],
+  "Document": [
+   {
+    "n": "getName",
+    "sig": "getName()",
+    "doc": "The document's title."
+   },
+   {
+    "n": "getTitle",
+    "sig": "getTitle()",
+    "doc": "The document's title."
+   },
+   {
+    "n": "getId",
+    "sig": "getId()",
+    "doc": "The document's id."
+   },
+   {
+    "n": "getBody",
+    "sig": "getBody()",
+    "doc": "The body: its paragraphs, headings, lists and tables.",
+    "ret": "Body"
+   },
+   {
+    "n": "getText",
+    "sig": "getText()",
+    "doc": "All the text, one line per paragraph."
+   },
+   {
+    "n": "append",
+    "sig": "append(text)",
+    "doc": "Adds paragraphs at the end.",
+    "ret": "Document"
+   },
+   {
+    "n": "replace",
+    "sig": "replace(find, with, all)",
+    "doc": "Replaces text and says how many places changed."
+   },
+   {
+    "n": "getSelection",
+    "sig": "getSelection()",
+    "doc": "What you have selected, or null.",
+    "ret": "DocRange"
+   },
+   {
+    "n": "getCursor",
+    "sig": "getCursor()",
+    "doc": "Where your cursor is, or null.",
+    "ret": "Position"
+   },
+   {
+    "n": "saveAndClose",
+    "sig": "saveAndClose()",
+    "doc": "Does nothing; changes are kept when the run ends."
+   }
+  ],
+  "Body": [
+   {
+    "n": "getType",
+    "sig": "getType()",
+    "doc": "BODY_SECTION."
+   },
+   {
+    "n": "getText",
+    "sig": "getText()",
+    "doc": "All the text, one line per block."
+   },
+   {
+    "n": "getNumChildren",
+    "sig": "getNumChildren()",
+    "doc": "How many blocks the document has."
+   },
+   {
+    "n": "getChild",
+    "sig": "getChild(index)",
+    "doc": "The block at a position: a paragraph, list, table or rule.",
+    "ret": "Paragraph"
+   },
+   {
+    "n": "getChildIndex",
+    "sig": "getChildIndex(element)",
+    "doc": "The position of a block."
+   },
+   {
+    "n": "getParagraphs",
+    "sig": "getParagraphs()",
+    "doc": "Every paragraph and heading.",
+    "ret": "Paragraph[]"
+   },
+   {
+    "n": "getTables",
+    "sig": "getTables()",
+    "doc": "Every table.",
+    "ret": "Table[]"
+   },
+   {
+    "n": "getLists",
+    "sig": "getLists()",
+    "doc": "Every bulleted or numbered list.",
+    "ret": "List[]"
+   },
+   {
+    "n": "appendParagraph",
+    "sig": "appendParagraph(text)",
+    "doc": "Adds a paragraph at the end.",
+    "ret": "Paragraph"
+   },
+   {
+    "n": "insertParagraph",
+    "sig": "insertParagraph(index, text)",
+    "doc": "Adds a paragraph before a block.",
+    "ret": "Paragraph"
+   },
+   {
+    "n": "appendListItem",
+    "sig": "appendListItem(text, numbered)",
+    "doc": "Adds a bullet, or a numbered item when numbered is true, at the end.",
+    "ret": "List"
+   },
+   {
+    "n": "appendTable",
+    "sig": "appendTable(rows)",
+    "doc": "Adds a table from rows of text.",
+    "ret": "Table"
+   },
+   {
+    "n": "insertTable",
+    "sig": "insertTable(index, rows)",
+    "doc": "Adds a table before a block.",
+    "ret": "Table"
+   },
+   {
+    "n": "appendHorizontalRule",
+    "sig": "appendHorizontalRule()",
+    "doc": "Adds a dividing line."
+   },
+   {
+    "n": "removeChild",
+    "sig": "removeChild(element)",
+    "doc": "Removes a block.",
+    "ret": "Body"
+   },
+   {
+    "n": "clear",
+    "sig": "clear()",
+    "doc": "Empties the document.",
+    "ret": "Body"
+   },
+   {
+    "n": "setText",
+    "sig": "setText(text)",
+    "doc": "Replaces everything with one paragraph.",
+    "ret": "Body"
+   },
+   {
+    "n": "replaceText",
+    "sig": "replaceText(pattern, replacement)",
+    "doc": "Replaces every match of a regular expression.",
+    "ret": "Body"
+   },
+   {
+    "n": "findText",
+    "sig": "findText(pattern, from)",
+    "doc": "The first match after a place, or null.",
+    "ret": "RangeElement"
+   },
+   {
+    "n": "editAsText",
+    "sig": "editAsText()",
+    "doc": "The first paragraph as text.",
+    "ret": "Text"
+   }
+  ],
+  "Paragraph": [
+   {
+    "n": "getType",
+    "sig": "getType()",
+    "doc": "PARAGRAPH."
+   },
+   {
+    "n": "getText",
+    "sig": "getText()",
+    "doc": "The paragraph's text."
+   },
+   {
+    "n": "setText",
+    "sig": "setText(text)",
+    "doc": "Replaces the text, plain.",
+    "ret": "Paragraph"
+   },
+   {
+    "n": "getHeading",
+    "sig": "getHeading()",
+    "doc": "NORMAL or HEADING1 to HEADING6."
+   },
+   {
+    "n": "setHeading",
+    "sig": "setHeading(heading)",
+    "doc": "Makes it a heading, like ParagraphHeading.HEADING2, or NORMAL.",
+    "ret": "Paragraph"
+   },
+   {
+    "n": "editAsText",
+    "sig": "editAsText()",
+    "doc": "The paragraph as text you can format.",
+    "ret": "Text"
+   },
+   {
+    "n": "appendText",
+    "sig": "appendText(text)",
+    "doc": "Adds text at the end.",
+    "ret": "Text"
+   },
+   {
+    "n": "insertText",
+    "sig": "insertText(offset, text)",
+    "doc": "Adds text inside the paragraph.",
+    "ret": "Text"
+   },
+   {
+    "n": "setBold",
+    "sig": "setBold(on)",
+    "doc": "Makes the whole paragraph bold or plain.",
+    "ret": "Paragraph"
+   },
+   {
+    "n": "setItalic",
+    "sig": "setItalic(on)",
+    "doc": "Makes the whole paragraph italic or plain.",
+    "ret": "Paragraph"
+   },
+   {
+    "n": "setUnderline",
+    "sig": "setUnderline(on)",
+    "doc": "Underlines the whole paragraph or not.",
+    "ret": "Paragraph"
+   },
+   {
+    "n": "setStrikethrough",
+    "sig": "setStrikethrough(on)",
+    "doc": "Strikes the whole paragraph or not.",
+    "ret": "Paragraph"
+   },
+   {
+    "n": "isBold",
+    "sig": "isBold()",
+    "doc": "Whether all of it is bold."
+   },
+   {
+    "n": "isItalic",
+    "sig": "isItalic()",
+    "doc": "Whether all of it is italic."
+   },
+   {
+    "n": "isUnderline",
+    "sig": "isUnderline()",
+    "doc": "Whether all of it is underlined."
+   },
+   {
+    "n": "isStrikethrough",
+    "sig": "isStrikethrough()",
+    "doc": "Whether all of it is struck."
+   },
+   {
+    "n": "setLinkUrl",
+    "sig": "setLinkUrl(url)",
+    "doc": "Makes the whole paragraph a link, or null to remove it.",
+    "ret": "Paragraph"
+   },
+   {
+    "n": "getLinkUrl",
+    "sig": "getLinkUrl()",
+    "doc": "The link at the start, or null."
+   },
+   {
+    "n": "getIndex",
+    "sig": "getIndex()",
+    "doc": "The paragraph's position in the document."
+   },
+   {
+    "n": "remove",
+    "sig": "remove()",
+    "doc": "Removes the paragraph."
+   }
+  ],
+  "Text": [
+   {
+    "n": "getType",
+    "sig": "getType()",
+    "doc": "TEXT."
+   },
+   {
+    "n": "getText",
+    "sig": "getText()",
+    "doc": "The text."
+   },
+   {
+    "n": "setText",
+    "sig": "setText(text)",
+    "doc": "Replaces the text, plain.",
+    "ret": "Text"
+   },
+   {
+    "n": "appendText",
+    "sig": "appendText(text)",
+    "doc": "Adds text at the end.",
+    "ret": "Text"
+   },
+   {
+    "n": "insertText",
+    "sig": "insertText(offset, text)",
+    "doc": "Adds text at an offset.",
+    "ret": "Text"
+   },
+   {
+    "n": "deleteText",
+    "sig": "deleteText(startOffset, endOffsetInclusive)",
+    "doc": "Removes a stretch of text.",
+    "ret": "Text"
+   },
+   {
+    "n": "setBold",
+    "sig": "setBold(on) | setBold(start, endInclusive, on)",
+    "doc": "Makes text bold or plain.",
+    "ret": "Text"
+   },
+   {
+    "n": "setItalic",
+    "sig": "setItalic(on) | setItalic(start, endInclusive, on)",
+    "doc": "Makes text italic or plain.",
+    "ret": "Text"
+   },
+   {
+    "n": "setUnderline",
+    "sig": "setUnderline(on) | setUnderline(start, endInclusive, on)",
+    "doc": "Underlines text or not.",
+    "ret": "Text"
+   },
+   {
+    "n": "setStrikethrough",
+    "sig": "setStrikethrough(on) | setStrikethrough(start, endInclusive, on)",
+    "doc": "Strikes text or not.",
+    "ret": "Text"
+   },
+   {
+    "n": "isBold",
+    "sig": "isBold(offset)",
+    "doc": "Whether the character at an offset (or all of it) is bold."
+   },
+   {
+    "n": "isItalic",
+    "sig": "isItalic(offset)",
+    "doc": "Whether it is italic."
+   },
+   {
+    "n": "isUnderline",
+    "sig": "isUnderline(offset)",
+    "doc": "Whether it is underlined."
+   },
+   {
+    "n": "isStrikethrough",
+    "sig": "isStrikethrough(offset)",
+    "doc": "Whether it is struck."
+   },
+   {
+    "n": "setLinkUrl",
+    "sig": "setLinkUrl(url) | setLinkUrl(start, endInclusive, url)",
+    "doc": "Makes text a link, or null to remove it.",
+    "ret": "Text"
+   },
+   {
+    "n": "getLinkUrl",
+    "sig": "getLinkUrl(offset)",
+    "doc": "The link at an offset, or null."
+   },
+   {
+    "n": "findText",
+    "sig": "findText(pattern)",
+    "doc": "The first match in this text, or null.",
+    "ret": "RangeElement"
+   }
+  ],
+  "List": [
+   {
+    "n": "getType",
+    "sig": "getType()",
+    "doc": "LIST."
+   },
+   {
+    "n": "getText",
+    "sig": "getText()",
+    "doc": "The items, one per line."
+   },
+   {
+    "n": "getItems",
+    "sig": "getItems()",
+    "doc": "The text of each item."
+   },
+   {
+    "n": "getNumItems",
+    "sig": "getNumItems()",
+    "doc": "How many items."
+   },
+   {
+    "n": "isNumbered",
+    "sig": "isNumbered()",
+    "doc": "Whether the list is numbered."
+   },
+   {
+    "n": "getIndex",
+    "sig": "getIndex()",
+    "doc": "The list's position."
+   },
+   {
+    "n": "remove",
+    "sig": "remove()",
+    "doc": "Removes the list."
+   }
+  ],
+  "Table": [
+   {
+    "n": "getType",
+    "sig": "getType()",
+    "doc": "TABLE."
+   },
+   {
+    "n": "getText",
+    "sig": "getText()",
+    "doc": "The cells, tabs between and a line per row."
+   },
+   {
+    "n": "getNumRows",
+    "sig": "getNumRows()",
+    "doc": "How many rows."
+   },
+   {
+    "n": "getRow",
+    "sig": "getRow(index)",
+    "doc": "One row.",
+    "ret": "TableRow"
+   },
+   {
+    "n": "getCell",
+    "sig": "getCell(row, column)",
+    "doc": "One cell.",
+    "ret": "TableCell"
+   },
+   {
+    "n": "getValues",
+    "sig": "getValues()",
+    "doc": "Every cell's text, as rows."
+   },
+   {
+    "n": "appendTableRow",
+    "sig": "appendTableRow(values)",
+    "doc": "Adds a row from a list of text.",
+    "ret": "TableRow"
+   },
+   {
+    "n": "removeRow",
+    "sig": "removeRow(index)",
+    "doc": "Removes a row.",
+    "ret": "Table"
+   },
+   {
+    "n": "getIndex",
+    "sig": "getIndex()",
+    "doc": "The table's position."
+   },
+   {
+    "n": "remove",
+    "sig": "remove()",
+    "doc": "Removes the table."
+   }
+  ],
+  "TableRow": [
+   {
+    "n": "getType",
+    "sig": "getType()",
+    "doc": "TABLE_ROW."
+   },
+   {
+    "n": "getNumCells",
+    "sig": "getNumCells()",
+    "doc": "How many cells."
+   },
+   {
+    "n": "getCell",
+    "sig": "getCell(index)",
+    "doc": "One cell.",
+    "ret": "TableCell"
+   },
+   {
+    "n": "getText",
+    "sig": "getText()",
+    "doc": "The cells, tabs between."
+   },
+   {
+    "n": "remove",
+    "sig": "remove()",
+    "doc": "Removes the row."
+   }
+  ],
+  "TableCell": [
+   {
+    "n": "getType",
+    "sig": "getType()",
+    "doc": "TABLE_CELL."
+   },
+   {
+    "n": "getText",
+    "sig": "getText()",
+    "doc": "The cell's text."
+   },
+   {
+    "n": "setText",
+    "sig": "setText(text)",
+    "doc": "Replaces the cell's text.",
+    "ret": "TableCell"
+   }
+  ],
+  "DocRange": [
+   {
+    "n": "getRangeElements",
+    "sig": "getRangeElements()",
+    "doc": "The blocks the selection touches.",
+    "ret": "RangeElement[]"
+   }
+  ],
+  "RangeElement": [
+   {
+    "n": "getElement",
+    "sig": "getElement()",
+    "doc": "The paragraph, list or table.",
+    "ret": "Paragraph"
+   },
+   {
+    "n": "isPartial",
+    "sig": "isPartial()",
+    "doc": "Whether only part of the block is selected."
+   },
+   {
+    "n": "getStartOffset",
+    "sig": "getStartOffset()",
+    "doc": "Where the selection starts in the paragraph."
+   },
+   {
+    "n": "getEndOffsetInclusive",
+    "sig": "getEndOffsetInclusive()",
+    "doc": "The last selected character."
+   }
+  ],
+  "Position": [
+   {
+    "n": "getElement",
+    "sig": "getElement()",
+    "doc": "The paragraph the cursor is in.",
+    "ret": "Paragraph"
+   },
+   {
+    "n": "getOffset",
+    "sig": "getOffset()",
+    "doc": "The cursor's offset in it."
+   },
+   {
+    "n": "insertText",
+    "sig": "insertText(text)",
+    "doc": "Types text at the cursor.",
+    "ret": "Text"
+   }
   ]
  },
  "builtins": [
@@ -708,5 +1300,22 @@
   "delete",
   "void",
   "yield"
+ ],
+ "union": [
+  "Spreadsheet",
+  "Sheet",
+  "Range",
+  "Document",
+  "Body",
+  "Paragraph",
+  "Text",
+  "Table",
+  "TableRow",
+  "TableCell",
+  "List",
+  "DocRange",
+  "RangeElement",
+  "Position",
+  "Menu"
  ]
 }

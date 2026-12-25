@@ -18,12 +18,12 @@ import (
 )
 
 func init() {
-	RegisterHost(ScopeDocRead, "doc.info", "sheet.info", "sheet.read", "doc.text")
+	RegisterHost(ScopeDocRead, "doc.info", "sheet.info", "sheet.read", "doc.text", "doc.model")
 	RegisterHost(ScopeFetch, "net.get", "net.post")
 	RegisterHost(ScopeRecordsRead, "records.list")
 	RegisterHost(ScopeRecordsWrite, "records.createTask")
 	RegisterHost(ScopeDocWrite, "sheet.setValues", "sheet.format", "sheet.clear", "sheet.note", "sheet.insert", "sheet.delete", "sheet.freeze", "sheet.merge",
-		"sheet.sort", "sheet.addTab", "sheet.deleteTab", "sheet.renameTab", "doc.append", "doc.replace")
+		"sheet.sort", "sheet.addTab", "sheet.deleteTab", "sheet.renameTab", "doc.append", "doc.replace", "doc.edit")
 }
 
 // Bounds of one run on a sheet.
@@ -59,7 +59,9 @@ type DocHost struct {
 	Fetch *safefetch.Fetcher
 	Hosts []string
 
-	st      *collab.State
+	st *collab.State
+	// a rich document is worked on as a copy: the script's changes are made to docBody and sent as one edit when the run ends, so a run that fails changes nothing
+	docBody string
 	grid    *sheets.Grid
 	ops     []sheets.Op
 	cells   int
@@ -74,6 +76,7 @@ func (h *DocHost) Open(ctx context.Context) error {
 		return err
 	}
 	h.st = st
+	h.docBody = st.Body
 	if st.Kind == "sheet" {
 		g, err := sheets.Parse(st.Body)
 		if err != nil {
@@ -223,6 +226,10 @@ func (h *DocHost) Call(ctx context.Context, name string, raw json.RawMessage) (a
 		return map[string]any{"kind": h.st.Kind, "title": h.st.Title, "activeTab": h.Ctx.ActiveTab, "selection": h.Ctx.Selection, "id": h.Ctx.DocID}, nil
 	case "doc.text":
 		return h.docText(ctx)
+	case "doc.model":
+		return h.docModel()
+	case "doc.edit":
+		return h.docEdit(a)
 	case "doc.append":
 		return h.docAppend(ctx, str(a, 0))
 	case "doc.replace":
@@ -520,6 +527,9 @@ func newTabID(g *sheets.Grid) string {
 
 // Commit sends the edits of the run to the sheet. It returns how many edits were applied; an error says the rest were not.
 func (h *DocHost) Commit(ctx context.Context) (applied int, err error) {
+	if h.st != nil && h.grid == nil {
+		return h.commitDoc(ctx)
+	}
 	if len(h.ops) == 0 || h.st == nil {
 		return 0, nil
 	}
@@ -539,33 +549,95 @@ func (h *DocHost) Commit(ctx context.Context) (applied int, err error) {
 	return applied, nil
 }
 
+func (h *DocHost) richDoc() error {
+	if h.grid != nil {
+		return errors.New("a sheet has no text; read and set its cells")
+	}
+	if h.st.Format != "rich" {
+		return errors.New("this document is not rich text, so a script cannot edit it by block")
+	}
+	return nil
+}
+
 func (h *DocHost) docText(ctx context.Context) (any, error) {
 	if h.grid != nil {
 		return nil, errors.New("a sheet has no text; read its cells")
 	}
-	return h.Eng.APIText(ctx, h.Ctx.OrgID, h.Ctx.Actor, h.Ctx.DocID)
+	if h.st.Format != "rich" {
+		return h.docBody, nil
+	}
+	return collab.PlainText(h.docBody)
+}
+
+// docModel is the document as a script reads it: its blocks, and the person's selection or cursor when the page reported one.
+func (h *DocHost) docModel() (any, error) {
+	if err := h.richDoc(); err != nil {
+		return nil, err
+	}
+	return collab.DocModel(h.docBody, h.Ctx.Selection)
+}
+
+// docEdit makes a script's changes to the working copy and answers each one.
+func (h *DocHost) docEdit(a []json.RawMessage) (any, error) {
+	if err := h.richDoc(); err != nil {
+		return nil, err
+	}
+	if len(a) < 1 {
+		return nil, errors.New("edit needs a list of changes")
+	}
+	var ops []json.RawMessage
+	if err := json.Unmarshal(a[0], &ops); err != nil || len(ops) == 0 || len(ops) > 200 {
+		return nil, errors.New("edit takes 1 to 200 changes")
+	}
+	body, res, err := collab.ApplyDocOps(h.docBody, ops)
+	if err != nil {
+		return nil, err
+	}
+	h.docBody = body
+	return res, nil
+}
+
+func (h *DocHost) docOne(op map[string]any) (any, error) {
+	b, _ := json.Marshal([]any{op})
+	res, err := h.docEdit([]json.RawMessage{b})
+	if err != nil {
+		return nil, err
+	}
+	return res.([]any)[0], nil
 }
 
 func (h *DocHost) docAppend(ctx context.Context, text string) (any, error) {
-	if h.grid != nil {
-		return nil, errors.New("a sheet has no text; set its cells")
-	}
 	if len(text) > 1<<20 {
 		return nil, errors.New("that is too much text for one append")
 	}
-	_, err := h.Eng.APIAppend(ctx, h.Ctx.OrgID, h.Ctx.Actor, h.Ctx.DocID, text)
+	_, err := h.docOne(map[string]any{"op": "appendParagraphs", "text": text})
 	return nil, err
 }
 
 func (h *DocHost) docReplace(ctx context.Context, find, with string, all bool) (any, error) {
-	if h.grid != nil {
-		return nil, errors.New("a sheet has no text; set its cells")
-	}
 	if find == "" {
 		return nil, errors.New("replace needs text to find")
 	}
-	_, n, err := h.Eng.APIReplace(ctx, h.Ctx.OrgID, h.Ctx.Actor, h.Ctx.DocID, find, with, all)
-	return n, err
+	return h.docOne(map[string]any{"op": "replace", "find": find, "with": with, "all": all})
+}
+
+// commitDoc sends the run's changes to the document as one edit, against the revision the run started from. A person who typed meanwhile makes it stale, and the
+// script is asked to run again rather than guessing how to merge.
+func (h *DocHost) commitDoc(ctx context.Context) (int, error) {
+	if h.docBody == h.st.Body {
+		return 0, nil
+	}
+	op, err := collab.DiffOp(h.st.Body, h.docBody)
+	if err != nil || op == nil {
+		return 0, err
+	}
+	if _, err := h.Eng.Submit(ctx, h.Ctx.OrgID, h.Ctx.Actor, h.Ctx.DocID, h.st.Rev, op); err != nil {
+		if errors.Is(err, collab.ErrBehind) {
+			return 0, errors.New("the document changed while the script ran; run it again")
+		}
+		return 0, err
+	}
+	return 1, nil
 }
 
 // maxFetches bounds the web calls of one run, GET and POST together.
