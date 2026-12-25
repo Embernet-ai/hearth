@@ -81,8 +81,11 @@ class Api(private val store: Store) {
         if (lat != null && lng != null) { put("lat", lat); put("lng", lng); if (accuracy != null) put("accuracy_m", accuracy) }
     }
 
-    fun calendar(fromIso: String, toIso: String): JSONArray =
-        get("/calendar.json?from=${Uri.encode(fromIso)}&to=${Uri.encode(toIso)}").optJSONArray("events") ?: JSONArray()
+    fun calendar(fromIso: String, toIso: String): JSONArray = calendarWith(fromIso, toIso, emptySet()).optJSONArray("events") ?: JSONArray()
+
+    /** The calendar window with the chosen holiday calendars added, and the list of holiday calendars the server offers ("holiday_calendars": key and name). */
+    fun calendarWith(fromIso: String, toIso: String, holidays: Set<String>): JSONObject =
+        get("/calendar.json?from=${Uri.encode(fromIso)}&to=${Uri.encode(toIso)}" + holidays.joinToString("") { "&holidays=" + Uri.encode(it) })
 
     /** The one unified chat: the same channels and direct messages the web chat shows, newest activity first. */
     fun channels(): JSONArray = get("/chat/api/channels").optJSONArray("channels") ?: JSONArray()

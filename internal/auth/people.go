@@ -64,6 +64,8 @@ type Person struct {
 	ReportsExempt bool
 	// ReportsExemptUntil is the first day an exempt person owes reports again; empty means the exemption has no end.
 	ReportsExemptUntil string
+	// HolidayCountry is the country whose federal holidays excuse this person's daily report: US, MX or AR, empty when an admin has not set it.
+	HolidayCountry string
 	// ReportSpaceID is the department this person's daily reports file into, set by an admin; empty leaves it to the default rule (hearth_report_home).
 	ReportSpaceID string
 	// ReportApproverID is who approves this person's daily reports, and ReportAutoApprove says their reports are approved the moment they are filed.
@@ -434,7 +436,7 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT p.id::text, p.display_name, p.status, p.created_at,
 		       COALESCE(lc.email::text, ui.email::text, ''),
-		       GREATEST(lc.last_login_at, ui.last_seen), p.contractor, p.guest, p.reports_exempt, COALESCE(to_char(p.reports_exempt_until, 'YYYY-MM-DD'), ''), p.phone, COALESCE(p.report_space_id::text, ''), COALESCE(p.report_approver_id::text, ''), p.report_auto_approve
+		       GREATEST(lc.last_login_at, ui.last_seen), p.contractor, p.guest, p.reports_exempt, COALESCE(to_char(p.reports_exempt_until, 'YYYY-MM-DD'), ''), p.phone, COALESCE(p.report_space_id::text, ''), COALESCE(p.report_approver_id::text, ''), p.report_auto_approve, p.holiday_country
 		FROM principals p
 		LEFT JOIN local_credentials lc ON lc.principal_id = p.id
 		LEFT JOIN (
@@ -453,7 +455,7 @@ func (s *Service) People(ctx context.Context, orgID string) ([]Person, error) {
 	for rows.Next() {
 		var p Person
 		if err := rows.Scan(&p.PrincipalID, &p.DisplayName, &p.Status,
-			&p.CreatedAt, &p.Email, &p.LastLoginAt, &p.Contractor, &p.Guest, &p.ReportsExempt, &p.ReportsExemptUntil, &p.Phone, &p.ReportSpaceID, &p.ReportApproverID, &p.ReportAutoApprove); err != nil {
+			&p.CreatedAt, &p.Email, &p.LastLoginAt, &p.Contractor, &p.Guest, &p.ReportsExempt, &p.ReportsExemptUntil, &p.Phone, &p.ReportSpaceID, &p.ReportApproverID, &p.ReportAutoApprove, &p.HolidayCountry); err != nil {
 			return nil, fmt.Errorf("auth: scan person: %w", err)
 		}
 		p.IsOwner = p.PrincipalID == owner
@@ -583,6 +585,64 @@ func (s *Service) SetReportsExempt(ctx context.Context, orgID, actorID, principa
 		EntityType: "principal", EntityID: principalID,
 		Before: map[string]any{"reports_exempt": before, "reports_exempt_until": beforeUntil},
 		After:  map[string]any{"reports_exempt": on, "reports_exempt_until": until},
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ErrHolidayCountry is a country that is not one a person can be based in.
+var ErrHolidayCountry = errors.New("auth: that is not a country people are based in")
+
+// HolidayCountry is the country a person is based in for holidays: US, MX or AR, or "" when none is set.
+func (s *Service) HolidayCountry(ctx context.Context, orgID, principalID string) (string, error) {
+	var c string
+	err := s.db.QueryRow(ctx, `SELECT holiday_country FROM principals WHERE id = $1::uuid AND org_id = $2`, principalID, orgID).Scan(&c)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return c, err
+}
+
+// SetHolidayCountry sets the country whose federal holidays excuse a person's daily report (US, MX or AR), or "" to clear it. Owner or super
+// admin only, and written to the audit log with the old and new country.
+func (s *Service) SetHolidayCountry(ctx context.Context, orgID, actorID, principalID, country string) error {
+	admin, err := s.IsAdmin(ctx, orgID, actorID)
+	if err != nil {
+		return err
+	}
+	if !admin {
+		return ErrNotOwner
+	}
+	country = strings.ToUpper(strings.TrimSpace(country))
+	if country != "" && country != "US" && country != "MX" && country != "AR" {
+		return ErrHolidayCountry
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("auth: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var before string
+	err = tx.QueryRow(ctx, `SELECT holiday_country FROM principals WHERE id = $1::uuid AND org_id = $2 AND kind = 'user' FOR UPDATE`,
+		principalID, orgID).Scan(&before)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNoPerson
+	}
+	if err != nil {
+		return fmt.Errorf("auth: read holiday country: %w", err)
+	}
+	if before == country {
+		return tx.Commit(ctx)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE principals SET holiday_country = $3, updated_at = now() WHERE id = $1::uuid AND org_id = $2`,
+		principalID, orgID, country); err != nil {
+		return fmt.Errorf("auth: set holiday country: %w", err)
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{
+		OrgID: orgID, ActorID: actorID, Action: audit.ActionPersonHolidayCountry,
+		EntityType: "principal", EntityID: principalID,
+		Before: map[string]any{"holiday_country": before}, After: map[string]any{"holiday_country": country},
 	}); err != nil {
 		return err
 	}

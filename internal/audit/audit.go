@@ -89,6 +89,8 @@ const (
 	ActionPersonContractor = "person.contractor"
 	// ActionPersonReportsExempt sets or clears a person's exemption from owing daily reports.
 	ActionPersonReportsExempt = "person.reports_exempt"
+	// ActionPersonHolidayCountry sets the country whose federal holidays excuse a person's daily report.
+	ActionPersonHolidayCountry = "person.holiday_country"
 	// ActionPersonReportSpace sets the department a person's daily reports file into.
 	ActionPersonReportSpace = "person.report_space"
 	// ActionPersonReportApproval sets a person's report approver and auto-approve flag, ActionDepartmentReportApproval a department's auto-approval, and ActionReportApprove approves one report.

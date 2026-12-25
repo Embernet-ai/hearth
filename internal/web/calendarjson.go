@@ -7,9 +7,11 @@ package web
 
 import (
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
+	cal "github.com/Embernet-ai/hearth/internal/calendar"
 )
 
 type calJSONAttendee struct {
@@ -54,6 +56,11 @@ func (s *Server) getCalendarJSON(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not read the calendar"})
 		return
 	}
+	// holidays=hol:us&holidays=hol:ar adds the holiday calendars the phone has ticked, the same read-only all-day entries the page draws
+	for _, key := range r.URL.Query()["holidays"] {
+		es = append(es, cal.HolidayEntries(key, from, to)...)
+	}
+	sort.SliceStable(es, func(i, j int) bool { return es[i].StartsAt.Before(es[j].StartsAt) })
 	out := make([]calJSONEvent, 0, len(es))
 	for _, e := range es {
 		x := calJSONEvent{ID: e.ID, Kind: string(e.Kind), Title: e.Title, Notes: e.Notes, Place: e.Place, Starts: e.StartsAt, Ends: e.EndsAt,
@@ -64,5 +71,10 @@ func (s *Server) getCalendarJSON(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, x)
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"events": out})
+	// the holiday calendars on offer, so the phone lists the same five the page does, in the same order
+	hols := make([]map[string]string, 0, len(cal.HolidayCalendars))
+	for _, h := range cal.HolidayCalendars {
+		hols = append(hols, map[string]string{"key": h.Key, "name": h.Name})
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"events": out, "holiday_calendars": hols})
 }

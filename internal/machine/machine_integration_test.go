@@ -600,3 +600,22 @@ func TestOutOfOfficeExcuses(t *testing.T) {
 		t.Errorf("an out-of-office mark excused somebody else:\n%s", p)
 	}
 }
+
+// Somebody based in a country owes no daily report on that country's federal holidays, and everybody else still does.
+func TestFederalHolidaysOfTheirOwnCountryExcuse(t *testing.T) {
+	f := setup(t)
+	f.exec(`UPDATE principals SET holiday_country = 'US' WHERE id = $1`, f.ids["dan"])
+	f.exec(`UPDATE principals SET holiday_country = 'MX' WHERE id = $1`, f.ids["eve"])
+	// Thursday 4 July 2030 is Independence Day in the United States and an ordinary day in Mexico; Friday's morning covers it.
+	f.tick(at("2030-07-05", "08:00"))
+	p := f.posts()[0]
+	if strings.Contains(p, "@dan") || !strings.Contains(p, "@eve") || !strings.Contains(p, "@ana") {
+		t.Errorf("4 July 2030:\n%s", p)
+	}
+	// Monday 16 September 2030 is Mexico's Independence Day and nothing in the United States; Tuesday's morning covers it.
+	f.tick(at("2030-09-17", "08:00"))
+	q := f.posts()[1]
+	if strings.Contains(q, "@eve") || !strings.Contains(q, "@dan") || !strings.Contains(q, "@ana") {
+		t.Errorf("16 September 2030:\n%s", q)
+	}
+}

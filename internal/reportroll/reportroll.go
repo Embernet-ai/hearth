@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
+	"github.com/Embernet-ai/hearth/internal/calendar"
 )
 
 type Service struct {
@@ -89,7 +90,8 @@ func (s *Service) ForDay(ctx context.Context, orgID, viewerID, day, spaceID stri
 			        OR ($3::boolean AND NOT EXISTS (
 			              SELECT 1 FROM shifts sh WHERE sh.org_id = $1 AND sh.principal_id = p.id AND sh.template = '' AND sh.archived_at IS NULL
 			                 AND sh.status NOT IN ('cancelled', 'declined') AND (sh.starts_at AT TIME ZONE $4)::date = $2::date))
-			        OR hearth_out_until(p.id, $2::date, $4) IS NOT NULL) AS away,
+			        OR hearth_out_until(p.id, $2::date, $4) IS NOT NULL
+			        OR p.holiday_country = ANY($8::text[])) AS away,
 			       COALESCE(to_char(hearth_out_until(p.id, $2::date, $4), 'YYYY-MM-DD'), '') AS out_until
 			  FROM principals p
 			 WHERE p.org_id = $1 AND p.kind = 'user' AND p.status = 'active' AND NOT p.guest AND NOT p.contractor
@@ -109,7 +111,7 @@ func (s *Service) ForDay(ctx context.Context, orgID, viewerID, day, spaceID stri
 		   AND ($6::boolean OR pe.id = $7::uuid OR pe.approver = $7::uuid OR EXISTS (
 		        WITH RECURSIVE up AS (SELECT pe.home AS id UNION ALL SELECT sp.parent_id FROM spaces sp JOIN up ON sp.id = up.id WHERE sp.parent_id IS NOT NULL)
 		        SELECT 1 FROM space_managers m WHERE m.principal_id = $7::uuid AND m.space_id IN (SELECT id FROM up WHERE id IS NOT NULL)))
-		 ORDER BY 4, 2`, orgID, day, weekend, loc.String(), spaceID, admin, viewerID)
+		 ORDER BY 4, 2`, orgID, day, weekend, loc.String(), spaceID, admin, viewerID, calendar.CountriesOff(d))
 	if err != nil {
 		return nil, fmt.Errorf("reportroll: roll: %w", err)
 	}

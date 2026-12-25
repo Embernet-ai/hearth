@@ -153,7 +153,7 @@ func TestHolidayCalendarsShowFromTheStartAndColoursAreKept(t *testing.T) {
 			}
 		}
 	}
-	if strings.Join(keys, ",") != "hol:us,hol:mx" {
+	if strings.Join(keys, ",") != "hol:us,hol:mx,hol:ar,hol:cl,hol:bo" {
 		t.Fatalf("the holiday calendars on offer: %v", keys)
 	}
 	_, env = f.calPage(f.member, jul+"&set=1&cal=me&cal=hol:us")
@@ -424,5 +424,50 @@ func TestAnEventLinkLandsOnTheEventsOwnDay(t *testing.T) {
 	}
 	if w := f.do(f.member, "GET", "/calendar?event="+id+"&date=2026-01-05", nil); w.Code != http.StatusOK {
 		t.Errorf("a request that names a day is drawn as asked: %d", w.Code)
+	}
+}
+
+// Argentina, Chile and Bolivia sit in the same Holidays list as the United States and Mexico, are there to pick rather than ticked from the
+// start, and reach the phone through the same calendar.json.
+func TestArgentinaChileBoliviaHolidayCalendarsArePicked(t *testing.T) {
+	f := newDeskFx(t)
+	f.srv.calendar = cal.WithSeries(cal.New(f.pool), cal.NewSeries(f.pool, nil))
+	f.mux.HandleFunc("GET /calendar", f.srv.getCalendar)
+	f.mux.HandleFunc("GET /calendar.json", f.srv.getCalendarJSON)
+	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM calendar_prefs WHERE org_id=$1`, f.org) })
+	jul := "?v=month&date=2026-07-01"
+	_, env := f.calPage(f.member, jul)
+	for _, e := range env.Page.Entries {
+		if e.Key == cal.HolidaysAR || e.Key == cal.HolidaysCL || e.Key == cal.HolidaysBO {
+			t.Fatalf("a country nobody picked is drawn: %+v", e)
+		}
+	}
+	_, env = f.calPage(f.member, jul+"&set=1&cal=me&cal=hol:ar&cal=hol:cl&cal=hol:bo")
+	got := map[string]string{}
+	for _, e := range env.Page.Entries {
+		if e.Kind == cal.KindHoliday {
+			got[e.Key+" "+e.StartsAt.Format("01-02")] = e.Title
+		}
+	}
+	for k, title := range map[string]string{"hol:ar 07-09": "Día de la Independencia", "hol:ar 07-10": "Día no laborable con fines turísticos",
+		"hol:cl 07-16": "Día de la Virgen del Carmen"} {
+		if got[k] != title {
+			t.Errorf("%s: %q, want %q (all: %v)", k, got[k], title, got)
+		}
+	}
+	w := f.do(f.member, "GET", "/calendar.json?from=2026-07-01T00:00:00Z&to=2026-07-31T00:00:00Z&holidays=hol:ar&holidays=hol:cl", nil)
+	var body struct {
+		Events []struct{ Title string } `json:"events"`
+		Hols   []struct{ Key string }   `json:"holiday_calendars"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK {
+		t.Fatalf("calendar.json: %d %v %s", w.Code, err, w.Body.String())
+	}
+	var titles []string
+	for _, e := range body.Events {
+		titles = append(titles, e.Title)
+	}
+	if !strings.Contains(strings.Join(titles, "|"), "Día de la Independencia") || len(body.Hols) != 5 || body.Hols[2].Key != "hol:ar" {
+		t.Errorf("phone calendar: %v %+v", titles, body.Hols)
 	}
 }

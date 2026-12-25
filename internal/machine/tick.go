@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/audit"
+	"github.com/Embernet-ai/hearth/internal/calendar"
 )
 
 // catchUp is how long after its time a job may still fire. A replica that was down at 08:00 and is back at 08:40 still says
@@ -215,7 +216,7 @@ type DayMissing struct {
 //
 //   - A Monday to Friday is owed by every active person in the company who was here that day.
 //   - A Saturday or Sunday is owed only by people on the schedule that day (a shift that was not cancelled or declined).
-//   - Anybody out of office that day owes none (hearth_out_until: approved time off, a Google Calendar out-of-office event, or a Gmail vacation responder), and a company holiday excuses everybody.
+//   - Anybody out of office that day owes none (hearth_out_until: approved time off, a Google Calendar out-of-office event, or a Gmail vacation responder), and a company holiday excuses everybody. A person based in a country (principals.holiday_country: US, MX or AR) owes none on that country's federal holidays (internal/calendar/holidays.go).
 //   - Somebody marked exempt from daily reports (principals.reports_exempt) is never asked, until the day their exemption ends (reports_exempt_until, the first day they owe again). Service and automation principals are not
 //     people (kind agent, bot or system) and never appear.
 //   - Filed means a daily report document, not removed, dated that day, that the person wrote.
@@ -242,11 +243,12 @@ func (s *Service) Missing(ctx context.Context, orgID string, day time.Time, loc 
 		            AND sh.status NOT IN ('cancelled', 'declined')
 		            AND (sh.starts_at AT TIME ZONE $4)::date = $2::date))
 		   AND hearth_out_until(p.id, $2::date, $4) IS NULL
+		   AND NOT (p.holiday_country = ANY($5::text[]))
 		   AND NOT EXISTS (
 		         SELECT 1 FROM documents d
 		          WHERE d.org_id = $1 AND d.kind = 'daily_report' AND d.deleted_at IS NULL
 		            AND d.created_by = p.id AND d.report_date = $2::date)
-		 ORDER BY 2`, orgID, d, weekend, loc.String())
+		 ORDER BY 2`, orgID, d, weekend, loc.String(), calendar.CountriesOff(day))
 	if err != nil {
 		return nil, fmt.Errorf("machine: who is missing: %w", err)
 	}
