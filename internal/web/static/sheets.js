@@ -851,6 +851,7 @@
     moveNotes(g, row, op);
     moveSlicers(g, row, op);
     moveNotify(g, row, op);
+    moveTimelines(g, row, op);
     movePivots(g, row, op.t === "del", op.at, op.n, true, selfName);
   }
   // apply returns a new grid; the one it is given is left as it was.
@@ -1195,6 +1196,46 @@
     if (!replaced && nt) { if (out.length >= 50) { throw new Error("bad edit"); } out.push(nt); }
     setList(g, "tables", out);
   }
+  // ---- timeline views (internal/sheets/timelines.go): cards drawn from the rows of a block, never a copy of them ----
+  function tlBlock(t) { var rs = rangesOf(t.range); if (rs.length !== 1 || /,/.test(t.range || "") || rs[0].r2 <= rs[0].r1 || rs[0].c2 < rs[0].c1) { return null; } return rs[0]; }
+  function tlOk(t) {
+    var b = tlBlock(t);
+    if (!b || !String(t.name || "").trim() || t.name.length > 100 || b.r2 >= MAX_ROWS || b.c2 >= MAX_COLS) { return false; }
+    function inside(l, need) { if (!l) { return !need; } var i = colIndex(String(l).toUpperCase()); return i >= b.c1 && i <= b.c2 && colName(i) === String(l).toUpperCase(); }
+    if (!inside(t.title, true) || !inside(t.start, true) || !inside(t.end, false) || !inside(t.dur, false) || !inside(t.color, false) || !inside(t.detail, false) || !inside(t.group, false)) { return false; }
+    if (!t.end && !t.dur) { return false; }
+    if (t.iv && ["days", "weeks", "months", "quarters", "years", "multiyear"].indexOf(t.iv) < 0) { return false; }
+    if (t.mode && ["comfortable", "condensed", "collapsed"].indexOf(t.mode) < 0) { return false; }
+    return !t.zoom || (t.zoom >= 25 && t.zoom <= 400);
+  }
+  function setTimeline(g, op) {
+    var id = op.id || (op.tview && op.tview.id) || "";
+    if (!id || id.length > 40) { throw new Error("bad edit"); }
+    var nt = null;
+    if (op.tview) { nt = clone(op.tview); nt.id = id; nt.name = String(nt.name || "").trim(); if (!tlOk(nt)) { throw new Error("bad edit"); } }
+    var out = [], replaced = false;
+    (g.timelines || []).forEach(function (x) { if (x.id !== id) { out.push(x); return; } replaced = true; if (nt) { out.push(nt); } });
+    if (!replaced && nt) { if (out.length >= 20) { throw new Error("bad edit"); } out.push(nt); }
+    setList(g, "timelines", out);
+  }
+  function shiftTimelineOf(t, row, del, at, n) {
+    t = clone(t); t.range = shiftRanges(t.range, row, del, at, n); if (!t.range) { return null; }
+    if (!row) {
+      var keys = [["title", true], ["start", true], ["end", false], ["dur", false], ["color", false], ["detail", false], ["group", false]], i;
+      for (i = 0; i < keys.length; i++) {
+        var k = keys[i][0]; if (!t[k]) { continue; }
+        var a = rewriteRefs(t[k] + "1", false, del, at, n);
+        if (!a || a.indexOf("#REF!") >= 0) { if (keys[i][1]) { return null; } delete t[k]; continue; }
+        t[k] = colName(parseAddr(a).c);
+      }
+    }
+    return tlOk(t) ? t : null;
+  }
+  function moveTimelines(g, row, op) {
+    var out = [];
+    (g.timelines || []).forEach(function (t) { var n = shiftTimelineOf(t, row, op.t === "del", op.at, op.n); if (n) { out.push(n); } });
+    setList(g, "timelines", out);
+  }
   // ---- conditional notifications (internal/sheets/notifyrules.go): the server mails when a watched value changes ----
   var EMAIL_RE = /^[A-Za-z0-9._%+\-']+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/;
   function notifyOk(r) {
@@ -1435,6 +1476,7 @@
       case "note": setNote(g, op); break;
       case "slicer": setSlicer(g, op); break;
       case "notify": setNotify(g, op); break;
+      case "tview": setTimeline(g, op); break;
       case "dir":
         if (op.dir && op.dir !== "rtl") { throw new Error("bad edit"); }
         if (op.dir) { g.dir = op.dir; } else { delete g.dir; }
@@ -1535,6 +1577,11 @@
     }
     if (a.t === "protect" && a.prot) {
       if ((a.prot.range || "").trim() !== "") { var pr = clone(a.prot); pr.range = shiftRanges(pr.range, b.axis === "r", b.t === "del", b.at, b.n); if (!pr.range) { return { t: "noop" }; } a.prot = pr; }
+      return a;
+    }
+    if (a.t === "tview" && a.tview) {
+      var tv = shiftTimelineOf(a.tview, b.axis === "r", b.t === "del", b.at, b.n); if (!tv) { return { t: "noop" }; }
+      a.tview = tv;
       return a;
     }
     if (a.t === "notify" && a.notify) {
@@ -1742,7 +1789,7 @@
   window.HearthSheets = {
     colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
     Eval: Eval, loadEngine: loadEngine, wanted: wanted, feed: feed, fromTyped: fromTyped, text: text, display: display, formatted: formatted, drawnOf: drawnOf, rangesOf: rangesOf, ruleAt: ruleAt, shiftFormula: shiftFormula, fillSeries: fillSeries, smartFill: smartFill,
-    rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, validName: validName, setManual: setManual, slicerHidden: slicerHidden, slicerBlock: slicerBlock, filterHiddenOf: filterHidden, setLocale: setLocale, calcNow: calcNow, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, trimText: trimText, SEPS: SEPS, detectSeparator: detectSeparator, splitText: splitText, uniqueRows: uniqueRows, emptyGrid: emptyGrid,
+    rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, validName: validName, setManual: setManual, dateSerial: dateSerial, slicerHidden: slicerHidden, slicerBlock: slicerBlock, filterHiddenOf: filterHidden, setLocale: setLocale, calcNow: calcNow, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, trimText: trimText, SEPS: SEPS, detectSeparator: detectSeparator, splitText: splitText, uniqueRows: uniqueRows, emptyGrid: emptyGrid,
     MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
   };
 })();
