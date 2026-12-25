@@ -1552,12 +1552,40 @@
     for (i = 0; i < outs.length; i++) { res.push(outs[i] !== "" ? outs[i] : run(best, ins[i])); }
     return res;
   }
+  // Data cleanup, the way Google's Data menu does it (https://support.google.com/docs/answer/6325535).
+  // Trim whitespace: leading and trailing spaces go and runs of spaces inside become one; non-breaking spaces stay.
+  function trimText(t) { return String(t).replace(/^ +| +$/g, "").replace(/ {2,}/g, " "); }
+  // Split text to columns: "auto" picks the separator that turns up most (comma, semicolon, tab, period, space); a named one or a custom text splits on itself.
+  var SEPS = { comma: ",", semicolon: ";", period: ".", space: " ", tab: "\t" };
+  function detectSeparator(texts) {
+    var order = [",", ";", "\t", " ", "."], best = "", most = 0;
+    order.forEach(function (sp) { var n = 0; texts.forEach(function (t) { n += String(t).split(sp).length - 1; }); if (n > most) { most = n; best = sp; } });
+    return best;
+  }
+  function splitText(t, sep) {
+    if (!sep) { return [String(t)]; }
+    var parts = String(t).split(sep);
+    if (sep === " ") { parts = parts.filter(function (x, i) { return x !== "" || i === 0 && parts.length === 1; }); }
+    return parts;
+  }
+  // Remove duplicates: rows are equal on the chosen columns when their shown text matches, letters of any case counting as the same; the first of each stays.
+  // rows is an array of arrays of shown text; returns the indexes to keep.
+  function uniqueRows(rows, cols, header) {
+    var seen = {}, keep = [];
+    rows.forEach(function (r, i) {
+      if (header && i === 0) { keep.push(i); return; }
+      var k = JSON.stringify(cols.map(function (c) { return String(r[c] === undefined ? "" : r[c]).toLowerCase(); }));
+      if (!seen[k]) { seen[k] = true; keep.push(i); }
+    });
+    return keep;
+  }
+
   function isStructure(op) { return op.t === "ins" || op.t === "del"; }
 
   window.HearthSheets = {
     colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
     Eval: Eval, loadEngine: loadEngine, wanted: wanted, feed: feed, fromTyped: fromTyped, text: text, display: display, formatted: formatted, drawnOf: drawnOf, rangesOf: rangesOf, ruleAt: ruleAt, shiftFormula: shiftFormula, fillSeries: fillSeries, smartFill: smartFill,
-    rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, validName: validName, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, emptyGrid: emptyGrid,
+    rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, validName: validName, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, trimText: trimText, SEPS: SEPS, detectSeparator: detectSeparator, splitText: splitText, uniqueRows: uniqueRows, emptyGrid: emptyGrid,
     MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
   };
 })();
