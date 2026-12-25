@@ -34,3 +34,15 @@ func TestCapabilityNamedKnowsTheSevenAndRefusesTheRest(t *testing.T) {
 		t.Error("an unknown capability was accepted")
 	}
 }
+
+func TestWithoutDepartmentDropsOnlyThatOne(t *testing.T) {
+	if got := withoutDepartment([]string{"b", "a", "c"}, "b"); !reflect.DeepEqual(got, []string{"a", "c"}) {
+		t.Fatalf("drop: %v", got)
+	}
+	if got := withoutDepartment([]string{"a"}, "x"); !reflect.DeepEqual(got, []string{"a"}) {
+		t.Fatalf("not held: %v", got)
+	}
+	if got := withoutDepartment([]string{"a"}, "a"); got == nil || len(got) != 0 {
+		t.Fatalf("last one: %#v", got)
+	}
+}
