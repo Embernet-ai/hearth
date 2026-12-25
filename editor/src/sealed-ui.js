@@ -148,6 +148,11 @@ async function setup() {
 }
 
 async function unlock(rec) {
+  const r = await unlockBox(rec)
+  return r === 'recover' ? recover(rec) : r
+}
+
+function unlockBox(rec) {
   return modal('Unlock your encrypted documents', (box, done) => {
     box.appendChild(el('p', '', LOCAL ? 'Enter your encryption passphrase. It stays in this window and is never sent anywhere.' : 'Enter your encryption passphrase. It stays in this browser tab and is never sent to Hearth.'))
     const p = field(box, 'Passphrase', 'password', 'pass')
@@ -171,7 +176,7 @@ async function unlock(rec) {
     const row = el('div', 'sealed-row')
     const rec1 = el('button', 'ghost', 'I forgot it')
     rec1.type = 'button'
-    rec1.onclick = async () => done(await recover(rec))
+    rec1.onclick = () => done('recover')
     const cancel = el('button', 'ghost', 'Cancel')
     cancel.type = 'button'
     cancel.onclick = () => done(null)
@@ -202,7 +207,7 @@ async function recover(rec) {
     }
     const lost = el('button', 'ghost', 'I lost both')
     lost.type = 'button'
-    lost.onclick = async () => done(await startOver())
+    lost.onclick = () => done('lost')
     const cancel = el('button', 'ghost', 'Cancel')
     cancel.type = 'button'
     cancel.onclick = () => done(null)
@@ -210,7 +215,7 @@ async function recover(rec) {
     row.append(go, lost, cancel)
     box.appendChild(row)
   })
-  return r
+  return r === 'lost' ? startOver() : r
 }
 
 async function startOver() {
