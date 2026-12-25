@@ -50,11 +50,11 @@ jobs:
       TEST_OPENSEARCH_URL: http://127.0.0.1:9200
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -91,7 +91,7 @@ jobs:
           echo "ok: MinIO live"
 
       # Azure Blob Storage, as Microsoft's own emulator.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: start Azurite
@@ -225,7 +225,7 @@ jobs:
       # matching SHA-256. Verified to fail on a one-byte truncation.
       # The suite reads what a person is shown, and what a person is shown is drawn in the browser from the page's data. So
       # the interface is drawn here too: ui/src/ssr.ts, built to one file, hands the suite the markup those views produce.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -287,8 +287,8 @@ jobs:
   ui:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -325,7 +325,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: migrations are numbered above main's highest
@@ -340,7 +340,7 @@ jobs:
   secrets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -389,8 +389,8 @@ jobs:
   chart:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
       - name: helm lint
         run: helm lint deploy/charts/hearth
       - name: render every way
@@ -399,7 +399,7 @@ jobs:
         run: scripts/chart-test-private-ai.sh
       - name: the publish verifies the index and heals a Pages timeout
         run: scripts/test-verify-chart-index.sh
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.27.5"
           cache: false

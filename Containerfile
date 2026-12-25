@@ -15,7 +15,7 @@ RUN npm ci --no-audit --no-fund
 COPY ui/ ./
 RUN npm run build
 
-FROM golang:1.26.12-alpine AS build
+FROM golang:1.27.5-alpine AS build
 
 # git is needed so the build stamps the real VCS revision into the binary.
 # /healthz reports it, which is how you tell what is actually deployed.

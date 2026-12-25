@@ -36,7 +36,7 @@ jobs:
     env:
       TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || (startsWith(github.ref, 'refs/tags/v') && github.ref_name || '') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
@@ -48,7 +48,7 @@ jobs:
           # head_branch can be a pull request's branch called v-something; only a real tag at that commit counts.
           [ "$(git rev-parse "refs/tags/$TAG^{commit}" 2>/dev/null)" = "${{ github.event.workflow_run.head_sha }}" ] || { echo "::error::$TAG is not a release tag at this commit"; exit 1; }
 
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         with: { version: v3.16.2 }
 
       - name: the tag matches the chart
@@ -126,7 +126,7 @@ jobs:
       # The App Store installs a chart only with a signature from its trusted key, and looks for it beside the archive. Signing here, in the same
       # push as the archive, means a new release installs the moment it is listed: the cron signer used to lag the publish by 7 to 17 minutes and
       # the Store answered "waiting for its signature" (v2.46.0, 2026-12-13). tools/storesign is flux-helm-charts' signer (a79c998), Go 1.27.
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.27.5"
           cache: false
