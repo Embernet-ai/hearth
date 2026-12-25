@@ -52,7 +52,23 @@
     // ---- reading the sheet ----
     var ev = null;
     function evaluator() { if (!ev) { ev = new S.Eval(grid, doc, active); } return ev; }
-    function show(m) { doc = m; grid = S.tabOf(doc, active) || (active = "", doc); }
+    // Someone who can only read a sheet still filters it with its slicers: their choice is theirs alone, kept in this browser, and never sent
+    var baseDoc = null, viewCrit = {};
+    try { viewCrit = JSON.parse(window.localStorage.getItem("hearth.sheet.slicers." + docId) || "{}") || {}; } catch (_) { viewCrit = {}; }
+    function saveViewCrit() { try { window.localStorage.setItem("hearth.sheet.slicers." + docId, JSON.stringify(viewCrit)); } catch (_) { /* a browser that keeps nothing keeps the choice for this visit */ } }
+    function withViewSlicers(m) {
+      if (canEdit || !Object.keys(viewCrit).length) { return m; }
+      function over(t) {
+        if (!(t.slicers || []).some(function (x) { return viewCrit[x.id]; })) { return t; }
+        var c = {}, k; for (k in t) { c[k] = t[k]; }
+        c.slicers = t.slicers.map(function (x) { if (!viewCrit[x.id]) { return x; } var y = clone(x); y.crit = clone(viewCrit[x.id]); return y; });
+        return c;
+      }
+      var top = over(m);
+      if (m.tabs && m.tabs.length) { if (top === m) { top = {}; for (var k in m) { top[k] = m[k]; } } top.tabs = m.tabs.map(over); }
+      return top;
+    }
+    function show(m) { baseDoc = m; doc = withViewSlicers(m); grid = S.tabOf(doc, active) || (active = "", doc); }
     function cellOf(a) { return grid.cells[a] || {}; }
     function rowsN() { return grid.rows; }
     function colsN() { return grid.cols; }
@@ -2490,7 +2506,17 @@
       var vals = Object.keys(counts).sort(function (x, y) { if (x === "") { return 1; } if (y === "") { return -1; } return x.localeCompare(y, undefined, { numeric: true }); });
       return { b: b, counts: counts, vals: vals, head: S.text(e.cell(S.addr(b.r1, sl.crit.c))) };
     }
-    function slicerEdit(sl, patch) { var n = clone(sl), k; for (k in patch) { n[k] = patch[k]; } send({ t: "slicer", id: sl.id, slicer: n }); }
+    function slicerEdit(sl, patch) {
+      var n = clone(sl), k; for (k in patch) { n[k] = patch[k]; }
+      if (!canEdit) {
+        // a reader's filter stays in their own view; resetting puts back the sheet's default
+        var base = null; (S.allTabs ? S.allTabs(baseDoc || doc) : [baseDoc || doc]).forEach(function (t) { (t.slicers || []).forEach(function (x) { if (x.id === sl.id) { base = x; } }); });
+        var nc = patch.crit || n.crit, bc = base ? (base.def || { c: base.crit.c }) : null;
+        if (!patch.crit || (bc && JSON.stringify(nc) === JSON.stringify(bc))) { delete viewCrit[sl.id]; } else { viewCrit[sl.id] = nc; }
+        saveViewCrit(); ev = null; show(baseDoc || doc); state.status = "Only you see this filter."; draw(); return;
+      }
+      send({ t: "slicer", id: sl.id, slicer: n });
+    }
     function slicerSummary(sl, d) {
       var off = (sl.crit.hide || []).length;
       if (sl.crit.kind) { return (COND_KINDS.filter(function (k) { return k[0] === sl.crit.kind; })[0] || ["", sl.crit.kind])[1] + (sl.crit.v1 ? " " + sl.crit.v1 : ""); }
@@ -2528,7 +2554,8 @@
       d.vals.slice(0, 500).forEach(function (t) { var rw = el("label", "sheet-fitem"), cb = el("input"); cb.type = "checkbox"; cb.checked = !off[t]; rw.appendChild(cb); rw.appendChild(document.createTextNode(" " + (t === "" ? "(Blanks)" : t) + " ")); rw.appendChild(el("span", "muted small", "(" + d.counts[t] + ")")); listEl.appendChild(rw); boxes.push({ t: t, cb: cb }); });
       all.addEventListener("click", function () { boxes.forEach(function (b) { b.cb.checked = true; }); }); none.addEventListener("click", function () { boxes.forEach(function (b) { b.cb.checked = false; }); });
       var ok = el("button", "ghost small primary", "Apply"), rs = el("button", "ghost small", "Reset to default"), df = el("button", "ghost small", "Set current filters as default");
-      [ok, rs, df].forEach(function (b) { b.type = "button"; panel.appendChild(b); });
+      [ok, rs, df].forEach(function (b) { b.type = "button"; if (b === df && !canEdit) { return; } panel.appendChild(b); });
+      if (!canEdit) { panel.appendChild(el("p", "small muted", "You can read this sheet, so this filter is yours alone. Other people keep seeing the sheet's own.")); }
       function current() {
         var nc = { c: sl.crit.c }, hide = [], listed = {};
         boxes.forEach(function (b) { listed[b.t] = true; if (!b.cb.checked) { hide.push(b.t); } });
