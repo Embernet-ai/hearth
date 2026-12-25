@@ -2328,6 +2328,52 @@
       });
       panel.appendChild(go);
     }
+    // ---- Format > Alternating colors: banding that follows the rows, made of conditional rules (a header rule, then odd and even rows) ----
+    function altRules(b, head, foot, hc, c1, c2, fc) {
+      var rules = [], top = b.r1 + (head ? 1 : 0), bot = b.r2 - (foot ? 1 : 0), id = "alt-" + ruleId();
+      function rng(r1, r2) { return S.addr(r1, b.c1) + ":" + S.addr(r2, b.c2); }
+      if (head) { rules.push({ id: id + "h", range: rng(b.r1, b.r1), kind: "formula", v1: "=TRUE", v2: "", look: { bg: hc, b: true } }); }
+      if (foot) { rules.push({ id: id + "f", range: rng(b.r2, b.r2), kind: "formula", v1: "=TRUE", v2: "", look: { bg: fc } }); }
+      if (top <= bot) {
+        var first = S.addr(top, b.c1);
+        rules.push({ id: id + "a", range: rng(top, bot), kind: "formula", v1: "=ISEVEN(ROW(" + first + ")-" + (top + 1) + ")", v2: "", look: { bg: c1 } });
+        rules.push({ id: id + "b", range: rng(top, bot), kind: "formula", v1: "=ISODD(ROW(" + first + ")-" + (top + 1) + ")", v2: "", look: { bg: c2 } });
+      }
+      return rules;
+    }
+    function alternatingPanel() {
+      if (!canEdit) { return; }
+      var b = cleanBlock();
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Alternating colors"));
+      var rng = input(S.addr(b.r1, b.c1) + ":" + S.addr(b.r2, b.c2)), head = el("input"), foot = el("input"), hc = colorIn("#1c7ed6"), c1 = colorIn("#ffffff"), c2 = colorIn("#e7f1fb"), fc = colorIn("#c5d9ee");
+      head.type = foot.type = "checkbox"; head.checked = true;
+      panel.appendChild(field("Range", rng)); panel.appendChild(checkRow("Header", head)); panel.appendChild(checkRow("Footer", foot));
+      var row2 = el("div", "sheet-panel-row"); [field("Header color", hc), field("Color 1", c1), field("Color 2", c2), field("Footer color", fc)].forEach(function (n) { row2.appendChild(n); }); panel.appendChild(row2);
+      var go = el("button", "ghost small primary", "Done"), off = el("button", "ghost small", "Remove alternating colors"); go.type = off.type = "button";
+      function drop() { (grid.cond || []).forEach(function (r) { if (/^alt-/.test(r.id)) { send({ t: "cf", id: r.id }); } }); }
+      go.addEventListener("click", function () {
+        var rs = S.rangesOf(rng.value.trim().toUpperCase());
+        if (!rs.length) { state.status = "Write the range like A1:D20."; draw(); return; }
+        drop(); altRules(rs[0], head.checked, foot.checked, hc.value, c1.value, c2.value, fc.value).forEach(function (r) { send({ t: "cf", cond: r }); }); panel.hidden = true; scroller.focus();
+      });
+      off.addEventListener("click", function () { drop(); panel.hidden = true; scroller.focus(); });
+      panel.appendChild(go); panel.appendChild(off);
+    }
+    // Data > Randomize range: the rows of the selection come back in a random order, each row keeping its cells together.
+    function randomizeRange() {
+      var s = norm(state.sel);
+      if (s.r1 === s.r2) { say2("Select two or more rows to randomize."); return; }
+      var rows = [], order = [], i, j, c, out = [];
+      for (i = s.r1; i <= s.r2; i++) { order.push(i); }
+      for (i = order.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); var t = order[i]; order[i] = order[j]; order[j] = t; }
+      order.forEach(function (from, k) {
+        for (c = s.c1; c <= s.c2; c++) {
+          var src = cellOf(S.addr(from, c)), item = { c: S.addr(s.r1 + k, c), v: src.v || "" };
+          if (from !== s.r1 + k) { if (src.f) { item.f = src.f; } else if (cellOf(item.c).f) { item.f = {}; } out.push(item); }
+        }
+      });
+      setCells(out);
+    }
     function selectAll() { state.sel = { r: 0, c: 0, r2: rowsN() - 1, c2: colsN() - 1 }; draw(); }
 
     // ---- small commands the toolbar and menus share ----
@@ -2551,11 +2597,12 @@
         submenu(p, "Table", function (sp, q) { row(sp, "Rename the table", "", renameTable, false, q); row(sp, "Banded rows on or off", "", bandTable, false, q); row(sp, "Remove the table", "", removeTable, false, q); }, pth); sep(p);
         selSub(p, "Borders", "Borders/Borders", pth); ctl(p, "Borders/Border style", "Border style"); ctl(p, "Borders/Border color", "Border color"); sep(p);
         K(p, "Rules/Format rules", "Conditional formatting", "", pth); sep(p);
+        row(p, "Alternating colors", "", alternatingPanel, false, pth);
         row(p, "Tab color", "", function () { tabColorPanel(active); }, false, pth);
         row(p, "Clear formatting", "Ctrl+\\", clearFormats, false, pth);
       }],
       ["Data", function (p, pth) {
-        selSub(p, "Sort range", "Data/Sort", pth); sep(p);
+        selSub(p, "Sort range", "Data/Sort", pth); row(p, "Randomize range", "", randomizeRange, false, pth); sep(p);
         K(p, "Filter/Filter", "Create a filter", "", pth); K(p, "Filter/Filter views", "Filter views", "", pth); sep(p);
         K(p, "Filter/Pivot table", "Pivot table", "", pth); K(p, "Filter/Named ranges", "Named ranges", "", pth); K(p, "Filter/Protect", "Protect sheets and ranges", "", pth); sep(p);
         K(p, "Rules/Validation", "Data validation", "", pth); sep(p);
