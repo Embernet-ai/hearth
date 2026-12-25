@@ -51,6 +51,8 @@ type Format struct {
 	// date, file), with Hr as where the chip goes. The cell's value is the text it shows.
 	Hr   string `json:"hr,omitempty"`
 	Chip string `json:"chip,omitempty"`
+	// Dir is the direction the text of the cell runs: rtl or ltr; empty follows what is typed.
+	Dir string `json:"dir,omitempty"`
 }
 
 // safeLink says whether an address may be written into a link: a web address, a mailto: address, or a place in the sheet.
@@ -148,12 +150,18 @@ type Grid struct {
 	Name string `json:"name,omitempty"`
 	ID   string `json:"id,omitempty"`
 	// Color is the color of the tab's label, #rrggbb; empty is none.
-	Color string  `json:"tc,omitempty"`
-	Tabs  []*Grid `json:"tabs,omitempty"`
+	Color string `json:"tc,omitempty"`
+	// Dir is rtl for a sheet whose columns run right to left (Google's Direction button); empty is left to right.
+	Dir  string  `json:"dir,omitempty"`
+	Tabs []*Grid `json:"tabs,omitempty"`
 	// Names are the sheet's named ranges; the first tab holds them for every tab.
 	Names []Named `json:"names,omitempty"`
 	// Print is how the sheet prints; the first tab holds it for every tab (printsetup.go).
 	Print *PrintSetup `json:"print,omitempty"`
+	// Settings are File > Settings, the theme and the sheet direction; the first tab holds them (settings.go).
+	Settings *Settings `json:"settings,omitempty"`
+	// Funcs are the named functions; the first tab holds them for every tab (namedfuncs.go).
+	Funcs []NamedFunc `json:"funcs,omitempty"`
 
 	// feeds are the answers to what IMPORT and AI formulas asked for; the first tab holds them for every tab (feeds.go).
 	feeds *Feeds
@@ -332,6 +340,12 @@ type Op struct {
 	PrintSetup *PrintSetup `json:"ps,omitempty"`
 	// Note is the text of a note edit, for the cell named by ID; empty lifts the note.
 	Note string `json:"note,omitempty"`
+	// Func is the named function a func edit sets; absent, the edit removes the one named by ID.
+	Func *NamedFunc `json:"func,omitempty"`
+	// Settings is what a settings edit sets; absent, the edit returns every setting to its default.
+	Settings *Settings `json:"settings,omitempty"`
+	// Dir is the direction a dir edit sets for the tab: rtl, or empty for left to right.
+	Dir string `json:"dir,omitempty"`
 	// Color is the tab color a tabcolor edit sets, #rrggbb, or empty to clear it.
 	Color string `json:"color,omitempty"`
 }
@@ -426,6 +440,10 @@ func (g *Grid) Apply(op Op) error {
 		return nil
 	case "noop":
 		return nil
+	case "settings":
+		return g.setSettings(op)
+	case "func":
+		return g.setFunc(op)
 	case "name":
 		return g.setNamed(op)
 	case "tabcolor":
@@ -636,6 +654,12 @@ func (g *Grid) applyIn(op Op) error {
 		}
 		g.Fr, g.Fc = op.Rows, op.Cols
 		return nil
+	case "dir":
+		if op.Dir != "" && op.Dir != "rtl" {
+			return ErrBad
+		}
+		g.Dir = op.Dir
+		return nil
 	case "merge":
 		return g.mergeBlock(op)
 	case "sort":
@@ -688,6 +712,9 @@ func (g *Grid) applyIn(op Op) error {
 					}
 					if f.Rot < -90 || f.Rot > 90 {
 						return ErrBad // a text angle is from 90 degrees down to 90 up
+					}
+					if f.Dir != "" && f.Dir != "rtl" && f.Dir != "ltr" {
+						return ErrBad
 					}
 					if (f.Hr != "" && !safeLink(f.Hr)) || (f.Chip != "" && f.Chip != "person" && f.Chip != "date" && f.Chip != "file") {
 						return ErrBad

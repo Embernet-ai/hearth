@@ -922,6 +922,20 @@ func RunQuery(data *Arr, src string, headerRows int) (*Arr, string) {
 	for _, o := range outs {
 		result = append(result, o.vals...)
 	}
+	// the format clause: each column named in it shows its numbers and dates under the pattern
+	for ci, s := range sel {
+		for _, f := range st.formats {
+			if f.e.label() != s.label() {
+				continue
+			}
+			code := queryFormatCode(f.s)
+			for i := ci; i < len(result); i += width {
+				if result[i].K == 'n' {
+					result[i].Fmt = code
+				}
+			}
+		}
+	}
 	rowsN := len(result) / width
 	if len(outs) == 0 {
 		return nil, ErrNA
@@ -1033,3 +1047,51 @@ func pivotResult(st *qstmt, sel []*qexpr, rows []qrow, headerRows int, heads []s
 }
 
 func nowUTC() time.Time { return time.Now().UTC() }
+
+// queryFormatCode turns a pattern of the Google query language (ICU number patterns and date patterns such as
+// yyyy-MM-dd, MM/dd/yyyy, HH:mm:ss or hh:mm a) into the format code the sheet's number formats read.
+func queryFormatCode(p string) string {
+	isDate := regexp.MustCompile(`[yMdHhsa]`).MatchString(strings.NewReplacer("'", "").Replace(regexp.MustCompile(`'[^']*'`).ReplaceAllString(p, "")))
+	if !isDate {
+		return p
+	}
+	// MM is the month and mm the minute in this language, the reverse of the sheet's codes where mm follows hh or precedes ss
+	var b strings.Builder
+	rs := []rune(p)
+	inQuote := false
+	for i := 0; i < len(rs); i++ {
+		c := rs[i]
+		if c == '\'' {
+			inQuote = !inQuote
+			b.WriteRune('"')
+			continue
+		}
+		if inQuote {
+			b.WriteRune(c)
+			continue
+		}
+		j := i
+		for j < len(rs) && rs[j] == c {
+			j++
+		}
+		run := string(rs[i:j])
+		switch c {
+		case 'M':
+			b.WriteString(strings.Repeat("m", j-i))
+		case 'm':
+			b.WriteString(strings.Repeat("m", j-i))
+		case 'a':
+			b.WriteString("AM/PM")
+		case 'E':
+			if j-i >= 4 {
+				b.WriteString("dddd")
+			} else {
+				b.WriteString("ddd")
+			}
+		default:
+			b.WriteString(run)
+		}
+		i = j - 1
+	}
+	return b.String()
+}

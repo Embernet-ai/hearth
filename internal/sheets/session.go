@@ -164,6 +164,9 @@ func (s *Session) Get(tab, a string) string {
 	v := s.ts.eval(g).Cell(a)
 	switch v.K {
 	case 'n':
+		if v.Fmt != "" {
+			return "n" + strconv.FormatFloat(v.N, 'g', -1, 64) + string(sepField) + v.Fmt
+		}
 		return "n" + strconv.FormatFloat(v.N, 'g', -1, 64)
 	case 's':
 		return "s" + v.S

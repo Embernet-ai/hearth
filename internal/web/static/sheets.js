@@ -232,7 +232,7 @@
     var t = tabList(root);
     // the rules ride with the shape: conditional formatting and validation read cells, so the engine needs them
     function ruled(x) { return { id: x.id, name: x.name, rows: x.rows, cols: x.cols, cond: x.cond, valid: x.valid, pivots: x.pivots }; }
-    var top = ruled(root); delete top.id; top.names = root.names;
+    var top = ruled(root); delete top.id; top.names = root.names; top.funcs = root.funcs; top.settings = root.settings;
     top.tabs = t.slice(1).map(ruled);
     return JSON.stringify(top);
   }
@@ -257,6 +257,7 @@
   }
   // sync makes the Go side hold root, sending the whole sheet when its shape changed and the changed cells when not
   function sync(root) {
+    if (engine.frozen && engine.root) { return true; }
     if (engine.root === root) { return true; }
     var shape = shapeOf(root), r;
     try {
@@ -269,8 +270,16 @@
     } catch (_) { engine.root = null; return false; }
     if (r === "!") { engine.root = null; return false; }
     engine.root = root; engine.shape = shape; engine.spills = parseInt(r, 10) || 0;
+    if (engine.thaw) { engine.thaw = false; engine.frozen = engine.manual; }
     return true;
   }
+  // Manual calculation (File > Settings): the engine keeps the answers it last worked out, whatever is edited, until calcNow
+  function setManual(root, on) {
+    engine.manual = !!on;
+    if (!on) { engine.frozen = false; return; }
+    if (!engine.frozen && engine.ready) { if (sync(root)) { engine.frozen = true; } }
+  }
+  function calcNow() { engine.frozen = false; engine.root = null; engine.thaw = true; }
   // wanted is what the formulas of root asked for from outside the sheet (IMPORT and AI), not yet answered; feed hands answers back
   function wanted(root) {
     if (!engine.ready || typeof window.hearthSheetsWanted !== "function" || !sync(root)) { return []; }
@@ -286,7 +295,7 @@
   function engineValue(r) {
     if (r === "") { return null; }
     var k = r.charAt(0), rest = r.slice(1);
-    if (k === "n") { var f = parseFloat(rest); return isNaN(f) ? err(E.NUM) : num(f); }
+    if (k === "n") { var fi = rest.indexOf("\x1f"), f = parseFloat(fi < 0 ? rest : rest.slice(0, fi)), nv = isNaN(f) ? err(E.NUM) : num(f); if (fi >= 0 && nv.k === "n") { nv.fm = rest.slice(fi + 1); } return nv; }
     if (k === "s") { return txt(rest); }
     if (k === "b") { return bool(rest === "1"); }
     return err(rest);
@@ -590,6 +599,21 @@
   // writes it, so the page and the server show the same text for every format code; the few plain codes below answer
   // until the engine has loaded.
   function formatted(v, f) {
+    var r = formattedRaw(v, f);
+    if (locale !== "en-US" && v && v.k === "n" && !(f && /[ydhs]/i.test(String(f.fmt || "").replace(/\[[^\]]*\]/g, "")))) { r = { t: localize(r.t), c: r.c }; }
+    return r;
+  }
+  var locale = "en-US";
+  function setLocale(l) { locale = l || "en-US"; }
+  // the decimal and thousands marks of a locale, as internal/sheets/settings.go writes them
+  function localize(t) {
+    var l = locale, base = l.split("-")[0], dec = ".", th = ",";
+    if (["de", "es", "it", "pt", "nl", "tr", "pl", "ru", "sv", "fr"].indexOf(base) >= 0) { dec = ","; th = "."; if (l === "es-MX") { dec = "."; th = ","; } else if (l === "fr-FR" || l === "sv-SE" || l === "ru-RU" || l === "pl-PL") { th = "\u202f"; } else if (l === "pt-PT") { th = "\u00a0"; } }
+    if (dec === ".") { return t; }
+    return t.replace(/[.,]/g, function (ch) { return ch === "." ? dec : th; });
+  }
+  function formattedRaw(v, f) {
+    if ((!f || !f.fmt) && v && v.k === "n" && v.fm) { f = { fmt: v.fm }; } // a number QUERY's format clause gave its own pattern
     if (!f || !f.fmt || (v.k !== "n" && v.k !== "s")) { return { t: text(v), c: "" }; }
     if (engine.ready && typeof window.hearthSheetsFormat === "function") {
       var r = window.hearthSheetsFormat(f.fmt, v.k, v.n || 0, v.s || ""), i = r.indexOf("\x1f");
@@ -787,6 +811,10 @@
         return true;
       }
       case "name": setNamed(root, op); return true;
+      case "func": setFunc(root, op); return true;
+      case "settings":
+        if (op.settings) { if (!validSettings(op.settings)) { throw new Error("bad edit"); } root.settings = clone(op.settings); } else { delete root.settings; }
+        return true;
       case "noop": return true;
     }
     return false;
@@ -824,7 +852,7 @@
     movePivots(g, row, op.t === "del", op.at, op.n, true, selfName);
   }
   // apply returns a new grid; the one it is given is left as it was.
-  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0, filter: op.filter, pivot: op.pivot, named: op.named, prot: op.prot, table: op.table, note: op.note, ps: op.ps, color: op.color }; }
+  function norm(op) { return { t: op.t, cells: op.cells, axis: op.axis, at: op.at || 0, n: op.n || 0, col: op.col, px: op.px || 0, chart: op.chart, id: op.id, tab: op.tab || "", name: op.name, merge: op.merge, un: op.un, cond: op.cond, rule: op.rule, keys: op.keys, header: op.header, rows: op.rows || 0, cols: op.cols || 0, filter: op.filter, pivot: op.pivot, named: op.named, prot: op.prot, table: op.table, note: op.note, ps: op.ps, color: op.color, func: op.func, settings: op.settings, dir: op.dir, slicer: op.slicer, notify: op.notify, tview: op.tview }; }
   // ---- merged blocks and the frozen edge ----
   // shiftSpan moves the span lo..hi for a row or column insert or delete; null when a delete takes all of it
   function shiftSpan(lo, hi, del, at, n) {
@@ -1101,6 +1129,34 @@
     if (!replaced && op.named) { if (out.length >= 500) { throw new Error("bad edit"); } var n2 = clone(op.named); n2.id = id; out.push(n2); }
     setList(root, "names", out);
   }
+  // ---- named functions (internal/sheets/namedfuncs.go) and settings (settings.go) ----
+  var LOCALES = ["en-US", "en-GB", "en-CA", "en-AU", "de-DE", "fr-FR", "es-ES", "es-MX", "it-IT", "pt-BR", "pt-PT", "nl-NL", "sv-SE", "ja-JP", "zh-CN", "ko-KR", "ru-RU", "pl-PL", "tr-TR", "he-IL", "ar-SA"];
+  function validSettings(s) {
+    if (s.locale && LOCALES.indexOf(s.locale) < 0) { return false; }
+    if (s.calc && s.calc !== "auto" && s.calc !== "manual") { return false; }
+    if (s.zone) { if (s.zone.length > 60) { return false; } try { new Intl.DateTimeFormat("en", { timeZone: s.zone }); } catch (_) { return false; } }
+    var t = s.theme;
+    if (t) {
+      if ((t.name || "").length > 60 || (t.font || "").length > 80 || /[{};<>"']/.test(t.font || "") || (t.colors || []).length > 8) { return false; }
+      for (var i = 0; i < (t.colors || []).length; i++) { if (!/^#[0-9a-fA-F]{6}$/.test(t.colors[i])) { return false; } }
+    }
+    return true;
+  }
+  function setFunc(root, op) {
+    var id = op.id || (op.func && op.func.id) || "";
+    if (!id || id.length > 40) { throw new Error("bad edit"); }
+    var f = op.func;
+    if (f) {
+      if (!validName(f.name) || !f.body || f.body.length > 5000 || (f.desc || "").length > 300 || (f.args || []).length > 20) { throw new Error("bad edit"); }
+      var seen = {};
+      (f.args || []).forEach(function (a) { if (!validName(a) || seen[a.toUpperCase()]) { throw new Error("bad edit"); } seen[a.toUpperCase()] = 1; });
+      (root.funcs || []).forEach(function (x) { if (x.id !== id && x.name.toLowerCase() === f.name.toLowerCase()) { throw new Error("bad edit"); } });
+    }
+    var out = [], replaced = false;
+    (root.funcs || []).forEach(function (x) { if (x.id !== id) { out.push(x); return; } replaced = true; if (f) { var n = clone(f); n.id = id; out.push(n); } });
+    if (!replaced && f) { if (out.length >= 200) { throw new Error("bad edit"); } var n2 = clone(f); n2.id = id; out.push(n2); }
+    setList(root, "funcs", out);
+  }
   function moveNames(root, row, del, at, n, tab) {
     var out = [];
     (root.names || []).forEach(function (x) { x.range = rewriteRefs(x.range, row, del, at, n, false, tab); if (x.range.indexOf("#REF!") < 0) { out.push(x); } });
@@ -1297,6 +1353,10 @@
         if (op.ps) { var okp = { o: ["l", "p"], p: ["a4", "letter", "legal", "a3"], fit: ["width"], m: ["narrow", "normal", "wide"] }, kk2; for (kk2 in okp) { if (op.ps[kk2] && okp[kk2].indexOf(op.ps[kk2]) < 0) { throw new Error("bad edit"); } } if (op.ps.pct && (op.ps.pct < 25 || op.ps.pct > 200)) { throw new Error("bad edit"); } root.print = clone(op.ps); } else { delete root.print; }
         break;
       case "note": setNote(g, op); break;
+      case "dir":
+        if (op.dir && op.dir !== "rtl") { throw new Error("bad edit"); }
+        if (op.dir) { g.dir = op.dir; } else { delete g.dir; }
+        break;
       case "tabcolor":
         if (op.color && !/^#[0-9a-fA-F]{6}$/.test(op.color)) { throw new Error("bad edit"); }
         if (op.color) { g.tc = op.color; } else { delete g.tc; }
@@ -1585,7 +1645,7 @@
   window.HearthSheets = {
     colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
     Eval: Eval, loadEngine: loadEngine, wanted: wanted, feed: feed, fromTyped: fromTyped, text: text, display: display, formatted: formatted, drawnOf: drawnOf, rangesOf: rangesOf, ruleAt: ruleAt, shiftFormula: shiftFormula, fillSeries: fillSeries, smartFill: smartFill,
-    rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, validName: validName, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, trimText: trimText, SEPS: SEPS, detectSeparator: detectSeparator, splitText: splitText, uniqueRows: uniqueRows, emptyGrid: emptyGrid,
+    rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, validName: validName, setManual: setManual, setLocale: setLocale, calcNow: calcNow, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, trimText: trimText, SEPS: SEPS, detectSeparator: detectSeparator, splitText: splitText, uniqueRows: uniqueRows, emptyGrid: emptyGrid,
     MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
   };
 })();

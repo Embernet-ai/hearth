@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"syscall/js"
+	_ "time/tzdata" // the sheet's time zone setting needs the zone names in the browser too
 
 	"github.com/Embernet-ai/hearth/internal/sheets"
 )
