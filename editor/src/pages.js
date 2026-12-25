@@ -134,7 +134,7 @@ function editable(cls, shown, raw, placeholder, canEdit, commit) {
 function sectionsOf(doc) {
   const out = []
   doc.descendants((n, pos) => {
-    if (n.type.name === 'sectionBreak') out.push({ pos, header: n.attrs.header, footer: n.attrs.footer, restart: n.attrs.restart })
+    if (n.type.name === 'sectionBreak') out.push({ pos, header: n.attrs.header, footer: n.attrs.footer, restart: n.attrs.restart, hmargin: n.attrs.hmargin, fmargin: n.attrs.fmargin })
     return n.type.name !== 'sectionBreak'
   })
   return out
@@ -155,7 +155,9 @@ function sectionInfo(doc, st) {
   }
   return (n) => {
     const c = per[Math.min(Math.max(1, n), st.total)] || 0
-    const out = { c, header: null, footer: null, num: null }
+    const out = { c, header: null, footer: null, num: null, hmargin: null, fmargin: null }
+    for (let i = c; i >= 1; i--) if (secs[i - 1].hmargin != null) { out.hmargin = secs[i - 1].hmargin; break }
+    for (let i = c; i >= 1; i--) if (secs[i - 1].fmargin != null) { out.fmargin = secs[i - 1].fmargin; break }
     for (const kind of ['header', 'footer']) {
       for (let i = c; i >= 1; i--) if (secs[i - 1][kind] != null) { out[kind] = { text: secs[i - 1][kind], pos: secs[i - 1].pos }; break }
     }
@@ -179,6 +181,12 @@ function bar(kind, page, n, total, canEdit, ctx, si) {
   const cell = editable('rd-hf rd-hf-' + kind, fill(raw, shownN, total, sec && sec.num != null ? 1 : page.start), raw, kind === 'header' ? 'Header' : 'Footer', canEdit, commit)
   cell.style.textAlign = b.align
   cell.dataset.page = String(n)
+  // the distance from the sheet's edge, the way Docs sets it per section or for the whole document; a removed header or footer draws nothing
+  const m = kind === 'header' ? (sec && sec.hmargin != null ? sec.hmargin : b.margin) : sec && sec.fmargin != null ? sec.fmargin : b.margin
+  cell.style.alignItems = kind === 'header' ? 'flex-start' : 'flex-end'
+  if (kind === 'header') cell.style.paddingTop = Math.round(m * DPI) + 'px'
+  else cell.style.paddingBottom = Math.round(m * DPI) + 'px'
+  if (b.off) cell.style.display = 'none'
   return cell
 }
 

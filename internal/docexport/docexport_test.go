@@ -580,3 +580,34 @@ func TestTableAlignmentCellPaddingAndVerticalAlignTravelThroughDocx(t *testing.T
 		t.Errorf("docx read lost table properties: %v %v", tb.Attrs, c.Attrs)
 	}
 }
+
+func TestHeaderMarginRoundTrip(t *testing.T) {
+	doc := &Node{Type: "doc", Attrs: map[string]any{"page": map[string]any{
+		"header": map[string]any{"text": "Top", "margin": 0.25},
+		"footer": map[string]any{"text": "gone", "off": true, "margin": 9.0},
+	}}, Content: []*Node{{Type: "paragraph"}}}
+	p := PageOf(doc)
+	if p.Header.Margin != 0.25 || p.Footer.Margin != 5 {
+		t.Fatalf("margins %v %v", p.Header.Margin, p.Footer.Margin)
+	}
+	if p.Footer.Text != "" || !p.Footer.Off {
+		t.Fatalf("removed footer still has text %q", p.Footer.Text)
+	}
+	if PageOf(&Node{Type: "doc"}).Footer.Margin != 0.5 {
+		t.Fatal("default footer margin is half an inch")
+	}
+}
+
+func TestCoverImageIsThePictureThatOpensAFile(t *testing.T) {
+	doc, err := Parse(`{"type":"doc","content":[{"type":"cover","attrs":{"src":"/f/1.png","y":30}},{"type":"paragraph","content":[{"type":"text","text":"Body"}]}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := doc.Content[0]
+	if first.Type != "paragraph" || len(first.Content) != 1 || first.Content[0].Type != "image" || first.Content[0].str("src") != "/f/1.png" {
+		t.Fatalf("cover became %+v", first)
+	}
+	if !strings.Contains(Text(doc), "Body") {
+		t.Fatal("body lost")
+	}
+}

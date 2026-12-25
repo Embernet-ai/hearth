@@ -5,7 +5,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test/roundtrip.mjs && node test/convert.mjs && node test/collab.mjs && node test/collab-session.mjs && node test/suggest.mjs && node test/pages.mjs && node test/indent.mjs && node test/listen.mjs && node test/grammar.mjs && node test/voice.mjs && node test/voicejoin.mjs && node test/paste.mjs && node test/chords.mjs && node test/collab-signout.mjs && node test/inputtools.mjs && node test/sheetscleanup.mjs && node test/parafmt.mjs"
+    "test": "node test/roundtrip.mjs && node test/convert.mjs && node test/collab.mjs && node test/collab-session.mjs && node test/suggest.mjs && node test/pages.mjs && node test/indent.mjs && node test/listen.mjs && node test/grammar.mjs && node test/voice.mjs && node test/voicejoin.mjs && node test/paste.mjs && node test/chords.mjs && node test/collab-signout.mjs && node test/inputtools.mjs && node test/sheetscleanup.mjs && node test/parafmt.mjs && node test/pagenum.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "5.3.2",

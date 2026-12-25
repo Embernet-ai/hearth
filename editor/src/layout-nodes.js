@@ -14,7 +14,7 @@ export const PAPER = {
   executive: { name: 'Executive (7.25 x 10.5 in)', w: 7.25, h: 10.5 },
 }
 
-const bar = (align) => ({ text: '', first: '', even: '', diffFirst: false, oddEven: false, align })
+const bar = (align) => ({ text: '', first: '', even: '', diffFirst: false, oddEven: false, align, margin: 0.5, off: false })
 
 // The page setup of a document that has none: what Docs gives a new one (Letter, portrait, one inch all round, pages; the page takes the color of the theme until one is chosen).
 export const PAGE_DEFAULT = {
@@ -65,6 +65,8 @@ export function pageOf(doc) {
     b.align = ['left', 'center', 'right'].includes(b.align) ? b.align : PAGE_DEFAULT[k].align
     for (const t of ['text', 'first', 'even']) b[t] = typeof b[t] === 'string' ? b[t].slice(0, 500) : ''
     b.diffFirst = !!b.diffFirst
+    b.margin = num(b.margin, 0.5, 0, 5)
+    b.off = !!b.off
     b.oddEven = !!b.oddEven
   }
   return p
@@ -111,6 +113,8 @@ export const SectionBreak = Node.create({
     return {
       header: { default: null, parseHTML: (el) => el.getAttribute('data-header'), renderHTML: (a) => (a.header == null ? {} : { 'data-header': a.header }) },
       footer: { default: null, parseHTML: (el) => el.getAttribute('data-footer'), renderHTML: (a) => (a.footer == null ? {} : { 'data-footer': a.footer }) },
+      hmargin: { default: null, parseHTML: (el) => (el.hasAttribute('data-hmargin') ? +el.getAttribute('data-hmargin') : null), renderHTML: (a) => (a.hmargin == null ? {} : { 'data-hmargin': String(a.hmargin) }) },
+      fmargin: { default: null, parseHTML: (el) => (el.hasAttribute('data-fmargin') ? +el.getAttribute('data-fmargin') : null), renderHTML: (a) => (a.fmargin == null ? {} : { 'data-fmargin': String(a.fmargin) }) },
       restart: { default: null, parseHTML: (el) => (el.hasAttribute('data-restart') ? +el.getAttribute('data-restart') : null), renderHTML: (a) => (a.restart == null ? {} : { 'data-restart': String(a.restart) }) },
     }
   },

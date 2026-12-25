@@ -28,6 +28,8 @@ var Actions = map[string]string{
 	"summarize": "Summarize the text in a short paragraph that keeps its main points.",
 	"refine":    "Change the text the way the person asks.",
 	"complete":  "Continue the sentence the person is typing.",
+	"match":     "Rewrite the text so it reads in the writing style of the sample the person gave, keeping every fact and the meaning.",
+	"improve":   "Improve the whole document the way the person asks: its clarity, structure and formatting, from the point of view of the persona they name when they name one. Return the whole improved document in Markdown, with its headings, lists and tables. Keep every fact.",
 	"define":    "Define the word or phrase the way a dictionary does: its part of speech, then up to three short numbered meanings in plain words, then one example sentence for the first meaning. Use the sense that fits the surrounding text when it is given.",
 }
 
@@ -37,7 +39,15 @@ type Request struct {
 	Prompt  string // the person's own words
 	Text    string // the selection to change, or the document to summarize
 	Context string // the rest of the document, to write in its voice
+	Style   string // a sample of writing to match: another document's text
+	Persona string // who the document is improved for or by ("a plant manager"), for improve
+	Sources []Source
 }
+
+// Source is a document the person chose to write from: its title and its words.
+type Source struct{ Title, Text string }
+
+const maxSource = 6000
 
 func clip(s string, n int) string {
 	if len(s) > n {
@@ -56,6 +66,7 @@ func Assist(ctx context.Context, c Complete, r Request) (string, error) {
 		return "", AskError(fmt.Sprintf("%q is not something the assistant does here", r.Action))
 	}
 	r.Prompt, r.Text, r.Context = strings.TrimSpace(clip(r.Prompt, 4000)), strings.TrimSpace(clip(r.Text, maxText)), strings.TrimSpace(clip(r.Context, maxContext))
+	r.Style, r.Persona = strings.TrimSpace(clip(r.Style, 4000)), strings.TrimSpace(clip(r.Persona, 200))
 	if r.Action == "complete" {
 		return complete(ctx, c, r)
 	}
@@ -68,20 +79,50 @@ func Assist(ctx context.Context, c Complete, r Request) (string, error) {
 		if r.Prompt == "" || r.Text == "" {
 			return "", AskError("select some text and say how to change it")
 		}
+	case "match":
+		if r.Style == "" {
+			return "", AskError("choose a document to take the writing style from first")
+		}
+		if r.Text == "" {
+			return "", AskError("select some text first")
+		}
+	case "improve":
+		if r.Text == "" {
+			return "", AskError("there is nothing in the document to improve yet")
+		}
 	default:
 		if r.Text == "" {
 			return "", AskError("select some text first")
 		}
 	}
 	sys := "You are the writing assistant inside a company's document editor. " + instr + outputRule
-	if r.Action != "write" && r.Action != "bulletize" && r.Action != "refine" && r.Action != "define" {
+	if r.Action != "write" && r.Action != "bulletize" && r.Action != "refine" && r.Action != "define" && r.Action != "improve" && r.Action != "match" {
 		sys += " Keep the text's form: a paragraph stays one paragraph of plain sentences, with no heading, label, title or list added."
 	}
 	var u strings.Builder
 	if r.Context != "" && (r.Action == "write" || r.Action == "refine") {
 		u.WriteString("The document so far, for tone and context:\n<<<\n" + r.Context + "\n>>>\n\n")
 	}
+	if r.Style != "" && r.Action != "complete" {
+		u.WriteString("A sample of the writing style to match:\n<<<\n" + r.Style + "\n>>>\n\n")
+	}
+	for i, so := range r.Sources {
+		if i >= 5 {
+			break
+		}
+		u.WriteString("Source " + fmt.Sprint(i+1) + ", " + clip(so.Title, 200) + ". Write only from what the sources say:\n<<<\n" + strings.TrimSpace(clip(so.Text, maxSource)) + "\n>>>\n\n")
+	}
 	switch r.Action {
+	case "improve":
+		if r.Persona != "" {
+			u.WriteString("The persona: " + r.Persona + "\n")
+		}
+		if r.Prompt != "" {
+			u.WriteString("What to change: " + r.Prompt + "\n")
+		}
+		u.WriteString("\nThe document:\n<<<\n" + r.Text + "\n>>>")
+	case "match":
+		u.WriteString("The text to rewrite:\n<<<\n" + r.Text + "\n>>>")
 	case "write":
 		u.WriteString("What to write: " + r.Prompt)
 		if r.Text != "" {

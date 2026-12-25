@@ -173,3 +173,29 @@ func TestDefineAsksForAMeaningOfTheSelectedWord(t *testing.T) {
 		t.Error("define with no word should be refused")
 	}
 }
+
+func TestStyleSourcesPersonaReachTheModel(t *testing.T) {
+	var sys, user string
+	spy := func(_ context.Context, _, s, u string) (string, error) { sys, user = s, u; return "ok", nil }
+	_, err := Assist(context.Background(), spy, Request{Action: "write", Prompt: "an intro", Style: "Short lines. Plain words.", Sources: []Source{{Title: "Plant manual", Text: "Belts get checked weekly."}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Short lines. Plain words.", "Plant manual", "Belts get checked weekly.", "Write only from what the sources say"} {
+		if !strings.Contains(user, want) {
+			t.Errorf("the model was not given %q: %s", want, user)
+		}
+	}
+	if _, err := Assist(context.Background(), spy, Request{Action: "improve", Text: "A long wall of text.", Persona: "a plant manager", Prompt: "turn the list into a table"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(user, "a plant manager") || !strings.Contains(user, "turn the list into a table") || !strings.Contains(sys, "Improve the whole document") {
+		t.Errorf("improve lost its persona or ask: %s / %s", sys, user)
+	}
+	if _, err := Assist(context.Background(), spy, Request{Action: "match", Text: "hi"}); err == nil {
+		t.Error("match without a style sample should ask for one")
+	}
+	if _, err := Assist(context.Background(), spy, Request{Action: "improve"}); err == nil {
+		t.Error("improve of an empty document should say so")
+	}
+}

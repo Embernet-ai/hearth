@@ -142,7 +142,11 @@ func (s *Server) postDocAssist(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such document"})
 		return
 	}
-	var b struct{ Action, Prompt, Text, Context string }
+	var b struct {
+		Action, Prompt, Text, Context, Style, Persona string
+		StyleDoc                                      string   `json:"styleDoc"`
+		SourceDocs                                    []string `json:"sourceDocs"`
+	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&b); err != nil {
 		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
 		return
@@ -156,9 +160,25 @@ func (s *Server) postDocAssist(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": off, "off": true})
 		return
 	}
+	// a document chosen as the style or as a source is read as the person asking, so what they cannot open is never sent to the model
+	style := b.Style
+	if b.StyleDoc != "" {
+		if _, t, ok := s.docWords(r, id, b.StyleDoc); ok {
+			style = t
+		}
+	}
+	var sources []docassist.Source
+	for _, sid := range b.SourceDocs {
+		if len(sources) >= 5 {
+			break
+		}
+		if title, t, ok := s.docWords(r, id, sid); ok {
+			sources = append(sources, docassist.Source{Title: title, Text: t})
+		}
+	}
 	ctx, stop := s.assistContext(r)
 	defer stop()
-	text, err := docassist.Assist(ctx, s.docComplete(r, id), docassist.Request{Action: b.Action, Prompt: b.Prompt, Text: b.Text, Context: b.Context})
+	text, err := docassist.Assist(ctx, s.docComplete(r, id), docassist.Request{Action: b.Action, Prompt: b.Prompt, Text: b.Text, Context: b.Context, Style: style, Persona: b.Persona, Sources: sources})
 	if err != nil {
 		var ask docassist.AskError
 		if errors.As(err, &ask) {
@@ -300,4 +320,45 @@ func (s *Server) postDocAssistReply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeJSON(w, http.StatusOK, map[string]string{"text": text})
+}
+
+// docWords reads the words of a document the person can open: its title and its text. A document they cannot open is not found.
+func (s *Server) docWords(r *http.Request, id *auth.Identity, docID string) (string, string, bool) {
+	d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, docID)
+	if err != nil || d.Kind != docs.KindDoc {
+		return "", "", false
+	}
+	if d.BodyFormat == docs.BodyRich {
+		n, err := docexport.Parse(d.Body)
+		if err != nil {
+			return "", "", false
+		}
+		return d.Title, docexport.Text(n), true
+	}
+	return d.Title, d.Body, true
+}
+
+// getDocAssistSources lists the documents the person can open, for choosing a writing style or sources for the assistant.
+func (s *Server) getDocAssistSources(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if _, _, ok := s.canEditDoc(r, id, r.PathValue("id")); !ok {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such document"})
+		return
+	}
+	list, err := s.docs.List(r.Context(), id.OrgID, id.Subjects, docs.ListParams{Kind: docs.KindDoc, Limit: 200})
+	if err != nil {
+		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the documents could not be listed"})
+		return
+	}
+	type item struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+	}
+	out := []item{}
+	for _, d := range list {
+		if d.ID != r.PathValue("id") {
+			out = append(out, item{d.ID, d.Title})
+		}
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"documents": out})
 }

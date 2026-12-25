@@ -7,6 +7,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { markdownToRich } from './convert.js'
 import { Reader, narrationInfo, savedNarrator, saveNarrator } from './narrate.js'
+import { cleanRate, cleanSize, cleanColor, readTime } from './listen.js'
 
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 const json = (url) => fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
@@ -37,7 +38,24 @@ export const REFINE = [
   ['casual', 'More casual'],
   ['bulletize', 'Bulletize'],
   ['summarize', 'Summarize'],
+  ['match', 'Match my writing style'],
 ]
+// who the Improve document pass writes for; "Someone else" is typed
+export const PERSONAS = ['Plant manager', 'Maintenance technician', 'Engineer', 'Executive', 'New hire', 'Auditor', 'Customer']
+const STYLE_KEY = 'hearth.writingstyle'
+export const savedStyle = () => {
+  try {
+    return JSON.parse(window.localStorage.getItem(STYLE_KEY) || 'null')
+  } catch (_) {
+    return null
+  }
+}
+const saveStyle = (v) => {
+  try {
+    if (v) window.localStorage.setItem(STYLE_KEY, JSON.stringify(v))
+    else window.localStorage.removeItem(STYLE_KEY)
+  } catch (_) { /* a browser that keeps nothing forgets it */ }
+}
 const NO_MODEL = 'No assistant model is connected to Hearth. An admin connects one under Settings, Assistant, or installs Hearth with Private AI.'
 
 export function installAssist(Session) {
@@ -144,22 +162,74 @@ export function installAssist(Session) {
       const out = el('div', 'rd-assist-out')
       out.setAttribute('aria-live', 'polite')
       let last = null
-      const run = async (act, label) => {
+      const history = []
+      // the writing style and the sources, both chosen from the person's own documents
+      const style = savedStyle()
+      const styleSel = el('select')
+      styleSel.dataset.f = 'assist-style'
+      styleSel.appendChild(Object.assign(el('option'), { value: '', textContent: 'No writing style chosen' }))
+      const sourcesBox = el('div', 'rd-assist-sources')
+      sourcesBox.dataset.f = 'assist-sources'
+      json(`/documents/${this.id}/assist/sources.json`).then((r) => {
+        const list = (r.json && r.json.documents) || []
+        for (const d of list) {
+          styleSel.appendChild(Object.assign(el('option'), { value: d.id, textContent: d.title || 'Untitled' }))
+          const lb = el('label', 'rd-assist-src')
+          const cb = Object.assign(el('input'), { type: 'checkbox', value: d.id })
+          lb.append(cb, el('span', '', d.title || 'Untitled'))
+          sourcesBox.appendChild(lb)
+        }
+        if (!list.length) sourcesBox.appendChild(el('span', 'muted small', 'You have no other documents to write from.'))
+        if (style && list.some((d) => d.id === style.id)) styleSel.value = style.id
+      })
+      styleSel.addEventListener('change', () => saveStyle(styleSel.value ? { id: styleSel.value, title: styleSel.selectedOptions[0].textContent } : null))
+      const persona = el('select')
+      persona.dataset.f = 'assist-persona'
+      for (const x of PERSONAS) persona.appendChild(Object.assign(el('option'), { value: x, textContent: x }))
+      persona.appendChild(Object.assign(el('option'), { value: '*', textContent: 'Someone else' }))
+      const personaOther = el('input')
+      personaOther.type = 'text'
+      personaOther.dataset.f = 'assist-persona-other'
+      personaOther.placeholder = 'Who is it for?'
+      personaOther.hidden = true
+      persona.addEventListener('change', () => (personaOther.hidden = persona.value !== '*'))
+      const run = async (act, label, extra) => {
         const cur = this.assistTarget()
         const r2 = cur.text ? cur : range
         out.textContent = ''
         out.appendChild(el('div', 'muted small', 'Working on it\u2026'))
-        const res = await post(`/documents/${this.id}/assist`, { action: act, prompt: prompt.value, text: r2.text || (act === 'summarize' ? this.documentText() : ''), context: this.documentText().slice(0, 12000) })
+        const style = savedStyle()
+        const chosen = [...sourcesBox.querySelectorAll('input:checked')].map((x) => x.value).slice(0, 5)
+        const res = await post(`/documents/${this.id}/assist`, { action: act, prompt: extra && extra.prompt !== undefined ? extra.prompt : prompt.value, text: extra && extra.text !== undefined ? extra.text : r2.text || (act === 'summarize' ? this.documentText() : ''), context: this.documentText().slice(0, 12000), styleDoc: style ? style.id : '', sourceDocs: chosen, persona: persona.value === '*' ? personaOther.value : persona.value })
         out.textContent = ''
         if (res.status !== 200) return out.appendChild(el('p', 'rd-assist-off', res.json.error || 'The assistant could not answer'))
-        last = { act, label, range: r2, text: res.json.text }
+        last = { act, label, range: extra && extra.whole ? { from: 0, to: this.editor.state.doc.content.size, text: this.documentText() } : r2, text: res.json.text }
+        last.whole = !!(extra && extra.whole)
+        last.extra = extra
+        history.push({ label: label || act, text: res.json.text })
+        showResult()
+      }
+      // the answer: a preview that opens to the whole of it, with a thumb to rate it, a follow-up ask, and Try again
+      const showResult = () => {
+        out.textContent = ''
         const box = el('div', 'rd-assist-text')
         box.dataset.f = 'assist-result'
-        box.textContent = res.json.text
+        const long = last.text.length > 420
+        let open = !long
+        const paint = () => {
+          box.textContent = open ? last.text : last.text.slice(0, 420) + '\u2026'
+          more.textContent = open ? 'View less' : 'View more'
+        }
+        const more = gbtn('View more', () => { open = !open; paint() })
+        more.dataset.f = 'assist-more'
+        more.hidden = !long
         const row = el('div', 'row')
+        const r2 = last.range
         // with words selected the answer belongs to them; with none it goes where the caret is now, not where it was when the panel opened
         row.append(gbtn('Insert', () => this.assistPut(last.text, last.range.text ? last.range : this.assistTarget(), false), 'Put this below the selection, or at the caret'))
-        if (r2.text) {
+        if (last.whole) {
+          row.append(gbtn('Replace the document', () => this.assistPut(last.text, { from: 0, to: this.editor.state.doc.content.size, text: '' }, true), 'Swap the whole document for the improved one'))
+        } else if (r2.text) {
           row.append(
             gbtn('Replace selection', () => {
               const r = last.range
@@ -169,8 +239,41 @@ export function installAssist(Session) {
             }, 'Swap the selected words for this'),
           )
         }
-        row.append(gbtn('Try again', () => run(act, label), 'Ask again for a different answer'), gbtn('Discard', () => (out.textContent = '')))
-        out.append(box, row)
+        const up = gbtn('Good answer', () => rate(1), 'This answer helped')
+        const down = gbtn('Poor answer', () => rate(-1), 'This answer missed')
+        up.dataset.f = 'assist-up'
+        down.dataset.f = 'assist-down'
+        const rate = (v) => {
+          last.rating = last.rating === v ? 0 : v
+          up.setAttribute('aria-pressed', String(last.rating === 1))
+          down.setAttribute('aria-pressed', String(last.rating === -1))
+        }
+        row.append(gbtn('Try again', () => run(last.act, last.label, last.extra), 'Ask again for a different answer'), up, down, gbtn('Discard', () => (out.textContent = '')))
+        const follow = el('input')
+        follow.type = 'text'
+        follow.dataset.f = 'assist-follow'
+        follow.placeholder = 'Follow up: make it shorter, add a table, mention the deadline'
+        follow.setAttribute('aria-label', 'Follow up')
+        const fgo = gbtn('Send', () => {
+          if (!follow.value.trim()) return
+          run('refine', 'Follow up', { prompt: follow.value, text: last.text, whole: last.act === 'improve' })
+        })
+        fgo.dataset.f = 'assist-follow-go'
+        follow.addEventListener('keydown', (ev) => ev.key === 'Enter' && fgo.click())
+        const hist = el('div', 'rd-assist-hist')
+        if (history.length > 1) {
+          hist.appendChild(el('div', 'muted small', 'Earlier answers'))
+          history.slice(0, -1).reverse().forEach((h) => {
+            const b = gbtn(h.label + ': ' + h.text.slice(0, 40), () => { last = { ...last, text: h.text }; showResult() })
+            b.dataset.f = 'assist-hist-item'
+            hist.appendChild(b)
+          })
+          const clear = gbtn('Clear history', () => { history.length = 0; out.textContent = '' })
+          clear.dataset.f = 'assist-clear'
+          hist.appendChild(clear)
+        }
+        paint()
+        out.append(box, more, row, el('div', 'row').appendChild(follow).parentNode, el('div', 'row').appendChild(fgo).parentNode, hist)
       }
       const go = gbtn('Create', () => run(range.text && prompt.value.trim() ? 'refine' : 'write'), 'Write it')
       go.classList.add('primary')
@@ -181,13 +284,59 @@ export function installAssist(Session) {
         const b = gbtn(t, () => run(k, t))
         b.dataset.refine = k
         if (!range.text && k !== 'summarize') b.disabled = true
+        if (k === 'match' && !savedStyle()) b.title = 'Choose a writing style below first'
         refine.appendChild(b)
       }
-      a.append(sel, prompt, el('div', 'row').appendChild(go).parentNode, el('div', 'rd-outline-title', 'Refine'), refine, out)
+      // the refine buttons follow the selection, so words selected after the panel opened can be refined too
+      if (this.assistSync) this.editor.off('selectionUpdate', this.assistSync)
+      this.assistSync = () => {
+        const r = this.assistTarget()
+        sel.textContent = r.text ? `Selected: ${r.text.slice(0, 120)}${r.text.length > 120 ? '\u2026' : ''}` : 'Nothing selected. Say what to write, or select words to refine.'
+        for (const b of refine.querySelectorAll('button')) b.disabled = !r.text && b.dataset.refine !== 'summarize'
+      }
+      this.editor.on('selectionUpdate', this.assistSync)
+      const imp = gbtn('Improve document', () => run('improve', 'Improve document', { text: this.documentText(), whole: true }), 'Rewrite the whole document with what you say above and the persona')
+      imp.dataset.f = 'assist-improve'
+      a.append(
+        sel,
+        prompt,
+        el('div', 'row').appendChild(go).parentNode,
+        el('div', 'rd-outline-title', 'Writing style'),
+        field('Match the style of', styleSel),
+        el('div', 'rd-outline-title', 'Write from these documents'),
+        sourcesBox,
+        el('div', 'rd-outline-title', 'Refine'),
+        refine,
+        el('div', 'rd-outline-title', 'Improve the whole document'),
+        field('For', persona),
+        personaOther,
+        el('div', 'row').appendChild(imp).parentNode,
+        out,
+      )
       if (action && range.text) run(action)
       else if (action === 'summarize') run('summarize')
       else prompt.focus()
     })
+  }
+
+  // Edit, Paste and match my writing style: what is on the clipboard goes through the style sample the person chose, then into the document
+  P.pasteMatchStyle = async function () {
+    const info = await this.assistInfo(true)
+    if (!info.on) return this.setSaved(info.message || NO_MODEL)
+    const st = savedStyle()
+    if (!st) return this.assistPanel()
+    let clip = ''
+    try {
+      clip = await navigator.clipboard.readText()
+    } catch (_) {
+      return this.setSaved('This browser did not let the page read the clipboard. Allow it, or paste and use Match my writing style.')
+    }
+    if (!clip.trim()) return this.setSaved('The clipboard is empty.')
+    this.setSaved('Matching your style\u2026')
+    const res = await post(`/documents/${this.id}/assist`, { action: 'match', text: clip, styleDoc: st.id })
+    if (res.status !== 200) return this.setSaved(res.json.error || 'The assistant could not answer')
+    this.assistPut(res.json.text, this.assistTarget(), true)
+    this.setSaved('Pasted in your style')
   }
 
   // a small Refine button that floats by a selection, as in Docs
@@ -366,8 +515,13 @@ export function installAssist(Session) {
   // comes with a line to type over. The narrator is the reader's own choice unless one is named here.
   P.insertAudio = async function () {
     const e = this.editor
-    const { from, to, empty } = e.state.selection
-    const picked = empty ? '' : e.state.doc.textBetween(from, to, ' ').trim()
+    let { from, to, empty } = e.state.selection
+    // with the caret in an audio button the dialog edits that button
+    let at = -1
+    let cur = null
+    const $f = e.state.selection.$from
+    for (let d = $f.depth; d > 0; d--) if ($f.node(d).type.name === 'listen') { at = $f.before(d); cur = $f.node(d); break }
+    const picked = cur ? cur.textContent : empty ? '' : e.state.doc.textBetween(from, to, ' ').trim()
     const info = await narrationInfo(this.id, true)
     const body = el('div', 'rd-fields')
     const words = document.createElement('textarea')
@@ -381,15 +535,48 @@ export function installAssist(Session) {
     none.value = ''
     who.appendChild(none)
     for (const n of info.narrators) { const o = el('option', '', `${n.name}, ${n.style.toLowerCase()}`); o.value = n.id; who.appendChild(o) }
-    body.append(field('Narration', words), info.speech ? field('Narrator', who) : el('p', 'muted small', 'No speech model is connected, so each reader hears the voice on their own device.'))
-    this.dialog('Insert audio', body, () => {
+    if (cur) who.value = cur.attrs.narrator || ''
+    const speed = document.createElement('select')
+    speed.dataset.f = 'audio-speed'
+    for (const v of [0.75, 1, 1.25, 1.5, 2]) { const o = el('option', '', v + 'x'); o.value = String(v); speed.appendChild(o) }
+    speed.value = String(cur ? cleanRate(cur.attrs.rate) : 1)
+    const size = document.createElement('select')
+    size.dataset.f = 'audio-size'
+    for (const [k, t] of [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]) { const o = el('option', '', t); o.value = k; size.appendChild(o) }
+    size.value = cur ? cleanSize(cur.attrs.size) : 'm'
+    const color = document.createElement('input')
+    color.type = 'color'
+    color.dataset.f = 'audio-color'
+    color.value = (cur && cleanColor(cur.attrs.color)) || '#3b6fd1'
+    const plain = document.createElement('input')
+    plain.type = 'checkbox'
+    plain.dataset.f = 'audio-color-default'
+    plain.checked = !(cur && cleanColor(cur.attrs.color))
+    const pl = el('label', 'rd-field')
+    pl.append(plain, el('span', '', 'Use the standard button color'))
+    const time = el('div', 'muted small')
+    time.dataset.f = 'audio-time'
+    time.setAttribute('aria-live', 'polite')
+    const redraw = () => (time.textContent = words.value.trim() ? 'Time to read: ' + readTime(words.value, +speed.value) : '')
+    words.addEventListener('input', redraw)
+    speed.addEventListener('change', redraw)
+    redraw()
+    body.append(field('Narration', words), info.speech ? field('Narrator', who) : el('p', 'muted small', 'No speech model is connected, so each reader hears the voice on their own device.'), field('Speed', speed), field('Button size', size), field('Button color', color), pl, time)
+    this.dialog(cur ? 'Edit audio' : 'Insert audio', body, () => {
       const t = words.value.trim()
       if (!t) return
-      const node = { type: 'listen', attrs: { narrator: who.value || '' }, content: [{ type: 'text', text: t }] }
+      const attrs = { narrator: who.value || '', rate: cleanRate(+speed.value), size: size.value, color: plain.checked ? '' : color.value }
+      if (cur) {
+        const tr = e.state.tr.setNodeMarkup(at, undefined, attrs)
+        if (t !== cur.textContent) tr.replaceWith(at + 1, at + 1 + cur.content.size, e.state.schema.text(t))
+        e.view.dispatch(tr)
+        return
+      }
+      const node = { type: 'listen', attrs, content: [{ type: 'text', text: t }] }
       const c = e.chain().focus()
       if (!empty) c.deleteRange({ from, to })
       c.insertContent([node, { type: 'text', text: ' ' }]).run()
-    }, 'Insert')
+    }, cur ? 'Apply' : 'Insert')
     setTimeout(() => words.focus(), 0)
   }
 
