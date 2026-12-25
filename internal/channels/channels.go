@@ -124,7 +124,9 @@ type Message struct {
 	// Mentions are the entities this message pointed at, resolved for display.
 	Mentions []Mention
 	// Reactions, Attachments and Embeds are what the chat rework added to a message.
-	Reactions   []Reaction
+	Reactions []Reaction
+	// Pinned is true when somebody pinned the message to its conversation.
+	Pinned      bool
 	Attachments []Attachment
 	Embeds      []Embed
 }

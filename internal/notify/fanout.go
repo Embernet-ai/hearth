@@ -207,7 +207,7 @@ func (f *Fanout) message(ctx context.Context, orgID string, ref core.Ref, actor 
 		var kind string
 		_ = f.db.QueryRow(ctx, `SELECT kind FROM channels WHERE id=$1`, ref.ID).Scan(&kind)
 		if kind == "dm" {
-			rows, err := f.db.Query(ctx, `SELECT principal_id::text FROM channel_members WHERE channel_id=$1 AND principal_id::text <> $2`, ref.ID, actor)
+			rows, err := f.db.Query(ctx, `SELECT principal_id::text FROM channel_members WHERE channel_id=$1 AND principal_id::text <> $2 AND notify <> 'off' AND (muted_until IS NULL OR muted_until <= now())`, ref.ID, actor)
 			if err != nil {
 				return fmt.Errorf("notify: read participants: %w", err)
 			}
@@ -252,7 +252,7 @@ func (f *Fanout) message(ctx context.Context, orgID string, ref core.Ref, actor 
 			  FROM channel_members cm JOIN channels c ON c.id = cm.channel_id
 			  JOIN principals p ON p.id = cm.principal_id AND p.status = 'active' AND p.kind = 'user'
 			 WHERE cm.channel_id = $1 AND cm.principal_id::text <> $2
-			   AND (CASE WHEN cm.notify <> 'default' THEN cm.notify WHEN c.kind = 'dm' THEN 'all' WHEN c.slug::text = 'everyone' THEN 'mentions' ELSE 'all' END) = 'all'`, ref.ID, actor)
+			   AND (CASE WHEN cm.muted_until > now() THEN 'off' WHEN cm.notify <> 'default' THEN cm.notify WHEN c.kind = 'dm' THEN 'all' WHEN c.slug::text = 'everyone' THEN 'mentions' ELSE 'all' END) = 'all'`, ref.ID, actor)
 		if err != nil {
 			return fmt.Errorf("notify: read listeners: %w", err)
 		}

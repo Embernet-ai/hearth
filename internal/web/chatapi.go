@@ -24,6 +24,7 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/channels"
+	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/realtime"
 )
 
@@ -42,6 +43,7 @@ type chatMsg struct {
 	Attachments []chatAttachment `json:"attachments"`
 	Embeds      []channels.Embed `json:"embeds"`
 	Mentions    []chatMention    `json:"mentions"`
+	Pinned      bool             `json:"pinned"`
 }
 type chatReaction struct {
 	Emoji  string   `json:"emoji"`
@@ -69,7 +71,7 @@ func chatDTO(me string, list []*channels.Message) []chatMsg {
 	out := make([]chatMsg, 0, len(list))
 	for _, m := range list {
 		d := chatMsg{ID: m.ID, AuthorID: m.AuthorID, Author: m.AuthorName, Body: m.Body, CreatedAt: m.CreatedAt,
-			EditedAt: m.EditedAt, Replies: m.Replies, LastReplyAt: m.LastReplyAt, Mine: m.AuthorID == me,
+			EditedAt: m.EditedAt, Replies: m.Replies, LastReplyAt: m.LastReplyAt, Mine: m.AuthorID == me, Pinned: m.Pinned,
 			Reactions: []chatReaction{}, Attachments: []chatAttachment{}, Embeds: []channels.Embed{}, Mentions: []chatMention{}}
 		if m.ParentID != nil {
 			d.ParentID = *m.ParentID
@@ -153,7 +155,7 @@ func (s *Server) chatMessages(w http.ResponseWriter, r *http.Request) {
 		lastRead = c.LastRead
 		hadUnread = c.LastAt != nil && (c.LastRead == nil || c.LastAt.After(*c.LastRead))
 	}
-	if before.IsZero() {
+	if before.IsZero() && r.URL.Query().Get("peek") == "" {
 		_ = s.channels.MarkRead(r.Context(), chID, id.PrincipalID)
 		// Reading in one window clears the badge in the person's other windows and in EmberOps and Thoth. Only when something was unread, so
 		// the refresh this event causes finds nothing new to say and the two do not chase each other.
@@ -791,12 +793,12 @@ func (s *Server) chatChannels(w http.ResponseWriter, r *http.Request) {
 		s.chatErr(w, err)
 		return
 	}
-	modes, _ := s.channels.NotifyModes(r.Context(), id.PrincipalID)
+	modes, _ := s.channels.NotifyStates(r.Context(), id.PrincipalID)
 	out := make([]map[string]any, 0, len(list))
 	for _, c := range list {
 		out = append(out, map[string]any{"id": c.ID, "name": c.Name, "topic": c.Topic, "private": c.Visibility == channels.Private,
 			"member": c.Member, "unread": c.Unread, "kind": c.Kind, "room": c.Room, "system": c.System, "restricted": c.Restricted, "canPost": c.CanPost, "peers": c.Peers, "slug": c.Slug,
-			"lastLine": c.LastLine, "lastAt": c.LastAt, "lastRead": c.LastRead, "notify": modes[c.ID]})
+			"lastLine": c.LastLine, "lastAt": c.LastAt, "lastRead": c.LastRead, "notify": modes[c.ID].Mode, "mutedUntil": modes[c.ID].MutedUntil})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"channels": out})
 }
@@ -981,19 +983,122 @@ func (s *Server) chatAlert(ctx context.Context, orgID, authorID, authorName, chI
 	}
 }
 
-// chatSetNotify saves how the person wants to hear about one conversation: default, all, mentions or off.
+// chatSetNotify saves how the person wants to hear about one conversation: default, all, mentions or off, or a mute that runs out on its own
+// (mode "mute" with an until time).
 func (s *Server) chatSetNotify(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	var in struct {
-		Mode string `json:"mode"`
+		Mode  string     `json:"mode"`
+		Until *time.Time `json:"until"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
 		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed"})
 		return
 	}
-	if err := s.channels.SetNotify(r.Context(), id.PrincipalID, r.PathValue("id"), in.Mode); err != nil {
+	var err error
+	if in.Mode == "mute" {
+		if in.Until == nil {
+			s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "say when the mute runs out"})
+			return
+		}
+		err = s.channels.MuteUntil(r.Context(), id.PrincipalID, r.PathValue("id"), *in.Until)
+	} else {
+		err = s.channels.SetNotify(r.Context(), id.PrincipalID, r.PathValue("id"), in.Mode)
+	}
+	if err != nil {
+		if errors.Is(err, channels.ErrNotFound) {
+			s.chatErr(w, err)
+			return
+		}
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": strings.TrimPrefix(err.Error(), "channels: ")})
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"mode": in.Mode, "mutedUntil": in.Until})
+}
+
+// chatPin pins a message to its conversation, or lets it go.
+func (s *Server) chatPin(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	var in struct {
+		Pinned bool `json:"pinned"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed"})
+		return
+	}
+	ch, err := s.channels.SetPinned(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), in.Pinned)
+	if err != nil {
 		s.chatErr(w, err)
 		return
 	}
-	s.writeJSON(w, http.StatusOK, map[string]string{"mode": in.Mode})
+	s.hub.Publish(realtime.ChannelTopic(ch), realtime.Event{Name: "message", Data: ch})
+	s.writeJSON(w, http.StatusOK, map[string]bool{"pinned": in.Pinned})
+}
+
+// chatMarkUnread puts this person's read mark just before the message, so it counts as new again.
+func (s *Server) chatMarkUnread(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	ch, err := s.channels.MarkUnreadFrom(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"))
+	if err != nil {
+		s.chatErr(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]string{"channel": ch})
+}
+
+// chatForward posts a copy of a message, with who wrote it and where, into another conversation the person can post in.
+func (s *Server) chatForward(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	var in struct {
+		Channel string `json:"channel"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil || in.Channel == "" {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "choose where to send it"})
+		return
+	}
+	src, err := s.channels.ForwardOf(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"))
+	if err != nil {
+		s.chatErr(w, err)
+		return
+	}
+	where := src.Channel
+	if where != "" {
+		where = " in #" + where
+	}
+	body := "Forwarded from " + src.Author + where + ":\n> " + strings.ReplaceAll(strings.TrimSpace(src.Body), "\n", "\n> ")
+	m, err := s.channels.Post(r.Context(), id.OrgID, id.Subjects, channels.PostParams{ChannelID: in.Channel, Body: body})
+	if err != nil {
+		s.chatErr(w, err)
+		return
+	}
+	s.hub.Publish(realtime.ChannelTopic(in.Channel), realtime.Event{Name: "message", Data: in.Channel})
+	s.chatAlert(r.Context(), id.OrgID, id.PrincipalID, id.DisplayName, in.Channel, body, m.Mentions)
+	s.writeJSON(w, http.StatusOK, map[string]string{"id": m.ID, "channel": in.Channel})
+}
+
+// chatMakeTask turns a message into a task: its first line is the title, and the whole message and a link back are the body.
+func (s *Server) chatMakeTask(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	src, err := s.channels.ForwardOf(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"))
+	if err != nil {
+		s.chatErr(w, err)
+		return
+	}
+	text := strings.TrimSpace(strings.ReplaceAll(src.Body, "\u200b", ""))
+	title := strings.TrimSpace(strings.SplitN(text, "\n", 2)[0])
+	if rs := []rune(title); len(rs) > 90 {
+		title = strings.TrimSpace(string(rs[:90])) + "..."
+	}
+	if title == "" {
+		title = "Follow up on a message from " + src.Author
+	}
+	body := text + "\n\nFrom " + src.Author + " in chat: /chat/" + src.ChannelID + "?m=" + r.PathValue("id")
+	d, err := s.docs.Create(r.Context(), id.OrgID, id.Subjects, docs.CreateParams{Kind: docs.KindTask, Title: title, Body: body, Task: &docs.TaskFields{Status: docs.StatusTodo}})
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "chat make task", "error", err)
+		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not make the task"})
+		return
+	}
+	s.notify(id.OrgID, "documents")
+	s.writeJSON(w, http.StatusOK, map[string]string{"id": d.ID, "url": "/documents/" + d.ID, "title": title})
 }
