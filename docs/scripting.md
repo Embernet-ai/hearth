@@ -32,6 +32,8 @@ The Reference tab in the editor lists them all.
 
 A top level function is callable from a cell: `=TRIPLE(B2)`. A range arrives as a list of rows, a cell as its value; a returned list of rows fills the cells below and to the right, a flat list is a column. A name ending in an underscore is private. A built in function of the same name wins.
 
+A sheet can have hundreds of cells calling one function, and every call is a script runtime on the server, so the server shares them out: only a few run at once, each person has a share of those, and the rest wait in a line of their own, served in turn with everyone else's. A big sheet slows its own owner's cells and leaves other people's sheets alone; a person with more than 1,000 calls waiting gets `#ERROR!` on the extra ones.
+
 ## Add-ons
 
 An admin publishes a file's script as an add-on (Add-on tab): a name, where it runs, and the scopes it asks for. Everyone finds it under Extensions, Add-ons, Get add-ons, reads its code, and installs it with the scopes they choose. After that its `onInstall` and `onOpen` run, its menu appears under Extensions, and its functions work in their cells. Removing it undoes all of that. Withdrawing an add-on stops it for everybody.

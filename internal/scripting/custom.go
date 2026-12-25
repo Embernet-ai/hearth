@@ -92,6 +92,12 @@ func (s *Service) RunCustom(ctx context.Context, doc DocContext, userName, name 
 			return nil, ErrBad
 		}
 	}
+	// a runtime for this call only when the person's turn comes: one sheet's hundreds of cells cannot hold every runtime the server has
+	release, err := s.gate.acquire(ctx, doc.Principal)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	h := s.host(doc, userName, owner, nil)
 	if err := h.Open(ctx); err != nil {
 		return nil, err
