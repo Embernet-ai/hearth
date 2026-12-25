@@ -4,6 +4,10 @@
 //   rightIndent inches from the right margin,
 //   lineHeight  line spacing as a multiple of the type size (1, 1.15, 1.5, 2),
 //   spaceBefore, spaceAfter  points of space above and below the paragraph,
+//   keepNext, keepLines  keep the paragraph on the page of the next one, and keep its own lines on one page,
+//   singles     true lets one line of it stand alone at a page end (the default keeps two),
+//   pb          a border: { s: sides among t b l r and m (between two bordered paragraphs), w: px, k: solid dashed or dotted, c: color },
+//   pshade      a background color, ppad padding in points,
 //   tabs        sorted tab stops, inches from the left margin; a left stop is a number, a center or right stop is { p, k }.
 // Every attribute is optional and a paragraph with none of them is drawn exactly as before. A tab character in the text moves to the next stop, or to the next half inch
 // when the paragraph has no stop past it.
@@ -66,6 +70,37 @@ export function tabLeader(x, list) {
   return next && next.l ? next.l : 'none'
 }
 
+const SIDES = { t: 'top', b: 'bottom', l: 'left', r: 'right' }
+const BSTYLES = ['solid', 'dashed', 'dotted']
+const HEX = /^#[0-9a-fA-F]{6}$/
+// a paragraph border as stored: sides, width in px (0.5 to 6), line style and a six-digit color; anything else is no border
+export function cleanBorder(b) {
+  if (!b || typeof b !== 'object') return null
+  const s = [...new Set(String(b.s || '').split('').filter((x) => 'tblrm'.includes(x)))].sort().join('')
+  const w = Math.min(6, Math.max(0.5, Number(b.w) || 1))
+  if (!s) return null
+  return { s, w, k: BSTYLES.includes(b.k) ? b.k : 'solid', c: HEX.test(b.c) ? b.c.toLowerCase() : '#000000' }
+}
+export const cleanShade = (c) => (typeof c === 'string' && HEX.test(c) ? c.toLowerCase() : null)
+export const cleanPad = (v) => (typeof v === 'number' && isFinite(v) && v > 0 ? Math.min(36, Math.round(v * 10) / 10) : null)
+// the CSS of a border: one line per side, and a custom property the between rule reads
+export function borderCss(b) {
+  const x = cleanBorder(b)
+  if (!x) return ''
+  const line = `${x.w}px ${x.k} ${x.c}`
+  const out = []
+  for (const k of Object.keys(SIDES)) if (x.s.includes(k)) out.push(`border-${SIDES[k]}:${line}`)
+  if (x.s.includes('m')) out.push(`--pbm:${line}`)
+  return out.join(';')
+}
+
+// the words of a selection in lower case, upper case or Title Case (each word's first letter a capital, the rest left as typed)
+export function recase(text, kind) {
+  if (kind === 'lower') return text.toLowerCase()
+  if (kind === 'upper') return text.toUpperCase()
+  return text.replace(/(^|[^\p{L}\p{N}'\u2019])(\p{L})/gu, (_, a, c) => a + c.toUpperCase())
+}
+
 export const ParaFormat = Extension.create({
   name: 'paraFormat',
   addStorage() {
@@ -116,6 +151,45 @@ export const ParaFormat = Extension.create({
             parseHTML: (el) => (['title', 'subtitle'].includes(el.getAttribute('data-pstyle')) ? el.getAttribute('data-pstyle') : null),
             renderHTML: (a) => (a.pstyle === 'title' || a.pstyle === 'subtitle' ? { 'data-pstyle': a.pstyle } : {}),
           },
+          keepNext: {
+            default: null,
+            parseHTML: (el) => (el.hasAttribute('data-keepnext') ? true : null),
+            renderHTML: (a) => (a.keepNext ? { 'data-keepnext': '' } : {}),
+          },
+          keepLines: {
+            default: null,
+            parseHTML: (el) => (el.hasAttribute('data-keeplines') ? true : null),
+            renderHTML: (a) => (a.keepLines ? { 'data-keeplines': '' } : {}),
+          },
+          singles: {
+            default: null,
+            parseHTML: (el) => (el.hasAttribute('data-singles') ? true : null),
+            renderHTML: (a) => (a.singles ? { 'data-singles': '' } : {}),
+          },
+          pb: {
+            default: null,
+            parseHTML: (el) => {
+              try {
+                return cleanBorder(JSON.parse(el.getAttribute('data-pb') || 'null'))
+              } catch (_) {
+                return null
+              }
+            },
+            renderHTML: (a) => {
+              const x = cleanBorder(a.pb)
+              return x ? { 'data-pb': JSON.stringify(x), style: borderCss(x), ...(x.s.includes('m') ? { 'data-pbm': '' } : {}) } : {}
+            },
+          },
+          pshade: {
+            default: null,
+            parseHTML: (el) => cleanShade(el.getAttribute('data-pshade')),
+            renderHTML: (a) => (cleanShade(a.pshade) ? { 'data-pshade': cleanShade(a.pshade), style: `background-color:${cleanShade(a.pshade)}` } : {}),
+          },
+          ppad: {
+            default: null,
+            parseHTML: (el) => cleanPad(parseFloat(el.getAttribute('data-ppad'))),
+            renderHTML: (a) => (cleanPad(a.ppad) ? { 'data-ppad': String(cleanPad(a.ppad)), style: `padding:${cleanPad(a.ppad)}pt` } : {}),
+          },
           tabs: {
             default: null,
             parseHTML: (el) => {
@@ -141,6 +215,9 @@ export const ParaFormat = Extension.create({
         if (!TYPES.includes(node.type.name)) return true
         const next = { ...node.attrs, ...attrs }
         if (next.tabs) next.tabs = cleanTabs(next.tabs)
+        if (next.pb) next.pb = cleanBorder(next.pb)
+        if (next.pshade) next.pshade = cleanShade(next.pshade)
+        if (next.ppad) next.ppad = cleanPad(next.ppad)
         if (JSON.stringify(next) !== JSON.stringify(node.attrs)) {
           tr.setNodeMarkup(pos, undefined, next)
           hit = true
@@ -169,6 +246,26 @@ export const ParaFormat = Extension.create({
     }
     return {
       setParaFormat: patch,
+      // lower case, UPPER CASE or Title Case for the words selected, marks kept
+      changeCase: (kind) => ({ state, dispatch }) => {
+        const { from, to, empty } = state.selection
+        if (empty) return false
+        const tr = state.tr
+        let hit = false
+        state.doc.nodesBetween(from, to, (node, pos) => {
+          if (!node.isText) return true
+          const a = Math.max(from, pos), b = Math.min(to, pos + node.nodeSize)
+          const old = node.text.slice(a - pos, b - pos)
+          const out = recase(old, kind)
+          if (out !== old && out.length === old.length) {
+            tr.replaceWith(a, b, state.schema.text(out, node.marks))
+            hit = true
+          }
+          return false
+        })
+        if (hit && dispatch) dispatch(tr)
+        return hit
+      },
       setTabLeader: leader,
       // half an inch more or less on the left indent, keeping the first line where it sits against it
       changeIndent: (inches) => ({ state, commands }) => {

@@ -523,3 +523,36 @@ func TestSmallCapsTravelsThroughFiles(t *testing.T) {
 		t.Error("html lost small caps")
 	}
 }
+
+func TestParagraphBordersKeepsAndLetterSpacingTravelThroughDocx(t *testing.T) {
+	para := &Node{Type: "paragraph", Attrs: map[string]any{
+		"keepNext": true, "keepLines": true, "singles": true, "pshade": "#fff2cc", "ppad": 4.0,
+		"pb": map[string]any{"s": "tbm", "w": 2.0, "k": "dashed", "c": "#ff0000"},
+	}, Content: []*Node{{Type: "text", Text: "Boxed", Marks: []Mark{{Type: "letterSpacing", Attrs: map[string]any{"pt": 1.5}}}}}}
+	doc := &Node{Type: "doc", Content: []*Node{para}}
+	b, err := DOCX(doc, "t", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xml := string(zipParts(t, b)["word/document.xml"])
+	for _, want := range []string{"<w:keepNext/>", "<w:keepLines/>", `<w:widowControl w:val="0"/>`, `<w:top w:val="dashed"`, `<w:between `, `w:fill="FFF2CC"`, `<w:spacing w:val="30"/>`} {
+		if !strings.Contains(xml, want) {
+			t.Errorf("docx lost %s", want)
+		}
+	}
+	back, err := FromDOCX(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := back.Doc.Content[0]
+	if got.flag("keepNext") != true || got.flag("keepLines") != true || got.flag("singles") != true || got.str("pshade") != "#fff2cc" {
+		t.Errorf("docx read lost paragraph flags: %v", got.Attrs)
+	}
+	pb, _ := got.Attrs["pb"].(map[string]any)
+	if pb == nil || pb["s"] != "tbm" || pb["k"] != "dashed" || pb["c"] != "#ff0000" {
+		t.Errorf("docx read lost the border: %v", got.Attrs["pb"])
+	}
+	if !hasMarkIn(back.Doc, "letterSpacing") {
+		t.Error("docx read lost letter spacing")
+	}
+}

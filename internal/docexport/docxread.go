@@ -86,6 +86,11 @@ func (d *docxIn) marksOf(rpr *el) []Mark {
 	if on(rpr.find("smallCaps")) {
 		ms = append(ms, Mark{Type: "smallCaps"})
 	}
+	if sp := rpr.find("spacing"); sp != nil {
+		if v, err := strconv.ParseFloat(sp.a("val"), 64); err == nil && v != 0 && v/20 >= -3 && v/20 <= 20 {
+			ms = append(ms, Mark{Type: "letterSpacing", Attrs: map[string]any{"pt": v / 20}})
+		}
+	}
 	switch rpr.find("vertAlign").a("val") {
 	case "superscript":
 		ms = append(ms, Mark{Type: "superscript"})
@@ -218,6 +223,52 @@ func (d *docxIn) para(p *el) docxPara {
 			typ = "heading"
 			attrs["level"] = float64(2)
 		}
+	}
+	if ppr.find("keepNext") != nil {
+		attrs["keepNext"] = true
+	}
+	if ppr.find("keepLines") != nil {
+		attrs["keepLines"] = true
+	}
+	if wc := ppr.find("widowControl"); wc != nil && (wc.a("val") == "0" || wc.a("val") == "false") {
+		attrs["singles"] = true
+	}
+	if bd := ppr.find("pBdr"); bd != nil {
+		sides := ""
+		var w float64
+		col, style := "", "solid"
+		for _, e := range []struct{ tag, k string }{{"top", "t"}, {"bottom", "b"}, {"left", "l"}, {"right", "r"}, {"between", "m"}} {
+			if x := bd.find(e.tag); x != nil && x.a("val") != "none" && x.a("val") != "nil" {
+				sides += e.k
+				if v, err := strconv.ParseFloat(x.a("sz"), 64); err == nil && v > 0 {
+					w = v / 6
+				}
+				if c := hex(x.a("color")); c != "" {
+					col = c
+				}
+				switch x.a("val") {
+				case "dashed", "dashSmallGap", "dashDotStroked":
+					style = "dashed"
+				case "dotted":
+					style = "dotted"
+				}
+			}
+		}
+		if sides != "" {
+			if w < 0.5 {
+				w = 1
+			}
+			if w > 6 {
+				w = 6
+			}
+			if col == "" {
+				col = "#000000"
+			}
+			attrs["pb"] = map[string]any{"s": sides, "w": w, "k": style, "c": col}
+		}
+	}
+	if c := hex(ppr.find("shd").a("fill")); c != "" {
+		attrs["pshade"] = c
 	}
 	switch ppr.find("jc").a("val") {
 	case "center":

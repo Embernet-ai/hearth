@@ -14,6 +14,28 @@ export const SmallCaps = Mark.create({
     return { toggleSmallCaps: () => ({ commands }) => commands.toggleMark(this.name) }
   },
 })
+// Letter spacing in points, from -3 to 20, saved as a mark so every export can carry it (Docs, Format, Text, Letter spacing).
+export const LetterSpacing = Mark.create({
+  name: 'letterSpacing',
+  addAttributes() {
+    return {
+      pt: {
+        default: 0,
+        parseHTML: (el) => cleanSpacing(parseFloat(el.getAttribute('data-ls'))),
+        renderHTML: (a) => ({ 'data-ls': String(cleanSpacing(a.pt)) }),
+      },
+    }
+  },
+  parseHTML: () => [{ tag: 'span[data-ls]' }],
+  renderHTML: ({ HTMLAttributes }) => ['span', { ...HTMLAttributes, style: `letter-spacing:${cleanSpacing(parseFloat(HTMLAttributes['data-ls']))}pt` }, 0],
+  addCommands() {
+    return {
+      setLetterSpacing: (pt) => ({ commands }) => (cleanSpacing(pt) ? commands.setMark(this.name, { pt: cleanSpacing(pt) }) : commands.unsetMark(this.name)),
+      unsetLetterSpacing: () => ({ commands }) => commands.unsetMark(this.name),
+    }
+  },
+})
+export const cleanSpacing = (v) => (typeof v === 'number' && isFinite(v) ? Math.max(-3, Math.min(20, Math.round(v * 10) / 10)) : 0)
 import TextAlign from '@tiptap/extension-text-align'
 import Subscript from '@tiptap/extension-subscript'
 import Superscript from '@tiptap/extension-superscript'
@@ -85,6 +107,7 @@ export function richExtensions(opts = {}) {
     FontSize,
     Highlight.configure({ multicolor: true }),
     SmallCaps,
+    LetterSpacing,
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
     ParaFormat,
     Subscript,
