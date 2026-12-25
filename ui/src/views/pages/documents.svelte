@@ -7,6 +7,8 @@
   import DeptFilter from '../../components/DeptFilter.svelte';
   import DeptTiles from '../../components/DeptTiles.svelte';
   import BulkBar from '../../components/BulkBar.svelte';
+  import ContextMenu from '../../components/ContextMenu.svelte';
+  import { ctxTrigger } from '../../lib/ctxmenu';
   // The quick view of a task, and the new panel: each is another page of the interface drawn inside a popover when its button is
   // pressed. n makes a second press on the same task fetch again.
   let peek = $state(null);
@@ -128,6 +130,68 @@
     }
     setTimeout(() => delete over[id], 4000);
   }
+
+  // The right-click menu of a task (a long press on a phone): assign, due date, move, duplicate, open in its department. It asks the server
+  // what this person may do with this task, and every change is the bulk change on this one task, so a task you may not edit is refused
+  // with the reason. A task list is the Tasks page, a department's page, and any list of tasks.
+  type TaskInfo = { assignees: string[]; due: string; space: string; spaceName: string; edit: boolean; assign: boolean; me: string; people: { id: string; name: string }[]; spaces: { id: string; name: string }[] };
+  let tmenu = $state<{ x: number; y: number; id: string; title: string } | null>(null);
+  let tinfo = $state<TaskInfo | null>(null);
+  let tnote = $state('');
+  let tnoteTimer: any;
+  let tbusy = $state(false);
+  let who = $state('');
+  let day = $state('');
+  const say = (t: string) => { tnote = t; clearTimeout(tnoteTimer); tnoteTimer = setTimeout(() => (tnote = ''), 6000); };
+  async function openTaskMenu(pt: { x: number; y: number }, id: string, title: string) {
+    tmenu = { x: pt.x, y: pt.y, id, title }; tinfo = null; who = ''; day = '';
+    try {
+      const r = await fetch('/app/tasks/' + id + '/menu', { credentials: 'same-origin' });
+      if (tmenu?.id !== id) return;
+      if (r.ok) tinfo = await r.json();
+      else { tmenu = null; say('You can no longer open that task.'); }
+    } catch { if (tmenu?.id === id) { tmenu = null; say('Could not reach the server.'); } }
+  }
+  const closeTaskMenu = () => { tmenu = null; };
+  const taskItems = $derived([
+    { id: 'open', label: 'Open task' },
+    { id: 'assign', label: 'Assign to', more: true, disabled: !tinfo?.assign, sep: true, hint: tinfo && !tinfo.assign ? 'Only its creator, a department manager or an admin' : undefined },
+    { id: 'due', label: 'Due date', more: true, disabled: !tinfo?.edit },
+    { id: 'move', label: 'Move to a department', more: true, disabled: !tinfo?.edit },
+    { id: 'dup', label: 'Duplicate', disabled: !tinfo?.edit },
+    ...(tinfo?.space ? [{ id: 'dept', label: 'Open in its department', hint: tinfo.spaceName || undefined, sep: true }] : []),
+  ]);
+  async function bulkOne(op: Record<string, unknown>, done: string) {
+    const c = tmenu; if (!c || tbusy) return;
+    tbusy = true;
+    try {
+      const r = await fetch('/app/tasks/bulk', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [c.id], op }) });
+      const j = await r.json();
+      if (!r.ok) say(j.error ?? 'Could not change it.');
+      else if (!j.applied) say((j.skipped?.[0]?.reason ?? 'You cannot change this task') + '.');
+      else { say(done); return true; }
+    } catch { say('Could not reach the server.'); }
+    finally { tbusy = false; }
+    return false;
+  }
+  async function pickTask(id: string) {
+    const c = tmenu; if (!c) return;
+    if (id === 'open') { location.href = '/documents/' + c.id; return; }
+    if (id === 'dept' && tinfo?.space) { location.href = S(dot?.Base || '/tasks') + '?space=' + tinfo.space; return; }
+    if (id === 'dup') { closeTaskMenu(); await bulkOne({ duplicate: true, copy: { subtasks: true, comments: false, attachments: false } }, 'Duplicated ' + c.title); }
+  }
+  async function toggleWho(pid: string) {
+    if (!tinfo) return;
+    const on = tinfo.assignees.includes(pid);
+    const ok = await bulkOne(on ? { assignees_remove: [pid] } : { assignees_add: [pid] }, on ? 'Unassigned' : 'Assigned');
+    if (ok) tinfo.assignees = on ? tinfo.assignees.filter((x) => x !== pid) : [...tinfo.assignees, pid];
+  }
+  async function setDue(v: string) { const ok = await bulkOne({ due: v }, v ? 'Due ' + v : 'Due date cleared'); if (ok) closeTaskMenu(); }
+  async function moveTo(sid: string) { const ok = await bulkOne({ space: sid }, 'Moved'); if (ok) closeTaskMenu(); }
+  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const inDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); };
+  const nextMonday = () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return ymd(d); };
+  const shownPeople = $derived((tinfo?.people ?? []).filter((p) => p.name.toLowerCase().includes(who.trim().toLowerCase())));
 </script>
 <svelte:window onkeydown={selKeys} />
 {#snippet controls(dot)}
@@ -264,7 +328,7 @@
           <colgroup>{#each cols as { c }}<col  style={colw(c) ? "width:" + colw(c) : ""}>{/each}<col  class="tl-actcol"></colgroup>
           <tbody>
             {#each F.rng(d8?.Rows) as [k10, d10] (d10?.Doc?.ID)}{@const v_row = d10}
-              <tr  data-doc={S(v_row?.Doc?.ID)}  tabindex={S(v_row?.Doc?.ID) === firstId ? 0 : -1}  class={"trow " + (statusOf(v_row) === "done" ? "isdone" : "") + (sel[S(v_row?.Doc?.ID)] ? " picked" : "") + (v_row?.Depth ? " subrow depth" + S(v_row?.Depth) : "")}  onclick={(e) => rowClick(e, S(v_row?.Doc?.ID))}  {...(F.t(v_row?.Depth) ? {"data-child-of": S(v_row?.Parent), "hidden": true} : {})}>
+              <tr  data-doc={S(v_row?.Doc?.ID)}  use:ctxTrigger={{ open: (pt) => { if (v_row?.Doc?.Task) openTaskMenu(pt, S(v_row?.Doc?.ID), titleOf(v_row)); } }}  tabindex={S(v_row?.Doc?.ID) === firstId ? 0 : -1}  class={"trow " + (statusOf(v_row) === "done" ? "isdone" : "") + (sel[S(v_row?.Doc?.ID)] ? " picked" : "") + (v_row?.Depth ? " subrow depth" + S(v_row?.Depth) : "")}  onclick={(e) => rowClick(e, S(v_row?.Doc?.ID))}  {...(F.t(v_row?.Depth) ? {"data-child-of": S(v_row?.Parent), "hidden": true} : {})}>
                 {#each cols as { c, i }}
                   {@const d11 = v_row?.Cells?.[i]}
                   <td  class={S((F.t(d11?.Muted) ? ("muted") : "")) + (c?.Column === "title" || d11?.Link ? " tl-title" : "")}  data-label={F.fieldLabel(c, dot?.PropDefs)}>
@@ -311,7 +375,7 @@
         <h3>{d12?.Label} <span  class="muted small">{F.len(d12?.Rows)}</span></h3>
         <div  class="cards"  data-drop>
           {#each F.rng(d12?.Rows) as [k13, d13]}
-            <article  class={"card2" + (sel[S(d13?.ID)] ? " picked" : "")}  draggable="true"  data-id={S(d13?.ID)}>
+            <article  class={"card2" + (sel[S(d13?.ID)] ? " picked" : "")}  draggable="true"  data-id={S(d13?.ID)}  use:ctxTrigger={{ open: (pt) => { if (d13?.Task) openTaskMenu(pt, S(d13?.ID), d13?.Title || 'Untitled'); } }}>
               {#if d13?.Task}<input  type="checkbox"  class="selbox"  data-sel={S(d13?.ID)}  checked={!!sel[S(d13?.ID)]}  aria-label={"Select " + S(d13?.Title)}  onclick={(e) => pick(e, S(d13?.ID))}>{/if}
               <a  href={("/documents/" + S(d13?.ID))}>{#if F.t(d13?.Title)}{d13?.Title}{:else}Untitled{/if}</a>
               <div  class="meta">
@@ -490,6 +554,33 @@
   </div>
 
   
+  <ContextMenu at={tmenu ? { x: tmenu.x, y: tmenu.y } : null} label="Task" title={tmenu?.title} items={taskItems} onpick={pickTask} onclose={closeTaskMenu}>
+    {#snippet panel(view)}
+      {#if !tinfo}<p class="muted small">Loading&hellip;</p>
+      {:else if view === 'assign'}
+        <button type="button" role="menuitem" class="ctxrow" onclick={() => toggleWho(tinfo.me)} disabled={tbusy}><span class="ctxck">{tinfo.assignees.includes(tinfo.me) ? '\u2713' : ''}</span>Me</button>
+        {#if tinfo.people.length > 7}<input type="search" placeholder="Find a person" aria-label="Find a person" bind:value={who}>{/if}
+        {#each shownPeople.filter((p) => p.id !== tinfo.me) as p (p.id)}
+          <button type="button" role="menuitem" class="ctxrow" onclick={() => toggleWho(p.id)} disabled={tbusy}><span class="ctxck">{tinfo.assignees.includes(p.id) ? '\u2713' : ''}</span>{p.name}</button>
+        {/each}
+      {:else if view === 'due'}
+        <button type="button" role="menuitem" class="ctxrow" onclick={() => setDue(inDays(0))} disabled={tbusy}>Today</button>
+        <button type="button" role="menuitem" class="ctxrow" onclick={() => setDue(inDays(1))} disabled={tbusy}>Tomorrow</button>
+        <button type="button" role="menuitem" class="ctxrow" onclick={() => setDue(nextMonday())} disabled={tbusy}>Next Monday</button>
+        <button type="button" role="menuitem" class="ctxrow" onclick={() => setDue(inDays(7))} disabled={tbusy}>In a week</button>
+        <input type="date" aria-label="Pick a date" bind:value={day} min="2000-01-01">
+        <button type="button" role="menuitem" class="ctxrow" disabled={!day || tbusy} onclick={() => setDue(day)}>Set the date above</button>
+        {#if tinfo.due}<button type="button" role="menuitem" class="ctxrow" onclick={() => setDue('')} disabled={tbusy}>Clear {tinfo.due}</button>{/if}
+      {:else if view === 'move'}
+        {#each tinfo.spaces as sp (sp.id)}
+          <button type="button" role="menuitem" class="ctxrow" onclick={() => moveTo(sp.id)} disabled={tbusy}><span class="ctxck">{tinfo.space === sp.id ? '\u2713' : ''}</span>{sp.name}</button>
+        {/each}
+        <button type="button" role="menuitem" class="ctxrow" onclick={() => moveTo('')} disabled={tbusy}><span class="ctxck">{tinfo.space === '' ? '\u2713' : ''}</span>No department</button>
+      {/if}
+    {/snippet}
+  </ContextMenu>
+  {#if tnote}<p class="ctxnote" role="status">{tnote}</p>{/if}
+
   <div  id="taskpanel"  popover class="popover popover-xl">
     <div  id="taskpanel-body">{#if peek}{#key peek.n}<Embedded url={peek.url} />{/key}{:else}<Loader />{/if}</div>
   </div>

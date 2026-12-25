@@ -2,6 +2,8 @@
   // @ts-nocheck
   // Files: everything in Documents, Sheets and Slides in one list, with one New / import launcher that opens the right editor.
   import { F, S } from '../../lib/gofuncs';
+  import ContextMenu from '../../components/ContextMenu.svelte';
+  import { ctxTrigger } from '../../lib/ctxmenu';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const f: any = $derived(pg?.Files);
   const kinds = [
@@ -43,6 +45,101 @@
     return url({ sort: key, dir: same ? (f?.Desc ? 'asc' : 'desc') : key === 'updated' || key === 'size' ? 'desc' : 'asc' });
   }
   const namePh = $derived(kind === 'sheet' ? 'Untitled sheet' : kind === 'deck' ? 'Untitled presentation' : 'Untitled document');
+
+  // The right-click menu of a file (a long press on a phone): rename, move, share, version history, open as PDF. It asks the server what this
+  // person may do with this file, and each change is the server's own check again, so what you are not offered is refused anyway.
+  type FileInfo = { id: string; title: string; kind: string; href: string; history: string; pdf: string; rename: boolean; move: boolean; share: boolean; space: string; guests: { id: string; name: string; level: string; expires?: string }[]; people: { id: string; name: string }[]; spaces: { id: string; name: string }[] };
+  let fmenu = $state<{ x: number; y: number; row: any } | null>(null);
+  let finfo = $state<FileInfo | null>(null);
+  let fnote = $state('');
+  let fnoteTimer: any;
+  let fbusy = $state(false);
+  let newName = $state('');
+  let sharePerson = $state('');
+  let shareLevel = $state('view');
+  let shareUntil = $state('');
+  // What changed since the page was drawn, by file id, so the row shows it at once.
+  let names = $state<Record<string, string>>({});
+  let placed = $state<Record<string, { id: string; name: string }>>({});
+  let gone = $state<Record<string, boolean>>({});
+  const say = (t: string) => { fnote = t; clearTimeout(fnoteTimer); fnoteTimer = setTimeout(() => (fnote = ''), 6000); };
+  const nameOf = (r: any) => names[S(r?.ID)] ?? r?.Title;
+  const inFolder = (r: any) => placed[S(r?.ID)] ?? { id: r?.FolderID, name: r?.Folder };
+  async function openFileMenu(pt: { x: number; y: number }, row: any) {
+    fmenu = { x: pt.x, y: pt.y, row }; finfo = null; sharePerson = ''; shareUntil = ''; shareLevel = 'view'; newName = nameOf(row);
+    if (row?.Attached) return;
+    const id = S(row?.ID);
+    try {
+      const r = await fetch('/app/files/' + id + '/menu', { credentials: 'same-origin' });
+      if (S(fmenu?.row?.ID) !== id) return;
+      if (r.ok) finfo = await r.json();
+      else { fmenu = null; say('You can no longer open that file.'); }
+    } catch { if (S(fmenu?.row?.ID) === id) { fmenu = null; say('Could not reach the server.'); } }
+  }
+  const closeFileMenu = () => { fmenu = null; };
+  const fileItems = $derived.by(() => {
+    const row = fmenu?.row;
+    if (!row) return [];
+    if (row.Attached) return [
+      { id: 'open', label: 'Open' },
+      ...(row.ParentHref ? [{ id: 'parent', label: 'Open what it is attached to', hint: row.ParentTitle || undefined }] : []),
+    ];
+    const i = finfo;
+    return [
+      { id: 'open', label: 'Open' },
+      { id: 'rename', label: 'Rename', more: true, sep: true, disabled: !i?.rename },
+      { id: 'move', label: 'Move to a folder', more: true, disabled: !i?.move },
+      { id: 'share', label: 'Share', more: true, disabled: !i?.share, hint: i && !i.share ? 'Only its owner, a folder manager or an admin' : undefined },
+      { id: 'history', label: 'Version history', sep: true, disabled: !i },
+      ...(!i || i.pdf ? [{ id: 'pdf', label: row.Kind === 'pdf' ? 'Open in the PDF viewer' : 'Open as PDF', disabled: !i }] : []),
+    ];
+  });
+  function pickFile(id: string) {
+    const row = fmenu?.row; if (!row) return;
+    if (id === 'open') location.href = row.Href;
+    else if (id === 'parent') location.href = row.ParentHref;
+    else if (id === 'history' && finfo) location.href = finfo.history;
+    else if (id === 'pdf' && finfo?.pdf) { closeFileMenu(); window.open(finfo.pdf, '_blank', 'noopener'); }
+  }
+  async function act(path: string, body: Record<string, unknown>): Promise<any | null> {
+    const row = fmenu?.row; if (!row || fbusy) return null;
+    fbusy = true;
+    try {
+      const r = await fetch('/app/files/' + S(row.ID) + '/' + path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { say((j.error ?? 'That was refused') + '.'); return null; }
+      return j;
+    } catch { say('Could not reach the server.'); return null; }
+    finally { fbusy = false; }
+  }
+  async function doRename() {
+    const row = fmenu?.row; const t = newName.trim(); if (!row || !t) return;
+    const j = await act('rename', { title: t });
+    if (j) { names[S(row.ID)] = j.title; closeFileMenu(); say('Renamed'); }
+  }
+  async function doMove(sid: string, label: string) {
+    const row = fmenu?.row; if (!row) return;
+    const j = await act('move', { space: sid });
+    if (!j) return;
+    placed[S(row.ID)] = { id: sid, name: label };
+    // A list of one folder (not everything inside it, not all files) no longer holds a file that left it.
+    if (f?.Space && !f?.Inside && !f?.All && sid !== f.Space) gone[S(row.ID)] = true;
+    closeFileMenu(); say(sid ? 'Moved to ' + label : 'Taken out of its folder');
+  }
+  async function doShare() {
+    if (!sharePerson || !finfo) return;
+    const j = await act('share', { person: sharePerson, level: shareLevel, expires: shareUntil });
+    if (!j) return;
+    const p = finfo.people.find((x) => x.id === sharePerson);
+    finfo.guests = [...finfo.guests.filter((g) => g.id !== sharePerson), { id: sharePerson, name: p?.name ?? 'Someone', level: shareLevel, expires: shareUntil || undefined }];
+    sharePerson = ''; shareUntil = ''; say('Shared');
+  }
+  async function doUnshare(pid: string) {
+    if (!finfo) return;
+    const j = await act('unshare', { person: pid });
+    if (j) { finfo.guests = finfo.guests.filter((g) => g.id !== pid); say('Removed'); }
+  }
+  const levelLabel: Record<string, string> = { view: 'Viewer', comment: 'Commenter', edit: 'Editor' };
 </script>
 
 <section class="files">
@@ -136,17 +233,18 @@
       </tr></thead>
       <tbody>
         {#each F.rng(f?.List) as [k3, d3]}
-        <tr data-file={S(d3?.ID)}>
+        {#if !gone[S(d3?.ID)]}
+        <tr data-file={S(d3?.ID)} use:ctxTrigger={{ open: (pt) => openFileMenu(pt, d3) }}>
           <td class="namecell">
             {#if d3?.Thumb}<a class="thumb" href={d3?.Href} aria-hidden="true" tabindex="-1"><img src={d3?.Thumb} alt="" loading="lazy" width="36" height="36"></a>{/if}
             <span>
-              <a href={d3?.Href} data-file-open={d3?.Preview}>{d3?.Title}</a>
+              <a href={d3?.Href} data-file-open={d3?.Preview}>{nameOf(d3)}</a>
               {#if d3?.Attached && d3?.ParentTitle}<span class="muted small attached" data-attached-to>attached to <a href={d3?.ParentHref}>{d3?.ParentTitle}</a></span>{/if}
             </span>
           </td>
           <td>{d3?.Author}</td>
           <td><span class="tag">{d3?.KindLabel}</span></td>
-          <td class="muted">{#if d3?.FolderID}<a href={url({ space: d3?.FolderID, inside: '', all: '' })}>{d3?.Folder}</a>{:else}Not filed{/if}</td>
+          <td class="muted">{#if inFolder(d3).id}<a href={url({ space: inFolder(d3).id, inside: '', all: '' })}>{inFolder(d3).name}</a>{:else}Not filed{/if}</td>
           <td class="muted">{F.ago(d3?.UpdatedAt)}</td>
           <td class="muted num">{d3?.SizeLabel}</td>
           {#if f?.CanMove}
@@ -164,6 +262,7 @@
             </td>
           {/if}
         </tr>
+        {/if}
         {/each}
       </tbody>
     </table>
@@ -178,9 +277,42 @@
     <p class="muted">No files here yet. Make one above, or bring in a Word, Excel, PowerPoint or PDF file. Several people can work in a file at the same time, and folder access works the way it does for every document.</p>
     {/if}
   </div>
+
+  <ContextMenu at={fmenu ? { x: fmenu.x, y: fmenu.y } : null} label="File" title={fmenu ? nameOf(fmenu.row) : ''} items={fileItems} onpick={pickFile} onclose={closeFileMenu}>
+    {#snippet panel(view)}
+      {#if !finfo}<p class="muted small">Loading&hellip;</p>
+      {:else if view === 'rename'}
+        <form class="ctxform" onsubmit={(e) => { e.preventDefault(); doRename(); }}>
+          <input aria-label="New name" bind:value={newName} maxlength="300" required>
+          <button type="submit" class="primary" disabled={fbusy || !newName.trim()}>Rename</button>
+        </form>
+      {:else if view === 'move'}
+        {#each finfo.spaces as sp (sp.id)}
+          <button type="button" role="menuitem" class="ctxrow" disabled={fbusy} onclick={() => doMove(sp.id, sp.name)}><span class="ctxck">{finfo.space === sp.id ? '\u2713' : ''}</span>{sp.name}</button>
+        {/each}
+        <button type="button" role="menuitem" class="ctxrow" disabled={fbusy} onclick={() => doMove('', 'Not filed')}><span class="ctxck">{finfo.space === '' ? '\u2713' : ''}</span>Not filed</button>
+      {:else if view === 'share'}
+        {#if finfo.guests.length}
+          <p class="muted small">Shared with</p>
+          {#each finfo.guests as g (g.id)}
+            <div class="ctxrow guest"><span>{g.name} <span class="muted small">{levelLabel[g.level] ?? g.level}{g.expires ? ' until ' + g.expires : ''}</span></span><button type="button" class="ghost small" aria-label={'Stop sharing with ' + g.name} disabled={fbusy} onclick={() => doUnshare(g.id)}>&times;</button></div>
+          {/each}
+        {:else}<p class="muted small">Only the people who work on it can open it.</p>{/if}
+        <form class="ctxform" onsubmit={(e) => { e.preventDefault(); doShare(); }}>
+          <select aria-label="Person" bind:value={sharePerson} required><option value="">Add someone&hellip;</option>{#each finfo.people as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>
+          <select aria-label="As" bind:value={shareLevel}><option value="view">Viewer (read only)</option><option value="comment">Commenter</option><option value="edit">Editor</option></select>
+          <label class="muted small">Until (optional)<input type="date" bind:value={shareUntil} aria-label="Last day"></label>
+          <button type="submit" class="primary" disabled={fbusy || !sharePerson}>Share</button>
+        </form>
+      {/if}
+    {/snippet}
+  </ContextMenu>
+  {#if fnote}<p class="ctxnote" role="status">{fnote}</p>{/if}
 </section>
 
 <style>
+  .guest { justify-content: space-between !important; cursor: default !important; }
+  .ctxform { display: flex; flex-direction: column; gap: 6px; }
   .files-new { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; margin-bottom: 1rem; }
   .kindpick { display: flex; gap: 0.5rem; flex-wrap: wrap; border: 0; padding: 0; margin: 0; }
   .kindpick input { position: absolute; opacity: 0; pointer-events: none; }
