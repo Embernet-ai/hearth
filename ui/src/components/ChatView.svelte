@@ -8,6 +8,8 @@
   import EmojiPicker from './EmojiPicker.svelte';
   import Icon from '../vendor/ember-ui/svelte/Icon.svelte';
   import Dialog from '../vendor/ember-ui/svelte/Dialog.svelte';
+  import ContextMenu from './ContextMenu.svelte';
+  import ChatEvent from './ChatEvent.svelte';
   import { anchored } from '../lib/anchored';
   import { enterAction, mentionAt } from '../lib/chatkeys';
   import ChatMeetings from './ChatMeetings.svelte';
@@ -265,13 +267,14 @@
   let ctxReact = $state(false);
   let forwarding: any = $state(null);
   let forwardOpen = $state(false);
+  let eventFor: string | null = $state(null);
   let forwardQ = $state('');
   let note: { text: string; href?: string } | null = $state(null);
   let noteTimer: any;
   function say(text: string, href?: string) { note = { text, href }; clearTimeout(noteTimer); noteTimer = setTimeout(() => (note = null), 6000); }
   let ctxAt = 0;
   function closeCtx() { mctx = null; ctxReact = false; }
-  $effect(() => { if (mctx) return layer(() => closeCtx()); });
+  $effect(() => { if (mctx && ctxReact) return layer(() => closeCtx()); });
   function openCtx(e: { clientX: number; clientY: number }, m: any, inThread = false) {
     const picked = typeof window !== 'undefined' ? (window.getSelection()?.toString() ?? '').trim() : '';
     ctxReact = false; ctxAt = Date.now(); mctx = { m, x: e.clientX, y: e.clientY, inThread, picked };
@@ -297,6 +300,24 @@
   }
   const plain = (b: string) => (b ?? '').replace(/\u200b/g, '').trim();
   const msgLink = (m: any) => `${location.origin}/chat/${chId}?m=${m.id}`;
+  const msgItems = $derived.by(() => {
+    const c = mctx; if (!c) return [];
+    const m = c.m;
+    const out: { id: string; label: string; danger?: boolean; sep?: boolean }[] = [{ id: 'react', label: 'React' }];
+    if (canPost && !c.inThread) out.push({ id: 'reply', label: 'Reply in thread' });
+    out.push({ id: 'text', label: c.picked ? 'Copy selection' : 'Copy text' });
+    if (!c.inThread) out.push({ id: 'link', label: 'Copy link to message' });
+    if (!c.inThread && ch.Member && !archived) out.push({ id: 'pin', label: m.pinned ? 'Unpin' : 'Pin to conversation' });
+    if (!c.inThread && ch.Member) out.push({ id: 'unread', label: 'Mark unread from here' });
+    let sep = true;
+    if (!c.inThread) { out.push({ id: 'forward', label: 'Forward', sep }); sep = false; }
+    out.push({ id: 'task', label: 'Make a task', sep }); sep = false;
+    out.push({ id: 'event', label: 'Make a calendar event' });
+    sep = true;
+    if (m.mine && !locked && !c.inThread) { out.push({ id: 'edit', label: 'Edit', sep }); sep = false; }
+    if (!locked && !c.inThread && (m.mine || ch.Member)) out.push({ id: 'delete', label: 'Delete', danger: true, sep });
+    return out;
+  });
   async function ctxDo(what: string) {
     const c = mctx; if (!c) return; const m = c.m;
     if (what === 'react') { ctxReact = true; return; }
@@ -314,6 +335,7 @@
       else if (what === 'edit') startEdit(m);
       else if (what === 'delete') await remove(m);
       else if (what === 'forward') { forwarding = m; forwardQ = ''; forwardOpen = true; }
+      else if (what === 'event') eventFor = m.id;
       else if (what === 'task') { const t = await j(`/chat/api/messages/${m.id}/task`, { method: 'POST' }); say('Task made: ' + t.title, t.url); }
     } catch (e: any) { err = e.message; }
   }
@@ -1097,30 +1119,13 @@
 
 <svelte:window onclick={outside} />
 
-{#if mctx}
-  {@const c = mctx}
-  {@const m = c.m}
-  <div class="ctxpt" style={`left:${c.x}px;top:${c.y}px`}>
-    {#if ctxReact}
-      <EmojiPicker below onpick={ctxReactPick} />
-    {:else}
-      <div class="pop ctxmenu" role="menu" aria-label="Message" use:anchored={{ prefer: 'below', align: 'start', width: 232, key: c.m.id }}>
-        <button type="button" role="menuitem" onclick={() => ctxDo('react')}>React</button>
-        {#if canPost && !c.inThread}<button type="button" role="menuitem" onclick={() => ctxDo('reply')}>Reply in thread</button>{/if}
-        <button type="button" role="menuitem" onclick={() => ctxDo('text')}>{c.picked ? 'Copy selection' : 'Copy text'}</button>
-        {#if !c.inThread}<button type="button" role="menuitem" onclick={() => ctxDo('link')}>Copy link to message</button>{/if}
-        {#if !c.inThread && ch.Member && !archived}<button type="button" role="menuitem" onclick={() => ctxDo('pin')}>{m.pinned ? 'Unpin' : 'Pin to conversation'}</button>{/if}
-        {#if !c.inThread && ch.Member}<button type="button" role="menuitem" onclick={() => ctxDo('unread')}>Mark unread from here</button>{/if}
-        <hr />
-        {#if !c.inThread}<button type="button" role="menuitem" onclick={() => ctxDo('forward')}>Forward</button>{/if}
-        <button type="button" role="menuitem" onclick={() => ctxDo('task')}>Make a task</button>
-        {#if (m.mine && !locked && !c.inThread) || (!locked && !c.inThread && (m.mine || ch.Member))}<hr />{/if}
-        {#if m.mine && !locked && !c.inThread}<button type="button" role="menuitem" onclick={() => ctxDo('edit')}>Edit</button>{/if}
-        {#if !locked && !c.inThread && (m.mine || ch.Member)}<button type="button" role="menuitem" class="danger" onclick={() => ctxDo('delete')}>Delete</button>{/if}
-      </div>
-    {/if}
+{#if mctx && ctxReact}
+  <div class="ctxpt" style={`left:${mctx.x}px;top:${mctx.y}px`}>
+    <EmojiPicker below onpick={ctxReactPick} />
   </div>
 {/if}
+<ContextMenu at={mctx && !ctxReact ? { x: mctx.x, y: mctx.y } : null} label="Message" items={msgItems} onpick={ctxDo} onclose={closeCtx} />
+<ChatEvent id={eventFor} onclose={() => (eventFor = null)} onmade={(r) => say(r.invited ? `Event made, ${r.invited} invited` : 'Event made', r.url)} />
 
 <Dialog bind:open={forwardOpen} title="Forward to">
   <input class="fwdq" type="search" placeholder="Find a channel or person" aria-label="Find a channel or person" bind:value={forwardQ} />

@@ -161,7 +161,7 @@ for (const theme of ['day', 'dark']) for (const [w, h] of [[1440, 900], [390, 84
     await msg.waitFor();
     await openMenu(p, msg);
     await fits(p, '.ctxmenu', 'the message menu');
-    for (const t of ['React', 'Reply in thread', 'Copy text', 'Copy link to message', 'Pin to conversation', 'Mark unread from here', 'Forward', 'Make a task']) assert.ok(await p.locator('.ctxmenu').getByRole('menuitem', { name: t, exact: true }).count(), t + ' is in the menu');
+    for (const t of ['React', 'Reply in thread', 'Copy text', 'Copy link to message', 'Pin to conversation', 'Mark unread from here', 'Forward', 'Make a task', 'Make a calendar event']) assert.ok(await p.locator('.ctxmenu').getByRole('menuitem', { name: t, exact: true }).count(), t + ' is in the menu');
     assert.equal(await p.locator('.ctxmenu').getByRole('menuitem', { name: 'Edit', exact: true }).count(), 1, 'my own message can be edited');
     assert.equal(await p.locator('.ctxmenu').getByRole('menuitem', { name: 'Delete', exact: true }).count(), 1, 'and deleted');
     await shot(p, 'message-menu');

@@ -1618,6 +1618,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /documents/{id}/export/{format}", s.postExport)
 	authed.HandleFunc("POST /documents/import", s.postImport)
 	authed.HandleFunc("GET /files", s.getFiles)
+	s.registerMenuRoutes(authed)
 	authed.HandleFunc("GET /admin", s.getAdmin)
 	authed.HandleFunc("GET /pdf/{id}", s.getPDF)
 	authed.HandleFunc("GET /files/raw/{fid}", s.getFileRaw)
