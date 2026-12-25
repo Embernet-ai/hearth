@@ -249,6 +249,23 @@ func (s *Service) loadChatExtras(ctx context.Context, msgs []*Message) error {
 		return err
 	}
 
+	prows, err := s.db.Query(ctx, `SELECT message_id::text FROM message_pins WHERE message_id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		return fmt.Errorf("channels: pins: %w", err)
+	}
+	for prows.Next() {
+		var mid string
+		if err := prows.Scan(&mid); err != nil {
+			prows.Close()
+			return err
+		}
+		by[mid].Pinned = true
+	}
+	prows.Close()
+	if err := prows.Err(); err != nil {
+		return err
+	}
+
 	arows, err := s.db.Query(ctx, `
 		SELECT a.message_id::text, a.file_id::text, a.kind, f.filename, f.content_type, f.size_bytes,
 		       COALESCE(a.duration_ms,0), COALESCE(a.waveform::text,'[]')
@@ -340,7 +357,8 @@ func (s *Service) SearchMessages(ctx context.Context, orgID, principalID, q stri
 	return out, rows.Err()
 }
 
-// UnreadTotal is what has arrived across every channel this person is in, for the badge in the rail. Archived channels never count.
+// UnreadTotal is what has arrived across every channel this person is in, for the badge in the rail. Archived channels never count, a
+// muted or turned off conversation adds nothing, and one set to mentions only counts the messages that name this person.
 func (s *Service) UnreadTotal(ctx context.Context, orgID, principalID string) (int, error) {
 	var n int
 	err := s.db.QueryRow(ctx, `
@@ -348,8 +366,75 @@ func (s *Service) UnreadTotal(ctx context.Context, orgID, principalID string) (i
 		JOIN channels c ON c.id = m.channel_id AND c.archived_at IS NULL
 		JOIN channel_members cm ON cm.channel_id = c.id AND cm.principal_id = $2
 		WHERE m.org_id = $1 AND m.deleted_at IS NULL AND m.author_id <> $2
-		  AND (cm.last_read_at IS NULL OR m.created_at > cm.last_read_at)`, orgID, principalID).Scan(&n)
+		  AND (cm.last_read_at IS NULL OR m.created_at > cm.last_read_at)
+		  AND CASE `+effectiveNotify+`
+		        WHEN 'off' THEN false
+		        WHEN 'mentions' THEN EXISTS (SELECT 1 FROM entity_links l WHERE l.from_type = 'message' AND l.from_id = m.id AND l.kind = 'mention' AND l.to_id = $2)
+		        ELSE true END`, orgID, principalID).Scan(&n)
 	return n, err
+}
+
+// SetPinned pins a message to its conversation or lets it go, and returns the channel for the live event. Anybody in the conversation may.
+func (s *Service) SetPinned(ctx context.Context, orgID, principalID, messageID string, pinned bool) (string, error) {
+	ch, err := s.canRead(ctx, orgID, principalID, messageID)
+	if err != nil {
+		return "", err
+	}
+	var member bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM channel_members WHERE channel_id=$1 AND principal_id=$2)`, ch, principalID).Scan(&member); err != nil {
+		return "", err
+	}
+	if !member {
+		return "", ErrNotMember
+	}
+	if pinned {
+		_, err = s.db.Exec(ctx, `INSERT INTO message_pins (message_id, channel_id, pinned_by) VALUES ($1,$2,$3) ON CONFLICT (message_id) DO NOTHING`, messageID, ch, principalID)
+	} else {
+		_, err = s.db.Exec(ctx, `DELETE FROM message_pins WHERE message_id=$1`, messageID)
+	}
+	if err != nil {
+		return "", fmt.Errorf("channels: pin: %w", err)
+	}
+	return ch, nil
+}
+
+// MarkUnreadFrom moves this person's read mark to just before a message, so it and everything after it count as new again.
+func (s *Service) MarkUnreadFrom(ctx context.Context, orgID, principalID, messageID string) (string, error) {
+	ch, err := s.canRead(ctx, orgID, principalID, messageID)
+	if err != nil {
+		return "", err
+	}
+	ct, err := s.db.Exec(ctx, `
+		UPDATE channel_members cm SET last_read_at = m.created_at - interval '1 millisecond'
+		  FROM messages m WHERE m.id = $3 AND cm.channel_id = m.channel_id AND cm.principal_id = $1 AND cm.channel_id = $2`, principalID, ch, messageID)
+	if err != nil {
+		return "", fmt.Errorf("channels: mark unread: %w", err)
+	}
+	if ct.RowsAffected() == 0 {
+		return "", ErrNotMember
+	}
+	return ch, nil
+}
+
+// ForwardSource is what a forwarded message carries: who wrote it, where, and what it said.
+type ForwardSource struct {
+	Author, Channel, Body, ChannelID string
+}
+
+// ForwardOf reads a message for forwarding, if this person may read it.
+func (s *Service) ForwardOf(ctx context.Context, orgID, principalID, messageID string) (*ForwardSource, error) {
+	ch, err := s.canRead(ctx, orgID, principalID, messageID)
+	if err != nil {
+		return nil, err
+	}
+	f := &ForwardSource{ChannelID: ch}
+	err = s.db.QueryRow(ctx, `
+		SELECT COALESCE(NULLIF(p.display_name,''), m.author_id::text), c.name, c.kind, m.body
+		  FROM messages m JOIN principals p ON p.id = m.author_id JOIN channels c ON c.id = m.channel_id WHERE m.id = $1`, messageID).Scan(&f.Author, &f.Channel, new(string), &f.Body)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	return f, nil
 }
 
 // SetArchived archives a channel or brings it back. Nothing is deleted either way.

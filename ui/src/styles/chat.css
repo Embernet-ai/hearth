@@ -362,3 +362,31 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 @keyframes hitflash { 0%, 40% { background: color-mix(in srgb, var(--accent-dim) 22%, transparent); } 100% { background: transparent; } }
 @media (max-width: 720px) { .shit { padding: 10px 12px; } .shead { padding: 10px 12px; } }
 .cvhead .notifysel { height: 30px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; padding: 0 8px; max-width: 190px; }
+
+/* the notification bell and the message menu */
+.bellwrap { position: relative; }
+.ib.bell { position: relative; color: var(--fg); }
+.ib.bell.off { color: var(--muted); }
+.ib.bell .slash { position: absolute; inset: 8px; width: 20px; height: 20px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; fill: none; }
+.ib.bell .bdot { position: absolute; top: 7px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); box-sizing: content-box; }
+.pop.bellmenu, .pop.ctxmenu { gap: 0; padding: 6px; }
+:root[data-theme] .cvhead .pop.bellmenu button:not(.primary):not(.navbackdrop):not(.chipb), :root[data-theme] .ctxpt .pop.ctxmenu button:not(.primary):not(.navbackdrop):not(.chipb) { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; background: none; border: 0; color: var(--fg); font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 6px; cursor: pointer; min-height: 36px; }
+:root[data-theme] .cvhead .pop.bellmenu button:not(.primary):not(.navbackdrop):not(.chipb):hover, :root[data-theme] .ctxpt .pop.ctxmenu button:not(.primary):not(.navbackdrop):not(.chipb):hover, :root[data-theme] .cvhead .pop.bellmenu button:not(.primary):not(.navbackdrop):not(.chipb):focus-visible, :root[data-theme] .ctxpt .pop.ctxmenu button:not(.primary):not(.navbackdrop):not(.chipb):focus-visible { background: var(--hover); }
+:root[data-theme] .ctxpt .pop.ctxmenu button.danger:not(.primary):not(.navbackdrop):not(.chipb) { color: var(--danger, #D92D20); }
+.pop.bellmenu hr, .pop.ctxmenu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+.pop.bellmenu .ck { width: 14px; color: var(--accent); }
+.pop.bellmenu .bellnote { margin: 4px 10px 6px; }
+.ctxpt { position: fixed; width: 1px; height: 1px; z-index: 60; }
+.msg { -webkit-touch-callout: none; }
+.pintag { font-size: 11px; color: var(--accent); border: 1px solid var(--accent-dim); border-radius: 999px; padding: 0 6px; margin-left: 6px; }
+.cvhead .pinchip { white-space: nowrap; }
+.chat-note { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; margin: 0; background: var(--panel); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 16px; box-shadow: var(--shadow-pop); font-size: 14px; }
+.fwdq { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+.fwdlist { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+:root[data-theme] .fwdlist button:not(.primary):not(.navbackdrop):not(.chipb) { width: 100%; text-align: left; background: none; border: 0; color: var(--fg); font: inherit; padding: 10px; border-radius: 6px; cursor: pointer; }
+:root[data-theme] .fwdlist button:not(.primary):not(.navbackdrop):not(.chipb):hover { background: var(--hover); }
+.belltip { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; white-space: nowrap; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 8px; padding: 4px 10px; font-size: 13px; box-shadow: var(--shadow-pop); pointer-events: none; }
+.ib.bell .bdot::after { content: ""; }
+.ib.bell { touch-action: manipulation; -webkit-touch-callout: none; }
+@media (max-width: 800px) { .ctxpt .emojipick, .ctxpt .emojipick.below { position: fixed; left: 8px; right: 8px; width: auto; top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); height: min(420px, 55vh); } }
+dialog.en-dialog:not([open]) { display: none; }

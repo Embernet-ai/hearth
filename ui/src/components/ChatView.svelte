@@ -6,6 +6,8 @@
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { layer, pasteTarget, shortcut } from '../lib/kbd';
   import EmojiPicker from './EmojiPicker.svelte';
+  import Icon from '../vendor/ember-ui/svelte/Icon.svelte';
+  import Dialog from '../vendor/ember-ui/svelte/Dialog.svelte';
   import { anchored } from '../lib/anchored';
   import { enterAction, mentionAt } from '../lib/chatkeys';
   import ChatMeetings from './ChatMeetings.svelte';
@@ -191,7 +193,7 @@
 
   async function loadLatest(keepScroll = false) {
     try {
-      const d = await j(`/chat/api/channels/${chId}/messages?limit=50`);
+      const d = await j(`/chat/api/channels/${chId}/messages?limit=50${holdUnread ? '&peek=1' : ''}`);
       if (lastRead === null && d.lastRead) lastRead = d.lastRead;
       const mine = new Set(msgs.map((m) => m.id));
       const added = d.messages.filter((m: any) => !mine.has(m.id)).length;
@@ -217,11 +219,109 @@
   }
   // How this person wants to hear about the open conversation: every message, only when named, or never. Saved on pick.
   let notifyMode = $state('all');
-  $effect(() => { const m = railList.find((c) => c.id === chId)?.notify; if (m) notifyMode = m; });
-  async function setNotify(mode: string) {
-    const was = notifyMode; notifyMode = mode;
-    try { await j(`/chat/api/channels/${chId}/notify`, { method: 'POST', body: JSON.stringify({ mode }) }); railList = railList.map((c) => (c.id === chId ? { ...c, notify: mode } : c)); } catch (e: any) { notifyMode = was; err = e.message; }
+  let mutedUntil: string | null = $state(null);
+  let bellOpen = $state(false);
+  $effect(() => { const c = railList.find((x) => x.id === chId); if (c?.notify) notifyMode = c.notify; mutedUntil = c?.mutedUntil ?? null; });
+  const muteLive = $derived(!!mutedUntil && new Date(mutedUntil).getTime() > Date.now());
+  // What the bell shows: off (muted for a while, or turned off), mentions only, or everything.
+  const bellState = $derived(muteLive || notifyMode === 'off' ? 'off' : notifyMode === 'mentions' ? 'mentions' : 'all');
+  const bellLabel = $derived(muteLive ? 'Muted until ' + companyClock(mutedUntil ?? "") : bellState === 'off' ? 'Notifications are off' : bellState === 'mentions' ? 'Only when I am named' : 'All messages');
+  async function setNotify(mode: string, until?: Date) {
+    const was = { mode: notifyMode, until: mutedUntil };
+    bellOpen = false;
+    const u = until ? until.toISOString() : null;
+    if (mode !== 'mute') notifyMode = mode;
+    mutedUntil = u;
+    try {
+      await j(`/chat/api/channels/${chId}/notify`, { method: 'POST', body: JSON.stringify(until ? { mode: 'mute', until: u } : { mode }) });
+      railList = railList.map((c) => (c.id === chId ? { ...c, notify: notifyMode, mutedUntil: u } : c));
+    } catch (e: any) { notifyMode = was.mode; mutedUntil = was.until; err = e.message; }
   }
+  // One click steps the bell through all messages, only when I am named, and off. A right-click or a long press opens the timed mutes.
+  let bellTip = $state(false);
+  let bellTipTimer: any;
+  let bellLong = false;
+  let bellPress: any = null;
+  async function stepBell() {
+    if (bellLong) { bellLong = false; return; }
+    const next = bellState === 'all' ? 'mentions' : bellState === 'mentions' ? 'off' : 'all';
+    await setNotify(next);
+    bellTip = true; clearTimeout(bellTipTimer); bellTipTimer = setTimeout(() => (bellTip = false), 1800);
+  }
+  function bellPressStart(e: PointerEvent) { if (e.pointerType === 'mouse') return; bellPressEnd(); bellPress = setTimeout(() => { bellLong = true; bellPress = null; bellOpen = true; }, 480); }
+  function bellPressEnd() { if (bellPress) { clearTimeout(bellPress); bellPress = null; } }
+  const inHours = (h: number) => new Date(Date.now() + h * 3600000);
+  function tomorrowMorning() { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return d; }
+  $effect(() => { if (bellOpen) return layer(() => (bellOpen = false)); });
+  function outside(e: MouseEvent) { if (bellOpen && !(e.target as HTMLElement).closest('.bellwrap')) bellOpen = false; if (mctx && Date.now() - ctxAt > 500 && !(e.target as HTMLElement).closest('.ctxpt')) closeCtx(); }
+
+  // ---- the message menu: right-click, or a long press on a phone
+  let mctx: { m: any; x: number; y: number; inThread: boolean; picked: string } | null = $state(null);
+  let ctxReact = $state(false);
+  let forwarding: any = $state(null);
+  let forwardOpen = $state(false);
+  let forwardQ = $state('');
+  let note: { text: string; href?: string } | null = $state(null);
+  let noteTimer: any;
+  function say(text: string, href?: string) { note = { text, href }; clearTimeout(noteTimer); noteTimer = setTimeout(() => (note = null), 6000); }
+  let ctxAt = 0;
+  function closeCtx() { mctx = null; ctxReact = false; }
+  $effect(() => { if (mctx) return layer(() => closeCtx()); });
+  function openCtx(e: { clientX: number; clientY: number }, m: any, inThread = false) {
+    const picked = typeof window !== 'undefined' ? (window.getSelection()?.toString() ?? '').trim() : '';
+    ctxReact = false; ctxAt = Date.now(); mctx = { m, x: e.clientX, y: e.clientY, inThread, picked };
+  }
+  function onCtxMenu(e: MouseEvent, m: any, inThread = false) {
+    if ((e.target as HTMLElement).closest('a, video, audio, textarea, input, select')) return;
+    e.preventDefault(); openCtx(e, m, inThread);
+  }
+  // A long press opens the same menu on a phone. Moving the finger more than a few pixels is a scroll, not a press.
+  let press: { t: any; x: number; y: number } | null = null;
+  let pressed = false;
+  function pressStart(e: PointerEvent, m: any, inThread = false) {
+    if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('a, video, audio, textarea, input, select, button')) return;
+    const x = e.clientX, y = e.clientY;
+    pressEnd();
+    press = { x, y, t: setTimeout(() => { pressed = true; press = null; openCtx({ clientX: x, clientY: y }, m, inThread); }, 480) };
+  }
+  function pressMove(e: PointerEvent) { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) pressEnd(); }
+  function pressEnd() { if (press) { clearTimeout(press.t); press = null; } }
+  async function copy(text: string) {
+    try { await navigator.clipboard.writeText(text); say('Copied'); }
+    catch { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); say('Copied'); } catch { err = 'Copying did not work here.'; } t.remove(); }
+  }
+  const plain = (b: string) => (b ?? '').replace(/\u200b/g, '').trim();
+  const msgLink = (m: any) => `${location.origin}/chat/${chId}?m=${m.id}`;
+  async function ctxDo(what: string) {
+    const c = mctx; if (!c) return; const m = c.m;
+    if (what === 'react') { ctxReact = true; return; }
+    closeCtx();
+    try {
+      if (what === 'reply') await openThread(m);
+      else if (what === 'text') await copy(c.picked || plain(m.body));
+      else if (what === 'link') await copy(msgLink(m));
+      else if (what === 'pin') { await j(`/chat/api/messages/${m.id}/pin`, { method: 'POST', body: JSON.stringify({ pinned: !m.pinned }) }); await loadLatest(true); say(m.pinned ? 'Unpinned' : 'Pinned to this conversation'); }
+      else if (what === 'unread') {
+        await j(`/chat/api/messages/${m.id}/unread`, { method: 'POST' });
+        holdUnread = true; lastRead = new Date(new Date(m.createdAt).getTime() - 1).toISOString();
+        await loadRail(); say('Marked unread from here');
+      }
+      else if (what === 'edit') startEdit(m);
+      else if (what === 'delete') await remove(m);
+      else if (what === 'forward') { forwarding = m; forwardQ = ''; forwardOpen = true; }
+      else if (what === 'task') { const t = await j(`/chat/api/messages/${m.id}/task`, { method: 'POST' }); say('Task made: ' + t.title, t.url); }
+    } catch (e: any) { err = e.message; }
+  }
+  function ctxReactPick(emoji: string) { const m = mctx?.m; closeCtx(); if (m) react(m, emoji); }
+  const forwardTargets = $derived(railList.filter((c) => c.member && !c.system && c.canPost !== false && (c.name ?? c.peers?.join(', ') ?? '').toLowerCase().includes(forwardQ.trim().toLowerCase())));
+  async function forwardTo(c: any) {
+    const m = forwarding; forwardOpen = false; forwarding = null; if (!m) return;
+    try { await j(`/chat/api/messages/${m.id}/forward`, { method: 'POST', body: JSON.stringify({ channel: c.id }) }); say('Forwarded to ' + (c.kind === 'dm' ? (c.peers ?? []).join(', ') : '#' + c.name), '/chat/' + c.id); } catch (e: any) { err = e.message; }
+  }
+  const pinned = $derived(msgs.filter((m) => m.pinned));
+  let pinAt = 0;
+  async function nextPin() { if (!pinned.length) return; const m = pinned[pinAt++ % pinned.length]; await jumpTo(m.id); }
+  let holdUnread = false;
   async function loadRail() { try { railList = (await j('/chat/api/channels')).channels; } catch { /* the rail keeps what it had */ } }
   const onRefresh = () => { if (chId) loadLatest(true); loadRail(); if (thread) openThread(thread, true); };
 
@@ -595,7 +695,7 @@
         <div class="ttl"><h2>{#if locked}<span class="mico lg" aria-hidden="true">{@render robot()}</span>{:else if !isDM}# {/if}{title}{#if locked}<span class="lockic" title="Locked: only the system posts here" aria-label="Locked">{@render lock()}</span>{/if}</h2>{#if ch.Topic && !isDM}<p class="muted">{ch.Topic}</p>{/if}</div>
         {#if archived}<span class="tag">archived</span>{/if}
         <span class="grow"></span>
-        {#if ch.Member && !archived}<select class="notifysel" aria-label="Notifications for this conversation" title="Notifications for this conversation" value={notifyMode} onchange={(e) => setNotify((e.currentTarget as HTMLSelectElement).value)}><option value="all">All messages</option><option value="mentions">Only when I am named</option><option value="off">Muted</option></select>{/if}
+        {#if pinned.length}<button type="button" class="ghost small pinchip" title="Jump to a pinned message" onclick={nextPin}>Pinned {pinned.length}</button>{/if}
         {#if settings.meetings && ch.Member && !archived && !locked}<form method="post" action="/meetings" class="inline" data-room-meeting><input type="hidden" name="channel" value={chId}><button type="submit" class="ghost small" title="Start a video meeting with this conversation">Meeting</button></form>
         <form method="post" action="/meetings" class="inline" data-room-huddle><input type="hidden" name="channel" value={chId}><input type="hidden" name="huddle" value="1"><button type="submit" class="ghost small" title="Start a quick voice call in this conversation">Huddle</button></form>
         {#if huddle?.id}<a class="chip on" href={'/meetings/' + huddle.id + '?audio=1'} data-huddle-live title={'Started by ' + huddle.by}>In a huddle. Join</a>{/if}{/if}
@@ -635,6 +735,29 @@
             {/if}
           </div>
         </details>
+        {#if ch.Member && !archived}
+          <div class="bellwrap">
+            <button type="button" class={'ib bell ' + bellState} aria-label={'Notifications for this conversation: ' + bellLabel} title={bellLabel + '. Click to change, right-click for timed mutes.'} aria-haspopup="menu" aria-expanded={bellOpen} data-state={bellState} onclick={stepBell} oncontextmenu={(e) => { e.preventDefault(); bellOpen = !bellOpen; }} onpointerdown={bellPressStart} onpointerup={bellPressEnd} onpointercancel={bellPressEnd} onpointermove={bellPressEnd}>
+              <Icon name="bell" size={20} />
+              {#if bellState === 'off'}<svg class="slash" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 3.5l13 13" /></svg>{/if}
+              {#if bellState === 'mentions'}<i class="bdot" aria-hidden="true"></i>{/if}
+            </button>
+            {#if bellTip && !bellOpen}<span class="belltip" role="status">{bellLabel}</span>{/if}
+            {#if bellOpen}
+              <div class="pop bellmenu" role="menu" aria-label="Notifications" use:anchored={{ prefer: 'below', align: 'end', width: 240 }}>
+                {#if muteLive}<p class="muted small bellnote">Muted until {companyClock(mutedUntil ?? "")}</p>{/if}
+                <button type="button" role="menuitemradio" aria-checked={bellState === 'all'} onclick={() => setNotify('all')}><span class="ck">{bellState === 'all' ? '✓' : ''}</span>All messages</button>
+                <button type="button" role="menuitemradio" aria-checked={bellState === 'mentions'} onclick={() => setNotify('mentions')}><span class="ck">{bellState === 'mentions' ? '✓' : ''}</span>Only when I am named</button>
+                <hr />
+                <button type="button" role="menuitem" onclick={() => setNotify('mute', inHours(1))}><span class="ck"></span>Mute for 1 hour</button>
+                <button type="button" role="menuitem" onclick={() => setNotify('mute', inHours(8))}><span class="ck"></span>Mute for 8 hours</button>
+                <button type="button" role="menuitem" onclick={() => setNotify('mute', tomorrowMorning())}><span class="ck"></span>Mute until tomorrow</button>
+                <hr />
+                <button type="button" role="menuitemradio" aria-checked={notifyMode === 'off' && !muteLive} onclick={() => setNotify('off')}><span class="ck">{notifyMode === 'off' && !muteLive ? '✓' : ''}</span>Off</button>
+              </div>
+            {/if}
+          </div>
+        {/if}
       </header>
 
       {#if renaming}
@@ -701,10 +824,10 @@
             {@const m = r.m}
             {@const big = emojiOnly(m.body)}
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
-            <article class="msg" class:joined={r.joined} class:own={m.mine} class:sel={sel === m.id} class:flash={flash === m.id} data-message={m.id} onclick={() => (sel = sel === m.id ? null : m.id)}>
+            <article class="msg" class:joined={r.joined} class:own={m.mine} class:sel={sel === m.id} class:flash={flash === m.id} data-message={m.id} oncontextmenu={(e) => onCtxMenu(e, m)} onpointerdown={(e) => pressStart(e, m)} onpointermove={pressMove} onpointerup={pressEnd} onpointercancel={pressEnd} onclick={() => { if (pressed) { pressed = false; return; } sel = sel === m.id ? null : m.id; }}>
               {#if !r.joined}{#if locked}<div class="av machine" aria-hidden="true">{@render robot()}</div>{:else}<Avatar id={m.authorId} name={m.author} />{/if}{:else}<div class="av blank"></div>{/if}
               <div class="mb">
-                {#if !r.joined}<div class="meta"><strong>{m.author}</strong><time datetime={m.createdAt} title={companyStamp(m.createdAt)}>{clock(m.createdAt)}</time>{#if m.editedAt}<span class="muted small">edited</span>{/if}</div>{/if}
+                {#if !r.joined}<div class="meta"><strong>{m.author}</strong><time datetime={m.createdAt} title={companyStamp(m.createdAt)}>{clock(m.createdAt)}</time>{#if m.editedAt}<span class="muted small">edited</span>{/if}{#if m.pinned}<span class="pintag">Pinned</span>{/if}</div>{/if}
                 {#if editing === m.id}
                   <textarea class="edit" bind:value={editText} rows="3" aria-label="Edit message" onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); editing = null; } else if (enterAction(e, false) === 'send') { e.preventDefault(); saveEdit(m); } }}></textarea>
                   <div class="row"><button type="button" class="primary small" onclick={() => saveEdit(m)}>Save</button><button type="button" class="ghost small" onclick={() => (editing = null)}>Cancel</button></div>
@@ -818,7 +941,7 @@
       <div class="thbody">
         <div class="tmsg"><Avatar id={thread.authorId} name={thread.author} /><div><div class="meta"><strong>{thread.author}</strong><time>{clock(thread.createdAt)}</time></div><p class="text">{@html html(thread.body)}</p></div></div>
         <p class="sec">{replies.length} {replies.length === 1 ? 'reply' : 'replies'}</p>
-        {#each replies as r}<div class="tmsg"><Avatar id={r.authorId} name={r.author} /><div><div class="meta"><strong>{r.author}</strong><time>{clock(r.createdAt)}</time></div><p class="text">{@html html(r.body)}</p></div></div>{/each}
+        {#each replies as r}<!-- svelte-ignore a11y_no_static_element_interactions --><div class="tmsg" oncontextmenu={(e) => onCtxMenu(e, r, true)} onpointerdown={(e) => pressStart(e, r, true)} onpointermove={pressMove} onpointerup={pressEnd} onpointercancel={pressEnd}><Avatar id={r.authorId} name={r.author} /><div><div class="meta"><strong>{r.author}</strong><time>{clock(r.createdAt)}</time></div><p class="text">{@html html(r.body)}</p></div></div>{/each}
       </div>
       {#if canPost}<div class="threply"><textarea bind:this={replyTa} bind:value={replyDraft} rows="2" placeholder="Reply" aria-label="Reply" onkeydown={(e) => key(e, thread.id)}></textarea>
         <div class="threplyrow"><div class="emowrap"><button type="button" class="ic" onclick={() => (replyEmojiOpen = !replyEmojiOpen)} aria-label="Reply emoji" aria-expanded={replyEmojiOpen} title="Emoji"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01"/></svg></button>
@@ -826,6 +949,40 @@
     </aside>
   {/if}
 </div>
+
+<svelte:window onclick={outside} />
+
+{#if mctx}
+  {@const c = mctx}
+  {@const m = c.m}
+  <div class="ctxpt" style={`left:${c.x}px;top:${c.y}px`}>
+    {#if ctxReact}
+      <EmojiPicker below onpick={ctxReactPick} />
+    {:else}
+      <div class="pop ctxmenu" role="menu" aria-label="Message" use:anchored={{ prefer: 'below', align: 'start', width: 232, key: c.m.id }}>
+        <button type="button" role="menuitem" onclick={() => ctxDo('react')}>React</button>
+        {#if canPost && !c.inThread}<button type="button" role="menuitem" onclick={() => ctxDo('reply')}>Reply in thread</button>{/if}
+        <button type="button" role="menuitem" onclick={() => ctxDo('text')}>{c.picked ? 'Copy selection' : 'Copy text'}</button>
+        {#if !c.inThread}<button type="button" role="menuitem" onclick={() => ctxDo('link')}>Copy link to message</button>{/if}
+        {#if !c.inThread && ch.Member && !archived}<button type="button" role="menuitem" onclick={() => ctxDo('pin')}>{m.pinned ? 'Unpin' : 'Pin to conversation'}</button>{/if}
+        {#if !c.inThread && ch.Member}<button type="button" role="menuitem" onclick={() => ctxDo('unread')}>Mark unread from here</button>{/if}
+        <hr />
+        {#if !c.inThread}<button type="button" role="menuitem" onclick={() => ctxDo('forward')}>Forward</button>{/if}
+        <button type="button" role="menuitem" onclick={() => ctxDo('task')}>Make a task</button>
+        {#if (m.mine && !locked && !c.inThread) || (!locked && !c.inThread && (m.mine || ch.Member))}<hr />{/if}
+        {#if m.mine && !locked && !c.inThread}<button type="button" role="menuitem" onclick={() => ctxDo('edit')}>Edit</button>{/if}
+        {#if !locked && !c.inThread && (m.mine || ch.Member)}<button type="button" role="menuitem" class="danger" onclick={() => ctxDo('delete')}>Delete</button>{/if}
+      </div>
+    {/if}
+  </div>
+{/if}
+
+<Dialog bind:open={forwardOpen} title="Forward to">
+  <input class="fwdq" type="search" placeholder="Find a channel or person" aria-label="Find a channel or person" bind:value={forwardQ} />
+  <ul class="fwdlist">{#each forwardTargets as c (c.id)}<li><button type="button" onclick={() => forwardTo(c)}>{c.kind === 'dm' ? (c.peers ?? []).join(', ') || 'Direct message' : '# ' + c.name}</button></li>{:else}<li class="muted small">Nothing matches.</li>{/each}</ul>
+</Dialog>
+
+{#if note}<p class="chat-note" role="status">{note.text}{#if note.href} <a href={note.href}>Open</a>{/if}</p>{/if}
 
 {#if lightbox}
   <div class="lightbox" role="dialog" aria-label={lightbox.name} tabindex="-1" onclick={() => (lightbox = null)} onkeydown={(e) => e.key === 'Escape' && (lightbox = null)}>
