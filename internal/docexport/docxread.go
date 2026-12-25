@@ -421,6 +421,14 @@ func (d *docxIn) table(t *el) *Node {
 	if j := t.find("tblPr").find("jc").a("val"); j == "center" || j == "right" {
 		tbl.Attrs = map[string]any{"talign": j}
 	}
+	if w := t.find("tblPr").find("tblW"); w != nil && w.a("type") == "pct" {
+		if v, err := strconv.ParseFloat(w.a("w"), 64); err == nil && v/50 >= 10 && v/50 < 100 {
+			if tbl.Attrs == nil {
+				tbl.Attrs = map[string]any{}
+			}
+			tbl.Attrs["twidth"] = v / 50
+		}
+	}
 	for _, tr := range t.all("tr") {
 		row := &Node{Type: "tableRow"}
 		for _, tc := range tr.all("tc") {

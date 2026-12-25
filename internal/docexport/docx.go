@@ -426,7 +426,11 @@ func (d *docxOut) table(n *Node, doc *Node) {
 	if a := n.str("talign"); a == "center" || a == "right" {
 		tj = `<w:jc w:val="` + a + `"/>`
 	}
-	d.body.WriteString(`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/>` + tj + `<w:tblBorders>`)
+	tw := `<w:tblW w:w="0" w:type="auto"/>`
+	if pc := n.num("twidth", 0); pc >= 10 && pc < 100 {
+		tw = fmt.Sprintf(`<w:tblW w:w="%d" w:type="pct"/>`, int(pc*50))
+	}
+	d.body.WriteString(`<w:tbl><w:tblPr>` + tw + tj + `<w:tblBorders>`)
 	for _, e := range []string{"top", "left", "bottom", "right", "insideH", "insideV"} {
 		fmt.Fprintf(&d.body, `<w:%s w:val="single" w:sz="4" w:space="0" w:color="808080"/>`, e)
 	}

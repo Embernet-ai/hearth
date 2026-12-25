@@ -559,7 +559,7 @@ func TestParagraphBordersKeepsAndLetterSpacingTravelThroughDocx(t *testing.T) {
 
 func TestTableAlignmentCellPaddingAndVerticalAlignTravelThroughDocx(t *testing.T) {
 	cell := &Node{Type: "tableCell", Attrs: map[string]any{"valign": "middle", "pad": 12.0}, Content: []*Node{p(tx("in the middle"))}}
-	doc := &Node{Type: "doc", Content: []*Node{{Type: "table", Attrs: map[string]any{"talign": "center"}, Content: []*Node{{Type: "tableRow", Content: []*Node{cell}}}}}}
+	doc := &Node{Type: "doc", Content: []*Node{{Type: "table", Attrs: map[string]any{"talign": "center", "twidth": 60.0}, Content: []*Node{{Type: "tableRow", Content: []*Node{cell}}}}}}
 	b, err := DOCX(doc, "t", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -576,7 +576,7 @@ func TestTableAlignmentCellPaddingAndVerticalAlignTravelThroughDocx(t *testing.T
 	}
 	tb := back.Doc.Content[0]
 	c := tb.Content[0].Content[0]
-	if tb.str("talign") != "center" || c.str("valign") != "middle" || c.num("pad", -1) != 12 {
+	if tb.str("talign") != "center" || tb.num("twidth", 0) != 60 || c.str("valign") != "middle" || c.num("pad", -1) != 12 {
 		t.Errorf("docx read lost table properties: %v %v", tb.Attrs, c.Attrs)
 	}
 }

@@ -2314,3 +2314,9 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 /* a run of bordered paragraphs that asked for a rule between them (Format, Paragraph borders and shading, Between paragraphs) */
 .rd-doc [data-pbm] + [data-pbm] { border-top: var(--pbm); }
 .rd-doc p[data-pb], .rd-doc h1[data-pb], .rd-doc h2[data-pb], .rd-doc h3[data-pb], .rd-doc h4[data-pb], .rd-doc h5[data-pb], .rd-doc h6[data-pb] { box-sizing: border-box; }
+/* the comments panel: search, filter and minimize (Docs, View, Comments) */
+.rd-cfilter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.rd-cfilter input[type=search] { flex: 1 1 100%; min-width: 0; }
+.rd-thread-min .rd-msg ~ .rd-msg, .rd-thread-min input[aria-label="Reply"], .rd-thread-min .row, .rd-thread-min .rd-assigned, .rd-thread-min .rd-assist-note { display: none; }
+.rd-thread-min .rd-cbody { max-height: 1.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-thread:focus-visible { outline: 2px solid #1a73e8; outline-offset: 1px; }

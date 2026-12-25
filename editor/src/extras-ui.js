@@ -558,8 +558,14 @@ export function installExtras(Session) {
     pad.dataset.f = 'pad'
     const ta = selectOf([['', 'Leave as it is'], ['left', 'Left'], ['center', 'Center'], ['right', 'Right']], '')
     ta.dataset.f = 'talign'
+    const tw = el('input')
+    tw.type = 'number'
+    tw.min = '10'
+    tw.max = '100'
+    tw.placeholder = 'Leave as it is'
+    tw.dataset.f = 'twidth'
     const body = el('div', 'rd-fields')
-    body.append(field('Apply to', scope), field('Vertical alignment in the cell', va), field('Cell padding (px)', pad), field('Table alignment on the page', ta), field('Change the border', setB), field('Border width (px)', bw), field('Border style', bs), field('Border color', bc), field('Change the shading', setS), field('Shading color', sh), field('Remove the shading', noS))
+    body.append(field('Apply to', scope), field('Vertical alignment in the cell', va), field('Cell padding (px)', pad), field('Table width (% of the line)', tw), field('Table alignment on the page', ta), field('Change the border', setB), field('Border width (px)', bw), field('Border style', bs), field('Border color', bc), field('Change the shading', setS), field('Shading color', sh), field('Remove the shading', noS))
     this.dialog('Table properties', body, () => {
       const patch = {}
       if (setB.checked) patch.border = { width: +bw.value || 0, style: bs.value, color: bc.value }
@@ -568,7 +574,7 @@ export function installExtras(Session) {
       if (va.value) patch.valign = va.value
       if (pad.value !== '' && +pad.value >= 0) patch.pad = Math.min(40, +pad.value)
       if (Object.keys(patch).length) this.editor.chain().focus().setCellStyle(patch, scope.value === 'table').run()
-      if (ta.value) this.editor.chain().focus().setTableAlign(ta.value).run()
+      if (ta.value || tw.value !== '') this.editor.chain().focus().setTableAlign(ta.value || undefined, tw.value === '' ? undefined : +tw.value).run()
     })
   }
 

@@ -1285,7 +1285,7 @@ class Session {
     const st = this.editor.state
     const $f = st.selection.$from
     const marks = (st.storedMarks || $f.marks()).map((m) => m.toJSON())
-    const keep = ['textAlign', 'lineHeight', 'indent', 'firstLine', 'rightIndent', 'spaceBefore', 'spaceAfter', 'dir']
+    const keep = ['textAlign', 'lineHeight', 'indent', 'firstLine', 'rightIndent', 'spaceBefore', 'spaceAfter', 'dir', 'keepNext', 'keepLines', 'singles', 'pb', 'pshade', 'ppad']
     const attrs = {}
     for (const k of keep) if ($f.parent.attrs[k] !== undefined) attrs[k] = $f.parent.attrs[k]
     this.paint = { marks, attrs }
@@ -2152,11 +2152,56 @@ class Session {
     const roots = this.threads.filter((c) => !c.parent_id && c.anchor_kind === 'doc')
     const done = new Set(roots.filter((c) => c.resolved_at).map((c) => c.anchor.mark))
     for (const m of this.host.querySelectorAll('.rd-comment')) m.classList.toggle('rd-comment-done', done.has(m.dataset.comment))
-    const open = roots.filter((c) => !c.resolved_at), closed = roots.filter((c) => c.resolved_at)
+    // search, filter by state, and minimize (Docs, View, Comments): the filter keeps what is typed and chosen across redraws
+    const cq = (this.cfind || '').trim().toLowerCase(), cs = this.cstate || 'all'
+    const textOf = (c) => [((c.anchor && c.anchor.quote) || ''), c.body || '', c.author_name || '', c.assignee_name || '', ...this.threads.filter((x) => x.parent_id === c.id).flatMap((x) => [x.body || '', x.author_name || ''])].join(' ').toLowerCase()
+    const keep = (c) => (!cq || textOf(c).includes(cq)) && (cs !== 'mine' || (c.assignee_id && c.assignee_id === this.me))
+    if (roots.length) {
+      const bar = mk('div', 'rd-cfilter')
+      const q = document.createElement('input')
+      q.type = 'search'
+      q.placeholder = 'Search comments'
+      q.setAttribute('aria-label', 'Search comments')
+      q.value = this.cfind || ''
+      q.dataset.f = 'comment-search'
+      q.addEventListener('input', () => { this.cfind = q.value; this.drawComments(); const n = this.host.querySelector('[data-f="comment-search"]'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length) } })
+      const st = document.createElement('select')
+      st.className = 'rd-select'
+      st.setAttribute('aria-label', 'Show comments')
+      st.dataset.f = 'comment-state'
+      for (const [v, t] of [['all', 'All comments'], ['open', 'Open only'], ['resolved', 'Resolved only'], ['mine', 'Assigned to me']]) {
+        const o = document.createElement('option')
+        o.value = v
+        o.textContent = t
+        if (v === cs) o.selected = true
+        st.appendChild(o)
+      }
+      st.addEventListener('change', () => { this.cstate = st.value; this.drawComments() })
+      const mn = btn2(this.cmin ? 'Expand comments' : 'Minimize comments', () => { this.cmin = !this.cmin; this.drawComments() })
+      mn.dataset.f = 'comment-minimize'
+      bar.append(q, st, mn)
+      el.appendChild(bar)
+    }
+    const stateOk = (c) => (cs === 'open' ? !c.resolved_at : cs === 'resolved' ? !!c.resolved_at : true)
+    const open = roots.filter((c) => !c.resolved_at && keep(c) && stateOk(c)), closed = roots.filter((c) => c.resolved_at && keep(c) && stateOk(c))
     if (!roots.length && !this.pendingSel) el.appendChild(mk('div', 'muted small', 'Select words and press Comment.'))
+    else if (roots.length && !open.length && !closed.length) el.appendChild(mk('div', 'muted small', 'No comment matches.'))
     const draw = (c, isDone) => {
-      const t = mk('div', 'rd-thread' + (isDone ? ' rd-thread-done' : ''))
+      const t = mk('div', 'rd-thread' + (isDone ? ' rd-thread-done' : '') + (this.cmin ? ' rd-thread-min' : ''))
       t.dataset.thread = c.id
+      t.tabIndex = 0
+      t.addEventListener('click', () => { if (this.cmin && t.classList.contains('rd-thread-min')) t.classList.remove('rd-thread-min') })
+      // with a thread focused: R replies, J and K step to the next and previous thread, E resolves or reopens it, U leaves it
+      t.addEventListener('keydown', (ev) => {
+        if (ev.target !== t || ev.ctrlKey || ev.metaKey || ev.altKey) return
+        const all = [...el.querySelectorAll('.rd-thread')], i = all.indexOf(t)
+        const k = ev.key.toLowerCase()
+        if (k === 'r') { const r = t.querySelector('input[aria-label="Reply"]'); if (r) { ev.preventDefault(); t.classList.remove('rd-thread-min'); r.focus() } }
+        else if (k === 'j' && all[i + 1]) { ev.preventDefault(); all[i + 1].focus() }
+        else if (k === 'k' && all[i - 1]) { ev.preventDefault(); all[i - 1].focus() }
+        else if (k === 'e' && this.canEdit) { ev.preventDefault(); this.actOn(c.id, { do: isDone ? 'reopen' : 'resolve' }) }
+        else if (k === 'u') { ev.preventDefault(); t.blur(); this.editor.commands.focus() }
+      })
       const q = mk('div', 'rd-quote', '\u201c' + ((c.anchor && c.anchor.quote) || '') + '\u201d')
       q.addEventListener('click', () => {
         const m = this.host.querySelector(`.rd-comment[data-comment="${c.anchor.mark}"]`)

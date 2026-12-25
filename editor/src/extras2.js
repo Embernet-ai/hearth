@@ -60,6 +60,11 @@ export const TableExtras = Extension.create({
             parseHTML: (el) => (['left', 'center', 'right'].includes(el.getAttribute('data-talign')) ? el.getAttribute('data-talign') : null),
             renderHTML: (a) => (a.talign === 'center' ? { 'data-talign': 'center', style: 'margin-left:auto;margin-right:auto' } : a.talign === 'right' ? { 'data-talign': 'right', style: 'margin-left:auto;margin-right:0' } : a.talign === 'left' ? { 'data-talign': 'left' } : {}),
           },
+          twidth: {
+            default: null,
+            parseHTML: (el) => (+el.getAttribute('data-twidth') >= 10 && +el.getAttribute('data-twidth') <= 100 ? +el.getAttribute('data-twidth') : null),
+            renderHTML: (a) => (typeof a.twidth === 'number' && a.twidth >= 10 && a.twidth < 100 ? { 'data-twidth': String(a.twidth), style: `width:${a.twidth}%` } : {}),
+          },
           pinHeader: {
             default: false,
             parseHTML: (el) => el.hasAttribute('data-pin'),
@@ -88,7 +93,18 @@ export const TableExtras = Extension.create({
           decorations(state) {
             let ds = null
             state.doc.forEach((n, off) => {
-              if (n.type.name === 'table' && n.attrs.pinHeader) (ds = ds || []).push(Decoration.node(off, off + n.nodeSize, { 'data-pin': '' }))
+              if (n.type.name !== 'table') return
+              const a = {}
+              if (n.attrs.pinHeader) a['data-pin'] = ''
+              // the table's width and its place on the page sit on the wrapper, the box that holds the table
+              const w = typeof n.attrs.twidth === 'number' && n.attrs.twidth >= 10 && n.attrs.twidth < 100 ? n.attrs.twidth : null
+              const al = n.attrs.talign
+              const css = []
+              if (w) css.push(`width:${w}%`)
+              if (al === 'center') css.push('margin-left:auto;margin-right:auto')
+              else if (al === 'right') css.push('margin-left:auto;margin-right:0')
+              if (css.length) { a.style = css.join(';'); a['data-talign'] = al || '' }
+              if (Object.keys(a).length) (ds = ds || []).push(Decoration.node(off, off + n.nodeSize, a))
             })
             return ds ? DecorationSet.create(state.doc, ds) : null
           },
@@ -136,10 +152,13 @@ export const TableExtras = Extension.create({
         return true
       },
       // left, center or right for the whole table the caret is in (null is the default)
-      setTableAlign: (v) => ({ state, tr, dispatch }) => {
+      setTableAlign: (v, width) => ({ state, tr, dispatch }) => {
         const t = tableAt(state)
         if (!t) return false
-        if (dispatch) tr.setNodeMarkup(t.pos, undefined, { ...t.node.attrs, talign: ['left', 'center', 'right'].includes(v) ? v : null })
+        const next = { ...t.node.attrs }
+        if (v !== undefined && v !== '') next.talign = ['left', 'center', 'right'].includes(v) ? v : null
+        if (width !== undefined) next.twidth = typeof width === 'number' && width >= 10 && width < 100 ? width : null
+        if (dispatch) tr.setNodeMarkup(t.pos, undefined, next)
         return true
       },
       togglePinHeader: () => ({ state, tr, dispatch }) => {
