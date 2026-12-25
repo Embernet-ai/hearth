@@ -3,6 +3,7 @@ package sheets
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -163,12 +164,10 @@ type NoticeChange struct {
 	Row            []string // the cells of the same row, as shown
 }
 
-// NoticesFor works out what an edit that took the sheet from old to new calls for. Only value edits count: a cell whose
-// shown value did not change, or that only changed format, sends nothing.
+// NoticesFor works out what an edit that took the sheet from old to new calls for. A value edit, a sort, an inserted or
+// deleted row or column and a paste or import all count: a cell whose shown value did not change, or that only changed
+// format, sends nothing, and a row that merely moved with an insert or delete is not a change.
 func NoticesFor(old, new *Grid, op Op) []Notice {
-	if op.T != "set" {
-		return nil
-	}
 	tab := new.Tab(op.Tab)
 	otab := old.Tab(op.Tab)
 	if tab == nil || otab == nil || len(tab.Notify) == 0 {
@@ -187,6 +186,40 @@ func NoticesFor(old, new *Grid, op Op) []Notice {
 		}
 		return Display(v, f)
 	}
+	// from maps an address after the edit to where its value stood before, and ok is false where the edit made it new.
+	from := func(r, c int) (int, int, bool) { return r, c, true }
+	var span *rect
+	switch op.T {
+	case "set":
+	case "sort":
+		if op.Merge == nil {
+			return nil
+		}
+		m := op.Merge
+		span = &rect{min(m.R1, m.R2), min(m.C1, m.C2), max(m.R1, m.R2), max(m.C1, m.C2)}
+	case "ins", "del":
+		if op.N < 1 {
+			return nil
+		}
+		from = func(r, c int) (int, int, bool) {
+			i := &r
+			if op.Axis == "c" {
+				i = &c
+			}
+			switch {
+			case *i < op.At:
+			case op.T == "ins" && *i < op.At+op.N:
+				return r, c, false
+			case op.T == "ins":
+				*i -= op.N
+			default:
+				*i += op.N
+			}
+			return r, c, true
+		}
+	default:
+		return nil
+	}
 	var out []Notice
 	for _, rule := range tab.Notify {
 		t, ok := rule.trigger()
@@ -194,14 +227,37 @@ func NoticesFor(old, new *Grid, op Op) []Notice {
 			continue
 		}
 		n := Notice{Rule: rule.Name, RuleID: rule.ID, By: rule.By, Tab: tab.TabName()}
+		var cand []string
+		switch op.T {
+		case "set":
+			for _, s := range op.Cells {
+				cand = append(cand, s.C)
+			}
+		default:
+			// every cell of the trigger range (inside the sorted block) that holds something before or after
+			for a := range tab.Cells {
+				cand = append(cand, a)
+			}
+			for a := range otab.Cells {
+				cand = append(cand, a)
+			}
+			sort.Strings(cand)
+		}
 		seen := map[string]bool{}
-		for _, s := range op.Cells {
-			r, c, ok := ParseAddr(s.C)
-			if !ok || r < t.r1 || r > t.r2 || c < t.c1 || c > t.c2 || seen[s.C] {
+		for _, addr := range cand {
+			r, c, ok := ParseAddr(addr)
+			if !ok || r < t.r1 || r > t.r2 || c < t.c1 || c > t.c2 || seen[addr] {
 				continue
 			}
-			seen[s.C] = true
-			was, now := show(oe, otab, s.C), show(ne, tab, s.C)
+			if span != nil && (r < span.r1 || r > span.r2 || c < span.c1 || c > span.c2) {
+				continue
+			}
+			seen[addr] = true
+			was := ""
+			if or, oc, ok := from(r, c); ok {
+				was = show(oe, otab, Addr(or, oc))
+			}
+			now := show(ne, tab, addr)
 			if was == now {
 				continue
 			}
@@ -222,7 +278,7 @@ func NoticesFor(old, new *Grid, op Op) []Notice {
 			if !pass {
 				continue
 			}
-			ch := NoticeChange{Cell: s.C, Old: was, New: now}
+			ch := NoticeChange{Cell: addr, Old: was, New: now}
 			for cc := 0; cc < min(tab.Cols, 12); cc++ {
 				ch.Row = append(ch.Row, show(ne, tab, Addr(r, cc)))
 			}
@@ -253,6 +309,52 @@ func NoticesFor(old, new *Grid, op Op) []Notice {
 		}
 	}
 	return out
+}
+
+// Digest is what one person is sent for one committed edit: every rule that fired for them, in one mail.
+type Digest struct {
+	To      string
+	Notices []Notice
+}
+
+// Digests groups the notices of one edit by recipient, so a sort that fires three rules is one mail to each person, not
+// three. Recipients come out in the order they first appear.
+func Digests(ns []Notice) []Digest {
+	var out []Digest
+	idx := map[string]int{}
+	for _, n := range ns {
+		for _, to := range n.To {
+			k := strings.ToLower(to)
+			i, ok := idx[k]
+			if !ok {
+				i = len(out)
+				idx[k] = i
+				out = append(out, Digest{To: to})
+			}
+			out[i].Notices = append(out[i].Notices, n)
+		}
+	}
+	return out
+}
+
+// Subject is the mail's subject line.
+func (d Digest) Subject(sheet string) string {
+	if len(d.Notices) == 1 {
+		return fmt.Sprintf("%s: %s", sheet, d.Notices[0].Rule)
+	}
+	return fmt.Sprintf("%s: %d notification rules fired", sheet, len(d.Notices))
+}
+
+// Text is the mail's body: each rule's notice one after the other.
+func (d Digest) Text(editor, sheet string) string {
+	if len(d.Notices) == 1 {
+		return d.Notices[0].Text(editor, sheet)
+	}
+	var parts []string
+	for _, n := range d.Notices {
+		parts = append(parts, n.Text(editor, sheet))
+	}
+	return strings.Join(parts, "\n----\n")
 }
 
 func contains(l []string, s string) bool {

@@ -55,7 +55,7 @@ func (s *Service) Committed(c collab.Commit) {
 		return
 	}
 	var op sheets.Op
-	if err := json.Unmarshal(c.Op, &op); err != nil || op.T != "set" {
+	if err := json.Unmarshal(c.Op, &op); err != nil {
 		return
 	}
 	oldG, err := sheets.Parse(c.Old)
@@ -73,9 +73,7 @@ func (s *Service) Committed(c collab.Commit) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	editor := s.nameOf(ctx, c.By)
-	for _, n := range notices {
-		s.send(ctx, c, n, editor)
-	}
+	s.send(ctx, c, notices, editor)
 	_, _ = s.db.Exec(ctx, `DELETE FROM sheet_notify_runs WHERE at < now() - $1::interval`, fmt.Sprintf("%d seconds", int(Keep.Seconds())))
 }
 
@@ -87,34 +85,40 @@ func (s *Service) nameOf(ctx context.Context, principal string) string {
 	return n
 }
 
-func (s *Service) send(ctx context.Context, c collab.Commit, n sheets.Notice, editor string) {
-	cells := make([]string, 0, len(n.Changes))
-	for _, ch := range n.Changes {
-		cells = append(cells, ch.Cell)
-	}
-	status, detail := "successful", ""
-	if !s.mail.Configured(ctx, c.OrgID) {
-		status, detail = "failed", "no email relay is set up for this organization"
-	} else {
-		subject := fmt.Sprintf("%s: %s", c.Title, n.Rule)
-		body := n.Text(editor, c.Title)
-		var failed []string
-		for _, to := range n.To {
-			if err := s.mail.Send(ctx, c.OrgID, to, subject, body); err != nil {
-				failed = append(failed, to)
-				s.log.Warn("sheet notification not sent", "doc", c.DocID, "rule", n.RuleID, "error", err)
+// send mails each person one message for the edit, whatever number of rules fired for them, and records one history
+// line per rule with the addresses that did not get it.
+func (s *Service) send(ctx context.Context, c collab.Commit, ns []sheets.Notice, editor string) {
+	failedBy := map[string][]string{} // rule id -> addresses that were not reached
+	configured := s.mail.Configured(ctx, c.OrgID)
+	if configured {
+		for _, d := range sheets.Digests(ns) {
+			if err := s.mail.Send(ctx, c.OrgID, d.To, d.Subject(c.Title), d.Text(editor, c.Title)); err != nil {
+				s.log.Warn("sheet notification not sent", "doc", c.DocID, "to", d.To, "error", err)
+				for _, n := range d.Notices {
+					failedBy[n.RuleID] = append(failedBy[n.RuleID], d.To)
+				}
 			}
 		}
+	}
+	for _, n := range ns {
+		cells := make([]string, 0, len(n.Changes))
+		for _, ch := range n.Changes {
+			cells = append(cells, ch.Cell)
+		}
+		status, detail := "successful", ""
+		failed := failedBy[n.RuleID]
 		switch {
+		case !configured:
+			status, detail = "failed", "no email relay is set up for this organization"
 		case len(failed) == len(n.To):
 			status, detail = "failed", "the mail relay refused every address"
 		case len(failed) > 0:
 			status, detail = "partial", "not delivered to "+strings.Join(failed, ", ")
 		}
-	}
-	if _, err := s.db.Exec(ctx, `INSERT INTO sheet_notify_runs (org_id, document_id, rule_id, rule_name, status, detail, recipients, cells) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-		c.OrgID, c.DocID, n.RuleID, n.Rule, status, detail, n.To, strings.Join(cells, " ")); err != nil {
-		s.log.Warn("sheet notification history not written", "error", err)
+		if _, err := s.db.Exec(ctx, `INSERT INTO sheet_notify_runs (org_id, document_id, rule_id, rule_name, status, detail, recipients, cells) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+			c.OrgID, c.DocID, n.RuleID, n.Rule, status, detail, n.To, strings.Join(cells, " ")); err != nil {
+			s.log.Warn("sheet notification history not written", "error", err)
+		}
 	}
 }
 
