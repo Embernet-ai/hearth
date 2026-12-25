@@ -85,6 +85,10 @@ func (d *docxOut) rpr(c *Node, bold bool, size float64) string {
 			s.WriteString("<w:strike/>")
 		case "smallCaps":
 			s.WriteString("<w:smallCaps/>")
+		case "letterSpacing":
+			if pt, ok := m.Attrs["pt"].(float64); ok && pt != 0 {
+				fmt.Fprintf(&s, `<w:spacing w:val="%d"/>`, int(pt*20))
+			}
 		case "superscript":
 			s.WriteString(`<w:vertAlign w:val="superscript"/>`)
 		case "subscript":
@@ -178,6 +182,61 @@ func (d *docxOut) image(n *Node) string {
 	cx, cy := int64(wIn*emuIn), int64(hIn*emuIn)
 	return fmt.Sprintf(`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="%d" cy="%d"/><wp:docPr id="%d" name="Picture %d" descr="%s"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="%d" name="%s"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="%s"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`,
 		cx, cy, d.docPrID, d.docPrID, xmlText(n.str("alt")), d.docPrID, name, id, cx, cy)
+}
+
+// the paragraph properties Documents keeps beyond alignment: keep with next, keep lines together, single lines allowed, a border and a shade,
+// in the order WordprocessingML wants them (keepNext, keepLines, widowControl, pBdr, shd)
+func paraKeep(n *Node) string {
+	var s strings.Builder
+	if n.flag("keepNext") {
+		s.WriteString("<w:keepNext/>")
+	}
+	if n.flag("keepLines") {
+		s.WriteString("<w:keepLines/>")
+	}
+	if n.flag("singles") {
+		s.WriteString(`<w:widowControl w:val="0"/>`)
+	}
+	return s.String()
+}
+
+func paraBox(n *Node) string {
+	var s strings.Builder
+	if pb, ok := n.Attrs["pb"].(map[string]any); ok {
+		sides, _ := pb["s"].(string)
+		w, _ := pb["w"].(float64)
+		if w <= 0 {
+			w = 1
+		}
+		val := map[string]string{"solid": "single", "dashed": "dashed", "dotted": "dotted"}[fmt.Sprint(pb["k"])]
+		if val == "" {
+			val = "single"
+		}
+		col := "000000"
+		if c, _ := pb["c"].(string); safeColor(c) {
+			col = strings.ToUpper(c[1:])
+		}
+		pad := int(n.num("ppad", 1))
+		if pad < 1 {
+			pad = 1
+		}
+		var edge strings.Builder
+		for _, e := range []struct{ k, tag string }{{"t", "top"}, {"l", "left"}, {"b", "bottom"}, {"r", "right"}} {
+			if strings.Contains(sides, e.k) {
+				fmt.Fprintf(&edge, `<w:%s w:val="%s" w:sz="%d" w:space="%d" w:color="%s"/>`, e.tag, val, int(w*6), pad, col)
+			}
+		}
+		if strings.Contains(sides, "m") {
+			fmt.Fprintf(&edge, `<w:between w:val="%s" w:sz="%d" w:space="%d" w:color="%s"/>`, val, int(w*6), pad, col)
+		}
+		if edge.Len() > 0 {
+			s.WriteString("<w:pBdr>" + edge.String() + "</w:pBdr>")
+		}
+	}
+	if c := n.str("pshade"); safeColor(c) {
+		s.WriteString(`<w:shd w:val="clear" w:color="auto" w:fill="` + strings.ToUpper(c[1:]) + `"/>`)
+	}
+	return s.String()
 }
 
 func jc(n *Node) string {
@@ -291,13 +350,13 @@ func (d *docxOut) list(n *Node, level int, doc *Node) {
 func (d *docxOut) block(n *Node, doc *Node) {
 	switch n.Type {
 	case "paragraph":
-		fmt.Fprintf(&d.body, `<w:p><w:pPr>%s</w:pPr>%s</w:p>`, jc(n), d.runs(n, false, 0))
+		fmt.Fprintf(&d.body, `<w:p><w:pPr>%s%s%s</w:pPr>%s</w:p>`, paraKeep(n), paraBox(n), jc(n), d.runs(n, false, 0))
 	case "heading":
 		lv := int(n.num("level", 1))
 		if lv < 1 || lv > 6 {
 			lv = 1
 		}
-		fmt.Fprintf(&d.body, `<w:p><w:pPr><w:pStyle w:val="Heading%d"/>%s</w:pPr>%s</w:p>`, lv, jc(n), d.runs(n, false, 0))
+		fmt.Fprintf(&d.body, `<w:p><w:pPr><w:pStyle w:val="Heading%d"/>%s%s%s</w:pPr>%s</w:p>`, lv, paraKeep(n), paraBox(n), jc(n), d.runs(n, false, 0))
 	case "codeBlock":
 		for _, l := range strings.Split(plain(n), "\n") {
 			fmt.Fprintf(&d.body, `<w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr><w:r><w:t xml:space="preserve">%s</w:t></w:r></w:p>`, xmlText(l))

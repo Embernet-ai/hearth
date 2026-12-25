@@ -508,7 +508,7 @@ function measure(view) {
     const bt = r.top - origin - shift
     const bb = r.bottom - origin - shift - inner
     // the places a block may be split at (between two lines, rows or items) are measured only for a block a page ends in, and kept for as long as the block and the page width stay the same
-    prev = { t: bt, b: bb, mt, mb, pos, heading: node.type.name === 'heading', brk: node.type.name === 'pageBreak' || node.type.name === 'sectionBreak', fns: mine, fnH, nf: lk.nf, node, e, ws, rtop: r.top, lk, key: contentW + '|' + k + '|' + (np ? 1 : 0) + '|' + epoch, split: undefined }
+    prev = { t: bt, b: bb, mt, mb, pos, heading: node.type.name === 'heading', keepNext: !!node.attrs.keepNext, keepLines: !!node.attrs.keepLines, singles: !!node.attrs.singles, brk: node.type.name === 'pageBreak' || node.type.name === 'sectionBreak', fns: mine, fnH, nf: lk.nf, node, e, ws, rtop: r.top, lk, key: contentW + '|' + k + '|' + (np ? 1 : 0) + '|' + epoch, split: undefined }
     shift += inner
     blocks.push(prev)
   })
@@ -522,12 +522,12 @@ function measure(view) {
       const u = unitsOf(view, bl.node, bl.pos, bl.e, bl.ws, bl.rtop - bl.t)
       c = bl.lk.units = u ? { key: bl.key, kind: u.kind, cols: u.cols, rel: u.units.map((x) => ({ pos: x.pos - bl.pos, t: x.t - bl.t, b: x.b - bl.t })) } : { key: bl.key, none: true }
     }
-    if (!c.none) bl.split = { kind: c.kind, cols: c.cols, units: c.rel.map((x) => ({ pos: bl.pos + x.pos, t: bl.t + x.t, b: bl.t + x.b })) }
+    if (!c.none) bl.split = { kind: c.kind, cols: c.cols, singles: bl.singles, units: c.rel.map((x) => ({ pos: bl.pos + x.pos, t: bl.t + x.t, b: bl.t + x.b })) }
     return bl.split
   }
   // Like Docs, a paragraph runs over the page end between two of its lines, leaving at least two lines on each page (a row or an item may stand alone);
   // a block with a footnote in it is split only when it is taller than a page.
-  const pieces = (sp) => (sp.kind === 'text' ? 2 : 1)
+  const pieces = (sp) => (sp.kind === 'text' && !sp.singles ? 2 : 1)
   // where the next page starts inside a block that begins at unit `cur`: the first unit that does not fit, pulled back so two lines are left for the next page
   const cutAt = (sp, cur, limit) => {
     const U = sp.units
@@ -545,7 +545,8 @@ function measure(view) {
   let list = []
   const room = (extra) => g.C - ((used + extra) > 0 ? used + extra + SEP : 0)
   const spanned = (endY) => Math.max(1, Math.ceil((endY - top - 1) / g.C))
-  const splittable = (bl) => (bl.nf && bl.b - bl.t <= g.C ? null : splitOf(bl))
+  // a paragraph kept on one page is not split unless it is taller than a page
+  const splittable = (bl) => ((bl.nf || bl.keepLines) && bl.b - bl.t <= g.C ? null : splitOf(bl))
   for (let i = 0; i < blocks.length; i++) {
     const bl = blocks[i]
     let fits = bl.b + bl.mb <= top + room(bl.fnH)
@@ -562,7 +563,7 @@ function measure(view) {
       }
       if (!stays) {
         let k = i
-        if (!forced) while (k - 1 > start && blocks[k - 1].heading) k--
+        if (!forced) while (k - 1 > start && (blocks[k - 1].heading || blocks[k - 1].keepNext)) k--
         const p = blocks[k - 1]
         const span = spanned(p.b)
         const rem = top + span * g.C - (p.b + p.mb)
