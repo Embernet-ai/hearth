@@ -895,6 +895,7 @@
     function structure(op) {
       if (!canEdit || !session) { return; }
       remember(op);
+      if (scripts) { scripts.changed(op); }
       state.status = "Saving the change..."; draw();
       if (active && !op.tab) { op.tab = active; }
       session.editSync(op).then(function () { state.status = ""; draw(); });

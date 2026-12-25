@@ -290,7 +290,7 @@
           if (!canEdit) { return; }
           var form = el("div", "hs-form"), fn = document.createElement("select"), ev = document.createElement("select"), ev2 = document.createElement("select"), n = document.createElement("select"), hr = document.createElement("input"), wd = document.createElement("select"), md = document.createElement("input");
           fn.setAttribute("aria-label", "Function"); ev.setAttribute("aria-label", "Event");
-          [["open", "When the file opens"], ["edit", "When a cell is edited"], ["time", "On a schedule"]].forEach(function (x) { var o2 = el("option", "", x[1]); o2.value = x[0]; ev.appendChild(o2); });
+          [["open", "When the file opens"], ["edit", "When a cell is edited"], ["change", "When rows, columns or tabs change"], ["time", "On a schedule"]].forEach(function (x) { var o2 = el("option", "", x[1]); o2.value = x[0]; ev.appendChild(o2); });
           [["minutes", "Every few minutes"], ["hour", "Every few hours"], ["day", "Every day"], ["week", "Every week"], ["month", "Every month"]].forEach(function (x) { var o2 = el("option", "", x[1]); o2.value = x[0]; ev2.appendChild(o2); });
           ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].forEach(function (x, i) { var o2 = el("option", "", x); o2.value = String(i); wd.appendChild(o2); });
           hr.type = "number"; hr.min = "0"; hr.max = "23"; hr.value = "9"; hr.setAttribute("aria-label", "Hour of the day, 0 to 23"); md.type = "number"; md.min = "1"; md.max = "28"; md.value = "1"; md.setAttribute("aria-label", "Day of the month");
@@ -387,6 +387,12 @@
       api("POST", "/scripts/" + docId + "/event", { event: "open", tab: o.getTab ? o.getTab() : "" }).then(function (r) {
         if (r.status === 200) { (r.json.ui || []).forEach(function (u) { if (u.type === "menu") { setMenu(u); } }); }
       });
+    };
+    // a change to the shape of the sheet (rows, columns, tabs) is the "change" event of an installable trigger
+    var changeTimer = 0;
+    ctl.changed = function (op) {
+      clearTimeout(changeTimer);
+      changeTimer = setTimeout(function () { api("POST", "/scripts/" + docId + "/event", { event: "change", tab: o.getTab ? o.getTab() : "", data: { changeType: op && op.t ? op.t : "other" } }); }, 1000);
     };
     var pending = null, timer = 0;
     ctl.edited = function (op) {
