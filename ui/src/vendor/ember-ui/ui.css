@@ -149,6 +149,22 @@
 .en-menuitem:disabled { color: var(--en-ink-faint); cursor: not-allowed; }
 .en-menuitem--danger { color: var(--en-crit-text); }
 .en-menuitem kbd { font: 500 11px var(--en-font-mono); color: var(--en-ink-faint); }
+/* the context menu: right-click or press and hold on a row; a sheet from the bottom edge on a phone */
+.en-ctx { position: fixed; z-index: 90; width: max-content; min-width: 210px; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; margin: 0; }
+.en-ctx .en-menuitem { width: 100%; height: auto; min-height: 32px; padding: var(--en-s2) var(--en-s3); }
+.en-ctx__label { display: flex; flex-direction: column; min-width: 0; }
+.en-ctx__label { line-height: 1.25; }
+.en-ctx__label small { margin-top: 2px; color: var(--en-ink-faint); font-size: var(--en-fs-2xs); }
+.en-ctx__more { color: var(--en-ink-faint); font-size: 18px; line-height: 1; }
+.en-ctx__back { font-weight: 600; justify-content: flex-start; }
+.en-ctx__title { display: none; margin: var(--en-s1) var(--en-s3) var(--en-s2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.en-ctx .is-checked::after { content: '\2713'; color: var(--en-ember-ink); }
+.en-ctx__scrim { position: fixed; inset: 0; z-index: 89; background: color-mix(in srgb, var(--en-surface) 55%, transparent); }
+@media (max-width: 800px) {
+  .en-ctx--sheet { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; max-width: none; max-height: 75vh; border-radius: 14px 14px 0 0; padding: var(--en-s3) var(--en-s3) calc(var(--en-s4) + env(safe-area-inset-bottom)); }
+  .en-ctx--sheet .en-menuitem { min-height: 48px; font-size: var(--en-fs-sm); }
+  .en-ctx--sheet .en-ctx__title { display: block; }
+}
 .en-menusep { height: 1px; margin: var(--en-s1) 0; background: var(--en-border); }
 .en-toolbar { display: flex; align-items: center; gap: var(--en-s1); height: 36px; padding: 0 var(--en-s2); background: var(--en-card); border-bottom: 1px solid var(--en-border); }
 .en-toolbar .en-btn { height: 28px; }

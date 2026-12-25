@@ -28,4 +28,5 @@ export { default as TopBar } from './TopBar.svelte';
 export { default as AppShell } from './AppShell.svelte';
 export { default as Icon, ICONS } from './Icon.svelte';
 export { default as AppBar } from './AppBar.svelte';
+export { ctx } from './ctx.js';
 export { APPBAR_ICONS, appbarIcon } from '../icons/appbar.mjs';
