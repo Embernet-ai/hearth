@@ -307,7 +307,7 @@ function go() {}`}}); err != nil {
 	}
 	// an installable time trigger runs as the person who set it, from the clock
 	e.svc.SetSubjects(func(ctx context.Context, org, p string) (core.Subjects, error) { return e.as, nil })
-	tr, err := e.svc.Store.AddTrigger(e.ctx, e.org, proj.ID, e.alice, scripting.Trigger{Event: "time", Function: "nightly", Every: "minutes", Interval: 5})
+	tr, err := e.svc.Store.AddTrigger(e.ctx, e.org, e.sheet, proj.ID, e.alice, scripting.Trigger{Event: "time", Function: "nightly", Every: "minutes", Interval: 5})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,7 @@ function go() {}`}}); err != nil {
 	if g := e.grid(t); g.Cells["H3"] == nil || g.Cells["H3"].V != "ran as " {
 		t.Fatalf("H3 %+v", g.Cells["H3"])
 	}
-	ts, _ := e.svc.Store.Triggers(e.ctx, proj.ID, "")
+	ts, _ := e.svc.Store.Triggers(e.ctx, e.sheet, "")
 	if len(ts) != 1 || ts[0].NextRun == nil || !ts[0].NextRun.After(time.Now()) || ts[0].Failures != 0 {
 		t.Fatalf("%+v", ts)
 	}
@@ -332,12 +332,12 @@ function go() {}`}}); err != nil {
 		t.Fatal("ran twice for one due time")
 	}
 	// a trigger that keeps failing switches itself off
-	bad, _ := e.svc.Store.AddTrigger(e.ctx, e.org, proj.ID, e.alice, scripting.Trigger{Event: "open", Function: "go"})
+	bad, _ := e.svc.Store.AddTrigger(e.ctx, e.org, e.sheet, proj.ID, e.alice, scripting.Trigger{Event: "open", Function: "go"})
 	_ = bad
-	if err := e.svc.Store.RemoveTrigger(e.ctx, proj.ID, tr.ID, e.bob); err == nil {
+	if err := e.svc.Store.RemoveTrigger(e.ctx, e.sheet, tr.ID, e.bob); err == nil {
 		t.Fatal("bob removed alice's trigger")
 	}
-	if err := e.svc.Store.RemoveTrigger(e.ctx, proj.ID, tr.ID, e.alice); err != nil {
+	if err := e.svc.Store.RemoveTrigger(e.ctx, e.sheet, tr.ID, e.alice); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -524,5 +524,87 @@ function manyCalls() { for (var i = 0; i < 101; i++) { try { Fetch.get("https://
 	hs, _ := e.svc.Store.Hosts(e.ctx, proj.ID, e.alice)
 	if strings.Join(hs, ",") != "127.0.0.1,example.invalid" {
 		t.Fatalf("hosts %v", hs)
+	}
+}
+
+// A person schedules a function of an add-on they installed; it runs from the clock as them, in that file, with the add-on's own scopes and store, and goes with the
+// add-on when they remove it.
+func TestAddonTimeTrigger(t *testing.T) {
+	e := setup(t)
+	if _, err := e.svc.Store.Save(e.ctx, e.org, e.sheet, e.alice, 0, []scripting.File{{Name: "Addon.js", Code: `
+function nightly(e) { const n = (Storage.get("n") || 0) + 1; Storage.set("n", n); Sheets.active().getActiveSheet().getRange("M1").setValue("night " + n + " " + (e && e.triggerUid ? "from a trigger" : "by hand")); }
+function broken() { throw new Error("nope"); }`}}); err != nil {
+		t.Fatal(err)
+	}
+	proj, _ := e.svc.Store.Project(e.ctx, e.org, e.sheet)
+	ad, err := e.svc.Store.Publish(e.ctx, e.org, e.alice, "Night shift", "Runs at night", []string{"sheet"}, []string{"doc.read", "doc.write"}, proj.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := scripting.DocContext{OrgID: e.org, DocID: e.sheet, Principal: e.alice, Actor: e.as}
+	// not installed: it cannot be scheduled, and a function the add-on lacks cannot be named
+	if err := e.svc.CheckAddonFunction(e.ctx, doc, ad.ID, "nightly"); err == nil {
+		t.Fatal("scheduled an add-on that is not installed")
+	}
+	if _, err := e.svc.Store.Install(e.ctx, e.org, e.alice, ad.ID, []string{"doc.read", "doc.write"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.CheckAddonFunction(e.ctx, doc, ad.ID, "missing"); err == nil {
+		t.Fatal("scheduled a function the add-on does not have")
+	}
+	if err := e.svc.CheckAddonFunction(e.ctx, doc, ad.ID, "nightly"); err != nil {
+		t.Fatal(err)
+	}
+	// only a schedule: an add-on's function on open or edit is its onOpen and onEdit
+	if _, err := e.svc.Store.AddTrigger(e.ctx, e.org, e.sheet, "", e.alice, scripting.Trigger{AddonID: ad.ID, Event: "edit", Function: "nightly"}); err == nil {
+		t.Fatal("an add-on trigger on edit")
+	}
+	e.svc.SetSubjects(func(ctx context.Context, org, p string) (core.Subjects, error) { return e.as, nil })
+	tr, err := e.svc.Store.AddTrigger(e.ctx, e.org, e.sheet, "", e.alice, scripting.Trigger{AddonID: ad.ID, Event: "time", Function: "nightly", Every: "minutes", Interval: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := e.svc.Store.Triggers(e.ctx, e.sheet, "")
+	if len(list) != 1 || list[0].AddonID != ad.ID || list[0].AddonName != "Night shift" || list[0].ProjectID != "" {
+		t.Fatalf("%+v", list)
+	}
+	due := func() {
+		_, _ = e.svc.Store.DB().Exec(e.ctx, `UPDATE script_triggers SET next_run = now() - interval '1 minute' WHERE id=$1`, tr.ID)
+	}
+	due()
+	if n, err := e.svc.RunDue(e.ctx, 10); err != nil || n != 1 {
+		t.Fatalf("%d %v", n, err)
+	}
+	if g := e.grid(t); g.Cells["M1"] == nil || g.Cells["M1"].V != "night 1 from a trigger" {
+		t.Fatalf("M1 %+v", g.Cells["M1"])
+	}
+	due()
+	_, _ = e.svc.RunDue(e.ctx, 10)
+	if g := e.grid(t); g.Cells["M1"].V != "night 2 from a trigger" {
+		t.Fatalf("the add-on's own store should carry on: %+v", g.Cells["M1"])
+	}
+	// bob did not install it, so a schedule he cannot make; and his own removal of alice's schedule is refused
+	if err := e.svc.Store.RemoveTrigger(e.ctx, e.sheet, tr.ID, e.bob); err == nil {
+		t.Fatal("bob removed alice's schedule")
+	}
+	// a failing add-on function is counted and, after ten, switched off like any trigger
+	bad, err := e.svc.Store.AddTrigger(e.ctx, e.org, e.sheet, "", e.alice, scripting.Trigger{AddonID: ad.ID, Event: "time", Function: "broken", Every: "minutes", Interval: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 10; i++ {
+		_, _ = e.svc.Store.DB().Exec(e.ctx, `UPDATE script_triggers SET next_run = now() - interval '1 minute' WHERE id=$1`, bad.ID)
+		_, _ = e.svc.RunDue(e.ctx, 10)
+	}
+	var enabled bool
+	if err := e.svc.Store.DB().QueryRow(e.ctx, `SELECT enabled FROM script_triggers WHERE id=$1`, bad.ID).Scan(&enabled); err != nil || enabled {
+		t.Fatalf("a schedule that failed ten times should be off: %v %v", enabled, err)
+	}
+	// removing the add-on takes its schedules with it
+	if err := e.svc.Store.Uninstall(e.ctx, e.org, e.alice, ad.ID); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := e.svc.Store.Triggers(e.ctx, e.sheet, ""); len(left) != 0 {
+		t.Fatalf("the schedules stayed after the add-on went: %+v", left)
 	}
 }

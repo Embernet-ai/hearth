@@ -37,8 +37,11 @@ const maxFailures = 10
 
 // Trigger is one installable trigger.
 type Trigger struct {
-	ID        string     `json:"id"`
-	ProjectID string     `json:"projectId"`
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId,omitempty"`
+	// AddonID is set when the trigger runs a function of an add-on the person installed, in the file the trigger belongs to; AddonName is for the list.
+	AddonID   string     `json:"addonId,omitempty"`
+	AddonName string     `json:"addonName,omitempty"`
 	Principal string     `json:"principal"`
 	Event     string     `json:"event"`
 	Function  string     `json:"function"`
@@ -144,13 +147,17 @@ func (t *Trigger) Schedule(from time.Time) time.Time {
 	return from.Add(24 * time.Hour)
 }
 
-// AddTrigger sets up an installable trigger for a person. At most 20 per project and person.
-func (s *Store) AddTrigger(ctx context.Context, orgID, projectID, principal string, t Trigger) (*Trigger, error) {
+// AddTrigger sets up an installable trigger for a person: a function of the file's script, or (t.AddonID) a time-driven function of an add-on they installed. At most 20 per
+// file and person.
+func (s *Store) AddTrigger(ctx context.Context, orgID, docID, projectID, principal string, t Trigger) (*Trigger, error) {
 	if err := t.Validate(); err != nil {
 		return nil, err
 	}
+	if t.AddonID != "" && (t.Event != EventTime || projectID != "") {
+		return nil, fmt.Errorf("%w: an add-on's function runs on a schedule", ErrBad)
+	}
 	var n int
-	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM script_triggers WHERE project_id=$1 AND principal_id=$2`, projectID, principal).Scan(&n); err != nil {
+	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM script_triggers WHERE document_id=$1 AND principal_id=$2`, docID, principal).Scan(&n); err != nil {
 		return nil, err
 	}
 	if n >= 20 {
@@ -161,10 +168,10 @@ func (s *Store) AddTrigger(ctx context.Context, orgID, projectID, principal stri
 		nx := t.Schedule(time.Now())
 		next = &nx
 	}
-	t.ProjectID, t.Principal, t.OrgID = projectID, principal, orgID
-	err := s.db.QueryRow(ctx, `INSERT INTO script_triggers (org_id, project_id, principal_id, event, function, every, interval_n, at_hour, weekday, monthday, zone, next_run)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id, created_at, enabled`,
-		orgID, projectID, principal, t.Event, t.Function, t.Every, t.Interval, t.AtHour, t.Weekday, max(t.Monthday, 1), nz(t.Zone), next).Scan(&t.ID, &t.CreatedAt, &t.Enabled)
+	t.ProjectID, t.Principal, t.OrgID, t.DocID = projectID, principal, orgID, docID
+	err := s.db.QueryRow(ctx, `INSERT INTO script_triggers (org_id, document_id, project_id, addon_id, principal_id, event, function, every, interval_n, at_hour, weekday, monthday, zone, next_run)
+		VALUES ($1,$2,NULLIF($3,'')::uuid,NULLIF($4,'')::uuid,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id, created_at, enabled`,
+		orgID, docID, projectID, t.AddonID, principal, t.Event, t.Function, t.Every, t.Interval, t.AtHour, t.Weekday, max(t.Monthday, 1), nz(t.Zone), next).Scan(&t.ID, &t.CreatedAt, &t.Enabled)
 	t.NextRun = next
 	return &t, err
 }
@@ -176,17 +183,20 @@ func nz(z string) string {
 	return z
 }
 
-const triggerCols = `t.id, t.project_id, t.principal_id, t.event, t.function, t.every, t.interval_n, t.at_hour, t.weekday, t.monthday, t.zone, t.next_run, t.failures, t.enabled, t.note, t.created_at, t.org_id, p.document_id`
+const triggerCols = `t.id, COALESCE(t.project_id::text,''), COALESCE(t.addon_id::text,''), COALESCE(a.name,''), t.principal_id, t.event, t.function, t.every, t.interval_n, t.at_hour, t.weekday, t.monthday, t.zone, t.next_run, t.failures, t.enabled, t.note, t.created_at, t.org_id, t.document_id`
+
+// triggerFrom is how a trigger row is read: the add-on's name comes with it.
+const triggerFrom = ` FROM script_triggers t LEFT JOIN addons a ON a.id = t.addon_id `
 
 func scanTrigger(row pgx.Row) (*Trigger, error) {
 	var t Trigger
-	err := row.Scan(&t.ID, &t.ProjectID, &t.Principal, &t.Event, &t.Function, &t.Every, &t.Interval, &t.AtHour, &t.Weekday, &t.Monthday, &t.Zone, &t.NextRun, &t.Failures, &t.Enabled, &t.Note, &t.CreatedAt, &t.OrgID, &t.DocID)
+	err := row.Scan(&t.ID, &t.ProjectID, &t.AddonID, &t.AddonName, &t.Principal, &t.Event, &t.Function, &t.Every, &t.Interval, &t.AtHour, &t.Weekday, &t.Monthday, &t.Zone, &t.NextRun, &t.Failures, &t.Enabled, &t.Note, &t.CreatedAt, &t.OrgID, &t.DocID)
 	return &t, err
 }
 
-// Triggers lists a project's triggers. With a principal it lists only theirs.
-func (s *Store) Triggers(ctx context.Context, projectID, principal string) ([]*Trigger, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+triggerCols+` FROM script_triggers t JOIN script_projects p ON p.id=t.project_id WHERE t.project_id=$1 AND ($2='' OR t.principal_id::text=$2) ORDER BY t.created_at`, projectID, principal)
+// Triggers lists a file's triggers, the script's and the add-ons'. With a principal it lists only theirs.
+func (s *Store) Triggers(ctx context.Context, docID, principal string) ([]*Trigger, error) {
+	rows, err := s.db.Query(ctx, `SELECT `+triggerCols+triggerFrom+`WHERE t.document_id=$1 AND ($2='' OR t.principal_id::text=$2) ORDER BY t.created_at`, docID, principal)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +214,7 @@ func (s *Store) Triggers(ctx context.Context, projectID, principal string) ([]*T
 
 // EventTriggers are the enabled installable triggers of a project for an event.
 func (s *Store) EventTriggers(ctx context.Context, projectID, event string) ([]*Trigger, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+triggerCols+` FROM script_triggers t JOIN script_projects p ON p.id=t.project_id WHERE t.project_id=$1 AND t.event=$2 AND t.enabled`, projectID, event)
+	rows, err := s.db.Query(ctx, `SELECT `+triggerCols+triggerFrom+`WHERE t.project_id=$1 AND t.event=$2 AND t.enabled`, projectID, event)
 	if err != nil {
 		return nil, err
 	}
@@ -220,9 +230,9 @@ func (s *Store) EventTriggers(ctx context.Context, projectID, event string) ([]*
 	return out, rows.Err()
 }
 
-// RemoveTrigger removes one of a person's triggers (an admin, by the project editor rule, may remove anyone's: pass principal "").
-func (s *Store) RemoveTrigger(ctx context.Context, projectID, id, principal string) error {
-	tag, err := s.db.Exec(ctx, `DELETE FROM script_triggers WHERE id=$1 AND project_id=$2 AND ($3='' OR principal_id::text=$3)`, id, projectID, principal)
+// RemoveTrigger removes one of a person's triggers in a file (an editor of the file may remove anyone's: pass principal "").
+func (s *Store) RemoveTrigger(ctx context.Context, docID, id, principal string) error {
+	tag, err := s.db.Exec(ctx, `DELETE FROM script_triggers WHERE id=$1 AND document_id=$2 AND ($3='' OR principal_id::text=$3)`, id, docID, principal)
 	if err != nil {
 		return err
 	}
@@ -240,7 +250,7 @@ func (s *Store) claimDue(ctx context.Context, limit int) ([]*Trigger, error) {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	rows, err := tx.Query(ctx, `SELECT `+triggerCols+` FROM script_triggers t JOIN script_projects p ON p.id=t.project_id
+	rows, err := tx.Query(ctx, `SELECT `+triggerCols+triggerFrom+`
 		WHERE t.event='time' AND t.enabled AND t.next_run <= now() ORDER BY t.next_run LIMIT $1 FOR UPDATE OF t SKIP LOCKED`, limit)
 	if err != nil {
 		return nil, err
@@ -286,10 +296,22 @@ func (s *Service) SetSubjects(f SubjectsFunc) { s.subjects = f }
 
 // RunTrigger runs one installable trigger as the person who set it.
 func (s *Service) RunTrigger(ctx context.Context, t *Trigger, source string, args []any, actor core.Subjects, name string) (*Outcome, error) {
-	out, err := s.Run(ctx, RunInput{
+	in := RunInput{
 		Doc:      DocContext{OrgID: t.OrgID, DocID: t.DocID, Principal: t.Principal, Actor: actor},
 		UserName: name, Function: t.Function, Args: args, Source: source,
-	})
+	}
+	var out *Outcome
+	var err error
+	if t.AddonID != "" {
+		out, err = s.RunAddon(ctx, in, t.AddonID)
+		if errors.Is(err, ErrNotFound) {
+			// the person removed the add-on, or it was withdrawn, or it no longer runs in this kind of file: the schedule has nothing to run, so it is switched off
+			_, _ = s.db.Exec(ctx, `UPDATE script_triggers SET enabled=false, note='the add-on is not installed' WHERE id=$1`, t.ID)
+			return nil, err
+		}
+	} else {
+		out, err = s.Run(ctx, in)
+	}
 	if err != nil {
 		return nil, err
 	}
