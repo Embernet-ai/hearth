@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/Embernet-ai/hearth/internal/auth"
+	"github.com/Embernet-ai/hearth/internal/channels"
 	"github.com/Embernet-ai/hearth/internal/meetings"
 	"github.com/Embernet-ai/hearth/internal/timelog"
 	"github.com/Embernet-ai/hearth/internal/timeoff"
@@ -216,15 +218,40 @@ func (s *Server) postAppMeetingStart(w http.ResponseWriter, r *http.Request) {
 		Title   string `json:"title"`
 		Event   string `json:"event"`
 		Channel string `json:"channel"`
+		// Huddle starts a voice call in the conversation and leaves the join line the others are pushed for; Call is the same in a
+		// one-on-one conversation and words the line as a ring. Both are what the web buttons send.
+		Huddle bool `json:"huddle"`
+		Call   bool `json:"call"`
 	}
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in)
 	id := auth.From(r.Context())
+	huddle := (in.Huddle || in.Call) && in.Channel != ""
+	fresh := false
+	if huddle {
+		if in.Title == "" {
+			in.Title = "Huddle"
+			if in.Call {
+				in.Title = "Call"
+			}
+		}
+		fresh = s.meet.ForChannel(r.Context(), id.OrgID, in.Channel) == nil
+	}
 	m, err := s.meet.Start(r.Context(), id.OrgID, id.PrincipalID, meetings.StartParams{Title: in.Title, EventID: in.Event, ChannelID: in.Channel})
 	if err != nil {
 		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "could not start a meeting"})
 		return
 	}
-	s.writeJSON(w, http.StatusCreated, map[string]any{"id": m.ID, "title": m.Title})
+	out := map[string]any{"id": m.ID, "title": m.Title}
+	if huddle {
+		out["audio"] = true
+		if fresh && s.channels != nil {
+			to := "/meetings/" + url.PathEscape(m.ID) + "?audio=1"
+			if _, err := s.channels.Post(r.Context(), id.OrgID, id.Subjects, channels.PostParams{ChannelID: m.ChannelID, Body: huddleLine(in.Call) + s.publicBase(r) + to}); err != nil {
+				s.log.WarnContext(r.Context(), "huddle notice", "error", err)
+			}
+		}
+	}
+	s.writeJSON(w, http.StatusCreated, out)
 }
 
 // getAppPeople: GET /app/people?q=, the company directory for the phone: active staff with their mail address and phone number, so a name can be tapped to write

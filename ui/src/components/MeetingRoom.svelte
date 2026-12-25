@@ -131,8 +131,11 @@
     if (room) { room.removeAllListeners(); room.disconnect(); }
     room = new Room({ adaptiveStream: true, dynacast: true });
     const r = room;
-    for (const ev of [RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed, RoomEvent.LocalTrackPublished, RoomEvent.LocalTrackUnpublished, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted,
+    for (const ev of [RoomEvent.TrackSubscribed, RoomEvent.LocalTrackPublished, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted,
       RoomEvent.ParticipantDisconnected, RoomEvent.ActiveSpeakersChanged]) r.on(ev as any, rebuild);
+    // LiveKit announces a track going away before it drops it from the participant, so a rebuild at that moment still sees it and the
+    // other side kept a frozen share tile after the sharer stopped. Look again once the participant has let it go.
+    for (const ev of [RoomEvent.TrackUnsubscribed, RoomEvent.TrackUnpublished, RoomEvent.LocalTrackUnpublished]) r.on(ev as any, () => { rebuild(); setTimeout(rebuild, 0); setTimeout(rebuild, 250); });
     r.on(RoomEvent.ParticipantConnected, (p: Participant) => {
       rebuild();
       // somebody new learns what is going on: my hand, the poll (from the one who made it), captions I want

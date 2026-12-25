@@ -99,11 +99,17 @@ func (s *Server) postMeetingStart(w http.ResponseWriter, r *http.Request) {
 	// A huddle is a quick voice call in a conversation: the same meeting, joined with the camera off, with a line in the conversation so the others can
 	// join with a click. Pressing it while a call is already going on in that conversation joins that call and says nothing more.
 	huddle := r.FormValue("huddle") == "1" && r.FormValue("channel") != ""
+	// A call is a huddle in a one-on-one conversation: the same room, and the line it leaves in the conversation is what rings the other
+	// person, because a direct message already pushes to their phone and browser.
+	call := huddle && r.FormValue("call") == "1"
 	title := r.FormValue("title")
 	fresh := false
 	if huddle {
 		if title == "" {
 			title = "Huddle"
+			if call {
+				title = "Call"
+			}
 		}
 		fresh = s.meet.ForChannel(r.Context(), id.OrgID, r.FormValue("channel")) == nil
 	}
@@ -118,12 +124,22 @@ func (s *Server) postMeetingStart(w http.ResponseWriter, r *http.Request) {
 	if huddle {
 		to += "?audio=1"
 		if fresh && s.channels != nil {
-			if _, err := s.channels.Post(r.Context(), id.OrgID, id.Subjects, channels.PostParams{ChannelID: m.ChannelID, Body: "started a huddle. Join: " + s.publicBase(r) + to}); err != nil {
+			line := huddleLine(call)
+			if _, err := s.channels.Post(r.Context(), id.OrgID, id.Subjects, channels.PostParams{ChannelID: m.ChannelID, Body: line + s.publicBase(r) + to}); err != nil {
 				s.log.WarnContext(r.Context(), "huddle notice", "error", err)
 			}
 		}
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+// huddleLine is the line left in a conversation when a huddle or a call starts. In a one-on-one conversation it is the ring: the other
+// person's phone and browser are pushed for it like for any direct message.
+func huddleLine(call bool) string {
+	if call {
+		return "is calling. Join: "
+	}
+	return "started a huddle. Join: "
 }
 
 func (s *Server) getMeeting(w http.ResponseWriter, r *http.Request) {
