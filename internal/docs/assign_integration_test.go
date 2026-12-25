@@ -142,3 +142,35 @@ func TestAssignedToMeMatchesEveryAssignee(t *testing.T) {
 		t.Fatalf("p2 is on both (A as extra, B the old way) and should match both: %v", m)
 	}
 }
+
+// A task made with an assignee already named (the New task form) opens for that person: being given a job grants you the job.
+func TestCreateWithAnAssigneeOpensForThem(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	ed := uuid.NewString()
+	if _, err := f.pools.Web.Exec(ctx, `INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user','x')`, ed, f.org); err != nil {
+		t.Fatal(err)
+	}
+	task, err := f.svc.Create(ctx, f.org, f.subj(t, f.alice), docs.CreateParams{Kind: docs.KindTask, Title: "Handed over at creation",
+		Task: &docs.TaskFields{Status: docs.StatusTodo, AssigneeID: &ed}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Get(ctx, f.org, f.subj(t, ed), task.ID); err != nil {
+		t.Fatalf("the person a task was created for cannot open it: %v", err)
+	}
+	rows, err := f.svc.Search(ctx, f.org, f.subj(t, ed), docs.Query{Kind: docs.KindTask,
+		Filters: []docs.Filter{{Field: docs.Col("assignee"), Op: docs.OpIs, Values: []string{ed}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range rows {
+		if r.ID == task.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the task made for them is not in their Mine list")
+	}
+}

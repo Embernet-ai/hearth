@@ -56,8 +56,10 @@ func TestASubtaskLivesInsideItsParent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Creating it for him already granted it; the explicit grant stays as the member case and must not clash with that one.
 	if _, err := f.pools.Web.Exec(ctx, `INSERT INTO grants (id, org_id, entity_type, entity_id, subject_key, level, granted_by)
-		VALUES (gen_random_uuid(), $1, 'document', $2, $3, 'edit', $4)`,
+		VALUES (gen_random_uuid(), $1, 'document', $2, $3, 'edit', $4)
+		ON CONFLICT (entity_type, entity_id, subject_key) DO NOTHING`,
 		f.org, daves.ID, core.Subject{Kind: core.SubjectPrincipal, ID: f.dave}.Key(), f.alice); err != nil {
 		t.Fatal(err)
 	}
