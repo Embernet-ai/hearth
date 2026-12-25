@@ -58,7 +58,7 @@ const (
 
 var detailFields = []string{"name", "hearth_id", "parent", "from_time", "to_time", "hours", "description", "task",
 	"maintenance_work_order", "hearth_ref_doctype", "hearth_ref_name", "hearth_tags", "hearth_approval",
-	"hearth_decided_by", "hearth_decided_at", "hearth_decision_note", "hearth_deleted_at", "activity_type"}
+	"hearth_decided_by", "hearth_decided_at", "hearth_decision_note", "hearth_deleted_at", "activity_type", "thoth_ticket"}
 
 // ---- reading ----
 
@@ -300,6 +300,11 @@ func (s *TimeLog) entry(ec *entryCtx, r emberops.Row) timelog.Entry {
 	case "denied":
 		f := false
 		e.Approved = &f
+	}
+	// Support time a technician logged on a Thoth ticket. Thoth files it under their own Employee in the same Timesheets, so it is already in their
+	// hours; this says what it is, so "My time" reads "Support ticket #1310" and not an unnamed row.
+	if t := r.S("thoth_ticket"); t != "" && e.DocTitle == "" {
+		e.DocTitle = "Support ticket " + t
 	}
 	if r.Has("hearth_decided_by") {
 		e.DecidedBy = ec.users[r.S("hearth_decided_by")]

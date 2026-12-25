@@ -689,3 +689,21 @@ func TestTimeLogQueueIsTheApproversNotEverySuperAdmins(t *testing.T) {
 		t.Fatalf("the approver's queue = %v", pend)
 	}
 }
+
+// Support time Thoth filed under the technician's Employee is in their hours, named for its ticket, with no Hearth id of its own.
+func TestMineShowsSupportTimeFiledFromThoth(t *testing.T) {
+	e := newTimeEnv(t)
+	ctx := e.as("ann-tok")
+	e.f.Put("Timesheet", map[string]any{"name": "TS-THOTH-1", "employee": "EMP-ann", "start_date": "2026-03-02", "docstatus": 0})
+	e.f.Put("Timesheet Detail", map[string]any{"parent": "TS-THOTH-1", "from_time": "2026-03-02 09:00:00", "to_time": "2026-03-02 09:16:00", "hours": 16.0 / 60,
+		"description": "Ticket #1310 Device Offline: Press 4 PLC replaced a card", "thoth_ticket": "#1310", "is_billable": 1, "billing_hours": 0.5})
+	from, to := week()
+	mine, err := e.s.Mine(ctx, org, ann, from, to, false)
+	if err != nil || len(mine) != 1 {
+		t.Fatalf("mine = %v %v", mine, err)
+	}
+	got := mine[0]
+	if got.DocTitle != "Support ticket #1310" || got.Minutes == nil || *got.Minutes != 16 || got.PrincipalID != ann || !strings.Contains(got.Note, "Press 4 PLC") {
+		t.Fatalf("entry = %+v", got)
+	}
+}
