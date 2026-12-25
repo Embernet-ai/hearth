@@ -15,6 +15,8 @@ type Settings struct {
 	Theme  *Theme `json:"theme,omitempty"`
 	// RTLControls shows the right-to-left buttons all the time (Google's "Always show right-to-left controls").
 	RTLControls bool `json:"rtlc,omitempty"`
+	// EnglishNames keeps function names in English whatever the locale (Google's "Always use English function names").
+	EnglishNames bool `json:"enfn,omitempty"`
 }
 
 // Theme is Format > Theme: the font and the palette the sheet's charts, headers and new formatting start from.
@@ -24,13 +26,16 @@ type Theme struct {
 	Colors []string `json:"colors,omitempty"` // up to 8, #rrggbb: text, background, then accents
 }
 
-var knownLocales = map[string]bool{"en-US": true, "en-GB": true, "en-CA": true, "en-AU": true, "de-DE": true, "fr-FR": true, "es-ES": true, "es-MX": true, "it-IT": true, "pt-BR": true, "pt-PT": true, "nl-NL": true, "sv-SE": true, "ja-JP": true, "zh-CN": true, "ko-KR": true, "ru-RU": true, "pl-PL": true, "tr-TR": true, "he-IL": true, "ar-SA": true}
+func knownLocale(tag string) bool {
+	_, ok := localeTable[tag]
+	return ok
+}
 
 func (s *Settings) valid() bool {
 	if s == nil {
 		return true
 	}
-	if s.Locale != "" && !knownLocales[s.Locale] {
+	if s.Locale != "" && !knownLocale(s.Locale) {
 		return false
 	}
 	if s.Zone != "" {
@@ -69,41 +74,20 @@ func (e *Eval) now() time.Time {
 	return t
 }
 
-// localeSeps are the decimal and thousands separators a locale writes numbers with.
-func localeSeps(locale string) (dec, thou string) {
-	switch strings.SplitN(locale, "-", 2)[0] {
-	case "de", "es", "it", "pt", "nl", "tr", "pl", "ru", "sv", "fr":
-		switch locale {
-		case "es-MX":
-			return ".", ","
-		case "fr-FR", "sv-SE", "ru-RU", "pl-PL":
-			return ",", "\u202f"
-		case "pt-PT":
-			return ",", "\u00a0"
-		}
-		return ",", "."
+// Locale is the sheet's locale tag, en-US when none is set.
+func (e *Eval) locale() string {
+	if e != nil && e.tabs != nil && e.tabs.root.Settings != nil {
+		return e.tabs.root.Settings.Locale
 	}
-	return ".", ","
+	return ""
 }
 
 // LocalizeNumber rewrites a formatted number's separators for the locale: 1,234.50 becomes 1.234,50 in de-DE.
 func LocalizeNumber(s, locale string) string {
-	dec, thou := localeSeps(locale)
-	if dec == "." {
-		return s
+	if ld := localeOf(locale); ld != nil && ld.Dec != "." {
+		return ld.swapMarks(s)
 	}
-	var b strings.Builder
-	for _, r := range s {
-		switch r {
-		case '.':
-			b.WriteString(dec)
-		case ',':
-			b.WriteString(thou)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
+	return s
 }
 
 func (g *Grid) setSettings(op Op) error {

@@ -200,7 +200,7 @@ func (root *Grid) HTML(title string) ([]byte, error) {
 					f = cell.F
 				}
 				if v := e.Cell(a); v.K != 0 {
-					txt, color = DisplayColor(v, f)
+					txt, color = DisplayColorIn(v, f, e.locale())
 					if v.K == 'n' {
 						cls = ` class="n"`
 					}
@@ -398,7 +398,7 @@ func (root *Grid) PDF(title string) ([]byte, error) {
 						}
 						txt, color := "", ""
 						if v := e.Cell(a); v.K != 0 {
-							txt, color = DisplayColor(v, f)
+							txt, color = DisplayColorIn(v, f, e.locale())
 						}
 						if f != nil && f.Bg != "" {
 							if r1, g1, b1, ok := rgb(f.Bg); ok {
@@ -679,7 +679,7 @@ func (root *Grid) ODS() ([]byte, error) {
 				v := e.Cell(a)
 				shown := ""
 				if v.K != 0 {
-					shown = Display(v, cell.F)
+					shown = DisplayIn(v, cell.F, e.locale())
 				}
 				switch v.K {
 				case 'n':

@@ -391,7 +391,7 @@ func (g *Grid) CSV() ([]byte, error) {
 		for c := 0; c <= lastCol; c++ {
 			a := Addr(r, c)
 			if cell := g.Cells[a]; cell != nil && cell.V != "" {
-				rec[c] = csvSafe(Display(e.Cell(a), cell.F))
+				rec[c] = csvSafe(DisplayIn(e.Cell(a), cell.F, e.locale()))
 			}
 		}
 		if err := w.Write(rec); err != nil {

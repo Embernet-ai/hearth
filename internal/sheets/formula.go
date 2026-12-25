@@ -1178,16 +1178,25 @@ func Display(v Val, f *Format) string {
 }
 
 // DisplayColor is Display and the color a format like [Red]0 asks the cell to show it in.
-func DisplayColor(v Val, f *Format) (string, string) {
+func DisplayColor(v Val, f *Format) (string, string) { return DisplayColorIn(v, f, "") }
+
+// DisplayIn is Display under a sheet locale (File > Settings).
+func DisplayIn(v Val, f *Format, locale string) string {
+	t, _ := DisplayColorIn(v, f, locale)
+	return t
+}
+
+// DisplayColorIn is DisplayColor under a sheet locale.
+func DisplayColorIn(v Val, f *Format, locale string) (string, string) {
 	if (f == nil || f.Fmt == "") && v.Fmt != "" && v.K == 'n' {
-		return FormatNumber(v.Fmt, v.N) // a number a formula carries its own format for, as QUERY's format clause gives
+		return FormatNumberIn(v.Fmt, v.N, locale) // a number a formula carries its own format for, as QUERY's format clause gives
 	}
 	if f == nil || f.Fmt == "" {
 		return v.Text(), ""
 	}
 	switch v.K {
 	case 'n':
-		return FormatNumber(f.Fmt, v.N)
+		return FormatNumberIn(f.Fmt, v.N, locale)
 	case 's':
 		return FormatText(f.Fmt, v.S), ""
 	}

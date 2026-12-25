@@ -1007,7 +1007,7 @@ func registerText() {
 		if f, err := strconv.ParseFloat(s, 64); err == nil {
 			return num(f)
 		}
-		if d, ok := parseDate(s); ok {
+		if d, ok := parseDateIn(s, e.locale()); ok {
 			return num(d)
 		}
 		return errv(ErrValue)
@@ -1154,6 +1154,10 @@ func registerText() {
 				return txt(v.Text())
 			}
 			v = num(x)
+		}
+		if ld := localeOf(e.locale()); ld != nil {
+			t, _ := FormatNumberIn(f, v.N, e.locale())
+			return txt(t)
 		}
 		return txt(formatText(v.N, f))
 	}
@@ -1389,8 +1393,49 @@ func serial(t time.Time) float64 {
 	return days + float64(t.Hour()*3600+t.Minute()*60+t.Second())/86400
 }
 
-func parseDate(s string) (float64, bool) {
-	for _, l := range []string{"2006-01-02", "2006-01-02 15:04:05", "2006-01-02 15:04", "1/2/2006", "01/02/2006", "January 2, 2006", "Jan 2, 2006", "2 Jan 2006", "15:04:05", "15:04"} {
+func parseDate(s string) (float64, bool) { return parseDateIn(s, "") }
+
+var numericDateRE = regexp.MustCompile(`^(\d{1,4})[./\-](\d{1,2})[./\-](\d{1,4})\.?$`)
+
+// parseDateIn reads a date the way the sheet's locale writes it: 31.12.2026 in de-DE, 31/12/2026 in en-GB, 2026/12/31 in
+// ja-JP, and a month written out in the locale's own words.
+func parseDateIn(s, locale string) (float64, bool) {
+	if ld := localeOf(locale); ld != nil {
+		t := strings.TrimSpace(s)
+		if m := numericDateRE.FindStringSubmatch(t); m != nil {
+			var y, mo, d int
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[2])
+			c, _ := strconv.Atoi(m[3])
+			switch ld.Order {
+			case "DMY":
+				d, mo, y = a, b, c
+			case "YMD":
+				y, mo, d = a, b, c
+			default:
+				mo, d, y = a, b, c
+			}
+			if y < 100 {
+				y += 2000
+			}
+			if mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && (len(m[1]) == 4 || len(m[3]) == 4 || len(m[3]) == 2) {
+				if dt := time.Date(y, time.Month(mo), d, 0, 0, 0, 0, time.UTC); dt.Day() == d {
+					return serial(dt), true
+				}
+			}
+		}
+		// a month in the locale's words, longest first so "März" is not read as "Mär"
+		for i := 11; i >= 0; i-- {
+			for _, w := range []string{ld.Months[i], ld.MonthsShort[i]} {
+				if w != "" && strings.Contains(strings.ToLower(t), strings.ToLower(w)) {
+					idx := strings.Index(strings.ToLower(t), strings.ToLower(w))
+					en := monthNames[i]
+					return parseDate(t[:idx] + en + t[idx+len(w):])
+				}
+			}
+		}
+	}
+	for _, l := range []string{"2006-01-02", "2006-01-02 15:04:05", "2006-01-02 15:04", "1/2/2006", "01/02/2006", "January 2, 2006", "Jan 2, 2006", "2 Jan 2006", "2 January 2006", "15:04:05", "15:04"} {
 		if t, err := time.Parse(l, strings.TrimSpace(s)); err == nil {
 			if strings.HasPrefix(l, "15") {
 				return float64(t.Hour()*3600+t.Minute()*60+t.Second()) / 86400, true
@@ -1482,7 +1527,7 @@ func registerDate() {
 		if er != "" {
 			return errv(er)
 		}
-		d, ok := parseDate(s)
+		d, ok := parseDateIn(s, e.locale())
 		if !ok {
 			return errv(ErrValue)
 		}

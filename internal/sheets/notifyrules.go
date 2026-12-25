@@ -184,7 +184,7 @@ func NoticesFor(old, new *Grid, op Op) []Notice {
 		if v.K == 0 {
 			return ""
 		}
-		return Display(v, f)
+		return DisplayIn(v, f, e.locale())
 	}
 	// from maps an address after the edit to where its value stood before, and ok is false where the edit made it new.
 	from := func(r, c int) (int, int, bool) { return r, c, true }

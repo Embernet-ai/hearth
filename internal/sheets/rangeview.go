@@ -45,7 +45,7 @@ func (g *Grid) RangeValues(tab, a1 string) ([][]string, error) {
 		for c := c1; c <= c2; c++ {
 			a := Addr(r, c)
 			if cell := t.Cells[a]; cell != nil && cell.V != "" {
-				row = append(row, Display(e.Cell(a), cell.F))
+				row = append(row, DisplayIn(e.Cell(a), cell.F, e.locale()))
 			} else {
 				row = append(row, "")
 			}

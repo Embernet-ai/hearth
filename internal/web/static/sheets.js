@@ -600,15 +600,42 @@
   // until the engine has loaded.
   function formatted(v, f) {
     var r = formattedRaw(v, f);
+    if (r.w) { return { t: r.t, c: r.c }; } // the engine already wrote it in the sheet's locale
     if (locale !== "en-US" && v && v.k === "n" && !(f && /[ydhs]/i.test(String(f.fmt || "").replace(/\[[^\]]*\]/g, "")))) { r = { t: localize(r.t), c: r.c }; }
     return r;
   }
   var locale = "en-US";
-  function setLocale(l) { locale = l || "en-US"; }
+  var englishFn = false;
+  function setLocale(l, en) { locale = l || "en-US"; englishFn = !!en; }
+  // a formula as the sheet's locale types it, and typed text read back into the stored English formula (internal/sheets/fnames.go)
+  function formulaLocal(f, toLocal) {
+    if (typeof f !== "string" || f.charAt(0) !== "=" || locale === "en-US" || !engine.ready || typeof window.hearthSheetsFormulaLocal !== "function") { return f; }
+    return window.hearthSheetsFormulaLocal(f, locale, englishFn, !!toLocal);
+  }
+  // typed 1,5 or 1.234,5 in a comma decimal locale is the number 1.5 or 1234.5
+  function typedNumber(t) {
+    if (locale === "en-US" || typeof t !== "string") { return t; }
+    var d = localize("1.5").charAt(1);
+    if (d !== ",") { return t; }
+    if (/^-?\d+,\d+$/.test(t)) { return t.replace(",", "."); }
+    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) { return t.replace(/\./g, "").replace(",", "."); }
+    return t;
+  }
   // the decimal and thousands marks of a locale, as internal/sheets/settings.go writes them
+  var marksCache = {};
+  function marks() {
+    if (marksCache[locale]) { return marksCache[locale]; }
+    var dec = ".", th = ",", base = locale.split("-")[0];
+    if (engine.ready && typeof window.hearthSheetsFormat === "function") {
+      var r = window.hearthSheetsFormat("#,##0.00", "n", 1234.5, "", locale), i = r.indexOf("\x1f"), t = r.slice(0, i);
+      dec = t.charAt(t.length - 3); th = t.charAt(1);
+      return (marksCache[locale] = [dec, th]);
+    }
+    if (["de", "es", "it", "pt", "nl", "tr", "pl", "ru", "sv", "fr", "da", "nb", "fi", "cs", "sk", "hu", "id"].indexOf(base) >= 0) { dec = ","; th = "."; if (locale === "es-MX" || locale === "es-419") { dec = "."; th = ","; } else if (["fr-FR", "fr-CA", "sv-SE", "ru-RU", "pl-PL", "fi-FI", "cs-CZ", "sk-SK", "nb-NO"].indexOf(locale) >= 0) { th = "\u202f"; } }
+    return [dec, th];
+  }
   function localize(t) {
-    var l = locale, base = l.split("-")[0], dec = ".", th = ",";
-    if (["de", "es", "it", "pt", "nl", "tr", "pl", "ru", "sv", "fr"].indexOf(base) >= 0) { dec = ","; th = "."; if (l === "es-MX") { dec = "."; th = ","; } else if (l === "fr-FR" || l === "sv-SE" || l === "ru-RU" || l === "pl-PL") { th = "\u202f"; } else if (l === "pt-PT") { th = "\u00a0"; } }
+    var m = marks(), dec = m[0], th = m[1];
     if (dec === ".") { return t; }
     return t.replace(/[.,]/g, function (ch) { return ch === "." ? dec : th; });
   }
@@ -616,8 +643,8 @@
     if ((!f || !f.fmt) && v && v.k === "n" && v.fm) { f = { fmt: v.fm }; } // a number QUERY's format clause gave its own pattern
     if (!f || !f.fmt || (v.k !== "n" && v.k !== "s")) { return { t: text(v), c: "" }; }
     if (engine.ready && typeof window.hearthSheetsFormat === "function") {
-      var r = window.hearthSheetsFormat(f.fmt, v.k, v.n || 0, v.s || ""), i = r.indexOf("\x1f");
-      return { t: r.slice(0, i), c: r.slice(i + 1) };
+      var r = window.hearthSheetsFormat(f.fmt, v.k, v.n || 0, v.s || "", locale), i = r.indexOf("\x1f");
+      return { t: r.slice(0, i), c: r.slice(i + 1), w: true };
     }
     if (v.k !== "n") { return { t: text(v), c: "" }; }
     switch (f.fmt) {
@@ -1133,7 +1160,7 @@
     setList(root, "names", out);
   }
   // ---- named functions (internal/sheets/namedfuncs.go) and settings (settings.go) ----
-  var LOCALES = ["en-US", "en-GB", "en-CA", "en-AU", "de-DE", "fr-FR", "es-ES", "es-MX", "it-IT", "pt-BR", "pt-PT", "nl-NL", "sv-SE", "ja-JP", "zh-CN", "ko-KR", "ru-RU", "pl-PL", "tr-TR", "he-IL", "ar-SA"];
+  var LOCALES = ["en-US", "en-GB", "en-CA", "en-AU", "de-DE", "fr-FR", "fr-CA", "es-ES", "es-MX", "es-419", "it-IT", "pt-BR", "pt-PT", "nl-NL", "sv-SE", "da-DK", "nb-NO", "fi-FI", "cs-CZ", "sk-SK", "hu-HU", "pl-PL", "ru-RU", "tr-TR", "id-ID", "ja-JP", "zh-CN", "ko-KR", "he-IL", "ar-SA"];
   function validSettings(s) {
     if (s.locale && LOCALES.indexOf(s.locale) < 0) { return false; }
     if (s.calc && s.calc !== "auto" && s.calc !== "manual") { return false; }
@@ -1789,7 +1816,7 @@
   window.HearthSheets = {
     colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
     Eval: Eval, loadEngine: loadEngine, wanted: wanted, feed: feed, fromTyped: fromTyped, text: text, display: display, formatted: formatted, drawnOf: drawnOf, rangesOf: rangesOf, ruleAt: ruleAt, shiftFormula: shiftFormula, fillSeries: fillSeries, smartFill: smartFill,
-    rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, validName: validName, setManual: setManual, dateSerial: dateSerial, slicerHidden: slicerHidden, slicerBlock: slicerBlock, filterHiddenOf: filterHidden, setLocale: setLocale, calcNow: calcNow, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, trimText: trimText, SEPS: SEPS, detectSeparator: detectSeparator, splitText: splitText, uniqueRows: uniqueRows, emptyGrid: emptyGrid,
+    rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, validName: validName, setManual: setManual, dateSerial: dateSerial, slicerHidden: slicerHidden, slicerBlock: slicerBlock, filterHiddenOf: filterHidden, setLocale: setLocale, formulaLocal: formulaLocal, typedNumber: typedNumber, calcNow: calcNow, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, trimText: trimText, SEPS: SEPS, detectSeparator: detectSeparator, splitText: splitText, uniqueRows: uniqueRows, emptyGrid: emptyGrid,
     MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
   };
 })();
