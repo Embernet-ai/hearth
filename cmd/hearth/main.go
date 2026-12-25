@@ -776,6 +776,7 @@ func run() error {
 	apiSvc.WithMaint(set.Maint)
 	apiSvc.WithAdmin(authSvc)
 	apiSvc.WithBlocklist(blockSvc)
+	apiSvc.WithScripts(scriptSvc)
 	mailboxSvc := hmail.New(pools.Web, authSvc, box)
 	if cfg.MoxIMAPHost != "" {
 		// The mail server app is installed beside Hearth: its address is the mail server until an admin saves another. It reads on

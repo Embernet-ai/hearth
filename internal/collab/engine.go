@@ -186,6 +186,11 @@ func (e *Engine) Open(ctx context.Context, orgID string, actor core.Subjects, do
 	return &st, nil
 }
 
+// CanEdit says whether the person may change the document, for the features (scripts) that save beside it.
+func (e *Engine) CanEdit(ctx context.Context, actor core.Subjects, docID string) bool {
+	return e.az.Require(ctx, actor, ref(docID), core.AccessEdit) == nil
+}
+
 // Rev is the revision the document is at now. The heartbeat carries it, so a browser that missed a live signal catches up on the next beat.
 func (e *Engine) Rev(ctx context.Context, orgID string, actor core.Subjects, docID string) (int64, error) {
 	if err := e.az.Require(ctx, actor, ref(docID), core.AccessView); err != nil {

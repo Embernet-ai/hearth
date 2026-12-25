@@ -1,0 +1,44 @@
+# Scripts and add-ons
+
+Sheets and Documents run scripts written in JavaScript. A script belongs to one file, runs as whoever runs it, and can do only what that person allowed. This is Hearth's answer to Apps Script and add-ons, in Hearth's own runtime.
+
+## Where it lives
+
+Extensions has Script editor, Executions, Script permissions and Add-ons. Anyone who can edit a file edits its scripts. The editor has Editor, Triggers, Executions, Permissions, Add-on and Reference tabs.
+
+## The runtime
+
+Scripts run on the server in QuickJS compiled to WebAssembly (`internal/scripting`, run by wazero). The guest has no files, no network, no clock and no process. Its only way out is one bridge that checks, for every call, that the person granted the scope the call needs. Limits per run: 64 MB of memory (32 MB for a custom function), 20 s for a menu run and 30 s for a trigger or a custom function, 5,000 bridge calls, 256 KB of log, 100,000 cells written. A script that fails changes nothing: its edits are sent to the file only when the run ends well, through the same collaboration engine people edit through, so everybody sees them live.
+
+## Permissions (scopes)
+
+`doc.read`, `doc.write`, `records.read`, `records.write`, `fetch`, `ui`. A person grants them per script, once, from the prompt a run shows when it needs one, and takes them back under Script permissions. A trigger set up by a person uses the scopes that person granted. Custom functions in cells read the sheet and nothing else, so a viewer sees them answer with no prompt.
+
+## What a script can call
+
+* `Sheets.active()`: `getSheets`, `getSheetByName`, `getActiveSheet`, `insertSheet`, `deleteSheet`; a sheet has `getRange`, `getDataRange`, `appendRow`, `insertRowsBefore`, `deleteRows`, `getLastRow`, `setFrozenRows` and more; a range has `getValues`, `setValues`, `setFormula`, `setBackground`, `setFontWeight`, `setNumberFormat`, `merge`, `sort`, `setNote`, `clear` and more. Rows and columns count from 1.
+* `Docs.active()`: `getText`, `append(text)`, `replace(find, with, all)`.
+* `UI.alert`, `UI.toast`, `UI.dialog` (a form that calls a function on submit), `UI.html` (a sandboxed panel that reaches the script only through `hearth.run(fn, args)`), `UI.menu(name).item(label, fn).add()`.
+* `Utilities`, `Session.user()`, `Storage`, `console.log`.
+
+The Reference tab in the editor lists them all.
+
+## Triggers
+
+`onOpen(e)` runs when someone who can edit opens the file, `onEdit(e)` after a person edits a cell (never for a script's own edits). Installable triggers (open, edit, time) are set up on the Triggers tab and run as the person who set them: every 1, 5, 10, 15 or 30 minutes, every few hours, daily, weekly or monthly in the person's own time zone. A trigger that fails ten times in a row switches itself off and says so.
+
+## Custom functions
+
+A top level function is callable from a cell: `=TRIPLE(B2)`. A range arrives as a list of rows, a cell as its value; a returned list of rows fills the cells below and to the right, a flat list is a column. A name ending in an underscore is private. A built in function of the same name wins.
+
+## Add-ons
+
+An admin publishes a file's script as an add-on (Add-on tab): a name, where it runs, and the scopes it asks for. Everyone finds it under Extensions, Add-ons, Get add-ons, reads its code, and installs it with the scopes they choose. After that its `onInstall` and `onOpen` run, its menu appears under Extensions, and its functions work in their cells. Removing it undoes all of that. Withdrawing an add-on stops it for everybody.
+
+## Audit
+
+Every run is kept (Executions) and written to the audit log: `script.run`, `script.save`, `script.grant`, `script.trigger.add`, `script.trigger.remove`, `script.trigger.off`, `addon.publish`, `addon.install`, `addon.remove`, `addon.withdraw`, `addon.run`.
+
+## Assistants
+
+`scripts_read`, `scripts_write`, `scripts_run` and `scripts_runs` are tools on Hearth's MCP, so Hearth's own assistant and any assistant a person connects can read, write and run scripts as that person, inside the same permissions.

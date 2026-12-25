@@ -49,6 +49,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/maint"
 	"github.com/Embernet-ai/hearth/internal/remotearchive"
 	"github.com/Embernet-ai/hearth/internal/schedule"
+	"github.com/Embernet-ai/hearth/internal/scripting"
 	"github.com/Embernet-ai/hearth/internal/timelog"
 	"github.com/Embernet-ai/hearth/internal/timeoff"
 )
@@ -179,6 +180,8 @@ type Service struct {
 	marketingApp MarketingClient
 	// blocks is the block list tools (WithBlocklist). Nil leaves them off.
 	blocks BlockStore
+	// scripts is the script tools (WithScripts). Nil leaves them off.
+	scripts *scripting.Service
 	// ws is the workspace tools (WithWorkspace). Nil leaves them off.
 	ws WorkspaceStore
 	// mbx is the mail tools (WithMailbox). Nil leaves them off.
