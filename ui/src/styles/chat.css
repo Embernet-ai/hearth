@@ -380,6 +380,12 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .msg { -webkit-touch-callout: none; }
 .pintag { font-size: 11px; color: var(--accent); border: 1px solid var(--accent-dim); border-radius: 999px; padding: 0 6px; margin-left: 6px; }
 .cvhead .pinchip { white-space: nowrap; }
+/* Meeting, Huddle and Call: real buttons in the header, an icon and a word, flat like the rest of the header until the pointer is on them */
+.cvhead form.inline { display: inline-flex; margin: 0; }
+.chatapp .cvhead button.cbtn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: transparent; color: var(--fg); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; box-shadow: none; }
+.chatapp .cvhead button.cbtn:hover { background: var(--hover); }
+.chatapp .cvhead button.cbtn svg { flex: none; }
+@media (max-width: 760px) { .chatapp .cvhead button.cbtn { min-width: 44px; height: 44px; padding: 0 10px; justify-content: center; } .chatapp .cvhead button.cbtn span { display: none; } }
 .chat-note { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; margin: 0; background: var(--panel); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 16px; box-shadow: var(--shadow-pop); font-size: 14px; }
 .fwdq { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
 .fwdlist { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }

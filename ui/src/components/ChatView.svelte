@@ -20,6 +20,10 @@
   const chId: string = $derived(String(ch?.ID ?? ''));
   const archived = $derived(!!ch?.ArchivedAt);
   const isDM = $derived(ch?.Kind === 'dm');
+  // One person on the other end is a call; more than one is a conversation with a meeting and a huddle.
+  const oneToOne = $derived(isDM && (ch?.Peers?.length ?? 0) === 1);
+  // Framed by EmberOps or Thoth, a call opens in its own tab: a frame has no camera, microphone or screen share unless its parent grants them.
+  const framed = typeof window !== 'undefined' && window.self !== window.top;
   const title = $derived(isDM ? (ch?.Peers ?? []).join(', ') || 'Direct message' : ch?.Name);
   // A room is a custom channel any person made; the company channels, a department's and a direct message are not.
   const isRoom = $derived(!!ch?.Room);
@@ -325,6 +329,14 @@
   let holdUnread = false;
   async function loadRail() { try { railList = (await j('/chat/api/channels')).channels; } catch { /* the rail keeps what it had */ } }
   const onRefresh = () => { if (chId) loadLatest(true); loadRail(); if (thread) openThread(thread, true); };
+
+  // A join link in a message opens in its own tab when this chat is framed, for the same reason the buttons do.
+  $effect(() => {
+    if (!framed) return;
+    const go = (e: MouseEvent) => { const a = (e.target as HTMLElement | null)?.closest?.('a.huddle-join') as HTMLAnchorElement | null; if (a) { e.preventDefault(); window.open(a.href, '_blank', 'noopener'); } };
+    document.addEventListener('click', go);
+    return () => document.removeEventListener('click', go);
+  });
 
   onMount(async () => {
     window.addEventListener('hearth:refresh', onRefresh);
@@ -676,6 +688,9 @@
 {/snippet}
 
 {#snippet robot()}<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4"/><circle cx="12" cy="3.5" r="1"/><circle cx="9" cy="14" r="1.2" fill="currentColor"/><circle cx="15" cy="14" r="1.2" fill="currentColor"/><path d="M2 13v3M22 13v3"/></svg>{/snippet}
+{#snippet videoIcon()}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M22 8l-6 4 6 4z"/></svg>{/snippet}
+{#snippet huddleIcon()}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>{/snippet}
+{#snippet phoneIcon()}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>{/snippet}
 {#snippet lock()}<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>{/snippet}
 
 
@@ -796,9 +811,14 @@
         <span class="grow"></span>
         {#if pinned.length}<button type="button" class="ghost small pinchip" title="Jump to a pinned message" onclick={nextPin}>Pinned {pinned.length}</button>{/if}
         <button type="button" class="ib" aria-label="Search this conversation" title="Search this conversation (Ctrl+Shift+F)" aria-expanded={cs} onclick={() => (cs ? closeConvSearch() : openConvSearch())}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
-        {#if settings.meetings && ch.Member && !archived && !locked}<form method="post" action="/meetings" class="inline" data-room-meeting><input type="hidden" name="channel" value={chId}><button type="submit" class="ghost small" title="Start a video meeting with this conversation">Meeting</button></form>
-        <form method="post" action="/meetings" class="inline" data-room-huddle><input type="hidden" name="channel" value={chId}><input type="hidden" name="huddle" value="1"><button type="submit" class="ghost small" title="Start a quick voice call in this conversation">Huddle</button></form>
-        {#if huddle?.id}<a class="chip on" href={'/meetings/' + huddle.id + '?audio=1'} data-huddle-live title={'Started by ' + huddle.by}>In a huddle. Join</a>{/if}{/if}
+        {#if settings.meetings && ch.Member && !archived && !locked}
+          {#if oneToOne}
+            <form method="post" action="/meetings" class="inline" data-room-call target={framed ? '_blank' : undefined}><input type="hidden" name="channel" value={chId}><input type="hidden" name="huddle" value="1"><input type="hidden" name="call" value="1"><button type="submit" class="cbtn" title={'Call ' + title + '. It rings them and opens a call'}>{@render phoneIcon()}<span>Call</span></button></form>
+          {:else}
+            <form method="post" action="/meetings" class="inline" data-room-meeting target={framed ? '_blank' : undefined}><input type="hidden" name="channel" value={chId}><button type="submit" class="cbtn" title="Start a video meeting with this conversation">{@render videoIcon()}<span>Meeting</span></button></form>
+            <form method="post" action="/meetings" class="inline" data-room-huddle target={framed ? '_blank' : undefined}><input type="hidden" name="channel" value={chId}><input type="hidden" name="huddle" value="1"><button type="submit" class="cbtn" title="Start a quick voice call in this conversation">{@render huddleIcon()}<span>Huddle</span></button></form>
+          {/if}
+          {#if huddle?.id}<a class="chip on" href={'/meetings/' + huddle.id + '?audio=1'} target={framed ? '_blank' : undefined} data-huddle-live title={'Started by ' + huddle.by}>{oneToOne ? 'In a call. Join' : 'In a huddle. Join'}</a>{/if}{/if}
         <div class="memwrap">
           <button type="button" class="mstack" aria-expanded={membersOpen} aria-label={'Members, ' + memberNames.length} onclick={() => (membersOpen = !membersOpen)}>
             {#each memberList.slice(0, 3) as p}<Avatar id={p.PrincipalID} name={p.Name} cls="sm" />{/each}

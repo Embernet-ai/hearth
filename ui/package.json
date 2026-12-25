@@ -13,8 +13,8 @@
     "check": "astro check && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "node --test src/lib/*.test.mjs && vitest run",
     "build:ssr": "vite build -c vite.ssr.config.ts",
-    "layout": "node layout/check.mjs && node layout/fill.mjs && node layout/dashboard.mjs && node layout/timereport.mjs && node layout/chatpicker.mjs && node layout/chatmenus.mjs && node layout/popovers.mjs && node layout/deals.mjs",
-    "test:layout": "npm run build && npm run build:ssr && node layout/check.mjs && node layout/fill.mjs && node layout/dashboard.mjs && node layout/timereport.mjs && node layout/chatpicker.mjs && node layout/chatmenus.mjs && node layout/popovers.mjs && node layout/deals.mjs",
+    "layout": "node layout/check.mjs && node layout/fill.mjs && node layout/dashboard.mjs && node layout/timereport.mjs && node layout/chatpicker.mjs && node layout/chatmenus.mjs && node layout/chatcalls.mjs && node layout/popovers.mjs && node layout/deals.mjs",
+    "test:layout": "npm run build && npm run build:ssr && node layout/check.mjs && node layout/fill.mjs && node layout/dashboard.mjs && node layout/timereport.mjs && node layout/chatpicker.mjs && node layout/chatmenus.mjs && node layout/chatcalls.mjs && node layout/popovers.mjs && node layout/deals.mjs",
     "emoji": "node scripts/emoji-build.mjs"
   },
   "dependencies": {
