@@ -47,6 +47,23 @@
     else if (e.key === 'Home') { e.preventDefault(); list[0].focus(); }
     else if (e.key === 'End') { e.preventDefault(); list[list.length - 1].focus(); }
   }
+  // On a phone the sheet sits on the bottom edge of what the person sees. When a page is wider than the screen the browser lays it out wider
+  // than the screen, and the bottom of the layout is not the bottom of the screen, so the sheet follows the visible part.
+  function sheetFit(node: HTMLElement) {
+    const fit = () => {
+      const vv = window.visualViewport;
+      if (!vv || !window.matchMedia('(max-width: 800px)').matches) return;
+      const out = Math.abs(window.innerWidth - vv.width) > 1 || Math.abs(window.innerHeight - vv.height) > 1;
+      if (!out) return;
+      node.style.cssText = `left:${vv.offsetLeft}px;right:auto;width:${vv.width}px;top:auto;bottom:${window.innerHeight - (vv.offsetTop + vv.height)}px`;
+    };
+    const later = () => requestAnimationFrame(fit);
+    later();
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', later); vv?.addEventListener('scroll', later);
+    window.addEventListener('resize', later); document.addEventListener('scroll', later, true);
+    return { destroy() { vv?.removeEventListener('resize', later); vv?.removeEventListener('scroll', later); window.removeEventListener('resize', later); document.removeEventListener('scroll', later, true); } };
+  }
   function focusFirst(n: HTMLElement) { queueMicrotask(() => n.querySelector<HTMLElement>('[role="menuitem"]:not([disabled]), input, select')?.focus({ preventScroll: true })); }
   // A click or touch outside closes it. The press that opened a menu on a phone ends with a click of its own, so the first moments are ignored.
   function outside(e: Event) {
@@ -60,7 +77,7 @@
 
 {#if at}
   <div class="ctxpt" style={`left:${at.x}px;top:${at.y}px`}>
-    <div class="ctxm" role="menu" aria-label={label} tabindex="-1" onkeydown={keys} use:anchored={{ prefer: 'below', align: 'start', width: 248, key: key + ':' + view, sheet: true }} use:focusFirst data-ctx-menu>
+    <div class="ctxm" role="menu" aria-label={label} tabindex="-1" onkeydown={keys} use:anchored={{ prefer: 'below', align: 'start', width: 248, key: key + ':' + view, sheet: true }} use:sheetFit use:focusFirst data-ctx-menu>
       {#if title}<p class="ctxt">{title}</p>{/if}
       {#if view && panel}
         <button type="button" class="hc-ctxi hc-ctxback" role="menuitem" onclick={back}><span aria-hidden="true">&#8249;</span> {items.find((i) => i.id === view)?.label ?? 'Back'}</button>
