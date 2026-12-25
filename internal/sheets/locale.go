@@ -12,11 +12,13 @@ type localeData struct {
 	Cur, CurCode, CurGap string
 	CurAfter             bool // the symbol follows the number (1.234,50 EUR style)
 	CurDigits            int
+	DateTimePat          string // when a locale writes its date and time together differently from the two joined
+	AM, PM               string // the day period words, empty for AM and PM
 }
 
 // SheetLocales lists the locale tags a sheet can be set to, in the order the Settings page shows them.
 func SheetLocales() []string {
-	return []string{"en-US", "en-GB", "en-CA", "en-AU", "de-DE", "fr-FR", "fr-CA", "es-ES", "es-MX", "es-419", "it-IT", "pt-BR", "pt-PT", "nl-NL", "sv-SE", "da-DK", "nb-NO", "fi-FI", "cs-CZ", "sk-SK", "hu-HU", "pl-PL", "ru-RU", "tr-TR", "id-ID", "ja-JP", "zh-CN", "ko-KR", "he-IL", "ar-SA"}
+	return []string{"en-US", "en-GB", "en-CA", "en-AU", "de-DE", "fr-FR", "fr-CA", "es-ES", "es-MX", "es-419", "it-IT", "pt-BR", "pt-PT", "nl-NL", "sv-SE", "da-DK", "nb-NO", "fi-FI", "cs-CZ", "sk-SK", "hu-HU", "pl-PL", "ru-RU", "tr-TR", "id-ID", "ja-JP", "zh-CN", "ko-KR", "he-IL", "ar-SA", "et-EE", "ms-MY", "sl-SI", "uk-UA"}
 }
 
 // localeOf is the data of a locale, nil for US English or one it does not know (US English is what the code language writes).
@@ -33,11 +35,17 @@ func localeOf(tag string) *localeData {
 // swapMarks rewrites 1,234.50 with the locale's own marks.
 func (d *localeData) swapMarks(s string) string {
 	var b strings.Builder
+	quoted := false
 	for _, r := range s {
-		switch r {
-		case '.':
+		switch {
+		case r == '"':
+			quoted = !quoted
+			b.WriteRune(r)
+		case quoted: // a symbol such as р. is text and keeps its own dot
+			b.WriteRune(r)
+		case r == '.':
 			b.WriteString(d.Dec)
-		case ',':
+		case r == ',':
 			b.WriteString(d.Group)
 		default:
 			b.WriteRune(r)
@@ -72,6 +80,9 @@ func (d *localeData) localizeCode(code string) string {
 	case "h:mm:ss AM/PM":
 		return d.TimePat
 	case "m/d/yyyy h:mm:ss":
+		if d.DateTimePat != "" {
+			return d.DateTimePat
+		}
 		return d.DatePat + " " + d.TimePat
 	case "$#,##0.00":
 		return d.money(true)

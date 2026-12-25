@@ -12,8 +12,8 @@ func TestLocaleDatesAndMoney(t *testing.T) {
 		{"m/d/yyyy", "", day, "3/4/2026"},
 		{"m/d/yyyy", "en-US", day, "3/4/2026"},
 		{"m/d/yyyy", "en-GB", day, "04/03/2026"},
-		{"m/d/yyyy", "de-DE", day, "4.3.2026"},
-		{"m/d/yyyy", "ja-JP", day, "2026/3/4"},
+		{"m/d/yyyy", "de-DE", day, "04.03.2026"},
+		{"m/d/yyyy", "ja-JP", day, "2026/03/04"},
 		{"m/d/yyyy", "sv-SE", day, "2026-03-04"},
 		{"mmmm d, yyyy", "de-DE", day, "März 4, 2026"},
 		{"dddd", "fr-FR", day, "mercredi"},
@@ -22,12 +22,15 @@ func TestLocaleDatesAndMoney(t *testing.T) {
 		{"$#,##0.00", "", 1234.5, "$1,234.50"},
 		{"$#,##0.00", "en-GB", 1234.5, "£1,234.50"},
 		{"$#,##0.00", "de-DE", 1234.5, "1.234,50\u00a0€"},
-		{"$#,##0", "ja-JP", 1234.5, "￥1,235"},
+		{"$#,##0", "ja-JP", 1234.5, "¥1,235"},
+		{"$#,##0.00", "ru-RU", 1234.5, "р.1\u00a0234,50"},
+		{"h:mm:ss AM/PM", "ko-KR", 0.75, "오후 6:00:00"},
+		{"h:mm:ss AM/PM", "fi-FI", 0.125, "klo 3.00.00"},
 		{"$#,##0.00", "pt-BR", 1234.5, "R$\u00a01.234,50"},
 		{"#,##0.00", "de-DE", 1234.5, "1.234,50"},
 		{"#,##0.00", "fr-FR", 1234.5, "1\u202f234,50"},
 		{"h:mm:ss AM/PM", "de-DE", 0.75, "18:00:00"},
-		{"m/d/yyyy h:mm:ss", "de-DE", day + 0.5, "4.3.2026 12:00:00"},
+		{"m/d/yyyy h:mm:ss", "de-DE", day + 0.5, "04.03.2026 12:00:00"},
 	} {
 		got, _ := FormatNumberIn(c.code, c.x, c.loc)
 		if got != c.want {

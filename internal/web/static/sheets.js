@@ -631,7 +631,7 @@
       dec = t.charAt(t.length - 3); th = t.charAt(1);
       return (marksCache[locale] = [dec, th]);
     }
-    if (["de", "es", "it", "pt", "nl", "tr", "pl", "ru", "sv", "fr", "da", "nb", "fi", "cs", "sk", "hu", "id"].indexOf(base) >= 0) { dec = ","; th = "."; if (locale === "es-MX" || locale === "es-419") { dec = "."; th = ","; } else if (["fr-FR", "fr-CA", "sv-SE", "ru-RU", "pl-PL", "fi-FI", "cs-CZ", "sk-SK", "nb-NO"].indexOf(locale) >= 0) { th = "\u202f"; } }
+    if (["de", "es", "it", "pt", "nl", "tr", "pl", "ru", "sv", "fr", "da", "nb", "fi", "cs", "sk", "hu", "id", "et", "sl", "uk"].indexOf(base) >= 0) { dec = ","; th = "."; if (locale === "es-MX" || locale === "es-419") { dec = "."; th = ","; } else if (["fr-FR", "fr-CA", "sv-SE", "ru-RU", "pl-PL", "fi-FI", "cs-CZ", "sk-SK", "nb-NO", "et-EE", "uk-UA"].indexOf(locale) >= 0) { th = "\u202f"; } }
     return [dec, th];
   }
   function localize(t) {
@@ -1160,7 +1160,7 @@
     setList(root, "names", out);
   }
   // ---- named functions (internal/sheets/namedfuncs.go) and settings (settings.go) ----
-  var LOCALES = ["en-US", "en-GB", "en-CA", "en-AU", "de-DE", "fr-FR", "fr-CA", "es-ES", "es-MX", "es-419", "it-IT", "pt-BR", "pt-PT", "nl-NL", "sv-SE", "da-DK", "nb-NO", "fi-FI", "cs-CZ", "sk-SK", "hu-HU", "pl-PL", "ru-RU", "tr-TR", "id-ID", "ja-JP", "zh-CN", "ko-KR", "he-IL", "ar-SA"];
+  var LOCALES = ["en-US", "en-GB", "en-CA", "en-AU", "de-DE", "fr-FR", "fr-CA", "es-ES", "es-MX", "es-419", "it-IT", "pt-BR", "pt-PT", "nl-NL", "sv-SE", "da-DK", "nb-NO", "fi-FI", "cs-CZ", "sk-SK", "hu-HU", "pl-PL", "ru-RU", "tr-TR", "id-ID", "ja-JP", "zh-CN", "ko-KR", "he-IL", "ar-SA", "et-EE", "ms-MY", "sl-SI", "uk-UA"];
   function validSettings(s) {
     if (s.locale && LOCALES.indexOf(s.locale) < 0) { return false; }
     if (s.calc && s.calc !== "auto" && s.calc !== "manual") { return false; }
