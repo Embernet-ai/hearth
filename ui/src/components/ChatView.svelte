@@ -389,6 +389,8 @@
     window.addEventListener('hearth:refresh', onRefresh);
     try { settings = await j('/chat/api/settings'); gifsOn = settings.gifEnabled; } catch { /* defaults */ }
     try { people = (await j('/chat/api/people')).people; } catch { /* no picker */ }
+    // The page hands over the rail without each conversation's bell, so read it once from the server: the bell shows what was saved, not all messages, after a reload.
+    loadRail();
     if (chId) await loadLatest(); else loading = false;
     const jm = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('m') : null;
     if (chId && jm) await jumpTo(jm);
