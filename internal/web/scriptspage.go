@@ -59,7 +59,7 @@ func (s *Server) getScripts(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out := map[string]any{"custom": []string{}, "canEdit": can, "scopes": scripting.AllScopes, "scopeText": scripting.ScopeText, "files": []scripting.File{}, "functions": []string{}, "version": 0, "granted": []string{}}
+	out := map[string]any{"custom": []string{}, "customDocs": []scripting.CustomDoc{}, "canEdit": can, "scopes": scripting.AllScopes, "scopeText": scripting.ScopeText, "files": []scripting.File{}, "functions": []string{}, "version": 0, "granted": []string{}}
 	p, err := s.scripts.Store.Project(r.Context(), id.OrgID, docID)
 	if err != nil && !errors.Is(err, scripting.ErrNotFound) {
 		s.scriptErr(w, err)
@@ -87,8 +87,14 @@ func (s *Server) getScripts(w http.ResponseWriter, r *http.Request) {
 			out["files"] = p.Files
 		}
 	}
-	if names, err := s.scripts.CustomFunctions(r.Context(), scripting.DocContext{OrgID: id.OrgID, DocID: docID, Principal: id.PrincipalID, Actor: id.Subjects}, kindOf(r, s, id, docID)); err == nil && names != nil {
+	kind := kindOf(r, s, id, docID)
+	dc := scripting.DocContext{OrgID: id.OrgID, DocID: docID, Principal: id.PrincipalID, Actor: id.Subjects}
+	if names, err := s.scripts.CustomFunctions(r.Context(), dc, kind); err == nil && names != nil {
 		out["custom"] = names
+	}
+	out["customDocs"] = s.scripts.CustomDocs(r.Context(), dc, kind)
+	if can {
+		out["api"] = json.RawMessage(scripting.APIJSON)
 	}
 	s.writeJSON(w, http.StatusOK, out)
 }
@@ -118,7 +124,7 @@ func (s *Server) putScripts(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = audit.Record(r.Context(), s.notifyDB, audit.Entry{OrgID: id.OrgID, ActorID: id.PrincipalID, Action: "script.save", EntityType: "document", EntityID: docID, After: map[string]any{"version": p.Version, "files": len(p.Files)}})
 	custom, _ := s.scripts.CustomFunctions(r.Context(), scripting.DocContext{OrgID: id.OrgID, DocID: docID, Principal: id.PrincipalID, Actor: id.Subjects}, kindOf(r, s, id, docID))
-	s.writeJSON(w, http.StatusOK, map[string]any{"version": p.Version, "functions": scripting.Functions(p.Files), "custom": custom, "id": p.ID})
+	s.writeJSON(w, http.StatusOK, map[string]any{"version": p.Version, "functions": scripting.Functions(p.Files), "custom": custom, "customDocs": s.scripts.CustomDocs(r.Context(), scripting.DocContext{OrgID: id.OrgID, DocID: docID, Principal: id.PrincipalID, Actor: id.Subjects}, kindOf(r, s, id, docID)), "id": p.ID})
 }
 
 // postScriptRun runs a function as the person.
