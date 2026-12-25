@@ -79,4 +79,18 @@ object ChatLogic {
 
     /** A search hit's excerpt as plain text: the server marks the match with b tags, the phone shows it without them. */
     fun excerpt(html: String): String = html.replace(Regex("<[^>]*>"), "").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").trim()
+
+    /** Why a nickname will not be taken, in the server's own rules, or "" when it is fine: no leading @, at most [max] characters, no angle brackets, slash or control characters. Empty clears it. */
+    fun nicknameError(n: String, max: Int = 40): String {
+        val t = n.trim()
+        return when {
+            t.startsWith("@") -> "A nickname cannot start with @."
+            t.length > max -> "A nickname can be at most $max characters."
+            t.any { it == '<' || it == '>' || it == '/' || it.isISOControl() } -> "A nickname cannot hold < > / or control characters."
+            else -> ""
+        }
+    }
+
+    /** The long-press line that tells whose message it is when a nickname is showing: "Real name: X", or "" when the shown name is the real one. */
+    fun realNameLine(shown: String, real: String): String = if (real.isNotBlank() && real != shown) "Real name: $real" else ""
 }

@@ -53,4 +53,10 @@ class ChatLogicTest {
         assertEquals(listOf("Meeting", "Huddle"), ChatLogic.startButtons("channel", 0)); assertEquals(listOf("Meeting", "Huddle"), ChatLogic.startButtons("room", 1))
     }
     @Test fun excerptDropsTheMarks() = assertEquals("Who has the torque spec & more", ChatLogic.excerpt("Who has the <b>torque</b> spec &amp; more"))
+    @Test fun nicknameRules() {
+        assertEquals("", ChatLogic.nicknameError("")); assertEquals("", ChatLogic.nicknameError("Benji"))
+        assertTrue(ChatLogic.nicknameError("@ben").isNotEmpty()); assertTrue(ChatLogic.nicknameError("a".repeat(41)).isNotEmpty())
+        assertEquals("", ChatLogic.nicknameError("a".repeat(40))); assertTrue(ChatLogic.nicknameError("b<en").isNotEmpty()); assertTrue(ChatLogic.nicknameError("a/b").isNotEmpty())
+    }
+    @Test fun realNameOnlyWhenDifferent() { assertEquals("Real name: Ben Proof", ChatLogic.realNameLine("Benji", "Ben Proof")); assertEquals("", ChatLogic.realNameLine("Ben", "Ben")); assertEquals("", ChatLogic.realNameLine("Ben", "")) }
 }

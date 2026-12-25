@@ -112,6 +112,13 @@ class Api(private val store: Store) {
     fun forward(messageId: String, channelId: String): JSONObject = post("/chat/api/messages/$messageId/forward", JSONObject().put("channel", channelId))
     /** Makes a task from the message; the answer has its title and url. */
     fun makeTask(messageId: String): JSONObject = post("/chat/api/messages/$messageId/task")
+    /** My chat nickname and the room the server allows for it: {me:{id,real,nickname,name}, admin, max}. */
+    fun nicknames(): JSONObject = get("/chat/api/nicknames")
+    /** Sets a chat nickname for "me" or for a person id (an admin only); an empty one clears it. */
+    fun setNickname(who: String, nickname: String): JSONObject =
+        call(req("/chat/api/people/$who/nickname").put(JSONObject().put("nickname", nickname).toString().toRequestBody(json)).build()).let { if (it.isBlank()) JSONObject() else JSONObject(it) }
+    /** Everyone a person can name in chat: id, name (the nickname when set), real, nickname, handle. */
+    fun chatPeople(): JSONArray = get("/chat/api/people").optJSONArray("people") ?: JSONArray()
     fun serverUrl(): String = store.server
 
     fun myTime(): JSONObject = get("/app/time")

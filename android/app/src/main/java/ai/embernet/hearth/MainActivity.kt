@@ -280,6 +280,7 @@ class MainActivity : ComponentActivity() {
         return fresh.get() ?: lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
     }
 
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     @Composable
     private fun CalendarTab() {
         var events by remember { mutableStateOf(listOf<JSONObject>()) }
@@ -797,6 +798,7 @@ class MainActivity : ComponentActivity() {
                         }
                         DropdownMenu(menuFor == mid, { menuFor = "" }) {
                             val acts = ChatLogic.actions(m.optBoolean("mine"), false)
+                            ChatLogic.realNameLine(m.optString("author"), m.optString("authorReal")).takeIf { it.isNotEmpty() }?.let { line -> Text(line, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium) }
                             if (MsgAction.React in acts) Row(Modifier.padding(horizontal = 8.dp)) {
                                 ChatLogic.quick.take(4).forEach { e -> TextButton(onClick = { menuFor = ""; act { api.react(mid, e) } }) { Text(e) } }
                             }
@@ -876,12 +878,56 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The chat nickname: everyone sets their own; an admin can also pick anyone (the same panel as the web chat's more menu). */
+    @Composable
+    private fun NicknameSection() {
+        val scope = rememberCoroutineScope()
+        var me by remember { mutableStateOf<JSONObject?>(null) }
+        var admin by remember { mutableStateOf(false) }
+        var max by remember { mutableStateOf(40) }
+        var people by remember { mutableStateOf(listOf<JSONObject>()) }
+        var target by remember { mutableStateOf("me") }
+        var targetName by remember { mutableStateOf("") }
+        var text by remember { mutableStateOf("") }
+        var pick by remember { mutableStateOf(false) }
+        var msg by remember { mutableStateOf("") }
+        LaunchedEffect(Unit) {
+            runCatching { withContext(Dispatchers.IO) { api.nicknames() } }.onSuccess { j ->
+                me = j.optJSONObject("me"); admin = j.optBoolean("admin"); max = j.optInt("max", 40); text = me?.optString("nickname").orEmpty(); targetName = me?.optString("real").orEmpty()
+            }
+            if (admin) runCatching { withContext(Dispatchers.IO) { api.chatPeople() } }.onSuccess { a -> people = (0 until a.length()).map { a.getJSONObject(it) } }
+        }
+        if (me == null) return
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Chat nickname", style = MaterialTheme.typography.titleSmall)
+            Text("The name people see in chat. Your real name shows when they long-press a message.", style = MaterialTheme.typography.bodySmall)
+            if (admin) Box {
+                OutlinedButton(onClick = { pick = true }) { Text("For: " + (if (target == "me") "Me" else targetName)) }
+                DropdownMenu(pick, { pick = false }) {
+                    DropdownMenuItem(text = { Text("Me") }, onClick = { pick = false; target = "me"; targetName = me?.optString("real").orEmpty(); text = me?.optString("nickname").orEmpty(); msg = "" })
+                    people.forEach { p -> DropdownMenuItem(text = { Text(p.optString("real").ifEmpty { p.optString("name") }) }, onClick = { pick = false; target = p.optString("id"); targetName = p.optString("real").ifEmpty { p.optString("name") }; text = p.optString("nickname"); msg = "" }) }
+                }
+            }
+            OutlinedTextField(text, { text = it; msg = "" }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Nickname") })
+            val bad = ChatLogic.nicknameError(text, max)
+            if (bad.isNotEmpty()) Text(bad, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (msg.isNotEmpty()) Text(msg, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = bad.isEmpty(), onClick = {
+                    scope.launch { runCatching { withContext(Dispatchers.IO) { api.setNickname(target, text.trim()) } }.onSuccess { msg = if (text.isBlank()) "Nickname cleared." else "Saved." }.onFailure { msg = it.message ?: "Could not save." } }
+                }) { Text("Save") }
+                OutlinedButton(onClick = { text = ""; scope.launch { runCatching { withContext(Dispatchers.IO) { api.setNickname(target, "") } }.onSuccess { msg = "Nickname cleared." }.onFailure { msg = it.message ?: "Could not clear." } } }) { Text("Clear") }
+            }
+        }
+    }
+
     @Composable
     private fun SettingsTab(onOut: () -> Unit) {
         val scope = rememberCoroutineScope()
         val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(store.server)
+            NicknameSection()
             Button(onClick = { if (Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow notifications") }
             OutlinedButton(onClick = {
                 val pm = getSystemService(PowerManager::class.java)
