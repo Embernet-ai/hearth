@@ -2247,6 +2247,87 @@
     }
     function clearFormats() { setCells(selCells().filter(function (a) { return cellOf(a).f && Object.keys(cellOf(a).f).length; }).map(function (a) { return { c: a, f: {} }; })); }
     function clearValues() { setCells(selCells().filter(function (a) { return cellOf(a).v; }).map(function (a) { return { c: a, v: "" }; })); }
+    // ---- Data cleanup and Split text to columns, as in Google's Data menu ----
+    // One cell chosen means the block of data around it; a range means exactly that range.
+    function cleanBlock() {
+      var s = norm(state.sel);
+      if (s.r1 !== s.r2 || s.c1 !== s.c2) { return s; }
+      var r1 = s.r1, r2 = s.r1, c1 = s.c1, c2 = s.c1, grew = true;
+      function filled(r, c) { return r >= 0 && c >= 0 && !!(grid.cells[S.addr(r, c)] && grid.cells[S.addr(r, c)].v); }
+      function rowHas(r, a, b) { for (var c = a; c <= b; c++) { if (filled(r, c)) { return true; } } return false; }
+      function colHas(c, a, b) { for (var r = a; r <= b; r++) { if (filled(r, c)) { return true; } } return false; }
+      while (grew) {
+        grew = false;
+        if (r1 > 0 && rowHas(r1 - 1, Math.max(c1 - 1, 0), c2 + 1)) { r1--; grew = true; }
+        if (rowHas(r2 + 1, Math.max(c1 - 1, 0), c2 + 1)) { r2++; grew = true; }
+        if (c1 > 0 && colHas(c1 - 1, r1, r2)) { c1--; grew = true; }
+        if (colHas(c2 + 1, r1, r2)) { c2++; grew = true; }
+      }
+      return { r1: r1, r2: r2, c1: c1, c2: c2 };
+    }
+    function checkRow(text, cb) { var l = el("label"); l.style.cssText = "display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:.5rem;margin:.2rem 0;width:auto;font-size:.85rem"; cb.style.cssText = "flex:none;width:auto;margin:0"; var t = el("span", "", text); t.style.cssText = "flex:0 1 auto;text-align:left;min-width:0"; l.appendChild(cb); l.appendChild(t); return l; }
+    function say2(t) { state.status = t; draw(); }
+    function trimWhitespace() {
+      var b = cleanBlock(), out = [], r, c;
+      for (r = b.r1; r <= b.r2; r++) { for (c = b.c1; c <= b.c2; c++) { var a = S.addr(r, c), v = cellOf(a).v; if (v && v[0] !== "=") { var t = S.trimText(v); if (t !== v) { out.push({ c: a, v: t }); } } } }
+      setCells(out); say2(out.length ? "Trimmed the spaces in " + out.length + (out.length === 1 ? " cell." : " cells.") : "No extra spaces found.");
+    }
+    function removeDuplicatesPanel() {
+      if (!canEdit) { return; }
+      var b = cleanBlock(), width = b.c2 - b.c1 + 1;
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Remove duplicates from " + S.addr(b.r1, b.c1) + ":" + S.addr(b.r2, b.c2)));
+      var hdr = el("input"); hdr.type = "checkbox"; hdr.checked = true; panel.appendChild(checkRow("Data has header row", hdr));
+      var all = el("input"); all.type = "checkbox"; all.checked = true; panel.appendChild(checkRow("Select all", all));
+      var boxes = [], i;
+      function label(i) { var h = hdr.checked ? S.text(evaluator().cell(S.addr(b.r1, b.c1 + i))) : ""; return "Column " + S.colName(b.c1 + i) + (h ? " - " + h : ""); }
+      var list = el("div"); panel.appendChild(list);
+      for (i = 0; i < width; i++) { var cb = el("input"); cb.type = "checkbox"; cb.checked = true; boxes.push(cb); list.appendChild(checkRow(label(i), cb)); }
+      all.addEventListener("change", function () { boxes.forEach(function (x) { x.checked = all.checked; }); });
+      var go = el("button", "ghost small", "Remove duplicates"); go.type = "button";
+      go.addEventListener("click", function () {
+        var cols = [], rows = [], r, c;
+        boxes.forEach(function (x, j) { if (x.checked) { cols.push(j); } });
+        if (!cols.length) { return; }
+        for (r = b.r1; r <= b.r2; r++) { var line = []; for (c = b.c1; c <= b.c2; c++) { line.push(S.text(evaluator().cell(S.addr(r, c)))); } rows.push(line); }
+        var keep = S.uniqueRows(rows, cols, hdr.checked), removed = rows.length - keep.length, out = [];
+        if (removed) {
+          for (var k = 0; k < rows.length; k++) {
+            for (c = b.c1; c <= b.c2; c++) {
+              var tgt = S.addr(b.r1 + k, c);
+              if (k < keep.length) { var src = cellOf(S.addr(b.r1 + keep[k], c)); if (keep[k] !== k) { var item = { c: tgt, v: src.v || "" }; if (src.f) { item.f = src.f; } out.push(item); } }
+              else if (cellOf(tgt).v || cellOf(tgt).f) { out.push({ c: tgt, v: "", f: {} }); }
+            }
+          }
+          setCells(out);
+        }
+        panel.hidden = true; scroller.focus();
+        say2(removed + " duplicate " + (removed === 1 ? "row" : "rows") + " found and removed. " + (rows.length - removed - (hdr.checked ? 1 : 0)) + " unique " + (rows.length - removed - (hdr.checked ? 1 : 0) === 1 ? "row remains." : "rows remain."));
+      });
+      panel.appendChild(go);
+    }
+    function splitTextPanel() {
+      if (!canEdit) { return; }
+      var b = cleanBlock();
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Split text to columns, " + S.addr(b.r1, b.c1) + ":" + S.addr(b.r2, b.c2)));
+      var sel = el("select", "small"), custom = el("input", "small"); custom.setAttribute("aria-label", "Custom separator"); custom.placeholder = "Custom separator"; custom.hidden = true;
+      [["auto", "Detect automatically"], ["comma", "Comma"], ["semicolon", "Semicolon"], ["period", "Period"], ["space", "Space"], ["custom", "Custom"]].forEach(function (o) { var x = el("option", "", o[1]); x.value = o[0]; sel.appendChild(x); });
+      sel.addEventListener("change", function () { custom.hidden = sel.value !== "custom"; });
+      panel.appendChild(field("Separator", sel)); panel.appendChild(custom);
+      var go = el("button", "ghost small", "Split"); go.type = "button";
+      go.addEventListener("click", function () {
+        var texts = [], r, c, out = [], sep;
+        for (r = b.r1; r <= b.r2; r++) { for (c = b.c1; c <= b.c2; c++) { var v = cellOf(S.addr(r, c)).v; if (v && v[0] !== "=") { texts.push(v); } } }
+        sep = sel.value === "auto" ? S.detectSeparator(texts) : sel.value === "custom" ? custom.value : S.SEPS[sel.value];
+        if (!sep) { panel.hidden = true; say2("Nothing to split on."); return; }
+        for (r = b.r1; r <= b.r2; r++) { for (c = b.c1; c <= b.c2; c++) {
+          var v2 = cellOf(S.addr(r, c)).v; if (!v2 || v2[0] === "=") { continue; }
+          var parts = S.splitText(v2, sep); if (parts.length < 2) { continue; }
+          parts.forEach(function (pt, j) { if (c + j < S.MAX_COLS) { out.push({ c: S.addr(r, c + j), v: pt }); } });
+        } }
+        setCells(out); panel.hidden = true; scroller.focus(); say2(out.length ? "Split into columns." : "Nothing to split.");
+      });
+      panel.appendChild(go);
+    }
     function selectAll() { state.sel = { r: 0, c: 0, r2: rowsN() - 1, c2: colsN() - 1 }; draw(); }
 
     // ---- small commands the toolbar and menus share ----
@@ -2477,7 +2558,9 @@
         selSub(p, "Sort range", "Data/Sort", pth); sep(p);
         K(p, "Filter/Filter", "Create a filter", "", pth); K(p, "Filter/Filter views", "Filter views", "", pth); sep(p);
         K(p, "Filter/Pivot table", "Pivot table", "", pth); K(p, "Filter/Named ranges", "Named ranges", "", pth); K(p, "Filter/Protect", "Protect sheets and ranges", "", pth); sep(p);
-        K(p, "Rules/Validation", "Data validation", "", pth);
+        K(p, "Rules/Validation", "Data validation", "", pth); sep(p);
+        submenu(p, "Data cleanup", function (sp, q) { row(sp, "Remove duplicates", "", removeDuplicatesPanel, false, q); row(sp, "Trim whitespace", "", trimWhitespace, false, q); }, pth);
+        row(p, "Split text to columns", "", splitTextPanel, false, pth);
       }],
       ["Tools", function (p, pth) {
         K(p, "Filter/Comment", "Comment", "Ctrl+Alt+M", pth); K(p, "Filter/Note", "Note", "Shift+F2", pth); K(p, "Filter/Comments", "Show or hide the comments", "", pth);
