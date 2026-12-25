@@ -1,0 +1,707 @@
+{
+ "globals": [
+  {
+   "n": "Sheets",
+   "type": "Sheets",
+   "doc": "The open sheet."
+  },
+  {
+   "n": "SpreadsheetApp",
+   "type": "Sheets",
+   "doc": "The same as Sheets, for scripts written for Google."
+  },
+  {
+   "n": "Spreadsheet",
+   "type": "Sheets",
+   "doc": "The same as Sheets."
+  },
+  {
+   "n": "Docs",
+   "type": "Docs",
+   "doc": "The open document."
+  },
+  {
+   "n": "DocumentApp",
+   "type": "Docs",
+   "doc": "The same as Docs, for scripts written for Google."
+  },
+  {
+   "n": "UI",
+   "type": "UI",
+   "doc": "Messages, dialogs, panels and menus."
+  },
+  {
+   "n": "Utilities",
+   "type": "Utilities",
+   "doc": "Dates, hashes, CSV and ids."
+  },
+  {
+   "n": "Session",
+   "type": "Session",
+   "doc": "Who is running the script."
+  },
+  {
+   "n": "Storage",
+   "type": "Storage",
+   "doc": "A small store that belongs to the script."
+  },
+  {
+   "n": "Fetch",
+   "type": "Fetch",
+   "doc": "Web addresses on hosts you allowed."
+  },
+  {
+   "n": "Hearth",
+   "type": "Hearth",
+   "doc": "Hearth records you can already see."
+  },
+  {
+   "n": "console",
+   "type": "Console",
+   "doc": "The run's log."
+  },
+  {
+   "n": "Logger",
+   "type": "Logger",
+   "doc": "The run's log."
+  }
+ ],
+ "types": {
+  "Sheets": [
+   {
+    "n": "active",
+    "sig": "active()",
+    "doc": "The open sheet, as a spreadsheet you can read and change.",
+    "ret": "Spreadsheet"
+   }
+  ],
+  "Docs": [
+   {
+    "n": "active",
+    "sig": "active()",
+    "doc": "The open document.",
+    "ret": "Doc"
+   }
+  ],
+  "Spreadsheet": [
+   {
+    "n": "getName",
+    "sig": "getName()",
+    "doc": "The name of the sheet file."
+   },
+   {
+    "n": "getId",
+    "sig": "getId()",
+    "doc": "The id of the sheet file."
+   },
+   {
+    "n": "getSheets",
+    "sig": "getSheets()",
+    "doc": "Every tab, in order.",
+    "ret": "Sheet[]"
+   },
+   {
+    "n": "getSheetByName",
+    "sig": "getSheetByName(name)",
+    "doc": "The tab with that name, or null.",
+    "ret": "Sheet"
+   },
+   {
+    "n": "getActiveSheet",
+    "sig": "getActiveSheet()",
+    "doc": "The tab you are looking at.",
+    "ret": "Sheet"
+   },
+   {
+    "n": "getActiveRange",
+    "sig": "getActiveRange()",
+    "doc": "The cells you have selected.",
+    "ret": "Range"
+   },
+   {
+    "n": "insertSheet",
+    "sig": "insertSheet(name)",
+    "doc": "Adds a tab and returns it.",
+    "ret": "Sheet"
+   },
+   {
+    "n": "deleteSheet",
+    "sig": "deleteSheet(sheet)",
+    "doc": "Removes a tab."
+   }
+  ],
+  "Sheet": [
+   {
+    "n": "getName",
+    "sig": "getName()",
+    "doc": "The tab's name."
+   },
+   {
+    "n": "setName",
+    "sig": "setName(name)",
+    "doc": "Renames the tab."
+   },
+   {
+    "n": "getLastRow",
+    "sig": "getLastRow()",
+    "doc": "The last row that holds anything."
+   },
+   {
+    "n": "getLastColumn",
+    "sig": "getLastColumn()",
+    "doc": "The last column that holds anything."
+   },
+   {
+    "n": "getMaxRows",
+    "sig": "getMaxRows()",
+    "doc": "How many rows the tab has."
+   },
+   {
+    "n": "getMaxColumns",
+    "sig": "getMaxColumns()",
+    "doc": "How many columns the tab has."
+   },
+   {
+    "n": "getFrozenRows",
+    "sig": "getFrozenRows()",
+    "doc": "How many rows are frozen."
+   },
+   {
+    "n": "getFrozenColumns",
+    "sig": "getFrozenColumns()",
+    "doc": "How many columns are frozen."
+   },
+   {
+    "n": "setFrozenRows",
+    "sig": "setFrozenRows(count)",
+    "doc": "Freezes that many rows at the top."
+   },
+   {
+    "n": "setFrozenColumns",
+    "sig": "setFrozenColumns(count)",
+    "doc": "Freezes that many columns at the left."
+   },
+   {
+    "n": "getRange",
+    "sig": "getRange(a1 | row, column, rows, columns)",
+    "doc": "A block of cells, by A1 name or by position.",
+    "ret": "Range"
+   },
+   {
+    "n": "getDataRange",
+    "sig": "getDataRange()",
+    "doc": "The block that holds everything on the tab.",
+    "ret": "Range"
+   },
+   {
+    "n": "appendRow",
+    "sig": "appendRow(values)",
+    "doc": "Adds a row of values after the last row."
+   },
+   {
+    "n": "insertRowsBefore",
+    "sig": "insertRowsBefore(row, count)",
+    "doc": "Adds rows above a row."
+   },
+   {
+    "n": "insertRowsAfter",
+    "sig": "insertRowsAfter(row, count)",
+    "doc": "Adds rows below a row."
+   },
+   {
+    "n": "insertColumnsBefore",
+    "sig": "insertColumnsBefore(column, count)",
+    "doc": "Adds columns left of a column."
+   },
+   {
+    "n": "insertColumnsAfter",
+    "sig": "insertColumnsAfter(column, count)",
+    "doc": "Adds columns right of a column."
+   },
+   {
+    "n": "deleteRows",
+    "sig": "deleteRows(row, count)",
+    "doc": "Removes rows."
+   },
+   {
+    "n": "deleteColumns",
+    "sig": "deleteColumns(column, count)",
+    "doc": "Removes columns."
+   },
+   {
+    "n": "clear",
+    "sig": "clear()",
+    "doc": "Empties every cell and its look."
+   },
+   {
+    "n": "clearContents",
+    "sig": "clearContents()",
+    "doc": "Empties every cell and keeps its look."
+   }
+  ],
+  "Range": [
+   {
+    "n": "getRow",
+    "sig": "getRow()",
+    "doc": "The first row of the block."
+   },
+   {
+    "n": "getColumn",
+    "sig": "getColumn()",
+    "doc": "The first column of the block."
+   },
+   {
+    "n": "getNumRows",
+    "sig": "getNumRows()",
+    "doc": "How many rows the block has."
+   },
+   {
+    "n": "getNumColumns",
+    "sig": "getNumColumns()",
+    "doc": "How many columns the block has."
+   },
+   {
+    "n": "getSheet",
+    "sig": "getSheet()",
+    "doc": "The tab the block is on.",
+    "ret": "Sheet"
+   },
+   {
+    "n": "getValues",
+    "sig": "getValues()",
+    "doc": "The values, as rows of cells."
+   },
+   {
+    "n": "getValue",
+    "sig": "getValue()",
+    "doc": "The value of the first cell."
+   },
+   {
+    "n": "getDisplayValues",
+    "sig": "getDisplayValues()",
+    "doc": "The text as the sheet shows it, as rows of cells."
+   },
+   {
+    "n": "getDisplayValue",
+    "sig": "getDisplayValue()",
+    "doc": "The first cell's text as the sheet shows it."
+   },
+   {
+    "n": "getFormulas",
+    "sig": "getFormulas()",
+    "doc": "The formulas, as rows of cells."
+   },
+   {
+    "n": "getFormula",
+    "sig": "getFormula()",
+    "doc": "The first cell's formula."
+   },
+   {
+    "n": "setValues",
+    "sig": "setValues(rows)",
+    "doc": "Writes rows of values into the block."
+   },
+   {
+    "n": "setValue",
+    "sig": "setValue(value)",
+    "doc": "Writes one value into every cell.",
+    "ret": "Range"
+   },
+   {
+    "n": "setFormulas",
+    "sig": "setFormulas(rows)",
+    "doc": "Writes rows of formulas into the block."
+   },
+   {
+    "n": "setFormula",
+    "sig": "setFormula(formula)",
+    "doc": "Writes one formula into every cell."
+   },
+   {
+    "n": "setNote",
+    "sig": "setNote(text)",
+    "doc": "Puts a note on the first cell."
+   },
+   {
+    "n": "clear",
+    "sig": "clear()",
+    "doc": "Empties the cells and their look."
+   },
+   {
+    "n": "clearContent",
+    "sig": "clearContent()",
+    "doc": "Empties the cells and keeps their look."
+   },
+   {
+    "n": "clearFormat",
+    "sig": "clearFormat()",
+    "doc": "Resets the look and keeps the values."
+   },
+   {
+    "n": "setBackground",
+    "sig": "setBackground(color)",
+    "doc": "Sets the fill, like \"#ffff00\"."
+   },
+   {
+    "n": "setFontColor",
+    "sig": "setFontColor(color)",
+    "doc": "Sets the text color."
+   },
+   {
+    "n": "setFontWeight",
+    "sig": "setFontWeight(\"bold\" | \"normal\")",
+    "doc": "Makes text bold or plain."
+   },
+   {
+    "n": "setFontStyle",
+    "sig": "setFontStyle(\"italic\" | \"normal\")",
+    "doc": "Makes text italic or plain."
+   },
+   {
+    "n": "setFontLine",
+    "sig": "setFontLine(\"underline\" | \"line-through\" | \"none\")",
+    "doc": "Underlines or strikes text."
+   },
+   {
+    "n": "setFontSize",
+    "sig": "setFontSize(points)",
+    "doc": "Sets the text size."
+   },
+   {
+    "n": "setFontFamily",
+    "sig": "setFontFamily(name)",
+    "doc": "Sets the font."
+   },
+   {
+    "n": "setNumberFormat",
+    "sig": "setNumberFormat(format)",
+    "doc": "Sets how numbers show, like \"#,##0.00\"."
+   },
+   {
+    "n": "setHorizontalAlignment",
+    "sig": "setHorizontalAlignment(\"left\" | \"center\" | \"right\")",
+    "doc": "Aligns text across the cell."
+   },
+   {
+    "n": "setVerticalAlignment",
+    "sig": "setVerticalAlignment(\"top\" | \"middle\" | \"bottom\")",
+    "doc": "Aligns text down the cell."
+   },
+   {
+    "n": "setWrap",
+    "sig": "setWrap(on)",
+    "doc": "Wraps long text inside the cell."
+   },
+   {
+    "n": "setLink",
+    "sig": "setLink(url)",
+    "doc": "Makes the text a link."
+   },
+   {
+    "n": "merge",
+    "sig": "merge()",
+    "doc": "Joins the cells into one."
+   },
+   {
+    "n": "breakApart",
+    "sig": "breakApart()",
+    "doc": "Splits merged cells."
+   },
+   {
+    "n": "sort",
+    "sig": "sort(column | {column, ascending})",
+    "doc": "Sorts the rows of the block."
+   },
+   {
+    "n": "offset",
+    "sig": "offset(rows, columns, numRows, numColumns)",
+    "doc": "A block moved from this one.",
+    "ret": "Range"
+   },
+   {
+    "n": "getNote",
+    "sig": "getNote()",
+    "doc": "The first cell's note."
+   }
+  ],
+  "Doc": [
+   {
+    "n": "getTitle",
+    "sig": "getTitle()",
+    "doc": "The document's title."
+   },
+   {
+    "n": "getId",
+    "sig": "getId()",
+    "doc": "The document's id."
+   },
+   {
+    "n": "getText",
+    "sig": "getText()",
+    "doc": "All the text, one line per paragraph."
+   },
+   {
+    "n": "append",
+    "sig": "append(text)",
+    "doc": "Adds paragraphs at the end.",
+    "ret": "Doc"
+   },
+   {
+    "n": "replace",
+    "sig": "replace(find, with, all)",
+    "doc": "Replaces text and says how many places changed."
+   }
+  ],
+  "Menu": [
+   {
+    "n": "item",
+    "sig": "item(label, functionName)",
+    "doc": "Adds a menu entry that runs a function.",
+    "ret": "Menu"
+   },
+   {
+    "n": "separator",
+    "sig": "separator()",
+    "doc": "Adds a dividing line.",
+    "ret": "Menu"
+   },
+   {
+    "n": "add",
+    "sig": "add()",
+    "doc": "Puts the menu under Extensions."
+   }
+  ],
+  "UI": [
+   {
+    "n": "alert",
+    "sig": "alert(text, title)",
+    "doc": "Shows a message and waits for OK."
+   },
+   {
+    "n": "toast",
+    "sig": "toast(text)",
+    "doc": "Shows a short message that fades."
+   },
+   {
+    "n": "dialog",
+    "sig": "dialog({title, text, fields, submit, label})",
+    "doc": "Shows a form; submit names the function that gets the answers."
+   },
+   {
+    "n": "html",
+    "sig": "html({title, html, sidebar, width, height})",
+    "doc": "Shows a panel that reaches the script through hearth.run."
+   },
+   {
+    "n": "menu",
+    "sig": "menu(name)",
+    "doc": "Starts a menu under Extensions.",
+    "ret": "Menu"
+   }
+  ],
+  "Utilities": [
+   {
+    "n": "formatDate",
+    "sig": "formatDate(date, zone, pattern)",
+    "doc": "Writes a date, like \"yyyy-MM-dd HH:mm\"."
+   },
+   {
+    "n": "base64Encode",
+    "sig": "base64Encode(text)",
+    "doc": "Text to base64."
+   },
+   {
+    "n": "base64Decode",
+    "sig": "base64Decode(text)",
+    "doc": "Base64 to text."
+   },
+   {
+    "n": "sha256",
+    "sig": "sha256(text)",
+    "doc": "The SHA-256 of the text, in hex."
+   },
+   {
+    "n": "uuid",
+    "sig": "uuid()",
+    "doc": "A new random id."
+   },
+   {
+    "n": "parseCsv",
+    "sig": "parseCsv(text, delimiter)",
+    "doc": "Reads CSV into rows."
+   },
+   {
+    "n": "formatCsv",
+    "sig": "formatCsv(rows, delimiter)",
+    "doc": "Writes rows as CSV."
+   },
+   {
+    "n": "sleep",
+    "sig": "sleep(milliseconds)",
+    "doc": "Waits up to two seconds."
+   }
+  ],
+  "Session": [
+   {
+    "n": "user",
+    "sig": "user()",
+    "doc": "The person running the script: {name, id}."
+   }
+  ],
+  "Storage": [
+   {
+    "n": "get",
+    "sig": "get(key)",
+    "doc": "Reads a value the script kept."
+   },
+   {
+    "n": "set",
+    "sig": "set(key, value)",
+    "doc": "Keeps a value (up to 8 KB)."
+   },
+   {
+    "n": "delete",
+    "sig": "delete(key)",
+    "doc": "Forgets a value."
+   },
+   {
+    "n": "keys",
+    "sig": "keys()",
+    "doc": "Every key the script kept."
+   }
+  ],
+  "Fetch": [
+   {
+    "n": "get",
+    "sig": "get(url)",
+    "doc": "Gets a web address on a host you allowed; returns {body, type}."
+   }
+  ],
+  "Hearth": [
+   {
+    "n": "tasks",
+    "sig": "tasks",
+    "doc": "Hearth tasks you can already see.",
+    "ret": "HearthTasks"
+   },
+   {
+    "n": "documents",
+    "sig": "documents",
+    "doc": "Hearth documents you can already see.",
+    "ret": "HearthDocuments"
+   },
+   {
+    "n": "me",
+    "sig": "me()",
+    "doc": "The person running the script."
+   }
+  ],
+  "HearthTasks": [
+   {
+    "n": "list",
+    "sig": "list({status, limit})",
+    "doc": "Lists tasks, newest first."
+   },
+   {
+    "n": "create",
+    "sig": "create({title, body})",
+    "doc": "Makes a task."
+   }
+  ],
+  "HearthDocuments": [
+   {
+    "n": "list",
+    "sig": "list({kind, limit})",
+    "doc": "Lists documents, newest first."
+   }
+  ],
+  "Console": [
+   {
+    "n": "log",
+    "sig": "log(...values)",
+    "doc": "Writes to the run's log."
+   },
+   {
+    "n": "info",
+    "sig": "info(...values)",
+    "doc": "Writes to the run's log."
+   },
+   {
+    "n": "warn",
+    "sig": "warn(...values)",
+    "doc": "Writes to the run's log."
+   },
+   {
+    "n": "error",
+    "sig": "error(...values)",
+    "doc": "Writes to the run's log."
+   }
+  ],
+  "Logger": [
+   {
+    "n": "log",
+    "sig": "log(...values)",
+    "doc": "Writes to the run's log."
+   }
+  ]
+ },
+ "builtins": [
+  "JSON",
+  "Math",
+  "Date",
+  "Array",
+  "Object",
+  "String",
+  "Number",
+  "Boolean",
+  "RegExp",
+  "Map",
+  "Set",
+  "Promise",
+  "Error",
+  "parseInt",
+  "parseFloat",
+  "isNaN",
+  "isFinite",
+  "undefined",
+  "NaN",
+  "Infinity"
+ ],
+ "keywords": [
+  "function",
+  "var",
+  "let",
+  "const",
+  "return",
+  "if",
+  "else",
+  "for",
+  "while",
+  "do",
+  "switch",
+  "case",
+  "default",
+  "break",
+  "continue",
+  "new",
+  "try",
+  "catch",
+  "finally",
+  "throw",
+  "typeof",
+  "instanceof",
+  "in",
+  "of",
+  "async",
+  "await",
+  "class",
+  "extends",
+  "this",
+  "null",
+  "true",
+  "false",
+  "delete",
+  "void",
+  "yield"
+ ]
+}

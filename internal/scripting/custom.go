@@ -146,3 +146,17 @@ func scalar(v any) any {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
+
+// CustomDocs are the @customfunction entries of the document's script and of the add-ons the person installed, for the formula box.
+func (s *Service) CustomDocs(ctx context.Context, doc DocContext, kind string) []CustomDoc {
+	var files []File
+	if p, err := s.Store.Project(ctx, doc.OrgID, doc.DocID); err == nil && p != nil {
+		files = append(files, p.Files...)
+	}
+	if list, err := s.Store.installedFor(ctx, doc.OrgID, doc.Principal, kind); err == nil {
+		for _, ad := range list {
+			files = append(files, ad.files...)
+		}
+	}
+	return CustomDocs(files)
+}

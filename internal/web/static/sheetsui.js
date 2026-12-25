@@ -946,6 +946,60 @@
       fx.value = v.slice(0, hit.index) + next + v.slice(hit.index + hit[0].length); fx.setSelectionRange(hit.index + next.length, hit.index + next.length);
     }
     if (window.HearthInput) { window.HearthInput.attach(fx, function (n) { return n.value.charAt(0) === "="; }); }
+    // ---- function names while typing a formula: the engine's own functions, the sheet's named functions, and the script's functions that carry @customfunction ----
+    var customDocs = [], builtin = null, acBox = null, acList = [], acSel = 0, acFrom = 0;
+    function builtinNames() {
+      if (builtin) { return builtin; }
+      if (typeof window.hearthSheetsFunctions !== "function") { return []; }
+      try { builtin = JSON.parse(window.hearthSheetsFunctions()); } catch (e) { builtin = []; }
+      return builtin;
+    }
+    function acClose() { if (acBox) { acBox.remove(); acBox = null; } acList = []; }
+    // the word being typed as a function name: after =, an operator, a bracket, a comma or a space, and not inside quotes
+    function acWord() {
+      var v = fx.value, at = fx.selectionStart || 0, before = v.slice(0, at);
+      if (v.charAt(0) !== "=" || fx.selectionEnd !== at) { return null; }
+      var m = /(?:^=|[^A-Za-z0-9_.$'"!:])([A-Za-z_][A-Za-z0-9_.]*)$/.exec(before);
+      if (!m || (before.match(/"/g) || []).length % 2) { return null; }
+      return m[1];
+    }
+    function acOpen() {
+      var w = acWord();
+      if (!w || w.length < 1) { acClose(); return; }
+      var up = w.toUpperCase(), seen = {}, items = [];
+      function add(name, sig, desc, kind) { if (!seen[name] && name.indexOf(up) === 0 && name !== up) { seen[name] = true; items.push({ n: name, sig: sig, desc: desc, kind: kind }); } }
+      customDocs.forEach(function (c) { add(c.name, c.sig, c.doc, "custom"); });
+      (doc.funcs || []).forEach(function (f) { add(String(f.name).toUpperCase(), String(f.name).toUpperCase() + "(" + (f.args || []).join(", ") + ")", f.desc || "Named function", "named"); });
+      builtinNames().forEach(function (n) { add(n, n, "", "builtin"); });
+      items.sort(function (a, b) { var o = { custom: 0, named: 1, builtin: 2 }; return (o[a.kind] - o[b.kind]) || (a.n < b.n ? -1 : 1); });
+      if (!items.length) { acClose(); return; }
+      acList = items.slice(0, 8); acSel = 0; acFrom = w.length; acDraw();
+    }
+    function acDraw() {
+      if (!acBox) { acBox = el("div", "hs-suggest hs-fxsug"); acBox.setAttribute("role", "listbox"); document.body.appendChild(acBox); }
+      acBox.textContent = "";
+      var r = fx.getBoundingClientRect(); acBox.style.left = Math.round(r.left + 8) + "px"; acBox.style.top = Math.round(r.bottom + 2) + "px";
+      acList.forEach(function (it, i) {
+        var row = el("div", "hs-sug" + (i === acSel ? " on" : "")); row.setAttribute("role", "option");
+        row.appendChild(el("span", "hs-sug-n", it.sig)); if (it.desc) { row.appendChild(el("span", "hs-sug-d", it.desc)); }
+        row.addEventListener("mousedown", function (ev) { ev.preventDefault(); acSel = i; acTake(); });
+        acBox.appendChild(row);
+      });
+    }
+    function acTake() {
+      if (!acList.length) { return; }
+      var it = acList[acSel], end = fx.selectionStart, start = end - acFrom;
+      fx.value = fx.value.slice(0, start) + it.n + "(" + fx.value.slice(end); fx.setSelectionRange(start + it.n.length + 1, start + it.n.length + 1);
+      acClose(); fx.focus();
+    }
+    fx.addEventListener("input", function () { if (state.editing !== null) { acOpen(); } else { acClose(); } });
+    fx.addEventListener("blur", function () { setTimeout(acClose, 120); });
+    fx.addEventListener("keydown", function (e) {
+      if (!acList.length) { return; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); acSel = (acSel + (e.key === "ArrowDown" ? 1 : acList.length - 1)) % acList.length; acDraw(); }
+      else if (e.key === "Tab" || e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); acTake(); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); acClose(); }
+    });
     fx.addEventListener("keydown", function (e) {
       if (e.key === "F4") { e.preventDefault(); cycleRef(); return; }
       // Ctrl+Down opens the formula bar to several lines, Ctrl+Up folds it back to one (Google Sheets does the same)
@@ -3094,7 +3148,7 @@
       }],
       ["Extensions", function (p, pth) {
         if (window.HearthScripts) {
-          scripts = window.HearthScripts.attach({ docId: docId, kind: "sheet", canEdit: canEdit, getTab: function () { var t = tabById(active); return S.tabName(t || doc); }, getSelection: selRange, onFunctions: function (names) { if (S.setCustoms(names)) { ev = null; draw(); } } });
+          scripts = window.HearthScripts.attach({ docId: docId, kind: "sheet", canEdit: canEdit, getTab: function () { var t = tabById(active); return S.tabName(t || doc); }, getSelection: selRange, onFunctions: function (names, docs) { customDocs = docs || []; if (S.setCustoms(names)) { ev = null; draw(); } } });
           scripts.buildMenu(kit, p, pth); kit.sep(p);
         }
         row(p, "Ask Hearth's assistant (=AI formula)", "", function () { beginEdit('=AI("', true); }, false, pth);
