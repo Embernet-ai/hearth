@@ -216,6 +216,7 @@
     if (!scroller) return;
     nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
     if (nearBottom) fresh = 0;
+    seeLine();
   }
   // How this person wants to hear about the open conversation: every message, only when named, or never. Saved on pick.
   let notifyMode = $state('all');
@@ -478,6 +479,8 @@
       shortcut({ keys: 'enter', label: 'Send the message', group: 'In Chat' }),
       shortcut({ keys: 'shift+enter', label: 'New line in the message', group: 'In Chat' }),
       shortcut({ keys: 'escape', label: 'Close the thread, picker or preview', group: 'In Chat' }),
+      shortcut({ keys: 'alt+shift+arrowdown', label: 'Go to the next channel with unread messages', group: 'In Chat', whileTyping: true, run: () => nextUnread() }),
+      shortcut({ keys: 'mod+shift+f', label: 'Search this conversation', group: 'In Chat', whileTyping: true, when: () => !!chId && !listOnly, run: () => void openConvSearch() }),
       pasteTarget({ onfiles: (f) => { if (!canPost) return false; files(f); } }),
     ];
     return () => off.forEach((f) => f());
@@ -559,6 +562,97 @@
     flash = id;
     setTimeout(() => { if (flash === id) flash = null; }, 2500);
   }
+  // ---- unread: a bar that jumps to where this person left off, "mark all read" on each section of the list, and the key for the next
+  // channel with something new. Opening a conversation marks it read on the server; lastRead is where the person had read to before that.
+  const lastReadMs = $derived(lastRead ? new Date(lastRead).getTime() : 0);
+  const firstUnread = $derived(lastRead ? msgs.find((m) => !m.mine && new Date(m.createdAt).getTime() > lastReadMs) : undefined);
+  const unreadCount = $derived(lastRead ? msgs.filter((m) => !m.mine && new Date(m.createdAt).getTime() > lastReadMs).length : 0);
+  const olderUnread = $derived(!!lastRead && more && msgs.length > 0 && new Date(msgs[0].createdAt).getTime() > lastReadMs);
+  // The bar shows while the "New" line is above what is on screen. Once the line has been in view, or the bar is dismissed or used, it is done.
+  let unreadDone = $state(false);
+  let lineAbove = $state(false);
+  const showBar = $derived(!unreadDone && !!lastRead && (!!firstUnread || olderUnread) && lineAbove);
+  function seeLine() {
+    if (!scroller) return;
+    const line = scroller.querySelector('.newline');
+    if (!line) { lineAbove = olderUnread; return; }
+    const a = line.getBoundingClientRect(), b = scroller.getBoundingClientRect();
+    lineAbove = a.bottom < b.top;
+    if (a.bottom >= b.top && a.top <= b.bottom) unreadDone = true;
+  }
+  $effect(() => { rows; scroller; untrack(() => { tick().then(seeLine); }); });
+  async function jumpToUnread() {
+    unreadDone = true;
+    for (let i = 0; i < 40 && more && msgs.length && new Date(msgs[0].createdAt).getTime() > lastReadMs; i++) await older();
+    await tick();
+    const line = scroller?.querySelector('.newline') as HTMLElement | null;
+    const first = firstUnread;
+    if (line && scroller) scroller.scrollTop = Math.max(0, line.offsetTop - 64);
+    if (first) { flash = first.id; setTimeout(() => { if (flash === first.id) flash = null; }, 2500); }
+  }
+  let railNote = $state('');
+  let railTimer: any;
+  async function markRead(list: any[], label: string) {
+    const ids = list.filter((c) => c.unread > 0).map((c) => c.id);
+    if (!ids.length) return;
+    const was = railList;
+    railList = railList.map((c) => (ids.includes(c.id) ? { ...c, unread: 0 } : c));
+    try {
+      await j('/chat/api/read', { method: 'POST', body: JSON.stringify({ channels: ids }) });
+      railNote = `${label}: ${ids.length} ${ids.length === 1 ? 'conversation' : 'conversations'} marked read.`;
+      clearTimeout(railTimer); railTimer = setTimeout(() => (railNote = ''), 4000);
+    } catch (e: any) { railList = was; err = e.message; }
+  }
+  // Opens a conversation the way a click on its row does: the app's own link handler keeps it from reloading the page.
+  function goTo(id: string) {
+    const a = document.querySelector<HTMLAnchorElement>(`a.crow[href="/chat/${id}"]`);
+    if (a) a.click(); else location.assign('/chat/' + id);
+  }
+  // The next conversation with something unread, in the order the list shows them, after the open one and wrapping round.
+  function nextUnread() {
+    const order = [...companyRows, ...departments, ...plainChannels, ...dmsSorted];
+    if (!order.length) return;
+    const at = order.findIndex((c) => c.id === chId);
+    for (let i = 1; i <= order.length; i++) {
+      const c = order[(at + i + order.length) % order.length];
+      if (c.id !== chId && c.unread > 0) { goTo(c.id); return; }
+    }
+    railNote = 'Nothing unread.';
+    clearTimeout(railTimer); railTimer = setTimeout(() => (railNote = ''), 3000);
+  }
+
+  // ---- search inside this conversation. The same search as the top one, kept to this channel or direct message; a result scrolls to the
+  // message where it was said.
+  let cs = $state(false);
+  let cq = $state('');
+  let chits: any[] | null = $state(null);
+  let cbusy = $state(false);
+  let csel = $state(-1);
+  let csBox: HTMLInputElement | undefined = $state();
+  let csTimer: any;
+  async function openConvSearch() { if (!chId) return; cs = true; await tick(); csBox?.focus(); csBox?.select(); }
+  function closeConvSearch() { cs = false; cq = ''; chits = null; csel = -1; cbusy = false; }
+  function convSearching() {
+    clearTimeout(csTimer);
+    csTimer = setTimeout(async () => {
+      const q = cq.trim();
+      if (!q) { chits = null; cbusy = false; csel = -1; return; }
+      cbusy = true;
+      try { const d = (await j('/chat/api/search?q=' + encodeURIComponent(q) + '&channel=' + encodeURIComponent(chId))).hits; if (q === cq.trim()) { chits = d; csel = -1; } } catch (e: any) { err = e.message; } finally { cbusy = false; }
+    }, 250);
+  }
+  async function pickHit(i: number) {
+    if (!chits?.[i]) return;
+    csel = i;
+    await jumpTo(chits[i].id);
+  }
+  function convKey(e: KeyboardEvent) {
+    if (!chits?.length) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); pickHit(Math.min(chits.length - 1, csel + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); pickHit(Math.max(0, csel - 1)); }
+    else if (e.key === 'Enter') { e.preventDefault(); pickHit(csel < 0 ? 0 : csel); }
+  }
+  $effect(() => { if (cs) return layer(closeConvSearch); });
   async function saveSettings() { try { await j('/chat/api/settings', { method: 'POST', body: JSON.stringify(settings) }); showSettings = false; } catch (e: any) { err = e.message; } }
 
   // ---- voice playback
@@ -575,6 +669,10 @@
   {#if peers.length >= 3}<span class="av cnt" style={tint(peers.join(' '))} aria-label={peers.length + ' people'}>{peers.length}</span>
   {:else if peers.length === 2}<span class="duo" aria-hidden="true"><span class="av" style={tint(peers[0])}>{initials(peers[0])}</span><span class="av" style={tint(peers[1])}>{initials(peers[1])}</span></span>
   {:else}<span class="av" style={tint(peers[0] || '?')} aria-hidden="true">{initials(peers[0] || '?')}</span>{/if}
+{/snippet}
+
+{#snippet markAll(list: any[], label: string)}
+  {#if !archivedView && list.some((c) => c.unread > 0)}<button type="button" class="markall" aria-label={'Mark all read in ' + label} onclick={() => markRead(list, label)}>Mark all read</button>{/if}
 {/snippet}
 
 {#snippet robot()}<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4"/><circle cx="12" cy="3.5" r="1"/><circle cx="9" cy="14" r="1.2" fill="currentColor"/><circle cx="15" cy="14" r="1.2" fill="currentColor"/><path d="M2 13v3M22 13v3"/></svg>{/snippet}
@@ -603,9 +701,10 @@
     <div class="chips" role="group" aria-label="Show">
       {#each [['all', 'All'], ['unread', 'Unread'], ['departments', 'Departments'], ['people', 'People']] as [k, l]}<button type="button" class="chipb" class:on={chip === k} aria-pressed={chip === k} onclick={() => (chip = k)}>{l}</button>{/each}
     </div>
+    {#if railNote}<p class="railnote" role="status">{railNote}</p>{/if}
     <div class="cllist">
         {#if unreadOnly(companyRows).length && !archivedView && (chip === 'all' || chip === 'unread' || chip === 'departments')}
-          <p class="sec">Company</p>
+          <p class="sec secrow">Company<span class="secact">{@render markAll(companyRows, 'Company')}</span></p>
           {#each unreadOnly(companyRows) as c (c.id)}
             <a href={'/chat/' + c.id} class="crow" class:machine={c.system} class:on={c.id === chId} class:hasnew={c.unread > 0}>
               {#if c.system}<span class="mico" aria-hidden="true">{@render robot()}</span>{:else}<span class="hash">#</span>{/if}<span class="nm">{c.name}</span>
@@ -615,7 +714,7 @@
           {/each}
         {/if}
         {#if showDepts && !archivedView && unreadOnly(departments).length}
-          <p class="sec">Departments</p>
+          <p class="sec secrow">Departments<span class="secact">{@render markAll(departments, 'Departments')}</span></p>
           {#each unreadOnly(departments) as c (c.id)}
             <a href={'/chat/' + c.id} class="crow" class:on={c.id === chId} class:hasnew={c.unread > 0}>
               <span class="hash">#</span><span class="nm">{c.name}</span>
@@ -624,7 +723,7 @@
           {/each}
         {/if}
         {#if showDepts && !archivedView && (chip !== 'unread' || unreadOnly(plainChannels).length)}
-          <p class="sec secrow">Rooms{#if runsRooms}<button type="button" class="ib sm" aria-label="New room" title="New room" aria-expanded={newRoom} onclick={() => (newRoom = !newRoom)}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>{/if}</p>
+          <p class="sec secrow">Rooms<span class="secact">{@render markAll(plainChannels, 'Rooms')}{#if runsRooms}<button type="button" class="ib sm" aria-label="New room" title="New room" aria-expanded={newRoom} onclick={() => (newRoom = !newRoom)}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>{/if}</span></p>
           {#if newRoom && runsRooms}
             <form class="dmnew roomnew" onsubmit={(e) => { e.preventDefault(); makeRoom(); }} aria-label="New room">
               <input type="text" placeholder="Name the room" aria-label="Room name" maxlength="80" bind:value={roomName} />
@@ -648,7 +747,7 @@
           {/if}
         {/if}
         {#if showDMs && !archivedView && (chip !== 'unread' || unreadOnly(dmsSorted).length)}
-          <p class="sec">Direct messages</p>
+          <p class="sec secrow">Direct messages<span class="secact">{@render markAll(dmsSorted, 'Direct messages')}</span></p>
           {#each unreadOnly(dmsSorted) as c (c.id)}
             <a href={'/chat/' + c.id} class="crow dm" class:on={c.id === chId} class:hasnew={c.unread > 0}>
               {@render face(c.peers)}
@@ -696,6 +795,7 @@
         {#if archived}<span class="tag">archived</span>{/if}
         <span class="grow"></span>
         {#if pinned.length}<button type="button" class="ghost small pinchip" title="Jump to a pinned message" onclick={nextPin}>Pinned {pinned.length}</button>{/if}
+        <button type="button" class="ib" aria-label="Search this conversation" title="Search this conversation (Ctrl+Shift+F)" aria-expanded={cs} onclick={() => (cs ? closeConvSearch() : openConvSearch())}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
         {#if settings.meetings && ch.Member && !archived && !locked}<form method="post" action="/meetings" class="inline" data-room-meeting><input type="hidden" name="channel" value={chId}><button type="submit" class="ghost small" title="Start a video meeting with this conversation">Meeting</button></form>
         <form method="post" action="/meetings" class="inline" data-room-huddle><input type="hidden" name="channel" value={chId}><input type="hidden" name="huddle" value="1"><button type="submit" class="ghost small" title="Start a quick voice call in this conversation">Huddle</button></form>
         {#if huddle?.id}<a class="chip on" href={'/meetings/' + huddle.id + '?audio=1'} data-huddle-live title={'Started by ' + huddle.by}>In a huddle. Join</a>{/if}{/if}
@@ -760,6 +860,24 @@
         {/if}
       </header>
 
+      {#if cs}
+        <div class="convsearch" role="search">
+          <label class="clsearch"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" bind:this={csBox} bind:value={cq} oninput={convSearching} onkeydown={convKey} placeholder={'Search ' + (isDM ? 'this conversation' : '#' + title)} aria-label="Search this conversation" /></label>
+          <span class="muted small cscount" role="status">{cbusy ? 'Searching' : chits ? chits.length + (chits.length === 1 ? ' message' : ' messages') : ''}</span>
+          <button type="button" class="ghost small" onclick={closeConvSearch}>Close</button>
+          {#if chits}
+            <ul class="convhits">
+              {#each chits as h, i (h.id)}
+                <li><button type="button" class="convhit" class:on={i === csel} onclick={() => pickHit(i)}>
+                  <span class="sm"><strong>{h.author}</strong><time datetime={h.at}>{companyStamp(h.at)}</time></span>
+                  <span class="sx">{@html marked(h.excerpt.replace(/<\/?b>/g, ''), cq)}</span>
+                </button></li>
+              {:else}<li class="muted pad small">Nothing found for that here.</li>{/each}
+            </ul>
+          {/if}
+        </div>
+      {/if}
+
       {#if renaming}
         <form class="machpanel" onsubmit={(e) => { e.preventDefault(); renameRoom(); }} aria-label="Rename room">
           <h3>Rename room</h3>
@@ -812,6 +930,13 @@
       {#if err}<p class="err chat-err" role="alert">{err} <button type="button" class="ghost small" onclick={() => (err = '')}>Dismiss</button></p>{/if}
 
       <div class="scroll" bind:this={scroller} onscroll={onScroll} data-live>
+        {#if showBar}
+          <div class="unreadbar" role="status">
+            <span>{#if olderUnread && !firstUnread}Unread messages above{:else}{unreadCount}{olderUnread ? '+' : ''} {unreadCount === 1 && !olderUnread ? 'new message' : 'new messages'}<span class="since"> since {stamp(lastRead)}</span>{/if}</span>
+            <button type="button" class="jumpb" onclick={jumpToUnread}>Jump to first unread</button>
+            <button type="button" class="ib sm" aria-label="Dismiss" onclick={() => (unreadDone = true)}>×</button>
+          </div>
+        {/if}
         {#if more}<button type="button" class="chat-older" onclick={older}>Load earlier messages</button>{/if}
         {#if loading}<p class="muted pad">Loading the conversation…</p>
         {:else if !msgs.length}<p class="muted pad">Nothing said here yet. Say hello.</p>{/if}

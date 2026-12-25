@@ -204,3 +204,14 @@ test('a paste target with nowhere to put the file passes it on', () => {
   assert.ok(dispatchPaste(e));
   assert.deepEqual(got, ['under']);
 });
+
+test('the next-unread key fires inside the composer, and a bare letter still does not', () => {
+  const log = [];
+  shortcut({ keys: 'alt+shift+arrowdown', label: 'next unread', whileTyping: true, run: () => log.push('next') });
+  shortcut({ keys: 'j', label: 'a letter', run: () => log.push('j') });
+  const box = el('TEXTAREA');
+  assert.equal(dispatch(ev('ArrowDown', { altKey: true, shiftKey: true, target: box })), 'shortcut');
+  assert.equal(dispatch(ev('j', { target: box })), 'none');
+  assert.deepEqual(log, ['next']);
+  assert.equal(dispatch(ev('ArrowDown', { shiftKey: true, target: box })), 'none', 'without Alt it is a text selection key');
+});

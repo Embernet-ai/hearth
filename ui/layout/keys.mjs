@@ -70,7 +70,7 @@ async function open(width, height, route, posts) {
   return { ctx, page, errors };
 }
 const active = (p) => p.evaluate(() => { const a = document.activeElement; return a ? a.tagName + (a.id ? '#' + a.id : '') + (a.className && typeof a.className === 'string' ? '.' + a.className.split(' ')[0] : '') : ''; });
-const sheetOpen = (p) => p.locator('dialog.kbdsheet[open]').count();
+const sheetOpen = (p) => p.locator('dialog.en-shortcuts[open]').count();
 
 async function run(name, w, h, route, fn) {
   const posts = [];
@@ -90,7 +90,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
   await run('"?" opens the shortcut sheet, Escape closes it and focus returns', w, h, '/', async (p) => {
     await p.locator('main').click({ position: { x: 4, y: 4 } });
     await p.keyboard.press('Shift+?');
-    await p.waitForSelector('dialog.kbdsheet[open]');
+    await p.waitForSelector('dialog.en-shortcuts[open]');
     const t = await p.locator('[data-testid=shortcut-sheet]').innerText();
     for (const k of ['Esc', 'Ctrl', 'K', '/']) assert.ok(t.includes(k), 'lists ' + k);
     await p.keyboard.press('Escape');

@@ -319,6 +319,13 @@ type SearchHit struct {
 // SearchMessages finds messages by what they say and by the names of the files they carry, in every channel this person may
 // read. An archived channel is out of the list and out of search too; its messages stay in the database.
 func (s *Service) SearchMessages(ctx context.Context, orgID, principalID, q string, limit int) ([]SearchHit, error) {
+	return s.SearchIn(ctx, orgID, principalID, "", q, limit)
+}
+
+// SearchIn is SearchMessages kept to one conversation, for the search box inside a channel or a direct message. The same read rule holds
+// (a public channel, or one this person is in). An archived channel is searchable only when it is the one named, because the person opened
+// it from the archive.
+func (s *Service) SearchIn(ctx context.Context, orgID, principalID, channelID, q string, limit int) ([]SearchHit, error) {
 	q = strings.TrimSpace(q)
 	if q == "" {
 		return nil, nil
@@ -332,15 +339,16 @@ func (s *Service) SearchMessages(ctx context.Context, orgID, principalID, q stri
 		       ts_headline('simple', m.body, plainto_tsquery('simple', $3), 'MaxFragments=1,MaxWords=24,MinWords=8'),
 		       m.created_at
 		FROM messages m
-		JOIN channels c ON c.id = m.channel_id AND c.archived_at IS NULL
+		JOIN channels c ON c.id = m.channel_id AND (c.archived_at IS NULL OR $5 <> '')
 		JOIN principals p ON p.id = m.author_id
 		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $2
 		WHERE m.org_id = $1 AND m.deleted_at IS NULL
 		  AND (c.visibility = 'public' OR me.principal_id IS NOT NULL)
+		  AND ($5 = '' OR c.id::text = $5)
 		  AND (m.body_tsv @@ plainto_tsquery('simple', $3)
 		       OR EXISTS (SELECT 1 FROM message_attachments a JOIN files f ON f.id = a.file_id
 		                  WHERE a.message_id = m.id AND f.filename ILIKE '%' || $3 || '%'))
-		ORDER BY m.created_at DESC LIMIT $4`, orgID, principalID, q, limit)
+		ORDER BY m.created_at DESC LIMIT $4`, orgID, principalID, q, limit, channelID)
 	if err != nil {
 		return nil, fmt.Errorf("channels: search: %w", err)
 	}

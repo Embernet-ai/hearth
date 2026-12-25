@@ -449,6 +449,35 @@ func (s *Service) MarkRead(ctx context.Context, channelID, principalID string) e
 	return nil
 }
 
+// MarkChannelsRead moves this person's watermark to now in each of the named channels they are in and have something unread in, and says
+// which ones it moved. It is "mark all read" for a section of the list: a channel they are not in, or one with nothing new, is left alone.
+func (s *Service) MarkChannelsRead(ctx context.Context, orgID, principalID string, channelIDs []string) ([]string, error) {
+	if len(channelIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := s.db.Query(ctx, `
+		UPDATE channel_members cm SET last_read_at = now()
+		FROM channels c
+		WHERE cm.principal_id = $2 AND cm.channel_id = ANY($3::uuid[])
+		  AND c.id = cm.channel_id AND c.org_id = $1 AND c.archived_at IS NULL
+		  AND EXISTS (SELECT 1 FROM messages m WHERE m.channel_id = c.id AND m.deleted_at IS NULL AND m.author_id <> $2
+		              AND (cm.last_read_at IS NULL OR m.created_at > cm.last_read_at))
+		RETURNING cm.channel_id::text`, orgID, principalID, channelIDs)
+	if err != nil {
+		return nil, fmt.Errorf("channels: mark channels read: %w", err)
+	}
+	defer rows.Close()
+	var moved []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		moved = append(moved, id)
+	}
+	return moved, rows.Err()
+}
+
 // Attach grants a channel access to a document.
 //
 // The one call that makes "join a channel, gain what is attached to it" real

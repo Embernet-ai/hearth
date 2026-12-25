@@ -390,3 +390,26 @@ button.media { padding: 0; background: none; cursor: zoom-in; }
 .ib.bell { touch-action: manipulation; -webkit-touch-callout: none; }
 @media (max-width: 800px) { .ctxpt .emojipick, .ctxpt .emojipick.below { position: fixed; left: 8px; right: 8px; width: auto; top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); height: min(420px, 55vh); } }
 dialog.en-dialog:not([open]) { display: none; }
+/* unread: the jump bar, "mark all read" on a section, and the search inside one conversation */
+.unreadbar { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 10px; margin: 0 12px 6px; padding: 6px 8px 6px 14px; border-radius: 999px; background: color-mix(in srgb, var(--accent-dim) 14%, var(--panel)); border: 1px solid var(--accent-dim); color: var(--fg); font-size: 13px; box-shadow: var(--shadow-pop); }
+.unreadbar .since { font-weight: 400; color: var(--muted); }
+.unreadbar > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.unreadbar .jumpb { height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--accent-dim); color: #fff; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.unreadbar .ib.sm { width: 28px; height: 28px; font-size: 18px; }
+.sec .secact { display: inline-flex; align-items: center; gap: 4px; }
+.markall { border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.markall:hover { background: var(--hover); }
+.railnote { margin: 0 14px 4px; font-size: 12px; color: var(--muted); }
+.convsearch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); position: relative; z-index: 6; }
+.convsearch .clsearch { flex: 1 1 220px; margin: 0; min-width: 0; }
+.convsearch .cscount { white-space: nowrap; }
+.convhits { flex: 1 1 100%; list-style: none; margin: 0; padding: 0; max-height: min(280px, 38vh); overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.convhits li { border-bottom: 1px solid var(--line); }
+.convhits li:last-child { border-bottom: 0; }
+.convhit { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 2px; width: 100%; padding: 8px 12px; border: 0; background: transparent; color: var(--fg); text-align: left; cursor: pointer; font: inherit; }
+.convhit:hover, .convhit.on { background: var(--tint); }
+.convhit .sm { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.convhit .sm time { color: var(--muted); font-size: 12px; }
+.convhit .sx { display: block; text-align: left; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.convhit mark { background: var(--tint); color: var(--accent); border-radius: 3px; padding: 0 2px; }
+@media (max-width: 860px) { .unreadbar { margin: 0 8px 6px; } .unreadbar .since { display: none; } .convsearch { padding: 8px 12px; } }

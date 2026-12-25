@@ -76,7 +76,7 @@ async function open(width, height, route, posts) {
   return { ctx, page, errors };
 }
 const active = (p) => p.evaluate(() => { const a = document.activeElement; return a ? a.tagName + (a.id ? '#' + a.id : '') + (a.className && typeof a.className === 'string' ? '.' + a.className.split(' ')[0] : '') : ''; });
-const sheetOpen = (p) => p.locator('dialog.kbdsheet[open]').count();
+const sheetOpen = (p) => p.locator('dialog.en-shortcuts[open]').count();
 
 async function run(name, w, h, route, fn) {
   const posts = [];
