@@ -125,7 +125,7 @@ func (s *Store) Withdraw(ctx context.Context, orgID, id string) error {
 }
 
 // Install records that a person installed an add-on with the scopes they chose, which must be among the ones it declares.
-func (s *Store) Install(ctx context.Context, orgID, principal, id string, scopes []string) (*Addon, error) {
+func (s *Store) Install(ctx context.Context, orgID, principal, id string, scopes []string, hosts ...string) (*Addon, error) {
 	var a Addon
 	err := s.db.QueryRow(ctx, `SELECT id, name, version, scopes, runs_in FROM addons WHERE id=$1 AND org_id=$2 AND withdrawn_at IS NULL`, id, orgID).Scan(&a.ID, &a.Name, &a.Version, &a.Scopes, &a.RunsIn)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -146,8 +146,9 @@ func (s *Store) Install(ctx context.Context, orgID, principal, id string, scopes
 			return nil, fmt.Errorf("%w: this add-on does not ask for %q", ErrBad, sc)
 		}
 	}
-	_, err = s.db.Exec(ctx, `INSERT INTO addon_installs (addon_id, principal_id, version, scopes) VALUES ($1,$2,$3,$4)
-		ON CONFLICT (addon_id, principal_id) DO UPDATE SET version=EXCLUDED.version, scopes=EXCLUDED.scopes`, id, principal, a.Version, scopes)
+	hosts = cleanHosts(hosts)
+	_, err = s.db.Exec(ctx, `INSERT INTO addon_installs (addon_id, principal_id, version, scopes, hosts) VALUES ($1,$2,$3,$4,$5)
+		ON CONFLICT (addon_id, principal_id) DO UPDATE SET version=EXCLUDED.version, scopes=EXCLUDED.scopes, hosts=EXCLUDED.hosts`, id, principal, a.Version, scopes, hosts)
 	a.Granted = scopes
 	return &a, err
 }
@@ -169,11 +170,12 @@ type installed struct {
 	Addon
 	files []File
 	scope map[string]bool
+	hosts []string
 }
 
 // InstalledFor lists the person's installed, current add-ons that run in a kind of file.
 func (s *Store) installedFor(ctx context.Context, orgID, principal, kind string) ([]*installed, error) {
-	rows, err := s.db.Query(ctx, `SELECT a.id, a.name, a.version, a.runs_in, a.files, i.scopes FROM addon_installs i JOIN addons a ON a.id = i.addon_id
+	rows, err := s.db.Query(ctx, `SELECT a.id, a.name, a.version, a.runs_in, a.files, i.scopes, i.hosts FROM addon_installs i JOIN addons a ON a.id = i.addon_id
 		WHERE i.principal_id=$2 AND a.org_id=$1 AND a.withdrawn_at IS NULL AND $3 = ANY(a.runs_in) ORDER BY a.name`, orgID, principal, kindRunsIn(kind))
 	if err != nil {
 		return nil, err
@@ -184,7 +186,7 @@ func (s *Store) installedFor(ctx context.Context, orgID, principal, kind string)
 		var x installed
 		var fj []byte
 		var scopes []string
-		if err := rows.Scan(&x.ID, &x.Name, &x.Version, &x.RunsIn, &fj, &scopes); err != nil {
+		if err := rows.Scan(&x.ID, &x.Name, &x.Version, &x.RunsIn, &fj, &scopes, &x.hosts); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(fj, &x.files)
@@ -204,7 +206,7 @@ func addonOwner(addonID, principal string) string {
 
 // RunAddon runs a function of an installed add-on as the person.
 func (s *Service) RunAddon(ctx context.Context, in RunInput, addonID string) (*Outcome, error) {
-	h := &DocHost{Eng: s.Eng, Store: s.Store, Ctx: in.Doc, UserName: in.UserName}
+	h := s.host(in.Doc, in.UserName, "", nil)
 	if err := h.Open(ctx); err != nil {
 		return nil, err
 	}
@@ -226,6 +228,7 @@ func (s *Service) RunAddon(ctx context.Context, in RunInput, addonID string) (*O
 
 func (s *Service) runInstalled(ctx context.Context, h *DocHost, ad *installed, in RunInput) (*Outcome, error) {
 	h.Project = addonOwner(ad.ID, in.Doc.Principal)
+	h.Hosts = ad.hosts
 	allowed := ad.scope
 	if in.Simple {
 		allowed = map[string]bool{}
@@ -287,7 +290,7 @@ func (s *Service) AddonEvent(ctx context.Context, in RunInput, event string, dat
 		if !has {
 			continue
 		}
-		hh := &DocHost{Eng: s.Eng, Store: s.Store, Ctx: in.Doc, UserName: in.UserName}
+		hh := s.host(in.Doc, in.UserName, "", ad.hosts)
 		if err := hh.Open(ctx); err != nil {
 			return outs, err
 		}

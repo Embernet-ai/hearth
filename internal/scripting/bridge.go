@@ -6,16 +6,22 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/Embernet-ai/hearth/internal/collab"
 	"github.com/Embernet-ai/hearth/internal/core"
+	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/safefetch"
 	"github.com/Embernet-ai/hearth/internal/sheets"
 )
 
 func init() {
 	RegisterHost(ScopeDocRead, "doc.info", "sheet.info", "sheet.read", "doc.text")
+	RegisterHost(ScopeFetch, "net.get")
+	RegisterHost(ScopeRecordsRead, "records.list")
+	RegisterHost(ScopeRecordsWrite, "records.createTask")
 	RegisterHost(ScopeDocWrite, "sheet.setValues", "sheet.format", "sheet.clear", "sheet.note", "sheet.insert", "sheet.delete", "sheet.freeze", "sheet.merge",
 		"sheet.sort", "sheet.addTab", "sheet.deleteTab", "sheet.renameTab", "doc.append", "doc.replace")
 }
@@ -48,6 +54,10 @@ type DocHost struct {
 	Project string
 	// User is the name and id the script sees from Session.user().
 	UserName string
+	// Docs reads and makes Hearth records as the person; Fetch gets web addresses; Hosts are the web hosts the person allowed.
+	Docs  *docs.Service
+	Fetch *safefetch.Fetcher
+	Hosts []string
 
 	st    *collab.State
 	grid  *sheets.Grid
@@ -220,6 +230,14 @@ func (h *DocHost) Call(ctx context.Context, name string, raw json.RawMessage) (a
 			_ = json.Unmarshal(a[2], &all)
 		}
 		return h.docReplace(ctx, str(a, 0), str(a, 1), all)
+	}
+	switch name {
+	case "net.get":
+		return h.netGet(ctx, str(a, 0))
+	case "records.list":
+		return h.recordsList(ctx, a)
+	case "records.createTask":
+		return h.createTask(ctx, a)
 	}
 	if !strings.HasPrefix(name, "sheet.") {
 		return nil, errors.New("unknown call " + name)
@@ -545,4 +563,91 @@ func (h *DocHost) docReplace(ctx context.Context, find, with string, all bool) (
 	}
 	_, n, err := h.Eng.APIReplace(ctx, h.Ctx.OrgID, h.Ctx.Actor, h.Ctx.DocID, find, with, all)
 	return n, err
+}
+
+// netGet fetches a web address the person allowed the host of, through the same guarded fetcher the sheet's IMPORT functions use (no private
+// addresses, a size cap, a time cap).
+func (h *DocHost) netGet(ctx context.Context, raw string) (any, error) {
+	if h.Fetch == nil {
+		return nil, errors.New("fetching web addresses is not switched on here")
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" {
+		return nil, errors.New("that is not a web address")
+	}
+	ok := false
+	for _, host := range h.Hosts {
+		if strings.EqualFold(strings.TrimSpace(host), u.Hostname()) {
+			ok = true
+		}
+	}
+	if !ok {
+		return nil, fmt.Errorf("you have not allowed this script to call %s; add the host under Extensions, Script permissions", u.Hostname())
+	}
+	res, err := h.Fetch.Get(ctx, raw)
+	if err != nil {
+		return nil, errors.New("that address could not be fetched")
+	}
+	body := res.Body
+	if len(body) > 1<<20 {
+		body = body[:1<<20]
+	}
+	return map[string]any{"body": string(body), "type": res.Type}, nil
+}
+
+// recordsList lists records the person can already see, newest first: tasks, or documents of one kind.
+func (h *DocHost) recordsList(ctx context.Context, a []json.RawMessage) (any, error) {
+	if h.Docs == nil {
+		return nil, errors.New("records are not switched on here")
+	}
+	var f struct {
+		Kind   string `json:"kind"`
+		Status string `json:"status"`
+		Limit  int    `json:"limit"`
+	}
+	if len(a) > 0 {
+		_ = json.Unmarshal(a[0], &f)
+	}
+	if f.Kind == "" {
+		f.Kind = docs.KindTask
+	}
+	if f.Limit <= 0 || f.Limit > 100 {
+		f.Limit = 50
+	}
+	list, err := h.Docs.List(ctx, h.Ctx.OrgID, h.Ctx.Actor, docs.ListParams{Kind: f.Kind, Status: f.Status, Limit: f.Limit})
+	if err != nil {
+		return nil, errors.New("those records could not be read")
+	}
+	out := make([]map[string]any, 0, len(list))
+	for _, d := range list {
+		m := map[string]any{"id": d.ID, "kind": d.Kind, "title": d.Title, "updatedAt": d.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z")}
+		if d.Task != nil {
+			m["status"] = d.Task.Status
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// createTask makes a task as the person.
+func (h *DocHost) createTask(ctx context.Context, a []json.RawMessage) (any, error) {
+	if h.Docs == nil {
+		return nil, errors.New("records are not switched on here")
+	}
+	var t struct {
+		Title string `json:"title"`
+		Body  string `json:"body"`
+	}
+	if len(a) > 0 {
+		_ = json.Unmarshal(a[0], &t)
+	}
+	t.Title = strings.TrimSpace(t.Title)
+	if t.Title == "" || len(t.Title) > 300 || len(t.Body) > 20000 {
+		return nil, errors.New("a task needs a title of up to 300 characters")
+	}
+	d, err := h.Docs.Create(ctx, h.Ctx.OrgID, h.Ctx.Actor, docs.CreateParams{Kind: docs.KindTask, Title: t.Title, Body: t.Body, Task: &docs.TaskFields{Status: docs.StatusTodo}})
+	if err != nil {
+		return nil, errors.New("the task could not be made")
+	}
+	return map[string]any{"id": d.ID, "title": d.Title}, nil
 }

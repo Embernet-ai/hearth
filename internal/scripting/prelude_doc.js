@@ -129,6 +129,17 @@
   g.SpreadsheetApp = g.Sheets;
   g.Spreadsheet = g.Sheets;
 
+  // Fetch gets a web address on a host the person allowed. Hearth reads Hearth's own records as the person, through their own access.
+  g.Fetch = { get: function (url) { return call("net.get", [String(url)]); } };
+  g.Hearth = {
+    tasks: {
+      list: function (o) { return call("records.list", [Object.assign({ kind: "task" }, o || {})]); },
+      create: function (o) { return call("records.createTask", [o || {}]); },
+    },
+    documents: { list: function (o) { return call("records.list", [o || {}]); } },
+    me: function () { return call("session.user"); },
+  };
+
   g.Docs = {
     active: function () {
       return {

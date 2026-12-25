@@ -18,6 +18,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/platform/pg"
 	"github.com/Embernet-ai/hearth/internal/realtime"
+	"github.com/Embernet-ai/hearth/internal/safefetch"
 	"github.com/Embernet-ai/hearth/internal/scripting"
 	"github.com/Embernet-ai/hearth/internal/sheets"
 )
@@ -61,7 +62,7 @@ func setup(t *testing.T) *env {
 	}
 	t.Cleanup(func() {
 		for _, q := range []string{`SELECT audit_purge_org($1)`, `DELETE FROM outbox WHERE org_id=$1`, `DELETE FROM grants WHERE org_id=$1`,
-			`DELETE FROM script_runs WHERE org_id=$1`, `DELETE FROM addons WHERE org_id=$1`, `DELETE FROM script_projects WHERE org_id=$1`,
+			`DELETE FROM script_runs WHERE org_id=$1`, `DELETE FROM script_triggers WHERE org_id=$1`, `DELETE FROM addons WHERE org_id=$1`, `DELETE FROM script_projects WHERE org_id=$1`,
 			`DELETE FROM document_versions WHERE document_id IN (SELECT id FROM documents WHERE org_id=$1)`,
 			`DELETE FROM documents WHERE org_id=$1`, `DELETE FROM principals WHERE org_id=$1`, `DELETE FROM orgs WHERE id=$1`} {
 			_, _ = pools.Web.Exec(context.Background(), q, e.org)
@@ -70,7 +71,8 @@ func setup(t *testing.T) *env {
 	if e.as, err = az.SubjectsFor(ctx, e.org, e.alice); err != nil {
 		t.Fatal(err)
 	}
-	d, err := docs.New(pools.Web, az).Create(ctx, e.org, e.as, docs.CreateParams{Kind: docs.KindSheet, Title: "Budget", Body: ""})
+	docSvc := docs.New(pools.Web, az)
+	d, err := docSvc.Create(ctx, e.org, e.as, docs.CreateParams{Kind: docs.KindSheet, Title: "Budget", Body: ""})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +84,7 @@ func setup(t *testing.T) *env {
 	}
 	e.eng = collab.New(pools.Web, az, realtime.NewHub(log), log)
 	e.eng.Register(docs.KindSheet, sheets.Kind{})
-	e.svc = scripting.NewService(pools.Web, e.eng)
+	e.svc = scripting.NewService(pools.Web, e.eng).WithRecords(docSvc).WithFetcher(safefetch.New(safefetch.Options{Timeout: 3 * time.Second}))
 	return e
 }
 
@@ -454,5 +456,50 @@ function TRIPLE(x) { return x * 3; }`}}); err != nil {
 	}
 	if err := e.svc.Store.Uninstall(e.ctx, e.org, e.alice, ad.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRecordsAndFetchNeedTheirScopes(t *testing.T) {
+	e := setup(t)
+	if _, err := e.svc.Store.Save(e.ctx, e.org, e.sheet, e.alice, 0, []scripting.File{{Name: "Code.js", Code: `
+function makeTask() { return Hearth.tasks.create({title: "Order bolts from a script"}).title; }
+function listTasks() { return Hearth.tasks.list({limit: 10}).map(t => t.title); }
+function web() { return Fetch.get("https://example.invalid/x"); }
+function webLocal() { return Fetch.get("http://127.0.0.1:1/x"); }`}}); err != nil {
+		t.Fatal(err)
+	}
+	proj, _ := e.svc.Store.Project(e.ctx, e.org, e.sheet)
+	if o := e.run(t, "alice", "makeTask"); o.Err == nil || o.Err.Need != scripting.ScopeRecordsWrite {
+		t.Fatalf("%+v", o.Err)
+	}
+	if err := e.svc.Store.SetGrants(e.ctx, proj.ID, e.alice, []string{"records.read", "records.write", "fetch"}); err != nil {
+		t.Fatal(err)
+	}
+	if o := e.run(t, "alice", "makeTask"); o.Err != nil || string(o.Value) != `"Order bolts from a script"` {
+		t.Fatalf("%+v %s", o.Err, o.Value)
+	}
+	if o := e.run(t, "alice", "listTasks"); o.Err != nil || !strings.Contains(string(o.Value), "Order bolts from a script") {
+		t.Fatalf("%+v %s", o.Err, o.Value)
+	}
+	// Bob cannot see Alice's task, so his own script run (with his own grant) lists none of it
+	if err := e.svc.Store.SetGrants(e.ctx, proj.ID, e.bob, []string{"records.read"}); err != nil {
+		t.Fatal(err)
+	}
+	if o := e.run(t, "bob", "listTasks"); o.Err != nil || strings.Contains(string(o.Value), "Order bolts") {
+		t.Fatalf("a script listed a task its runner cannot see: %+v %s", o.Err, o.Value)
+	}
+	// a host that was not allowed is refused, and so is one that was allowed but is a private address
+	if o := e.run(t, "alice", "web"); o.Err == nil || !strings.Contains(o.Err.Message, "not allowed") {
+		t.Fatalf("%+v", o.Err)
+	}
+	if err := e.svc.Store.SetHosts(e.ctx, proj.ID, e.alice, []string{"https://127.0.0.1:1/", "example.invalid"}); err != nil {
+		t.Fatal(err)
+	}
+	if o := e.run(t, "alice", "webLocal"); o.Err == nil || strings.Contains(string(o.Value), "root") {
+		t.Fatalf("a private address was fetched: %+v %s", o.Err, o.Value)
+	}
+	hs, _ := e.svc.Store.Hosts(e.ctx, proj.ID, e.alice)
+	if strings.Join(hs, ",") != "127.0.0.1,example.invalid" {
+		t.Fatalf("hosts %v", hs)
 	}
 }

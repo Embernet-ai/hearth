@@ -66,6 +66,11 @@ func (s *Server) getScripts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p != nil {
+		hs, _ := s.scripts.Store.Hosts(r.Context(), p.ID, id.PrincipalID)
+		if hs == nil {
+			hs = []string{}
+		}
+		out["hosts"] = hs
 		g, err := s.scripts.Store.Grants(r.Context(), p.ID, id.PrincipalID)
 		if err != nil {
 			s.scriptErr(w, err)
@@ -77,7 +82,10 @@ func (s *Server) getScripts(w http.ResponseWriter, r *http.Request) {
 				gl = append(gl, sc)
 			}
 		}
-		out["files"], out["functions"], out["version"], out["granted"], out["id"] = p.Files, scripting.Functions(p.Files), p.Version, gl, p.ID
+		out["functions"], out["version"], out["granted"], out["id"] = scripting.Functions(p.Files), p.Version, gl, p.ID
+		if can { // the code, like Google's, is for the people who can change the file; a viewer runs it, and reads what it shows
+			out["files"] = p.Files
+		}
 	}
 	if names, err := s.scripts.CustomFunctions(r.Context(), scripting.DocContext{OrgID: id.OrgID, DocID: docID, Principal: id.PrincipalID, Actor: id.Subjects}, kindOf(r, s, id, docID)); err == nil && names != nil {
 		out["custom"] = names
@@ -167,6 +175,7 @@ func (s *Server) postScriptGrants(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Scopes []string `json:"scopes"`
+		Hosts  []string `json:"hosts"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
 		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
@@ -181,14 +190,22 @@ func (s *Server) postScriptGrants(w http.ResponseWriter, r *http.Request) {
 		s.scriptErr(w, err)
 		return
 	}
+	if err := s.scripts.Store.SetHosts(r.Context(), p.ID, id.PrincipalID, in.Hosts); err != nil {
+		s.scriptErr(w, err)
+		return
+	}
 	_ = audit.Record(r.Context(), s.notifyDB, audit.Entry{OrgID: id.OrgID, ActorID: id.PrincipalID, Action: "script.grant", EntityType: "document", EntityID: docID, After: map[string]any{"scopes": in.Scopes}})
 	s.writeJSON(w, http.StatusOK, map[string]any{"granted": in.Scopes})
 }
 
 // getScriptRuns is the history of the project's runs.
 func (s *Server) getScriptRuns(w http.ResponseWriter, r *http.Request) {
-	id, docID, _, ok := s.scriptDoc(w, r)
+	id, docID, can, ok := s.scriptDoc(w, r)
 	if !ok {
+		return
+	}
+	if !can { // a run's log can hold what the script read; the people who can change the file read it
+		s.writeJSON(w, http.StatusOK, map[string]any{"runs": []any{}})
 		return
 	}
 	p, err := s.scripts.Store.Project(r.Context(), id.OrgID, docID)
@@ -509,6 +526,7 @@ func (s *Server) postAddonInstall(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	var in struct {
 		Scopes []string `json:"scopes"`
+		Hosts  []string `json:"hosts"`
 		DocID  string   `json:"docId"`
 		Tab    string   `json:"tab"`
 	}
@@ -516,7 +534,7 @@ func (s *Server) postAddonInstall(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
 		return
 	}
-	a, err := s.scripts.Store.Install(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("aid"), in.Scopes)
+	a, err := s.scripts.Store.Install(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("aid"), in.Scopes, in.Hosts...)
 	if err != nil {
 		s.scriptErr(w, err)
 		return

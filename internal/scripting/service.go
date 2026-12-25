@@ -10,6 +10,8 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/collab"
+	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/safefetch"
 )
 
 // Service runs scripts for people and keeps the record.
@@ -20,6 +22,19 @@ type Service struct {
 
 	subjects SubjectsFunc
 	limit    rate
+	docs     *docs.Service
+	fetch    *safefetch.Fetcher
+}
+
+// WithRecords lets scripts read and make Hearth records, as the person running them.
+func (s *Service) WithRecords(d *docs.Service) *Service { s.docs = d; return s }
+
+// WithFetcher lets scripts get web addresses on the hosts a person allowed.
+func (s *Service) WithFetcher(f *safefetch.Fetcher) *Service { s.fetch = f; return s }
+
+// host builds the bridge for one run.
+func (s *Service) host(doc DocContext, userName, project string, hosts []string) *DocHost {
+	return &DocHost{Eng: s.Eng, Store: s.Store, Ctx: doc, Project: project, UserName: userName, Docs: s.docs, Fetch: s.fetch, Hosts: hosts}
 }
 
 // NewService is the service over the pool and the collaboration engine.
@@ -80,7 +95,8 @@ func (s *Service) Run(ctx context.Context, in RunInput) (*Outcome, error) {
 			}
 		}
 	}
-	h := &DocHost{Eng: s.Eng, Store: s.Store, Ctx: in.Doc, Project: proj.ID, UserName: in.UserName}
+	hosts, _ := s.Store.Hosts(ctx, proj.ID, in.Doc.Principal)
+	h := s.host(in.Doc, in.UserName, proj.ID, hosts)
 	if err := h.Open(ctx); err != nil {
 		return nil, err
 	}

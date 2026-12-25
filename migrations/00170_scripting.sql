@@ -115,6 +115,7 @@ CREATE TABLE addon_installs (
     principal_id uuid NOT NULL,
     version      integer NOT NULL,
     scopes       text[] NOT NULL DEFAULT '{}',
+    hosts        text[] NOT NULL DEFAULT '{}',
     installed_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (addon_id, principal_id)
 );

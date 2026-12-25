@@ -68,7 +68,7 @@ func (s *Service) RunCustom(ctx context.Context, doc DocContext, userName, name 
 		}
 	}
 	if fn == "" {
-		h0 := &DocHost{Eng: s.Eng, Store: s.Store, Ctx: doc}
+		h0 := s.host(doc, "", "", nil)
 		if err := h0.Open(ctx); err != nil {
 			return nil, err
 		}
@@ -92,7 +92,7 @@ func (s *Service) RunCustom(ctx context.Context, doc DocContext, userName, name 
 			return nil, ErrBad
 		}
 	}
-	h := &DocHost{Eng: s.Eng, Store: s.Store, Ctx: doc, Project: owner, UserName: userName}
+	h := s.host(doc, userName, owner, nil)
 	if err := h.Open(ctx); err != nil {
 		return nil, err
 	}

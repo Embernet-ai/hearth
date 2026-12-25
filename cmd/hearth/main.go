@@ -92,6 +92,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/reportappr"
 	"github.com/Embernet-ai/hearth/internal/reportroll"
 	"github.com/Embernet-ai/hearth/internal/rules"
+	"github.com/Embernet-ai/hearth/internal/safefetch"
 	"github.com/Embernet-ai/hearth/internal/schedule"
 	"github.com/Embernet-ai/hearth/internal/scim"
 	"github.com/Embernet-ai/hearth/internal/scripting"
@@ -299,7 +300,7 @@ func run() error {
 	collabEngine := collab.New(pools.Web, azSvc, hub, log)
 	collabEngine.Register(docs.KindSheet, sheets.Kind{})
 	// Scripts run as a person; a trigger set up earlier runs as the person who set it, so the service can read anyone's access.
-	scriptSvc := scripting.NewService(pools.Web, collabEngine)
+	scriptSvc := scripting.NewService(pools.Web, collabEngine).WithRecords(docsSvc).WithFetcher(safefetch.New(safefetch.Options{MaxBytes: 5 << 20, Timeout: 12 * time.Second, CacheFor: time.Minute, CacheMax: 64}))
 	scriptSvc.SetSubjects(azSvc.SubjectsFor)
 	collabEngine.Register(docs.KindDeck, slides.Kind{})
 	commentSvc := comments.New(pools.Web, azSvc, hub)

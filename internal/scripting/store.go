@@ -318,3 +318,35 @@ func (s *Store) Frame(ctx context.Context, orgID, principal, id string) (string,
 
 // DB is the pool, for the tests that need to move a clock the product never moves.
 func (s *Store) DB() *pgxpool.Pool { return s.db }
+
+// cleanHosts keeps plain host names: lower case, no scheme, no path, at most 20.
+func cleanHosts(in []string) []string {
+	out := []string{}
+	for _, h := range in {
+		h = strings.ToLower(strings.TrimSpace(h))
+		h = strings.TrimPrefix(strings.TrimPrefix(h, "https://"), "http://")
+		if i := strings.IndexAny(h, "/:"); i >= 0 {
+			h = h[:i]
+		}
+		if h != "" && len(h) <= 253 && len(out) < 20 {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// Hosts are the web hosts a person allowed the project's script to call.
+func (s *Store) Hosts(ctx context.Context, projectID, principal string) ([]string, error) {
+	var h []string
+	err := s.db.QueryRow(ctx, `SELECT hosts FROM script_grants WHERE project_id=$1 AND principal_id=$2 AND scope='fetch'`, projectID, principal).Scan(&h)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return h, err
+}
+
+// SetHosts records the hosts for the fetch grant, when the person has one.
+func (s *Store) SetHosts(ctx context.Context, projectID, principal string, hosts []string) error {
+	_, err := s.db.Exec(ctx, `UPDATE script_grants SET hosts=$3 WHERE project_id=$1 AND principal_id=$2 AND scope='fetch'`, projectID, principal, cleanHosts(hosts))
+	return err
+}

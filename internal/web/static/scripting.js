@@ -17,6 +17,8 @@
     ["Docs", "Docs.active(): getTitle, getText, append(text), replace(find, with, all)."],
     ["UI", "UI.alert(text), UI.toast(text), UI.dialog({title, fields, submit}), UI.html({title, html, sidebar}), UI.menu(name).item(label, fn).separator().add()."],
     ["Utilities", "formatDate, base64Encode, base64Decode, sha256, uuid, parseCsv, formatCsv, sleep."],
+    ["Hearth", "Hearth.tasks.list({status, limit}), Hearth.tasks.create({title, body}), Hearth.documents.list({kind, limit}), Hearth.me(). They see what you can see and change what you can change."],
+    ["Fetch", "Fetch.get(url) returns {body, type} for a web address on a host you allowed in Script permissions."],
     ["Others", "Session.user(), Storage.get/set/delete/keys, console.log, Logger.log."],
   ];
 
@@ -56,6 +58,7 @@
       if (/\.(set[A-Z]\w*|append\w*|insert\w*|delete\w*|clear\w*|merge|breakApart|sort|replace)\s*\(/.test(src)) { out["doc.write"] = true; }
       if (/\bUI\./.test(src)) { out.ui = true; }
       if (/\bHearth\./.test(src)) { out["records.read"] = true; }
+      if (/\bHearth\.tasks\.create/.test(src)) { out["records.write"] = true; }
       if (/\bFetch\./.test(src)) { out.fetch = true; }
       return out;
     }
@@ -73,11 +76,14 @@
           if (sc === need) { lab.classList.add("hs-need"); }
           body.appendChild(lab);
         });
+        var hostBox = document.createElement("input"); hostBox.type = "text"; hostBox.placeholder = "Web hosts it may call, like api.example.com"; hostBox.value = ((state && state.hosts) || []).join(", "); hostBox.setAttribute("aria-label", "Web hosts the script may call");
+        body.appendChild(hostBox);
         var m = modal("Script permissions", body, [
           ["Cancel", function () { resolve(false); }],
           ["Allow", function () {
             var want = SCOPE_ORDER.filter(function (s) { return checks[s].checked; });
-            api("POST", "/scripts/" + docId + "/grants", { scopes: want }).then(function (r) { if (state) { state.granted = (r.json && r.json.granted) || want; } resolve(r.status === 200); });
+            var hosts = hostBox.value.split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+            api("POST", "/scripts/" + docId + "/grants", { scopes: want, hosts: hosts }).then(function (r) { if (state) { state.granted = (r.json && r.json.granted) || want; state.hosts = hosts; } resolve(r.status === 200); });
           }, true],
         ]);
         var close = m.close; m.close = function () { close(); };
@@ -347,9 +353,10 @@
         var have = {}; (state.granted || []).forEach(function (s) { have[s] = true; });
         var checks = {};
         SCOPE_ORDER.forEach(function (sc) { var lab = el("label", "hs-scope"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!have[sc]; checks[sc] = cb; lab.appendChild(cb); lab.appendChild(el("span", "", scopeLabel(sc))); p.appendChild(lab); });
+        var hostBox = document.createElement("input"); hostBox.type = "text"; hostBox.placeholder = "Web hosts it may call, like api.example.com"; hostBox.value = (state.hosts || []).join(", "); hostBox.setAttribute("aria-label", "Web hosts the script may call"); p.appendChild(hostBox);
         p.appendChild(btn("Save permissions", "ghost small primary", function () {
           if (!state.id) { toast("Save the script first."); return; }
-          api("POST", "/scripts/" + docId + "/grants", { scopes: SCOPE_ORDER.filter(function (s) { return checks[s].checked; }) }).then(function (r) { if (r.status === 200) { state.granted = r.json.granted; toast("Permissions saved."); } else { toast((r.json && r.json.error) || "Not saved."); } });
+          api("POST", "/scripts/" + docId + "/grants", { scopes: SCOPE_ORDER.filter(function (s) { return checks[s].checked; }), hosts: hostBox.value.split(",").map(function (x) { return x.trim(); }).filter(Boolean) }).then(function (r) { if (r.status === 200) { state.granted = r.json.granted; toast("Permissions saved."); } else { toast((r.json && r.json.error) || "Not saved."); } });
         }));
       }
       // reference pane
@@ -425,9 +432,11 @@
       var body = el("div", "hs-perm"), checks = {};
       body.appendChild(el("p", "small", a.name + " runs as you. Choose what it may do; it cannot do more than you can."));
       (a.scopes || []).forEach(function (sc) { var lab = el("label", "hs-scope"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = true; checks[sc] = cb; lab.appendChild(cb); lab.appendChild(el("span", "", text[sc] || sc)); body.appendChild(lab); });
+      var hostBox = null;
+      if ((a.scopes || []).indexOf("fetch") >= 0) { hostBox = document.createElement("input"); hostBox.type = "text"; hostBox.placeholder = "Web hosts it may call, like api.example.com"; hostBox.setAttribute("aria-label", "Web hosts the add-on may call"); body.appendChild(hostBox); }
       modal("Install " + a.name, body, [["Cancel", function () {}], ["Install", function () {
         var want = Object.keys(checks).filter(function (k) { return checks[k].checked; });
-        api("POST", "/addons/" + a.id + "/install", { scopes: want, docId: docId, tab: o.getTab ? o.getTab() : "" }).then(function (r) {
+        api("POST", "/addons/" + a.id + "/install", { scopes: want, hosts: hostBox ? hostBox.value.split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [], docId: docId, tab: o.getTab ? o.getTab() : "" }).then(function (r) {
           if (r.status === 200) { (r.json.ui || []).forEach(function (u) { if (u.type === "menu") { setMenu(u); } }); toast("Installed " + a.name + "."); if (o.onFunctions) { ctl.start(); } if (parent) { parent.close(); } }
           else { toast((r.json && r.json.error) || "Not installed."); }
         });
