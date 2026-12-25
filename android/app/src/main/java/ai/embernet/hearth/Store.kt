@@ -27,6 +27,11 @@ class Store(ctx: Context) {
         get() = sp.getString("me", "") ?: ""
         set(v) = sp.edit().putString("me", v).apply()
 
+    /** The holiday calendars this phone shows on its calendar tab (the keys the server lists, such as hol:us), chosen by the person. */
+    var holidays: Set<String>
+        get() = sp.getStringSet("holidays", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("holidays", v).apply()
+
     var lastEvent: Long
         get() = sp.getLong("last_event", -1)
         set(v) = sp.edit().putLong("last_event", v).apply()

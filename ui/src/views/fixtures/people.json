@@ -306,6 +306,7 @@
    "DisplayName": "David",
    "Email": "",
    "Guest": false,
+   "HolidayCountry": "",
    "IsOwner": false,
    "LastLoginAt": null,
    "Phone": "",

@@ -337,6 +337,17 @@
         <button  type="submit"  class="ghost small">Save</button>
         <span  class="muted small">The Machine never lists them as owing a report and no count names them. With a date they owe reports again on that day; with none the exemption has no end. A report they do file still counts as filed.</span>
       </form>
+      <form  method="post"  action={"/people/" + S(v_id) + "/holiday-country"}  class="row">
+        <input  type="hidden"  name="back"  value={S(v_back)}>
+        <label  class="small">Based in <select  name="country">
+          <option  value=""  selected={S(v_p?.HolidayCountry) === ""}>Not set</option>
+          <option  value="US"  selected={S(v_p?.HolidayCountry) === "US"}>United States</option>
+          <option  value="MX"  selected={S(v_p?.HolidayCountry) === "MX"}>Mexico</option>
+          <option  value="AR"  selected={S(v_p?.HolidayCountry) === "AR"}>Argentina</option>
+        </select></label>
+        <button  type="submit"  class="ghost small">Save</button>
+        <span  class="muted small">Nobody owes a daily report on a federal holiday of the country they are based in. With no country set they owe one every working day.</span>
+      </form>
     </div>
   {/if}
 

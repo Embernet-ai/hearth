@@ -6,22 +6,95 @@ import (
 	"time"
 )
 
-// Built-in, read-only holiday calendars: United States federal holidays and Mexico's federal (official rest day) holidays. Worked out
+// Built-in, read-only holiday calendars: United States federal holidays and Mexico's federal (official rest day) holidays, and, in
+// holidays_latam.go, Argentina's, Chile's and Bolivia's national holidays. Worked out
 // in code from the rules in the law, never copied from a list, so every year is right the day somebody opens it.
 
 // The holiday calendars a person can add.
 const (
 	HolidaysUS = "hol:us"
 	HolidaysMX = "hol:mx"
+	HolidaysAR = "hol:ar"
+	HolidaysCL = "hol:cl"
+	HolidaysBO = "hol:bo"
 )
 
-// HolidayCalendar is one built-in holiday calendar.
-type HolidayCalendar struct{ Key, Name string }
+// HolidayCalendar is one built-in holiday calendar. Country is the ISO code of the country it belongs to. Work is true when a person can
+// be based in that country, which is what excuses their daily report on its holidays; a calendar with Work false (Chile and Bolivia) is only
+// there to look at.
+type HolidayCalendar struct {
+	Key, Name, Country string
+	Work               bool
+}
 
-// HolidayCalendars are the ones on offer, in the order the list shows them.
+// HolidayCalendars are the ones on offer, in the order the list shows them: United States, Mexico, Argentina, Chile, Bolivia.
 var HolidayCalendars = []HolidayCalendar{
-	{HolidaysUS, "US federal holidays"},
-	{HolidaysMX, "Mexico federal holidays"},
+	{HolidaysUS, "US federal holidays", "US", true},
+	{HolidaysMX, "Mexico federal holidays", "MX", true},
+	{HolidaysAR, "Argentina national holidays", "AR", true},
+	{HolidaysCL, "Chile national holidays", "CL", false},
+	{HolidaysBO, "Bolivia national holidays", "BO", false},
+}
+
+// ShownByDefault says whether a calendar is ticked for somebody who has not chosen: the first two always were, and the countries added
+// after them are there to pick.
+func (c HolidayCalendar) ShownByDefault() bool { return c.Key == HolidaysUS || c.Key == HolidaysMX }
+
+// WorkCountries are the countries a person can be based in, as the codes principals.holiday_country holds.
+func WorkCountries() []HolidayCalendar {
+	var out []HolidayCalendar
+	for _, c := range HolidayCalendars {
+		if c.Work {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// CountryHolidays are a country's holidays for a year, by ISO code, or nil for a code with no calendar.
+func CountryHolidays(country string, year int) []Holiday {
+	switch country {
+	case "US":
+		return USFederal(year)
+	case "MX":
+		return MexicoFederal(year)
+	case "AR":
+		return ArgentinaFederal(year)
+	case "CL":
+		return ChileFederal(year)
+	case "BO":
+		return BoliviaFederal(year)
+	}
+	return nil
+}
+
+// OffDay says whether a day is a day off for somebody based in a country, the test a daily report owes nothing on: a holiday on its date,
+// or the weekday it is taken on when it falls on a weekend (US). An optional day (Argentina's tourist days and Holy Thursday) does not
+// count, because an employer need not give it.
+func OffDay(country string, d time.Time) bool {
+	d = day(d.Year(), d.Month(), d.Day())
+	for _, y := range []int{d.Year(), d.Year() + 1} {
+		for _, h := range CountryHolidays(country, y) {
+			if h.Optional {
+				continue
+			}
+			if h.Date.Equal(d) || (!h.Observed.IsZero() && h.Observed.Equal(d)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// CountriesOff are the work countries that have a day off on d, as ISO codes, for the owed-report queries to excuse.
+func CountriesOff(d time.Time) []string {
+	out := []string{}
+	for _, c := range WorkCountries() {
+		if OffDay(c.Country, d) {
+			out = append(out, c.Country)
+		}
+	}
+	return out
 }
 
 // Holiday is one day off, and the day it is taken when that is a different day.
@@ -30,6 +103,9 @@ type Holiday struct {
 	Date time.Time
 	// Observed is the weekday taken off when the date falls on a weekend (US), set only when it differs from Date.
 	Observed time.Time
+	// Optional marks a day the law gives to some workers and leaves to the employer for the rest (Argentina's tourist days). It shows on the
+	// calendar and does not excuse a daily report.
+	Optional bool
 }
 
 func day(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.Local) }
@@ -142,15 +218,13 @@ func HolidayEntries(key string, from, to time.Time) []Entry {
 		})
 	}
 	for y := from.Year(); y <= to.Year(); y++ {
-		var hs []Holiday
-		if key == HolidaysUS {
-			hs = USFederal(y)
-		} else {
-			hs = MexicoFederal(y)
-		}
-		for _, h := range hs {
+		for _, h := range CountryHolidays(countryOf(key), y) {
 			if h.Observed.IsZero() {
-				push(h, h.Date, h.Name, "")
+				note := ""
+				if h.Optional {
+					note = "Optional day off, at the employer's choice"
+				}
+				push(h, h.Date, h.Name, note)
 				continue
 			}
 			push(h, h.Date, h.Name, "Observed on "+h.Observed.Format("Monday, January 2"))
@@ -159,6 +233,15 @@ func HolidayEntries(key string, from, to time.Time) []Entry {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].StartsAt.Before(out[j].StartsAt) })
 	return out
+}
+
+func countryOf(key string) string {
+	for _, c := range HolidayCalendars {
+		if c.Key == key {
+			return c.Country
+		}
+	}
+	return ""
 }
 
 func startOfDayIn(t time.Time) time.Time {

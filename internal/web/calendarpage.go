@@ -146,7 +146,9 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 	var hols []CalItem
 	for _, h := range cal.HolidayCalendars {
 		hols = append(hols, CalItem{Key: h.Key, Name: h.Name})
-		defaults = append(defaults, h.Key)
+		if h.ShownByDefault() {
+			defaults = append(defaults, h.Key)
+		}
 	}
 	shown := s.shownCalendars(r, pr, prefs, defaults)
 	lists := []CalList{

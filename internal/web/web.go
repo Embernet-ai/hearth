@@ -2186,6 +2186,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /people/{id}/status", s.setPersonStatus)
 	authed.HandleFunc("POST /people/{id}/contractor", s.postContractor)
 	authed.HandleFunc("POST /people/{id}/reports-exempt", s.postReportsExempt)
+	authed.HandleFunc("POST /people/{id}/holiday-country", s.postHolidayCountry)
 	authed.HandleFunc("POST /people/{id}/report-space", s.postReportSpace)
 	authed.HandleFunc("POST /people/{id}/phone", s.postPhone)
 	authed.HandleFunc("POST /people/{id}/capability", s.postCapability)

@@ -27,7 +27,7 @@ func DistinctColors(keys []string) map[string]string {
 		switch k {
 		case "me":
 			return 0
-		case HolidaysUS, HolidaysMX:
+		case HolidaysUS, HolidaysMX, HolidaysAR, HolidaysCL, HolidaysBO:
 			return 1
 		}
 		return 2
@@ -73,6 +73,12 @@ func DefaultColor(key string) string {
 		return "#0b8043"
 	case HolidaysMX:
 		return "#e65100"
+	case HolidaysAR:
+		return "#00acc1"
+	case HolidaysCL:
+		return "#b5179e"
+	case HolidaysBO:
+		return "#9e9d24"
 	}
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(key))

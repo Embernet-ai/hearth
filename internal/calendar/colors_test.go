@@ -32,7 +32,7 @@ func TestPeopleOnOnePageNeverShareAColour(t *testing.T) {
 }
 
 func TestThePaletteHoldsNoRedBlueOrWhite(t *testing.T) {
-	for _, c := range append(append([]string{}, Palette...), DefaultColor(HolidaysUS), DefaultColor(HolidaysMX)) {
+	for _, c := range append(append([]string{}, Palette...), DefaultColor(HolidaysUS), DefaultColor(HolidaysMX), DefaultColor(HolidaysAR), DefaultColor(HolidaysCL), DefaultColor(HolidaysBO)) {
 		var r, g, b int
 		if _, err := fmt.Sscanf(c, "#%02x%02x%02x", &r, &g, &b); err != nil {
 			t.Fatalf("%s: %v", c, err)

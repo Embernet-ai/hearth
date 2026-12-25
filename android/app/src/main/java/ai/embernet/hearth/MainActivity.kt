@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneId
@@ -282,18 +283,39 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun CalendarTab() {
         var events by remember { mutableStateOf(listOf<JSONObject>()) }
+        var offered by remember { mutableStateOf(listOf<JSONObject>()) }
+        var chosen by remember { mutableStateOf(store.holidays) }
         var err by remember { mutableStateOf("") }
-        LaunchedEffect(Unit) {
+        LaunchedEffect(chosen) {
             runCatching {
                 withContext(Dispatchers.IO) {
                     val z = ZoneId.systemDefault()
                     val from = LocalDate.now().atStartOfDay(z)
-                    val arr = api.calendar(from.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), from.plusDays(14).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
-                    (0 until arr.length()).map { arr.getJSONObject(it) }
+                    val body = api.calendarWith(from.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), from.plusDays(14).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), chosen)
+                    val arr = body.optJSONArray("events") ?: JSONArray()
+                    val hol = body.optJSONArray("holiday_calendars") ?: JSONArray()
+                    Pair((0 until arr.length()).map { arr.getJSONObject(it) }, (0 until hol.length()).map { hol.getJSONObject(it) })
                 }
-            }.onSuccess { events = it }.onFailure { err = it.message ?: "Could not read the calendar" }
+            }.onSuccess { events = it.first; offered = it.second; err = "" }.onFailure { err = it.message ?: "Could not read the calendar" }
         }
         LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (offered.isNotEmpty()) item {
+                Column {
+                    Text("Holidays", style = MaterialTheme.typography.titleSmall)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        offered.forEach { h ->
+                            val key = h.optString("key")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = key in chosen, onCheckedChange = { on ->
+                                    chosen = if (on) chosen + key else chosen - key
+                                    store.holidays = chosen
+                                })
+                                Text(h.optString("name"))
+                            }
+                        }
+                    }
+                }
+            }
             if (err.isNotEmpty()) item { Text(err) }
             if (err.isEmpty() && events.isEmpty()) item { Text("Nothing in the next two weeks.") }
             items(events) { e ->

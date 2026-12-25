@@ -121,6 +121,30 @@ func (s *Server) postReportsExempt(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// postHolidayCountry: POST /people/{id}/holiday-country, the country whose federal holidays excuse a person's daily report. Empty clears it.
+// Owner or super admin only.
+func (s *Server) postHolidayCountry(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	err := s.auth.SetHolidayCountry(r.Context(), id.OrgID, id.PrincipalID, r.PathValue("id"), r.FormValue("country"))
+	switch {
+	case err == nil:
+		http.Redirect(w, r, backTo(r, "/people/"+r.PathValue("id")), http.StatusSeeOther)
+	case errors.Is(err, auth.ErrNotOwner):
+		s.fail(w, r, http.StatusForbidden, "only the owner or a super admin can change that")
+	case errors.Is(err, auth.ErrHolidayCountry):
+		s.fail(w, r, http.StatusBadRequest, "pick United States, Mexico or Argentina")
+	case errors.Is(err, auth.ErrNoPerson):
+		s.fail(w, r, http.StatusNotFound, "no such person")
+	default:
+		s.log.ErrorContext(r.Context(), "set holiday country", "error", err)
+		s.fail(w, r, http.StatusInternalServerError, "could not change that")
+	}
+}
+
 // postReportSpace: POST /people/{id}/report-space, the department a person's daily reports file into. An empty choice hands it back to the
 // default rule. Owner or super admin only.
 func (s *Server) postReportSpace(w http.ResponseWriter, r *http.Request) {

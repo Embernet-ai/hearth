@@ -26,6 +26,7 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/authz"
+	cal "github.com/Embernet-ai/hearth/internal/calendar"
 	"github.com/Embernet-ai/hearth/internal/crm"
 	"github.com/Embernet-ai/hearth/internal/docs"
 )
@@ -332,6 +333,14 @@ func (s *Server) statsFor(ctx context.Context, id *auth.Identity, asked string, 
 					}
 				}
 				days := workingDaysBetween(monthFrom, today)
+				// A federal holiday of the country the person is based in is not a day they owe a report on.
+				offToday := false
+				if s.auth != nil {
+					if c, _ := s.auth.HolidayCountry(ctx, id.OrgID, person); c != "" {
+						days -= holidaysOnWorkingDays(c, monthFrom, today)
+						offToday = cal.OffDay(c, today)
+					}
+				}
 				// Somebody exempt from daily reports owes none: the tile counts what they filed and asks for no number of days.
 				exempt := false
 				if s.auth != nil {
@@ -340,7 +349,7 @@ func (s *Server) statsFor(ctx context.Context, id *auth.Identity, asked string, 
 				if exempt {
 					days = 0
 				}
-				if wd := today.Weekday(); wd != time.Saturday && wd != time.Sunday && !filed[docs.ReportDay(now)] {
+				if wd := today.Weekday(); wd != time.Saturday && wd != time.Sunday && !offToday && !filed[docs.ReportDay(now)] {
 					days--
 				}
 				done := len(filed) - weekend
@@ -499,6 +508,17 @@ func workingDaysBetween(first, last time.Time) int {
 	n := 0
 	for d := first; !d.After(last); d = d.AddDate(0, 0, 1) {
 		if wd := d.Weekday(); wd != time.Saturday && wd != time.Sunday {
+			n++
+		}
+	}
+	return n
+}
+
+// holidaysOnWorkingDays counts the Monday to Friday days from first to last, both included, that are a day off in a country.
+func holidaysOnWorkingDays(country string, first, last time.Time) int {
+	n := 0
+	for d := first; !d.After(last); d = d.AddDate(0, 0, 1) {
+		if wd := d.Weekday(); wd != time.Saturday && wd != time.Sunday && cal.OffDay(country, d) {
 			n++
 		}
 	}

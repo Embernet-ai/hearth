@@ -7,7 +7,7 @@ const cal = (extra: Record<string, unknown> = {}) => ({
   View: 'month', Date: '2026-12-21', Heading: 'December 2026', Prev: '/calendar?v=month&date=2026-11-01', Next: '/calendar?v=month&date=2027-01-01', Today: '/calendar?v=month&date=2026-12-21',
   Month: 12, Year: 2026, Years: [2025, 2026, 2027], Views: { month: '/calendar?v=month&date=2026-12-21', week: '/calendar?v=week&date=2026-12-21', day: '/calendar?v=day&date=2026-12-21' },
   Cols: [], Mini: [[{ Date: '2026-12-20T00:00:00-05:00', Href: '/calendar?v=month&date=2026-12-20', InMonth: true, Today: false, Selected: false, InFocus: false }]], MiniHeading: 'December 2026', MiniPrev: '/m', MiniNext: '/n',
-  Agenda: [], Lists: [{ Title: 'My calendars', Items: [{ Key: 'me', Name: 'My calendar', Color: '#1a73e8', On: true }] }, { Title: 'Holidays', Items: [{ Key: 'hol:us', Name: 'US federal holidays', Color: '#0b8043', On: false }, { Key: 'hol:mx', Name: 'Mexico federal holidays', Color: '#d93025', On: false }] }],
+  Agenda: [], Lists: [{ Title: 'My calendars', Items: [{ Key: 'me', Name: 'My calendar', Color: '#1a73e8', On: true }] }, { Title: 'Holidays', Items: [{ Key: 'hol:us', Name: 'US federal holidays', Color: '#0b8043', On: false }, { Key: 'hol:mx', Name: 'Mexico federal holidays', Color: '#d93025', On: false }, { Key: 'hol:ar', Name: 'Argentina national holidays', Color: '#00acc1', On: false }, { Key: 'hol:cl', Name: 'Chile national holidays', Color: '#b5179e', On: false }, { Key: 'hol:bo', Name: 'Bolivia national holidays', Color: '#9e9d24', On: false }] }],
   Colors: { me: '#1a73e8', p1: '#8e24aa' }, Guests: [{ ID: 'g1', Name: 'Dana Floor' }, { ID: 'g2', Name: 'Lee Chen' }], Me: 'me', Here: '/calendar', ...extra,
 });
 const base = { Month: month, PrevMonth: '2026-11', NextMonth: '2027-01', Days: [], Departments: [], Cal: cal(), Sharing: { With: [], Others: [], Mine: [], People: [], Teams: [] }, Meet: { On: false } };
@@ -100,10 +100,11 @@ describe('the calendar as Google Calendar has it (Patrick 2026-12-20)', () => {
     const form = d.querySelector('[data-calendars]')!;
     expect(form.querySelector('input[name=set][value="1"]')).not.toBeNull();
     const boxes = [...form.querySelectorAll('input[name=cal]')].map((i) => i.getAttribute('value'));
-    expect(boxes).toEqual(['me', 'hol:us', 'hol:mx']);
+    expect(boxes).toEqual(['me', 'hol:us', 'hol:mx', 'hol:ar', 'hol:cl', 'hol:bo']);
     expect(words(form)).toContain('US federal holidays');
     expect(words(form)).toContain('Mexico federal holidays');
-    expect(form.querySelectorAll('input[type=color]').length).toBe(3);
+    for (const n of ['Argentina national holidays', 'Chile national holidays', 'Bolivia national holidays']) expect(words(form)).toContain(n);
+    expect(form.querySelectorAll('input[type=color]').length).toBe(6);
     expect(d.querySelector('[data-mini] .mday')).not.toBeNull();
   });
 
