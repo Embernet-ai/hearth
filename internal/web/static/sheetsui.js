@@ -2673,6 +2673,12 @@
         var today = el("button", "ghost small", "Today"), clip = el("button", "ghost small", tl.clip ? "Text overflow" : "Text clip"), st = el("button", "ghost small", "Settings"), rm = el("button", "ghost small", "Remove");
         [today, clip, st, rm].forEach(function (b) { b.type = "button"; });
         cap.appendChild(today); if (canEdit) { cap.appendChild(clip); cap.appendChild(st); cap.appendChild(rm); }
+        var tdl = "/sheets/" + docId + "/timelines/" + tl.id;
+        [["Download picture", "svg", "Download this timeline as a picture"], ["Download PDF", "pdf", "Download this timeline as a PDF"]].forEach(function (d) { var a = el("a", "button ghost small", d[0]); a.href = tdl + "/export/" + d[1]; a.setAttribute("download", ""); a.title = d[2]; cap.appendChild(a); });
+        var pr = el("button", "ghost small", "Print"), pb = el("button", "ghost small", "Publish"); pr.type = pb.type = "button"; pr.title = "Print this timeline"; pb.title = "Share a read only link to this timeline";
+        pr.addEventListener("click", function () { var f = document.createElement("iframe"); f.style.cssText = "position:fixed;width:0;height:0;border:0;right:0;bottom:0"; f.src = tdl + "/export/html"; document.body.appendChild(f); setTimeout(function () { f.remove(); }, 60000); });
+        pb.addEventListener("click", function () { timelinePublish(tl, tdl); });
+        cap.appendChild(pr); cap.appendChild(pb);
         clip.addEventListener("click", function () { edit({ clip: !tl.clip }); }); st.addEventListener("click", function () { timelineSetup(tl); }); rm.addEventListener("click", function () { send({ t: "tview", id: tl.id }); });
         box.appendChild(cap);
         var cards = tlCards(tl), scroll = el("div", "sheet-tl-scroll"), ppd = TL_PPD[iv] * zoom / 100;
@@ -2696,7 +2702,8 @@
           var cd = el("button", "sheet-tl-card" + (tl.clip ? " clip" : ""), c.title || "(untitled)"); cd.type = "button";
           cd.style.left = Math.round((c.start - lo) * ppd) + "px"; cd.style.width = Math.max(10, Math.round((c.end - c.start + 1) * ppd)) + "px"; cd.style.top = (30 + c.lane * lh) + "px"; cd.style.height = (lh - 4) + "px"; cd.style.background = c.fill;
           cd.title = c.title + " (" + serialDate(c.start).toISOString().slice(0, 10) + " to " + serialDate(c.end).toISOString().slice(0, 10) + ")";
-          cd.addEventListener("click", function () { timelineCard(tl, c); });
+          cd.addEventListener("click", function () { if (cd.dataset.dragged) { delete cd.dataset.dragged; return; } timelineCard(tl, c); });
+          if (canEdit) { cardDrag(cd, tl, c, ppd); }
           inner.appendChild(cd);
         });
         scroll.appendChild(inner); box.appendChild(scroll); tlHost.appendChild(box);
@@ -2704,6 +2711,57 @@
         scroll.scrollLeft = Math.max(0, (nowD - lo) * ppd - scroll.clientWidth / 2);
       });
       charts.appendChild(tlHost);
+    }
+    // dragging a card along the axis moves its dates by whole days, and the dates are written back into the rows
+    function dateText(cell, serialN) {
+      var raw = String(cell.v || "").trim(), d = serialDate(serialN), y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, dd = d.getUTCDate(), p2 = function (n) { return (n < 10 ? "0" : "") + n; };
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) { return y + "-" + p2(m) + "-" + p2(dd); }
+      if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(raw)) { return m + "/" + dd + "/" + y; }
+      return String(serialN);
+    }
+    function cardDrag(cd, tl, c, ppd) {
+      cd.addEventListener("pointerdown", function (e) {
+        if (e.button !== 0) { return; }
+        var x0 = e.clientX, moved = 0;
+        function mv(ev) { var dx = ev.clientX - x0; moved = Math.round(dx / ppd); if (Math.abs(dx) > 4) { cd.dataset.dragged = "1"; } cd.style.transform = "translateX(" + Math.round(moved * ppd) + "px)"; }
+        function up() {
+          document.removeEventListener("pointermove", mv); document.removeEventListener("pointerup", up);
+          cd.style.transform = "";
+          if (!moved) { return; }
+          var cells = [], sa = S.addr(c.r, S.colIndex(tl.start)), ea = tl.end ? S.addr(c.r, S.colIndex(tl.end)) : "";
+          var sc = cellOf(sa), ec = ea ? cellOf(ea) : null;
+          if (/^=/.test(sc.v || "") || (ec && /^=/.test(ec.v || ""))) { state.status = "This card's dates come from formulas, so it cannot be dragged."; draw(); return; }
+          cells.push({ c: sa, v: dateText(sc, c.start + moved) });
+          if (ec) { cells.push({ c: ea, v: dateText(ec, c.end + moved) }); }
+          setCells(cells);
+        }
+        document.addEventListener("pointermove", mv); document.addEventListener("pointerup", up);
+      });
+    }
+    function timelinePublish(tl, tdl) {
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Publish " + tl.name));
+      var body = el("div"); panel.appendChild(body);
+      var close = el("button", "ghost small", "Close"); close.type = "button"; close.addEventListener("click", function () { panel.hidden = true; scroller.focus(); });
+      function call(act, post) { return fetch(tdl + "/" + act, { method: post ? "POST" : "GET", credentials: "same-origin", headers: { Accept: "application/json" } }).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || "failed"); } return j; }); }); }
+      function show(j) {
+        body.textContent = "";
+        if (!j.published) {
+          body.appendChild(el("p", "small", "Anyone with the link can read this timeline, with no sign in. They cannot change anything. You can stop at any time and the link stops working."));
+          var go = el("button", "primary small", "Publish"); go.type = "button"; go.disabled = !j.canManage;
+          go.addEventListener("click", function () { call("publish", true).then(show).catch(function (x) { body.appendChild(el("p", "small", x.message)); }); }); body.appendChild(go);
+          if (!j.canManage) { body.appendChild(el("p", "small", "Only someone who can edit the sheet publishes it.")); }
+          return;
+        }
+        var url = window.location.origin + j.path;
+        body.appendChild(el("p", "small", "This timeline is published. Anyone with this link can read it."));
+        var link = el("input"); link.readOnly = true; link.value = url; link.setAttribute("aria-label", "Public link"); link.style.width = "100%"; body.appendChild(link);
+        var cp = el("button", "ghost small", "Copy link"); cp.type = "button"; cp.addEventListener("click", function () { link.select(); if (navigator.clipboard) { navigator.clipboard.writeText(url).catch(function () {}); } cp.textContent = "Copied"; }); body.appendChild(cp);
+        var open = el("a", "button small", "Open"); open.href = url; open.target = "_blank"; open.rel = "noopener"; body.appendChild(open);
+        var code = el("textarea"); code.readOnly = true; code.rows = 3; code.style.width = "100%"; code.setAttribute("aria-label", "Embed code"); code.value = '<iframe src="' + url + '" width="960" height="420" frameborder="0"></iframe>'; body.appendChild(code);
+        if (j.canManage) { var stop = el("button", "ghost small", "Stop publishing"); stop.type = "button"; stop.addEventListener("click", function () { call("unpublish", true).then(show).catch(function () {}); }); body.appendChild(stop); }
+      }
+      call("publish", false).then(show).catch(function (x) { body.textContent = x.message; });
+      panel.appendChild(close);
     }
     // a card's details: its row, with the source row to edit and a color that is written back to the sheet
     function timelineCard(tl, c) {

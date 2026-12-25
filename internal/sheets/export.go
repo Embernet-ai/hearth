@@ -285,6 +285,7 @@ func (root *Grid) PDF(title string) ([]byte, error) {
 		pdf.SetTextColor(0, 0, 0)
 		pdf.Text(mg, mg-4+ps.headGap(), printable(title+" - "+g.TabName()))
 		if rows <= 0 {
+			pdfExtras(pdf, root, g, e, title, mg)
 			continue
 		}
 		sr, sc := g.shownRows(e, rows), g.shownCols(cols)
@@ -459,6 +460,7 @@ func (root *Grid) PDF(title string) ([]byte, error) {
 				}
 			}
 		}
+		pdfExtras(pdf, root, g, e, title, mg)
 	}
 	var out bytes.Buffer
 	if err := pdf.Output(&out); err != nil {

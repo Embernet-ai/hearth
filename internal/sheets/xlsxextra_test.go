@@ -70,3 +70,37 @@ func TestXLSXCarriesAnswersNamesSlicersAndTimelines(t *testing.T) {
 		t.Errorf("auto workbook: %s", wb)
 	}
 }
+
+func TestPDFPrintsSlicersAndTimelines(t *testing.T) {
+	g := grid(map[string]string{"A1": "Task", "B1": "Status", "C1": "Start", "D1": "End", "A2": "Ship", "B2": "Open", "C2": "2026-03-02", "D2": "2026-03-06"})
+	plain, err := g.PDF("Plan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Apply(Op{T: "slicer", ID: "s1", Slicer: &Slicer{ID: "s1", Title: "Status", Range: "A1:D2", Crit: Crit{Col: 1, Hide: []string{"Done"}}}})
+	g.Apply(Op{T: "tview", ID: "t1", Timeline: &Timeline{ID: "t1", Name: "Plan view", Range: "A1:D2", Title: "A", Start: "C", End: "D"}})
+	with, err := g.PDF("Plan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := func(b []byte) int {
+		return bytes.Count(b, []byte("/Type /Page\n")) + bytes.Count(b, []byte("/Type /Page "))
+	}
+	if pages(with) != pages(plain)+1 {
+		t.Errorf("pages %d with, %d without", pages(with), pages(plain))
+	}
+	one, err := g.TimelinePDF("t1")
+	if err != nil || !bytes.HasPrefix(one, []byte("%PDF")) {
+		t.Errorf("timeline pdf %v", err)
+	}
+	svg, err := g.TimelineSVGFor("t1")
+	if err != nil || !strings.Contains(string(svg), "Ship") {
+		t.Errorf("timeline svg %v %s", err, svg)
+	}
+	if _, err := g.TimelinePDF("nope"); err == nil {
+		t.Error("a timeline that is not there was drawn")
+	}
+	if s := NewEval(g).slicerSummary(g.Slicers[0]); !strings.Contains(s, "hides Done") || !strings.Contains(s, "Status") {
+		t.Errorf("summary %q", s)
+	}
+}
