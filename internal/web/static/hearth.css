@@ -1273,6 +1273,21 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 .sheet-tab-tools { display: inline-flex; gap: .2rem; margin-left: auto; flex: none; }
 .sheet-tab-tools button.ghost { min-height: 1.8rem; font-size: .78rem; padding: 0 .55rem; border: 1px solid var(--line, #8886); border-radius: 8px; background: transparent; }
 .sheet-scroll { position: relative; overflow: auto; height: max(22rem, calc(100vh - 12.5rem)); height: max(22rem, calc(100dvh - 12.5rem)); border: 1px solid var(--line, #8886); border-radius: 6px; outline: none; background: var(--bg, #fff); }
+.sheet-scroll.sheet-rtl { transform: scaleX(-1); }
+.sheet-scroll.sheet-rtl th, .sheet-scroll.sheet-rtl td { transform: scaleX(-1); }
+.sheet-scroll.sheet-rtl td.sheet-cell { text-align: start; }
+.sheet-scroll td.sheet-cell[dir=rtl] { text-align: right; }
+.sheet-calc { align-self: center; }
+.sheet-stats { display: flex; flex-wrap: wrap; gap: .6rem; }
+.sheet-stat { min-width: 11rem; max-width: 15rem; padding: .5rem; border: 1px solid var(--line, #8886); border-radius: 8px; }
+.sheet-stat-bar { position: relative; margin: .15rem 0; min-height: 1.1rem; background: transparent; }
+.sheet-stat-fill { position: absolute; left: 0; top: 0; bottom: 0; background: #1c7ed644; border-radius: 3px; }
+.sheet-stat-lab { position: relative; padding: 0 .25rem; }
+.sheet-themes { display: flex; flex-wrap: wrap; gap: .5rem; }
+.sheet-theme { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; min-width: 7rem; }
+.sheet-theme.on { border-color: #1c7ed6; box-shadow: 0 0 0 1px #1c7ed6; }
+.sheet-theme-sw { display: flex; gap: 2px; }
+.sheet-theme-sw i { display: inline-block; width: 1rem; height: 1rem; border-radius: 3px; }
 .sheet-scroll:focus-visible { outline: none; border-color: #1c7ed6; box-shadow: 0 0 0 1px #1c7ed6; }
 .sheet-spacer { position: absolute; top: 0; left: 0; width: 1px; pointer-events: none; }
 .sheet-grid { border-collapse: collapse; table-layout: fixed; position: relative; font-size: var(--zfont, .85rem); }

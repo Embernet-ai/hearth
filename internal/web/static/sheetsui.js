@@ -306,6 +306,7 @@
     }
     function paint() {
       ev = null;
+      applyDoc();
       drawTabs();
       var L = layout(), vis = L.vis, nVis = vis ? vis.length : rowsN();
       var h = scroller.clientHeight || 480;
@@ -409,6 +410,7 @@
           var tb = tableCell(ar, ac);
           if (tb) { td.classList.add(tb.head ? "tbl-h" : "tbl-d"); if (tb.alt) { td.classList.add("tbl-alt"); } td.style.setProperty("--tbl", tb.color); }
           if (f) { style(td, f, color); }
+          td.dir = f && f.dir ? f.dir : "auto"; // a cell of right to left text runs that way by itself, as in Sheets
           if (look) { style(td, look, color); }
           if (td.classList.contains("angled") && td.firstChild && td.firstChild.nodeType === 3) { var sp = el("span", "angled-text", td.textContent); td.textContent = ""; td.appendChild(sp); }
           if (f && (f.hr || f.chip) && !td.classList.contains("drawn")) { richCell(td, f); }
@@ -509,7 +511,7 @@
       function numAt(r, c) { var v = cellV(r, c); return v.k === "n" ? v.n : (v.k === "s" && v.s !== "" && !isNaN(parseFloat(v.s)) ? parseFloat(v.s) : null); }
       function txtAt(r, c) { return S.text(cellV(r, c)); }
       function fmt(x) { return S.text({ k: "n", n: Math.round(x * 100) / 100 }); }
-      var colors = CHART_COLORS.map(function (c0, ci) { return (ch.colors && ch.colors[ci]) || c0; }), i, j, k;
+      var colors = themeColors().map(function (c0, ci) { return (ch.colors && ch.colors[ci]) || c0; }), i, j, k;
       if (ch.colors && ch.colors.length > colors.length) { colors = colors.concat(ch.colors.slice(colors.length)); }
       // the labels down the first column and the series along the rest, the first row naming them
       var labels = [], series = [];
@@ -2117,6 +2119,9 @@
           out.unshift(inv);
         }
         else if (op.t === "name") { var id3 = op.id || (op.named && op.named.id), w3 = listFind(doc.names, id3), inv3 = { t: "name", id: id3, tab: "" }; if (w3) { inv3.named = dupe(w3); } out.unshift(inv3); }
+        else if (op.t === "settings") { var inv6 = { t: "settings", tab: "" }; if (doc.settings) { inv6.settings = dupe(doc.settings); } out.unshift(inv6); }
+        else if (op.t === "func") { var id7 = op.id || (op.func && op.func.id), w7 = listFind(doc.funcs, id7), inv7 = { t: "func", id: id7, tab: "" }; if (w7) { inv7.func = dupe(w7); } out.unshift(inv7); }
+        else if (op.t === "dir") { out.unshift({ t: "dir", dir: grid.dir || "" }); }
         else if (op.t === "note") { var ad = String(op.id || "").toUpperCase(), n0 = listFind(grid.notes, ad, "c"); out.unshift({ t: "note", id: ad, note: n0 ? n0.t : "" }); }
         else if (op.t === "filter") { var inv4 = { t: "filter" }; if (grid.filter) { inv4.filter = dupe(grid.filter); } out.unshift(inv4); }
         else if (op.t === "print") { var inv5 = { t: "print" }; if (doc.print) { inv5.ps = dupe(doc.print); } out.unshift(inv5); }
@@ -2374,6 +2379,104 @@
       });
       setCells(out);
     }
+    // ---- File > Settings, Calculate, Direction, Named functions, Column stats and Theme (Google's help 58515, 65166 and the Data and Format menus) ----
+    var settingsOf = function () { return doc.settings || {}; };
+    function setSettings(patch) { var n = clone(settingsOf()), k; for (k in patch) { if (patch[k] === "" || patch[k] === false || patch[k] === null) { delete n[k]; } else { n[k] = patch[k]; } } send({ t: "settings", tab: "", settings: n }); }
+    var THEMES = [
+      { name: "Simple", font: "", colors: ["#1c7ed6", "#d9480f", "#2f9e44", "#ae3ec9", "#e67700", "#0b7285", "#c2255c", "#5c940d"] },
+      { name: "Ocean", font: "Georgia, serif", colors: ["#0b7285", "#1098ad", "#3bc9db", "#1864ab", "#4263eb", "#364fc7", "#15aabf", "#66d9e8"] },
+      { name: "Sunrise", font: "Verdana, sans-serif", colors: ["#e8590c", "#f76707", "#fd7e14", "#f59f00", "#e03131", "#c2255c", "#ffa94d", "#ffd43b"] },
+      { name: "Forest", font: "Trebuchet MS, sans-serif", colors: ["#2b8a3e", "#40c057", "#5c940d", "#82c91e", "#087f5b", "#0ca678", "#66a80f", "#a9e34b"] },
+      { name: "Night", font: "Courier New, monospace", colors: ["#7048e8", "#ae3ec9", "#d6336c", "#4263eb", "#1c7ed6", "#9775fa", "#da77f2", "#74c0fc"] }
+    ];
+    function themeColors() { var t = settingsOf().theme; return t && t.colors && t.colors.length ? t.colors : CHART_COLORS; }
+    var calcBtn = el("button", "ghost small primary sheet-calc", "Calculate"); calcBtn.type = "button"; calcBtn.title = "Recalculate the sheet (manual calculation is on)"; calcBtn.hidden = true;
+    calcBtn.addEventListener("click", function () { S.calcNow(); ev = null; draw(); state.status = "Recalculated."; });
+    function applyDoc() {
+      S.setManual(doc, settingsOf().calc === "manual"); S.setLocale(settingsOf().locale || "en-US");
+      calcBtn.hidden = settingsOf().calc !== "manual";
+      scroller.classList.toggle("sheet-rtl", grid.dir === "rtl");
+      var th = settingsOf().theme; scroller.style.fontFamily = (th && th.font) || "";
+      if (dirBtn) { dirBtn.hidden = cdirBtn.hidden = !dirControls(); HC.setOn(dirBtn, grid.dir === "rtl"); }
+    }
+    var dirBtn = null, cdirBtn = null;
+    function openSettings() {
+      var cur = settingsOf(), zones = [];
+      try { zones = Intl.supportedValuesOf("timeZone"); } catch (_) { zones = ["UTC", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "Europe/London", "Europe/Berlin", "Asia/Tokyo", "Australia/Sydney"]; }
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Settings"));
+      var loc = el("select"), zone = el("select"), calc = el("select"), rtlc = el("input");
+      [["en-US", "United States"], ["en-GB", "United Kingdom"], ["en-CA", "Canada (English)"], ["en-AU", "Australia"], ["de-DE", "Germany"], ["fr-FR", "France"], ["es-ES", "Spain"], ["es-MX", "Mexico"], ["it-IT", "Italy"], ["pt-BR", "Brazil"], ["pt-PT", "Portugal"], ["nl-NL", "Netherlands"], ["sv-SE", "Sweden"], ["ja-JP", "Japan"], ["zh-CN", "China"], ["ko-KR", "Korea"], ["ru-RU", "Russia"], ["pl-PL", "Poland"], ["tr-TR", "Turkey"], ["he-IL", "Israel"], ["ar-SA", "Saudi Arabia"]].forEach(function (l) { var o = el("option", "", l[1]); o.value = l[0]; loc.appendChild(o); });
+      loc.value = cur.locale || "en-US";
+      var zo = el("option", "", "UTC"); zo.value = ""; zone.appendChild(zo); zones.forEach(function (z) { if (z !== "UTC") { var o = el("option", "", z); o.value = z; zone.appendChild(o); } }); zone.value = cur.zone || "";
+      [["auto", "Automatic: changes apply as soon as you make them"], ["manual", "Manual: recalculate only when you press Calculate"]].forEach(function (m) { var o = el("option", "", m[1]); o.value = m[0]; calc.appendChild(o); }); calc.value = cur.calc || "auto";
+      rtlc.type = "checkbox"; rtlc.checked = !!cur.rtlc;
+      panel.appendChild(field("Locale (number, date and currency format)", loc)); panel.appendChild(field("Time zone", zone)); panel.appendChild(field("Calculation", calc)); panel.appendChild(checkRow("Always show right-to-left controls", rtlc));
+      var ok = el("button", "ghost small primary", "Save settings"); ok.type = "button";
+      ok.addEventListener("click", function () { setSettings({ locale: loc.value === "en-US" ? "" : loc.value, zone: zone.value, calc: calc.value === "auto" ? "" : calc.value, rtlc: rtlc.checked }); panel.hidden = true; scroller.focus(); });
+      panel.appendChild(ok);
+    }
+    // Direction flips the sheet's columns; Cell direction sets which way the text of the selected cells runs
+    function toggleSheetDir() { send({ t: "dir", dir: grid.dir === "rtl" ? "" : "rtl" }); }
+    function cellDir(d) { formatSel({ dir: d }); }
+    function hasRtlText() { for (var k in grid.cells) { if (/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(grid.cells[k].v || "")) { return true; } } return false; }
+    function dirControls() { return !!settingsOf().rtlc || grid.dir === "rtl" || hasRtlText(); }
+    // ---- Data > Named functions ----
+    function openFuncs(edit) {
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Named functions"));
+      (doc.funcs || []).forEach(function (f) {
+        var line = el("div", "small sheet-rule", f.name + "(" + (f.args || []).join(", ") + ") = " + f.body + "  "), ed = el("button", "ghost small", "Edit"), rm = el("button", "ghost small", "Remove"); ed.type = rm.type = "button";
+        ed.addEventListener("click", function () { openFuncs(f); }); rm.addEventListener("click", function () { send({ t: "func", tab: "", id: f.id }); panel.hidden = true; });
+        line.appendChild(ed); if (canEdit) { line.appendChild(rm); } panel.appendChild(line);
+      });
+      if (!canEdit) { return; }
+      var nm = input(edit ? edit.name : "", "Name, like MARKUP"), ds = input(edit ? edit.desc || "" : "", "What it does"), ar = input(edit ? (edit.args || []).join(", ") : "", "Arguments, like price, pct"), bd = input(edit ? edit.body : "", "Formula, like price*(1+pct)");
+      panel.appendChild(field("Function name", nm)); panel.appendChild(field("Description", ds)); panel.appendChild(field("Argument names", ar)); panel.appendChild(field("Function definition", bd));
+      var ok = el("button", "ghost small primary", edit ? "Save changes" : "Add function"); ok.type = "button";
+      ok.addEventListener("click", function () {
+        var args = ar.value.split(",").map(function (x) { return x.trim(); }).filter(Boolean), id = edit ? edit.id : ruleId(), body = bd.value.trim().replace(/^=/, "");
+        if (!S.validName(nm.value) || !body) { say2("Give the function a name of letters, digits and underscores, and a formula."); return; }
+        var f = { id: id, name: nm.value.trim(), args: args, body: body }; if (ds.value.trim()) { f.desc = ds.value.trim(); }
+        send({ t: "func", tab: "", id: id, func: f }); panel.hidden = true; scroller.focus();
+      });
+      panel.appendChild(ok);
+    }
+    // ---- Data > Column stats: what is in each column of the selection, at a glance ----
+    function columnStats() {
+      var s = norm(state.sel); panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Column stats"));
+      var box = el("div", "sheet-stats"); panel.appendChild(box); var e2 = evaluator();
+      for (var c = s.c1; c <= Math.min(s.c2, s.c1 + 11); c++) {
+        var r0 = s.r1, head = "", vals = [], blanks = 0, r;
+        var first = cellOf(S.addr(r0, c)); if (first.v && S.fromTyped && S.fromTyped(first.v).k === "s" && s.r2 > s.r1) { head = String(first.v); r0++; }
+        var counts = {}, nums = [];
+        for (r = r0; r <= Math.min(s.r2, r0 + 49999); r++) {
+          var a = S.addr(r, c), cv = cellOf(a); if (!cv.v) { blanks++; continue; }
+          var v = e2.cell(a), shown = S.display(v, cv.f); vals.push(v); counts[shown] = (counts[shown] || 0) + 1; if (v.k === "n") { nums.push(v.n); }
+        }
+        var card = el("div", "sheet-stat"), distinct = Object.keys(counts).length;
+        card.appendChild(el("strong", "small", (head || "Column " + S.colName(c))));
+        var rows = [["Filled", vals.length], ["Empty", blanks], ["Distinct", distinct]];
+        if (nums.length) {
+          nums.sort(function (x, y) { return x - y; });
+          var sum = nums.reduce(function (x, y) { return x + y; }, 0), mid = nums.length % 2 ? nums[(nums.length - 1) / 2] : (nums[nums.length / 2 - 1] + nums[nums.length / 2]) / 2;
+          rows = rows.concat([["Min", nums[0]], ["Max", nums[nums.length - 1]], ["Sum", sum], ["Average", Math.round(sum / nums.length * 1e6) / 1e6], ["Median", mid]]);
+        }
+        rows.forEach(function (x) { card.appendChild(el("div", "small", x[0] + ": " + x[1])); });
+        var top = Object.keys(counts).sort(function (x, y) { return counts[y] - counts[x] || (x < y ? -1 : 1); }).slice(0, 6), mx = top.length ? counts[top[0]] : 1;
+        top.forEach(function (k) { var bar = el("div", "sheet-stat-bar small"), fill = el("span", "sheet-stat-fill"); fill.style.width = Math.max(4, Math.round(counts[k] / mx * 100)) + "%"; bar.appendChild(fill); bar.appendChild(el("span", "sheet-stat-lab", (k === "" ? "(blank)" : k) + "  " + counts[k])); card.appendChild(bar); });
+        box.appendChild(card);
+      }
+    }
+    // ---- Format > Theme ----
+    function openTheme() {
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Theme"));
+      var cur = settingsOf().theme || {}, host = el("div", "sheet-themes"); panel.appendChild(host);
+      THEMES.forEach(function (t) {
+        var b = el("button", "ghost small sheet-theme" + (cur.name === t.name || (!cur.name && t.name === "Simple") ? " on" : ""), t.name); b.type = "button"; b.style.fontFamily = t.font || "inherit";
+        var sw = el("span", "sheet-theme-sw"); t.colors.slice(0, 5).forEach(function (c) { var d = el("i"); d.style.background = c; sw.appendChild(d); }); b.appendChild(sw);
+        b.addEventListener("click", function () { setSettings({ theme: t.name === "Simple" ? null : { name: t.name, font: t.font, colors: t.colors } }); panel.hidden = true; scroller.focus(); });
+        host.appendChild(b);
+      });
+    }
     function selectAll() { state.sel = { r: 0, c: 0, r2: rowsN() - 1, c2: colsN() - 1 }; draw(); }
 
     // ---- small commands the toolbar and menus share ----
@@ -2536,6 +2639,7 @@
         submenu(p, "Download", function (sp, q) { dl.forEach(function (d) { link(sp, d[0], d[1], q); }); }, pth);
         row(p, "Print (PDF)", "Ctrl+P", printPdf, true, pth);
         K(p, "Filter/Print setup", "Print setup", "", pth);
+        row(p, "Settings", "", openSettings, true, pth);
         sep(p);
         if (histHref) { link(p, "Version history", histHref, pth); }
         row(p, "Move to archive", "", function () { if (archive && window.confirm("Archive this sheet? It can be restored from the archive.")) { archive.requestSubmit(); } }, false, pth);
@@ -2598,6 +2702,8 @@
         selSub(p, "Borders", "Borders/Borders", pth); ctl(p, "Borders/Border style", "Border style"); ctl(p, "Borders/Border color", "Border color"); sep(p);
         K(p, "Rules/Format rules", "Conditional formatting", "", pth); sep(p);
         row(p, "Alternating colors", "", alternatingPanel, false, pth);
+        row(p, "Theme", "", openTheme, false, pth);
+        submenu(p, "Right to left", function (sp, q) { row(sp, "Sheet direction: right to left", "", toggleSheetDir, false, q); row(sp, "Cell direction: right to left", "", function () { cellDir("rtl"); }, false, q); row(sp, "Cell direction: left to right", "", function () { cellDir("ltr"); }, false, q); }, pth);
         row(p, "Tab color", "", function () { tabColorPanel(active); }, false, pth);
         row(p, "Clear formatting", "Ctrl+\\", clearFormats, false, pth);
       }],
@@ -2608,6 +2714,9 @@
         K(p, "Rules/Validation", "Data validation", "", pth); sep(p);
         submenu(p, "Data cleanup", function (sp, q) { row(sp, "Remove duplicates", "", removeDuplicatesPanel, false, q); row(sp, "Trim whitespace", "", trimWhitespace, false, q); }, pth);
         row(p, "Split text to columns", "", splitTextPanel, false, pth);
+        sep(p);
+        row(p, "Column stats", "", columnStats, true, pth);
+        row(p, "Named functions", "", function () { openFuncs(null); }, true, pth);
       }],
       ["Tools", function (p, pth) {
         K(p, "Filter/Comment", "Comment", "Ctrl+Alt+M", pth); K(p, "Filter/Note", "Note", "Shift+F2", pth); K(p, "Filter/Comments", "Show or hide the comments", "", pth);
@@ -2706,6 +2815,8 @@
     actDD("alignl", "Horizontal align", [["Left", function () { P("Align/Left"); }], ["Center", function () { P("Align/Center"); }], ["Right", function () { P("Align/Right"); }]]);
     selDD("valign", "Vertical align", pool["Align/Vertical alignment"]); selDD("wrap", "Text wrapping", pool["Align/Text wrapping"]); selDD("rotate", "Text rotation", pool["Align/Text rotation"]);
     tsep();
+    dirBtn = tbTxt("&#8646; RTL", "Direction: flip the sheet's columns right to left", toggleSheetDir); cdirBtn = tbTxt("&para; RTL", "Cell direction: run the selected text right to left or back", function () { cellDir((cellOf(S.addr(state.sel.r, state.sel.c)).f || {}).dir === "rtl" ? "ltr" : "rtl"); });
+    ctxbar.appendChild(calcBtn); tsep();
     tbBtn("link", "Insert link (Ctrl+K)", insertLink); tbBtn("comment", "Insert comment (Ctrl+Alt+M)", function () { P("Filter/Comment"); }, true);
     actDD("chart", "Insert chart", [["Bar chart", function () { P("Chart the selection/Bar"); }], ["Line chart", function () { P("Chart the selection/Line"); }], ["Pie chart", function () { P("Chart the selection/Pie"); }]].concat(Array.prototype.slice.call((pool["Chart the selection/More charts"] || { options: [] }).options, 1).map(function (o) { return [o.textContent, function () { PS("Chart the selection/More charts", o.value); }]; })));
     tbBtn("filter", "Create a filter", function () { P("Filter/Filter"); });

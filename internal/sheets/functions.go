@@ -1403,8 +1403,8 @@ func parseDate(s string) (float64, bool) {
 
 func registerDate() {
 	r := registry
-	r["TODAY"] = func(e *Eval, n *node) Val { return num(math.Floor(serial(time.Now().UTC()))) }
-	r["NOW"] = func(e *Eval, n *node) Val { return num(serial(time.Now().UTC())) }
+	r["TODAY"] = func(e *Eval, n *node) Val { return num(math.Floor(serial(e.now()))) }
+	r["NOW"] = func(e *Eval, n *node) Val { return num(serial(e.now())) }
 	r["DATE"] = func(e *Eval, n *node) Val {
 		y, er := e.fnum(n, 0)
 		if er != "" {

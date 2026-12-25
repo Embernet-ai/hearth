@@ -54,3 +54,27 @@ func TestQuery(t *testing.T) {
 		}
 	}
 }
+
+// TestQueryFormat: the format clause is applied, so the filled cells show under the pattern while staying numbers.
+func TestQueryFormat(t *testing.T) {
+	g := grid(map[string]string{"A1": "Name", "B1": "Pay", "C1": "Day", "A2": "Ann", "B2": "1234.5", "C2": "=DATE(2026,3,9)", "A3": "Bob", "B3": "80", "C3": "=DATE(2027,12,1)"})
+	g.Cells["H1"] = &Cell{V: `=QUERY(A1:C3,"select A, B, C format B '#,##0.00', C 'yyyy-MM-dd'",1)`}
+	e := NewEval(g)
+	for _, c := range []struct{ a, want string }{{"I2", "1,234.50"}, {"I3", "80.00"}, {"J2", "2026-03-09"}, {"J3", "2027-12-01"}, {"H2", "Ann"}} {
+		v := e.Cell(c.a)
+		if got := Display(v, nil); got != c.want {
+			t.Errorf("%s shows %q, want %q", c.a, got, c.want)
+		}
+	}
+	if v := e.Cell("I2"); v.K != 'n' || v.N != 1234.5 {
+		t.Errorf("a formatted cell stays a number: %+v", v)
+	}
+	// the session answer carries the format to the page
+	s, err := Open(`{"rows":20,"cols":20}`, "\x1fH1\x1f"+`=QUERY(A1:B3,"select B format B '0.0'",1)`+"\x1e\x1fB1\x1fPay\x1e\x1fB2\x1f7\x1e")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Get("", "H2"); got != "n7\x1f0.0" {
+		t.Errorf("session answer %q", got)
+	}
+}
