@@ -1115,6 +1115,7 @@ class Session {
       ev.preventDefault()
       this.zoomAt(Math.max(0.25, Math.min(4, base * ev.scale)), ev.clientX, ev.clientY)
     })
+    scroll.addEventListener('gestureend', (ev) => ev.preventDefault())
   }
 
   stepZoom(dir) {

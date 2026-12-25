@@ -50,6 +50,9 @@
       lib = core;
       core.GlobalWorkerOptions.workerSrc = workerUrl;
       host.addEventListener('wheel', onWheel, { passive: false });
+      host.addEventListener('gesturestart', onGestureStart as EventListener, { passive: false });
+      host.addEventListener('gesturechange', onGestureChange as EventListener, { passive: false });
+      host.addEventListener('gestureend', onGestureEnd as EventListener, { passive: false });
       bus = new web.EventBus();
       const linkService = new web.PDFLinkService({ eventBus: bus });
       const findController = new web.PDFFindController({ eventBus: bus, linkService });
@@ -96,6 +99,20 @@
     fit = false;
     pdfViewer.updateScale({ scaleFactor: next / cur, origin: [e.clientX, e.clientY] });
   }
+  // Safari reports a trackpad pinch as gesture events, with a scale that runs from 1 at the start of the pinch, and gives no wheel events.
+  let gestureBase = 1;
+  function onGestureStart(e: Event) { e.preventDefault(); gestureBase = pdfViewer ? pdfViewer.currentScale : 1; }
+  function onGestureChange(e: Event) {
+    e.preventDefault();
+    if (!pdfViewer || state !== 'ready') return;
+    const g = e as unknown as { scale: number; clientX: number; clientY: number };
+    const cur = pdfViewer.currentScale;
+    const next = Math.min(5, Math.max(0.25, gestureBase * g.scale));
+    if (Math.abs(next - cur) < 0.005) return;
+    fit = false;
+    pdfViewer.updateScale({ scaleFactor: next / cur, origin: [g.clientX, g.clientY] });
+  }
+  function onGestureEnd(e: Event) { e.preventDefault(); }
   function fitWidth() { fit = true; pdfViewer.currentScaleValue = 'page-width'; }
   function fitPage() { fit = false; pdfViewer.currentScaleValue = 'page-fit'; }
   function rotate() { rotation = (rotation + 90) % 360; pdfViewer.pagesRotation = rotation; thumbDone.clear(); queueThumbs(); }

@@ -2520,20 +2520,37 @@
     zoomSel.addEventListener("change", function () { setZoom(+zoomSel.value / 100); scroller.focus(); });
     // Ctrl+wheel and a pinch zoom the grid, not the browser's page, one menu level at a time, and the cell under the pointer stays under it
     var wheelAcc = 0;
+    var ZOOM_LEVELS = [50, 75, 90, 100, 125, 150, 200];
+    // zoomGridTo moves the grid to a menu level and keeps the cell under the pointer under it
+    function zoomGridTo(nx, clientX, clientY) {
+      var cur = Math.round(ZOOM * 100);
+      if (nx === cur) { return; }
+      var sr = scroller.getBoundingClientRect(), px = clientX - sr.left, py = clientY - sr.top, k = nx / cur;
+      setZoom(nx / 100); zoomSel.value = String(nx); paint();
+      scroller.scrollTop = Math.max(0, (scroller.scrollTop + py) * k - py); scroller.scrollLeft = Math.max(0, (scroller.scrollLeft + px) * k - px);
+      state.scrollTop = scroller.scrollTop; state.scrollLeft = scroller.scrollLeft; draw();
+    }
     scroller.addEventListener("wheel", function (e) {
       if (!e.ctrlKey && !e.metaKey) { return; }
       e.preventDefault();
       wheelAcc += e.deltaMode !== 0 ? e.deltaY * 50 : e.deltaY;
       if (Math.abs(wheelAcc) < 40) { return; }
       var dir = wheelAcc < 0 ? 1 : -1; wheelAcc = 0;
-      var levels = [50, 75, 90, 100, 125, 150, 200], cur = Math.round(ZOOM * 100), i = levels.indexOf(cur);
-      var nx = levels[Math.max(0, Math.min(levels.length - 1, i + dir))];
-      if (nx === cur) { return; }
-      var sr = scroller.getBoundingClientRect(), px = e.clientX - sr.left, py = e.clientY - sr.top, k = nx / cur;
-      setZoom(nx / 100); zoomSel.value = String(nx); paint();
-      scroller.scrollTop = Math.max(0, (scroller.scrollTop + py) * k - py); scroller.scrollLeft = Math.max(0, (scroller.scrollLeft + px) * k - px);
-      state.scrollTop = scroller.scrollTop; state.scrollLeft = scroller.scrollLeft; draw();
+      var cur = Math.round(ZOOM * 100), i = ZOOM_LEVELS.indexOf(cur);
+      zoomGridTo(ZOOM_LEVELS[Math.max(0, Math.min(ZOOM_LEVELS.length - 1, i + dir))], e.clientX, e.clientY);
     }, { passive: false });
+    // Safari reports a trackpad pinch as gesture events (scale runs from 1 at the start of the pinch) and sends no wheel events: the grid follows the pinch one menu level at a time
+    // The pinch is followed on the document once it starts on the grid, because the grid redraws its cells while it zooms and a pinch aimed at a cell that has been redrawn would otherwise stop
+    var gestureBase = 1, gestureOn = false;
+    scroller.addEventListener("gesturestart", function (e) { e.preventDefault(); gestureOn = true; gestureBase = ZOOM; }, { passive: false });
+    document.addEventListener("gesturechange", function (e) {
+      if (!gestureOn) { return; }
+      e.preventDefault();
+      var want = gestureBase * e.scale * 100, best = ZOOM_LEVELS[0];
+      ZOOM_LEVELS.forEach(function (l) { if (Math.abs(l - want) < Math.abs(best - want)) { best = l; } });
+      zoomGridTo(best, e.clientX, e.clientY);
+    }, { passive: false });
+    document.addEventListener("gestureend", function (e) { if (!gestureOn) { return; } gestureOn = false; e.preventDefault(); }, { passive: false });
     tbBtn("undo", "Undo (Ctrl+Z)", doUndo); tbBtn("redo", "Redo (Ctrl+Y)", doRedo); tbBtn("print", "Print (Ctrl+P)", printPdf, true);
     tbBtn("paint", "Paint format (copy the look of the selected cell, then click where it goes)", paintFormat);
     tsep(); ctxbar.appendChild(zoomSel); HC.adopt(zoomSel, { tip: "Zoom", width: "4.4rem" }); tsep();
