@@ -1277,6 +1277,9 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 .sheet-scroll.sheet-rtl th, .sheet-scroll.sheet-rtl td { transform: scaleX(-1); }
 .sheet-scroll.sheet-rtl td.sheet-cell { text-align: start; }
 .sheet-scroll td.sheet-cell[dir=rtl] { text-align: right; }
+.sheet-slicers { display: flex; flex-wrap: wrap; gap: .6rem; width: 100%; margin-bottom: .4rem; }
+.sheet-slicer { min-width: 12rem; padding: .5rem .7rem; }
+.sheet-slicer-act { display: flex; gap: .3rem; margin-top: .3rem; }
 .sheet-calc { align-self: center; }
 .sheet-stats { display: flex; flex-wrap: wrap; gap: .6rem; }
 .sheet-stat { min-width: 11rem; max-width: 15rem; padding: .5rem; border: 1px solid var(--line, #8886); border-radius: 8px; }

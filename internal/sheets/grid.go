@@ -144,6 +144,8 @@ type Grid struct {
 	Tables []Table `json:"tables,omitempty"`
 	// Notes are the plain notes pinned to cells (see notes.go); they move with their cell.
 	Notes []Note `json:"notes,omitempty"`
+	// Slicers are the slicers of the tab (see slicers.go); each filters the charts and pivot tables made from its data.
+	Slicers []Slicer `json:"slicers,omitempty"`
 
 	// Name and ID belong to a tab. The grid a document holds is its first tab and has no ID; the others are in Tabs,
 	// each a grid of its own. A document with one tab reads exactly as it did before tabs.
@@ -340,6 +342,8 @@ type Op struct {
 	PrintSetup *PrintSetup `json:"ps,omitempty"`
 	// Note is the text of a note edit, for the cell named by ID; empty lifts the note.
 	Note string `json:"note,omitempty"`
+	// Slicer is the slicer a slicer edit sets; absent, the edit removes the one named by ID.
+	Slicer *Slicer `json:"slicer,omitempty"`
 	// Func is the named function a func edit sets; absent, the edit removes the one named by ID.
 	Func *NamedFunc `json:"func,omitempty"`
 	// Settings is what a settings edit sets; absent, the edit returns every setting to its default.
@@ -686,6 +690,8 @@ func (g *Grid) applyIn(op Op) error {
 		return g.setTable(op)
 	case "note":
 		return g.setNote(op)
+	case "slicer":
+		return g.setSlicer(op)
 	case "set":
 		for _, s := range op.Cells {
 			r, c, ok := ParseAddr(s.C)
@@ -870,6 +876,7 @@ func (g *Grid) structure(op Op) error {
 	g.moveProt(row, op)
 	g.moveTables(row, op)
 	g.moveNotes(row, op)
+	g.moveSlicers(row, op)
 	return nil
 }
 
@@ -1104,6 +1111,26 @@ func TransformOp(a, b Op) Op {
 					return Op{T: "noop"}
 				}
 				a.Table = &nt
+			}
+		case "slicer":
+			if a.Slicer != nil {
+				ns := *a.Slicer
+				if ns.Range = shiftRanges(ns.Range, b.Axis == "r", b.T == "del", b.At, b.N); ns.Range == "" {
+					return Op{T: "noop"}
+				}
+				if b.Axis == "c" {
+					col, ok := ShiftCell(Addr(0, ns.Crit.Col), false, b.T == "del", b.At, b.N)
+					if !ok {
+						return Op{T: "noop"}
+					}
+					_, ns.Crit.Col, _ = ParseAddr(col)
+					if ns.Def != nil {
+						d := *ns.Def
+						d.Col = ns.Crit.Col
+						ns.Def = &d
+					}
+				}
+				a.Slicer = &ns
 			}
 		case "pivot":
 			if a.Pivot != nil {

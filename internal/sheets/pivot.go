@@ -630,7 +630,7 @@ func (e *Eval) pivotSrc(p *Pivot) (*Arr, string) {
 	if v.K == 'e' {
 		return nil, v.S
 	}
-	return toArr(v), ""
+	return e.slicedSource(p, toArr(v)), ""
 }
 
 func init() {
