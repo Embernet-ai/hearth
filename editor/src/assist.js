@@ -287,6 +287,14 @@ export function installAssist(Session) {
         if (k === 'match' && !savedStyle()) b.title = 'Choose a writing style below first'
         refine.appendChild(b)
       }
+      // the refine buttons follow the selection, so words selected after the panel opened can be refined too
+      if (this.assistSync) this.editor.off('selectionUpdate', this.assistSync)
+      this.assistSync = () => {
+        const r = this.assistTarget()
+        sel.textContent = r.text ? `Selected: ${r.text.slice(0, 120)}${r.text.length > 120 ? '\u2026' : ''}` : 'Nothing selected. Say what to write, or select words to refine.'
+        for (const b of refine.querySelectorAll('button')) b.disabled = !r.text && b.dataset.refine !== 'summarize'
+      }
+      this.editor.on('selectionUpdate', this.assistSync)
       const imp = gbtn('Improve document', () => run('improve', 'Improve document', { text: this.documentText(), whole: true }), 'Rewrite the whole document with what you say above and the persona')
       imp.dataset.f = 'assist-improve'
       a.append(
