@@ -5,6 +5,7 @@
 package safefetch
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -203,15 +205,40 @@ func (f *Fetcher) Get(ctx context.Context, raw string) (Result, error) {
 			return r, nil
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, f.o.Timeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, key, nil)
+	req, err := http.NewRequest(http.MethodGet, key, nil)
 	if err != nil {
 		return Result{}, ErrBadURL
 	}
+	res, err := f.roundTrip(ctx, req, f.client)
+	if err != nil {
+		return Result{}, err
+	}
+	if f.o.CacheFor > 0 {
+		f.mu.Lock()
+		if _, ok := f.cache[key]; !ok {
+			f.order = append(f.order, key)
+			if len(f.order) > f.o.CacheMax {
+				delete(f.cache, f.order[0])
+				f.order = f.order[1:]
+			}
+		}
+		f.cache[key] = res
+		f.mu.Unlock()
+	}
+	return res, nil
+}
+
+// roundTrip sends a request through the guarded client and reads the answer under the same limits for every method: a success status, an allowed content
+// type, the size cap and the time cap.
+func (f *Fetcher) roundTrip(ctx context.Context, req *http.Request, client *http.Client) (Result, error) {
+	ctx, cancel := context.WithTimeout(ctx, f.o.Timeout)
+	defer cancel()
+	req = req.WithContext(ctx)
 	req.Header.Set("User-Agent", "Hearth-Sheets/1 (+fetch for a spreadsheet)")
-	req.Header.Set("Accept", "*/*")
-	resp, err := f.client.Do(req)
+	if req.Header.Get("Accept") == "" {
+		req.Header.Set("Accept", "*/*")
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		var ue *url.Error
 		if errors.As(err, &ue) && errors.Is(ue.Err, ErrBlocked) {
@@ -223,6 +250,9 @@ func (f *Fetcher) Get(ctx context.Context, raw string) (Result, error) {
 		return Result{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 300 && resp.StatusCode <= 399 && client.CheckRedirect != nil && req.Method != http.MethodGet {
+		return Result{}, fmt.Errorf("%w: %d redirect", ErrStatus, resp.StatusCode)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return Result{}, fmt.Errorf("%w: %d", ErrStatus, resp.StatusCode)
 	}
@@ -240,18 +270,57 @@ func (f *Fetcher) Get(ctx context.Context, raw string) (Result, error) {
 	if int64(len(body)) > f.o.MaxBytes {
 		return Result{}, ErrTooBig
 	}
-	res := Result{Body: body, Type: ct, At: time.Now()}
-	if f.o.CacheFor > 0 {
-		f.mu.Lock()
-		if _, ok := f.cache[key]; !ok {
-			f.order = append(f.order, key)
-			if len(f.order) > f.o.CacheMax {
-				delete(f.cache, f.order[0])
-				f.order = f.order[1:]
-			}
-		}
-		f.cache[key] = res
-		f.mu.Unlock()
+	return Result{Body: body, Type: ct, At: time.Now()}, nil
+}
+
+// MaxPostBody is the largest body a Post sends.
+const MaxPostBody = 1 << 20
+
+// ErrBadRequest is a Post the fetcher will not send: a body too large, a header that is not allowed.
+var ErrBadRequest = errors.New("safefetch: that request is not allowed")
+
+// headers a caller may not set: the ones that carry the person's session or change how the request is framed or routed.
+var refusedHeaders = map[string]bool{"host": true, "cookie": true, "cookie2": true, "set-cookie": true, "content-length": true, "transfer-encoding": true, "connection": true, "upgrade": true,
+	"te": true, "trailer": true, "expect": true, "user-agent": true, "x-forwarded-for": true, "x-forwarded-host": true, "x-real-ip": true, "forwarded": true}
+
+var headerName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,63}$`)
+
+// Post sends a body to an address and returns the answer, through the same guard as Get: no private addresses, only ports 80 and 443, the size and time
+// caps. Nothing is cached, and a redirect is not followed, so the body goes only where it was addressed. The caller says which hosts a person allowed; this only
+// keeps what is sent to the open web.
+func (f *Fetcher) Post(ctx context.Context, raw string, body []byte, contentType string, headers map[string]string) (Result, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return Result{}, ErrBadURL
 	}
-	return res, nil
+	if err := f.check(u); err != nil {
+		return Result{}, err
+	}
+	if len(body) > MaxPostBody {
+		return Result{}, fmt.Errorf("%w: a body is at most 1 MB", ErrBadRequest)
+	}
+	if len(headers) > 10 {
+		return Result{}, fmt.Errorf("%w: at most 10 headers", ErrBadRequest)
+	}
+	req, err := http.NewRequest(http.MethodPost, u.String(), bytes.NewReader(body))
+	if err != nil {
+		return Result{}, ErrBadURL
+	}
+	for k, v := range headers {
+		if !headerName.MatchString(k) || refusedHeaders[strings.ToLower(k)] || strings.HasPrefix(strings.ToLower(k), "proxy-") || strings.HasPrefix(strings.ToLower(k), "sec-") ||
+			len(v) > 2048 || strings.ContainsAny(v, "\r\n\x00") {
+			return Result{}, fmt.Errorf("%w: the header %q", ErrBadRequest, k)
+		}
+		req.Header.Set(k, v)
+	}
+	if contentType == "" {
+		contentType = "text/plain; charset=utf-8"
+	}
+	if strings.ContainsAny(contentType, "\r\n\x00") || len(contentType) > 200 {
+		return Result{}, fmt.Errorf("%w: the content type", ErrBadRequest)
+	}
+	req.Header.Set("Content-Type", contentType)
+	nofollow := *f.client
+	nofollow.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return f.roundTrip(ctx, req, &nofollow)
 }
