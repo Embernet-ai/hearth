@@ -70,7 +70,7 @@
     if (row?.Attached) return;
     const id = S(row?.ID);
     try {
-      const r = await fetch('/app/files/' + id + '/menu', { credentials: 'same-origin' });
+      const r = await fetch('/files/menu/' + id, { credentials: 'same-origin' });
       if (S(fmenu?.row?.ID) !== id) return;
       if (r.ok) finfo = await r.json();
       else { fmenu = null; say('You can no longer open that file.'); }
@@ -105,7 +105,7 @@
     const row = fmenu?.row; if (!row || fbusy) return null;
     fbusy = true;
     try {
-      const r = await fetch('/app/files/' + S(row.ID) + '/' + path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await fetch('/files/menu/' + S(row.ID) + '/' + path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { say((j.error ?? 'That was refused') + '.'); return null; }
       return j;

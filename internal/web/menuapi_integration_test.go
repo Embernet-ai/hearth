@@ -20,10 +20,10 @@ func TestFileMenuFollowsWhatAPersonMayDo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := "/app/files/" + d.ID
+	base := "/files/menu/" + d.ID
 	menu := func(as string) (int, map[string]any) {
 		t.Helper()
-		w := f.do(as, "GET", base+"/menu", nil)
+		w := f.do(as, "GET", base, nil)
 		var out map[string]any
 		_ = json.Unmarshal(w.Body.Bytes(), &out)
 		return w.Code, out

@@ -69,7 +69,7 @@ func (s *Server) menuSpaces(r *http.Request) []menuPerson {
 	return out
 }
 
-// getAppFileMenu: GET /app/files/{id}/menu. What the Files right-click menu may offer for one file, and what its panels need.
+// getAppFileMenu: GET /files/menu/{id}. What the Files right-click menu may offer for one file, and what its panels need.
 func (s *Server) getAppFileMenu(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	d, err := s.docs.Get(r.Context(), id.OrgID, id.Subjects, r.PathValue("id"))
@@ -129,7 +129,7 @@ func (s *Server) getAppFileMenu(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, out)
 }
 
-// postAppFileRename: POST /app/files/{id}/rename {title}.
+// postAppFileRename: POST /files/menu/{id}/rename {title}.
 func (s *Server) postAppFileRename(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	var in struct {
@@ -161,7 +161,7 @@ func (s *Server) postAppFileRename(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, map[string]string{"title": t})
 }
 
-// postAppFileMove: POST /app/files/{id}/move {space}. An empty space takes it out of every folder.
+// postAppFileMove: POST /files/menu/{id}/move {space}. An empty space takes it out of every folder.
 func (s *Server) postAppFileMove(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	var in struct {
@@ -192,7 +192,7 @@ func (s *Server) postAppFileMove(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, map[string]string{"space": in.Space})
 }
 
-// postAppFileShare: POST /app/files/{id}/share {person, level, expires}; DELETE-like removal is POST /app/files/{id}/unshare {person}.
+// postAppFileShare: POST /files/menu/{id}/share {person, level, expires}; DELETE-like removal is POST /files/menu/{id}/unshare {person}.
 func (s *Server) postAppFileShare(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	var in struct {
@@ -310,11 +310,11 @@ func (s *Server) getAppTaskMenu(w http.ResponseWriter, r *http.Request) {
 func (s *Server) registerMenuRoutes(authed interface {
 	HandleFunc(string, func(http.ResponseWriter, *http.Request))
 }) {
-	authed.HandleFunc("GET /app/files/{id}/menu", s.getAppFileMenu)
-	authed.HandleFunc("POST /app/files/{id}/rename", s.postAppFileRename)
-	authed.HandleFunc("POST /app/files/{id}/move", s.postAppFileMove)
-	authed.HandleFunc("POST /app/files/{id}/share", s.postAppFileShare)
-	authed.HandleFunc("POST /app/files/{id}/unshare", s.postAppFileUnshare)
+	authed.HandleFunc("GET /files/menu/{id}", s.getAppFileMenu)
+	authed.HandleFunc("POST /files/menu/{id}/rename", s.postAppFileRename)
+	authed.HandleFunc("POST /files/menu/{id}/move", s.postAppFileMove)
+	authed.HandleFunc("POST /files/menu/{id}/share", s.postAppFileShare)
+	authed.HandleFunc("POST /files/menu/{id}/unshare", s.postAppFileUnshare)
 	authed.HandleFunc("GET /app/tasks/{id}/menu", s.getAppTaskMenu)
 	authed.HandleFunc("GET /chat/api/messages/{id}/event", s.getChatEvent)
 	authed.HandleFunc("POST /chat/api/messages/{id}/event", s.postChatEvent)
