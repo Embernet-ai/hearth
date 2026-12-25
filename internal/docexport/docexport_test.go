@@ -556,3 +556,27 @@ func TestParagraphBordersKeepsAndLetterSpacingTravelThroughDocx(t *testing.T) {
 		t.Error("docx read lost letter spacing")
 	}
 }
+
+func TestTableAlignmentCellPaddingAndVerticalAlignTravelThroughDocx(t *testing.T) {
+	cell := &Node{Type: "tableCell", Attrs: map[string]any{"valign": "middle", "pad": 12.0}, Content: []*Node{p(tx("in the middle"))}}
+	doc := &Node{Type: "doc", Content: []*Node{{Type: "table", Attrs: map[string]any{"talign": "center", "twidth": 60.0}, Content: []*Node{{Type: "tableRow", Content: []*Node{cell}}}}}}
+	b, err := DOCX(doc, "t", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xml := string(zipParts(t, b)["word/document.xml"])
+	for _, want := range []string{`<w:jc w:val="center"/><w:tblBorders>`, `<w:vAlign w:val="center"/>`, `<w:tcMar>`} {
+		if !strings.Contains(xml, want) {
+			t.Errorf("docx lost %s", want)
+		}
+	}
+	back, err := FromDOCX(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tb := back.Doc.Content[0]
+	c := tb.Content[0].Content[0]
+	if tb.str("talign") != "center" || tb.num("twidth", 0) != 60 || c.str("valign") != "middle" || c.num("pad", -1) != 12 {
+		t.Errorf("docx read lost table properties: %v %v", tb.Attrs, c.Attrs)
+	}
+}

@@ -216,6 +216,7 @@ Panel
 Peek
 BodyHTML
 History
+ShowArchived
 Diff
 DiffFrom
 DiffTo

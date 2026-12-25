@@ -5,10 +5,12 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { layoutKey, layoutState, pageOfPos } from './pages.js'
 
 // ---- the headings of a document, in order, with where each one is ----
-export function headings(doc) {
+export function headings(doc, forOutline) {
   const out = []
   doc.descendants((node, pos) => {
-    if (node.type.name === 'heading') out.push({ level: node.attrs.level, text: node.textContent, pos })
+    if (node.type.name === 'heading') {
+      if (!(forOutline && node.attrs.outline === 'off')) out.push({ level: node.attrs.level, text: node.textContent, pos, off: node.attrs.outline === 'off' })
+    } else if (forOutline && node.type.name === 'paragraph' && node.attrs.outline === 'on') out.push({ level: 2, text: node.textContent, pos, added: true })
     return node.type.name === 'doc'
   })
   return out.filter((h) => h.text.trim())

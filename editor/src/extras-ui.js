@@ -3,7 +3,7 @@
 import { suggestKey } from './suggest.js'
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 const json = (url) => fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
-import { WRAPS, cropOf } from './extras2.js'
+import { WRAPS, cropOf, adjustOf, RECOLORS } from './extras2.js'
 import { drawMath, drawingSvg, captionsOf, sourcesOf, CITE_STYLES, youtubeId } from './extras3.js'
 import { headings } from './features.js'
 import {
@@ -548,14 +548,33 @@ export function installExtras(Session) {
     const noS = el('input')
     noS.type = 'checkbox'
     noS.dataset.f = 'noshade'
+    const va = selectOf([['', 'Leave as it is'], ['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], '')
+    va.dataset.f = 'valign'
+    const pad = el('input')
+    pad.type = 'number'
+    pad.min = '0'
+    pad.max = '40'
+    pad.placeholder = 'Leave as it is'
+    pad.dataset.f = 'pad'
+    const ta = selectOf([['', 'Leave as it is'], ['left', 'Left'], ['center', 'Center'], ['right', 'Right']], '')
+    ta.dataset.f = 'talign'
+    const tw = el('input')
+    tw.type = 'number'
+    tw.min = '10'
+    tw.max = '100'
+    tw.placeholder = 'Leave as it is'
+    tw.dataset.f = 'twidth'
     const body = el('div', 'rd-fields')
-    body.append(field('Apply to', scope), field('Change the border', setB), field('Border width (px)', bw), field('Border style', bs), field('Border color', bc), field('Change the shading', setS), field('Shading color', sh), field('Remove the shading', noS))
+    body.append(field('Apply to', scope), field('Vertical alignment in the cell', va), field('Cell padding (px)', pad), field('Table width (% of the line)', tw), field('Table alignment on the page', ta), field('Change the border', setB), field('Border width (px)', bw), field('Border style', bs), field('Border color', bc), field('Change the shading', setS), field('Shading color', sh), field('Remove the shading', noS))
     this.dialog('Table properties', body, () => {
       const patch = {}
       if (setB.checked) patch.border = { width: +bw.value || 0, style: bs.value, color: bc.value }
       if (noS.checked) patch.shade = null
       else if (setS.checked) patch.shade = sh.value
+      if (va.value) patch.valign = va.value
+      if (pad.value !== '' && +pad.value >= 0) patch.pad = Math.min(40, +pad.value)
       if (Object.keys(patch).length) this.editor.chain().focus().setCellStyle(patch, scope.value === 'table').run()
+      if (ta.value || tw.value !== '') this.editor.chain().focus().setTableAlign(ta.value || undefined, tw.value === '' ? undefined : +tw.value).run()
     })
   }
 
@@ -591,12 +610,22 @@ export function installExtras(Session) {
     alt.type = 'text'
     alt.value = a.alt || ''
     alt.dataset.f = 'alt'
+    const adj = adjustOf(a.adjust) || { tr: 0, br: 0, ct: 0, rc: 'none' }
+    const tr = num(adj.tr, 0, 100, 'transparency')
+    const br = num(adj.br, -100, 100, 'brightness')
+    const ct2 = num(adj.ct, -100, 100, 'contrast')
+    const rc = selectOf(RECOLORS, adj.rc || 'none')
+    rc.dataset.f = 'recolor'
+    const reset = el('button', 'ghost small', 'Reset the picture')
+    reset.type = 'button'
+    reset.dataset.f = 'resetpic'
+    reset.addEventListener('click', () => { tr.value = '0'; br.value = '0'; ct2.value = '0'; rc.value = 'none'; rot.value = '0'; ct.value = cr.value = cb.value = cl.value = '0'; width.value = '100' })
     const rep = el('button', 'ghost small', 'Replace the picture')
     rep.type = 'button'
     rep.dataset.f = 'replace'
     rep.addEventListener('click', () => this.pickImage(true))
     const body = el('div', 'rd-fields')
-    body.append(field('Width (% of the line)', width), field('Rotate (degrees)', rot), field('Text wrapping', wrap), field('Crop top (%)', ct), field('Crop right (%)', cr), field('Crop bottom (%)', cb), field('Crop left (%)', cl), field('Border width (px)', bw), field('Border color', bc), field('Alt text', alt), rep)
+    body.append(field('Width (% of the line)', width), field('Rotate (degrees)', rot), field('Text wrapping', wrap), field('Crop top (%)', ct), field('Crop right (%)', cr), field('Crop bottom (%)', cb), field('Crop left (%)', cl), field('Transparency (%)', tr), field('Brightness (-100 to 100)', br), field('Contrast (-100 to 100)', ct2), field('Recolor', rc), field('Reset the picture', reset), field('Border width (px)', bw), field('Border color', bc), field('Alt text', alt), rep)
     this.dialog('Picture options', body, () => {
       const k = cropOf({ t: +ct.value, r: +cr.value, b: +cb.value, l: +cl.value })
       let ratio = a.ratio
@@ -608,6 +637,7 @@ export function installExtras(Session) {
         rotate: Math.max(-360, Math.min(360, Math.round(+rot.value || 0))),
         wrap: wrap.value,
         crop: k,
+        adjust: adjustOf({ tr: +tr.value, br: +br.value, ct: +ct2.value, rc: rc.value }),
         ratio,
         border: +bw.value > 0 ? { width: +bw.value, color: bc.value } : null,
         alt: alt.value,

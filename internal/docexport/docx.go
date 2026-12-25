@@ -422,7 +422,15 @@ func (d *docxOut) table(n *Node, doc *Node) {
 		return
 	}
 	wide := int(d.contentIn*twip) / cols
-	d.body.WriteString(`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>`)
+	tj := ""
+	if a := n.str("talign"); a == "center" || a == "right" {
+		tj = `<w:jc w:val="` + a + `"/>`
+	}
+	tw := `<w:tblW w:w="0" w:type="auto"/>`
+	if pc := n.num("twidth", 0); pc >= 10 && pc < 100 {
+		tw = fmt.Sprintf(`<w:tblW w:w="%d" w:type="pct"/>`, int(pc*50))
+	}
+	d.body.WriteString(`<w:tbl><w:tblPr>` + tw + tj + `<w:tblBorders>`)
 	for _, e := range []string{"top", "left", "bottom", "right", "insideH", "insideV"} {
 		fmt.Fprintf(&d.body, `<w:%s w:val="single" w:sz="4" w:space="0" w:color="808080"/>`, e)
 	}
@@ -441,6 +449,13 @@ func (d *docxOut) table(n *Node, doc *Node) {
 			}
 			if c.Type == "tableHeader" {
 				pr += `<w:shd w:val="clear" w:color="auto" w:fill="F1F3F4"/>`
+			}
+			if px, ok := c.Attrs["pad"].(float64); ok && px >= 0 {
+				tw := int(px * 15)
+				pr += fmt.Sprintf(`<w:tcMar><w:top w:w="%d" w:type="dxa"/><w:left w:w="%d" w:type="dxa"/><w:bottom w:w="%d" w:type="dxa"/><w:right w:w="%d" w:type="dxa"/></w:tcMar>`, tw, tw, tw, tw)
+			}
+			if va := c.str("valign"); va == "middle" || va == "bottom" {
+				pr += `<w:vAlign w:val="` + map[string]string{"middle": "center", "bottom": "bottom"}[va] + `"/>`
 			}
 			d.body.WriteString(`<w:tc><w:tcPr>` + pr + `</w:tcPr>`)
 			wrote := false

@@ -22,6 +22,16 @@ export const TableExtras = Extension.create({
             parseHTML: (el) => el.getAttribute('data-shade'),
             renderHTML: (a) => (a.shade && COLOR.test(a.shade) ? { 'data-shade': a.shade, style: `background-color:${a.shade}` } : {}),
           },
+          valign: {
+            default: null,
+            parseHTML: (el) => (['top', 'middle', 'bottom'].includes(el.getAttribute('data-valign')) ? el.getAttribute('data-valign') : null),
+            renderHTML: (a) => (['top', 'middle', 'bottom'].includes(a.valign) ? { 'data-valign': a.valign, style: `vertical-align:${a.valign}` } : {}),
+          },
+          pad: {
+            default: null,
+            parseHTML: (el) => (+el.getAttribute('data-pad') >= 0 && el.hasAttribute('data-pad') ? Math.min(40, +el.getAttribute('data-pad')) : null),
+            renderHTML: (a) => (typeof a.pad === 'number' && a.pad >= 0 ? { 'data-pad': String(Math.min(40, a.pad)), style: `padding:${Math.min(40, a.pad)}px` } : {}),
+          },
           border: {
             default: null,
             parseHTML: (el) => {
@@ -45,6 +55,16 @@ export const TableExtras = Extension.create({
       {
         types: ['table'],
         attributes: {
+          talign: {
+            default: null,
+            parseHTML: (el) => (['left', 'center', 'right'].includes(el.getAttribute('data-talign')) ? el.getAttribute('data-talign') : null),
+            renderHTML: (a) => (a.talign === 'center' ? { 'data-talign': 'center', style: 'margin-left:auto;margin-right:auto' } : a.talign === 'right' ? { 'data-talign': 'right', style: 'margin-left:auto;margin-right:0' } : a.talign === 'left' ? { 'data-talign': 'left' } : {}),
+          },
+          twidth: {
+            default: null,
+            parseHTML: (el) => (+el.getAttribute('data-twidth') >= 10 && +el.getAttribute('data-twidth') <= 100 ? +el.getAttribute('data-twidth') : null),
+            renderHTML: (a) => (typeof a.twidth === 'number' && a.twidth >= 10 && a.twidth < 100 ? { 'data-twidth': String(a.twidth), style: `width:${a.twidth}%` } : {}),
+          },
           pinHeader: {
             default: false,
             parseHTML: (el) => el.hasAttribute('data-pin'),
@@ -73,7 +93,18 @@ export const TableExtras = Extension.create({
           decorations(state) {
             let ds = null
             state.doc.forEach((n, off) => {
-              if (n.type.name === 'table' && n.attrs.pinHeader) (ds = ds || []).push(Decoration.node(off, off + n.nodeSize, { 'data-pin': '' }))
+              if (n.type.name !== 'table') return
+              const a = {}
+              if (n.attrs.pinHeader) a['data-pin'] = ''
+              // the table's width and its place on the page sit on the wrapper, the box that holds the table
+              const w = typeof n.attrs.twidth === 'number' && n.attrs.twidth >= 10 && n.attrs.twidth < 100 ? n.attrs.twidth : null
+              const al = n.attrs.talign
+              const css = []
+              if (w) css.push(`width:${w}%`)
+              if (al === 'center') css.push('margin-left:auto;margin-right:auto')
+              else if (al === 'right') css.push('margin-left:auto;margin-right:0')
+              if (css.length) { a.style = css.join(';'); a['data-talign'] = al || '' }
+              if (Object.keys(a).length) (ds = ds || []).push(Decoration.node(off, off + n.nodeSize, a))
             })
             return ds ? DecorationSet.create(state.doc, ds) : null
           },
@@ -118,6 +149,16 @@ export const TableExtras = Extension.create({
         }
         if (!list.length) return false
         if (dispatch) for (const c of list) tr.setNodeMarkup(c.pos, undefined, { ...c.node.attrs, ...patch })
+        return true
+      },
+      // left, center or right for the whole table the caret is in (null is the default)
+      setTableAlign: (v, width) => ({ state, tr, dispatch }) => {
+        const t = tableAt(state)
+        if (!t) return false
+        const next = { ...t.node.attrs }
+        if (v !== undefined && v !== '') next.talign = ['left', 'center', 'right'].includes(v) ? v : null
+        if (width !== undefined) next.twidth = typeof width === 'number' && width >= 10 && width < 100 ? width : null
+        if (dispatch) tr.setNodeMarkup(t.pos, undefined, next)
         return true
       },
       togglePinHeader: () => ({ state, tr, dispatch }) => {
@@ -225,6 +266,25 @@ export function cropOf(c) {
   return k.t || k.r || k.b || k.l ? k : null
 }
 
+// Picture adjustments (Docs, Image options, Recolor and Adjustments): transparency, brightness and contrast as percentages and one recolor, drawn with a CSS filter
+export const RECOLORS = [['none', 'No recolor'], ['grayscale', 'Grayscale'], ['sepia', 'Sepia'], ['invert', 'Negative']]
+export function adjustOf(a) {
+  if (!a || typeof a !== 'object') return null
+  const k = { tr: num(+a.tr, 0, 100), br: num(+a.br, -100, 100), ct: num(+a.ct, -100, 100), rc: RECOLORS.some((r) => r[0] === a.rc && r[0] !== 'none') ? a.rc : null }
+  return k.tr || k.br || k.ct || k.rc ? k : null
+}
+export function adjustCss(a) {
+  const k = adjustOf(a)
+  if (!k) return ''
+  const f = []
+  if (k.br) f.push(`brightness(${(100 + k.br) / 100})`)
+  if (k.ct) f.push(`contrast(${(100 + k.ct) / 100})`)
+  if (k.rc === 'grayscale') f.push('grayscale(1)')
+  if (k.rc === 'sepia') f.push('sepia(1)')
+  if (k.rc === 'invert') f.push('invert(1)')
+  return (f.length ? `filter:${f.join(' ')};` : '') + (k.tr ? `opacity:${(100 - k.tr) / 100}` : '')
+}
+
 export const HearthImage = Image.extend({
   addAttributes() {
     return {
@@ -249,6 +309,17 @@ export const HearthImage = Image.extend({
         rendered: false,
       },
       ratio: { default: null, parseHTML: (el) => +el.getAttribute('data-ratio') || null, rendered: false },
+      adjust: {
+        default: null,
+        parseHTML: (el) => {
+          try {
+            return adjustOf(JSON.parse(el.getAttribute('data-adjust') || 'null'))
+          } catch (_) {
+            return null
+          }
+        },
+        rendered: false,
+      },
       border: {
         default: null,
         parseHTML: (el) => {
@@ -281,8 +352,11 @@ export const HearthImage = Image.extend({
       data['data-border'] = JSON.stringify({ width: w, color: c })
       css.push(`border:${w}px solid ${c}`)
     }
+    const adj = adjustOf(a.adjust)
+    if (adj) data['data-adjust'] = JSON.stringify(adj)
     const img = { src: a.src, alt: a.alt || null, title: a.title || null, ...data }
     if (!crop) {
+      if (adj) css.push(adjustCss(adj))
       if (a.width) css.push(`width:${a.width}`)
       return ['img', { ...img, style: css.join(';') || null }]
     }
@@ -295,9 +369,82 @@ export const HearthImage = Image.extend({
     if (a.wrap && a.wrap !== 'inline') outer['data-wrap'] = a.wrap
     if (a.align) outer['data-align'] = a.align
     if (a.rotate) outer['data-rotate'] = String(a.rotate)
-    return ['span', outer, ['img', { ...img, 'data-crop': JSON.stringify(crop), 'data-ratio': String(ratio), 'data-wrap': null, 'data-align': null, 'data-border': null }]]
+    return ['span', outer, ['img', { ...img, 'data-crop': JSON.stringify(crop), 'data-ratio': String(ratio), style: adj ? adjustCss(adj) : null, 'data-wrap': null, 'data-align': null, 'data-border': null }]]
   },
   parseHTML() {
     return [{ tag: 'span.rd-crop > img[src]' }, { tag: 'img[src]' }]
+  },
+})
+
+// ---- collapsing a heading's content (Docs, pageless: the triangle beside a heading, and expand or collapse every heading) ----------
+// Folded headings are view state, never saved: the plugin remembers the headings by position and maps them through every edit. Only a pageless view folds.
+export const foldKey = new PluginKey('hearthFold')
+export const FoldHeadings = Extension.create({
+  name: 'foldHeadings',
+  addCommands() {
+    return {
+      toggleFold: (pos) => ({ tr, dispatch }) => { if (dispatch) dispatch(tr.setMeta(foldKey, { toggle: pos })); return true },
+      // every heading of one level (or of every level when level is 0), folded or open
+      foldAll: (level, fold) => ({ tr, dispatch }) => { if (dispatch) dispatch(tr.setMeta(foldKey, { all: level, fold })); return true },
+    }
+  },
+  addProseMirrorPlugins() {
+    const editor = this.editor
+    const pageless = () => {
+      const h = editor.view && editor.view.dom && editor.view.dom.closest('.rd')
+      return !!(h && (h.classList.contains('rd-pageless') || h.querySelector('.rd-pageless')))
+    }
+    return [
+      new Plugin({
+        key: foldKey,
+        state: {
+          init: () => new Set(),
+          apply(tr, old) {
+            let set = old
+            if (tr.docChanged) set = new Set([...old].map((p) => tr.mapping.map(p)))
+            const m = tr.getMeta(foldKey)
+            if (m) {
+              set = new Set(set)
+              if (m.toggle !== undefined) set.has(m.toggle) ? set.delete(m.toggle) : set.add(m.toggle)
+              else tr.doc.descendants((n, pos) => {
+                if (n.type.name === 'heading' && (!m.all || n.attrs.level === m.all)) m.fold ? set.add(pos) : set.delete(pos)
+                return n.type.name === 'doc'
+              })
+            }
+            return set
+          },
+        },
+        props: {
+          decorations(state) {
+            if (!pageless()) return null
+            const folded = foldKey.getState(state)
+            const ds = []
+            let hide = null
+            state.doc.forEach((n, off) => {
+              if (n.type.name === 'heading') {
+                if (hide && n.attrs.level <= hide) hide = null
+                const open = !folded.has(off)
+                ds.push(Decoration.widget(off + 1, () => {
+                  const b = document.createElement('button')
+                  b.type = 'button'
+                  b.className = 'rd-fold'
+                  b.contentEditable = 'false'
+                  b.setAttribute('aria-label', open ? 'Collapse this heading' : 'Expand this heading')
+                  b.setAttribute('aria-expanded', String(open))
+                  b.textContent = open ? '\u25be' : '\u25b8'
+                  b.addEventListener('mousedown', (ev) => ev.preventDefault())
+                  b.addEventListener('click', () => editor.commands.toggleFold(off))
+                  return b
+                }, { side: -1, key: 'fold' + off + open }))
+                if (!open && !hide) hide = n.attrs.level
+                return
+              }
+              if (hide) ds.push(Decoration.node(off, off + n.nodeSize, { class: 'rd-folded' }))
+            })
+            return ds.length ? DecorationSet.create(state.doc, ds) : null
+          },
+        },
+      }),
+    ]
   },
 })

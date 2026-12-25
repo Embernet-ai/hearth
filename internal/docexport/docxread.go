@@ -418,12 +418,38 @@ func (d *docxIn) markSection(out *[]*Node) { d.secStart = len(*out) }
 
 func (d *docxIn) table(t *el) *Node {
 	tbl := &Node{Type: "table"}
+	if j := t.find("tblPr").find("jc").a("val"); j == "center" || j == "right" {
+		tbl.Attrs = map[string]any{"talign": j}
+	}
+	if w := t.find("tblPr").find("tblW"); w != nil && w.a("type") == "pct" {
+		if v, err := strconv.ParseFloat(w.a("w"), 64); err == nil && v/50 >= 10 && v/50 < 100 {
+			if tbl.Attrs == nil {
+				tbl.Attrs = map[string]any{}
+			}
+			tbl.Attrs["twidth"] = v / 50
+		}
+	}
 	for _, tr := range t.all("tr") {
 		row := &Node{Type: "tableRow"}
 		for _, tc := range tr.all("tc") {
 			cell := &Node{Type: "tableCell"}
 			if gs, err := strconv.Atoi(tc.find("tcPr").find("gridSpan").a("val")); err == nil && gs > 1 {
 				cell.Attrs = map[string]any{"colspan": float64(gs)}
+			}
+			setCell := func(k string, v any) {
+				if cell.Attrs == nil {
+					cell.Attrs = map[string]any{}
+				}
+				cell.Attrs[k] = v
+			}
+			switch tc.find("tcPr").find("vAlign").a("val") {
+			case "center":
+				setCell("valign", "middle")
+			case "bottom":
+				setCell("valign", "bottom")
+			}
+			if l, err := strconv.ParseFloat(tc.find("tcPr").find("tcMar").find("left").a("w"), 64); err == nil && l >= 0 && l/15 <= 40 {
+				setCell("pad", l/15)
 			}
 			sub := &docxIn{b: d.b, files: d.files, rels: d.rels, styles: d.styles, numFmt: d.numFmt, notes: d.notes}
 			blocks := sub.blocks(tc)

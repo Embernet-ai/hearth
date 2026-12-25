@@ -2314,3 +2314,14 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 /* a run of bordered paragraphs that asked for a rule between them (Format, Paragraph borders and shading, Between paragraphs) */
 .rd-doc [data-pbm] + [data-pbm] { border-top: var(--pbm); }
 .rd-doc p[data-pb], .rd-doc h1[data-pb], .rd-doc h2[data-pb], .rd-doc h3[data-pb], .rd-doc h4[data-pb], .rd-doc h5[data-pb], .rd-doc h6[data-pb] { box-sizing: border-box; }
+/* the comments panel: search, filter and minimize (Docs, View, Comments) */
+.rd-cfilter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.rd-cfilter input[type=search] { flex: 1 1 100%; min-width: 0; }
+.rd-thread-min .rd-msg ~ .rd-msg, .rd-thread-min input[aria-label="Reply"], .rd-thread-min .row, .rd-thread-min .rd-assigned, .rd-thread-min .rd-assist-note { display: none; }
+.rd-thread-min .rd-cbody { max-height: 1.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-thread:focus-visible { outline: 2px solid #1a73e8; outline-offset: 1px; }
+/* the outline's remove button, and folding a heading in a pageless document */
+.rd-ol-row { display: flex; align-items: center; gap: 4px; } .rd-ol-row > a { flex: 1 1 auto; min-width: 0; } .rd-ol-x { visibility: hidden; padding: 0 6px; } .rd-ol-row:hover .rd-ol-x, .rd-ol-x:focus-visible { visibility: visible; }
+.rd-doc .rd-fold { position: absolute; margin-left: -22px; width: 18px; height: 18px; padding: 0; border: 0; background: transparent; color: #5f6368; cursor: pointer; font-size: 13px; line-height: 18px; opacity: 0; }
+.rd-doc h1:hover > .rd-fold, .rd-doc h2:hover > .rd-fold, .rd-doc h3:hover > .rd-fold, .rd-doc h4:hover > .rd-fold, .rd-doc h5:hover > .rd-fold, .rd-doc h6:hover > .rd-fold, .rd-doc .rd-fold:focus-visible, .rd-doc .rd-fold[aria-expanded="false"] { opacity: 1; }
+.rd-doc .rd-folded { display: none; }

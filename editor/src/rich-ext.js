@@ -44,7 +44,7 @@ import { Find, TableOfContents, CommentMark } from './features.js'
 import { SuggestInsert, SuggestDelete } from './suggest.js'
 import { RichDocument, PageBreak, SectionBreak, ColumnBreak, Columns, Footnote } from './layout-nodes.js'
 import { ParaFormat } from './indent.js'
-import { HearthImage, TableExtras } from './extras2.js'
+import { HearthImage, TableExtras, FoldHeadings } from './extras2.js'
 import { SignField } from './esign.js'
 import { Chip, Equation, Captions, Bibliography, Drawing, Video, Linked } from './extras3.js'
 import { Listen } from './listen.js'
@@ -110,6 +110,7 @@ export function richExtensions(opts = {}) {
     LetterSpacing,
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
     ParaFormat,
+    FoldHeadings,
     Subscript,
     Superscript,
     Table.configure({ resizable: true }),

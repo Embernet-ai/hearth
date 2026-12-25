@@ -979,14 +979,16 @@ type page struct {
 	// BodyHTML is the rendered body. It is template.HTML, which is the one
 	// place typed text reaches a page unescaped, and it is safe only because
 	// the renderer escapes everything first and emits no tag it did not write.
-	BodyHTML  template.HTML
-	History   []*docs.Version
-	Diff      []docs.DiffOp
-	DiffFrom  *docs.Version
-	DiffTo    *docs.Version
-	Checklist []docs.ChecklistItem
-	Progress  docs.ChecklistProgress
-	Templates []docs.Template
+	BodyHTML template.HTML
+	History  []*docs.Version
+	// ShowArchived is the history page listing the archived versions instead of the live ones.
+	ShowArchived bool
+	Diff         []docs.DiffOp
+	DiffFrom     *docs.Version
+	DiffTo       *docs.Version
+	Checklist    []docs.ChecklistItem
+	Progress     docs.ChecklistProgress
+	Templates    []docs.Template
 	// ChecklistOpen re-opens the Add-a-step popover after a redirect, so
 	// adding several steps in a row does not mean re-clicking Add each time.
 	// Not a persistent flag -- read once from ?checklist=open, same shape as
@@ -1616,6 +1618,8 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /documents/{id}/activity.json", s.getActivityJSON)
 	authed.HandleFunc("POST /documents/{id}/restore/{version}", s.restoreVersion)
 	authed.HandleFunc("POST /documents/{id}/versions/{version}/name", s.nameVersion)
+	authed.HandleFunc("POST /documents/{id}/history/archive", s.archiveVersions)
+	authed.HandleFunc("POST /documents/{id}/history/unarchive", s.unarchiveVersions)
 	authed.HandleFunc("POST /documents/{id}/versions/{version}/copy", s.copyVersion)
 	authed.HandleFunc("GET /documents/export-all", s.getExportAll)
 	authed.HandleFunc("GET /documents/{id}/export/{format}", s.getExport)

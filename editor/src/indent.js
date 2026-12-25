@@ -5,6 +5,7 @@
 //   lineHeight  line spacing as a multiple of the type size (1, 1.15, 1.5, 2),
 //   spaceBefore, spaceAfter  points of space above and below the paragraph,
 //   keepNext, keepLines  keep the paragraph on the page of the next one, and keep its own lines on one page,
+//   outline     'off' keeps a heading out of the outline pane, 'on' puts a plain paragraph in it (Docs, Add to document outline),
 //   singles     true lets one line of it stand alone at a page end (the default keeps two),
 //   pb          a border: { s: sides among t b l r and m (between two bordered paragraphs), w: px, k: solid dashed or dotted, c: color },
 //   pshade      a background color, ppad padding in points,
@@ -150,6 +151,11 @@ export const ParaFormat = Extension.create({
             default: null,
             parseHTML: (el) => (['title', 'subtitle'].includes(el.getAttribute('data-pstyle')) ? el.getAttribute('data-pstyle') : null),
             renderHTML: (a) => (a.pstyle === 'title' || a.pstyle === 'subtitle' ? { 'data-pstyle': a.pstyle } : {}),
+          },
+          outline: {
+            default: null,
+            parseHTML: (el) => (['on', 'off'].includes(el.getAttribute('data-outline')) ? el.getAttribute('data-outline') : null),
+            renderHTML: (a) => (a.outline === 'on' || a.outline === 'off' ? { 'data-outline': a.outline } : {}),
           },
           keepNext: {
             default: null,
