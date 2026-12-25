@@ -43,6 +43,7 @@ const pages = {
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--no-sandbox'] });
 const results = [];
 let failed = 0;
+let savedNotify = 'all'; // what the server says the person saved for every conversation
 
 async function open(width, height, route, posts) {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: width < 800, permissions: ['clipboard-read', 'clipboard-write'] });
@@ -57,7 +58,7 @@ async function open(width, height, route, posts) {
     if (u.pathname.startsWith('/chat/api/')) {
       if (req.method() === 'POST') { posts.push({ path: u.pathname, body: req.postData() ?? '' }); return r.fulfill({ json: u.pathname.endsWith('/media') ? { id: 'm1', kind: 'image', name: 'pasted.png' } : { ok: true } }); }
       if (u.pathname.endsWith('/replies')) return r.fulfill({ json: { messages: [] } });
-      if (u.pathname.endsWith('/channels')) return r.fulfill({ json: { channels: channels.Channels.map((c) => ({ id: c.ID, name: c.Name, topic: c.Topic, private: false, member: true, unread: 0, kind: c.Kind, room: false, system: false, restricted: false, canPost: true, peers: c.Peers ?? [], slug: c.Slug, notify: 'all' })) } });
+      if (u.pathname.endsWith('/channels')) return r.fulfill({ json: { channels: channels.Channels.map((c) => ({ id: c.ID, name: c.Name, topic: c.Topic, private: false, member: true, unread: 0, kind: c.Kind, room: false, system: false, restricted: false, canPost: true, peers: c.Peers ?? [], slug: c.Slug, notify: savedNotify })) } });
       if (u.pathname.endsWith('/messages')) return r.fulfill({ json: { messages: MSGS, more: false } });
       if (u.pathname.endsWith('/settings')) return r.fulfill({ json: { maxImageMb: 25, maxVideoMb: 500, maxVoiceSecs: 600, gifRating: 'r', gifEnabled: true, admin: false } });
       if (u.pathname.endsWith('/people')) return r.fulfill({ json: { people: [] } });
@@ -154,6 +155,13 @@ for (const theme of ['day', 'dark']) for (const [w, h] of [[1440, 900], [390, 84
     const until = new Date(JSON.parse(mute.body).until).getTime() - Date.now();
     assert.ok(until > 7.9 * 3600000 && until < 8.1 * 3600000, 'for eight hours');
   });
+
+  savedNotify = 'mentions';
+  await run(`Chat ${tag}: the bell shows what was saved after a reload, not all messages`, w, h, '/channels/ch1', async (p) => {
+    await p.getByRole('button', { name: /^Notifications for this conversation: Only when I am named/ }).waitFor();
+    assert.ok(await p.locator('.ib.bell.mentions .bdot').count(), 'the saved mentions-only state is on the bell');
+  });
+  savedNotify = 'all';
 
   await run(`Chat ${tag}: a message opens its menu whole in the window, with every action`, w, h, '/channels/ch1', async (p, posts) => {
     await dark(p);
