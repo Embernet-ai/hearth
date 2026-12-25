@@ -160,6 +160,9 @@ const (
 	// and after hold the nickname (an empty one means none), and the actor is who changed it.
 	ActionChatNickname = "chat.nickname"
 
+	// ActionMessageRemove is an admin taking messages out of every channel, as the product's own soft delete does (hearthctl message-remove).
+	ActionMessageRemove = "message.remove"
+
 	// ActionBlocklistAdd and ActionBlocklistRemove are a person or a company put on the block list, or taken off it.
 	// The entity is the block list entry; after holds what it covers and the reason, before holds the same on a removal.
 	ActionBlocklistAdd    = "blocklist.add"

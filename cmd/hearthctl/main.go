@@ -137,6 +137,8 @@ func main() {
 		err = runCalendarView(ctx, os.Args[2:])
 	case "channel-remove":
 		err = runChannelRemove(ctx, os.Args[2:])
+	case "message-remove":
+		err = runMessageRemove(ctx, os.Args[2:])
 	case "groups-sync":
 		err = runGroupsSync(ctx, os.Args[2:])
 	case "ooo-sync":
@@ -207,6 +209,7 @@ func usage() {
   crm-archive -as EMAIL -contact ID [-company ID] [-deal ID] [-restore] [-apply]  archive records with that person's own access, optionally restoring each after (dry run by default)
   calendar-view -as EMAIL [-from D] [-to D] [-kind event]  list what a person's Calendar page shows for a window, read only
   channel-remove -as ADMIN -channel ID -reason WHY [-apply]  archive a channel so it is in no list, audited, dry run by default
+  message-remove -as ADMIN -author EMAIL -reason WHY [-apply]  remove every message a person wrote, the product's own soft delete, audited, dry run by default
   ooo-sync [-domain D]               read each person's Google out-of-office (Calendar and Gmail) so they owe no daily report while out
   groups-sync -config FILE [-apply]  make Google Workspace group members follow Hearth teams and departments (dry run by default)
   blob-migrate [-apply]  copy every object from the store in HEARTH_SRC_* into the configured one and prove it (dry run by default, see docs/storage/migrating.md)
