@@ -298,8 +298,11 @@
   .en-fab__rowname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .en-fab__state { flex: none; color: var(--en-ink-faint); font-size: var(--en-fs-xs); font-weight: 600; }
   .en-fab__row[aria-checked='true'] .en-fab__state { color: var(--en-ember-ink); }
-  /* the tab: a short, tall triangle on the screen edge, base on the edge and point toward the page */
-  .en-fab__tab { position: absolute; top: 50%; right: calc(var(--en-s3) * -1); width: 24px; height: 64px; padding: 0; border: 0; background: color-mix(in srgb, var(--en-ink) 34%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); clip-path: polygon(100% 0, 100% 100%, 0 50%); transform: translate(8px, -50%); opacity: 0; pointer-events: none; cursor: pointer; transition: opacity 220ms ease, transform 220ms ease; touch-action: none; }
+  /* the tab: a skinny, flat, long, see-through rectangle on the screen edge with a small triangle in it pointing toward the page.
+     The button is a 44 px wide touch target with no look of its own; the rectangle inside it is the only thing drawn. */
+  .en-fab__tab { position: absolute; top: 50%; right: calc(var(--en-s3) * -1); width: 44px; height: 120px; padding: 0; border: 0; background: transparent; transform: translate(12px, -50%); opacity: 0; pointer-events: none; cursor: pointer; transition: opacity 220ms ease, transform 220ms ease; touch-action: none; }
+  .en-fab__tabbar { position: absolute; top: var(--en-s4); bottom: var(--en-s4); right: 0; width: 12px; border-radius: var(--en-r-sm) 0 0 var(--en-r-sm); background: color-mix(in srgb, var(--en-ink) 16%, transparent); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+  .en-fab__tabbar::after { content: ''; position: absolute; top: 50%; left: 2px; width: 6px; height: 12px; background: color-mix(in srgb, var(--en-ink) 55%, transparent); clip-path: polygon(100% 0, 100% 100%, 0 50%); transform: translateY(-50%); }
   .en-fab[data-state='hidden'] .en-fab__btn { transform: translateX(calc(100% + var(--en-s4))); opacity: 0; pointer-events: none; }
   .en-fab[data-state='hidden'] .en-fab__tab { opacity: 1; pointer-events: auto; transform: translate(0, -50%); }
   @media (prefers-reduced-motion: reduce) { .en-fab__btn, .en-fab__tab { transition: none; } }

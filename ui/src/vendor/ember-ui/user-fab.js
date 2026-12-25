@@ -85,6 +85,7 @@ function build(bar) {
   exitRow.append(icon('exit'), el('span', 'en-fab__rowname')); exitRow.lastChild.textContent = label('signOut');
   menu.append(head, notesRow, themeRow, exitRow);
   const tab = el('button', 'en-fab__tab', { type: 'button', 'aria-label': label('tab'), 'data-fab': 'tab' });
+  tab.appendChild(el('span', 'en-fab__tabbar', { 'aria-hidden': 'true' }));
   root.append(menu, btn, tab);
 
   let state = 'shown', timer = 0, info = read(bar);
