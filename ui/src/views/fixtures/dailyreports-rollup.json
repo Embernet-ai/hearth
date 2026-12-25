@@ -336,6 +336,7 @@
      "Mentions": null,
      "OrgID": "",
      "ParentID": null,
+     "Pinned": false,
      "Reactions": null,
      "Replies": 0
     }
