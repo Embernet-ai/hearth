@@ -1140,6 +1140,9 @@ func (e *Eval) call(n *node) Val {
 	if v, ok := e.callNamed(n); ok {
 		return v
 	}
+	if v, ok := e.customCall(n); ok {
+		return v
+	}
 	return errv(ErrName)
 }
 

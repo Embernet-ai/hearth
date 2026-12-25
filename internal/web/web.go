@@ -93,6 +93,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/rules"
 	"github.com/Embernet-ai/hearth/internal/schedule"
 	"github.com/Embernet-ai/hearth/internal/scim"
+	"github.com/Embernet-ai/hearth/internal/scripting"
 	"github.com/Embernet-ai/hearth/internal/search"
 	"github.com/Embernet-ai/hearth/internal/sheetnotify"
 	"github.com/Embernet-ai/hearth/internal/sheetpub"
@@ -242,6 +243,7 @@ type Server struct {
 	hub           *realtime.Hub
 	collab        *collab.Engine
 	sheetNotify   *sheetnotify.Service
+	scripts       *scripting.Service
 	// bodyPush sends an edited document's body to the system that keeps a copy (EmberOps) a few seconds after the last edit.
 	bodyPush *debouncedPush
 	pushOnce sync.Once
@@ -356,7 +358,9 @@ type Deps struct {
 	Collab *collab.Engine
 	// SheetNotify keeps the trigger history of a sheet's conditional notifications. Nil answers an empty history.
 	SheetNotify *sheetnotify.Service
-	Comments    *comments.Service
+	// Scripts runs the scripts and add-ons of sheets and documents. Nil switches them off.
+	Scripts  *scripting.Service
+	Comments *comments.Service
 	// Notes is quick notes.
 	Notes *quicknotes.Service
 	// DLP is the data loss prevention rules.
@@ -492,7 +496,7 @@ func New(d Deps) (*Server, error) {
 		scim:       d.SCIM,
 		inboundKey: d.InboundKey, mailReady: d.MailReady, baseURL: d.BaseURL,
 		version: d.Version,
-		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, sheetNotify: d.SheetNotify, comments: d.Comments, notes: d.Notes, sites: d.Sites, dlp: d.DLP, deckqa: d.DeckQA, deckpub: d.DeckPub, sheetpub: d.SheetPub, esign: d.ESign, oidc: d.OIDC,
+		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, scripts: d.Scripts, sheetNotify: d.SheetNotify, comments: d.Comments, notes: d.Notes, sites: d.Sites, dlp: d.DLP, deckqa: d.DeckQA, deckpub: d.DeckPub, sheetpub: d.SheetPub, esign: d.ESign, oidc: d.OIDC,
 		oidcName: d.OIDCName, hideLocalLogin: d.HideLocalLogin,
 		notifyDB: d.NotifyDB, searchDB: d.NotifyDB, workerOn: d.WorkerOn, log: d.Log,
 	}
@@ -2120,6 +2124,21 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /slides/{id}/unpublish", s.postDeckUnpublish)
 	authed.HandleFunc("POST /slides/{id}/qa/{act}", s.postDeckQAAct)
 	authed.HandleFunc("POST /slides/{id}/title", s.postDeckTitle)
+	authed.HandleFunc("GET /script-frame/{fid}", s.getScriptFrame)
+	authed.HandleFunc("GET /addons", s.getAddons)
+	authed.HandleFunc("POST /addons", s.postAddon)
+	authed.HandleFunc("DELETE /addons/{aid}", s.deleteAddon)
+	authed.HandleFunc("POST /addons/{aid}/install", s.postAddonInstall)
+	authed.HandleFunc("DELETE /addons/{aid}/install", s.deleteAddonInstall)
+	authed.HandleFunc("GET /scripts/{id}", s.getScripts)
+	authed.HandleFunc("PUT /scripts/{id}", s.putScripts)
+	authed.HandleFunc("POST /scripts/{id}/run", s.postScriptRun)
+	authed.HandleFunc("POST /scripts/{id}/grants", s.postScriptGrants)
+	authed.HandleFunc("GET /scripts/{id}/runs", s.getScriptRuns)
+	authed.HandleFunc("GET /scripts/{id}/triggers", s.getScriptTriggers)
+	authed.HandleFunc("POST /scripts/{id}/triggers", s.postScriptTrigger)
+	authed.HandleFunc("DELETE /scripts/{id}/triggers/{tid}", s.deleteScriptTrigger)
+	authed.HandleFunc("POST /scripts/{id}/event", s.postScriptEvent)
 	authed.HandleFunc("GET /collab/{id}/open", s.collabOpen)
 	authed.HandleFunc("GET /collab/{id}/ops", s.collabOps)
 	authed.HandleFunc("POST /collab/{id}/ops", s.collabSubmit)

@@ -29,6 +29,10 @@ type Resolver struct {
 	Range func(ctx context.Context, ref, rng string) ([][]any, error)
 	// Ask puts a prompt to Hearth's own assistant.
 	Ask func(ctx context.Context, prompt string) (string, error)
+	// Customs are the functions the sheet's script defines, and Custom runs one: name in capitals, each argument a JSON value (a number, boolean, text,
+	// or a list of rows for a range); it answers rows of values. A script that fails answers ErrBad, which the cell shows as #VALUE!.
+	Customs []string
+	Custom  func(ctx context.Context, name string, args []string) ([][]any, error)
 }
 
 // ErrNoSource is a request the server has nothing to answer with (the assistant is off, say).
@@ -41,6 +45,8 @@ func (r *Resolver) Answer(ctx context.Context, q Request) Answer {
 	switch {
 	case err == nil && len(rows) > 0:
 		a.Rows = rows
+	case err != nil && strings.HasPrefix(q.Fn, CustomPrefix):
+		a.Err = ErrParse // a script that failed, as Google shows #ERROR!
 	case errors.Is(err, ErrBad):
 		a.Err = ErrValue
 	case err != nil && q.Fn == "IMPORTRANGE":
@@ -57,6 +63,12 @@ func (r *Resolver) rows(ctx context.Context, q Request) ([][]any, error) {
 			return strings.TrimSpace(q.Args[i])
 		}
 		return ""
+	}
+	if strings.HasPrefix(q.Fn, CustomPrefix) {
+		if r.Custom == nil {
+			return nil, ErrNoSource
+		}
+		return r.Custom(ctx, strings.TrimPrefix(q.Fn, CustomPrefix), q.Args)
 	}
 	switch q.Fn {
 	case "IMPORTRANGE":
@@ -750,6 +762,7 @@ func importFeed(body []byte, query string, headers bool, n int) ([][]any, error)
 // request), and leaves the answers on g, so an export shows the cells as the page does.
 func ResolveFeeds(ctx context.Context, g *Grid, r *Resolver) *Feeds {
 	f := NewFeeds()
+	f.SetCustoms(r.Customs)
 	g.WithFeeds(f)
 	for round := 0; round < 3; round++ {
 		f.want = map[string]Request{}

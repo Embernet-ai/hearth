@@ -94,6 +94,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/rules"
 	"github.com/Embernet-ai/hearth/internal/schedule"
 	"github.com/Embernet-ai/hearth/internal/scim"
+	"github.com/Embernet-ai/hearth/internal/scripting"
 	"github.com/Embernet-ai/hearth/internal/search"
 	"github.com/Embernet-ai/hearth/internal/sheetnotify"
 	"github.com/Embernet-ai/hearth/internal/sheetpub"
@@ -297,6 +298,9 @@ func run() error {
 	// Editing together: documents edit as text, sheets as a grid.
 	collabEngine := collab.New(pools.Web, azSvc, hub, log)
 	collabEngine.Register(docs.KindSheet, sheets.Kind{})
+	// Scripts run as a person; a trigger set up earlier runs as the person who set it, so the service can read anyone's access.
+	scriptSvc := scripting.NewService(pools.Web, collabEngine)
+	scriptSvc.SetSubjects(azSvc.SubjectsFor)
 	collabEngine.Register(docs.KindDeck, slides.Kind{})
 	commentSvc := comments.New(pools.Web, azSvc, hub)
 	deckQASvc := deckqa.New(pools.Web)
@@ -854,7 +858,7 @@ func run() error {
 		Teams:        set.Teams, Audit: auditSvc, SCIM: scimSvc, Authz: azSvc,
 		CRMForms: crmFormsFor(formsClient), CRMMarketing: crmMarketingFor(pools, marketingClient), Audience: audSvc, MailTools: mailToolsSvc, Marketing: marketingClient, Remote: remoteArchive, Forms: formsClient, Social: socialClient, GitHub: github.NewService(pools.Web, githubSealer(box), nil), Tools: toolCards, PhoneURL: tools.PhoneBase(cfg.PhoneURL),
 		Calendar: set.Calendar, DAV: davPW, DAVServer: davServer, Google: googleSvc, Microsoft: msSvc, Connect: connectSvc, MCPConn: mcpConnSvc, ReportAppr: reportappr.New(pools.Web, authSvc), DeptMetrics: deptmetrics.New(pools.Web), ReportRoll: reportroll.New(pools.Web, authSvc), MCPURL: strings.TrimSuffix(cfg.MCPPublicURL.String(), "/") + mcpserver.Path, MCPClientID: "hearth-mcp", MCPAudience: cfg.MCPAudience, MCPRole: cfg.MCPRequiredRole, Box: sealerOf(box),
-		Queue: queue, Relay: relay, Hub: hub, Collab: collabEngine, SheetNotify: sheetNotify, Comments: commentSvc, Notes: quicknotes.New(pools.Web, azSvc), Sites: sitesSvc, DLP: dlp.New(pools.Web), DeckQA: deckQASvc, DeckPub: deckPubSvc, SheetPub: sheetPubSvc, ESign: esignSvc, OIDC: oidcRP,
+		Queue: queue, Relay: relay, Hub: hub, Collab: collabEngine, Scripts: scriptSvc, SheetNotify: sheetNotify, Comments: commentSvc, Notes: quicknotes.New(pools.Web, azSvc), Sites: sitesSvc, DLP: dlp.New(pools.Web), DeckQA: deckQASvc, DeckPub: deckPubSvc, SheetPub: sheetPubSvc, ESign: esignSvc, OIDC: oidcRP,
 		OIDCName: cfg.OIDCName, HideLocalLogin: !cfg.LocalLoginForm,
 		NotifyDB: pools.Web, WorkerOn: cfg.WorkerEnabled,
 		Version:    cfg.Version,
@@ -1073,6 +1077,7 @@ func run() error {
 		}
 		go keepSignaturesReminded(ctx, esignSvc, log)
 		go machineSvc.Run(ctx)
+		go scriptSvc.Loop(ctx)
 		// A meeting whose room has sat empty for three minutes ends by itself, whoever started it and whatever became of them.
 		go meetSvc.RunSweeper(ctx, time.Minute, 3*time.Minute)
 		if uniSvc != nil {
