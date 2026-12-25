@@ -13,7 +13,7 @@ class ChatLogicTest {
     @Test fun othersGetNeither() {
         val a = ChatLogic.actions(mine = false, deleted = false)
         assertFalse(MsgAction.Edit in a)
-        assertEquals(listOf(MsgAction.React, MsgAction.ReplyInThread, MsgAction.CopyText, MsgAction.CopyLink, MsgAction.Pin, MsgAction.MarkUnread, MsgAction.Forward, MsgAction.MakeTask, MsgAction.Delete), a)
+        assertEquals(listOf(MsgAction.React, MsgAction.ReplyInThread, MsgAction.CopyText, MsgAction.CopyLink, MsgAction.Pin, MsgAction.MarkUnread, MsgAction.Forward, MsgAction.MakeTask, MsgAction.MakeEvent, MsgAction.Delete), a)
     }
     @Test fun nonMemberCannotPinOrDeleteOthers() {
         val a = ChatLogic.actions(mine = false, deleted = false, member = false)
@@ -59,4 +59,18 @@ class ChatLogicTest {
         assertEquals("", ChatLogic.nicknameError("a".repeat(40))); assertTrue(ChatLogic.nicknameError("b<en").isNotEmpty()); assertTrue(ChatLogic.nicknameError("a/b").isNotEmpty())
     }
     @Test fun realNameOnlyWhenDifferent() { assertEquals("Real name: Ben Proof", ChatLogic.realNameLine("Benji", "Ben Proof")); assertEquals("", ChatLogic.realNameLine("Ben", "Ben")); assertEquals("", ChatLogic.realNameLine("Ben", "")) }
+    @Test fun eventNeedsTitleAndSaneTimes() {
+        assertEquals("", ChatLogic.eventError("Safety walk", "2026-12-31T09:00", "2026-12-31T10:00"))
+        assertEquals("", ChatLogic.eventError("Safety walk", "2026-12-31T09:00", ""))
+        assertEquals("Give the event a title.", ChatLogic.eventError(" ", "2026-12-31T09:00", ""))
+        assertEquals("Start as 2026-12-31T09:00.", ChatLogic.eventError("x", "tomorrow", ""))
+        assertEquals("End as 2026-12-31T10:00.", ChatLogic.eventError("x", "2026-12-31T09:00", "later"))
+        assertEquals("The event cannot end before it starts.", ChatLogic.eventError("x", "2026-12-31T09:00", "2026-12-31T08:00"))
+    }
+    @Test fun shareNeedsAPersonAndARealDay() {
+        assertEquals("", ChatLogic.shareError("p1", "")); assertEquals("", ChatLogic.shareError("p1", "2026-12-31"))
+        assertEquals("Pick who to share it with.", ChatLogic.shareError("", ""))
+        assertEquals("The last day is a date like 2026-12-31.", ChatLogic.shareError("p1", "soon"))
+        assertEquals(listOf("view", "comment", "edit"), ChatLogic.shareLevels.map { it.first })
+    }
 }

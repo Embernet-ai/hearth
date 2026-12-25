@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -241,6 +242,7 @@ fun CrmTab(act: ComponentActivity, api: Api) {
 }
 
 /** PDFs kept in Hearth Files, with the shared viewer and signer to read and sign them, a scanner to turn paper into a PDF, and a picker to add one from the phone. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FilesTab(act: ComponentActivity, api: Api) {
     val scope = rememberCoroutineScope()
@@ -249,6 +251,7 @@ fun FilesTab(act: ComponentActivity, api: Api) {
     var viewing by remember { mutableStateOf<Triple<String, ByteArray, String>?>(null) }
     var scanning by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
+    var menuFile by remember { mutableStateOf<String?>(null) }
     val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             runCatching { withContext(Dispatchers.IO) { act.contentResolver.openInputStream(uri)!!.use { it.readBytes() } } }
@@ -275,6 +278,7 @@ fun FilesTab(act: ComponentActivity, api: Api) {
         ai.embernet.pdftools.PdfViewer(name = v.first, bytes = v.second, actions = listOf(replace, save), onBack = { viewing = null; reload++ }, onMessage = { msg = it })
         return
     }
+    menuFile?.let { fid -> FileMenuDialog(api, fid, onDone = { menuFile = null; reload++ }) }
     Loaded(key = reload, load = { api.pdfs().objects() }) { files, _ ->
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
@@ -286,7 +290,7 @@ fun FilesTab(act: ComponentActivity, api: Api) {
             if (msg.isNotEmpty()) item { Text(msg) }
             if (files.isEmpty()) item { Text("No PDFs in Files yet.") }
             items(files) { f ->
-                Card(Modifier.fillMaxWidth().clickable {
+                Card(Modifier.fillMaxWidth().combinedClickable(onLongClick = { menuFile = f.optString("id") }, onClick = {
                     scope.launch {
                         runCatching {
                             withContext(Dispatchers.IO) {
@@ -294,7 +298,7 @@ fun FilesTab(act: ComponentActivity, api: Api) {
                             }
                         }.onSuccess { viewing = Triple(f.optString("title").ifEmpty { "File" } + ".pdf", it, f.optString("id")) }.onFailure { msg = it.message ?: "Could not open it" }
                     }
-                }) { Column(Modifier.padding(12.dp)) { Text(f.optString("title"), style = MaterialTheme.typography.titleSmall); Text(f.optString("author") + "  " + f.optString("updated_at").take(10)) } }
+                })) { Column(Modifier.padding(12.dp)) { Text(f.optString("title"), style = MaterialTheme.typography.titleSmall); Text(f.optString("author") + "  " + f.optString("updated_at").take(10)) } }
             }
         }
     }
