@@ -95,6 +95,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/schedule"
 	"github.com/Embernet-ai/hearth/internal/scim"
 	"github.com/Embernet-ai/hearth/internal/search"
+	"github.com/Embernet-ai/hearth/internal/sheetnotify"
 	"github.com/Embernet-ai/hearth/internal/sheets"
 	"github.com/Embernet-ai/hearth/internal/sites"
 	"github.com/Embernet-ai/hearth/internal/slides"
@@ -440,6 +441,9 @@ func run() error {
 	// for an org that has set up none of its own.
 	mailSettings := mailsettings.New(pools.Web, box)
 	orgMailer := mailsettings.NewMailer(mailSettings, relayMail)
+	// a sheet's conditional notification rules mail after each committed edit and keep their trigger history
+	sheetNotify := sheetnotify.New(pools.Web, orgMailer, log)
+	collabEngine.OnCommit(sheetNotify.Committed)
 	notifySvc := notify.New(pools.Web)
 	// The bell moves the moment an inbox row exists: the person's own live stream is told, and the page asks for its count again.
 	notifySvc.OnDelivered(func(principalID string) {
@@ -848,7 +852,7 @@ func run() error {
 		Teams:        set.Teams, Audit: auditSvc, SCIM: scimSvc, Authz: azSvc,
 		CRMForms: crmFormsFor(formsClient), CRMMarketing: crmMarketingFor(pools, marketingClient), Audience: audSvc, MailTools: mailToolsSvc, Marketing: marketingClient, Remote: remoteArchive, Forms: formsClient, Social: socialClient, GitHub: github.NewService(pools.Web, githubSealer(box), nil), Tools: toolCards, PhoneURL: tools.PhoneBase(cfg.PhoneURL),
 		Calendar: set.Calendar, DAV: davPW, DAVServer: davServer, Google: googleSvc, Microsoft: msSvc, Connect: connectSvc, MCPConn: mcpConnSvc, ReportAppr: reportappr.New(pools.Web, authSvc), DeptMetrics: deptmetrics.New(pools.Web), ReportRoll: reportroll.New(pools.Web, authSvc), MCPURL: strings.TrimSuffix(cfg.MCPPublicURL.String(), "/") + mcpserver.Path, MCPClientID: "hearth-mcp", MCPAudience: cfg.MCPAudience, MCPRole: cfg.MCPRequiredRole, Box: sealerOf(box),
-		Queue: queue, Relay: relay, Hub: hub, Collab: collabEngine, Comments: commentSvc, Notes: quicknotes.New(pools.Web, azSvc), Sites: sitesSvc, DLP: dlp.New(pools.Web), DeckQA: deckQASvc, DeckPub: deckPubSvc, ESign: esignSvc, OIDC: oidcRP,
+		Queue: queue, Relay: relay, Hub: hub, Collab: collabEngine, SheetNotify: sheetNotify, Comments: commentSvc, Notes: quicknotes.New(pools.Web, azSvc), Sites: sitesSvc, DLP: dlp.New(pools.Web), DeckQA: deckQASvc, DeckPub: deckPubSvc, ESign: esignSvc, OIDC: oidcRP,
 		OIDCName: cfg.OIDCName, HideLocalLogin: !cfg.LocalLoginForm,
 		NotifyDB: pools.Web, WorkerOn: cfg.WorkerEnabled,
 		Version:    cfg.Version,

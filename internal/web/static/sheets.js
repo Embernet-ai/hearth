@@ -850,6 +850,7 @@
     moveTables(g, row, op);
     moveNotes(g, row, op);
     moveSlicers(g, row, op);
+    moveNotify(g, row, op);
     movePivots(g, row, op.t === "del", op.at, op.n, true, selfName);
   }
   // apply returns a new grid; the one it is given is left as it was.
@@ -1194,6 +1195,40 @@
     if (!replaced && nt) { if (out.length >= 50) { throw new Error("bad edit"); } out.push(nt); }
     setList(g, "tables", out);
   }
+  // ---- conditional notifications (internal/sheets/notifyrules.go): the server mails when a watched value changes ----
+  var EMAIL_RE = /^[A-Za-z0-9._%+\-']+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/;
+  function notifyOk(r) {
+    var t = rangesOf(r.range);
+    if (t.length !== 1 || /,/.test(r.range || "") || !String(r.name || "").trim() || r.name.length > 100 || (r.to || []).length > 50 || (r.conds || []).length > 10) { return false; }
+    t = t[0];
+    if (!(r.to || []).length && !String(r.torange || "").trim()) { return false; }
+    if ((r.to || []).some(function (a) { return !EMAIL_RE.test(a) || a.length > 200; })) { return false; }
+    function sized(rg) { var q = rangesOf(rg); if (q.length !== 1 || /,/.test(rg)) { return false; } q = q[0]; var w = q.c2 - q.c1; return q.r2 - q.r1 === t.r2 - t.r1 && (w === 0 || w === t.c2 - t.c1); }
+    if (r.torange && !sized(r.torange)) { return false; }
+    return (r.conds || []).every(function (c) { return sized(c.range) && c.kind && String(c.v1 || "").length <= 500 && String(c.v2 || "").length <= 500; });
+  }
+  function setNotify(g, op) {
+    var id = op.id || (op.notify && op.notify.id) || "";
+    if (!id || id.length > 40) { throw new Error("bad edit"); }
+    var nr = null;
+    if (op.notify) { nr = clone(op.notify); nr.id = id; if (!notifyOk(nr)) { throw new Error("bad edit"); } }
+    var out = [], replaced = false;
+    (g.notify || []).forEach(function (x) { if (x.id !== id) { out.push(x); return; } replaced = true; if (nr) { out.push(nr); } });
+    if (!replaced && nr) { if (out.length >= 50) { throw new Error("bad edit"); } out.push(nr); }
+    setList(g, "notify", out);
+  }
+  function moveNotify(g, row, op) {
+    var out = [];
+    (g.notify || []).forEach(function (r) {
+      var d = op.t === "del";
+      r.range = shiftRanges(r.range, row, d, op.at, op.n); if (!r.range) { return; }
+      if (r.torange) { r.torange = shiftRanges(r.torange, row, d, op.at, op.n); }
+      r.conds = (r.conds || []).map(function (c) { c.range = shiftRanges(c.range, row, d, op.at, op.n); return c.range ? c : null; }).filter(Boolean);
+      if (!r.conds.length) { delete r.conds; }
+      if (notifyOk(r)) { out.push(r); }
+    });
+    setList(g, "notify", out);
+  }
   // ---- slicers (internal/sheets/slicers.go): a column of a block of data, filtering the charts and pivot tables made from it ----
   function slicerBlock(s) { var rs = rangesOf(s.range); if (rs.length !== 1 || /,/.test(s.range || "") || rs[0].r2 <= rs[0].r1 || rs[0].c2 < rs[0].c1) { return null; } return rs[0]; }
   function critOk(c) { return c && c.c >= 0 && c.c < MAX_COLS && (c.hide || []).length <= 20000 && String(c.v1 || "").length <= 500 && String(c.v2 || "").length <= 500; }
@@ -1399,6 +1434,7 @@
         break;
       case "note": setNote(g, op); break;
       case "slicer": setSlicer(g, op); break;
+      case "notify": setNotify(g, op); break;
       case "dir":
         if (op.dir && op.dir !== "rtl") { throw new Error("bad edit"); }
         if (op.dir) { g.dir = op.dir; } else { delete g.dir; }
@@ -1499,6 +1535,15 @@
     }
     if (a.t === "protect" && a.prot) {
       if ((a.prot.range || "").trim() !== "") { var pr = clone(a.prot); pr.range = shiftRanges(pr.range, b.axis === "r", b.t === "del", b.at, b.n); if (!pr.range) { return { t: "noop" }; } a.prot = pr; }
+      return a;
+    }
+    if (a.t === "notify" && a.notify) {
+      var nr2 = clone(a.notify), dl = b.t === "del", rw = b.axis === "r";
+      nr2.range = shiftRanges(nr2.range, rw, dl, b.at, b.n); if (!nr2.range) { return { t: "noop" }; }
+      if (nr2.torange) { nr2.torange = shiftRanges(nr2.torange, rw, dl, b.at, b.n); }
+      nr2.conds = (nr2.conds || []).map(function (c) { c.range = shiftRanges(c.range, rw, dl, b.at, b.n); return c.range ? c : null; }).filter(Boolean);
+      if (!nr2.conds.length) { delete nr2.conds; }
+      a.notify = nr2;
       return a;
     }
     if (a.t === "slicer" && a.slicer) {
