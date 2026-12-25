@@ -253,3 +253,64 @@ func TestPersonSuspendCanSuspendAnAgentWithTheSameAuditRow(t *testing.T) {
 		t.Fatal("suspending an agent twice was accepted")
 	}
 }
+
+// message-remove shows the count and changes nothing without -apply, then takes only that author's live messages out, keeps
+// another person's, and writes one audit row.
+func TestMessageRemoveTakesOneAuthorsMessages(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pools, err := pg.Open(ctx, pg.DefaultOptions(dsn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pools.Close)
+	if err := pg.Migrate(ctx, pools, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))); err != nil {
+		t.Fatal(err)
+	}
+	db := pools.Web
+	org, admin, proof, other, ch := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exec := func(q string, a ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, q, a...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO orgs (id, slug, name) VALUES ($1,$2,'Msg Remove Test')`, org, "mr-"+org[:8])
+	for _, p := range []string{admin, proof, other} {
+		exec(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user','P')`, p, org)
+	}
+	exec(`INSERT INTO channels (id, org_id, slug, name, visibility, created_by) VALUES ($1,$2,$3,'proof','public',$4)`, ch, org, "mr-"+ch[:8], admin)
+	for _, a := range []string{proof, proof, other} {
+		exec(`INSERT INTO messages (id, org_id, channel_id, author_id, body) VALUES ($1,$2,$3,$4,'hi')`, uuid.NewString(), org, ch, a)
+	}
+	t.Cleanup(func() {
+		for _, q := range []string{`SELECT audit_purge_org($1)`, `DELETE FROM messages WHERE org_id=$1`, `DELETE FROM channels WHERE org_id=$1`, `DELETE FROM principals WHERE org_id=$1`, `DELETE FROM orgs WHERE id=$1`} {
+			_, _ = db.Exec(context.Background(), q, org)
+		}
+	})
+	live := func(who string) int {
+		var n int
+		_ = db.QueryRow(ctx, `SELECT count(*) FROM messages WHERE org_id=$1 AND author_id=$2 AND deleted_at IS NULL`, org, who).Scan(&n)
+		return n
+	}
+	if err := removeMessages(ctx, pools, org, admin, proof, "proof cleanup", false); err != nil {
+		t.Fatal(err)
+	}
+	if live(proof) != 2 {
+		t.Fatal("a dry run removed messages")
+	}
+	if err := removeMessages(ctx, pools, org, admin, proof, "proof cleanup", true); err != nil {
+		t.Fatal(err)
+	}
+	if live(proof) != 0 || live(other) != 1 {
+		t.Fatalf("proof live=%d other live=%d, want 0 and 1", live(proof), live(other))
+	}
+	var a int
+	_ = db.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE org_id=$1 AND action='message.remove'`, org).Scan(&a)
+	if a != 1 {
+		t.Fatalf("audit rows %d, want 1", a)
+	}
+}

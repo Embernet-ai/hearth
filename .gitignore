@@ -80,3 +80,4 @@ Thumbs.db
 
 # The halyard checkout the Android build takes its PDF module from (see android/HALYARD_SHA).
 /halyard/
+/hearthctl
