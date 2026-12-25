@@ -153,7 +153,33 @@ func tokenize(sec string) (toks []fmtTok, color string, isDate bool) {
 }
 
 // FormatNumber writes a number with a format code. The second answer is the color the code asks for, or "".
-func FormatNumber(code string, x float64) (string, string) {
+func FormatNumber(code string, x float64) (string, string) { return FormatNumberIn(code, x, "") }
+
+// FormatNumberIn is FormatNumber under a sheet locale: the built in date, time and currency codes take the locale's
+// style, month and day names are the locale's, and numbers carry its decimal and thousands marks. An empty or unknown
+// locale is US English.
+func FormatNumberIn(code string, x float64, locale string) (string, string) {
+	ld := localeOf(locale)
+	if ld != nil {
+		code = ld.localizeCode(code)
+	}
+	t, c := formatNumber(code, x, ld)
+	if ld != nil && ld.Dec != "." && !codeIsDate(code) {
+		t = ld.swapMarks(t)
+	}
+	return t, c
+}
+
+func codeIsDate(code string) bool {
+	for _, sec := range splitSections(code) {
+		if _, _, d := tokenize(sec); d {
+			return true
+		}
+	}
+	return false
+}
+
+func formatNumber(code string, x float64, ld *localeData) (string, string) {
 	if math.IsNaN(x) || math.IsInf(x, 0) {
 		return FormatNum(x), ""
 	}
@@ -175,7 +201,7 @@ func FormatNumber(code string, x float64) (string, string) {
 	}
 	toks, color, isDate := tokenize(secs[idx])
 	if isDate {
-		return renderDate(toks, x), color
+		return renderDate(toks, x, ld), color
 	}
 	out := renderNumber(toks, x, useAbs)
 	return out, color
@@ -478,7 +504,11 @@ func renderFraction(toks []fmtTok, x float64, neg bool) string {
 var monthNames = []string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}
 var dayNames = []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
 
-func renderDate(toks []fmtTok, x float64) string {
+func renderDate(toks []fmtTok, x float64, ld *localeData) string {
+	months, mshort, days, dshort := monthNames, shorts(monthNames), dayNames, shorts(dayNames)
+	if ld != nil {
+		months, mshort, days, dshort = ld.Months[:], ld.MonthsShort[:], ld.Days[:], ld.DaysShort[:]
+	}
 	neg := x < 0
 	t := serialTime(math.Abs(x))
 	ampm := false
@@ -543,15 +573,15 @@ func renderDate(toks []fmtTok, x float64) string {
 		case "yy", "y":
 			b.WriteString(two(t.Year() % 100))
 		case "mmmmm":
-			b.WriteString(monthNames[t.Month()-1][:1])
+			b.WriteString(string([]rune(months[t.Month()-1])[:1]))
 		case "mmmm":
 			if isMin[i] {
 				b.WriteString(two(t.Minute()))
 			} else {
-				b.WriteString(monthNames[t.Month()-1])
+				b.WriteString(months[t.Month()-1])
 			}
 		case "mmm":
-			b.WriteString(monthNames[t.Month()-1][:3])
+			b.WriteString(mshort[t.Month()-1])
 		case "mm":
 			if isMin[i] {
 				b.WriteString(two(t.Minute()))
@@ -565,9 +595,9 @@ func renderDate(toks []fmtTok, x float64) string {
 				b.WriteString(strconv.Itoa(int(t.Month())))
 			}
 		case "dddd":
-			b.WriteString(dayNames[t.Weekday()])
+			b.WriteString(days[t.Weekday()])
 		case "ddd":
-			b.WriteString(dayNames[t.Weekday()][:3])
+			b.WriteString(dshort[t.Weekday()])
 		case "dd":
 			b.WriteString(two(t.Day()))
 		case "d":
@@ -616,4 +646,12 @@ func renderDate(toks []fmtTok, x float64) string {
 		}
 	}
 	return b.String()
+}
+
+func shorts(l []string) []string {
+	out := make([]string, len(l))
+	for i, x := range l {
+		out[i] = x[:3]
+	}
+	return out
 }

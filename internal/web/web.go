@@ -95,6 +95,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/scim"
 	"github.com/Embernet-ai/hearth/internal/search"
 	"github.com/Embernet-ai/hearth/internal/sheetnotify"
+	"github.com/Embernet-ai/hearth/internal/sheetpub"
 	"github.com/Embernet-ai/hearth/internal/sites"
 	"github.com/Embernet-ai/hearth/internal/social"
 	"github.com/Embernet-ai/hearth/internal/teams"
@@ -254,7 +255,9 @@ type Server struct {
 	// deckqa keeps a presentation's audience questions in the database. Nil keeps them in memory (a server built without one).
 	deckqa *deckqa.Service
 	// deckpub keeps the public links of published presentations. Nil leaves publishing off the server.
-	deckpub  *deckpub.Service
+	deckpub *deckpub.Service
+	// sheetpub keeps the public links of published sheet timelines. Nil leaves publishing off the server.
+	sheetpub *sheetpub.Service
 	esign    *esign.Service
 	oidc     *auth.OIDC
 	oidcName string
@@ -362,6 +365,7 @@ type Deps struct {
 	Sites    *sites.Service
 	DeckQA   *deckqa.Service
 	DeckPub  *deckpub.Service
+	SheetPub *sheetpub.Service
 	ESign    *esign.Service
 	API      *api.Service
 	Offline  *offline.Service
@@ -488,7 +492,7 @@ func New(d Deps) (*Server, error) {
 		scim:       d.SCIM,
 		inboundKey: d.InboundKey, mailReady: d.MailReady, baseURL: d.BaseURL,
 		version: d.Version,
-		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, sheetNotify: d.SheetNotify, comments: d.Comments, notes: d.Notes, sites: d.Sites, dlp: d.DLP, deckqa: d.DeckQA, deckpub: d.DeckPub, esign: d.ESign, oidc: d.OIDC,
+		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, sheetNotify: d.SheetNotify, comments: d.Comments, notes: d.Notes, sites: d.Sites, dlp: d.DLP, deckqa: d.DeckQA, deckpub: d.DeckPub, sheetpub: d.SheetPub, esign: d.ESign, oidc: d.OIDC,
 		oidcName: d.OIDCName, hideLocalLogin: d.HideLocalLogin,
 		notifyDB: d.NotifyDB, searchDB: d.NotifyDB, workerOn: d.WorkerOn, log: d.Log,
 	}
@@ -1549,6 +1553,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/university/notes", s.postUniversityNotesHook)
 	mux.HandleFunc("GET /p/docs/{token}", s.getPublicDoc)
 	mux.HandleFunc("GET /p/slides/{token}", s.getPublicDeck)
+	mux.HandleFunc("GET /p/sheets/{token}", s.getPublicSheetItem)
 	mux.HandleFunc("GET /p/slides/{token}/deck.json", s.getPublicDeckJSON)
 	// eSignature: a signer needs no account. The one-time link in the path is the credential; verification is open to anyone with a request's id.
 	mux.HandleFunc("GET /sign/{token}", s.getSign)
@@ -2093,6 +2098,10 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /sheets/{id}", s.getSheet)
 	authed.HandleFunc("GET /sheets/{id}/export/{ext}", s.getSheetExport)
 	authed.HandleFunc("GET /sheets/{id}/image", s.getSheetImage)
+	authed.HandleFunc("GET /sheets/{id}/timelines/{tid}/export/{ext}", s.getSheetTimelineExport)
+	authed.HandleFunc("GET /sheets/{id}/timelines/{tid}/publish", s.getTimelinePublish)
+	authed.HandleFunc("POST /sheets/{id}/timelines/{tid}/publish", s.postTimelinePublish)
+	authed.HandleFunc("POST /sheets/{id}/timelines/{tid}/unpublish", s.postTimelineUnpublish)
 	authed.HandleFunc("GET /sheets/{id}/range.json", s.getSheetRange)
 	authed.HandleFunc("GET /slides/{id}/slide.svg", s.getDeckSlide)
 	authed.HandleFunc("GET /sheets/{id}/history", s.getSheetHistory)

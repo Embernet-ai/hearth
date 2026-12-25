@@ -1288,7 +1288,7 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 .sheet-tl-axis { position: absolute; left: 0; right: 0; top: 0; height: 26px; border-bottom: 1px solid var(--line, #8886); }
 .sheet-tl-tick { position: absolute; top: 4px; padding-left: 4px; border-left: 1px solid var(--line, #8886); font-size: .72rem; white-space: nowrap; height: 22px; }
 .sheet-tl-today { position: absolute; top: 0; bottom: 0; width: 2px; background: #e03131; opacity: .7; pointer-events: none; }
-.sheet-tl-card { position: absolute; box-sizing: border-box; border: 0; border-radius: 5px; padding: 0 .4rem; color: #fff; font-size: .78rem; text-align: left; white-space: nowrap; cursor: pointer; text-shadow: 0 0 2px #0006; }
+.sheet-tl-card { position: absolute; box-sizing: border-box; border: 0; border-radius: 5px; padding: 0 .4rem; color: #fff; font-size: .78rem; text-align: left; white-space: nowrap; cursor: grab; touch-action: none; user-select: none; text-shadow: 0 0 2px #0006; }
 .sheet-tl-card.clip { overflow: hidden; text-overflow: ellipsis; }
 .sheet-tl-empty { padding: .6rem; }
 .sheet-calc { align-self: center; }

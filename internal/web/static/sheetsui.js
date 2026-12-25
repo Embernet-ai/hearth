@@ -52,7 +52,23 @@
     // ---- reading the sheet ----
     var ev = null;
     function evaluator() { if (!ev) { ev = new S.Eval(grid, doc, active); } return ev; }
-    function show(m) { doc = m; grid = S.tabOf(doc, active) || (active = "", doc); }
+    // Someone who can only read a sheet still filters it with its slicers: their choice is theirs alone, kept in this browser, and never sent
+    var baseDoc = null, viewCrit = {};
+    try { viewCrit = JSON.parse(window.localStorage.getItem("hearth.sheet.slicers." + docId) || "{}") || {}; } catch (_) { viewCrit = {}; }
+    function saveViewCrit() { try { window.localStorage.setItem("hearth.sheet.slicers." + docId, JSON.stringify(viewCrit)); } catch (_) { /* a browser that keeps nothing keeps the choice for this visit */ } }
+    function withViewSlicers(m) {
+      if (canEdit || !Object.keys(viewCrit).length) { return m; }
+      function over(t) {
+        if (!(t.slicers || []).some(function (x) { return viewCrit[x.id]; })) { return t; }
+        var c = {}, k; for (k in t) { c[k] = t[k]; }
+        c.slicers = t.slicers.map(function (x) { if (!viewCrit[x.id]) { return x; } var y = clone(x); y.crit = clone(viewCrit[x.id]); return y; });
+        return c;
+      }
+      var top = over(m);
+      if (m.tabs && m.tabs.length) { if (top === m) { top = {}; for (var k in m) { top[k] = m[k]; } } top.tabs = m.tabs.map(over); }
+      return top;
+    }
+    function show(m) { baseDoc = m; doc = withViewSlicers(m); grid = S.tabOf(doc, active) || (active = "", doc); }
     function cellOf(a) { return grid.cells[a] || {}; }
     function rowsN() { return grid.rows; }
     function colsN() { return grid.cols; }
@@ -455,7 +471,7 @@
       announceCell();
       var cur = cellOf(S.addr(state.sel.r, state.sel.c));
       cellBox.value = S.addr(state.sel.r, state.sel.c);
-      if (!state.editing) { fx.value = cur.v || ""; }
+      if (!state.editing) { fx.value = S.formulaLocal(cur.v || "", true); }
       var shownRows = fl ? Math.max(0, fl.r2 - fl.r1 - L.filtered) : 0;
       statusEl.textContent = state.status || quickSum() || (fl && (fl.cols || []).length ? (state.view ? "Filter view " + (fl.name || "") + ": " : "Filter: ") + shownRows + " of " + (fl.r2 - fl.r1) + " rows shown" : "");
       drawView();
@@ -900,14 +916,14 @@
       if (!canEdit) { return; }
       var a = S.addr(state.sel.r, state.sel.c);
       state.editing = a;
-      fx.value = replace ? text : (cellOf(a).v || "");
+      fx.value = replace ? text : S.formulaLocal(cellOf(a).v || "", true);
       fx.focus();
       if (!replace) { fx.select(); }
     }
     function commit(move) {
       if (state.editing === null) { return; }
       var a = state.editing; state.editing = null;
-      var v = fx.value;
+      var v = S.typedNumber(S.formulaLocal(fx.value, false));
       if ((cellOf(a).v || "") !== v) {
         var ck = evaluator().pre ? evaluator().pre.check(a, v) : { s: "ok" };
         if (ck.s === "no") { state.status = ck.help || "That value is not allowed in " + a + "."; scroller.focus(); draw(); return; }
@@ -2395,7 +2411,7 @@
     var calcBtn = el("button", "ghost small primary sheet-calc", "Calculate"); calcBtn.type = "button"; calcBtn.title = "Recalculate the sheet (manual calculation is on)"; calcBtn.hidden = true;
     calcBtn.addEventListener("click", function () { S.calcNow(); ev = null; draw(); state.status = "Recalculated."; });
     function applyDoc() {
-      S.setManual(doc, settingsOf().calc === "manual"); S.setLocale(settingsOf().locale || "en-US");
+      S.setManual(doc, settingsOf().calc === "manual"); S.setLocale(settingsOf().locale || "en-US", !!settingsOf().enfn);
       calcBtn.hidden = settingsOf().calc !== "manual";
       scroller.classList.toggle("sheet-rtl", grid.dir === "rtl");
       var th = settingsOf().theme; scroller.style.fontFamily = (th && th.font) || "";
@@ -2406,15 +2422,15 @@
       var cur = settingsOf(), zones = [];
       try { zones = Intl.supportedValuesOf("timeZone"); } catch (_) { zones = ["UTC", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "Europe/London", "Europe/Berlin", "Asia/Tokyo", "Australia/Sydney"]; }
       panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Settings"));
-      var loc = el("select"), zone = el("select"), calc = el("select"), rtlc = el("input");
-      [["en-US", "United States"], ["en-GB", "United Kingdom"], ["en-CA", "Canada (English)"], ["en-AU", "Australia"], ["de-DE", "Germany"], ["fr-FR", "France"], ["es-ES", "Spain"], ["es-MX", "Mexico"], ["it-IT", "Italy"], ["pt-BR", "Brazil"], ["pt-PT", "Portugal"], ["nl-NL", "Netherlands"], ["sv-SE", "Sweden"], ["ja-JP", "Japan"], ["zh-CN", "China"], ["ko-KR", "Korea"], ["ru-RU", "Russia"], ["pl-PL", "Poland"], ["tr-TR", "Turkey"], ["he-IL", "Israel"], ["ar-SA", "Saudi Arabia"]].forEach(function (l) { var o = el("option", "", l[1]); o.value = l[0]; loc.appendChild(o); });
+      var loc = el("select"), zone = el("select"), calc = el("select"), rtlc = el("input"), enfn = el("input");
+      [["en-US", "United States"], ["en-GB", "United Kingdom"], ["en-CA", "Canada (English)"], ["en-AU", "Australia"], ["de-DE", "Germany"], ["fr-FR", "France"], ["fr-CA", "Canada (French)"], ["es-ES", "Spain"], ["es-MX", "Mexico"], ["es-419", "Latin America (Spanish)"], ["it-IT", "Italy"], ["pt-BR", "Brazil"], ["pt-PT", "Portugal"], ["nl-NL", "Netherlands"], ["sv-SE", "Sweden"], ["da-DK", "Denmark"], ["nb-NO", "Norway"], ["fi-FI", "Finland"], ["cs-CZ", "Czechia"], ["sk-SK", "Slovakia"], ["hu-HU", "Hungary"], ["pl-PL", "Poland"], ["ru-RU", "Russia"], ["tr-TR", "Turkey"], ["id-ID", "Indonesia"], ["ja-JP", "Japan"], ["zh-CN", "China"], ["ko-KR", "Korea"], ["he-IL", "Israel"], ["ar-SA", "Saudi Arabia"]].forEach(function (l) { var o = el("option", "", l[1]); o.value = l[0]; loc.appendChild(o); });
       loc.value = cur.locale || "en-US";
       var zo = el("option", "", "UTC"); zo.value = ""; zone.appendChild(zo); zones.forEach(function (z) { if (z !== "UTC") { var o = el("option", "", z); o.value = z; zone.appendChild(o); } }); zone.value = cur.zone || "";
       [["auto", "Automatic: changes apply as soon as you make them"], ["manual", "Manual: recalculate only when you press Calculate"]].forEach(function (m) { var o = el("option", "", m[1]); o.value = m[0]; calc.appendChild(o); }); calc.value = cur.calc || "auto";
-      rtlc.type = "checkbox"; rtlc.checked = !!cur.rtlc;
-      panel.appendChild(field("Locale (number, date and currency format)", loc)); panel.appendChild(field("Time zone", zone)); panel.appendChild(field("Calculation", calc)); panel.appendChild(checkRow("Always show right-to-left controls", rtlc));
+      rtlc.type = "checkbox"; rtlc.checked = !!cur.rtlc; enfn.type = "checkbox"; enfn.checked = !!cur.enfn;
+      panel.appendChild(field("Locale (number, date and currency format)", loc)); panel.appendChild(field("Time zone", zone)); panel.appendChild(field("Calculation", calc)); panel.appendChild(checkRow("Always use English function names", enfn)); panel.appendChild(checkRow("Always show right-to-left controls", rtlc));
       var ok = el("button", "ghost small primary", "Save settings"); ok.type = "button";
-      ok.addEventListener("click", function () { setSettings({ locale: loc.value === "en-US" ? "" : loc.value, zone: zone.value, calc: calc.value === "auto" ? "" : calc.value, rtlc: rtlc.checked }); panel.hidden = true; scroller.focus(); });
+      ok.addEventListener("click", function () { setSettings({ locale: loc.value === "en-US" ? "" : loc.value, zone: zone.value, calc: calc.value === "auto" ? "" : calc.value, rtlc: rtlc.checked, enfn: enfn.checked }); panel.hidden = true; scroller.focus(); });
       panel.appendChild(ok);
     }
     // Direction flips the sheet's columns; Cell direction sets which way the text of the selected cells runs
@@ -2490,7 +2506,17 @@
       var vals = Object.keys(counts).sort(function (x, y) { if (x === "") { return 1; } if (y === "") { return -1; } return x.localeCompare(y, undefined, { numeric: true }); });
       return { b: b, counts: counts, vals: vals, head: S.text(e.cell(S.addr(b.r1, sl.crit.c))) };
     }
-    function slicerEdit(sl, patch) { var n = clone(sl), k; for (k in patch) { n[k] = patch[k]; } send({ t: "slicer", id: sl.id, slicer: n }); }
+    function slicerEdit(sl, patch) {
+      var n = clone(sl), k; for (k in patch) { n[k] = patch[k]; }
+      if (!canEdit) {
+        // a reader's filter stays in their own view; resetting puts back the sheet's default
+        var base = null; (S.allTabs ? S.allTabs(baseDoc || doc) : [baseDoc || doc]).forEach(function (t) { (t.slicers || []).forEach(function (x) { if (x.id === sl.id) { base = x; } }); });
+        var nc = patch.crit || n.crit, bc = base ? (base.def || { c: base.crit.c }) : null;
+        if (!patch.crit || (bc && JSON.stringify(nc) === JSON.stringify(bc))) { delete viewCrit[sl.id]; } else { viewCrit[sl.id] = nc; }
+        saveViewCrit(); ev = null; show(baseDoc || doc); state.status = "Only you see this filter."; draw(); return;
+      }
+      send({ t: "slicer", id: sl.id, slicer: n });
+    }
     function slicerSummary(sl, d) {
       var off = (sl.crit.hide || []).length;
       if (sl.crit.kind) { return (COND_KINDS.filter(function (k) { return k[0] === sl.crit.kind; })[0] || ["", sl.crit.kind])[1] + (sl.crit.v1 ? " " + sl.crit.v1 : ""); }
@@ -2528,7 +2554,8 @@
       d.vals.slice(0, 500).forEach(function (t) { var rw = el("label", "sheet-fitem"), cb = el("input"); cb.type = "checkbox"; cb.checked = !off[t]; rw.appendChild(cb); rw.appendChild(document.createTextNode(" " + (t === "" ? "(Blanks)" : t) + " ")); rw.appendChild(el("span", "muted small", "(" + d.counts[t] + ")")); listEl.appendChild(rw); boxes.push({ t: t, cb: cb }); });
       all.addEventListener("click", function () { boxes.forEach(function (b) { b.cb.checked = true; }); }); none.addEventListener("click", function () { boxes.forEach(function (b) { b.cb.checked = false; }); });
       var ok = el("button", "ghost small primary", "Apply"), rs = el("button", "ghost small", "Reset to default"), df = el("button", "ghost small", "Set current filters as default");
-      [ok, rs, df].forEach(function (b) { b.type = "button"; panel.appendChild(b); });
+      [ok, rs, df].forEach(function (b) { b.type = "button"; if (b === df && !canEdit) { return; } panel.appendChild(b); });
+      if (!canEdit) { panel.appendChild(el("p", "small muted", "You can read this sheet, so this filter is yours alone. Other people keep seeing the sheet's own.")); }
       function current() {
         var nc = { c: sl.crit.c }, hide = [], listed = {};
         boxes.forEach(function (b) { listed[b.t] = true; if (!b.cb.checked) { hide.push(b.t); } });
@@ -2673,6 +2700,12 @@
         var today = el("button", "ghost small", "Today"), clip = el("button", "ghost small", tl.clip ? "Text overflow" : "Text clip"), st = el("button", "ghost small", "Settings"), rm = el("button", "ghost small", "Remove");
         [today, clip, st, rm].forEach(function (b) { b.type = "button"; });
         cap.appendChild(today); if (canEdit) { cap.appendChild(clip); cap.appendChild(st); cap.appendChild(rm); }
+        var tdl = "/sheets/" + docId + "/timelines/" + tl.id;
+        [["Download picture", "svg", "Download this timeline as a picture"], ["Download PDF", "pdf", "Download this timeline as a PDF"]].forEach(function (d) { var a = el("a", "button ghost small", d[0]); a.href = tdl + "/export/" + d[1]; a.setAttribute("download", ""); a.title = d[2]; cap.appendChild(a); });
+        var pr = el("button", "ghost small", "Print"), pb = el("button", "ghost small", "Publish"); pr.type = pb.type = "button"; pr.title = "Print this timeline"; pb.title = "Share a read only link to this timeline";
+        pr.addEventListener("click", function () { var f = document.createElement("iframe"); f.style.cssText = "position:fixed;width:0;height:0;border:0;right:0;bottom:0"; f.src = tdl + "/export/html"; document.body.appendChild(f); setTimeout(function () { f.remove(); }, 60000); });
+        pb.addEventListener("click", function () { timelinePublish(tl, tdl); });
+        cap.appendChild(pr); cap.appendChild(pb);
         clip.addEventListener("click", function () { edit({ clip: !tl.clip }); }); st.addEventListener("click", function () { timelineSetup(tl); }); rm.addEventListener("click", function () { send({ t: "tview", id: tl.id }); });
         box.appendChild(cap);
         var cards = tlCards(tl), scroll = el("div", "sheet-tl-scroll"), ppd = TL_PPD[iv] * zoom / 100;
@@ -2696,7 +2729,8 @@
           var cd = el("button", "sheet-tl-card" + (tl.clip ? " clip" : ""), c.title || "(untitled)"); cd.type = "button";
           cd.style.left = Math.round((c.start - lo) * ppd) + "px"; cd.style.width = Math.max(10, Math.round((c.end - c.start + 1) * ppd)) + "px"; cd.style.top = (30 + c.lane * lh) + "px"; cd.style.height = (lh - 4) + "px"; cd.style.background = c.fill;
           cd.title = c.title + " (" + serialDate(c.start).toISOString().slice(0, 10) + " to " + serialDate(c.end).toISOString().slice(0, 10) + ")";
-          cd.addEventListener("click", function () { timelineCard(tl, c); });
+          cd.addEventListener("click", function () { if (cd.dataset.dragged) { delete cd.dataset.dragged; return; } timelineCard(tl, c); });
+          if (canEdit) { cardDrag(cd, tl, c, ppd); }
           inner.appendChild(cd);
         });
         scroll.appendChild(inner); box.appendChild(scroll); tlHost.appendChild(box);
@@ -2704,6 +2738,57 @@
         scroll.scrollLeft = Math.max(0, (nowD - lo) * ppd - scroll.clientWidth / 2);
       });
       charts.appendChild(tlHost);
+    }
+    // dragging a card along the axis moves its dates by whole days, and the dates are written back into the rows
+    function dateText(cell, serialN) {
+      var raw = String(cell.v || "").trim(), d = serialDate(serialN), y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, dd = d.getUTCDate(), p2 = function (n) { return (n < 10 ? "0" : "") + n; };
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) { return y + "-" + p2(m) + "-" + p2(dd); }
+      if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(raw)) { return m + "/" + dd + "/" + y; }
+      return String(serialN);
+    }
+    function cardDrag(cd, tl, c, ppd) {
+      cd.addEventListener("pointerdown", function (e) {
+        if (e.button !== 0) { return; }
+        var x0 = e.clientX, moved = 0;
+        function mv(ev) { var dx = ev.clientX - x0; moved = Math.round(dx / ppd); if (Math.abs(dx) > 4) { cd.dataset.dragged = "1"; } cd.style.transform = "translateX(" + Math.round(moved * ppd) + "px)"; }
+        function up() {
+          document.removeEventListener("pointermove", mv); document.removeEventListener("pointerup", up);
+          cd.style.transform = "";
+          if (!moved) { return; }
+          var cells = [], sa = S.addr(c.r, S.colIndex(tl.start)), ea = tl.end ? S.addr(c.r, S.colIndex(tl.end)) : "";
+          var sc = cellOf(sa), ec = ea ? cellOf(ea) : null;
+          if (/^=/.test(sc.v || "") || (ec && /^=/.test(ec.v || ""))) { state.status = "This card's dates come from formulas, so it cannot be dragged."; draw(); return; }
+          cells.push({ c: sa, v: dateText(sc, c.start + moved) });
+          if (ec) { cells.push({ c: ea, v: dateText(ec, c.end + moved) }); }
+          setCells(cells);
+        }
+        document.addEventListener("pointermove", mv); document.addEventListener("pointerup", up);
+      });
+    }
+    function timelinePublish(tl, tdl) {
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Publish " + tl.name));
+      var body = el("div"); panel.appendChild(body);
+      var close = el("button", "ghost small", "Close"); close.type = "button"; close.addEventListener("click", function () { panel.hidden = true; scroller.focus(); });
+      function call(act, post) { return fetch(tdl + "/" + act, { method: post ? "POST" : "GET", credentials: "same-origin", headers: { Accept: "application/json" } }).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || "failed"); } return j; }); }); }
+      function show(j) {
+        body.textContent = "";
+        if (!j.published) {
+          body.appendChild(el("p", "small", "Anyone with the link can read this timeline, with no sign in. They cannot change anything. You can stop at any time and the link stops working."));
+          var go = el("button", "primary small", "Publish"); go.type = "button"; go.disabled = !j.canManage;
+          go.addEventListener("click", function () { call("publish", true).then(show).catch(function (x) { body.appendChild(el("p", "small", x.message)); }); }); body.appendChild(go);
+          if (!j.canManage) { body.appendChild(el("p", "small", "Only someone who can edit the sheet publishes it.")); }
+          return;
+        }
+        var url = window.location.origin + j.path;
+        body.appendChild(el("p", "small", "This timeline is published. Anyone with this link can read it."));
+        var link = el("input"); link.readOnly = true; link.value = url; link.setAttribute("aria-label", "Public link"); link.style.width = "100%"; body.appendChild(link);
+        var cp = el("button", "ghost small", "Copy link"); cp.type = "button"; cp.addEventListener("click", function () { link.select(); if (navigator.clipboard) { navigator.clipboard.writeText(url).catch(function () {}); } cp.textContent = "Copied"; }); body.appendChild(cp);
+        var open = el("a", "button small", "Open"); open.href = url; open.target = "_blank"; open.rel = "noopener"; body.appendChild(open);
+        var code = el("textarea"); code.readOnly = true; code.rows = 3; code.style.width = "100%"; code.setAttribute("aria-label", "Embed code"); code.value = '<iframe src="' + url + '" width="960" height="420" frameborder="0"></iframe>'; body.appendChild(code);
+        if (j.canManage) { var stop = el("button", "ghost small", "Stop publishing"); stop.type = "button"; stop.addEventListener("click", function () { call("unpublish", true).then(show).catch(function () {}); }); body.appendChild(stop); }
+      }
+      call("publish", false).then(show).catch(function (x) { body.textContent = x.message; });
+      panel.appendChild(close);
     }
     // a card's details: its row, with the source row to edit and a color that is written back to the sheet
     function timelineCard(tl, c) {

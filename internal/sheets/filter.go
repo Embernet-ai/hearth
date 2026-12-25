@@ -424,7 +424,7 @@ func (e *Eval) crit(f *Filter, c Crit, r int) bool {
 	v := e.Cell(a)
 	shown := ""
 	if v.K != 0 {
-		shown = Display(v, fm)
+		shown = DisplayIn(v, fm, e.locale())
 	}
 	for _, h := range c.Hide {
 		if h == shown {

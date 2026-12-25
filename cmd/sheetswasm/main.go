@@ -56,8 +56,20 @@ func main() {
 		if args[1].String() == "n" {
 			v = sheets.Val{K: 'n', N: args[2].Float()}
 		}
-		t, c := sheets.DisplayColor(v, &sheets.Format{Fmt: args[0].String()})
+		loc := ""
+		if len(args) > 4 {
+			loc = args[4].String()
+		}
+		t, c := sheets.DisplayColorIn(v, &sheets.Format{Fmt: args[0].String()}, loc)
 		return t + "\x1f" + c
+	}))
+	// hearthSheetsFormulaLocal(formula, locale, englishNames, toLocal) writes a stored formula the way the sheet's locale
+	// types it (names, argument separator, decimal mark), or reads typed text back into the stored English formula.
+	js.Global().Set("hearthSheetsFormulaLocal", js.FuncOf(func(this js.Value, args []js.Value) any {
+		if args[3].Bool() {
+			return sheets.FormulaToLocale(args[0].String(), args[1].String(), args[2].Bool())
+		}
+		return sheets.FormulaFromLocale(args[0].String(), args[1].String(), args[2].Bool())
 	}))
 	// hearthSheetsLook(tab, address) is the conditional formatting look of a cell as JSON, or "".
 	js.Global().Set("hearthSheetsLook", js.FuncOf(func(this js.Value, args []js.Value) any {

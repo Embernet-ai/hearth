@@ -80,7 +80,12 @@ func FromXLSX(rd io.Reader) (*Grid, error) {
 		return nil, fmt.Errorf("sheets: xlsx: %w", err)
 	}
 	defer f.Close()
-	names := f.GetSheetList()
+	var names []string
+	for _, n := range f.GetSheetList() {
+		if n != metaSheet {
+			names = append(names, n)
+		}
+	}
 	if len(names) == 0 {
 		return nil, errors.New("sheets: that file has no sheet in it")
 	}
@@ -106,6 +111,7 @@ func FromXLSX(rd io.Reader) (*Grid, error) {
 		byName[n] = root.Tabs[i]
 	}
 	readCharts(data, byName)
+	readWorkbookExtras(f, root)
 	return root, nil
 }
 
@@ -391,7 +397,7 @@ func (g *Grid) CSV() ([]byte, error) {
 		for c := 0; c <= lastCol; c++ {
 			a := Addr(r, c)
 			if cell := g.Cells[a]; cell != nil && cell.V != "" {
-				rec[c] = csvSafe(Display(e.Cell(a), cell.F))
+				rec[c] = csvSafe(DisplayIn(e.Cell(a), cell.F, e.locale()))
 			}
 		}
 		if err := w.Write(rec); err != nil {
@@ -429,11 +435,14 @@ func (root *Grid) XLSX() ([]byte, error) {
 			return nil, err
 		}
 	}
+	if err := root.writeWorkbookExtras(f); err != nil {
+		return nil, err
+	}
 	var buf bytes.Buffer
 	if err := f.Write(&buf); err != nil {
 		return nil, err
 	}
-	return buf.Bytes(), nil
+	return withAnswers(buf.Bytes(), root.All(), ts)
 }
 
 // excelSheetName is a tab name Excel accepts: no : \ / ? * [ ] and at most 31 characters.
