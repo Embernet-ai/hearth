@@ -90,7 +90,23 @@ class Api(private val store: Store) {
     /** The one unified chat: the same channels and direct messages the web chat shows, newest activity first. */
     fun channels(): JSONArray = get("/chat/api/channels").optJSONArray("channels") ?: JSONArray()
     fun messages(channelId: String): JSONArray = get("/chat/api/channels/$channelId/messages?limit=60").optJSONArray("messages") ?: JSONArray()
-    fun postMessage(channelId: String, body: String): JSONObject = post("/chat/api/channels/$channelId/messages", JSONObject().put("body", body))
+    fun postMessage(channelId: String, body: String, parent: String = ""): JSONObject = post("/chat/api/channels/$channelId/messages", JSONObject().put("body", body).apply { if (parent.isNotEmpty()) put("parent", parent) })
+    /** The replies in one message's thread, oldest first. */
+    fun replies(messageId: String): JSONArray = get("/chat/api/messages/$messageId/replies").optJSONArray("messages") ?: JSONArray()
+    /** Adds the person's reaction, or takes it back when they already left that one. */
+    fun react(messageId: String, emoji: String): JSONObject = post("/chat/api/messages/$messageId/reactions", JSONObject().put("emoji", emoji))
+    fun editMessage(messageId: String, body: String): JSONObject = post("/chat/api/messages/$messageId/edit", JSONObject().put("body", body))
+    fun deleteMessage(messageId: String): JSONObject = post("/chat/api/messages/$messageId/delete")
+    /** The bell: all, mentions or off, for this person on this conversation. */
+    fun setNotify(channelId: String, mode: String): JSONObject = post("/chat/api/channels/$channelId/notify", JSONObject().put("mode", mode))
+    /** Mutes one conversation until the moment given (ISO 8601), then the person's own bell applies again. */
+    fun muteUntil(channelId: String, untilIso: String): JSONObject = post("/chat/api/channels/$channelId/notify", JSONObject().put("mode", "mute").put("until", untilIso))
+    fun pin(messageId: String, pinned: Boolean): JSONObject = post("/chat/api/messages/$messageId/pin", JSONObject().put("pinned", pinned))
+    fun markUnreadFrom(messageId: String): JSONObject = post("/chat/api/messages/$messageId/unread")
+    fun forward(messageId: String, channelId: String): JSONObject = post("/chat/api/messages/$messageId/forward", JSONObject().put("channel", channelId))
+    /** Makes a task from the message; the answer has its title and url. */
+    fun makeTask(messageId: String): JSONObject = post("/chat/api/messages/$messageId/task")
+    fun serverUrl(): String = store.server
 
     fun myTime(): JSONObject = get("/app/time")
     fun logTime(minutes: Int, note: String): JSONObject = post("/app/time", JSONObject().put("minutes", minutes).put("note", note))

@@ -648,14 +648,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
     private fun ChatRoom(id: String, name: String, onBack: () -> Unit) {
         val scope = rememberCoroutineScope()
         var msgs by remember { mutableStateOf(listOf<JSONObject>()) }
         var draft by remember { mutableStateOf("") }
         var err by remember { mutableStateOf("") }
+        var bell by remember(id) { mutableStateOf(Bell.All) }
+        var bellMenu by remember { mutableStateOf(false) }
+        var mutedUntil by remember(id) { mutableStateOf("") }
+        var forwarding by remember { mutableStateOf<JSONObject?>(null) }
+        var chans by remember { mutableStateOf(listOf<JSONObject>()) }
+        var note by remember { mutableStateOf("") }
+        var menuFor by remember { mutableStateOf("") }
+        var editing by remember { mutableStateOf<JSONObject?>(null) }
+        var thread by remember { mutableStateOf<JSONObject?>(null) }
         androidx.compose.runtime.DisposableEffect(id) { StreamService.openChat = id; onDispose { if (StreamService.openChat == id) StreamService.openChat = null } }
         // New messages arrive over the live stream (StreamService.chatBus) the moment they are posted; the slow loop is only a safety net.
+        LaunchedEffect(id) {
+            runCatching { withContext(Dispatchers.IO) { api.channels() } }.onSuccess { a ->
+                (0 until a.length()).map { a.getJSONObject(it) }.also { l -> chans = l }.firstOrNull { it.optString("id") == id }?.let { bell = Bell.of(it.optString("notify")); mutedUntil = if (it.isNull("mutedUntil")) "" else it.optString("mutedUntil") }
+            }
+        }
         LaunchedEffect(id) {
             suspend fun look() {
                 runCatching { withContext(Dispatchers.IO) { api.messages(id).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } } }
@@ -668,17 +683,80 @@ class MainActivity : ComponentActivity() {
                 while (true) { kotlinx.coroutines.delay(20_000); look() }
             }
         }
+        fun refresh() { scope.launch { runCatching { withContext(Dispatchers.IO) { api.messages(id) } }.onSuccess { a -> msgs = (0 until a.length()).map { a.getJSONObject(it) }.sortedBy { it.optString("createdAt") } } } }
+        fun act(block: () -> Unit) { scope.launch { runCatching { withContext(Dispatchers.IO) { block() } }.onSuccess { refresh() }.onFailure { err = it.message ?: "That did not go through" } } }
+        fun copy(label: String, text: String) { getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(label, text)) }
         Column(Modifier.fillMaxSize().padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { OutlinedButton(onClick = onBack) { Text("Back") }; Text("  $name", style = MaterialTheme.typography.titleMedium) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = onBack) { Text("Back") }
+                Text("  $name", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Box {
+                    OutlinedButton(onClick = { bellMenu = true }) { Text(if (ChatLogic.muted(mutedUntil)) "Bell: Muted" else "Bell: " + bell.label) }
+                    DropdownMenu(bellMenu, { bellMenu = false }) {
+                        Bell.entries.forEach { b ->
+                            DropdownMenuItem(text = { Text((if (b == bell) "\u2713 " else "") + b.label) }, onClick = {
+                                bellMenu = false
+                                val was = bell
+                                val wasMute = mutedUntil
+                                bell = b; mutedUntil = ""
+                                scope.launch { runCatching { withContext(Dispatchers.IO) { api.setNotify(id, b.mode) } }.onFailure { bell = was; mutedUntil = wasMute; err = it.message ?: "Could not change the bell" } }
+                            })
+                        }
+                        listOf("1h" to "Mute for 1 hour", "8h" to "Mute for 8 hours", "tomorrow" to "Mute until tomorrow").forEach { (k, label) ->
+                            DropdownMenuItem(text = { Text(label) }, onClick = {
+                                bellMenu = false
+                                val until = ChatLogic.muteEnd(k, java.time.ZonedDateTime.now()).toInstant().toString()
+                                val wasMute = mutedUntil
+                                mutedUntil = until
+                                scope.launch { runCatching { withContext(Dispatchers.IO) { api.muteUntil(id, until) } }.onFailure { mutedUntil = wasMute; err = it.message ?: "Could not mute" } }
+                            })
+                        }
+                    }
+                }
+            }
+            if (ChatLogic.muted(mutedUntil)) Text("Muted until " + mutedUntil.take(16).replace('T', ' '), style = MaterialTheme.typography.labelSmall)
+            if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.labelMedium)
             if (err.isNotEmpty()) Text(err)
             LazyColumn(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(msgs) { m ->
-                    Column {
-                        Text(m.optString("author") + "  " + m.optString("createdAt").take(16).replace('T', ' '), style = MaterialTheme.typography.labelSmall)
-                        Text(m.optString("body").replace("\u200b", ""))
-                        // A huddle's line carries the meeting's address: one tap joins it in the native room.
-                        Regex("/meetings/([0-9A-Za-z-]+)").find(m.optString("body"))?.let { hit ->
-                            OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, MeetingRoomActivity::class.java).putExtra("id", hit.groupValues[1]).putExtra("title", "Huddle")) }) { Text("Join the huddle") }
+                items(msgs, key = { it.optString("id") }) { m ->
+                    val mid = m.optString("id")
+                    Box {
+                        Column(Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { menuFor = mid })) {
+                            Text(m.optString("author") + "  " + m.optString("createdAt").take(16).replace('T', ' ') + if (m.optString("editedAt").isNotEmpty()) "  (edited)" else "", style = MaterialTheme.typography.labelSmall)
+                            Text(ChatLogic.text(m.optString("body")))
+                            // A huddle's line carries the meeting's address: one tap joins it in the native room.
+                            Regex("/meetings/([0-9A-Za-z-]+)").find(m.optString("body"))?.let { hit ->
+                                OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, MeetingRoomActivity::class.java).putExtra("id", hit.groupValues[1]).putExtra("title", "Huddle")) }) { Text("Join the huddle") }
+                            }
+                            val rs = m.optJSONArray("reactions")
+                            if (rs != null && rs.length() > 0) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                for (i in 0 until rs.length()) {
+                                    val r = rs.getJSONObject(i)
+                                    val on = r.optBoolean("mine")
+                                    val chipText = r.optString("emoji") + " " + r.optInt("count")
+                                    if (on) Button(onClick = { act { api.react(mid, r.optString("emoji")) } }) { Text(chipText) } else OutlinedButton(onClick = { act { api.react(mid, r.optString("emoji")) } }) { Text(chipText) }
+                                }
+                            }
+                            val rl = ChatLogic.replyLine(m.optInt("replies"))
+                            if (rl.isNotEmpty() && m.optString("parentId").isEmpty()) TextButton(onClick = { thread = m }) { Text(rl) }
+                        }
+                        DropdownMenu(menuFor == mid, { menuFor = "" }) {
+                            val acts = ChatLogic.actions(m.optBoolean("mine"), false)
+                            if (MsgAction.React in acts) Row(Modifier.padding(horizontal = 8.dp)) {
+                                ChatLogic.quick.take(4).forEach { e -> TextButton(onClick = { menuFor = ""; act { api.react(mid, e) } }) { Text(e) } }
+                            }
+                            if (MsgAction.React in acts) Row(Modifier.padding(horizontal = 8.dp)) {
+                                ChatLogic.quick.drop(4).forEach { e -> TextButton(onClick = { menuFor = ""; act { api.react(mid, e) } }) { Text(e) } }
+                            }
+                            if (MsgAction.ReplyInThread in acts) DropdownMenuItem(text = { Text("Reply in thread") }, onClick = { menuFor = ""; thread = m })
+                            if (MsgAction.CopyText in acts) DropdownMenuItem(text = { Text("Copy text") }, onClick = { menuFor = ""; copy("message", ChatLogic.text(m.optString("body"))) })
+                            if (MsgAction.CopyLink in acts) DropdownMenuItem(text = { Text("Copy link") }, onClick = { menuFor = ""; copy("link", ChatLogic.link(api.serverUrl(), id, mid)) })
+                            if (MsgAction.Pin in acts) DropdownMenuItem(text = { Text(if (m.optBoolean("pinned")) "Unpin" else "Pin to conversation") }, onClick = { menuFor = ""; val on = !m.optBoolean("pinned"); act { api.pin(mid, on) }; note = if (on) "Pinned to this conversation" else "Unpinned" })
+                            if (MsgAction.MarkUnread in acts) DropdownMenuItem(text = { Text("Mark unread from here") }, onClick = { menuFor = ""; act { api.markUnreadFrom(mid) }; note = "Marked unread from here" })
+                            if (MsgAction.Forward in acts) DropdownMenuItem(text = { Text("Forward") }, onClick = { menuFor = ""; forwarding = m })
+                            if (MsgAction.MakeTask in acts) DropdownMenuItem(text = { Text("Make a task") }, onClick = { menuFor = ""; scope.launch { runCatching { withContext(Dispatchers.IO) { api.makeTask(mid) } }.onSuccess { note = "Task made: " + it.optString("title") }.onFailure { err = it.message ?: "Could not make the task" } } })
+                            if (MsgAction.Edit in acts) DropdownMenuItem(text = { Text("Edit") }, onClick = { menuFor = ""; editing = m })
+                            if (MsgAction.Delete in acts) DropdownMenuItem(text = { Text("Delete") }, onClick = { menuFor = ""; act { api.deleteMessage(mid) } })
                         }
                     }
                 }
@@ -693,6 +771,53 @@ class MainActivity : ComponentActivity() {
                     }
                 }) { Text("Send") }
             }
+        }
+        forwarding?.let { m ->
+            var q by remember { mutableStateOf("") }
+            val targets = chans.filter { it.optBoolean("member") && it.optBoolean("canPost", true) }.filter { c ->
+                val peers = c.optJSONArray("peers")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+                (c.optString("name").ifEmpty { peers.joinToString(", ") }).contains(q.trim(), ignoreCase = true)
+            }
+            androidx.compose.material3.AlertDialog(onDismissRequest = { forwarding = null }, title = { Text("Forward to") },
+                text = {
+                    Column {
+                        OutlinedTextField(q, { q = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Find a channel or person") })
+                        LazyColumn(Modifier.weight(1f, fill = false)) {
+                            items(targets, key = { it.optString("id") }) { c ->
+                                val peers = c.optJSONArray("peers")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+                                val label = c.optString("name").ifEmpty { peers.joinToString(", ").ifEmpty { "Direct message" } }
+                                TextButton(onClick = { val mid = m.optString("id"); val to = c.optString("id"); forwarding = null; scope.launch { runCatching { withContext(Dispatchers.IO) { api.forward(mid, to) } }.onSuccess { note = "Forwarded to $label" }.onFailure { err = it.message ?: "Could not forward" } } }) { Text(label) }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {}, dismissButton = { TextButton(onClick = { forwarding = null }) { Text("Cancel") } })
+        }
+        editing?.let { m ->
+            var text by remember(m.optString("id")) { mutableStateOf(ChatLogic.text(m.optString("body"))) }
+            androidx.compose.material3.AlertDialog(onDismissRequest = { editing = null }, title = { Text("Edit message") },
+                text = { OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth()) },
+                confirmButton = { Button(enabled = text.isNotBlank(), onClick = { val mid = m.optString("id"); val t = text; editing = null; act { api.editMessage(mid, t) } }) { Text("Save") } },
+                dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
+        }
+        thread?.let { root ->
+            var replies by remember(root.optString("id")) { mutableStateOf(listOf<JSONObject>()) }
+            var reply by remember(root.optString("id")) { mutableStateOf("") }
+            val rid = root.optString("id")
+            fun load() { scope.launch { runCatching { withContext(Dispatchers.IO) { api.replies(rid) } }.onSuccess { a -> replies = (0 until a.length()).map { a.getJSONObject(it) } } } }
+            LaunchedEffect(rid) { load() }
+            androidx.compose.material3.AlertDialog(onDismissRequest = { thread = null; refresh() }, title = { Text("Thread") },
+                text = {
+                    Column {
+                        Text(root.optString("author") + ": " + ChatLogic.text(root.optString("body")), style = MaterialTheme.typography.labelMedium)
+                        LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(replies, key = { it.optString("id") }) { r -> Column { Text(r.optString("author"), style = MaterialTheme.typography.labelSmall); Text(ChatLogic.text(r.optString("body"))) } }
+                        }
+                        OutlinedTextField(reply, { reply = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Reply") })
+                    }
+                },
+                confirmButton = { Button(enabled = reply.isNotBlank(), onClick = { val t = reply; reply = ""; scope.launch { runCatching { withContext(Dispatchers.IO) { api.postMessage(id, t, parent = rid) } }.onSuccess { load() }.onFailure { err = it.message ?: "Could not send" } } }) { Text("Send") } },
+                dismissButton = { TextButton(onClick = { thread = null; refresh() }) { Text("Close") } })
         }
     }
 
