@@ -3,7 +3,7 @@
 const L = [
   ["en-US", "USD"], ["en-GB", "GBP"], ["en-CA", "CAD"], ["en-AU", "AUD"], ["de-DE", "EUR"], ["fr-FR", "EUR"], ["fr-CA", "CAD"], ["es-ES", "EUR"], ["es-MX", "MXN"], ["es-419", "USD"],
   ["it-IT", "EUR"], ["pt-BR", "BRL"], ["pt-PT", "EUR"], ["nl-NL", "EUR"], ["sv-SE", "SEK"], ["da-DK", "DKK"], ["nb-NO", "NOK"], ["fi-FI", "EUR"], ["cs-CZ", "CZK"], ["sk-SK", "EUR"],
-  ["hu-HU", "HUF"], ["pl-PL", "PLN"], ["ru-RU", "RUB"], ["tr-TR", "TRY"], ["id-ID", "IDR"], ["ja-JP", "JPY"], ["zh-CN", "CNY"], ["ko-KR", "KRW"], ["he-IL", "ILS"], ["ar-SA", "SAR"],
+  ["hu-HU", "HUF"], ["pl-PL", "PLN"], ["ru-RU", "RUB"], ["tr-TR", "TRY"], ["id-ID", "IDR"], ["ja-JP", "JPY"], ["zh-CN", "CNY"], ["ko-KR", "KRW"], ["he-IL", "ILS"], ["ar-SA", "SAR"], ["et-EE", "EUR"], ["ms-MY", "MYR"], ["sl-SI", "EUR"], ["uk-UA", "UAH"],
 ];
 const q = (s) => JSON.stringify(s);
 const clean = (s) => s.replace(/[\u200e\u200f\u061c]/g, "");

@@ -166,6 +166,9 @@ func FormatNumberIn(code string, x float64, locale string) (string, string) {
 	t, c := formatNumber(code, x, ld)
 	if ld != nil && ld.Dec != "." && !codeIsDate(code) {
 		t = ld.swapMarks(t)
+		if strings.Contains(ld.Cur, ".") { // a symbol such as р. keeps its dot, which the marks swap turned into the decimal mark
+			t = strings.Replace(t, ld.swapMarks(ld.Cur), ld.Cur, 1)
+		}
 	}
 	return t, c
 }
@@ -620,10 +623,14 @@ func renderDate(toks []fmtTok, x float64, ld *localeData) string {
 		case "s":
 			b.WriteString(strconv.Itoa(t.Second()))
 		case "AM/PM":
+			am, pm := "AM", "PM"
+			if ld != nil && ld.AM != "" {
+				am, pm = ld.AM, ld.PM
+			}
 			if t.Hour() < 12 {
-				b.WriteString("AM")
+				b.WriteString(am)
 			} else {
-				b.WriteString("PM")
+				b.WriteString(pm)
 			}
 		case "A/P":
 			if t.Hour() < 12 {

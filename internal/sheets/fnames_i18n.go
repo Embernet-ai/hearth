@@ -5393,4 +5393,16 @@ var fnameTable = map[string]map[string]string{
 		"YIELD":           "ÖDEME",
 		"YIELDDISC":       "ÖDEMEİND",
 	},
+	"et": {},
+	"ms": {
+		"CHISQ.TEST": "CHITEST",
+		"CHITEST":    "CHISQ.TEST",
+		"FINV":       "F.TEST",
+	},
+	"sl": {},
+	"uk": {
+		"DURATION": "ТРИВАЛІСТЬ",
+		"FINV":     "F.TEST",
+		"MUNIT":    "МUNIT",
+	},
 }

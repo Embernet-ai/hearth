@@ -41,7 +41,7 @@ func TestFunctionNamesInOtherLanguages(t *testing.T) {
 			}
 		}
 	}
-	if langs < 20 {
+	if langs < 24 {
 		t.Errorf("only %d languages", langs)
 	}
 }
@@ -51,7 +51,7 @@ func langTag(lang string) string {
 	case "es-419", "fr-CA", "nb", "pt-BR", "pt-PT":
 		return ""
 	}
-	return map[string]string{"cs": "cs-CZ", "da": "da-DK", "de": "de-DE", "es": "es-ES", "fi": "fi-FI", "fr": "fr-FR", "hu": "hu-HU", "id": "id-ID", "it": "it-IT", "nl": "nl-NL", "pl": "pl-PL", "ru": "ru-RU", "sk": "sk-SK", "sv": "sv-SE", "tr": "tr-TR"}[lang]
+	return map[string]string{"cs": "cs-CZ", "da": "da-DK", "de": "de-DE", "es": "es-ES", "fi": "fi-FI", "fr": "fr-FR", "hu": "hu-HU", "id": "id-ID", "it": "it-IT", "nl": "nl-NL", "pl": "pl-PL", "ru": "ru-RU", "sk": "sk-SK", "sv": "sv-SE", "tr": "tr-TR", "et": "et-EE", "ms": "ms-MY", "sl": "sl-SI", "uk": "uk-UA"}[lang]
 }
 
 // aliasOf says whether two English names Google's list gives one article to (STDEV and STDEV.S) came back swapped, which

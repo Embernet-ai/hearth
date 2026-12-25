@@ -4,7 +4,7 @@
 Run: python3 scripts/gen-sheets-fnames.py > internal/sheets/fnames_i18n.go"""
 import re, sys, urllib.request, json
 
-LANGS = ["cs", "da", "de", "es", "es-419", "fi", "fr", "fr-CA", "hu", "id", "it", "nb", "nl", "pl", "pt-BR", "pt-PT", "ru", "sk", "sv", "tr"]
+LANGS = ["cs", "da", "de", "es", "es-419", "fi", "fr", "fr-CA", "hu", "id", "it", "nb", "nl", "pl", "pt-BR", "pt-PT", "ru", "sk", "sv", "tr", "et", "ms", "sl", "uk"]
 
 def get(hl):
     req = urllib.request.Request("https://support.google.com/docs/table/25273?hl=" + hl, headers={"User-Agent": "Mozilla/5.0"})
