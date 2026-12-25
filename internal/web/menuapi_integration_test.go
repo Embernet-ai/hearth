@@ -6,14 +6,18 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"net/http"
 	"testing"
 
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/realtime"
 )
 
 func TestFileMenuFollowsWhatAPersonMayDo(t *testing.T) {
 	f := newDeskFx(t)
+	f.srv.hub = realtime.NewHub(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	f.srv.registerMenuRoutes(f.mux)
 	ctx := context.Background()
 	d, err := f.srv.docs.Create(ctx, f.org, f.subj(f.member), docs.CreateParams{Kind: docs.KindDoc, Title: "Plan"})
@@ -65,6 +69,7 @@ func TestFileMenuFollowsWhatAPersonMayDo(t *testing.T) {
 
 func TestTaskMenuOffersPeopleOnlyToWhoMayAssign(t *testing.T) {
 	f := newDeskFx(t)
+	f.srv.hub = realtime.NewHub(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	f.srv.registerMenuRoutes(f.mux)
 	ctx := context.Background()
 	d, err := f.srv.docs.Create(ctx, f.org, f.subj(f.member), docs.CreateParams{Kind: docs.KindTask, Title: "Order belts"})
