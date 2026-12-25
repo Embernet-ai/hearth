@@ -103,6 +103,9 @@ Here, it's on. It's always been on. It's on in the free tier, which is the only 
 extra for a seatbelt, it's not a car. It's a ransom note with wheels. Charging extra for the audit log is the
 software equivalent of selling you a smoke detector and then billing you per fire.
 
+And before somebody from a pricing page emails me: yes, I know the audit log is "a compliance feature." So is the fire exit.
+Nobody has ever pitched me the fire exit as an add-on. (Give them a quarter. They're workshopping it.)
+
 ---
 
 ## 🧾 Whose Data Is It? (Yours. The Answer Is Yours.)
@@ -134,6 +137,41 @@ Your company's work is not a "workspace" you're renting by the seat. It's your c
 
 ---
 
+## 📄 The PDF Tool (Adobe, Sit Down, and Take the E-Signature People With You)
+
+Every company runs on PDFs the way a submarine runs on bad decisions: quietly, under pressure, and nobody remembers who
+started it. The contract. The W-9. The lease. The thing the vendor swears they sent three times. Here is where all of it
+goes in Hearth, and exactly what Hearth does with it, no more and no less.
+
+- **Files opens PDFs right in the page.** Upload one and it stays a PDF, in the folder you put it in, under the same
+  who-can-open-it rules as everything else. The viewer draws the pages with pdf.js bundled inside Hearth: zoom, fit to
+  width, thumbnails, text search with every hit highlighted, rotate, print, download. Nothing is fetched from outside, so
+  no third party's server finds out which contract you were reading at 11 PM on a Sunday.
+- **Search reads inside them.** PDFs made by a word processor, a browser or a printer driver get their text indexed, so
+  "where did we put the indemnity clause" has an answer that isn't "ask Linda." Scans are pictures of words, and Hearth
+  says so out loud instead of pretending it can read your copier's handwriting.
+- **PDF in, Document out.** Import a text PDF into Documents and Hearth works the paragraphs, headings, lists, bold and
+  italics back out of the page, because a PDF has no paragraphs. It has words standing in places like guests at a
+  wedding nobody planned. We seat them in lines. Pictures in the PDF don't come along for the ride.
+- **Export to PDF.** Documents, Sheets and Slides all export to PDF, and Slides draws real text, not a screenshot of text
+  wearing a trench coat. Daily reports download as PDFs with the photos and comments in them.
+- **eSignature, free, and sealed.** Ask people to sign from the editor: up to 10 signers, 200 fields (signature,
+  initials, name, text, date), a signing order, reminders, and a decline button for the ones with opinions. A signer
+  needs no Hearth account, just a one-time link in an email. The document gets frozen and hashed first, so nobody can
+  "just fix one thing" while it's out for signature. When the last person signs, you get the signed PDF with an audit
+  page, sealed with a post-quantum signature (ML-DSA-87) that anyone can check at `/sign-verify`. Change one word, one
+  signature or one line of the log and the seal fails. See [`docs/esignature.md`](docs/esignature.md).
+
+Marking up a PDF, filling its forms and redacting it are not in the browser viewer, and I'm telling you that up front
+because the last vendor who pretended otherwise is a big part of why I'm like this. That job belongs to
+[Halyard](https://github.com/patrickryan01/halyard), the mail client, where the PDF tool is a full editor and signer.
+The viewer here views. It views *fast*.
+
+Zero seats. Zero envelopes. Zero modals asking if you'd like to "unlock" a PDF you uploaded yourself. Your signature page
+costs what the electricity to show it costs, and I'm not going to bill you for the electricity either.
+
+---
+
 ## 🪦 Them vs. Hearth
 
 | | The Rent-Your-Own-Work Industrial Complex | Hearth |
@@ -147,6 +185,9 @@ Your company's work is not a "workspace" you're renting by the seat. It's your c
 | "Contact Sales" | Yes, and they'll follow up. Forever. | I am the sales. I'm asleep. Or not. |
 | Getting your data out | Export CSV and pray | It never left |
 | Deployment | Not your problem (that's the problem) | One binary. Fight me. |
+| Signing a PDF | An envelope. Billed per envelope. Like the Pony Express, but the horse is a subscription | Free. Up to 10 signers, 200 fields, sealed. I looked for the meter. There is no meter. |
+| Opening a PDF you uploaded | "Upgrade to unlock" | It opens. It's your PDF. Wild. |
+| "Open source" | On the banner. Check the infra folder. | Source included, one binary, a box you can kick |
 
 ---
 
@@ -343,6 +384,27 @@ Real systems need real binaries, not 400 MB of `node_modules` and regret.
 See [`PROVENANCE.md`](PROVENANCE.md) for the relationship between the two, which matters legally as well as
 practically: this is an independent implementation, not a port.
 
+### 🪤 "Open Source," My Fucking Ass
+
+Let me tell you about the thing Hearth replaced. It's a fork of [`macro-inc/macro`](https://github.com/macro-inc/macro),
+and I'll say this for it: it's a hell of a product, and I'd like to thank it for its service. Now let me read you its
+README, which I did, the day I cloned it. It calls itself fully open source, not "open core," under the AGPLv3.
+Gorgeous. Frame it. Put it on a banner.
+
+Then I opened `infra/`. The first paragraph of its infra README says the folder is Pulumi for "all of Macro's AWS
+infrastructure." All of it. The live editing in its own README leans on Cloudflare durable objects. The stacks folder has a
+FusionAuth stack for sign-in, a Kafka cluster, and a Doppler project for the secrets, and `services/` holds 54 directories,
+at which point I stopped counting and started lighting the incense. (All of that is in their public repo as of
+2026-12-25. I read it myself. You can too.) Meanwhile the first option in their own dev guide for running it is "run the
+frontend against hosted services."
+
+That's "open source" the way a timeshare is "owning a condo." Sure, you can read every line. You can read every line of a
+menu, too, and it doesn't put the kitchen in your building. My fork came out of that thing, and what it needed to run
+right was other people's infrastructure, rented by somebody, forever, with a bill that grew when I wasn't looking. So I
+replaced it with one binary, Postgres, OpenSearch and a Garage you can kick. Nobody's cloud. Nobody's durable object. Nobody
+named Doppler holding my secrets like a hostage negotiator. Open source my fucking ass dude. Mine is source included, it
+runs on your own box, and the only thing it rents is the electricity.
+
 ---
 
 ## ⚖️ Licence
@@ -374,6 +436,9 @@ want, and if anybody ever sells your data, make sure it's you.
 *P.S. If you work at one of the companies above and you read this whole thing: no hard feelings. Actually, a LOT of
 hard feelings. I've been holding them since your last price increase. Come self-host with us anyway. It's warm by the
 fire, there's a White Monster in the fridge, and nobody here will ever, ever send you a "huddle."*
+
+*P.P.S. Yes, the PDF tool is free. Adobe, I'll be in the lobby. I brought my own chair, and a pen, because a pen has never
+once asked me to log in.*
 
 ---
 
