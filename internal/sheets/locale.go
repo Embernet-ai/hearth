@@ -14,6 +14,7 @@ type localeData struct {
 	CurDigits            int
 	DateTimePat          string // when a locale writes its date and time together differently from the two joined
 	AM, PM               string // the day period words, empty for AM and PM
+	Minus                string // the sign a negative number starts with when the locale writes the true minus U+2212 (Google does for sv, nb, fi and sl), empty for the hyphen
 }
 
 // SheetLocales lists the locale tags a sheet can be set to, in the order the Settings page shows them.
