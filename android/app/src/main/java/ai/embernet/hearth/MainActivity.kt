@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity() {
         Notifier.channels(this)
         if (store.signedIn) StreamService.start(this)
         openItem(intent)
-        setContent { MaterialTheme { Column(Modifier.fillMaxSize().safeDrawingPadding()) { Root() } } }
+        setContent { HearthTheme { Column(Modifier.fillMaxSize().safeDrawingPadding()) { Root() } } }
     }
 
     override fun onNewIntent(intent: Intent) {
