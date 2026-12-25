@@ -2452,6 +2452,46 @@
       });
       setCells(out);
     }
+    // ---- Data > Goal seek: the number to put in one cell so that a formula cell reaches the value you want (Google's help 9506732, here built in) ----
+    function goalSeekPanel() {
+      if (!canEdit) { return; }
+      var s = norm(state.sel), here = S.addr(s.r1, s.c1);
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", "Goal seek"));
+      var setc = el("input", "small"); setc.value = cellOf(here).v && cellOf(here).v[0] === "=" ? here : ""; setc.placeholder = "B10"; setc.setAttribute("aria-label", "Set cell");
+      var want = el("input", "small"); want.placeholder = "1000"; want.setAttribute("aria-label", "To value");
+      var chg = el("input", "small"); chg.placeholder = "B2"; chg.setAttribute("aria-label", "By changing cell");
+      var out = el("div", "small sheet-goal-out"); out.setAttribute("role", "status"); out.setAttribute("aria-live", "polite");
+      var row = el("div", "sheet-field-row"); [field("Set cell", setc), field("To value", want), field("By changing cell", chg)].forEach(function (n) { row.appendChild(n); }); panel.appendChild(row);
+      var solve = el("button", "ghost small primary", "Solve"), apply = el("button", "ghost small", "Apply solution"), cancel = el("button", "ghost small", "Cancel"), found = null, target = "";
+      apply.hidden = true; solve.type = apply.type = cancel.type = "button";
+      function cellAddr(t) { var p = S.parseAddr(String(t).trim().replace(/\$/g, "").toUpperCase()); return p ? S.addr(p.r, p.c) : ""; }
+      solve.addEventListener("click", function () {
+        var sa = cellAddr(setc.value), ca = cellAddr(chg.value), goal = Number(String(want.value).trim().replace(/,/g, ""));
+        apply.hidden = true; found = null;
+        if (!sa || !ca) { out.textContent = "Give the cell to set and the cell to change, such as B10 and B2."; return; }
+        if (sa === ca) { out.textContent = "The cell to set and the cell to change must be different cells."; return; }
+        if (want.value.trim() === "" || isNaN(goal)) { out.textContent = "Give the value you want as a number."; return; }
+        if (cellOf(ca).v && cellOf(ca).v[0] === "=") { out.textContent = "The cell to change holds a formula; it must hold a number."; return; }
+        var start = Number(cellOf(ca).v); if (isNaN(start)) { start = 0; }
+        function trial(x) {
+          function swap(g) { var c = {}, k; for (k in g) { c[k] = g[k]; } c.cells = {}; for (k in g.cells) { c.cells[k] = g.cells[k]; } c.cells[ca] = { v: String(x) }; return c; }
+          var root;
+          if (active) { root = {}; for (var k in doc) { root[k] = doc[k]; } root.tabs = doc.tabs.map(function (t) { return t.id === active ? swap(t) : t; }); }
+          else { root = swap(doc); }
+          var g2 = active ? S.tabOf(root, active) : root, v = new S.Eval(g2, root, active).cell(sa);
+          return v && v.k === "n" ? v.n : NaN;
+        }
+        var res = S.goalSeek(trial, goal, start);
+        ev = null; // the page's own engine goes back to the sheet as it is
+        if (!res.ok) { out.textContent = res.why; return; }
+        found = Number(res.x.toPrecision(12)); target = ca;
+        out.textContent = "Solution found: " + ca + " = " + found + ", which makes " + sa + " = " + Number(res.y.toPrecision(10)) + ".";
+        apply.hidden = false;
+      });
+      apply.addEventListener("click", function () { if (found !== null) { setCells([{ c: target, v: String(found) }]); } panel.hidden = true; scroller.focus(); });
+      cancel.addEventListener("click", function () { panel.hidden = true; scroller.focus(); });
+      panel.appendChild(solve); panel.appendChild(apply); panel.appendChild(cancel); panel.appendChild(out);
+    }
     // ---- File > Settings, Calculate, Direction, Named functions, Column stats and Theme (Google's help 58515, 65166 and the Data and Format menus) ----
     var settingsOf = function () { return doc.settings || {}; };
     function setSettings(patch) { var n = clone(settingsOf()), k; for (k in patch) { if (patch[k] === "" || patch[k] === false || patch[k] === null) { delete n[k]; } else { n[k] = patch[k]; } } send({ t: "settings", tab: "", settings: n }); }
@@ -3137,6 +3177,7 @@
         sep(p);
         row(p, "Add a slicer", "", function () { slicerSetup(null); }, false, pth);
         row(p, "Column stats", "", columnStats, true, pth);
+        row(p, "Goal seek", "", goalSeekPanel, true, pth);
         row(p, "Named functions", "", function () { openFuncs(null); }, true, pth);
       }],
       ["Tools", function (p, pth) {
