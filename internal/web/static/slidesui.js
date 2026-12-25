@@ -2094,6 +2094,17 @@
       if (e.deltaMode !== 0 || Math.abs(e.deltaY) >= 50) { slideZoomStep(e.deltaY < 0 ? 1 : -1, e.clientX, e.clientY); }
       else { var nz = Math.max(0.5, Math.min(3, slideZoom * Math.exp(-e.deltaY * 0.01))); if (Math.round(nz * 100) !== Math.round(slideZoom * 100)) { slideZoomTo(nz, e.clientX, e.clientY); } }
     }, { passive: false });
+    // Safari reports a trackpad pinch as gesture events (scale runs from 1 at the start of the pinch) and sends no wheel events: the slide follows the pinch smoothly
+    // The pinch is followed on the document once it starts on the stage, because the stage redraws the slide while it zooms and a pinch aimed at an element that has been redrawn would otherwise stop
+    var gestureBase = 1, gestureOn = false;
+    stageBox.addEventListener("gesturestart", function (e) { e.preventDefault(); gestureOn = true; gestureBase = slideZoom; }, { passive: false });
+    document.addEventListener("gesturechange", function (e) {
+      if (!gestureOn) { return; }
+      e.preventDefault();
+      var nz = Math.max(0.5, Math.min(3, gestureBase * e.scale));
+      if (Math.round(nz * 100) !== Math.round(slideZoom * 100)) { slideZoomTo(nz, e.clientX, e.clientY); }
+    }, { passive: false });
+    document.addEventListener("gestureend", function (e) { if (!gestureOn) { return; } gestureOn = false; e.preventDefault(); }, { passive: false });
     window.addEventListener("resize", draw); if (window.ResizeObserver) { var roW = 0, roH = 0; new ResizeObserver(function () { if (Math.abs(stageBox.clientWidth - roW) > 1 || Math.abs(stageBox.clientHeight - roH) > 1) { roW = stageBox.clientWidth; roH = stageBox.clientHeight; draw(); } }).observe(stageBox); }
 
     function snapTargets(excl) {
