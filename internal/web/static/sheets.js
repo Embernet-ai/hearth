@@ -1820,12 +1820,45 @@
     return keep;
   }
 
+  // Goal seek: finds the number to put in one cell so that a formula cell reaches a wanted value. f(x) gives the formula's number for a trial x (or NaN
+  // when it is not a number); start is the cell's present number. It walks outward from the start to bracket the answer, then narrows by bisection and
+  // secant steps. Returns { ok, x, y, steps, why }.
+  function goalSeek(f, target, start) {
+    var steps = 0, tol = 1e-9 * Math.max(1, Math.abs(target));
+    function g(x) { steps++; var y = f(x); return isNaN(y) || !isFinite(y) ? NaN : y - target; }
+    var x0 = isFinite(start) ? start : 0, y0 = g(x0);
+    if (isNaN(y0)) { return { ok: false, x: x0, y: NaN, steps: steps, why: "The cell to set does not give a number." }; }
+    if (Math.abs(y0) <= tol) { return { ok: true, x: x0, y: y0 + target, steps: steps, why: "" }; }
+    var a = x0, ya = y0, b = null, yb = null, w = Math.max(1, Math.abs(x0)) * 0.1, i, sign;
+    for (i = 0; i < 60 && b === null; i++) {
+      for (sign = 1; sign >= -1; sign -= 2) {
+        var x = x0 + sign * w, y = g(x);
+        if (isNaN(y)) { continue; }
+        if (Math.abs(y) <= tol) { return { ok: true, x: x, y: y + target, steps: steps, why: "" }; }
+        if (y0 * y < 0) { a = x0; ya = y0; b = x; yb = y; break; }
+      }
+      w *= 2;
+    }
+    if (b === null) { return { ok: false, x: x0, y: y0 + target, steps: steps, why: "No solution found: the cell to set never reaches that value near " + x0 + "." }; }
+    var lo = a, flo = ya, hi = b, fhi = yb, m, fm, k;
+    for (k = 0; k < 200; k++) {
+      m = hi !== lo && Math.abs(fhi - flo) > 0 && k % 2 === 0 ? lo - flo * (hi - lo) / (fhi - flo) : (lo + hi) / 2; // a secant step, then a halving
+      if (!(m > Math.min(lo, hi) && m < Math.max(lo, hi))) { m = (lo + hi) / 2; }
+      fm = g(m);
+      if (isNaN(fm)) { return { ok: false, x: m, y: NaN, steps: steps, why: "No solution found: the cell to set stopped giving a number." }; }
+      if (Math.abs(fm) <= tol) { return { ok: true, x: m, y: fm + target, steps: steps, why: "" }; }
+      if (flo * fm < 0) { hi = m; fhi = fm; } else { lo = m; flo = fm; }
+      if (Math.abs(hi - lo) <= 1e-14 * Math.max(1, Math.abs(m))) { break; }
+    }
+    return { ok: Math.abs(fm) <= tol * 1e3, x: m, y: fm + target, steps: steps, why: Math.abs(fm) <= tol * 1e3 ? "" : "No solution found: closest was " + (fm + target) + "." };
+  }
+
   function isStructure(op) { return op.t === "ins" || op.t === "del"; }
 
   window.HearthSheets = {
     colName: colName, colIndex: colIndex, parseAddr: parseAddr, addr: addr,
     Eval: Eval, loadEngine: loadEngine, setCustoms: setCustoms, wanted: wanted, feed: feed, fromTyped: fromTyped, text: text, display: display, formatted: formatted, drawnOf: drawnOf, rangesOf: rangesOf, ruleAt: ruleAt, shiftFormula: shiftFormula, fillSeries: fillSeries, smartFill: smartFill,
-    rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, validName: validName, setManual: setManual, dateSerial: dateSerial, slicerHidden: slicerHidden, slicerBlock: slicerBlock, filterHiddenOf: filterHidden, setLocale: setLocale, formulaLocal: formulaLocal, typedNumber: typedNumber, calcNow: calcNow, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, trimText: trimText, SEPS: SEPS, detectSeparator: detectSeparator, splitText: splitText, uniqueRows: uniqueRows, emptyGrid: emptyGrid,
+    rewriteRefs: rewriteRefs, hiddenAxis: hiddenAxis, validName: validName, setManual: setManual, dateSerial: dateSerial, slicerHidden: slicerHidden, slicerBlock: slicerBlock, filterHiddenOf: filterHidden, setLocale: setLocale, formulaLocal: formulaLocal, typedNumber: typedNumber, calcNow: calcNow, filterHidden: filterHidden, tabOf: tabOf, allTabs: allTabs, tabName: tabName, parse: parse, apply: apply, transform: transform, isStructure: isStructure, trimText: trimText, SEPS: SEPS, detectSeparator: detectSeparator, splitText: splitText, uniqueRows: uniqueRows, goalSeek: goalSeek, emptyGrid: emptyGrid,
     MAX_ROWS: MAX_ROWS, MAX_COLS: MAX_COLS
   };
 })();
