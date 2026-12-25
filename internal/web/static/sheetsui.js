@@ -466,6 +466,7 @@
     function drawCharts() {
       charts.textContent = "";
       drawSlicers();
+      drawTimelines();
       (grid.charts || []).forEach(function (ch) {
         var box = el("figure", "sheet-chart card");
         var cap = el("figcaption", "small", ch.title || ch.range);
@@ -2078,7 +2079,7 @@
     function dupe(x) { return x === undefined || x === null ? x : JSON.parse(JSON.stringify(x)); }
     var TABOPS = { addtab: 1, duptab: 1, deltab: 1, rntab: 1, mvtab: 1, tabcolor: 1 };
     // the lists an edit keeps by id: the op, the tab list it lives in, and the field that carries the item
-    var BYID = { notify: ["notify", "notify"], slicer: ["slicers", "slicer"], cf: ["cond", "cond"], dv: ["valid", "rule"], chart: ["charts", "chart"], pivot: ["pivots", "pivot"], protect: ["prot", "prot"], table: ["tables", "table"], fview: ["views", "filter"] };
+    var BYID = { tview: ["timelines", "tview"], notify: ["notify", "notify"], slicer: ["slicers", "slicer"], cf: ["cond", "cond"], dv: ["valid", "rule"], chart: ["charts", "chart"], pivot: ["pivots", "pivot"], protect: ["prot", "prot"], table: ["tables", "table"], fview: ["views", "filter"] };
     // invert says how to put things back, worked out from the sheet as it is now (before the change goes in)
     function invert(ops) {
       var out = [];
@@ -2611,6 +2612,150 @@
       }
       rule.addEventListener("input", load); st.addEventListener("change", load); load();
     }
+    // ---- timeline views: cards drawn from the rows of a block of data (internal/sheets/timelines.go; Google's help 12935277 and 12934572) ----
+    var tlHost = el("div", "sheet-timelines");
+    var TL_PPD = { days: 44, weeks: 16, months: 4.2, quarters: 1.4, years: 0.36, multiyear: 0.08 }, DAY_MS = 86400000, MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    function serialDate(n) { return new Date(Math.round((n - 25569) * DAY_MS)); }
+    function dayOf(n) { return serialDate(n).getUTCDay(); }
+    function tlDateAt(a) { var v = evaluator().cell(a); if (v.k === "n") { return Math.floor(v.n); } if (v.k === "s") { var d = S.dateSerial(v.s.trim()); return d === null ? null : Math.floor(d); } return null; }
+    function tlDays(a) {
+      var v = evaluator().cell(a); if (v.k === "n") { return v.n; }
+      if (v.k === "s") { var m = /^(\d+):(\d{1,2}):(\d{1,2})$/.exec(v.s.trim()); if (m) { return (+m[1] * 3600 + +m[2] * 60 + +m[3]) / 86400; } var f = parseFloat(v.s); return isNaN(f) ? null : f; }
+      return null;
+    }
+    function addWorkdays(start, n) { var d = start, left = Math.max(0, Math.ceil(n) - 1); while (left > 0) { d++; if (dayOf(d) !== 0 && dayOf(d) !== 6) { left--; } } return d; }
+    function tlCards(tl) {
+      var b = S.rangesOf(tl.range)[0], out = [], r, ci = function (l) { return l ? S.colIndex(l) : -1; }, cT = ci(tl.title), cS = ci(tl.start), cE = ci(tl.end), cD = ci(tl.dur), cC = ci(tl.color), cX = ci(tl.detail), cG = ci(tl.group);
+      if (!b) { return out; }
+      for (r = b.r1 + 1; r <= b.r2; r++) {
+        var st = tlDateAt(S.addr(r, cS)); if (st === null) { continue; }
+        var en = st;
+        if (cE >= 0) { var e2 = tlDateAt(S.addr(r, cE)); en = e2 === null || e2 < st ? st : e2; }
+        else if (cD >= 0) { var dd = tlDays(S.addr(r, cD)); if (dd !== null && dd > 0) { en = tl.nowe ? addWorkdays(st, dd) : st + Math.ceil(dd) - 1; } }
+        var ca = cC >= 0 ? S.addr(r, cC) : "", cf = ca ? (grid.cells[ca] && grid.cells[ca].f) || {} : {};
+        out.push({ r: r, title: S.text(evaluator().cell(S.addr(r, cT))), start: st, end: en, detail: cX >= 0 ? S.text(evaluator().cell(S.addr(r, cX))) : "", group: cG >= 0 ? S.text(evaluator().cell(S.addr(r, cG))) : "", cval: cC >= 0 ? S.text(evaluator().cell(ca)) : "", fill: cf.bg || "", ca: ca });
+      }
+      return out;
+    }
+    function tickLabel(iv, d) {
+      var y = d.getUTCFullYear(), m = d.getUTCMonth();
+      if (iv === "days") { return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()] + " " + d.getUTCDate(); }
+      if (iv === "weeks") { return MONTHS[m] + " " + d.getUTCDate(); }
+      if (iv === "months") { return MONTHS[m] + " " + y; }
+      if (iv === "quarters") { return "Q" + (Math.floor(m / 3) + 1) + " " + y; }
+      if (iv === "years") { return String(y); }
+      return y + "-" + (y + 4);
+    }
+    function tlTicks(iv, lo, hi) {
+      var out = [], d = serialDate(lo), y = d.getUTCFullYear(), m = d.getUTCMonth(), t;
+      function ser(yy, mm, dd) { return Math.floor(Date.UTC(yy, mm, dd) / DAY_MS) + 25569; }
+      if (iv === "days") { for (t = lo; t <= hi; t++) { out.push(t); } }
+      else if (iv === "weeks") { t = lo - ((dayOf(lo) + 6) % 7); for (; t <= hi; t += 7) { out.push(t); } }
+      else if (iv === "months") { for (t = ser(y, m, 1); t <= hi; m++, t = ser(y, m, 1)) { out.push(t); } }
+      else if (iv === "quarters") { m = Math.floor(m / 3) * 3; for (t = ser(y, m, 1); t <= hi; m += 3, t = ser(y, m, 1)) { out.push(t); } }
+      else if (iv === "years") { for (t = ser(y, 0, 1); t <= hi; y++, t = ser(y, 0, 1)) { out.push(t); } }
+      else { y = Math.floor(y / 5) * 5; for (t = ser(y, 0, 1); t <= hi; y += 5, t = ser(y, 0, 1)) { out.push(t); } }
+      return out;
+    }
+    function drawTimelines() {
+      tlHost.textContent = "";
+      var list = grid.timelines || [];
+      if (!list.length) { return; }
+      list.forEach(function (tl) {
+        var box = el("figure", "sheet-timeline card"); box.dataset.id = tl.id;
+        var cap = el("figcaption", "small sheet-tl-bar"), iv = tl.iv || "weeks", mode = tl.mode || "comfortable", zoom = tl.zoom || 100;
+        cap.appendChild(el("strong", "", tl.name + " "));
+        function edit(patch) { var n = clone(tl), k; for (k in patch) { if (patch[k] === "" || patch[k] === false || patch[k] === 0) { delete n[k]; } else { n[k] = patch[k]; } } send({ t: "tview", id: tl.id, tview: n }); }
+        var ivSel = choose([["days", "Days"], ["weeks", "Weeks"], ["months", "Months"], ["quarters", "Quarters"], ["years", "Years"], ["multiyear", "Multiyear"]], iv), mdSel = choose([["comfortable", "Comfortable"], ["condensed", "Condensed"], ["collapsed", "Show cards in collapsed view"]], mode), zmSel = choose([25, 50, 75, 100, 150, 200, 300, 400].map(function (z) { return [String(z), z + "%"]; }), String(zoom));
+        ivSel.setAttribute("aria-label", "Timeline interval"); mdSel.setAttribute("aria-label", "View mode"); zmSel.setAttribute("aria-label", "Zoom");
+        ivSel.addEventListener("change", function () { edit({ iv: ivSel.value }); }); mdSel.addEventListener("change", function () { edit({ mode: mdSel.value }); }); zmSel.addEventListener("change", function () { edit({ zoom: +zmSel.value === 100 ? 0 : +zmSel.value }); });
+        [ivSel, mdSel, zmSel].forEach(function (n) { n.disabled = !canEdit; cap.appendChild(n); cap.appendChild(document.createTextNode(" ")); });
+        var today = el("button", "ghost small", "Today"), clip = el("button", "ghost small", tl.clip ? "Text overflow" : "Text clip"), st = el("button", "ghost small", "Settings"), rm = el("button", "ghost small", "Remove");
+        [today, clip, st, rm].forEach(function (b) { b.type = "button"; });
+        cap.appendChild(today); if (canEdit) { cap.appendChild(clip); cap.appendChild(st); cap.appendChild(rm); }
+        clip.addEventListener("click", function () { edit({ clip: !tl.clip }); }); st.addEventListener("click", function () { timelineSetup(tl); }); rm.addEventListener("click", function () { send({ t: "tview", id: tl.id }); });
+        box.appendChild(cap);
+        var cards = tlCards(tl), scroll = el("div", "sheet-tl-scroll"), ppd = TL_PPD[iv] * zoom / 100;
+        if (!cards.length) { scroll.appendChild(el("div", "small muted sheet-tl-empty", "No card has a start date yet. Put dates in the start column.")); box.appendChild(scroll); tlHost.appendChild(box); return; }
+        var lo = Math.min.apply(null, cards.map(function (c) { return c.start; })), hi = Math.max.apply(null, cards.map(function (c) { return c.end; })), nowD = Math.floor(Date.now() / DAY_MS) + 25569;
+        lo = Math.min(lo, nowD) - 3; hi = Math.max(hi, nowD) + 7;
+        var width = Math.max(300, Math.round((hi - lo + 1) * ppd)), inner = el("div", "sheet-tl-inner"); inner.style.width = width + "px";
+        var axis = el("div", "sheet-tl-axis");
+        tlTicks(iv, lo, hi).forEach(function (t) { var tk = el("span", "sheet-tl-tick", tickLabel(iv, serialDate(t))); tk.style.left = Math.round((t - lo) * ppd) + "px"; axis.appendChild(tk); });
+        inner.appendChild(axis);
+        var lh = mode === "condensed" ? 24 : 34, lanes = {}, laneN = 0, pal = {}, palN = 0, colors = themeColors();
+        cards.forEach(function (c) {
+          var key = mode === "collapsed" ? (tl.group ? c.group : "") : (tl.group ? "g:" + c.group : "r:" + c.r);
+          if (lanes[key] === undefined) { lanes[key] = laneN++; }
+          c.lane = lanes[key];
+          if (!c.fill) { var ck = tl.color ? c.cval : ""; if (pal[ck] === undefined) { pal[ck] = colors[palN++ % colors.length]; } c.fill = pal[ck]; }
+        });
+        inner.style.height = (30 + laneN * lh) + "px";
+        var tdx = el("div", "sheet-tl-today"); tdx.style.left = Math.round((nowD - lo + .5) * ppd) + "px"; tdx.title = "Today"; inner.appendChild(tdx);
+        cards.forEach(function (c) {
+          var cd = el("button", "sheet-tl-card" + (tl.clip ? " clip" : ""), c.title || "(untitled)"); cd.type = "button";
+          cd.style.left = Math.round((c.start - lo) * ppd) + "px"; cd.style.width = Math.max(10, Math.round((c.end - c.start + 1) * ppd)) + "px"; cd.style.top = (30 + c.lane * lh) + "px"; cd.style.height = (lh - 4) + "px"; cd.style.background = c.fill;
+          cd.title = c.title + " (" + serialDate(c.start).toISOString().slice(0, 10) + " to " + serialDate(c.end).toISOString().slice(0, 10) + ")";
+          cd.addEventListener("click", function () { timelineCard(tl, c); });
+          inner.appendChild(cd);
+        });
+        scroll.appendChild(inner); box.appendChild(scroll); tlHost.appendChild(box);
+        today.addEventListener("click", function () { scroll.scrollLeft = Math.max(0, (nowD - lo) * ppd - scroll.clientWidth / 2); });
+        scroll.scrollLeft = Math.max(0, (nowD - lo) * ppd - scroll.clientWidth / 2);
+      });
+      charts.appendChild(tlHost);
+    }
+    // a card's details: its row, with the source row to edit and a color that is written back to the sheet
+    function timelineCard(tl, c) {
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", c.title || "(untitled)"));
+      panel.appendChild(el("div", "small", "Start " + serialDate(c.start).toISOString().slice(0, 10) + "   End " + serialDate(c.end).toISOString().slice(0, 10)));
+      if (c.detail) { panel.appendChild(el("div", "small", c.detail)); }
+      if (c.group) { panel.appendChild(el("div", "small muted", "Group: " + c.group)); }
+      var ed = el("button", "ghost small", "Edit data"); ed.type = "button";
+      ed.addEventListener("click", function () { state.sel = { r: c.r, c: S.colIndex(tl.start), r2: c.r, c2: S.colIndex(tl.start) }; scroller.scrollTop = Math.max(0, topOf(c.r) - 60); state.scrollTop = scroller.scrollTop; panel.hidden = true; draw(); scroller.focus(); });
+      panel.appendChild(ed);
+      if (canEdit && c.ca) {
+        var look = (grid.cond && grid.cond.length && evaluator().pre) ? evaluator().pre.look(c.ca) : null;
+        if (look && look.bg) { panel.appendChild(el("div", "small muted", "A conditional format sets this card's color, so it cannot be changed here.")); }
+        else {
+          var ci = colorIn(/^#[0-9a-f]{6}$/i.test(c.fill) ? c.fill : "#1c7ed6"); panel.appendChild(field("Card color", ci));
+          ci.addEventListener("change", function () { var old = (cellOf(c.ca).f) || {}, f = {}, q; for (q in old) { f[q] = old[q]; } f.bg = ci.value; setCells([{ c: c.ca, f: f }]); });
+        }
+      }
+    }
+    function timelineSetup(tl) {
+      var isNew = !tl, b = cleanBlock();
+      if (isNew) {
+        tl = { id: ruleId(), name: "Timeline", range: S.addr(b.r1, b.c1) + ":" + S.addr(b.r2, b.c2) };
+        var heads = [], c, dateCols = [], textCol = -1;
+        for (c = b.c1; c <= b.c2; c++) { heads.push(c); var first = tlDateAt(S.addr(b.r1 + 1, c)); if (first !== null) { dateCols.push(c); } else if (textCol < 0) { textCol = c; } }
+        tl.title = S.colName(textCol >= 0 ? textCol : b.c1); if (dateCols.length) { tl.start = S.colName(dateCols[0]); if (dateCols.length > 1) { tl.end = S.colName(dateCols[1]); } }
+      }
+      panel.textContent = ""; panel.hidden = false; panel.appendChild(el("strong", "", isNew ? "Insert a timeline" : "Timeline settings"));
+      var rng = input(tl.range), nm = input(tl.name), sels = {}, nowe = el("input"); nowe.type = "checkbox"; nowe.checked = !tl.nowe;
+      function cols() { var bl = S.rangesOf(rng.value.trim().toUpperCase())[0], o = [["", "None"]]; if (!bl) { return o; } for (var c = bl.c1; c <= bl.c2; c++) { var h = S.text(evaluator().cell(S.addr(bl.r1, c))); o.push([S.colName(c), S.colName(c) + (h ? ": " + h : "")]); } return o; }
+      var wrap = el("div", "sheet-fset");
+      function build() {
+        wrap.textContent = ""; var o = cols();
+        [["title", "Card title"], ["start", "Start date"], ["end", "End date"], ["dur", "Duration (days or hh:mm:ss, used with no end date)"], ["color", "Card color"], ["detail", "Card detail"], ["group", "Card group"]].forEach(function (f) {
+          var sl = choose(o, tl[f[0]] || ""); sl.value = tl[f[0]] || ""; if (sl.selectedIndex < 0) { sl.selectedIndex = 0; } sels[f[0]] = sl; wrap.appendChild(field(f[1], sl));
+        });
+      }
+      rng.addEventListener("change", function () { Object.keys(sels).forEach(function (k) { tl[k] = sels[k].value; }); build(); });
+      build();
+      panel.appendChild(field("Data range", rng)); panel.appendChild(field("Name", nm)); panel.appendChild(wrap); panel.appendChild(checkRow("Include weekends when you use a duration", nowe));
+      var ok = el("button", "ghost small primary", isNew ? "OK" : "Save"); ok.type = "button";
+      ok.addEventListener("click", function () {
+        var bl = S.rangesOf(rng.value.trim().toUpperCase())[0], n = clone(tl), k;
+        if (!bl) { state.status = "Give the block of data, header row first."; draw(); return; }
+        n.range = S.addr(bl.r1, bl.c1) + ":" + S.addr(bl.r2, bl.c2); n.name = nm.value.trim() || "Timeline";
+        for (k in sels) { if (sels[k].value) { n[k] = sels[k].value; } else { delete n[k]; } }
+        if (!nowe.checked) { n.nowe = true; } else { delete n.nowe; }
+        if (!n.start || !n.title || (!n.end && !n.dur)) { state.status = "A timeline needs a card title, a start date, and an end date or a duration."; draw(); return; }
+        send({ t: "tview", id: n.id, tview: n }); panel.hidden = true; scroller.focus();
+      });
+      panel.appendChild(ok);
+    }
     function selectAll() { state.sel = { r: 0, c: 0, r2: rowsN() - 1, c2: colsN() - 1 }; draw(); }
 
     // ---- small commands the toolbar and menus share ----
@@ -2816,6 +2961,7 @@
         row(p, "Sheet", "Shift+F11", addSheetTab, false, pth); sep(p);
         submenu(p, "Chart", function (sp, q) { K(sp, "Chart the selection/Bar", "Bar chart", "", q); K(sp, "Chart the selection/Line", "Line chart", "", q); K(sp, "Chart the selection/Pie", "Pie chart", "", q); selSub(sp, "More charts", "Chart the selection/More charts", q); }, pth);
         K(p, "Filter/Pivot table", "Pivot table", "", pth);
+        row(p, "Timeline", "", function () { timelineSetup(null); }, false, pth);
         submenu(p, "Function", function (sp, q) { ["SUM", "AVERAGE", "COUNT", "MAX", "MIN"].forEach(function (f) { row(sp, f, "", function () { insertFunction(f); }, false, q); }); row(sp, "More: type = in a cell", "", function () { beginEdit("=", true); }, false, q); }, pth);
         row(p, "Link", "Ctrl+K", insertLink, false, pth); row(p, "Picture in cell", "", insertImage, false, pth);
         submenu(p, "Smart chips", function (sp, q) { row(sp, "Person", "", function () { insertChip("person"); }, false, q); row(sp, "Date", "", function () { insertChip("date"); }, false, q); row(sp, "File", "", function () { insertChip("file"); }, false, q); K(sp, "Rules/Validation", "Dropdown", "", q); }, pth);

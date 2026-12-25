@@ -148,6 +148,8 @@ type Grid struct {
 	Slicers []Slicer `json:"slicers,omitempty"`
 	// Notify are the conditional notification rules of the tab (see notifyrules.go).
 	Notify []NotifyRule `json:"notify,omitempty"`
+	// Timelines are the timeline views of the tab (see timelines.go).
+	Timelines []Timeline `json:"timelines,omitempty"`
 
 	// Name and ID belong to a tab. The grid a document holds is its first tab and has no ID; the others are in Tabs,
 	// each a grid of its own. A document with one tab reads exactly as it did before tabs.
@@ -344,6 +346,8 @@ type Op struct {
 	PrintSetup *PrintSetup `json:"ps,omitempty"`
 	// Note is the text of a note edit, for the cell named by ID; empty lifts the note.
 	Note string `json:"note,omitempty"`
+	// Timeline is the timeline view a tview edit sets; absent, the edit removes the one named by ID.
+	Timeline *Timeline `json:"tview,omitempty"`
 	// Notify is the rule a notify edit sets; absent, the edit removes the one named by ID.
 	Notify *NotifyRule `json:"notify,omitempty"`
 	// Slicer is the slicer a slicer edit sets; absent, the edit removes the one named by ID.
@@ -698,6 +702,8 @@ func (g *Grid) applyIn(op Op) error {
 		return g.setSlicer(op)
 	case "notify":
 		return g.setNotify(op)
+	case "tview":
+		return g.setTimeline(op)
 	case "set":
 		for _, s := range op.Cells {
 			r, c, ok := ParseAddr(s.C)
@@ -884,6 +890,7 @@ func (g *Grid) structure(op Op) error {
 	g.moveNotes(row, op)
 	g.moveSlicers(row, op)
 	g.moveNotify(row, op)
+	g.moveTimelines(row, op)
 	return nil
 }
 
@@ -1118,6 +1125,14 @@ func TransformOp(a, b Op) Op {
 					return Op{T: "noop"}
 				}
 				a.Table = &nt
+			}
+		case "tview":
+			if a.Timeline != nil {
+				nt, ok := shiftTimeline(*a.Timeline, b.Axis == "r", b.T == "del", b.At, b.N)
+				if !ok {
+					return Op{T: "noop"}
+				}
+				a.Timeline = &nt
 			}
 		case "notify":
 			if a.Notify != nil {
