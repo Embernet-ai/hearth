@@ -130,7 +130,18 @@
   g.Spreadsheet = g.Sheets;
 
   // Fetch gets a web address on a host the person allowed. Hearth reads Hearth's own records as the person, through their own access.
-  g.Fetch = { get: function (url) { return call("net.get", [String(url)]); } };
+  g.Fetch = {
+    get: function (url) { return call("net.get", [String(url)]); },
+    // post sends a body: text as it is, or an object as JSON. opts: {contentType, headers: {Authorization: "Bearer ..."}}. The answer is {body, type}.
+    post: function (url, body, opts) {
+      opts = opts || {};
+      var ct = opts.contentType ? String(opts.contentType) : "", data = "";
+      if (body !== null && body !== undefined) {
+        if (typeof body === "object") { data = JSON.stringify(body); ct = ct || "application/json"; } else { data = String(body); }
+      }
+      return call("net.post", [String(url), data, ct, opts.headers || {}]);
+    },
+  };
   g.Hearth = {
     tasks: {
       list: function (o) { return call("records.list", [Object.assign({ kind: "task" }, o || {})]); },

@@ -18,7 +18,7 @@
     ["UI", "UI.alert(text), UI.toast(text), UI.dialog({title, fields, submit}), UI.html({title, html, sidebar}), UI.menu(name).item(label, fn).separator().add()."],
     ["Utilities", "formatDate, base64Encode, base64Decode, sha256, uuid, parseCsv, formatCsv, sleep."],
     ["Hearth", "Hearth.tasks.list({status, limit}), Hearth.tasks.create({title, body}), Hearth.documents.list({kind, limit}), Hearth.me(). They see what you can see and change what you can change."],
-    ["Fetch", "Fetch.get(url) returns {body, type} for a web address on a host you allowed in Script permissions."],
+    ["Fetch", "Fetch.get(url) and Fetch.post(url, body, {contentType, headers}) return {body, type} for a web address on a host you allowed in Script permissions. An object body is sent as JSON; Authorization and your own X- headers are allowed, Cookie is not. A run makes at most 100 web calls."],
     ["Others", "Session.user(), Storage.get/set/delete/keys, console.log, Logger.log."],
   ];
 

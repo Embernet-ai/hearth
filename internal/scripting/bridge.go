@@ -19,7 +19,7 @@ import (
 
 func init() {
 	RegisterHost(ScopeDocRead, "doc.info", "sheet.info", "sheet.read", "doc.text")
-	RegisterHost(ScopeFetch, "net.get")
+	RegisterHost(ScopeFetch, "net.get", "net.post")
 	RegisterHost(ScopeRecordsRead, "records.list")
 	RegisterHost(ScopeRecordsWrite, "records.createTask")
 	RegisterHost(ScopeDocWrite, "sheet.setValues", "sheet.format", "sheet.clear", "sheet.note", "sheet.insert", "sheet.delete", "sheet.freeze", "sheet.merge",
@@ -59,11 +59,12 @@ type DocHost struct {
 	Fetch *safefetch.Fetcher
 	Hosts []string
 
-	st    *collab.State
-	grid  *sheets.Grid
-	ops   []sheets.Op
-	cells int
-	eval  map[string]*sheets.Eval
+	st      *collab.State
+	grid    *sheets.Grid
+	ops     []sheets.Op
+	cells   int
+	fetches int
+	eval    map[string]*sheets.Eval
 }
 
 // Open reads the document the run is in. A person who cannot see it gets collab.ErrNotFound.
@@ -234,6 +235,8 @@ func (h *DocHost) Call(ctx context.Context, name string, raw json.RawMessage) (a
 	switch name {
 	case "net.get":
 		return h.netGet(ctx, str(a, 0))
+	case "net.post":
+		return h.netPost(ctx, a)
 	case "records.list":
 		return h.recordsList(ctx, a)
 	case "records.createTask":
@@ -565,15 +568,17 @@ func (h *DocHost) docReplace(ctx context.Context, find, with string, all bool) (
 	return n, err
 }
 
-// netGet fetches a web address the person allowed the host of, through the same guarded fetcher the sheet's IMPORT functions use (no private
-// addresses, a size cap, a time cap).
-func (h *DocHost) netGet(ctx context.Context, raw string) (any, error) {
+// maxFetches bounds the web calls of one run, GET and POST together.
+const maxFetches = 100
+
+// webAddress checks a script's address: a web address, on a host the person listed, and no more than maxFetches in one run.
+func (h *DocHost) webAddress(raw string) error {
 	if h.Fetch == nil {
-		return nil, errors.New("fetching web addresses is not switched on here")
+		return errors.New("fetching web addresses is not switched on here")
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" {
-		return nil, errors.New("that is not a web address")
+		return errors.New("that is not a web address")
 	}
 	ok := false
 	for _, host := range h.Hosts {
@@ -582,17 +587,78 @@ func (h *DocHost) netGet(ctx context.Context, raw string) (any, error) {
 		}
 	}
 	if !ok {
-		return nil, fmt.Errorf("you have not allowed this script to call %s; add the host under Extensions, Script permissions", u.Hostname())
+		return fmt.Errorf("you have not allowed this script to call %s; add the host under Extensions, Script permissions", u.Hostname())
 	}
-	res, err := h.Fetch.Get(ctx, raw)
-	if err != nil {
-		return nil, errors.New("that address could not be fetched")
+	if h.fetches++; h.fetches > maxFetches {
+		return fmt.Errorf("the script made more than %d web calls in one run", maxFetches)
 	}
+	return nil
+}
+
+// fetchError turns what the fetcher refused into a sentence a script author can act on.
+func fetchError(err error) error {
+	switch {
+	case errors.Is(err, safefetch.ErrStatus):
+		return fmt.Errorf("the site answered %s", strings.TrimPrefix(err.Error(), safefetch.ErrStatus.Error()+": "))
+	case errors.Is(err, safefetch.ErrBlocked):
+		return errors.New("that address is not one a script can reach")
+	case errors.Is(err, safefetch.ErrTooBig):
+		return errors.New("that answer is too large")
+	case errors.Is(err, safefetch.ErrType):
+		return errors.New("that address answered with something that is not text or data")
+	case errors.Is(err, safefetch.ErrBadRequest):
+		return errors.New(strings.TrimPrefix(err.Error(), safefetch.ErrBadRequest.Error()+": "))
+	}
+	return errors.New("that address could not be fetched")
+}
+
+func fetchReply(res safefetch.Result) map[string]any {
 	body := res.Body
 	if len(body) > 1<<20 {
 		body = body[:1<<20]
 	}
-	return map[string]any{"body": string(body), "type": res.Type}, nil
+	return map[string]any{"body": string(body), "type": res.Type}
+}
+
+// netGet fetches a web address the person allowed the host of, through the same guarded fetcher the sheet's IMPORT functions use (no private
+// addresses, a size cap, a time cap).
+func (h *DocHost) netGet(ctx context.Context, raw string) (any, error) {
+	if err := h.webAddress(raw); err != nil {
+		return nil, err
+	}
+	res, err := h.Fetch.Get(ctx, raw)
+	if err != nil {
+		return nil, fetchError(err)
+	}
+	return fetchReply(res), nil
+}
+
+// netPost sends a body to a web address the person allowed the host of, through the same guard: the arguments are the address, the body as text, its content
+// type, and a few headers (an Authorization one, say). The call is never cached and a redirect is not followed.
+func (h *DocHost) netPost(ctx context.Context, a []json.RawMessage) (any, error) {
+	raw := str(a, 0)
+	if err := h.webAddress(raw); err != nil {
+		return nil, err
+	}
+	hdr := map[string]string{}
+	if len(a) > 3 && string(a[3]) != "null" {
+		var m map[string]any
+		if err := json.Unmarshal(a[3], &m); err != nil {
+			return nil, errors.New("headers are a set of names and text values")
+		}
+		for k, v := range m {
+			s, ok := v.(string)
+			if !ok {
+				return nil, errors.New("headers are a set of names and text values")
+			}
+			hdr[k] = s
+		}
+	}
+	res, err := h.Fetch.Post(ctx, raw, []byte(str(a, 1)), str(a, 2), hdr)
+	if err != nil {
+		return nil, fetchError(err)
+	}
+	return fetchReply(res), nil
 }
 
 // recordsList lists records the person can already see, newest first: tasks, or documents of one kind.

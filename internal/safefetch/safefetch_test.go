@@ -150,3 +150,79 @@ func TestCache(t *testing.T) {
 		t.Errorf("fetched %d times, want 1", n)
 	}
 }
+
+func TestPostSendsABodyAndReadsTheAnswer(t *testing.T) {
+	var got struct {
+		method, ctype, auth, body, ua string
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b := make([]byte, 64)
+		n, _ := r.Body.Read(b)
+		got.method, got.ctype, got.auth, got.body, got.ua = r.Method, r.Header.Get("Content-Type"), r.Header.Get("Authorization"), string(b[:n]), r.Header.Get("User-Agent")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	f := testFetcher(Options{CacheFor: time.Minute}, srv)
+	res, err := f.Post(context.Background(), srv.URL, []byte(`{"a":1}`), "application/json", map[string]string{"Authorization": "Bearer abc", "X-Plant": "7"})
+	if err != nil || string(res.Body) != `{"ok":true}` {
+		t.Fatalf("%v %s", err, res.Body)
+	}
+	if got.method != "POST" || got.ctype != "application/json" || got.auth != "Bearer abc" || got.body != `{"a":1}` || !strings.HasPrefix(got.ua, "Hearth-Sheets") {
+		t.Fatalf("%+v", got)
+	}
+	// a post is never answered from the cache, and never fills it
+	if _, err := f.Post(context.Background(), srv.URL, []byte("second"), "", nil); err != nil || got.body != "second" || got.ctype != "text/plain; charset=utf-8" {
+		t.Fatalf("a second post must reach the server: %v %+v", err, got)
+	}
+}
+
+func TestPostGuards(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if r.URL.Path == "/moved" {
+			http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+			return
+		}
+		if r.URL.Path == "/bad" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte("x"))
+	}))
+	defer srv.Close()
+	f := testFetcher(Options{}, srv)
+	ctx := context.Background()
+	// the body goes only where it was addressed: a redirect, even a 307 that would repeat a POST, is not followed
+	if _, err := f.Post(ctx, srv.URL+"/moved", []byte("secret"), "", nil); !errors.Is(err, ErrStatus) || hits != 1 {
+		t.Fatalf("redirect: %v hits %d", err, hits)
+	}
+	if _, err := f.Post(ctx, srv.URL+"/bad", nil, "", nil); !errors.Is(err, ErrStatus) {
+		t.Fatalf("a failing status is an error: %v", err)
+	}
+	if _, err := f.Post(ctx, srv.URL, make([]byte, MaxPostBody+1), "", nil); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("a body over 1 MB: %v", err)
+	}
+	for _, h := range []string{"Cookie", "Host", "Content-Length", "Transfer-Encoding", "Proxy-Authorization", "Sec-Fetch-Site", "X-Forwarded-For", "Bad Name", "User-Agent"} {
+		if _, err := f.Post(ctx, srv.URL, nil, "", map[string]string{h: "v"}); !errors.Is(err, ErrBadRequest) {
+			t.Errorf("header %q should be refused: %v", h, err)
+		}
+	}
+	if _, err := f.Post(ctx, srv.URL, nil, "", map[string]string{"X-A": "line\r\nInjected: 1"}); !errors.Is(err, ErrBadRequest) {
+		t.Errorf("a header value with a line break: %v", err)
+	}
+	if _, err := f.Post(ctx, srv.URL, nil, "text/plain\r\nX: 1", nil); !errors.Is(err, ErrBadRequest) {
+		t.Errorf("a content type with a line break: %v", err)
+	}
+	// the same guard as Get: a private address is refused before any connection
+	real := New(Options{})
+	for _, u := range []string{"http://127.0.0.1/", "http://169.254.169.254/latest/meta-data", "http://10.0.0.1:8080/", "http://localhost/", "http://svc.cluster.local/", "ftp://example.com/", "http://user:pw@example.com/"} {
+		if _, err := real.Post(ctx, u, []byte("x"), "", nil); err == nil {
+			t.Errorf("%s should be refused", u)
+		}
+	}
+	if _, err := real.Post(ctx, "http://example.com:8081/", []byte("x"), "", nil); err == nil {
+		t.Error("a port other than 80 and 443 should be refused")
+	}
+}

@@ -465,7 +465,11 @@ func TestRecordsAndFetchNeedTheirScopes(t *testing.T) {
 function makeTask() { return Hearth.tasks.create({title: "Order bolts from a script"}).title; }
 function listTasks() { return Hearth.tasks.list({limit: 10}).map(t => t.title); }
 function web() { return Fetch.get("https://example.invalid/x"); }
-function webLocal() { return Fetch.get("http://127.0.0.1:1/x"); }`}}); err != nil {
+function webLocal() { return Fetch.get("http://127.0.0.1:1/x"); }
+function postWeb() { return Fetch.post("https://example.invalid/x", {a: 1}, {headers: {Authorization: "Bearer t"}}); }
+function postLocal() { return Fetch.post("http://127.0.0.1:1/x", "secret"); }
+function postCookie() { return Fetch.post("https://example.invalid/x", "x", {headers: {Cookie: "s=1"}}); }
+function manyCalls() { for (var i = 0; i < 101; i++) { try { Fetch.get("https://example.invalid/x"); } catch (e) { if (/more than/.test(e.message)) { return e.message; } } } return "no limit"; }`}}); err != nil {
 		t.Fatal(err)
 	}
 	proj, _ := e.svc.Store.Project(e.ctx, e.org, e.sheet)
@@ -497,6 +501,25 @@ function webLocal() { return Fetch.get("http://127.0.0.1:1/x"); }`}}); err != ni
 	}
 	if o := e.run(t, "alice", "webLocal"); o.Err == nil || strings.Contains(string(o.Value), "root") {
 		t.Fatalf("a private address was fetched: %+v %s", o.Err, o.Value)
+	}
+	// a post is held to the same list and the same guard, and a header that carries a session is refused
+	if err := e.svc.Store.SetHosts(e.ctx, proj.ID, e.alice, []string{}); err != nil {
+		t.Fatal(err)
+	}
+	if o := e.run(t, "alice", "postWeb"); o.Err == nil || !strings.Contains(o.Err.Message, "not allowed") {
+		t.Fatalf("a post to a host that was not listed: %+v", o.Err)
+	}
+	if err := e.svc.Store.SetHosts(e.ctx, proj.ID, e.alice, []string{"127.0.0.1", "example.invalid"}); err != nil {
+		t.Fatal(err)
+	}
+	if o := e.run(t, "alice", "postLocal"); o.Err == nil || !strings.Contains(o.Err.Message, "not one a script can reach") {
+		t.Fatalf("a post to a private address: %+v", o.Err)
+	}
+	if o := e.run(t, "alice", "postCookie"); o.Err == nil || !strings.Contains(o.Err.Message, "Cookie") {
+		t.Fatalf("a Cookie header: %+v", o.Err)
+	}
+	if o := e.run(t, "alice", "manyCalls"); o.Err != nil || !strings.Contains(string(o.Value), "more than 100 web calls") {
+		t.Fatalf("one run may make 100 web calls: %+v %s", o.Err, o.Value)
 	}
 	hs, _ := e.svc.Store.Hosts(e.ctx, proj.ID, e.alice)
 	if strings.Join(hs, ",") != "127.0.0.1,example.invalid" {

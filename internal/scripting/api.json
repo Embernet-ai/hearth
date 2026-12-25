@@ -575,6 +575,11 @@
     "n": "get",
     "sig": "get(url)",
     "doc": "Gets a web address on a host you allowed; returns {body, type}."
+   },
+   {
+    "n": "post",
+    "sig": "post(url, body, {contentType, headers})",
+    "doc": "Sends text or an object (as JSON) to a host you allowed; returns {body, type}."
    }
   ],
   "Hearth": [

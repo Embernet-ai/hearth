@@ -20,6 +20,7 @@ Scripts run on the server in QuickJS compiled to WebAssembly (`internal/scriptin
 * `Docs.active()`: `getText`, `append(text)`, `replace(find, with, all)`.
 * `UI.alert`, `UI.toast`, `UI.dialog` (a form that calls a function on submit), `UI.html` (a sandboxed panel that reaches the script only through `hearth.run(fn, args)`), `UI.menu(name).item(label, fn).add()`.
 * `Utilities`, `Session.user()`, `Storage`, `console.log`.
+* `Fetch.get(url)` and `Fetch.post(url, body, {contentType, headers})` call a web address on a host the person listed under Script permissions and answer `{body, type}`. An object body goes as JSON, text as text; `Authorization` and a script's own headers can be set, `Cookie` and the headers that frame a request cannot. Both go through the guarded fetcher (no private addresses, ports 80 and 443 only, a size cap and a time cap), a POST is never cached and a redirect on a POST is not followed, so the body goes only where it was addressed. A run makes at most 100 web calls.
 
 The Reference tab in the editor lists them all.
 
