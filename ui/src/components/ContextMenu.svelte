@@ -82,7 +82,7 @@
 
 {#if at}
   <div class="ctxpt" style={`left:${at.x}px;top:${at.y}px`}>
-    <div class="ctxm" role="menu" aria-label={label} tabindex="-1" onkeydown={keys} use:anchored={{ prefer: 'below', align: 'start', width: 248, key: key + ':' + view, sheet: true }} use:sheetFit={key + ':' + view} use:focusFirst data-ctx-menu>
+    <div class="ctxm ctxmenu" role="menu" aria-label={label} tabindex="-1" onkeydown={keys} use:anchored={{ prefer: 'below', align: 'start', width: 248, key: key + ':' + view, sheet: true }} use:sheetFit={key + ':' + view} use:focusFirst data-ctx-menu>
       {#if title}<p class="ctxt">{title}</p>{/if}
       {#if view && panel}
         <button type="button" class="hc-ctxi hc-ctxback" role="menuitem" onclick={back}><span aria-hidden="true">&#8249;</span> {items.find((i) => i.id === view)?.label ?? 'Back'}</button>
