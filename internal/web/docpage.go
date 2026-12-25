@@ -101,7 +101,13 @@ func (s *Server) getHistory(w http.ResponseWriter, r *http.Request) {
 		}
 		history = kept
 	}
-	p := page{Title: "History of " + d.Title, Doc: d, History: history}
+	if r.URL.Query().Get("archived") == "1" {
+		if history, err = s.docs.ArchivedHistory(r.Context(), id.OrgID, id.Subjects, docID); err != nil {
+			s.fail(w, r, http.StatusInternalServerError, "could not load the archived versions")
+			return
+		}
+	}
+	p := page{Title: "History of " + d.Title, Doc: d, History: history, ShowArchived: r.URL.Query().Get("archived") == "1"}
 
 	// Comparing two versions, or a version against the one before it, which is
 	// what somebody scanning a history actually wants.
@@ -165,6 +171,41 @@ func (s *Server) nameVersion(w http.ResponseWriter, r *http.Request) {
 		default:
 			s.fail(w, r, http.StatusForbidden, "you cannot name this version")
 		}
+		return
+	}
+	http.Redirect(w, r, "/documents/"+docID+"/history", http.StatusSeeOther)
+}
+
+// archiveVersions takes the unnamed versions up to the one given (all of them when none is given) out of the history list; nothing is deleted.
+func (s *Server) archiveVersions(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	docID := r.PathValue("id")
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "malformed form")
+		return
+	}
+	var upTo int64
+	if v := r.FormValue("upto"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 0 {
+			s.fail(w, r, http.StatusBadRequest, "that is not a version")
+			return
+		}
+		upTo = n
+	}
+	if _, err := s.docs.ArchiveVersions(r.Context(), id.OrgID, id.Subjects, docID, upTo); err != nil {
+		s.fail(w, r, http.StatusForbidden, "you cannot archive this history")
+		return
+	}
+	http.Redirect(w, r, "/documents/"+docID+"/history", http.StatusSeeOther)
+}
+
+// unarchiveVersions brings the archived versions back into the history list.
+func (s *Server) unarchiveVersions(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	docID := r.PathValue("id")
+	if _, err := s.docs.UnarchiveVersions(r.Context(), id.OrgID, id.Subjects, docID); err != nil {
+		s.fail(w, r, http.StatusForbidden, "you cannot restore this history")
 		return
 	}
 	http.Redirect(w, r, "/documents/"+docID+"/history", http.StatusSeeOther)

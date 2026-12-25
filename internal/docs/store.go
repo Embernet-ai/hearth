@@ -109,6 +109,9 @@ type Store interface {
 	CreateRich(ctx context.Context, orgID string, actor core.Subjects, title string) (*Document, error)
 	SetRichBody(ctx context.Context, orgID string, actor core.Subjects, docID, body string) error
 	NameVersion(ctx context.Context, orgID string, actor core.Subjects, docID string, version int64, name string) error
+	ArchivedHistory(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]*Version, error)
+	ArchiveVersions(ctx context.Context, orgID string, actor core.Subjects, docID string, upTo int64) (int64, error)
+	UnarchiveVersions(ctx context.Context, orgID string, actor core.Subjects, docID string) (int64, error)
 	RestoreAttachment(ctx context.Context, orgID string, actor core.Subjects, docID, fileID string) error
 	Search(ctx context.Context, orgID string, actor core.Subjects, q Query) ([]*Row, error)
 	SearchWatched(ctx context.Context, orgID string, actor core.Subjects,

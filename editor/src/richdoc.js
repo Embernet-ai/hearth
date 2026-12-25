@@ -1919,7 +1919,7 @@ class Session {
     t.className = 'rd-outline-title'
     t.textContent = 'Outline'
     el.appendChild(t)
-    const hs = headings(this.editor.state.doc)
+    const hs = headings(this.editor.state.doc, true)
     if (!hs.length) {
       const p = document.createElement('div')
       p.className = 'muted small'
@@ -1937,8 +1937,32 @@ class Session {
         const d = this.editor.view.nodeDOM(h.pos)
         if (d && d.scrollIntoView) d.scrollIntoView({ block: 'start', behavior: 'smooth' })
       })
-      el.appendChild(a)
+      if (this.canEdit) {
+        // Docs: the x on a line takes that heading out of the outline; Add to document outline puts it back
+        const row = document.createElement('div')
+        row.className = 'rd-ol-row'
+        const x = document.createElement('button')
+        x.type = 'button'
+        x.className = 'ghost small rd-ol-x'
+        x.textContent = '\u00d7'
+        x.title = 'Remove from outline'
+        x.setAttribute('aria-label', 'Remove from outline')
+        x.addEventListener('click', () => this.editor.chain().focus().command(({ tr, state }) => { const n = state.doc.nodeAt(h.pos); if (!n) return false; tr.setNodeMarkup(h.pos, undefined, { ...n.attrs, outline: h.added ? null : 'off' }); return true }).run())
+        row.append(a, x)
+        el.appendChild(row)
+      } else el.appendChild(a)
     }
+  }
+
+  // Docs, Format: put the paragraph or heading at the caret in the outline, or back in it after it was removed
+  addToOutline() {
+    this.editor.chain().focus().command(({ tr, state }) => {
+      const $f = state.selection.$from
+      const n = $f.parent
+      if (n.type.name !== 'heading' && n.type.name !== 'paragraph') return false
+      tr.setNodeMarkup($f.before(), undefined, { ...n.attrs, outline: n.type.name === 'heading' ? null : 'on' })
+      return true
+    }).run()
   }
 
   toggleOutline() {
@@ -2677,6 +2701,9 @@ function toolbar(s) {
     btn('Name version', 'Save the document as a named version', () => s.nameVersion()),
     btn('History', 'Version history', () => { window.location.href = `/documents/${s.id}/history` }),
     btn('Activity', 'Activity on this document', () => { window.location.href = `/documents/${s.id}/activity` }),
+    btn('Fold', 'Collapse all headings (pageless)', () => e().foldAll(0, true).run()),
+    btn('Unfold', 'Expand all headings (pageless)', () => e().foldAll(0, false).run()),
+    btn('Outline+', 'Add to document outline', () => s.addToOutline()),
     btn('Contents', 'Insert a table of contents', () => e().insertTableOfContents().run()),
     btn('Page setup', 'Page setup', () => s.pageSetupDialog()),
     btn('Import', 'Import a file as a new document', () => s.pickImport()),
@@ -2794,8 +2821,8 @@ function arrange(flat, s) {
   const menus = [
     ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', 'Activity on this document', '|', 'Make a copy', 'Keep available offline', 'Keep available offline', 'Email this document', 'Publish to the web and sharing limits', '|', 'Template gallery', '|', 'Page setup', 'Print (Ctrl+P)']],
     ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)', 'Paint format']],
-    ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
-    ['Insert', ['Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Insert an event from your calendar', 'Insert a chip for a GitHub, Jira, Asana, Salesforce or Drive item', 'Insert an equation', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', 'Insert audio narration', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert section break (next page)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
+    ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Collapse all headings (pageless)', 'Expand all headings (pageless)', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
+    ['Insert', ['Add to document outline', 'Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Insert an event from your calendar', 'Insert a chip for a GitHub, Jira, Asana, Salesforce or Drive item', 'Insert an equation', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', 'Insert audio narration', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert section break (next page)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page number, top right', 'Page number, bottom center', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
     ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Custom spacing', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Keep with next', 'Keep lines together', 'Prevent single lines', 'Paragraph borders and shading', 'Reset borders and color', '|', 'Strikethrough (Ctrl+Shift+X)', 'Small caps', 'Capitalization: lowercase', 'Capitalization: UPPERCASE', 'Capitalization: Title Case', 'Letter spacing', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
     ['Tools', ['Spelling and grammar check, and your dictionary', 'Translate document', 'Help me write', 'Smart Compose', 'Voice typing (Ctrl+Shift+S)', 'Define the selected word', '@audio', '|', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', 'Request signatures (eSignature)', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
   ]

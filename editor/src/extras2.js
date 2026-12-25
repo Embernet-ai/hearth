@@ -375,3 +375,76 @@ export const HearthImage = Image.extend({
     return [{ tag: 'span.rd-crop > img[src]' }, { tag: 'img[src]' }]
   },
 })
+
+// ---- collapsing a heading's content (Docs, pageless: the triangle beside a heading, and expand or collapse every heading) ----------
+// Folded headings are view state, never saved: the plugin remembers the headings by position and maps them through every edit. Only a pageless view folds.
+export const foldKey = new PluginKey('hearthFold')
+export const FoldHeadings = Extension.create({
+  name: 'foldHeadings',
+  addCommands() {
+    return {
+      toggleFold: (pos) => ({ tr, dispatch }) => { if (dispatch) dispatch(tr.setMeta(foldKey, { toggle: pos })); return true },
+      // every heading of one level (or of every level when level is 0), folded or open
+      foldAll: (level, fold) => ({ tr, dispatch }) => { if (dispatch) dispatch(tr.setMeta(foldKey, { all: level, fold })); return true },
+    }
+  },
+  addProseMirrorPlugins() {
+    const editor = this.editor
+    const pageless = () => {
+      const h = editor.view && editor.view.dom && editor.view.dom.closest('.rd')
+      return !!(h && (h.classList.contains('rd-pageless') || h.querySelector('.rd-pageless')))
+    }
+    return [
+      new Plugin({
+        key: foldKey,
+        state: {
+          init: () => new Set(),
+          apply(tr, old) {
+            let set = old
+            if (tr.docChanged) set = new Set([...old].map((p) => tr.mapping.map(p)))
+            const m = tr.getMeta(foldKey)
+            if (m) {
+              set = new Set(set)
+              if (m.toggle !== undefined) set.has(m.toggle) ? set.delete(m.toggle) : set.add(m.toggle)
+              else tr.doc.descendants((n, pos) => {
+                if (n.type.name === 'heading' && (!m.all || n.attrs.level === m.all)) m.fold ? set.add(pos) : set.delete(pos)
+                return n.type.name === 'doc'
+              })
+            }
+            return set
+          },
+        },
+        props: {
+          decorations(state) {
+            if (!pageless()) return null
+            const folded = foldKey.getState(state)
+            const ds = []
+            let hide = null
+            state.doc.forEach((n, off) => {
+              if (n.type.name === 'heading') {
+                if (hide && n.attrs.level <= hide) hide = null
+                const open = !folded.has(off)
+                ds.push(Decoration.widget(off + 1, () => {
+                  const b = document.createElement('button')
+                  b.type = 'button'
+                  b.className = 'rd-fold'
+                  b.contentEditable = 'false'
+                  b.setAttribute('aria-label', open ? 'Collapse this heading' : 'Expand this heading')
+                  b.setAttribute('aria-expanded', String(open))
+                  b.textContent = open ? '\u25be' : '\u25b8'
+                  b.addEventListener('mousedown', (ev) => ev.preventDefault())
+                  b.addEventListener('click', () => editor.commands.toggleFold(off))
+                  return b
+                }, { side: -1, key: 'fold' + off + open }))
+                if (!open && !hide) hide = n.attrs.level
+                return
+              }
+              if (hide) ds.push(Decoration.node(off, off + n.nodeSize, { class: 'rd-folded' }))
+            })
+            return ds.length ? DecorationSet.create(state.doc, ds) : null
+          },
+        },
+      }),
+    ]
+  },
+})

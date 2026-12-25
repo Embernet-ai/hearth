@@ -43,7 +43,18 @@
     <button  type="submit"  class="ghost small">Compare</button>
     <a  class="small"  href={"/documents/" + S(dot?.Doc?.ID) + "/history?named=1"}>Named versions only</a>
     <a  class="small"  href={"/documents/" + S(dot?.Doc?.ID) + "/history"}>All versions</a>
+    <a  class="small"  href={"/documents/" + S(dot?.Doc?.ID) + "/history?archived=1"}>Archived versions</a>
   </form>
+  {#if F.t(dot?.ShowArchived)}
+    <form  method="post"  action={"/documents/" + S(dot?.Doc?.ID) + "/history/unarchive"}  class="row">
+      <span  class="muted small">These versions are archived: out of the list, kept, and restorable.</span>
+      <button  type="submit"  class="ghost small">Bring them all back</button>
+    </form>
+  {:else}
+    <form  method="post"  action={"/documents/" + S(dot?.Doc?.ID) + "/history/archive"}  class="row"  data-confirm="Archive every unnamed version? They leave this list, stay stored, and can be brought back.">
+      <button  type="submit"  class="ghost small">Archive all unnamed versions</button>
+    </form>
+  {/if}
 
   <table  class="list">
     <thead><tr><th>Version</th><th>Name</th><th>Title</th><th>By</th><th>When</th><th></th></tr></thead>
@@ -67,6 +78,12 @@
             <form  method="post"  action={"/documents/" + S(dot?.Doc?.ID) + "/versions/" + S(d2?.Version) + "/copy"}  class="inline">
               <button  type="submit"  class="ghost small">Make a copy</button>
             </form>
+            {#if F.t(F.not(d2?.Current))}{#if F.t(F.not(dot?.ShowArchived))}
+              <form  method="post"  action={"/documents/" + S(dot?.Doc?.ID) + "/history/archive"}  class="inline"  data-confirm={"Archive version " + S(d2?.Version) + " and every unnamed version before it? They stay stored and can be brought back."}>
+                <input  type="hidden"  name="upto"  value={d2?.Version}>
+                <button  type="submit"  class="ghost small">Archive this and older</button>
+              </form>
+            {/if}{/if}
             {#if F.t(F.not(d2?.Current))}
               <form  method="post"  action={"/documents/" + S(dot?.Doc?.ID) + "/restore/" + S(d2?.Version)}                      class="inline"                      data-confirm={"Restore version " + S(d2?.Version) + "? It becomes a new version, so nothing is lost."}>
                 <button  type="submit"  class="ghost small">Restore</button>

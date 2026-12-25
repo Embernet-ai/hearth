@@ -545,3 +545,52 @@ func TestAnImportedBodyIsRichFromTheFirstVersion(t *testing.T) {
 		t.Error("a stranger set a body")
 	}
 }
+
+// Deleting version history archives it: the unnamed versions leave the list, the named and the current stay, nothing is deleted, and they come back.
+func TestVersionHistoryIsArchivedNotDeleted(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	alice := f.subj(t, f.alice)
+	d, err := f.svc.Create(ctx, f.org, alice, docs.CreateParams{Kind: docs.KindDoc, Title: "Runbook", Body: "one"})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	for _, b := range []string{"two", "three", "four"} {
+		b := b
+		if _, err := f.svc.Update(ctx, f.org, alice, d.ID, docs.UpdateParams{Body: &b}); err != nil {
+			t.Fatalf("update %s: %v", b, err)
+		}
+	}
+	if err := f.svc.NameVersion(ctx, f.org, alice, d.ID, 1, "Kept"); err != nil {
+		t.Fatalf("name: %v", err)
+	}
+	all, _ := f.svc.History(ctx, f.org, alice, d.ID, 50)
+	if len(all) != 4 {
+		t.Fatalf("history has %d versions, want 4", len(all))
+	}
+	if _, err := f.svc.ArchiveVersions(ctx, f.org, f.subj(t, f.dave), d.ID, 0); err == nil {
+		t.Error("a stranger archived the history")
+	}
+	n, err := f.svc.ArchiveVersions(ctx, f.org, alice, d.ID, 3)
+	if err != nil || n != 2 {
+		t.Fatalf("archive up to 3 = %d, %v; want versions 2 and 3 (1 is named, 4 is current)", n, err)
+	}
+	live, _ := f.svc.History(ctx, f.org, alice, d.ID, 50)
+	if len(live) != 2 || live[0].Version != 4 || live[1].Version != 1 {
+		t.Fatalf("history after archive = %d versions, want the current 4 and the named 1", len(live))
+	}
+	gone, _ := f.svc.ArchivedHistory(ctx, f.org, alice, d.ID)
+	if len(gone) != 2 {
+		t.Fatalf("archived list has %d, want 2", len(gone))
+	}
+	if v, err := f.svc.VersionAt(ctx, f.org, alice, d.ID, 2); err != nil || v.Body != "two" {
+		t.Fatalf("an archived version is still readable (so restorable): %+v, %v", v, err)
+	}
+	if _, err := f.svc.UnarchiveVersions(ctx, f.org, alice, d.ID); err != nil {
+		t.Fatalf("unarchive: %v", err)
+	}
+	back, _ := f.svc.History(ctx, f.org, alice, d.ID, 50)
+	if len(back) != 4 {
+		t.Fatalf("after bringing them back history has %d versions, want 4", len(back))
+	}
+}

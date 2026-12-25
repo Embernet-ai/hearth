@@ -64,7 +64,7 @@ func (s *Service) History(ctx context.Context, orgID string, actor core.Subjects
 		FROM document_versions v
 		JOIN documents d ON d.id = v.document_id
 		JOIN principals p ON p.id = v.author_id
-		WHERE v.document_id = $1 AND d.org_id = $2
+		WHERE v.document_id = $1 AND d.org_id = $2 AND v.archived_at IS NULL
 		ORDER BY v.version DESC LIMIT $3`, docID, orgID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("docs: history: %w", err)
@@ -82,6 +82,69 @@ func (s *Service) History(ctx context.Context, orgID string, actor core.Subjects
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// ArchivedHistory returns the versions that were archived out of the history, newest first, so they can be looked at and brought back.
+func (s *Service) ArchivedHistory(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]*Version, error) {
+	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessView); err != nil {
+		return nil, ErrNotFound
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT v.version, v.title, v.body, v.author_id::text,
+		       COALESCE(NULLIF(p.display_name,''), v.author_id::text),
+		       v.created_at, false, v.name, v.body_format
+		FROM document_versions v
+		JOIN documents d ON d.id = v.document_id
+		JOIN principals p ON p.id = v.author_id
+		WHERE v.document_id = $1 AND d.org_id = $2 AND v.archived_at IS NOT NULL
+		ORDER BY v.version DESC LIMIT 200`, docID, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("docs: archived history: %w", err)
+	}
+	defer rows.Close()
+	var out []*Version
+	for rows.Next() {
+		v := &Version{}
+		if err := rows.Scan(&v.Version, &v.Title, &v.Body, &v.AuthorID, &v.AuthorName, &v.CreatedAt, &v.Current, &v.Name, &v.BodyFormat); err != nil {
+			return nil, fmt.Errorf("docs: scan archived version: %w", err)
+		}
+		v.AuthorColor = colorFor(v.AuthorID)
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// ArchiveVersions takes the unnamed versions up to and including upTo (every unnamed one when upTo is 0) out of the history list. The current version
+// and every named version stay. The snapshots are kept, so UnarchiveVersions puts them back. It returns how many were archived.
+func (s *Service) ArchiveVersions(ctx context.Context, orgID string, actor core.Subjects, docID string, upTo int64) (int64, error) {
+	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessAdmin); err != nil {
+		return 0, ErrNotFound
+	}
+	tag, err := s.db.Exec(ctx, `
+		UPDATE document_versions v SET archived_at = now()
+		FROM documents d
+		WHERE v.document_id = $1 AND d.id = v.document_id AND d.org_id = $2
+		  AND v.archived_at IS NULL AND v.name = '' AND v.version <> d.version
+		  AND ($3 = 0 OR v.version <= $3)`, docID, orgID, upTo)
+	if err != nil {
+		return 0, fmt.Errorf("docs: archive versions: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
+
+// UnarchiveVersions brings every archived version of the document back into the history list.
+func (s *Service) UnarchiveVersions(ctx context.Context, orgID string, actor core.Subjects, docID string) (int64, error) {
+	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessAdmin); err != nil {
+		return 0, ErrNotFound
+	}
+	tag, err := s.db.Exec(ctx, `
+		UPDATE document_versions v SET archived_at = NULL
+		FROM documents d
+		WHERE v.document_id = $1 AND d.id = v.document_id AND d.org_id = $2 AND v.archived_at IS NOT NULL`, docID, orgID)
+	if err != nil {
+		return 0, fmt.Errorf("docs: unarchive versions: %w", err)
+	}
+	return tag.RowsAffected(), nil
 }
 
 // VersionAt returns one snapshot.
