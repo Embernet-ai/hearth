@@ -281,23 +281,14 @@ func (s *Server) getScriptFrame(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(`<!doctype html><meta charset="utf-8">` + html))
 }
 
-// getScriptTriggers lists the triggers of the project. Everybody who can open the document sees them all, so a trigger set by somebody else is not a
-// surprise; each person removes their own, and an editor of the document can remove any.
+// getScriptTriggers lists the triggers of the file, the script's and the add-ons'. Everybody who can open the document sees them all, so a trigger set by somebody
+// else is not a surprise; each person removes their own, and an editor of the document can remove any.
 func (s *Server) getScriptTriggers(w http.ResponseWriter, r *http.Request) {
 	id, docID, _, ok := s.scriptDoc(w, r)
 	if !ok {
 		return
 	}
-	p, err := s.scripts.Store.Project(r.Context(), id.OrgID, docID)
-	if err != nil {
-		if errors.Is(err, scripting.ErrNotFound) {
-			s.writeJSON(w, http.StatusOK, map[string]any{"triggers": []any{}, "me": id.PrincipalID})
-			return
-		}
-		s.scriptErr(w, err)
-		return
-	}
-	ts, err := s.scripts.Store.Triggers(r.Context(), p.ID, "")
+	ts, err := s.scripts.Store.Triggers(r.Context(), docID, "")
 	if err != nil {
 		s.scriptErr(w, err)
 		return
@@ -308,7 +299,7 @@ func (s *Server) getScriptTriggers(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, map[string]any{"triggers": ts, "me": id.PrincipalID})
 }
 
-// postScriptTrigger sets up a trigger that runs as the person who asks.
+// postScriptTrigger sets up a trigger that runs as the person who asks: a function of the file's script, or a scheduled function of an add-on they installed.
 func (s *Server) postScriptTrigger(w http.ResponseWriter, r *http.Request) {
 	id, docID, can, ok := s.scriptDoc(w, r)
 	if !ok {
@@ -323,17 +314,31 @@ func (s *Server) postScriptTrigger(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
 		return
 	}
-	p, err := s.scripts.Store.Project(r.Context(), id.OrgID, docID)
+	project := ""
+	if in.AddonID != "" {
+		dc := scripting.DocContext{OrgID: id.OrgID, DocID: docID, Principal: id.PrincipalID, Actor: id.Subjects}
+		if err := s.scripts.CheckAddonFunction(r.Context(), dc, in.AddonID, in.Function); err != nil {
+			s.scriptErr(w, err)
+			return
+		}
+	} else {
+		p, err := s.scripts.Store.Project(r.Context(), id.OrgID, docID)
+		if err != nil {
+			s.scriptErr(w, err)
+			return
+		}
+		project = p.ID
+	}
+	t, err := s.scripts.Store.AddTrigger(r.Context(), id.OrgID, docID, project, id.PrincipalID, in)
 	if err != nil {
 		s.scriptErr(w, err)
 		return
 	}
-	t, err := s.scripts.Store.AddTrigger(r.Context(), id.OrgID, p.ID, id.PrincipalID, in)
-	if err != nil {
-		s.scriptErr(w, err)
-		return
+	after := map[string]any{"trigger": t.ID, "event": t.Event, "function": t.Function, "every": t.Every}
+	if t.AddonID != "" {
+		after["addon"] = t.AddonID
 	}
-	_ = audit.Record(r.Context(), s.notifyDB, audit.Entry{OrgID: id.OrgID, ActorID: id.PrincipalID, Action: "script.trigger.add", EntityType: "document", EntityID: docID, After: map[string]any{"trigger": t.ID, "event": t.Event, "function": t.Function, "every": t.Every}})
+	_ = audit.Record(r.Context(), s.notifyDB, audit.Entry{OrgID: id.OrgID, ActorID: id.PrincipalID, Action: "script.trigger.add", EntityType: "document", EntityID: docID, After: after})
 	s.writeJSON(w, http.StatusOK, t)
 }
 
@@ -343,16 +348,11 @@ func (s *Server) deleteScriptTrigger(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p, err := s.scripts.Store.Project(r.Context(), id.OrgID, docID)
-	if err != nil {
-		s.scriptErr(w, err)
-		return
-	}
 	who := id.PrincipalID
 	if can {
 		who = ""
 	}
-	if err := s.scripts.Store.RemoveTrigger(r.Context(), p.ID, r.PathValue("tid"), who); err != nil {
+	if err := s.scripts.Store.RemoveTrigger(r.Context(), docID, r.PathValue("tid"), who); err != nil {
 		s.scriptErr(w, err)
 		return
 	}

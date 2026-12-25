@@ -26,7 +26,7 @@ The Reference tab in the editor lists them all.
 
 ## Triggers
 
-`onOpen(e)` runs when someone who can edit opens the file, `onEdit(e)` after a person edits a cell (never for a script's own edits). Installable triggers (open, edit, time) are set up on the Triggers tab and run as the person who set them: every 1, 5, 10, 15 or 30 minutes, every few hours, daily, weekly or monthly in the person's own time zone. A trigger that fails ten times in a row switches itself off and says so.
+`onOpen(e)` runs when someone who can edit opens the file, `onEdit(e)` after a person edits a cell (never for a script's own edits). Installable triggers (open, edit, time) are set up on the Triggers tab and run as the person who set them: every 1, 5, 10, 15 or 30 minutes, every few hours, daily, weekly or monthly in the person's own time zone. A trigger that fails ten times in a row switches itself off and says so. A time trigger can also run a function of an add-on the person installed (Triggers tab, "Add-on: ..."): it belongs to that file, runs as that person with the scopes they gave the add-on and the add-on's own store, and goes when they remove the add-on.
 
 ## Custom functions
 

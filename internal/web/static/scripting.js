@@ -409,13 +409,19 @@
       // triggers pane: simple ones are the reserved names, installable ones are set up here and run as you
       function drawerTrig() {
         var p = panes.trig; p.textContent = "";
-        p.appendChild(el("p", "small", "Name a function onOpen or onEdit and it runs when someone who can edit opens the file or changes a cell. Triggers below run the function you pick, as you, with the permissions you granted."));
-        api("GET", "/scripts/" + docId + "/triggers").then(function (r) {
+        p.appendChild(el("p", "small", "Name a function onOpen or onEdit and it runs when someone who can edit opens the file or changes a cell. Triggers below run the function you pick, as you, with the permissions you granted. A schedule can also run a function of an add-on you installed, in this file."));
+        Promise.all([api("GET", "/scripts/" + docId + "/triggers"), api("GET", "/addons")]).then(function (both) {
+          var r = both[0], kind = o.kind === "sheet" ? "sheet" : "document";
+          // the add-ons this person has installed that run in this kind of file, each with the functions it defines: a schedule can run one of them
+          var mine = ((both[1].json && both[1].json.addons) || []).filter(function (a) { return a.installed && !a.withdrawn && (a.runsIn || []).indexOf(kind) >= 0; }).map(function (a) {
+            var names = [], re = /^\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/gm, m; (a.files || []).forEach(function (f) { re.lastIndex = 0; while ((m = re.exec(f.code))) { if (m[1].slice(-1) !== "_" && names.indexOf(m[1]) < 0 && !/^on(Open|Edit|Install|Change)$/.test(m[1])) { names.push(m[1]); } } });
+            return { id: a.id, name: a.name, names: names.sort() };
+          }).filter(function (a) { return a.names.length; });
           var me = r.json.me, list = r.json.triggers || [], box = el("div");
           if (!list.length) { box.appendChild(el("p", "small", "No triggers set up yet.")); }
           list.forEach(function (t) {
             var row = el("div", "hs-trig small");
-            row.appendChild(el("span", "", t.function + "  on " + trigText(t) + (t.enabled ? "" : "  (off after repeated failures)") + (t.failures ? "  failed " + t.failures + " in a row" : "")));
+            row.appendChild(el("span", "", t.function + (t.addonId ? "  of the add-on " + (t.addonName || "") : "") + "  on " + trigText(t) + (t.enabled ? "" : "  (" + (t.note || "off after repeated failures") + ")") + (t.failures ? "  failed " + t.failures + " in a row" : "")));
             if (t.principal === me || canEdit) { row.appendChild(btn("Remove", "ghost small", function () { api("DELETE", "/scripts/" + docId + "/triggers/" + t.id).then(drawerTrig); })); }
             box.appendChild(row);
           });
@@ -427,14 +433,21 @@
           [["minutes", "Every few minutes"], ["hour", "Every few hours"], ["day", "Every day"], ["week", "Every week"], ["month", "Every month"]].forEach(function (x) { var o2 = el("option", "", x[1]); o2.value = x[0]; ev2.appendChild(o2); });
           ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].forEach(function (x, i) { var o2 = el("option", "", x); o2.value = String(i); wd.appendChild(o2); });
           hr.type = "number"; hr.min = "0"; hr.max = "23"; hr.value = "9"; hr.setAttribute("aria-label", "Hour of the day, 0 to 23"); md.type = "number"; md.min = "1"; md.max = "28"; md.value = "1"; md.setAttribute("aria-label", "Day of the month");
-          var names = []; fnNames().forEach(function (f) { names.push(f); var o2 = el("option", "", f); o2.value = f; fn.appendChild(o2); });
+          var names = [], from = document.createElement("select"); from.setAttribute("aria-label", "Whose function");
+          var o0 = el("option", "", "This file's script"); o0.value = ""; from.appendChild(o0);
+          mine.forEach(function (a) { var o3 = el("option", "", "Add-on: " + a.name); o3.value = a.id; from.appendChild(o3); });
+          function fillFns() {
+            fn.textContent = ""; var pick = mine.filter(function (a) { return a.id === from.value; })[0];
+            (pick ? pick.names : fnNames()).forEach(function (f) { names.push(f); var o2 = el("option", "", f); o2.value = f; fn.appendChild(o2); });
+          }
+          fillFns(); from.addEventListener("change", fillFns);
           function nOptions() { n.textContent = ""; var vals = ev2.value === "minutes" ? [1, 5, 10, 15, 30] : [1, 2, 3, 4, 6, 8, 12]; vals.forEach(function (v) { var o2 = el("option", "", String(v)); o2.value = String(v); n.appendChild(o2); }); }
-          function vis() { var t = ev.value === "time"; ev2.hidden = !t; n.hidden = !t || (ev2.value !== "minutes" && ev2.value !== "hour"); hr.hidden = !t || ["day", "week", "month"].indexOf(ev2.value) < 0; wd.hidden = !t || ev2.value !== "week"; md.hidden = !t || ev2.value !== "month"; nOptions(); }
+          function vis() { var t = ev.value === "time"; from.hidden = !t || !mine.length; if (!t) { from.value = ""; fillFns(); } ev2.hidden = !t; n.hidden = !t || (ev2.value !== "minutes" && ev2.value !== "hour"); hr.hidden = !t || ["day", "week", "month"].indexOf(ev2.value) < 0; wd.hidden = !t || ev2.value !== "week"; md.hidden = !t || ev2.value !== "month"; nOptions(); }
           ev.addEventListener("change", vis); ev2.addEventListener("change", vis); vis();
-          [fn, ev, ev2, n, wd, md, hr].forEach(function (c) { form.appendChild(c); });
+          [from, fn, ev, ev2, n, wd, md, hr].forEach(function (c) { form.appendChild(c); });
           form.appendChild(btn("Add trigger", "ghost small primary", function () {
             if (!fn.value) { toast("Write a function first."); return; }
-            var body = { event: ev.value, function: fn.value };
+            var body = { event: ev.value, function: fn.value }; if (from.value) { body.addonId = from.value; }
             if (ev.value === "time") { body.every = ev2.value; body.interval = +n.value || 0; body.atHour = +hr.value || 0; body.weekday = +wd.value || 0; body.monthday = +md.value || 1; try { body.zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { /* the server picks */ } }
             api("POST", "/scripts/" + docId + "/triggers", body).then(function (r2) { if (r2.status === 200) { drawerTrig(); } else { toast((r2.json && r2.json.error) || "Not added."); } });
           }));

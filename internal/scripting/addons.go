@@ -162,7 +162,9 @@ func (s *Store) Uninstall(ctx context.Context, orgID, principal, id string) erro
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	return nil
+	// the person's schedules of this add-on go with it
+	_, err = s.db.Exec(ctx, `DELETE FROM script_triggers WHERE addon_id=$1 AND principal_id=$2`, id, principal)
+	return err
 }
 
 // installed is an add-on a person has installed, ready to run.
@@ -315,4 +317,28 @@ type AddonOutcome struct {
 // addonCustom finds a custom function among the person's installed add-ons.
 func (s *Service) addonCustom(ctx context.Context, doc DocContext, kind string) ([]*installed, error) {
 	return s.Store.installedFor(ctx, doc.OrgID, doc.Principal, kind)
+}
+
+// CheckAddonFunction says whether a person can schedule a function of an add-on in a file: they installed it, it runs in this kind of file, and it defines the function.
+func (s *Service) CheckAddonFunction(ctx context.Context, doc DocContext, addonID, fn string) error {
+	h := s.host(doc, "", "", nil)
+	if err := h.Open(ctx); err != nil {
+		return err
+	}
+	list, err := s.Store.installedFor(ctx, doc.OrgID, doc.Principal, h.st.Kind)
+	if err != nil {
+		return err
+	}
+	for _, x := range list {
+		if x.ID != addonID {
+			continue
+		}
+		for _, f := range Functions(x.files) {
+			if f == fn {
+				return nil
+			}
+		}
+		return fmt.Errorf("%w: %s has no function %s", ErrBad, x.Name, fn)
+	}
+	return fmt.Errorf("%w: install the add-on first", ErrBad)
 }
