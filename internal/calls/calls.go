@@ -204,7 +204,7 @@ const callSelect = `
 	       c.entity_id::text, COALESCE(d.title, ''), c.direction, c.number,
 	       c.started_at, c.duration_s, c.outcome, c.note,
 	       c.recording_file_id::text, COALESCE(f.filename, ''),
-	       c.logged_by::text, COALESCE(NULLIF(p.display_name,''), '')
+	       c.logged_by::text, COALESCE(NULLIF(p.chat_name,''), '')
 	FROM calls c
 	JOIN principals p ON p.id = c.logged_by
 	LEFT JOIN contacts ct ON ct.id = c.contact_id AND ct.deleted_at IS NULL

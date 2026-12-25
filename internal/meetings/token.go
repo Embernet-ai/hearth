@@ -43,14 +43,16 @@ type video struct {
 }
 
 type claims struct {
-	Iss   string `json:"iss"`
-	Sub   string `json:"sub,omitempty"`
-	Name  string `json:"name,omitempty"`
-	Nbf   int64  `json:"nbf"`
-	Exp   int64  `json:"exp"`
-	Jti   string `json:"jti,omitempty"`
-	Video *video `json:"video,omitempty"`
-	SIP   *sip   `json:"sip,omitempty"`
+	Iss  string `json:"iss"`
+	Sub  string `json:"sub,omitempty"`
+	Name string `json:"name,omitempty"`
+	// Metadata rides on the participant; Hearth puts the real name there when the tile shows a nickname.
+	Metadata string `json:"metadata,omitempty"`
+	Nbf      int64  `json:"nbf"`
+	Exp      int64  `json:"exp"`
+	Jti      string `json:"jti,omitempty"`
+	Video    *video `json:"video,omitempty"`
+	SIP      *sip   `json:"sip,omitempty"`
 }
 
 type sip struct {
@@ -80,11 +82,22 @@ func (c Config) sign(cl claims) (string, error) {
 // JoinToken lets one person into one room. The identity is their principal id, so a second tab replaces the first rather than
 // showing them twice. The host may also remove people and mute them.
 func (c Config) JoinToken(room, identity, name string, host bool, now time.Time, ttl time.Duration) (string, error) {
+	return c.JoinTokenReal(room, identity, name, "", host, now, ttl)
+}
+
+// JoinTokenReal is JoinToken for somebody who goes by a nickname: name is what the tiles show, real is the person's own name, which
+// the tile shows on hover.
+func (c Config) JoinTokenReal(room, identity, name, real string, host bool, now time.Time, ttl time.Duration) (string, error) {
+	meta := ""
+	if real != "" && real != name {
+		b, _ := json.Marshal(map[string]string{"realName": real})
+		meta = string(b)
+	}
 	if room == "" || identity == "" {
 		return "", errors.New("meetings: a token needs a room and a person")
 	}
 	return c.sign(claims{
-		Iss: c.APIKey, Sub: identity, Name: name, Jti: identity,
+		Iss: c.APIKey, Sub: identity, Name: name, Metadata: meta, Jti: identity,
 		Nbf: now.Add(-10 * time.Second).Unix(), Exp: now.Add(ttl).Unix(),
 		Video: &video{Room: room, RoomJoin: true, CanPublish: ptr(true), CanSubscribe: ptr(true), CanPublishData: ptr(true), RoomAdmin: host},
 	})

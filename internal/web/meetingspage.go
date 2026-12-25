@@ -148,7 +148,7 @@ func (s *Server) getMeeting(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := auth.From(r.Context())
-	j, err := s.meet.Join(r.Context(), id.OrgID, id.PrincipalID, id.DisplayName, r.PathValue("id"))
+	j, err := s.meet.Join(r.Context(), id.OrgID, id.PrincipalID, s.chatNameOf(r.Context(), id.OrgID, id.PrincipalID, id.DisplayName), r.PathValue("id"))
 	if err != nil {
 		s.meetErr(w, r, err)
 		return
@@ -206,7 +206,7 @@ func (s *Server) postMeetingBreakout(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such room"})
 		return
 	}
-	j, err := s.meet.BreakoutJoin(r.Context(), id.OrgID, id.PrincipalID, id.DisplayName, r.PathValue("id"), n)
+	j, err := s.meet.BreakoutJoin(r.Context(), id.OrgID, id.PrincipalID, s.chatNameOf(r.Context(), id.OrgID, id.PrincipalID, id.DisplayName), r.PathValue("id"), n)
 	if err != nil {
 		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such room"})
 		return

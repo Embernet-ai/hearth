@@ -191,7 +191,7 @@ func (s *Service) openFor(ctx context.Context, orgID string, p StartParams) *Mee
 }
 
 func (s *Service) list(ctx context.Context, where string, args ...any) ([]*Meeting, error) {
-	rows, err := s.db.Query(ctx, `SELECT m.id, m.title, m.room, m.started_by, p.display_name, COALESCE(m.event_id::text,''), COALESCE(m.channel_id::text,''),
+	rows, err := s.db.Query(ctx, `SELECT m.id, m.title, m.room, m.started_by, p.chat_name, COALESCE(m.event_id::text,''), COALESCE(m.channel_id::text,''),
 		m.pin, m.recording_id <> '', m.recording_file, m.started_at, m.ended_at
 		FROM meetings m JOIN principals p ON p.id = m.started_by WHERE `+where+` ORDER BY m.started_at DESC LIMIT 100`, args...)
 	if err != nil {
@@ -277,7 +277,7 @@ func (s *Service) Join(ctx context.Context, orgID, principalID, name, id string)
 		return nil, ErrNotFound
 	}
 	host := m.StartedBy == principalID
-	tok, err := s.cfg.JoinToken(m.Room, principalID, name, host, s.now(), 4*time.Hour)
+	tok, err := s.cfg.JoinTokenReal(m.Room, principalID, name, s.realName(ctx, principalID), host, s.now(), 4*time.Hour)
 	if err != nil {
 		return nil, err
 	}
@@ -339,7 +339,7 @@ func (s *Service) BreakoutJoin(ctx context.Context, orgID, principalID, name, id
 	}
 	host := m.StartedBy == principalID
 	room := BreakoutRoom(m.Room, n)
-	tok, err := s.cfg.JoinToken(room, principalID, name, host, s.now(), 4*time.Hour)
+	tok, err := s.cfg.JoinTokenReal(room, principalID, name, s.realName(ctx, principalID), host, s.now(), 4*time.Hour)
 	if err != nil {
 		return nil, err
 	}
@@ -546,4 +546,11 @@ func (s *Service) StopRecording(ctx context.Context, orgID, principalID, id stri
 	}
 	_, err = s.db.Exec(ctx, `UPDATE meetings SET recording_id='' WHERE id=$1 AND org_id=$2`, id, orgID)
 	return err
+}
+
+// realName is the person's own name, for the tile that shows their nickname. Empty when it cannot be read: the tile then shows no hover.
+func (s *Service) realName(ctx context.Context, principalID string) string {
+	var n string
+	_ = s.db.QueryRow(ctx, `SELECT display_name FROM principals WHERE id = $1`, principalID).Scan(&n)
+	return n
 }
