@@ -23,6 +23,7 @@ type Service struct {
 	subjects SubjectsFunc
 	limit    rate
 	docs     *docs.Service
+	gate     *gate
 	fetch    *safefetch.Fetcher
 }
 
@@ -39,7 +40,7 @@ func (s *Service) host(doc DocContext, userName, project string, hosts []string)
 
 // NewService is the service over the pool and the collaboration engine.
 func NewService(db *pgxpool.Pool, eng *collab.Engine) *Service {
-	return &Service{db: db, Store: NewStore(db), Eng: eng}
+	return &Service{db: db, Store: NewStore(db), Eng: eng, gate: defaultGate()}
 }
 
 // Sources a run can come from. A trigger has fewer rights than a person at the menu: Google's simple triggers use only the open file and the
