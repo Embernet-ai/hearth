@@ -558,24 +558,24 @@
     {#snippet panel(view)}
       {#if !tinfo}<p class="muted small">Loading&hellip;</p>
       {:else if view === 'assign'}
-        <button type="button" role="menuitem" class="ctxrow" onclick={() => toggleWho(tinfo.me)} disabled={tbusy}><span class="ctxck">{tinfo.assignees.includes(tinfo.me) ? '\u2713' : ''}</span>Me</button>
+        <button type="button" role="menuitem" class="hc-ctxrow" onclick={() => toggleWho(tinfo.me)} disabled={tbusy}><span class="ctxck">{tinfo.assignees.includes(tinfo.me) ? '\u2713' : ''}</span>Me</button>
         {#if tinfo.people.length > 7}<input type="search" placeholder="Find a person" aria-label="Find a person" bind:value={who}>{/if}
         {#each shownPeople.filter((p) => p.id !== tinfo.me) as p (p.id)}
-          <button type="button" role="menuitem" class="ctxrow" onclick={() => toggleWho(p.id)} disabled={tbusy}><span class="ctxck">{tinfo.assignees.includes(p.id) ? '\u2713' : ''}</span>{p.name}</button>
+          <button type="button" role="menuitem" class="hc-ctxrow" onclick={() => toggleWho(p.id)} disabled={tbusy}><span class="ctxck">{tinfo.assignees.includes(p.id) ? '\u2713' : ''}</span>{p.name}</button>
         {/each}
       {:else if view === 'due'}
-        <button type="button" role="menuitem" class="ctxrow" onclick={() => setDue(inDays(0))} disabled={tbusy}>Today</button>
-        <button type="button" role="menuitem" class="ctxrow" onclick={() => setDue(inDays(1))} disabled={tbusy}>Tomorrow</button>
-        <button type="button" role="menuitem" class="ctxrow" onclick={() => setDue(nextMonday())} disabled={tbusy}>Next Monday</button>
-        <button type="button" role="menuitem" class="ctxrow" onclick={() => setDue(inDays(7))} disabled={tbusy}>In a week</button>
+        <button type="button" role="menuitem" class="hc-ctxrow" onclick={() => setDue(inDays(0))} disabled={tbusy}>Today</button>
+        <button type="button" role="menuitem" class="hc-ctxrow" onclick={() => setDue(inDays(1))} disabled={tbusy}>Tomorrow</button>
+        <button type="button" role="menuitem" class="hc-ctxrow" onclick={() => setDue(nextMonday())} disabled={tbusy}>Next Monday</button>
+        <button type="button" role="menuitem" class="hc-ctxrow" onclick={() => setDue(inDays(7))} disabled={tbusy}>In a week</button>
         <input type="date" aria-label="Pick a date" bind:value={day} min="2000-01-01">
-        <button type="button" role="menuitem" class="ctxrow" disabled={!day || tbusy} onclick={() => setDue(day)}>Set the date above</button>
-        {#if tinfo.due}<button type="button" role="menuitem" class="ctxrow" onclick={() => setDue('')} disabled={tbusy}>Clear {tinfo.due}</button>{/if}
+        <button type="button" role="menuitem" class="hc-ctxrow" disabled={!day || tbusy} onclick={() => setDue(day)}>Set the date above</button>
+        {#if tinfo.due}<button type="button" role="menuitem" class="hc-ctxrow" onclick={() => setDue('')} disabled={tbusy}>Clear {tinfo.due}</button>{/if}
       {:else if view === 'move'}
         {#each tinfo.spaces as sp (sp.id)}
-          <button type="button" role="menuitem" class="ctxrow" onclick={() => moveTo(sp.id)} disabled={tbusy}><span class="ctxck">{tinfo.space === sp.id ? '\u2713' : ''}</span>{sp.name}</button>
+          <button type="button" role="menuitem" class="hc-ctxrow" onclick={() => moveTo(sp.id)} disabled={tbusy}><span class="ctxck">{tinfo.space === sp.id ? '\u2713' : ''}</span>{sp.name}</button>
         {/each}
-        <button type="button" role="menuitem" class="ctxrow" onclick={() => moveTo('')} disabled={tbusy}><span class="ctxck">{tinfo.space === '' ? '\u2713' : ''}</span>No department</button>
+        <button type="button" role="menuitem" class="hc-ctxrow" onclick={() => moveTo('')} disabled={tbusy}><span class="ctxck">{tinfo.space === '' ? '\u2713' : ''}</span>No department</button>
       {/if}
     {/snippet}
   </ContextMenu>

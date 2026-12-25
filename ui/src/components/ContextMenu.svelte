@@ -63,12 +63,12 @@
     <div class="ctxm" role="menu" aria-label={label} tabindex="-1" onkeydown={keys} use:anchored={{ prefer: 'below', align: 'start', width: 248, key: key + ':' + view, sheet: true }} use:focusFirst data-ctx-menu>
       {#if title}<p class="ctxt">{title}</p>{/if}
       {#if view && panel}
-        <button type="button" class="ctxback" role="menuitem" onclick={back}><span aria-hidden="true">&#8249;</span> {items.find((i) => i.id === view)?.label ?? 'Back'}</button>
+        <button type="button" class="hc-ctxi hc-ctxback" role="menuitem" onclick={back}><span aria-hidden="true">&#8249;</span> {items.find((i) => i.id === view)?.label ?? 'Back'}</button>
         <div class="ctxpanel">{@render panel(view, back, onclose)}</div>
       {:else}
         {#each items as it (it.id)}
           {#if it.sep}<hr>{/if}
-          <button type="button" role="menuitem" class:danger={it.danger} disabled={it.disabled} aria-haspopup={it.more ? 'true' : undefined} data-ctx={it.id} onclick={() => pick(it)}>
+          <button type="button" role="menuitem" class="hc-ctxi" class:danger={it.danger} disabled={it.disabled} aria-haspopup={it.more ? 'true' : undefined} data-ctx={it.id} onclick={() => pick(it)}>
             <span class="ctxl">{it.label}{#if it.hint}<small>{it.hint}</small>{/if}</span>
             {#if it.more}<span class="ctxmore" aria-hidden="true">&#8250;</span>{/if}
           </button>
@@ -81,30 +81,30 @@
 <style>
   .ctxpt { position: fixed; width: 1px; height: 1px; z-index: 80; }
   .ctxm { z-index: 80; min-width: 200px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 0; font-size: 14px; }
-  .ctxm button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 8px 10px; border-radius: 6px; cursor: pointer; min-height: 36px; }
-  .ctxm button:hover:not(:disabled), .ctxm button:focus-visible { background: var(--hover); outline: none; }
-  .ctxm button:disabled { color: var(--muted); cursor: default; }
-  .ctxm button.danger { color: var(--danger, #D92D20); }
+  .ctxm :global(.hc-ctxi) { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 8px 10px; border-radius: 6px; cursor: pointer; min-height: 36px; }
+  .ctxm :global(.hc-ctxi:hover:not(:disabled)), .ctxm :global(.hc-ctxi:focus-visible) { background: var(--hover); outline: none; }
+  .ctxm :global(.hc-ctxi:disabled) { color: var(--muted); cursor: default; opacity: 1; }
+  .ctxm :global(.hc-ctxi.danger) { color: var(--danger, #D92D20); }
   .ctxl { display: flex; flex-direction: column; min-width: 0; }
   .ctxl small { color: var(--muted); font-size: 12px; }
   .ctxmore { color: var(--muted); font-size: 18px; line-height: 1; }
   .ctxm hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
   .ctxt { display: none; margin: 2px 10px 6px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ctxback { font-weight: 600; justify-content: flex-start !important; }
+  .ctxm :global(.hc-ctxback) { font-weight: 600; justify-content: flex-start; }
   .ctxpanel { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; max-height: 60vh; overflow-y: auto; }
   .ctxpanel :global(input), .ctxpanel :global(select) { width: 100%; box-sizing: border-box; }
-  .ctxpanel :global(button) { min-height: 36px; }
+  
   /* What a caller draws inside a panel: a row you can press, with a tick column in front, and the line that says what just happened. */
-  .ctxm :global(.ctxrow) { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 8px 10px; border-radius: 6px; cursor: pointer; min-height: 36px; }
-  .ctxm :global(.ctxrow:hover:not(:disabled)), .ctxm :global(.ctxrow:focus-visible) { background: var(--hover); outline: none; }
-  .ctxm :global(.ctxrow:disabled) { color: var(--muted); cursor: default; }
+  .ctxm :global(.hc-ctxrow) { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 8px 10px; border-radius: 6px; cursor: pointer; min-height: 36px; }
+  .ctxm :global(.hc-ctxrow:hover:not(:disabled)), .ctxm :global(.hc-ctxrow:focus-visible) { background: var(--hover); outline: none; }
+  .ctxm :global(.hc-ctxrow:disabled) { color: var(--muted); cursor: default; opacity: 1; }
   .ctxm :global(.ctxck) { width: 14px; flex: none; color: var(--accent); }
   :global(.ctxnote) { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 90; margin: 0; max-width: calc(100vw - 32px); background: var(--panel); color: var(--fg); border: 1px solid var(--line-strong, var(--line)); border-radius: 10px; padding: 10px 16px; box-shadow: var(--shadow-pop); font-size: 14px; }
   /* A phone gets a sheet from the bottom edge, with room for a thumb. */
   @media (max-width: 800px) {
     .ctxpt { inset: auto 0 0 0 !important; width: auto; height: auto; position: fixed; left: 0 !important; top: auto !important; }
     .ctxm { position: fixed; left: 0; right: 0; bottom: 0; width: auto; max-height: 75vh; overflow-y: auto; border-radius: 14px 14px 0 0; padding: 10px 10px calc(14px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgb(0 0 0 / 0.28); }
-    .ctxm button, .ctxm :global(.ctxrow) { min-height: 48px; font-size: 16px; }
+    .ctxm :global(.hc-ctxi), .ctxm :global(.hc-ctxrow) { min-height: 48px; font-size: 16px; }
     .ctxpt::before { content: ''; position: fixed; inset: 0; background: rgb(0 0 0 / 0.35); z-index: -1; }
     .ctxt { display: block; }
   }

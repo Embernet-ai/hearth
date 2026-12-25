@@ -288,14 +288,14 @@
         </form>
       {:else if view === 'move'}
         {#each finfo.spaces as sp (sp.id)}
-          <button type="button" role="menuitem" class="ctxrow" disabled={fbusy} onclick={() => doMove(sp.id, sp.name)}><span class="ctxck">{finfo.space === sp.id ? '\u2713' : ''}</span>{sp.name}</button>
+          <button type="button" role="menuitem" class="hc-ctxrow" disabled={fbusy} onclick={() => doMove(sp.id, sp.name)}><span class="ctxck">{finfo.space === sp.id ? '\u2713' : ''}</span>{sp.name}</button>
         {/each}
-        <button type="button" role="menuitem" class="ctxrow" disabled={fbusy} onclick={() => doMove('', 'Not filed')}><span class="ctxck">{finfo.space === '' ? '\u2713' : ''}</span>Not filed</button>
+        <button type="button" role="menuitem" class="hc-ctxrow" disabled={fbusy} onclick={() => doMove('', 'Not filed')}><span class="ctxck">{finfo.space === '' ? '\u2713' : ''}</span>Not filed</button>
       {:else if view === 'share'}
         {#if finfo.guests.length}
           <p class="muted small">Shared with</p>
           {#each finfo.guests as g (g.id)}
-            <div class="ctxrow guest"><span>{g.name} <span class="muted small">{levelLabel[g.level] ?? g.level}{g.expires ? ' until ' + g.expires : ''}</span></span><button type="button" class="ghost small" aria-label={'Stop sharing with ' + g.name} disabled={fbusy} onclick={() => doUnshare(g.id)}>&times;</button></div>
+            <div class="hc-ctxrow guest"><span>{g.name} <span class="muted small">{levelLabel[g.level] ?? g.level}{g.expires ? ' until ' + g.expires : ''}</span></span><button type="button" class="ghost small" aria-label={'Stop sharing with ' + g.name} disabled={fbusy} onclick={() => doUnshare(g.id)}>&times;</button></div>
           {/each}
         {:else}<p class="muted small">Only the people who work on it can open it.</p>{/if}
         <form class="ctxform" onsubmit={(e) => { e.preventDefault(); doShare(); }}>

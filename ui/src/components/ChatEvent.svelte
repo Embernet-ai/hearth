@@ -100,10 +100,10 @@
 </Dialog>
 
 <style>
-  .evform { display: flex; flex-direction: column; gap: 10px; min-width: min(30rem, 86vw); }
+  .evform { display: flex; flex-direction: column; gap: 10px; width: 100%; box-sizing: border-box; }
   .evform label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
   .evform label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--fg); font-size: 14px; }
-  .evform input:not([type='checkbox']), .evform select, .evform textarea { font: inherit; font-size: 14px; color: var(--fg); background: var(--bg); border: 1px solid var(--line-strong, var(--line)); border-radius: 8px; padding: 8px 10px; min-height: 36px; box-sizing: border-box; width: 100%; }
+  .evform input:not([type='checkbox']), .evform select, .evform textarea { font: inherit; font-weight: 400; font-size: 14px; color: var(--fg); background: var(--bg); border: 1px solid var(--line-strong, var(--line)); border-radius: 8px; padding: 8px 10px; min-height: 36px; box-sizing: border-box; width: 100%; }
   .evwhen { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .evguests { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
   .evguests legend { font-size: 13px; color: var(--muted); padding: 0 4px; }
