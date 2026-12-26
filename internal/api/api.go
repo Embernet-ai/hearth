@@ -148,6 +148,8 @@ type Service struct {
 	pictureBase, pictureIssuer string
 	subjects                   Subjects
 	docs                       Spine
+	// openPub speaks to one person's live stream (WithHalyardOpen), for the tools that open a file in their Halyard.
+	openPub func(person, name, data string)
 	// rich is the editing layer for rich documents (WithRich): their text read, added to and replaced the way the editor edits them. Nil leaves those routes 404.
 	rich RichEditor
 	// crmStore and sales are the CRM endpoints' services (WithCRM). Nil leaves

@@ -800,6 +800,9 @@ func run() error {
 	apiSvc.WithMailbox(mailboxSvc)
 	archivekinds.Register(archivekinds.Deps{API: apiSvc, Plant: set.Plant, Teams: set.Teams, Rules: set.Rules, Views: set.Views,
 		CRMViews: crmviews.New(pools.Web), Canvas: set.Canvas, Docs: set.Docs, CRM: crmSvc})
+	apiSvc.WithHalyardOpen(func(person, name, data string) {
+		hub.Publish(realtime.PersonTopic(person), realtime.Event{Name: name, Data: data})
+	})
 	mcpSrv.Add(apiSvc.AppTools())
 	// The public API and the agent tools write documents through the same store
 	// as the pages, so on the EmberOps back end their writes reach EmberOps.

@@ -2412,6 +2412,48 @@
   }
  },
  {
+  "name": "new_in_halyard",
+  "write": true,
+  "description": "Make a new blank document, sheet or presentation in Hearth and open it in the Halyard app the person is signed in to, on their own computer. Use it when the person says \"open a new document\", \"start a spreadsheet\" or \"open a blank deck\". Halyard opens it if it is running; the file is in Hearth Files either way, and the person saves it to a folder from Halyard's File menu or you file it with space_id.",
+  "input_schema": {
+   "properties": {
+    "kind": {
+     "description": "doc, sheet or deck.",
+     "type": "string"
+    },
+    "space_id": {
+     "description": "Optional. A department or folder id (from list or search) to file it under.",
+     "type": "string"
+    },
+    "title": {
+     "description": "Optional. The file's name. Defaults to Untitled document, Untitled sheet or Untitled presentation.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "open_in_halyard",
+  "write": false,
+  "description": "Open an existing Hearth document, sheet, presentation or PDF in the Halyard app the person is signed in to, on their own computer. Use the id from search or list. Halyard opens it if it is running; otherwise it stays in Hearth Files.",
+  "input_schema": {
+   "properties": {
+    "id": {
+     "description": "The file id, as returned by search or list.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
   "name": "payroll_gusto_csv",
   "write": false,
   "description": "Approved time for a pay period as a CSV for Gusto's hours import (first name, last name, email, employee ID, regular, overtime and double overtime hours; weekly overtime over the limit). Needs the time report's access.",
