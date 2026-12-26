@@ -199,11 +199,28 @@ func (m *Connector) Tools(c *Caller) []Tool {
 					"note, or purchase_order. Empty lists every kind."),
 				"assigned_to_me": prop("boolean", "Optional. Only what is assigned "+
 					"to the caller."),
+				"assignee": prop("string", "Optional. Only what is assigned to this "+
+					"person: their email, id or full name (people_list finds them). "+
+					"A manager sees the tasks of the people who report to them."),
+				"my_reports": prop("boolean", "Optional. Only what is assigned to "+
+					"somebody who reports to the caller."),
 				"status": prop("string", "Optional. open (the default: anything not "+
 					"done or cancelled), all, todo, in_progress, blocked, done, or cancelled."),
 				"department": prop("string", "Optional. A department or other space, "+
 					"by name. Includes everything filed under it."),
 				"limit": prop("integer", "How many, up to 100. Default 20."),
+			}),
+		},
+		{
+			Name: "people_list",
+			Description: "List the people here with their email, id, title and who " +
+				"they report to. Use it to turn a name into the id or email that " +
+				"list, create and update take, or to see who reports to whom.",
+			InputSchema: object(map[string]any{
+				"query":      prop("string", "Optional. Part of a name or email."),
+				"manager":    prop("string", "Optional. Only the people who report to this person (email, id or name)."),
+				"my_reports": prop("boolean", "Optional. Only the people who report to the caller."),
+				"limit":      prop("integer", "How many, up to 200. Default 100."),
 			}),
 		},
 	}
@@ -245,7 +262,7 @@ func (m *Connector) Tools(c *Caller) []Tool {
 					"status":   prop("string", "Optional. todo, in_progress, blocked, done, or cancelled."),
 					"title":    prop("string", "Optional. A new title."),
 					"body":     prop("string", "Optional. Replace the body (markdown)."),
-					"assignee": prop("string", "Optional. A person id to assign to, or none to unassign."),
+					"assignee": prop("string", "Optional. Who to assign to (email, id or full name), or none to unassign. A manager can assign and re-date the tasks of people who report to them."),
 					"due_date": prop("string", "Optional. YYYY-MM-DD, or none to clear the due date."),
 					"priority": prop("integer", "Optional. Priority."),
 					"reason":   prop("string", "Why this change is being proposed."),
@@ -366,6 +383,8 @@ func (m *Connector) call(ctx context.Context, c *Caller, name string, args map[s
 		return m.toolRead(ctx, c, args)
 	case "list":
 		return m.toolList(ctx, c, args)
+	case "people_list":
+		return m.toolPeople(ctx, c, args)
 	case "create":
 		return m.toolCreate(ctx, c, args)
 	case "update":
@@ -423,26 +442,90 @@ func (m *Connector) toolRead(ctx context.Context, c *Caller, args map[string]any
 	if id == "" {
 		return toolErr("read needs an id")
 	}
-	d, err := m.docs.Get(ctx, c.OrgID, c.Subjects, id)
+	subj, level := m.widen(ctx, c)
+	d, err := m.docs.Get(ctx, c.OrgID, subj, id)
 	if err != nil {
-		// Not-found whether it is missing or not granted, exactly as a person
-		// gets. Telling an agent that an id is real is a disclosure, and an
-		// agent repeats what it is told.
-		return toolErr("no such entity, or it is not granted to this agent")
+		return m.notFound(ctx, c, level, id)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s [%s]\nid: %s\nupdated: %s\n",
-		d.Title, d.Kind, d.ID, d.UpdatedAt.Format("2006-01-02 15:04"))
+	fmt.Fprintf(&b, "%s [%s]\nid: %s\n", d.Title, d.Kind, d.ID)
+	meta := m.agents.Meta(ctx, c.OrgID, []string{d.ID})[d.ID]
+	names := m.agents.Names(ctx, c.OrgID, append(append([]string{meta.CreatedBy, meta.UpdatedBy, d.OwnerID}, meta.Assignees...), taskAssignee(d)...))
 	if d.Task != nil {
 		fmt.Fprintf(&b, "status: %s\npriority: %d\n", d.Task.Status, d.Task.Priority)
 		if d.Task.DueAt != nil {
 			fmt.Fprintf(&b, "due: %s\n", d.Task.DueAt.Format("2006-01-02"))
 		}
+		fmt.Fprintf(&b, "assignee: %s\n", assigneeText(d, meta, names))
 	}
+	fmt.Fprintf(&b, "created by: %s\ncreated: %s\nupdated: %s by %s\n",
+		who(meta.CreatedBy, names), stamp(d.CreatedAt), stamp(d.UpdatedAt), who(meta.UpdatedBy, names))
 	if d.Body != "" {
 		fmt.Fprintf(&b, "\n%s\n", d.Body)
 	}
 	return toolText(b.String())
+}
+
+// widen is the subject set a call on a named task runs as, and the caller's level: a manager reads, assigns and re-dates the
+// work of the people who report to them through the same rule the Tasks Team view applies, and nobody is widened past it.
+func (m *Connector) widen(ctx context.Context, c *Caller) (core.Subjects, core.TeamLevel) {
+	if !c.Person {
+		return c.Subjects, core.TeamNone
+	}
+	subj, level, err := m.agents.Wide(ctx, c.OrgID, c.Subjects)
+	if err != nil {
+		return c.Subjects, core.TeamNone
+	}
+	return subj, level
+}
+
+// notFound answers a task the caller cannot open. An agent and an ordinary member get the one answer for missing and not theirs,
+// since telling them an id is real is a disclosure. A manager or an executive is told apart: that it exists and is not within what
+// they may see, so they ask the right person instead of hunting for something that is not missing.
+func (m *Connector) notFound(ctx context.Context, c *Caller, level core.TeamLevel, id string) *ToolResult {
+	if c.Person && (level == core.TeamManager || level == core.TeamAll) && m.agents.TaskExists(ctx, c.OrgID, id) {
+		return toolErr("no access: that task exists, but it is not assigned to you or to anyone who reports to you, " +
+			"and it is not in a department you manage. Ask the person it is assigned to, or a manager of its department.")
+	}
+	return toolErr("no such entity, or it is not granted to this agent")
+}
+
+func taskAssignee(d *docs.Document) []string {
+	if d.Task != nil && d.Task.AssigneeID != nil {
+		return []string{*d.Task.AssigneeID}
+	}
+	return nil
+}
+
+func who(id string, names map[string]string) string {
+	if id == "" {
+		return "nobody"
+	}
+	if n := names[id]; n != "" {
+		return n + " (" + id + ")"
+	}
+	return id
+}
+
+// assigneeText is every person a task is assigned to, the primary first, as "Name (id)", or none.
+func assigneeText(d *docs.Document, meta TaskMeta, names map[string]string) string {
+	var ids []string
+	if d.Task != nil && d.Task.AssigneeID != nil {
+		ids = append(ids, *d.Task.AssigneeID)
+	}
+	for _, a := range meta.Assignees {
+		if !slices.Contains(ids, a) {
+			ids = append(ids, a)
+		}
+	}
+	if len(ids) == 0 {
+		return "nobody"
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = who(id, names)
+	}
+	return strings.Join(out, ", ")
 }
 
 // listStatuses are the single statuses list accepts besides open and all.
@@ -466,6 +549,33 @@ func (m *Connector) toolList(ctx context.Context, c *Caller, args map[string]any
 	if boolean(args, "assigned_to_me") {
 		q.Filters = append(q.Filters, docs.Filter{
 			Field: docs.Col("assignee"), Op: docs.OpIs, Values: []string{c.AgentID}})
+	}
+
+	// Asking for somebody else's work, or for the people who report to you, runs the list as the Team view does for a manager
+	// (core.TaskScopeFor with the team scope), so what comes back is what that page would show them, and nothing more.
+	subj := c.Subjects
+	var named, namedID string
+	if ref := str(args, "assignee"); ref != "" {
+		id, name, err := m.agents.Resolve(ctx, c.OrgID, ref)
+		if err != nil {
+			return toolErr(err.Error())
+		}
+		named, namedID = name, id
+		q.Filters = append(q.Filters, docs.Filter{Field: docs.Col("assignee"), Op: docs.OpIs, Values: []string{id}})
+	}
+	if boolean(args, "my_reports") {
+		reps, err := m.agents.DirectReports(ctx, c.OrgID, c.AgentID)
+		if err != nil {
+			return toolErr("could not read who reports to you: " + err.Error())
+		}
+		if len(reps) == 0 {
+			return toolText("Nobody reports to you in Hearth, so there are no reports' tasks to list. " +
+				"people_list shows the reporting lines.")
+		}
+		q.Filters = append(q.Filters, docs.Filter{Field: docs.Col("assignee"), Op: docs.OpAnyOf, Values: reps})
+	}
+	if named != "" || boolean(args, "my_reports") {
+		subj, _ = m.widen(ctx, c)
 	}
 
 	// Open by default, the way the Views page hides closed work. A super admin
@@ -497,7 +607,7 @@ func (m *Connector) toolList(ctx context.Context, c *Caller, args map[string]any
 	var rows []*docs.Row
 	for _, k := range kinds {
 		q.Kind = k
-		part, err := m.docs.Search(ctx, c.OrgID, c.Subjects, q)
+		part, err := m.docs.Search(ctx, c.OrgID, subj, q)
 		if err != nil {
 			return toolErr("list failed: " + err.Error())
 		}
@@ -512,12 +622,30 @@ func (m *Connector) toolList(ctx context.Context, c *Caller, args map[string]any
 		}
 	}
 	if len(rows) == 0 {
+		if namedID != "" && c.Person && namedID != c.AgentID && !m.agents.Reports(ctx, c.OrgID, namedID, c.AgentID) {
+			return toolText("Nothing visible for " + named + ". They do not report to you, so only their work in " +
+				"a department you manage is shown. Closed tasks need status=all.")
+		}
 		return toolText("Nothing matches. It may not exist, or it may not be " +
 			"granted to this agent.")
 	}
+	docIDs := make([]string, len(rows))
+	for i, r := range rows {
+		docIDs[i] = r.Document.ID
+	}
+	meta := m.agents.Meta(ctx, c.OrgID, docIDs)
+	var nameIDs []string
+	for _, r := range rows {
+		mt := meta[r.Document.ID]
+		nameIDs = append(nameIDs, mt.CreatedBy, mt.UpdatedBy, r.Document.OwnerID)
+		nameIDs = append(nameIDs, mt.Assignees...)
+		nameIDs = append(nameIDs, taskAssignee(r.Document)...)
+	}
+	names := m.agents.Names(ctx, c.OrgID, nameIDs)
 	var b strings.Builder
 	for _, r := range rows {
 		d := r.Document
+		mt := meta[d.ID]
 		fmt.Fprintf(&b, "- %s [%s]", d.Title, d.Kind)
 		if d.Task != nil {
 			fmt.Fprintf(&b, " %s", d.Task.Status)
@@ -526,10 +654,55 @@ func (m *Connector) toolList(ctx context.Context, c *Caller, args map[string]any
 			}
 		}
 		fmt.Fprintf(&b, " id=%s\n", d.ID)
+		if d.Task != nil {
+			fmt.Fprintf(&b, "  assignee: %s\n", assigneeText(d, mt, names))
+		}
+		fmt.Fprintf(&b, "  created by: %s; updated: %s by %s\n", who(mt.CreatedBy, names), stamp(d.UpdatedAt), who(mt.UpdatedBy, names))
 	}
 	if len(rows) == limit {
 		fmt.Fprintf(&b, "\nShowing the first %d. There may be more: narrow the "+
 			"filters or raise the limit.\n", limit)
+	}
+	return toolText(b.String())
+}
+
+func (m *Connector) toolPeople(ctx context.Context, c *Caller, args map[string]any) *ToolResult {
+	manager := ""
+	if ref := str(args, "manager"); ref != "" {
+		id, _, err := m.agents.Resolve(ctx, c.OrgID, ref)
+		if err != nil {
+			return toolErr(err.Error())
+		}
+		manager = id
+	}
+	if boolean(args, "my_reports") {
+		manager = c.AgentID
+	}
+	people, err := m.agents.PeopleList(ctx, c.OrgID, c.Subjects, str(args, "query"), manager, num(args, "limit", 100))
+	if err != nil {
+		return toolErr("could not list people: " + err.Error())
+	}
+	if len(people) == 0 {
+		return toolText("Nobody matches.")
+	}
+	var b strings.Builder
+	for _, p := range people {
+		fmt.Fprintf(&b, "- %s <%s> id=%s", p.Name, p.Email, p.ID)
+		if p.Title != "" {
+			fmt.Fprintf(&b, " title: %s", p.Title)
+		}
+		if p.ManagerID != "" {
+			fmt.Fprintf(&b, " reports to: %s (%s)", p.ManagerName, p.ManagerID)
+		} else {
+			b.WriteString(" reports to: nobody")
+		}
+		if len(p.Departments) > 0 {
+			fmt.Fprintf(&b, " departments: %s", strings.Join(p.Departments, ", "))
+		}
+		if len(p.Manages) > 0 {
+			fmt.Fprintf(&b, " manages: %s", strings.Join(p.Manages, ", "))
+		}
+		b.WriteString("\n")
 	}
 	return toolText(b.String())
 }
@@ -622,7 +795,11 @@ func (m *Connector) toolCreate(ctx context.Context, c *Caller, args map[string]a
 	}
 	if cp.Task != nil {
 		if a := str(args, "assignee"); a != "" {
-			cp.Task.AssigneeID = &a
+			pid, _, err := m.agents.Resolve(ctx, c.OrgID, a)
+			if err != nil {
+				return toolErr(err.Error())
+			}
+			cp.Task.AssigneeID = &pid
 		}
 		if v := str(args, "due_date"); v != "" {
 			t, err := time.Parse("2006-01-02", v)
@@ -656,6 +833,13 @@ func (m *Connector) toolUpdate(ctx context.Context, c *Caller, args map[string]a
 	_, hasBody := args["body"]
 	body := str(args, "body")
 	assignee, due := str(args, "assignee"), str(args, "due_date")
+	if assignee != "" && !strings.EqualFold(assignee, "none") && !strings.EqualFold(assignee, "unassign") {
+		pid, _, err := m.agents.Resolve(ctx, c.OrgID, assignee)
+		if err != nil {
+			return toolErr(err.Error())
+		}
+		assignee = pid
+	}
 	prio := num(args, "priority", -1)
 	if status == "" && title == "" && !hasBody && assignee == "" && due == "" && prio < 0 {
 		return toolErr("update needs something to change: status, title, body, assignee, due_date or priority")
@@ -664,9 +848,10 @@ func (m *Connector) toolUpdate(ctx context.Context, c *Caller, args map[string]a
 	// Read it first, with the agent's subjects, so a proposal about something
 	// the agent cannot see is refused here rather than becoming a suggestion
 	// that leaks an id to whoever reviews the queue.
-	current, err := m.docs.Get(ctx, c.OrgID, c.Subjects, id)
+	subj, level := m.widen(ctx, c)
+	current, err := m.docs.Get(ctx, c.OrgID, subj, id)
 	if err != nil {
-		return toolErr("no such entity, or it is not granted to this agent")
+		return m.notFound(ctx, c, level, id)
 	}
 	if !c.coversKind(current.Kind) {
 		return toolErr("no such entity, or it is not granted to this agent")
@@ -732,7 +917,11 @@ func (m *Connector) toolUpdate(ctx context.Context, c *Caller, args map[string]a
 		p.Task = tp
 	}
 	cctx, closed := docs.WithClosedSink(ctx)
-	if _, err := m.docs.Update(cctx, c.OrgID, c.Subjects, id, p); err != nil {
+	if _, err := m.docs.Update(cctx, c.OrgID, subj, id, p); err != nil {
+		if errors.Is(err, docs.ErrNotAllowed) {
+			return toolErr("no access to change that: you can read it, but only the people it is assigned to, " +
+				"their manager, or a manager of its department can change it")
+		}
 		return toolErr("could not change it: " + err.Error())
 	}
 	if n := len(closed.IDs); n > 0 {

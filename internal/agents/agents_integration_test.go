@@ -560,8 +560,8 @@ func TestTheProtocolHandshakeAnswersCorrectly(t *testing.T) {
 		t.Fatalf("tools/list errored: %+v", resp.Error)
 	}
 	tools, _ := resp.Result.(map[string]any)["tools"].([]agents.Tool)
-	if len(tools) != 3 {
-		t.Errorf("%d tools for a read token, want 3", len(tools))
+	if len(tools) != 4 {
+		t.Errorf("%d tools for a read token, want 4", len(tools))
 	}
 	for _, tool := range tools {
 		if tool.Description == "" || tool.InputSchema == nil {

@@ -302,17 +302,26 @@ func (s *Service) SetProfile(ctx context.Context, orgID, actorID, personID strin
 		return err
 	}
 	self := actorID == personID
+	// The person's own approver, or a manager of their department, is their manager for this: it is the same rule that lets
+	// them read the profile and decide the person's time off. Caps alone is only people who manage some department or hold
+	// a capability, so a manager named by the reporting line was refused with "you cannot do that".
+	manage := caps.Manage
+	if !self && !manage {
+		if manage, err = s.mayDecide(ctx, s.db, orgID, actorID, personID); err != nil {
+			return err
+		}
+	}
 	workFields := u.PositionIDs != nil || u.SiteIDs != nil
 	payFields := u.PayType != nil || u.RateCents != nil || u.HireDate != nil || u.EmployeeNumber != nil || u.HiddenFromSchedule != nil || u.GeofenceExempt != nil
 	prefFields := u.MinutesPerWeek != nil || u.ShiftAlarmMinutes != nil || u.ShiftAlarmChannel != nil
 	switch {
 	case payFields && !caps.Admin:
 		return ErrDenied
-	case workFields && !caps.Manage:
+	case workFields && !manage:
 		return ErrDenied
 	case prefFields && !self && !caps.Admin:
 		return ErrDenied
-	case !self && !caps.Manage:
+	case !self && !manage:
 		return ErrDenied
 	}
 	if u.PayType != nil && *u.PayType != "hourly" && *u.PayType != "salary" {
