@@ -42,7 +42,7 @@ func appToolSets() map[string][]appTool {
 	return map[string][]appTool{
 		"archiveTools": archiveTools, "workTools": workTools, "docMakeTools": docMakeTools, "commentTools": commentTools, "timeTools": timeTools,
 		"calendarTools": calendarTools, "siteTools": siteTools, "formsTools": s.formsTools(), "socialTools": s.socialTools(),
-		"marketingTools": s.marketingTools(), "blocklistTools": s.blocklistTools(), "scriptTools": s.scriptTools(), "workspaceTools": s.workspaceTools(), "mailTools": s.mailTools(), "dailyReportTools": dailyReportTools,
+		"marketingTools": s.marketingTools(), "blocklistTools": s.blocklistTools(), "scriptTools": s.scriptTools(), "workspaceTools": s.workspaceTools(), "mailTools": s.mailTools(), "dailyReportTools": dailyReportTools, "halyardTools": halyardOpenTools,
 	}
 }
 
