@@ -3476,7 +3476,16 @@
       },
       presence: function () { return { cell: S.addr(state.sel.r, state.sel.c) }; },
       error: function (m) { state.status = m || "That edit was not accepted."; draw(); },
-      lost: function () { window.location.reload(); }
+      lost: function () { window.location.reload(); },
+      // the sheet always says whether what was typed has reached the server; with no link the edits wait on this device and go up when it returns
+      net: function (st, n) {
+        var was = state.netOff; state.netOff = st === "offline";
+        if (st === "offline") { state.offlineSeen = true; state.status = "Offline. " + (n ? n + " edit" + (n === 1 ? " is" : "s are") + " kept on this device and sync when you are back." : "Edits you make are kept on this device and sync when you are back."); }
+        else if (st === "syncing") { state.status = state.offlineSeen ? "Back online. Syncing " + n + " edit" + (n === 1 ? "" : "s") + "." : "Saving..."; }
+        else if (state.offlineSeen) { state.offlineSeen = false; state.status = "Back online. Everything is synced."; }
+        else if (was || state.status === "Saving...") { state.status = "All changes saved"; setTimeout(function () { if (state.status === "All changes saved") { state.status = ""; draw(); } }, 2500); }
+        draw();
+      }
     });
     session.start().then(function () { draw(); scroller.focus(); }).catch(function (e) { state.status = "Could not open the sheet: " + e.message; draw(); });
     draw();

@@ -232,7 +232,14 @@ class Session {
     window.addEventListener('online', (this.onOnline = () => this.backOnline()))
     window.addEventListener('offline', (this.onOffline = () => this.goneOffline()))
     window.addEventListener('pagehide', (this.onHide = () => this.persist()))
-    document.addEventListener('visibilitychange', (this.onVis = () => document.visibilityState === 'hidden' && this.persist()))
+    document.addEventListener('visibilitychange', (this.onVis = () => document.visibilityState === 'hidden' && (this.persist(), this.flush())))
+    // a tab closed while an edit has not reached the server asks the person to stay; the edit is also kept on this device first
+    window.addEventListener('beforeunload', (this.onClose = (ev) => {
+      if (this.dead || !this.canEdit || !this.editor || !sendableSteps(this.editor.state)) return
+      this.persist()
+      ev.preventDefault()
+      ev.returnValue = ''
+    }))
     window.addEventListener('hearth:collab', (this.onLive = (ev) => this.live(ev.detail || {})))
     this.beat = setInterval(() => this.ping(), 4000)
     this.ping()
@@ -2488,6 +2495,7 @@ class Session {
     window.removeEventListener('offline', this.onOffline)
     window.removeEventListener('pagehide', this.onHide)
     document.removeEventListener('visibilitychange', this.onVis)
+    window.removeEventListener('beforeunload', this.onClose)
     window.removeEventListener('beforeprint', this.onBefore)
     window.removeEventListener('afterprint', this.onAfter)
     this.editor && this.editor.destroy()

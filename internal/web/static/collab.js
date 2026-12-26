@@ -122,6 +122,9 @@
     this.lastN = 0;
     this.onEvent = this.onEvent.bind(this);
     this.onNet = this.onNet.bind(this);
+    this.onLeave = this.onLeave.bind(this);
+    this.onHidden = this.onHidden.bind(this);
+    this.onClose = this.onClose.bind(this);
   }
   Session.prototype.fetchJSON = function (url, body) {
     var opt = { credentials: "same-origin", headers: { "Accept": "application/json" } };
@@ -138,6 +141,9 @@
   Session.prototype.signedOut = function () {
     if (this.dead) { return; }
     this.stop();
+    // Stopped is not lost: what is typed from here on still goes to this device, and the way back in restores it.
+    this.gone = true;
+    this.remember(true);
     this.h.signedOut && this.h.signedOut();
     var d = window.document || (typeof document !== "undefined" ? document : null);
     if (!d || !d.createElement || !d.body || (d.getElementById && d.getElementById("hearth-signin-again"))) { return; }
@@ -159,6 +165,9 @@
     function begin() {
       window.addEventListener("hearth:collab", s.onEvent);
       window.addEventListener("online", s.onNet); window.addEventListener("offline", s.onNet);
+      // Leaving the page by any road keeps the unsent edits on this device right now, and a tab closed with edits still unsent asks first.
+      window.addEventListener("pagehide", s.onLeave); window.addEventListener("beforeunload", s.onClose);
+      if (window.document && window.document.addEventListener) { window.document.addEventListener("visibilitychange", s.onHidden); }
       s.presenceTimer = setInterval(function () { s.ping(); }, 4000);
     }
     return s.fetchJSON("/collab/" + s.id + "/open").then(function (r) {
@@ -208,19 +217,40 @@
     this.pull(); this.ping();
   };
   // Keep this browser's copy current: the settled document and the unconfirmed edits, soon after either changes.
-  Session.prototype.remember = function () {
+  Session.prototype.remember = function (now) {
     var s = this;
-    if (!s.keepOn || s.dead || !s.confirmed) { return; }
+    if (!s.keepOn || (s.dead && !s.gone) || !s.confirmed) { return; }
     clearTimeout(s.kt);
-    s.kt = setTimeout(function () {
+    function put() {
       var ops = s.pending.filter(function (p) { return p !== s.syncOp; });
-      Keep.put(s.id, { at: Date.now(), rev: s.rev, confirmed: JSON.stringify(s.confirmed), ops: ops });
-    }, s.pending.length ? 250 : 1500);
+      return Keep.put(s.id, { at: Date.now(), rev: s.rev, confirmed: JSON.stringify(s.confirmed), ops: ops });
+    }
+    if (now) { return put(); }
+    s.kt = setTimeout(put, s.pending.length ? 250 : 1500);
   };
+  // The page is going away (closed, navigated, sent to the background): write the unsent edits to this device now, not after the wait, and try the server once more.
+  Session.prototype.onLeave = function () {
+    if (this.pending.length) { this.remember(true); }
+  };
+  Session.prototype.onHidden = function () {
+    var d = window.document;
+    if (d && d.visibilityState === "hidden") { this.onLeave(); if (!this.dead) { this.flush(); } }
+  };
+  // A tab closed while edits are still unsent: the browser asks the person to stay. Normally the last edit is confirmed a fraction of a second after it is typed.
+  Session.prototype.onClose = function (ev) {
+    if (!this.pending.length) { return; }
+    this.remember(true);
+    if (ev) { ev.preventDefault(); ev.returnValue = ""; }
+    return "";
+  };
+  // Whether anything typed has not reached the server yet.
+  Session.prototype.unsaved = function () { return this.pending.length; };
   Session.prototype.stop = function () {
     this.dead = true;
     window.removeEventListener("hearth:collab", this.onEvent);
     window.removeEventListener("online", this.onNet); window.removeEventListener("offline", this.onNet);
+    window.removeEventListener("pagehide", this.onLeave); window.removeEventListener("beforeunload", this.onClose);
+    if (window.document && window.document.removeEventListener) { window.document.removeEventListener("visibilitychange", this.onHidden); }
     clearInterval(this.presenceTimer);
     clearTimeout(this.timer);
   };
@@ -282,7 +312,7 @@
     this.pending.push(op);
     this.recompute();
     this.h.remote && this.h.remote(this.model, null);
-    if (this.net === "offline") { this.setNet("offline"); }
+    this.setNet(this.net === "offline" ? "offline" : "syncing");
     this.remember();
     this.schedule();
   };
@@ -304,9 +334,10 @@
     var last = this.pending.length - 1;
     if (last >= 0 && !(last === 0 && this.sent) && this.a.compose) {
       var c = this.a.compose(this.pending[last], op);
-      if (c) { this.pending[last] = c; this.schedule(); return; }
+      if (c) { this.pending[last] = c; this.setNet(this.net === "offline" ? "offline" : "syncing"); this.schedule(); return; }
     }
     this.pending.push(op);
+    this.setNet(this.net === "offline" ? "offline" : "syncing");
     this.schedule();
   };
   Session.prototype.schedule = function () {
@@ -321,6 +352,12 @@
     var op = s.pending[0];
     return s.fetchJSON("/collab/" + s.id + "/ops", { base: s.rev, op: op }).then(function (r) {
       s.busy = false; s.sent = false;
+      if (r.status === 429 || r.status >= 500) {
+        // told to slow down, or the server is busy or restarting: the edit stays and goes again in a moment, never dropped and never shown as refused
+        s.setNet("offline"); s.remember(true);
+        setTimeout(function () { s.flush(); }, 1500);
+        return;
+      }
       if (r.status !== 200) {
         if (r.json && r.json.reload) { s.h.lost && s.h.lost(r.json); return; }
         // an edit replayed from an earlier visit may already be on the server: refusing it again is no news to the person
