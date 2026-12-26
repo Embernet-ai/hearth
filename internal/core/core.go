@@ -270,12 +270,16 @@ func (s Subjects) GrantsExists(entityType EntityType, entityID string, arg func(
 	if s.Super() {
 		return "(TRUE" + only + ")"
 	}
-	return `(EXISTS (
+	open := ""
+	if entityType == EntityDocument && s.TaskScoped() && s.Scope() == ScopeTeam {
+		open = " OR " + TeamTaskMatch(entityID, arg(s.Principal()))
+	}
+	return `((EXISTS (
 	      SELECT 1 FROM grants g
 	       WHERE g.entity_type = ` + arg(string(entityType)) + `
 	         AND g.entity_id = ` + entityID + `
 	         AND g.subject_key = ANY(` + arg(s.Keys()) + `)
-	         AND (g.expires_at IS NULL OR g.expires_at > now()))` + only + `)`
+	         AND (g.expires_at IS NULL OR g.expires_at > now()))` + open + `)` + only + `)`
 }
 
 // TaskScoped reports whether this caller sees only the tasks assigned to them: a person who is not an admin. Admins (super admin,
@@ -410,9 +414,20 @@ func TaskScopeOK(idExpr, principalExpr string) string {
 //
 // It is the query behind the toggle, and it only applies once somebody has flipped the toggle: nobody's Mine list is widened by it.
 func TeamScopeOK(idExpr, principalExpr string) string {
+	return "NOT EXISTS (SELECT 1 FROM documents tmd WHERE tmd.id = " + idExpr + " AND tmd.kind = 'task' AND NOT (" + teamCond(principalExpr) + "))"
+}
+
+// TeamTaskMatch is the positive form of TeamScopeOK: true only for a task that is in the caller's team view. A person who switched the
+// toggle to their team is let in to such a task for viewing even though no grant names them, because department membership is
+// never a grant row; the department's grants are copied onto its tasks, and a peer is not on them.
+func TeamTaskMatch(idExpr, principalExpr string) string {
+	return "EXISTS (SELECT 1 FROM documents tmd WHERE tmd.id = " + idExpr + " AND tmd.kind = 'task' AND (" + teamCond(principalExpr) + "))"
+}
+
+// teamCond is the team-view condition for the task row tmd, shared by TeamScopeOK and TeamTaskMatch.
+func teamCond(principalExpr string) string {
 	me := "NULLIF(" + principalExpr + "::text, '')::uuid"
-	return "NOT EXISTS (SELECT 1 FROM documents tmd WHERE tmd.id = " + idExpr + " AND tmd.kind = 'task' AND NOT (" +
-		"EXISTS (SELECT 1 FROM space_managers tmm WHERE tmm.principal_id = " + me + " AND tmm.space_id IN (" +
+	return "EXISTS (SELECT 1 FROM space_managers tmm WHERE tmm.principal_id = " + me + " AND tmm.space_id IN (" +
 		"WITH RECURSIVE tmup AS (SELECT tmd.space_id AS id WHERE tmd.space_id IS NOT NULL" +
 		" UNION ALL SELECT tms.parent_id FROM spaces tms JOIN tmup ON tms.id = tmup.id WHERE tms.parent_id IS NOT NULL)" +
 		" SELECT id FROM tmup))" +
@@ -425,8 +440,16 @@ func TeamScopeOK(idExpr, principalExpr string) string {
 		" AND EXISTS (SELECT 1 FROM principal_departments tpe WHERE tpe.principal_id = " + me + " AND tpe.space_id IN (" +
 		"WITH RECURSIVE tmdn AS (SELECT tmd.space_id AS id WHERE tmd.space_id IS NOT NULL" +
 		" UNION ALL SELECT tmc.id FROM spaces tmc JOIN tmdn ON tmc.parent_id = tmdn.id)" +
-		" SELECT id FROM tmdn)))" +
-		"))"
+		" SELECT id FROM tmdn)))"
+}
+
+// TeamOpen is the extra way in for a caller on the team toggle: a task in their team view, whatever grants it carries. Empty for
+// anybody not on the team toggle, so Mine is never widened.
+func TeamOpen(subjects Subjects, idExpr, principalExpr string) string {
+	if subjects.Scope() != ScopeTeam {
+		return ""
+	}
+	return TeamTaskMatch(idExpr, principalExpr)
 }
 
 // Super reports whether this caller may reach everything.

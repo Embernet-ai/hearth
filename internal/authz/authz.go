@@ -222,6 +222,20 @@ func (s *Service) LevelFor(ctx context.Context, subjects core.Subjects, ref core
 		}
 	}
 
+	// A person on the team toggle opens, to view, any task in their team view even when no grant names them: department membership is
+	// never a grant row, so a peer's task would otherwise be listed in the page's scope and still be closed to them.
+	if ref.Type == core.EntityDocument && subjects.TaskScoped() {
+		if m := core.TeamOpen(subjects, "$1::uuid", "$2"); m != "" {
+			var in bool
+			if err := s.db.QueryRow(ctx, `SELECT `+m, ref.ID, subjects.Principal()).Scan(&in); err != nil {
+				return core.AccessNone, fmt.Errorf("authz: team view: %w", err)
+			}
+			if in {
+				floor = core.Higher(floor, core.AccessView)
+			}
+		}
+	}
+
 	// ORDER BY on the enum gives the maximum without needing a CASE ladder,
 	// because access_level is declared in ascending order of privilege.
 	var level string
@@ -609,12 +623,18 @@ func VisibleFilter(idColumn string, entityType core.EntityType, subjects core.Su
 	if subjects.Super() {
 		return "(TRUE" + only + ")", []any{string(entityType), subjects.Keys()}
 	}
-	frag := fmt.Sprintf(`(EXISTS (
+	open := ""
+	if p := subjects.Principal(); p != "" && entityType == core.EntityDocument && subjects.TaskScoped() {
+		if m := core.TeamOpen(subjects, idColumn, "'"+p+"'"); m != "" {
+			open = " OR " + m
+		}
+	}
+	frag := fmt.Sprintf(`((EXISTS (
 		SELECT 1 FROM grants g
 		WHERE g.entity_type = $%d
 		  AND g.entity_id   = %s
 		  AND g.subject_key = ANY($%d)
-		  AND (g.expires_at IS NULL OR g.expires_at > now()))`+only+")",
+		  AND (g.expires_at IS NULL OR g.expires_at > now()))`+open+")"+only+")",
 		argIndex, idColumn, argIndex+1)
 	return frag, []any{string(entityType), subjects.Keys()}
 }

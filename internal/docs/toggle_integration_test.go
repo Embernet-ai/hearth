@@ -271,4 +271,44 @@ func TestTheToggleNeverWidensMine(t *testing.T) {
 	want(t, "a member on Mine", f.titles(t, f.rep, docs.Query{Kind: docs.KindTask}), "Sales follow-up")
 }
 
+// The real shape of a department's tasks: nothing names the peer who looks. On My department they see their department's task and can
+// open it to view, the other department's task stays closed, and back on Mine the task is closed again.
+func TestAPeerOpensTheTeamTasksNoGrantNamesThem(t *testing.T) {
+	f := setupToggle(t)
+	ctx := context.Background()
+	// Made by somebody else and granted to nobody who looks, which is how a department's tasks really are.
+	ungranted := func(title, in string) string {
+		id := uuid.NewString()
+		if _, err := f.pools.Web.Exec(ctx, `INSERT INTO documents (id, org_id, space_id, kind, title, owner_id, created_by, updated_by) VALUES ($1,$2,$3,'task',$4,$5,$5,$5)`,
+			id, f.org, in, title, f.maker); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.pools.Web.Exec(ctx, `INSERT INTO task_fields (document_id, status, assignee_id) VALUES ($1,'todo',$2)`, id, f.maker); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	id, other := ungranted("Ungranted Sales note", f.sales), ungranted("Ungranted Fix", f.engineering)
+	titles := func(who string) string {
+		return strings.Join(f.titles(t, who, docs.Query{Kind: docs.KindTask, Everyone: true, TeamFor: who}), "|")
+	}
+	f.flip(t, f.rep, core.ScopeTeam)
+	if got := titles(f.rep); !strings.Contains(got, "Ungranted Sales note") || strings.Contains(got, "Ungranted Fix") {
+		t.Errorf("a Sales member on My department sees %q", got)
+	}
+	if _, err := f.svc.Get(ctx, f.org, f.subj(t, f.rep), id); err != nil {
+		t.Errorf("a Sales member could not open their department's task: %v", err)
+	}
+	if _, err := f.svc.Get(ctx, f.org, f.subj(t, f.rep), other); err == nil {
+		t.Error("a Sales member opened an Engineering task")
+	}
+	if lvl, err := f.az.LevelFor(ctx, f.subj(t, f.rep), core.Ref{Type: core.EntityDocument, ID: id}); err != nil || lvl != core.AccessView {
+		t.Errorf("the peer's level on the task is %q %v, want view only", lvl, err)
+	}
+	f.flip(t, f.rep, "")
+	if _, err := f.svc.Get(ctx, f.org, f.subj(t, f.rep), id); err == nil {
+		t.Error("the task stayed open on Mine")
+	}
+}
+
 var _ = uuid.NewString
