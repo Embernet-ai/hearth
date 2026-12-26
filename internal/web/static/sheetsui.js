@@ -255,12 +255,18 @@
       if (f.bb) { td.style.borderBottom = borderCss(f.bb); }
       if (f.bl) { td.style.borderLeft = borderCss(f.bl); }
     }
+    // a Windows metafile (EMF or WMF) is kept in the file untouched but a page cannot draw it: a labelled box stands in for it
+    function metafilePlaceholder(u) {
+      var kind = /^data:image\/x-(emf|wmf);/.exec(u || "");
+      if (!kind) { return ""; }
+      return "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><rect x=".5" y=".5" width="159" height="99" fill="#f1f3f4" stroke="#9aa0a6"/><text x="80" y="54" font-family="sans-serif" font-size="13" fill="#5f6368" text-anchor="middle">' + kind[1].toUpperCase() + ' picture</text></svg>');
+    }
     // a SPARKLINE or an IMAGE drawn in its cell
     function drawCell(d, h) {
       var NS = "http://www.w3.org/2000/svg";
       if (d.t === "image") {
         var im = el("img", "sheet-img"); im.alt = d.alt || ""; im.loading = "lazy"; im.referrerPolicy = "no-referrer";
-        im.src = /^data:image\//.test(d.u) ? d.u : "/sheets/" + docId + "/image?u=" + encodeURIComponent(d.u); // fetched by the server, never straight from the other site
+        im.src = metafilePlaceholder(d.u) || (/^data:image\//.test(d.u) ? d.u : "/sheets/" + docId + "/image?u=" + encodeURIComponent(d.u)); // fetched by the server, never straight from the other site
         if (d.m === 4 && d.h) { im.style.height = d.h + "px"; if (d.x) { im.style.width = d.x + "px"; } } else if (d.m === 2) { im.style.width = "100%"; im.style.height = "100%"; } else if (d.m !== 3) { im.style.maxWidth = "100%"; im.style.maxHeight = (h - 2) + "px"; }
         return im;
       }
@@ -348,7 +354,7 @@
         picsEl.textContent = "";
         picsEl._imgs = ps.map(function (p) {
           var im = el("img"); im.alt = p.alt || ""; im.draggable = false; im.referrerPolicy = "no-referrer";
-          if (/^data:image\/(png|jpeg|gif);base64,[A-Za-z0-9+\/=]+$/.test(p.u || "")) { im.src = p.u; }
+          if (/^data:image\/(png|jpeg|gif|svg\+xml);base64,[A-Za-z0-9+\/=]+$/.test(p.u || "")) { im.src = p.u; } else if (/^data:image\/x-(emf|wmf);base64,[A-Za-z0-9+\/=]+$/.test(p.u || "")) { im.src = metafilePlaceholder(p.u); }
           picsEl.appendChild(im); return im;
         });
         picsEl._src = ps;

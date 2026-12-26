@@ -3,8 +3,12 @@
 package sheets
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"regexp"
 	"strings"
 
@@ -22,7 +26,7 @@ const (
 	maxPictures     = 200
 )
 
-var dataImageFormula = regexp.MustCompile(`^=IMAGE\(\s*"data:image/(png|jpeg|gif);base64,([A-Za-z0-9+/=]+)"\s*[,)]`)
+var dataImageFormula = regexp.MustCompile(`^=IMAGE\(\s*"data:image/(png|jpeg|gif|svg\+xml|x-emf|x-wmf);base64,([A-Za-z0-9+/=]+)"\s*[,)]`)
 
 // pictureOf is the picture a cell holds in its IMAGE formula, when that formula carries the picture itself.
 func pictureOf(v string) (ext string, data []byte, ok bool) {
@@ -34,7 +38,7 @@ func pictureOf(v string) (ext string, data []byte, ok bool) {
 	if err != nil || len(b) == 0 || len(b) > maxPictureBytes {
 		return "", nil, false
 	}
-	return "." + m[1], b, true
+	return extOfMime(m[1]), b, true
 }
 
 // writePictures puts the picture of each cell that holds one into the sheet, anchored on that cell.
@@ -49,8 +53,8 @@ func (g *Grid) writePictures(f *excelize.File, sheet string, tab int) error {
 			continue
 		}
 		ext, b, ok := pictureOf(cell.V)
-		if !ok || inCellImage(cell.V) {
-			continue
+		if !ok || inCellImage(cell.V) || rawPicture(ext) {
+			continue // a picture the Excel library cannot take stays in its formula
 		}
 		pic := &excelize.Picture{Extension: ext, File: b, Format: &excelize.GraphicOptions{Name: cellImageName, AutoFit: true, LockAspectRatio: true, Positioning: "oneCell"}}
 		if err := f.AddPictureFromBytes(sheet, k, pic); err != nil {
@@ -73,7 +77,12 @@ func (g *Grid) writeFloating(f *excelize.File, sheet string, tab int) error {
 		if err != nil || len(b) == 0 {
 			continue
 		}
-		pic := &excelize.Picture{Extension: "." + m[1], File: b, Format: &excelize.GraphicOptions{Name: fmt.Sprintf("hlpic-%d-%d", tab, i), AltText: p.Alt, OffsetX: int(p.X / EMUPerPixel), OffsetY: int(p.Y / EMUPerPixel), ScaleX: 1, ScaleY: 1, Positioning: "oneCell"}}
+		ext := extOfMime(m[1])
+		if rawPicture(ext) {
+			// the Excel library only takes pictures it can decode, so a stand-in goes in and withLayout puts the real file over it
+			ext, b = ".png", standIn(tab, i)
+		}
+		pic := &excelize.Picture{Extension: ext, File: b, Format: &excelize.GraphicOptions{Name: fmt.Sprintf("hlpic-%d-%d", tab, i), AltText: p.Alt, OffsetX: int(p.X / EMUPerPixel), OffsetY: int(p.Y / EMUPerPixel), ScaleX: 1, ScaleY: 1, Positioning: "oneCell"}}
 		if err := f.AddPictureFromBytes(sheet, Addr(p.R, p.C), pic); err != nil {
 			return err
 		}
@@ -81,7 +90,7 @@ func (g *Grid) writeFloating(f *excelize.File, sheet string, tab int) error {
 	return nil
 }
 
-var dataPicture = regexp.MustCompile(`^data:image/(png|jpeg|gif);base64,([A-Za-z0-9+/=]+)$`)
+var dataPicture = regexp.MustCompile(`^data:image/(png|jpeg|gif|svg\+xml|x-emf|x-wmf);base64,([A-Za-z0-9+/=]+)$`)
 
 // cellImageName is the name the picture of a cell's IMAGE formula carries in the file, so reading it back tells it from a picture
 // floating over the sheet.
@@ -95,4 +104,48 @@ func inCellImage(v string) bool {
 	}
 	rest := strings.ReplaceAll(v[strings.LastIndex(v, `"`)+1:], " ", "")
 	return rest == ",1)"
+}
+
+// extOfMime is the file extension for the subtype of a picture's data address.
+func extOfMime(sub string) string {
+	switch sub {
+	case "svg+xml":
+		return ".svg"
+	case "x-emf":
+		return ".emf"
+	case "x-wmf":
+		return ".wmf"
+	}
+	return "." + sub
+}
+
+// mimeSubtype is the subtype of a picture's data address for a file extension without its dot.
+func mimeSubtype(ext string) string {
+	switch ext {
+	case "svg":
+		return "svg+xml"
+	case "emf":
+		return "x-emf"
+	case "wmf":
+		return "x-wmf"
+	}
+	return ext
+}
+
+// mimeOfExt is the content type a file extension (with its dot) goes by in the package.
+func mimeOfExt(ext string) string {
+	return "image/" + mimeSubtype(strings.TrimPrefix(ext, "."))
+}
+
+// rawPicture is a picture kind Hearth carries without decoding it: an svg, or a Windows metafile.
+func rawPicture(ext string) bool { return ext == ".svg" || ext == ".emf" || ext == ".wmf" }
+
+// standIn is a one pixel png that is different for each floating picture, so the Excel library keeps each in a file of its own.
+func standIn(tab, i int) []byte {
+	m := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	n := tab*maxPictures + i + 1
+	m.Set(0, 0, color.RGBA{R: uint8(n), G: uint8(n >> 8), B: uint8(n >> 16), A: 255})
+	var b bytes.Buffer
+	_ = png.Encode(&b, m)
+	return b.Bytes()
 }

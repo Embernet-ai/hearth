@@ -330,7 +330,7 @@ func TestXLSXPicturesTravel(t *testing.T) {
 		t.Fatalf("an address picture changed: %+v", got)
 	}
 	// a cell that holds something keeps it when a picture sits on it
-	if _, _, ok := pictureOf(`=IMAGE("data:image/svg+xml;base64,AAAA")`); ok {
-		t.Fatal("an svg is not a picture the file can carry")
+	if ext, _, ok := pictureOf(`=IMAGE("data:image/svg+xml;base64,AAAA")`); !ok || ext != ".svg" {
+		t.Fatal("an svg is a picture the file carries")
 	}
 }

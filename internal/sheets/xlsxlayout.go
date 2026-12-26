@@ -139,6 +139,13 @@ func dataURL(file string, b []byte) (string, bool) {
 		mime = "jpeg"
 	case ".gif":
 		mime = "gif"
+	case ".svg":
+		mime = "svg+xml"
+	case ".emf":
+		// a Windows metafile cannot be drawn by a page; it rides in the sheet untouched and is written back as it came
+		mime = "x-emf"
+	case ".wmf":
+		mime = "x-wmf"
 	default:
 		return "", false
 	}
@@ -524,6 +531,7 @@ func withLayout(data []byte, tabs []*Grid) ([]byte, error) {
 			files[n] = exactAnchors(files[n], tabs)
 		}
 	}
+	names = putRawPictures(files, names, tabs)
 	if len(rw.cells) > 0 {
 		names = rw.parts(files, names)
 	}
@@ -602,7 +610,7 @@ func (rw *richWriter) parts(files map[string][]byte, names []string) []string {
 	var add strings.Builder
 	for e := range exts {
 		if !strings.Contains(ct, `Extension="`+e+`"`) {
-			mime := "image/" + e
+			mime := mimeOfExt("." + e)
 			add.WriteString(`<Default Extension="` + e + `" ContentType="` + mime + `"/>`)
 		}
 	}
@@ -661,4 +669,66 @@ func exactAnchors(body []byte, tabs []*Grid) []byte {
 		s = s[j:]
 	}
 	return []byte(b.String())
+}
+
+var (
+	picNameRE  = regexp.MustCompile(`name="hlpic-(\d+)-(\d+)"`)
+	picEmbedRE = regexp.MustCompile(`r:embed="(rId\d+)"`)
+)
+
+// putRawPictures puts the real file of each svg, EMF and WMF picture over the one pixel stand-in the Excel library was given, and points the
+// drawing at it under its own extension, so the file is written back byte for byte.
+func putRawPictures(files map[string][]byte, names []string, tabs []*Grid) []string {
+	for _, dn := range append([]string{}, names...) {
+		if !strings.HasPrefix(dn, "xl/drawings/drawing") || !strings.HasSuffix(dn, ".xml") {
+			continue
+		}
+		relName := "xl/drawings/_rels/" + path.Base(dn) + ".rels"
+		rels := string(files[relName])
+		changed := false
+		for _, blk := range strings.Split(string(files[dn]), "<xdr:oneCellAnchor")[1:] {
+			nm := picNameRE.FindStringSubmatch(blk)
+			em := picEmbedRE.FindStringSubmatch(blk)
+			if nm == nil || em == nil {
+				continue
+			}
+			ti, _ := strconv.Atoi(nm[1])
+			pi, _ := strconv.Atoi(nm[2])
+			if ti >= len(tabs) || pi >= len(tabs[ti].Pics) {
+				continue
+			}
+			m := dataPicture.FindStringSubmatch(tabs[ti].Pics[pi].U)
+			if m == nil || !rawPicture(extOfMime(m[1])) {
+				continue
+			}
+			data, err := base64.StdEncoding.DecodeString(m[2])
+			if err != nil {
+				continue
+			}
+			ext := extOfMime(m[1])
+			rm := regexp.MustCompile(`<Relationship\s[^>]*?Id="` + em[1] + `"[^>]*?(?:/>|></Relationship>)`).FindString(rels)
+			tm := regexp.MustCompile(`Target="([^"]+)"`).FindStringSubmatch(rm)
+			if rm == "" || tm == nil {
+				continue
+			}
+			old := path.Join("xl/drawings", tm[1])
+			fresh := fmt.Sprintf("xl/media/hlraw%d-%d%s", ti, pi, ext)
+			files[fresh] = data
+			for i, n := range names {
+				if n == old {
+					names[i] = fresh
+				}
+			}
+			delete(files, old)
+			rels = strings.Replace(rels, rm, strings.Replace(rm, tm[1], "../media/"+path.Base(fresh), 1), 1)
+			changed = true
+			if ct := string(files["[Content_Types].xml"]); !strings.Contains(ct, `Extension="`+strings.TrimPrefix(ext, ".")+`"`) {
+				files["[Content_Types].xml"] = []byte(strings.Replace(ct, "</Types>", `<Default Extension="`+strings.TrimPrefix(ext, ".")+`" ContentType="`+mimeOfExt(ext)+`"/></Types>`, 1))
+			}
+		}
+		if changed {
+			files[relName] = []byte(rels)
+		}
+	}
+	return names
 }
