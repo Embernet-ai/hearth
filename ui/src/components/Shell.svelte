@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { halyardAsked } from '../lib/halyardembed';
   import type { Envelope } from '../lib/types';
     import { post } from '../lib/api';
   import Rail from './Rail.svelte';
@@ -41,8 +42,7 @@
   });
   // Halyard on a phone draws the chat as the whole page of its own web view, not in a frame, and says so with ?embed=1 once, when it opens the
   // address. The question is asked once and kept, because the chat moves between conversations without that query.
-  let asked = $state(false);
-  $effect(() => { if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('embed') === '1') asked = true; });
+  const asked = halyardAsked;
   const embed = $derived(editorOnly || ((framed || asked) && (env.template === 'channel' || env.template === 'channels' || env.template === 'calendar')));
   const fill = $derived(fills(env.template));
   // Documents, Sheets and Slides take everything below the top bar and right of the rail (editors.css).
