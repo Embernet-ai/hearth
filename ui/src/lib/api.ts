@@ -62,6 +62,20 @@ export async function getPage(path: string, signal?: AbortSignal, cache?: Reques
   return { env: (await res.json()) as Envelope, url: where.pathname + where.search, status: res.status };
 }
 
+/** AbortSignal.any where the browser has it, and the same thing built by hand where it does not (a phone's web view is often a few versions behind). */
+export function anySignal(signals: AbortSignal[]): AbortSignal {
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any(signals);
+  const c = new AbortController();
+  for (const s of signals) {
+    if (s.aborted) {
+      c.abort(s.reason);
+      break;
+    }
+    s.addEventListener('abort', () => c.abort(s.reason), { once: true });
+  }
+  return c.signal;
+}
+
 /** How long a page's data may take before the load is given up on and tried once more. */
 export const PAGE_TIMEOUT_MS = 15000;
 
@@ -74,7 +88,7 @@ export async function loadPage(path: string, signal?: AbortSignal, timeoutMs: nu
   path = cleanPath(path);
   const attempt = async (cache?: RequestCache) => {
     const timer = new AbortController();
-    const both = signal ? AbortSignal.any([signal, timer.signal]) : timer.signal;
+    const both = signal ? anySignal([signal, timer.signal]) : timer.signal;
     let handle: ReturnType<typeof setTimeout> | undefined;
     const silence = new Promise<never>((_, reject) => {
       handle = setTimeout(() => {
