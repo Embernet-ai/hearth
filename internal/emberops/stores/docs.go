@@ -215,14 +215,20 @@ func (s *Docs) pushWith(ctx context.Context, orgID string, actor *core.Subjects,
 			}
 		}
 	}
-	res, err := s.C.Upsert(ctx, dt, d.ID, doc)
+	// A Hearth Document is Hearth's own record: Hearth decided the person may make it, so the copy is written as the Hearth service and
+	// never fails for a person who holds no EmberOPS role. The other kinds (tasks, work orders, assets, orders) stay the person's.
+	uctx := ctx
+	if dt == "Hearth Document" {
+		uctx = s.C.ServiceCtx(ctx)
+	}
+	res, err := s.C.Upsert(uctx, dt, d.ID, doc)
 	if err != nil && errors.Is(err, emberops.ErrNotFound) && d.ParentID != nil {
 		// EmberOPS does not hold the task this one sits inside (a ClickUp import, or an
 		// older save that never reached it). Send the parents first, root down, then retry.
 		if perr := s.pushParents(ctx, orgID, d); perr != nil {
 			return fmt.Errorf("emberops: save %s %s: %w", dt, d.ID, perr)
 		}
-		res, err = s.C.Upsert(ctx, dt, d.ID, doc)
+		res, err = s.C.Upsert(uctx, dt, d.ID, doc)
 	}
 	if err != nil {
 		return fmt.Errorf("emberops: save %s %s: %w", dt, d.ID, err)
@@ -471,6 +477,9 @@ func (s *Docs) markArchived(ctx context.Context, dt, id string, archived bool) e
 	if archived {
 		now := time.Now().UTC()
 		v = s.ts(&now)
+	}
+	if dt == "Hearth Document" {
+		ctx = s.C.ServiceCtx(ctx)
 	}
 	if _, err := s.C.Upsert(ctx, dt, id, map[string]any{field: v}); err != nil {
 		return fmt.Errorf("emberops: archive %s %s: %w", dt, id, err)
