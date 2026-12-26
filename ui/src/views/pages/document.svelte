@@ -88,6 +88,7 @@
             
             <li  data-kind={S(v_kind)}>
               <a  href={("/documents/" + S(dot?.Doc?.ID) + "/files/" + S(d2?.FileID))}  target="_blank"  rel="noopener">{d2?.Filename}</a>
+              {#if /\.(docx|xlsx|pptx)$/i.test(d2?.Filename ?? "")}<a  class="chip"  href={("/documents/" + S(dot?.Doc?.ID) + "/files/" + S(d2?.FileID) + "/edit")}>Edit</a>{/if}
               {#if F.t(F.eq(v_kind, "image"))}
                 <a  href={("/documents/" + S(dot?.Doc?.ID) + "/files/" + S(d2?.FileID))}  class="attachpreview-link"  target="_blank"  rel="noopener">
                   <img  class="attachpreview"  src={"/documents/" + S(dot?.Doc?.ID) + "/files/" + S(d2?.FileID)}  alt={S(d2?.Filename)}  loading="lazy">
@@ -575,6 +576,7 @@
               
               <li  data-kind={S(v_kind)}>
                 <a  href={("/documents/" + S(dot?.Doc?.ID) + "/files/" + S(d16?.FileID))}>{d16?.Filename}</a>
+                {#if /\.(docx|xlsx|pptx)$/i.test(d16?.Filename ?? "")}<a  class="chip"  href={("/documents/" + S(dot?.Doc?.ID) + "/files/" + S(d16?.FileID) + "/edit")}>Edit</a>{/if}
                 <span  class="muted small">{d16?.Size} bytes</span>
                 <code  class="muted small">{F.short(d16?.Digest)}</code>
                 <form  method="post"  action={"/documents/" + S(dot?.Doc?.ID) + "/files/" + S(d16?.FileID) + "/remove"}  class="inline"                        data-confirm={"Remove " + S(d16?.Filename) + "? You can restore it from Removed files."}>

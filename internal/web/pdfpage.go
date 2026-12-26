@@ -120,6 +120,7 @@ func (s *Server) getFileRaw(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusNotFound, "no such file")
 		return
 	}
+	s.flushOfficeFile(r.Context(), id.OrgID, fid)
 	meta, rc, err := s.files.Open(r.Context(), id.OrgID, fid)
 	if err != nil {
 		s.fail(w, r, http.StatusNotFound, "no such file")

@@ -200,6 +200,20 @@ func (s *Service) Delete(ctx context.Context, orgID, id string) error {
 	}
 	// Metadata first. If this fails the row is already gone from every query,
 	// so the object is invisible and reclaimable rather than dangling.
+	// A file edited in place keeps its earlier contents; they go with it.
+	if rows, err := s.db.Query(ctx, `SELECT storage_key FROM file_versions WHERE file_id = $1`, id); err == nil {
+		var keys []string
+		for rows.Next() {
+			var k string
+			if rows.Scan(&k) == nil {
+				keys = append(keys, k)
+			}
+		}
+		rows.Close()
+		for _, k := range keys {
+			_ = s.store.Remove(ctx, k)
+		}
+	}
 	return s.store.Remove(ctx, f.StorageKey)
 }
 

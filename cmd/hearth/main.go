@@ -1103,6 +1103,7 @@ func run() error {
 		go keepSignaturesReminded(ctx, esignSvc, log)
 		go machineSvc.Run(ctx)
 		go scriptSvc.Loop(ctx)
+		go site.OfficeLoop(ctx)
 		// A meeting whose room has sat empty for three minutes ends by itself, whoever started it and whatever became of them.
 		go meetSvc.RunSweeper(ctx, time.Minute, 3*time.Minute)
 		if uniSvc != nil {

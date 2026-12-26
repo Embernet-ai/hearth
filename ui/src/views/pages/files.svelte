@@ -81,7 +81,8 @@
     const row = fmenu?.row;
     if (!row) return [];
     if (row.Attached) return [
-      { id: 'open', label: 'Open' },
+      { id: 'open', label: row.Raw ? 'Edit' : 'Open' },
+      ...(row.Raw ? [{ id: 'download', label: 'Download the file' }] : []),
       ...(row.ParentHref ? [{ id: 'parent', label: 'Open what it is attached to', hint: row.ParentTitle || undefined }] : []),
     ];
     const i = finfo;
@@ -98,6 +99,7 @@
     const row = fmenu?.row; if (!row) return;
     if (id === 'open') location.href = row.Href;
     else if (id === 'parent') location.href = row.ParentHref;
+    else if (id === 'download' && row.Raw) location.href = row.Raw;
     else if (id === 'history' && finfo) location.href = finfo.history;
     else if (id === 'pdf' && finfo?.pdf) { closeFileMenu(); window.open(finfo.pdf, '_blank', 'noopener'); }
   }
