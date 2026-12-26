@@ -14,11 +14,14 @@ describe('settings map', () => {
       for (const l of m[0].matchAll(/href=\{\("([^"#?]+)[^"]*"\)\}><span\s+class="sl-title">([^<]+)</g)) found.push([m[1], l[1], l[2]]);
     }
     expect(found.length).toBeGreaterThanOrEqual(34);
+    const seen = new Set<string>();
     for (const [tab, href, title] of found) {
       const e = ENTRIES.find((x) => x.path === href);
       expect(e, `${href} is not in the map`).toBeDefined();
       expect(e!.tabs, `${href} sits in tab ${tab}`).toContain(tab);
-      expect(e!.title.replace(/&amp;/g, '&'), href).toBe(title.replace(/&amp;/g, '&'));
+      // the admin link to /settings/ai#admin is a second row on the same page: the first row names it
+      if (!seen.has(href)) expect(e!.title.replace(/&amp;/g, '&'), href).toBe(title.replace(/&amp;/g, '&'));
+      seen.add(href);
     }
     for (const e of ENTRIES) expect(found.some(([, h]) => h === e.path), `${e.path} is mapped but not linked`).toBe(true);
   });
