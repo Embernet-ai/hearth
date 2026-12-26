@@ -282,7 +282,8 @@ func (d *Deck) PPTX() ([]byte, error) {
 						if v.C != "" {
 							color = hex6(v.C)
 						}
-						fmt.Fprintf(&sb, `<a:r><a:rPr%s><a:solidFill><a:srgbClr val="%s"/></a:solidFill>%s</a:rPr><a:t>%s</a:t></a:r>`, attrs, color, fontFace(v), esc(sg.Text))
+						// a word that links to an address keeps its link
+						fmt.Fprintf(&sb, `<a:r><a:rPr%s><a:solidFill><a:srgbClr val="%s"/></a:solidFill>%s%s</a:rPr><a:t>%s</a:t></a:r>`, attrs, color, fontFace(v), linkXML(v), esc(sg.Text))
 					}
 					sb.WriteString(`</a:p>`)
 				}
@@ -523,6 +524,7 @@ type xSp struct {
 					Fill struct {
 						C xColor `xml:"srgbClr"`
 					} `xml:"solidFill"`
+					Hl *xHlink `xml:"hlinkClick"`
 				} `xml:"rPr"`
 				T string `xml:"t"`
 			} `xml:"r"`
@@ -666,6 +668,9 @@ func FromPPTX(data []byte) (*Deck, []string, error) {
 			return nil, nil, err
 		}
 		srels, _ := readRels(files, path.Join(path.Dir(spath), "_rels", path.Base(spath)+".rels"))
+		if pal := paletteFor(files, spath, srels); pal != nil {
+			sb = plainColors(sb, pal)
+		}
 		layout := map[string]xXfrm{} // placeholder boxes from this slide's layout, then its master
 		for _, r := range srels {
 			if strings.HasSuffix(r.Type, "/slideLayout") {
@@ -786,7 +791,7 @@ func FromPPTX(data []byte) (*Deck, []string, error) {
 					if dec.DecodeElement(&sp, &st) != nil {
 						continue
 					}
-					e, ok := spToEl(sp, layout, k)
+					e, ok := spToEl(sp, layout, k, hl)
 					if !ok {
 						continue
 					}
@@ -1116,7 +1121,7 @@ func collectPlaceholders(files map[string]*zip.File, name string, into map[strin
 	}
 }
 
-func spToEl(sp xSp, layout map[string]xXfrm, k float64) (El, bool) {
+func spToEl(sp xSp, layout map[string]xXfrm, k float64, runLink func(*xHlink) string) (El, bool) {
 	var xf *xXfrm
 	if sp.SP.Xfrm != nil {
 		xf = sp.SP.Xfrm
@@ -1154,7 +1159,7 @@ func spToEl(sp xSp, layout map[string]xXfrm, k float64) (El, bool) {
 					if len(r.RPr.Fill.C.Val) == 6 {
 						col = "#" + strings.ToLower(r.RPr.Fill.C.Val)
 					}
-					got = append(got, gotRun{off, off + n, r.RPr.Sz, r.RPr.B == "1" || r.RPr.B == "true", r.RPr.I == "1" || r.RPr.I == "true", r.RPr.U != "" && r.RPr.U != "none", r.RPr.St != "" && r.RPr.St != "noStrike", col, plainFont(r.RPr.Lat.Face), blOf(r.RPr.Bsl)})
+					got = append(got, gotRun{off, off + n, r.RPr.Sz, r.RPr.B == "1" || r.RPr.B == "true", r.RPr.I == "1" || r.RPr.I == "true", r.RPr.U != "" && r.RPr.U != "none", r.RPr.St != "" && r.RPr.St != "noStrike", col, plainFont(r.RPr.Lat.Face), blOf(r.RPr.Bsl), runLink(r.RPr.Hl)})
 					off += n
 				}
 				if first == nil && r.T != "" {
@@ -1805,6 +1810,7 @@ type gotRun struct {
 	st      bool
 	c, font string
 	bl      string
+	link    string
 }
 
 // runsFrom keeps the stretches whose style differs from the item's own, which is the first run's.
@@ -1834,6 +1840,9 @@ func runsFrom(got []gotRun, base El, k float64) []Run {
 		if g.bl != "" {
 			r.BL, any = g.bl, true
 		}
+		if g.link != "" {
+			r.Link, any = g.link, true
+		}
 		if g.sz > 0 {
 			if px := math.Max(6, math.Min(400, round1(float64(g.sz)/100/0.75*k*emuPerPx))); math.Abs(px-base.Size) > 0.5 {
 				r.Size, any = px, true
@@ -1853,7 +1862,7 @@ func runsFrom(got []gotRun, base El, k float64) []Run {
 
 func sameRun(a, b Run) bool {
 	eq := func(x, y *bool) bool { return (x == nil && y == nil) || (x != nil && y != nil && *x == *y) }
-	return eq(a.B, b.B) && eq(a.I, b.I) && eq(a.U, b.U) && eq(a.St, b.St) && a.C == b.C && a.Size == b.Size && a.Font == b.Font && a.BL == b.BL
+	return eq(a.B, b.B) && eq(a.I, b.I) && eq(a.U, b.U) && eq(a.St, b.St) && a.C == b.C && a.Size == b.Size && a.Font == b.Font && a.BL == b.BL && a.Link == b.Link
 }
 
 // dominant is the run style that covers the most text.
@@ -1862,7 +1871,7 @@ func dominant(got []gotRun) (gotRun, bool) {
 	for _, g := range got {
 		n := 0
 		for _, h := range got {
-			if h.sz == g.sz && h.b == g.b && h.i == g.i && h.u == g.u && h.st == g.st && h.c == g.c && h.font == g.font && h.bl == g.bl {
+			if h.sz == g.sz && h.b == g.b && h.i == g.i && h.u == g.u && h.st == g.st && h.c == g.c && h.font == g.font && h.bl == g.bl && h.link == g.link {
 				n += h.e - h.s
 			}
 		}

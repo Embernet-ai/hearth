@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.presentation">
+<office:font-face-decls><style:font-face style:name="Zapfino Custom" svg:font-family="'Zapfino Custom'"/></office:font-face-decls>
+<office:automatic-styles>
+<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="10in" fo:page-height="5.625in" fo:margin-top="0in" fo:margin-bottom="0in" fo:margin-left="0in" fo:margin-right="0in"/></style:page-layout>
+<style:style style:name="dp1" style:family="drawing-page"><style:drawing-page-properties presentation:transition-type="automatic" presentation:transition-speed="medium" draw:fill="solid" draw:fill-color="#fff2cc"/></style:style>
+<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#70ad47" draw:stroke="solid" svg:stroke-color="#375623" svg:stroke-width="0.04in"/></style:style>
+<style:style style:name="t1" style:family="paragraph"><style:text-properties style:font-name="Zapfino Custom" fo:font-size="28pt" fo:font-weight="bold" fo:color="#1f3864"/></style:style>
+<style:style style:name="tbc" style:family="table-column"><style:table-column-properties style:column-width="1.5in"/></style:style>
+<style:style style:name="tbc2" style:family="table-column"><style:table-column-properties style:column-width="3in"/></style:style>
+<style:style style:name="tbr" style:family="table-row"><style:table-row-properties style:row-height="0.5in"/></style:style>
+</office:automatic-styles>
+<office:master-styles><style:master-page style:name="Default" style:page-layout-name="pm1" draw:style-name="dp1">
+<draw:frame presentation:style-name="gr1" draw:layer="backgroundobjects" svg:width="10in" svg:height="0.3in" svg:x="0in" svg:y="5.3in"><draw:text-box><text:p>Master footer band</text:p></draw:text-box></draw:frame></style:master-page></office:master-styles>
+<office:body><office:presentation>
+<draw:page draw:name="One" draw:style-name="dp1" draw:master-page-name="Default">
+<draw:frame draw:style-name="gr1" svg:width="8in" svg:height="1in" svg:x="1in" svg:y="0.3in" presentation:class="title"><draw:text-box><text:p text:style-name="t1">Title in unknown font</text:p></draw:text-box></draw:frame>
+<draw:custom-shape draw:style-name="gr1" svg:width="2in" svg:height="1.2in" svg:x="1in" svg:y="2in" draw:transform="rotate (0.5) translate (1in 2in)"><text:p>Rotated shape</text:p><draw:enhanced-geometry draw:type="ellipse"/></draw:custom-shape>
+<draw:frame svg:width="2in" svg:height="1.3in" svg:x="4in" svg:y="2in"><draw:image><office:binary-data>iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAIAAAAt2Q6oAAAAQUlEQVR4nO3OAQkAIBAAsU/y/aMYyxieMFiAzdn9zjwfSIdJS0sHSEtLB0hLSwdIS0sHSEtLB0hLSwdIS0sHfJm+AHaGCMbpqG0AAAAASUVORK5CYII=</office:binary-data></draw:image></draw:frame>
+<draw:frame svg:width="4.5in" svg:height="1in" svg:x="4in" svg:y="3.6in"><table:table><table:table-column table:style-name="tbc"/><table:table-column table:style-name="tbc2"/><table:table-row table:style-name="tbr"><table:table-cell table:number-columns-spanned="2"><text:p>merged</text:p></table:table-cell><table:covered-table-cell/></table:table-row><table:table-row table:style-name="tbr"><table:table-cell><text:p>a</text:p></table:table-cell><table:table-cell><text:p>b</text:p></table:table-cell></table:table-row></table:table></draw:frame>
+<draw:line svg:x1="0.5in" svg:y1="4.8in" svg:x2="3in" svg:y2="4.8in" draw:style-name="gr1"/>
+<presentation:notes><draw:frame presentation:class="notes"><draw:text-box><text:p>Speaker notes here</text:p></draw:text-box></draw:frame></presentation:notes>
+</draw:page>
+<draw:page draw:name="Two" draw:master-page-name="Default"><draw:frame svg:width="8in" svg:height="1in" svg:x="1in" svg:y="1in"><draw:text-box><text:p>Second slide <text:a xlink:href="https://example.com" xlink:type="simple">link</text:a></text:p></draw:text-box></draw:frame></draw:page>
+</office:presentation></office:body></office:document>
