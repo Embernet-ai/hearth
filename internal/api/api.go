@@ -434,7 +434,7 @@ func (s *Service) whoami(w http.ResponseWriter, r *http.Request) {
 	// staff says whether this person signs in with a Fireball address; clients that show results from the company's own apps (Halyard's search)
 	// ask here and show them to staff only.
 	var staff bool
-	if err := s.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM user_identities WHERE principal_id = $1 AND (lower(email::text) LIKE '%@fireballz.ai' OR lower(email::text) LIKE '%@embernet.ai'))`, c.PrincipalID).Scan(&staff); err != nil {
+	if err := s.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM (SELECT email FROM user_identities WHERE principal_id = $1 UNION ALL SELECT email FROM local_credentials WHERE principal_id = $1) e WHERE lower(e.email::text) LIKE '%@fireballz.ai' OR lower(e.email::text) LIKE '%@embernet.ai')`, c.PrincipalID).Scan(&staff); err != nil {
 		staff = false
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
