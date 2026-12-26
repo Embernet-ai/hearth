@@ -611,3 +611,46 @@ func TestCoverImageIsThePictureThatOpensAFile(t *testing.T) {
 		t.Fatal("body lost")
 	}
 }
+
+func TestFontWeightTravelsThroughFiles(t *testing.T) {
+	heavy := Mark{Type: "fontWeight", Attrs: map[string]any{"w": float64(800)}}
+	light := Mark{Type: "fontWeight", Attrs: map[string]any{"w": float64(300)}}
+	doc := &Node{Type: "doc", Content: []*Node{p(&Node{Type: "text", Text: "Heavy", Marks: []Mark{heavy}}, &Node{Type: "text", Text: "Light", Marks: []Mark{light}})}}
+	d, err := DOCX(doc, "t", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := string(zipParts(t, d)["word/document.xml"])
+	if strings.Count(x, "<w:b/>") != 1 {
+		t.Errorf("docx should bold the heavy run only, got %d bold runs", strings.Count(x, "<w:b/>"))
+	}
+	o, err := ODT(doc, "t", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(zipParts(t, o)["content.xml"]), `fo:font-weight="800"`) || !strings.Contains(string(zipParts(t, o)["content.xml"]), `fo:font-weight="300"`) {
+		t.Error("odt lost the weights")
+	}
+	if !strings.Contains(string(HTMLBody(doc, nil)), "font-weight:800") {
+		t.Error("html lost the weight")
+	}
+}
+
+func TestContentsListsOnlyTheLevelsItAsksFor(t *testing.T) {
+	h := func(lv int, s string) *Node {
+		return &Node{Type: "heading", Attrs: map[string]any{"level": float64(lv)}, Content: []*Node{{Type: "text", Text: s}}}
+	}
+	toc := &Node{Type: "tableOfContents", Attrs: map[string]any{"from": float64(2), "to": float64(3)}}
+	doc := &Node{Type: "doc", Content: []*Node{toc, h(1, "Part"), h(2, "Chapter"), h(3, "Section"), h(4, "Deep")}}
+	got := tocHeadings(doc, toc)
+	if len(got) != 2 || got[0].text != "Chapter" || got[0].level != 1 || got[1].level != 2 || got[0].n != 2 {
+		t.Fatalf("levels 2 to 3, shallowest at the edge: %+v", got)
+	}
+	if all := tocHeadings(doc, &Node{Type: "tableOfContents"}); len(all) != 4 {
+		t.Errorf("no levels means all of them, got %d", len(all))
+	}
+	txt := Text(doc)
+	if strings.Contains(txt, "Deep") && strings.Count(txt, "Deep") > 1 {
+		t.Errorf("the contents should not list the level 4 heading: %q", txt)
+	}
+}

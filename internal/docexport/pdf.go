@@ -280,7 +280,7 @@ func (o *pdfOut) block(n *Node, doc *Node) {
 	case "table":
 		o.table(n)
 	case "tableOfContents":
-		for _, h := range headingsOf(doc) {
+		for _, h := range tocHeadings(doc, n) {
 			pdf.SetFont("Go", "", 11)
 			pdf.SetX(o.left + float64(h.level-1)*14)
 			pdf.Write(15, printable(h.text))

@@ -240,6 +240,28 @@ func (s *Service) ApprovedVacation(ctx context.Context, orgID, principalID strin
 	return scan(rows)
 }
 
+// OutToday is who is out of the office on a day: each person with an approved request that covers it, and the last day they are out. Never a reason
+// or a kind, only that they are away and until when, which is all a comment or an assignment needs to say.
+func (s *Service) OutToday(ctx context.Context, orgID string, day time.Time) (map[string]time.Time, error) {
+	d := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC)
+	rows, err := s.db.Query(ctx, `SELECT r.requester_id::text, max(r.ends_on) FROM time_off_requests r
+		WHERE r.org_id = $1 AND r.status = 'approved' AND r.starts_on <= $2 AND r.ends_on >= $2 GROUP BY r.requester_id`, orgID, d)
+	if err != nil {
+		return nil, fmt.Errorf("timeoff: out today: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var who string
+		var until time.Time
+		if err := rows.Scan(&who, &until); err != nil {
+			return nil, fmt.Errorf("timeoff: out today: %w", err)
+		}
+		out[who] = until
+	}
+	return out, rows.Err()
+}
+
 // putOut puts the "Out" on the calendar, in the transaction that approved the
 // request: the team's view, a name and dates and never the reason, on the
 // requester's department if they have one and their own calendar if not.

@@ -146,6 +146,9 @@ func (s *Server) postDocAssist(w http.ResponseWriter, r *http.Request) {
 		Action, Prompt, Text, Context, Style, Persona string
 		StyleDoc                                      string   `json:"styleDoc"`
 		SourceDocs                                    []string `json:"sourceDocs"`
+		MailUIDs                                      []uint32 `json:"mailUIDs"`
+		Web                                           []string `json:"web"`
+		Search                                        bool     `json:"search"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&b); err != nil {
 		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
@@ -176,6 +179,7 @@ func (s *Server) postDocAssist(w http.ResponseWriter, r *http.Request) {
 			sources = append(sources, docassist.Source{Title: title, Text: t})
 		}
 	}
+	sources = append(sources, s.extraSources(r, id, b.MailUIDs, b.Web, b.Search, b.Prompt)...)
 	ctx, stop := s.assistContext(r)
 	defer stop()
 	text, err := docassist.Assist(ctx, s.docComplete(r, id), docassist.Request{Action: b.Action, Prompt: b.Prompt, Text: b.Text, Context: b.Context, Style: style, Persona: b.Persona, Sources: sources})

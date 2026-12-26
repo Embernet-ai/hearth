@@ -23,6 +23,12 @@ import { installExtras } from './extras-ui.js'
 import { installParaFormat } from './parafmt.js'
 import { installPageNumbers } from './pagenum.js'
 import { installCover } from './cover.js'
+import { installFonts, myFonts, WEIGHTS } from './fonts.js'
+import { installToc } from './tocopts.js'
+import { installPictures } from './pictures.js'
+import { installCommentX } from './commentx.js'
+import { installEditors } from './editors.js'
+import { installPictureSearch } from './picsearch.js'
 import { installPanels } from './panels.js'
 import { installEsign } from './esign.js'
 import { installAssist, composePlugin, composeOn } from './assist.js'
@@ -82,7 +88,6 @@ function flagText(c) {
   return 1.05 / (L + 0.05) >= (L + 0.05) / 0.05 ? '#fff' : '#000'
 }
 
-const FONTS = ['Arial', 'Georgia', 'Times New Roman', 'Courier New', 'Verdana', 'Trebuchet MS', 'Comic Sans MS', 'Impact', 'Inter', 'Roboto', 'Lato', 'Open Sans', 'Merriweather']
 const SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 30, 36, 48, 60, 72, 96]
 
 // The JSON of a document, written once per block. A save sends the whole document, and on a long one turning every block back into JSON and text
@@ -2001,6 +2006,7 @@ class Session {
     this.threads = r.json.comments || []
     this.me = r.json.me || this.me
     this.people = r.json.people || []
+    this.away = r.json.away || {}
     this.drawComments()
   }
 
@@ -2525,6 +2531,12 @@ installExtras(Session)
 installParaFormat(Session)
 installPageNumbers(Session)
 installCover(Session)
+installFonts(Session)
+installToc(Session)
+installPictures(Session)
+installCommentX(Session)
+installEditors(Session)
+installPictureSearch(Session)
 installPanels(Session)
 installEsign(Session)
 installAssist(Session)
@@ -2594,6 +2606,15 @@ function toolbar(s) {
   }
   const mode = select('data-mode-select', 'Editing mode', [['edit', 'Editing'], ['suggest', 'Suggesting'], ['view', 'Viewing']], (v) => s.setMode(v))
   mode.value = 'edit'
+  // Alt+/ in the Font box searches the fonts; it is the menu search anywhere else
+  const fontBox = select('data-font', 'Font', [['', small ? 'Font' : 'Default font'], ...myFonts().map((f) => [f, f])], (v) => (v ? e().setFontFamily(v).run() : e().unsetFontFamily().run()))
+  fontBox.addEventListener('keydown', (ev) => {
+    if (ev.altKey && (ev.code === 'Slash' || ev.key === '/')) {
+      ev.preventDefault()
+      ev.stopPropagation()
+      s.fontSearch()
+    }
+  })
   add(
     mode,
     sep(),
@@ -2601,7 +2622,7 @@ function toolbar(s) {
     btn('&#8631;', 'Redo (Ctrl+Y)', () => e().redo().run()),
     sep(),
     select('data-style', 'Paragraph style', [['p', small ? 'Normal' : 'Normal text'], ['title', 'Title'], ['subtitle', 'Subtitle'], ...[1, 2, 3, 4, 5, 6].map((n) => ['h' + n, small ? 'H' + n : 'Heading ' + n])], (v) => (v === 'p' ? e().setParagraph().setParaFormat({ pstyle: null }).run() : v === 'title' || v === 'subtitle' ? e().setParagraph().setParaFormat({ pstyle: v }).run() : e().setParaFormat({ pstyle: null }).toggleHeading({ level: +v[1] }).run())),
-    select('data-font', 'Font', [['', small ? 'Font' : 'Default font'], ...FONTS.map((f) => [f, f])], (v) => (v ? e().setFontFamily(v).run() : e().unsetFontFamily().run())),
+    fontBox,
     select('data-spacing', 'Line spacing', [['', 'Spacing'], ['1', 'Single'], ['1.15', '1.15'], ['1.5', '1.5'], ['2', 'Double'], ['2.5', '2.5'], ['3', 'Triple']], (v) => e().setParaFormat({ lineHeight: v ? +v : null }).run()),
     btn('1', 'Line spacing: single', () => e().setParaFormat({ lineHeight: null }).run()),
     btn('1.15', 'Line spacing: 1.15', () => e().setParaFormat({ lineHeight: 1.15 }).run()),
@@ -2628,6 +2649,9 @@ function toolbar(s) {
     btn('AA', 'Capitalization: UPPERCASE', () => e().changeCase('upper').run()),
     btn('Ab', 'Capitalization: Title Case', () => e().changeCase('title').run()),
     btn('A&#8943;A', 'Letter spacing', () => s.letterSpacingDialog()),
+    ...WEIGHTS.map(([w, n]) => btn(n, 'Font weight: ' + n, () => s.setWeight(w))),
+    btn('Find font', 'Search fonts (Alt+/ in the Font box)', () => s.fontSearch()),
+    btn('More fonts', 'More fonts', () => s.moreFonts()),
     btn('x<sup>2</sup>', 'Superscript (Ctrl+.)', () => e().toggleSuperscript().run(), 'superscript'),
     btn('x<sub>2</sub>', 'Subscript (Ctrl+,)', () => e().toggleSubscript().run(), 'subscript'),
     sep(),
@@ -2698,6 +2722,7 @@ function toolbar(s) {
     })(),
     btn('Define', 'Define the selected word', () => s.definePanel()),
     btn('Generate', 'Generate an image', () => s.imagePanel()),
+    btn('Web pictures', 'Search the web for pictures', () => s.pictureSearch()),
     btn('Listen', 'Listen to this tab', () => s.listenPanel(false)),
     btn('Listen summary', 'Listen to document summary', () => s.listenPanel(true)),
     btn('Notes', 'Notes beside the document', () => s.notesPanel()),
@@ -2728,7 +2753,8 @@ function toolbar(s) {
     btn('Fold', 'Collapse all headings (pageless)', () => e().foldAll(0, true).run()),
     btn('Unfold', 'Expand all headings (pageless)', () => e().foldAll(0, false).run()),
     btn('Outline+', 'Add to document outline', () => s.addToOutline()),
-    btn('Contents', 'Insert a table of contents', () => e().insertTableOfContents().run()),
+    btn('Contents', 'Insert a table of contents', () => s.tocDialog(true)),
+    btn('Contents options', 'Table of contents options', () => s.tocDialog(false)),
     btn('Page setup', 'Page setup', () => s.pageSetupDialog()),
     btn('Import', 'Import a file as a new document', () => s.pickImport()),
     btn('Print', 'Print (Ctrl+P)', () => s.print()),
@@ -2748,6 +2774,7 @@ function toolbar(s) {
     btn('Full', 'Full screen', () => s.fullScreen()),
     btn('Finder', 'Search the menus (Alt+/)', () => s.finder && s.finder()),
     btn('Make a copy', 'Make a copy', () => s.makeCopy()),
+    btn('Editors', 'Show editors on the selected words', () => s.showEditors()),
     btn('Camera', 'Take a photo', () => s.cameraPicture()),
     btn('Cover', 'Insert a cover image', () => s.pickCover()),
     btn('Draw cover', 'Draw a cover image', () => s.drawCover()),
@@ -2816,8 +2843,13 @@ function toolbar(s) {
     btn('Even cols', 'Distribute columns evenly', () => e().distributeColumns().run()),
     btn('Even rows', 'Distribute rows evenly', () => e().distributeRows().run()),
     btn('Pin', 'Pin the header row', () => e().togglePinHeader().run()),
+    btn('Row up', 'Move row up', () => e().moveRow('up').run()),
+    btn('Row down', 'Move row down', () => e().moveRow('down').run()),
+    btn('Col left', 'Move column left', () => e().moveColumn('left').run()),
+    btn('Col right', 'Move column right', () => e().moveColumn('right').run()),
     btn('Picture', 'Picture options: crop, rotate, wrap, border', () => s.imageDialog()),
     btn('Rotate', 'Rotate the picture 90 degrees', () => s.rotateImage(90)),
+    btn('Copy pictures', 'Copy the pictures in the selection (up to 50)', () => s.copyPictures()),
   )
   return tb
 }
@@ -2857,11 +2889,11 @@ function arrange(flat, s) {
     kit.row(panel, label || l, key, () => n.click(), true, path)
   }
   const menus = [
-    ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', 'Activity on this document', '|', 'Make a copy', 'Keep available offline', 'Keep available offline', 'Email this document', 'Publish to the web and sharing limits', '|', 'Template gallery', '|', 'Page setup', 'Print (Ctrl+P)']],
-    ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)', 'Paint format', 'Paste and match my writing style']],
+    ['File', ['Import a file as a new document', '|', 'Download as Word (.docx)', 'Download as OpenDocument (.odt)', 'Download as Rich Text (.rtf)', 'Download as EPUB (.epub)', 'Download as web page (.html)', 'Download as Markdown (.md)', 'Download as plain text (.txt)', 'Download as PDF (.pdf)', '|', 'Save the document as a named version', 'Version history', 'Show editors on the selected words', 'Activity on this document', '|', 'Make a copy', 'Keep available offline', 'Keep available offline', 'Email this document', 'Publish to the web and sharing limits', '|', 'Template gallery', '|', 'Page setup', 'Print (Ctrl+P)']],
+    ['Edit', ['Find and replace (Ctrl+H)', '|', 'Clear formatting (Ctrl+\\)', 'Paint format', 'Paste and match my writing style', '|', 'Copy the pictures in the selection (up to 50)']],
     ['View', ['Show or hide the outline', 'Show or hide the comments', 'Show or hide the suggestions', '|', 'Switch between pages and pageless', 'Collapse all headings (pageless)', 'Expand all headings (pageless)', 'Show or hide the ruler', 'Show or hide non-printing characters', '|', 'Zoom in', 'Zoom out', 'Zoom to fit the width', 'Zoom to 100%', '|', 'Full screen', 'Compact controls (Ctrl+Shift+F)']],
-    ['Insert', ['Take a photo', 'Insert a cover image', 'Draw a cover image', 'Remove the cover image', '|', 'Add to document outline', 'Insert table', 'Insert a table of contents', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Insert an event from your calendar', 'Insert a chip for a GitHub, Jira, Asana, Salesforce or Drive item', 'Insert an equation', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', 'Insert audio narration', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert section break (next page)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page numbers', 'Page number, top right', 'Page number, bottom center', 'Page count', 'Remove page numbers', '|', 'Insert header', 'Insert footer', 'Remove header', 'Remove footer', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
-    ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Custom spacing', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Keep with next', 'Keep lines together', 'Prevent single lines', 'Paragraph borders and shading', 'Reset borders and color', '|', 'Strikethrough (Ctrl+Shift+X)', 'Small caps', 'Capitalization: lowercase', 'Capitalization: UPPERCASE', 'Capitalization: Title Case', 'Letter spacing', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
+    ['Insert', ['Take a photo', 'Insert a cover image', 'Draw a cover image', 'Remove the cover image', '|', 'Add to document outline', 'Insert table', 'Insert a table of contents', 'Table of contents options', '|', 'Insert a bookmark', 'Add a document tab', '|', 'Insert a date chip', 'Insert a dropdown chip', 'Insert a variable chip', 'Insert a place chip', 'Insert an event from your calendar', 'Insert a chip for a GitHub, Jira, Asana, Salesforce or Drive item', 'Insert an equation', 'Building blocks', '|', 'Caption the paragraph: Figure or Table', 'Insert a cross-reference to a caption', 'Sources and citations', 'Insert the bibliography', '|', 'Insert a drawing', 'Generate an image', 'Search the web for pictures', 'Link a Sheets range or a Slides slide', 'Insert a video', 'Record a video into the document', 'Insert audio narration', '|', 'Insert footnote (Ctrl+Alt+F)', 'Insert page break (Ctrl+Enter)', 'Insert section break (next page)', 'Insert column break', '|', 'Headers, footers and page numbers', 'Page numbers', 'Page number, top right', 'Page number, bottom center', 'Page count', 'Remove page numbers', '|', 'Insert header', 'Insert footer', 'Remove header', 'Remove footer', '|', 'Horizontal line', 'Quote', 'Code block', '|', 'Insert a signature field', 'Insert an initials field', 'Insert a name field', 'Insert a text field for a signer', 'Insert a date signed field', '|', 'Special characters and emoji', 'Watermark', '|', 'Describe the picture for screen readers', 'Picture options: crop, rotate, wrap, border', 'Rotate the picture 90 degrees']],
+    ['Format', ['List style and start at', 'Paragraph styles: update to match, defaults', '|', 'One column', 'Two columns', 'Three columns', 'Column spacing and line', '|', 'Line spacing: single', 'Line spacing: 1.15', 'Line spacing: 1.5', 'Line spacing: double', 'Custom spacing', 'Add space before paragraph', 'Remove space before paragraph', 'Add space after paragraph', 'Remove space after paragraph', '|', 'Keep with next', 'Keep lines together', 'Prevent single lines', 'Paragraph borders and shading', 'Reset borders and color', '|', 'Strikethrough (Ctrl+Shift+X)', 'Small caps', 'Capitalization: lowercase', 'Capitalization: UPPERCASE', 'Capitalization: Title Case', 'Letter spacing', '@weight', 'Search fonts (Alt+/ in the Font box)', 'More fonts', 'Superscript (Ctrl+.)', 'Subscript (Ctrl+,)', '|', 'Increase indent (Ctrl+], or Tab in a list)', 'Decrease indent (Ctrl+[, or Shift+Tab in a list)', '|', 'Text direction: left to right', 'Text direction: right to left', '|', 'Tab leader: none', 'Tab leader: dots', 'Tab leader: dashes', 'Tab leader: line', '|', 'Picture width 25%', 'Picture width 50%', 'Picture width 100%']],
     ['Tools', ['Spelling and grammar check, and your dictionary', 'Translate document', 'Help me write', 'Writing style and sources', 'Improve the document', 'Smart Compose', 'Voice typing (Ctrl+Shift+S)', 'Define the selected word', '@audio', '|', 'Notes beside the document', 'Meeting notes from a calendar event', 'Meet beside the document', 'Request signatures (eSignature)', '|', 'Keyboard shortcuts (Ctrl+/)', 'Accessibility checker', 'Autocorrect preferences', 'Line numbers', 'Search the menus (Alt+/)']],
     ['Extensions', []],
   ]
@@ -2910,6 +2942,11 @@ function arrange(flat, s) {
       for (const k of keys) {
         if (k === '|') kit.sep(p)
         // Docs puts reading aloud under Tools, Audio
+        else if (k === '@weight') {
+          kit.sub(p, 'Font weight', (sp, q) => {
+            for (const [, n] of WEIGHTS) nodeRow(sp, take('Font weight: ' + n), q)
+          }, path)
+        }
         else if (k === '@audio') {
           kit.sub(p, 'Audio', (sp, q) => {
             nodeRow(sp, take('Listen to this tab'), q)
@@ -3007,8 +3044,8 @@ function arrange(flat, s) {
   const ctx = HC.toolbar('Table')
   ctx.classList.add('hc-tb-ctx')
   ctx.hidden = true
-  const TI = { 'Table borders and shading': 'borders', 'Sort the table by this column, A to Z': 'sortaz', 'Sort the table by this column, Z to A': 'sortza', 'Distribute columns evenly': 'evencols', 'Distribute rows evenly': 'evenrows', 'Pin the header row': 'pin' }
-  for (const k of ['Add row below', 'Add column right', 'Delete row', 'Delete column', 'Merge cells', 'Split cell', 'Toggle header row', 'Table borders and shading', 'Sort the table by this column, A to Z', 'Sort the table by this column, Z to A', 'Distribute columns evenly', 'Distribute rows evenly', 'Pin the header row', 'Delete table']) {
+  const TI = { 'Table borders and shading': 'borders', 'Sort the table by this column, A to Z': 'sortaz', 'Sort the table by this column, Z to A': 'sortza', 'Distribute columns evenly': 'evencols', 'Distribute rows evenly': 'evenrows', 'Pin the header row': 'pin', 'Move row up': 'moverowup', 'Move row down': 'moverowdown', 'Move column left': 'movecolleft', 'Move column right': 'movecolright' }
+  for (const k of ['Add row below', 'Add column right', 'Delete row', 'Delete column', 'Merge cells', 'Split cell', 'Toggle header row', 'Table borders and shading', 'Sort the table by this column, A to Z', 'Sort the table by this column, Z to A', 'Distribute columns evenly', 'Distribute rows evenly', 'Pin the header row', 'Move row up', 'Move row down', 'Move column left', 'Move column right', 'Delete table']) {
     const n = pool.get(k)
     if (!n) continue
     take(k)

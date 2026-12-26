@@ -3,7 +3,7 @@
 import { suggestKey } from './suggest.js'
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
 const json = (url) => fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, json: j })))
-import { WRAPS, cropOf, adjustOf, RECOLORS } from './extras2.js'
+import { WRAPS, cropOf, adjustOf, RECOLORS, LAYOUTS } from './extras2.js'
 import { drawMath, drawingSvg, captionsOf, sourcesOf, CITE_STYLES, youtubeId } from './extras3.js'
 import { headings } from './features.js'
 import { SYMBOL_GROUPS } from './symbols.js'
@@ -565,8 +565,19 @@ export function installExtras(Session) {
     tw.max = '100'
     tw.placeholder = 'Leave as it is'
     tw.dataset.f = 'twidth'
+    const curT = e.getAttributes('table')
+    const wrapSel = selectOf([['', 'In line with text'], ['left', 'Wrap text, table on the left'], ['right', 'Wrap text, table on the right']], curT.twrap || '')
+    wrapSel.dataset.f = 'twrap'
+    const wrapMargin = el('input')
+    wrapMargin.type = 'number'
+    wrapMargin.min = '0'
+    wrapMargin.max = '48'
+    wrapMargin.value = String(curT.tmargin ?? 8)
+    wrapMargin.dataset.f = 'tmargin'
+    const layoutSel = selectOf([['', 'Leave as it is'], ...Object.entries(LAYOUTS).map(([k, v]) => [k, v.label])], '')
+    layoutSel.dataset.f = 'tlayout'
     const body = el('div', 'rd-fields')
-    body.append(field('Apply to', scope), field('Vertical alignment in the cell', va), field('Cell padding (px)', pad), field('Table width (% of the line)', tw), field('Table alignment on the page', ta), field('Change the border', setB), field('Border width (px)', bw), field('Border style', bs), field('Border color', bc), field('Change the shading', setS), field('Shading color', sh), field('Remove the shading', noS))
+    body.append(field('Quick layout', layoutSel), field('Text wrapping', wrapSel), field('Room around the table (px)', wrapMargin), field('Apply to', scope), field('Vertical alignment in the cell', va), field('Cell padding (px)', pad), field('Table width (% of the line)', tw), field('Table alignment on the page', ta), field('Change the border', setB), field('Border width (px)', bw), field('Border style', bs), field('Border color', bc), field('Change the shading', setS), field('Shading color', sh), field('Remove the shading', noS))
     this.dialog('Table properties', body, () => {
       const patch = {}
       if (setB.checked) patch.border = { width: +bw.value || 0, style: bs.value, color: bc.value }
@@ -576,6 +587,8 @@ export function installExtras(Session) {
       if (pad.value !== '' && +pad.value >= 0) patch.pad = Math.min(40, +pad.value)
       if (Object.keys(patch).length) this.editor.chain().focus().setCellStyle(patch, scope.value === 'table').run()
       if (ta.value || tw.value !== '') this.editor.chain().focus().setTableAlign(ta.value || undefined, tw.value === '' ? undefined : +tw.value).run()
+      if (layoutSel.value) this.editor.chain().focus().applyTableLayout(layoutSel.value).run()
+      if ((wrapSel.value || '') !== (curT.twrap || '') || +wrapMargin.value !== (curT.tmargin ?? 8)) this.editor.chain().focus().setTableWrap(wrapSel.value, wrapMargin.value).run()
     })
   }
 
@@ -1360,7 +1373,7 @@ export function installExtras(Session) {
       for (const n of [...Object.keys(BLOCKS).filter((x) => x !== 'Meeting notes'), ...customBlocks().map((b) => b.name)]) out.push({ label: n, kind: 'b', run: () => s.insertBlock(n) })
       out.push({ label: 'Drawing', kind: 'd', run: () => s.drawingDialog() })
       out.push({ label: 'Video', kind: 'd', run: () => s.videoDialog() })
-      out.push({ label: 'Table of contents', kind: 'd', run: () => s.editor.chain().focus().insertTableOfContents().run() })
+      out.push({ label: 'Table of contents', kind: 'd', run: () => s.tocDialog(true) })
       out.push({ label: 'Cover image', kind: 'd', run: () => s.pickCover() })
       out.push({ label: 'Audio', kind: 'd', run: () => s.insertAudio() })
       return out.filter((x) => !q || x.label.toLowerCase().includes(q.toLowerCase()))

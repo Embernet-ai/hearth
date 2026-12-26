@@ -85,6 +85,11 @@ func (d *docxOut) rpr(c *Node, bold bool, size float64) string {
 			s.WriteString("<w:strike/>")
 		case "smallCaps":
 			s.WriteString("<w:smallCaps/>")
+		case "fontWeight":
+			// Word has bold and not-bold: 600 and heavier is bold, unless the Bold mark already wrote it
+			if w, ok := m.Attrs["w"].(float64); ok && w >= 600 && !bold && !hasMark(c.Marks, "bold") {
+				s.WriteString("<w:b/>")
+			}
 		case "letterSpacing":
 			if pt, ok := m.Attrs["pt"].(float64); ok && pt != 0 {
 				fmt.Fprintf(&s, `<w:spacing w:val="%d"/>`, int(pt*20))
@@ -376,8 +381,8 @@ func (d *docxOut) block(n *Node, doc *Node) {
 	case "table":
 		d.table(n, doc)
 	case "tableOfContents":
-		for _, h := range headingsOf(doc) {
-			fmt.Fprintf(&d.body, `<w:p><w:pPr><w:ind w:left="%d"/></w:pPr><w:r><w:t xml:space="preserve">%s</w:t></w:r></w:p>`, (h.level-1)*360, xmlText(h.text))
+		for _, h := range tocHeadings(doc, n) {
+			fmt.Fprintf(&d.body, `<w:p><w:pPr><w:ind w:left="%d"/></w:pPr><w:r><w:t xml:space="preserve">%s</w:t></w:r></w:p>`, int(float64(h.level-1)*n.num("indent", 1)*360), xmlText(h.text))
 		}
 	case "pageBreak":
 		if n.flag("section") {
@@ -675,3 +680,12 @@ const docxStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:st
 	`<w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="20"/></w:rPr></w:style>` +
 	`<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:style>` +
 	`<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style></w:styles>`
+
+func hasMark(ms []Mark, t string) bool {
+	for _, m := range ms {
+		if m.Type == t {
+			return true
+		}
+	}
+	return false
+}

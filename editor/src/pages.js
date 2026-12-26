@@ -5,7 +5,7 @@
 // page, and puts a spacer widget in front of it that is exactly as tall as the rest of that page, the footer, the gap between sheets and the
 // header of the next page. The widget is not part of the document, so editing, collaboration and Markdown export never see it. A block taller than a
 // page is split: a paragraph between two of its lines, a table between two rows, a list between two items. The spacer for those goes inside the block.
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, Selection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { pageOf, sheet } from './layout-nodes.js'
 
@@ -20,6 +20,24 @@ export const box = (r, k) => ({ top: r.top / k, bottom: r.bottom / k, left: r.le
 export const rectOf = (e) => box(e.getBoundingClientRect(), zoomOf(e))
 
 export const layoutKey = new PluginKey('hearthLayout')
+
+// The rest of the last page, under the final line, is a spacer the browser cannot put a caret in. A click on it used to focus the editor and leave
+// the caret wherever the page had last put it (on a fresh document, nowhere), so the first words typed straight after the click were lost until
+// ProseMirror found a caret on its own. The click now puts the caret at the end of the text, where Docs puts it, before the first key arrives.
+export function blankPageClick(target) {
+  return !!(target && target.classList && target.classList.contains('rd-pgend') && target.classList.contains('rd-pgw'))
+}
+// The page widgets say they stop every event (stopEvent), so ProseMirror's own handlers never see a press on them: the editor's element listens itself.
+export function onBlankMouseDown(view, ev) {
+  if (ev.button !== 0 || !view.editable || !blankPageClick(ev.target)) return false
+  ev.preventDefault()
+  placeCaretAtEnd(view)
+  return true
+}
+export function placeCaretAtEnd(view) {
+  view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)).scrollIntoView())
+  view.focus()
+}
 
 const DPI = 96
 export const GAP = 24
@@ -652,6 +670,8 @@ export function LayoutPlugin(ctx) {
     },
     props: { decorations: (state) => layoutKey.getState(state).deco },
     view(view) {
+      const press = (ev) => onBlankMouseDown(view, ev)
+      view.dom.addEventListener('mousedown', press, true)
       let frame = 0
       const run = () => {
         frame = 0
@@ -679,6 +699,7 @@ export function LayoutPlugin(ctx) {
         },
         destroy() {
           if (ro) ro.disconnect()
+          view.dom.removeEventListener('mousedown', press, true)
           window.removeEventListener('resize', onResize)
           if (frame) cancelAnimationFrame(frame)
         },

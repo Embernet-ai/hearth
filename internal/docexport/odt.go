@@ -49,6 +49,10 @@ func (o *odtOut) textStyle(c *Node, bold bool, size float64) string {
 			props = append(props, `style:text-line-through-style="solid"`)
 		case "smallCaps":
 			props = append(props, `fo:font-variant="small-caps"`)
+		case "fontWeight":
+			if w, ok := m.Attrs["w"].(float64); ok && w >= 100 && w <= 900 && !hasMark(c.Marks, "bold") {
+				props = append(props, fmt.Sprintf(`fo:font-weight="%d"`, int(w)))
+			}
 		case "superscript":
 			props = append(props, `style:text-position="super 58%"`)
 		case "subscript":
@@ -194,7 +198,7 @@ func (o *odtOut) block(n *Node, doc *Node) {
 	case "table":
 		o.table(n, doc)
 	case "tableOfContents":
-		for _, h := range headingsOf(doc) {
+		for _, h := range tocHeadings(doc, n) {
 			fmt.Fprintf(w, `<text:p text:style-name="Standard">%s%s</text:p>`, strings.Repeat("<text:s text:c=\"4\"/>", h.level-1), xmlText(h.text))
 		}
 	case "pageBreak":
