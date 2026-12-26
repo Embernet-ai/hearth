@@ -1269,6 +1269,7 @@ func (s *Server) getAccount(w http.ResponseWriter, r *http.Request) {
 	// connected is the ordinary state and not an error, so it renders the
 	// offer rather than a failure.
 	p := page{Title: "Your account", MustChange: must}
+	s.loadOwnTokens(r, &p)
 	if s.google != nil {
 		p.GoogleOn = true
 		if conn, err := s.google.Get(r.Context(), id.PrincipalID); err == nil {

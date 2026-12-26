@@ -98,5 +98,85 @@
   {/if}
 </section>
 {/if}
+
+{#if F.t(dot?.TokensOn)}
+<section  class="card"  id="api-tokens"  data-api-tokens>
+  <h2>API tokens</h2>
+  <p  class="muted small">
+    A token lets another app act as you, with your permissions and nothing more.
+    Make one to connect Halyard, an assistant, or a script. Revoke it here at
+    any time.
+  </p>
+
+  {#if F.t(dot?.NewToken)}
+    <div  class="card"  data-new-token>
+      <h3>Here is your token</h3>
+      <p  class="muted small">
+        Copy it now. It is shown once and there is nowhere to read it back from.
+      </p>
+      <pre  class="schema"  data-token-value>{dot?.NewToken}</pre>
+      <div  class="row">
+        <button  type="button"  class="primary small"  data-copy-token  onclick={(e) => { navigator.clipboard?.writeText(dot?.NewToken); e.currentTarget.textContent = 'Copied'; }}>Copy token</button>
+      </div>
+      <p  class="muted small">
+        <code>curl -H "Authorization: Bearer &lt;token&gt;" {dot?.APIBase}/documents</code>
+      </p>
+    </div>
+  {/if}
+
+  <h3>Connect Halyard</h3>
+  <p  class="muted small">
+    Makes a token named Halyard that can read and write as you. Paste it into
+    Halyard when it asks for your Hearth token.
+  </p>
+  <form  method="post"  action="/account/tokens/halyard"  class="row"  data-connect-halyard>
+    <button  type="submit"  class="primary">Connect Halyard</button>
+  </form>
+
+  <h3>Your tokens</h3>
+  {#if F.t(dot?.APITokens)}
+    <table  class="list">
+      <thead><tr><th>Token</th><th>Scopes</th><th>Last used</th><th></th></tr></thead>
+      <tbody>
+        {#each F.rng(dot?.APITokens) as [k1, d1]}
+          <tr  data-api-token={S(d1?.ID)}>
+            <td>{d1?.Name}</td>
+            <td>{#each F.rng(d1?.Scopes) as [k2, d2]}<span  class="tag">{d2}</span> {/each}</td>
+            <td  class="muted small">
+              {#if F.t(d1?.LastUsedAt)}{F.ago(d1?.LastUsedAt)}{:else}never{/if}
+              {#if F.t(d1?.ExpiresAt)} · expires {F.date(d1?.ExpiresAt)}{/if}
+            </td>
+            <td>
+              <form  method="post"  action={"/account/tokens/" + S(d1?.ID) + "/revoke"}  class="inline"  data-confirm="Revoke this token? Anything using it stops working.">
+                <button  type="submit"  class="ghost small">Revoke</button>
+              </form>
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {:else}
+    <p  class="muted"  data-no-tokens>You have no tokens.</p>
+  {/if}
+
+  <h3>Make a token</h3>
+  <form  method="post"  action="/account/tokens"  class="row wrap">
+    <input  name="name"  placeholder="what it is for"  required aria-label="Token name">
+    {#each F.rng(dot?.APIScopes) as [k4, d4]}
+      <label  class="row small">
+        <input  type="checkbox"  name="scopes"  value={S(d4)}                 {...(F.t(F.eq(d4, "read")) ? {"checked": true} : {})}> {d4}
+      </label>
+    {/each}
+    <input  name="days"  type="number"  min="1"  placeholder="days"  style="width:6rem"             aria-label="Expires in days">
+    <button  type="submit">Make a token</button>
+  </form>
+  {#if F.t(dot?.IsAdmin)}
+    <p  class="muted small">
+      As an admin you can also see every token and the webhooks on
+      <a  href="/integrations">Integrations</a>.
+    </p>
+  {/if}
+</section>
+{/if}
 {/snippet}
 {@render content(dot)}

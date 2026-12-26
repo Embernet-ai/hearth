@@ -1206,7 +1206,9 @@ type page struct {
 	Edges    []*canvas.Edge
 
 	// --- the public API and webhooks -----------------------------------------
-	APITokens     []*api.Token
+	APITokens []*api.Token
+	// TokensOn shows the personal API tokens section on the account page.
+	TokensOn      bool
 	Hooks         []*api.Webhook
 	APIScopes     []string
 	ImportSources []string
@@ -2313,6 +2315,9 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /tutorial/leave", s.postLeavePlayground)
 	authed.HandleFunc("POST /tutorial/reset", s.postResetPlayground)
 	authed.HandleFunc("POST /account/avatar", s.uploadAvatar)
+	authed.HandleFunc("POST /account/tokens", s.mintOwnToken)
+	authed.HandleFunc("POST /account/tokens/halyard", s.mintHalyardToken)
+	authed.HandleFunc("POST /account/tokens/{id}/revoke", s.revokeOwnToken)
 	authed.HandleFunc("POST /account/avatar/remove", s.removeAvatar)
 	authed.HandleFunc("GET /people/{id}/avatar", s.getAvatar)
 	authed.HandleFunc("POST /people/{id}/avatar", s.adminAvatar(false))

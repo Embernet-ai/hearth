@@ -851,3 +851,38 @@ func TestWhoamiSaysStaffOnlyForTheRoleAndTheAddressTogether(t *testing.T) {
 		t.Fatal("staff on the role alone")
 	}
 }
+
+// A person lists and revokes only their own tokens. Somebody else's token id answers not found and the token keeps working.
+func TestAPersonListsAndRevokesOnlyTheirOwnTokens(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+
+	aliceTok, err := f.svc.Mint(ctx, f.org, f.alice, "Halyard", []string{api.ScopeRead, api.ScopeWrite}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bobTok, err := f.svc.Mint(ctx, f.org, f.bob, "bobs", []string{api.ScopeRead}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	own, err := f.svc.TokensOf(ctx, f.org, f.alice)
+	if err != nil || len(own) != 1 || own[0].ID != aliceTok.ID {
+		t.Fatalf("alice's own tokens = %+v, %v; want only hers", own, err)
+	}
+	if err := f.svc.RevokeOwn(ctx, f.org, f.alice, bobTok.ID); !errors.Is(err, api.ErrNotFound) {
+		t.Fatalf("alice revoking bob's token: %v, want not found", err)
+	}
+	if code, _, _ := f.call(t, bobTok.Secret, http.MethodGet, "/v1/documents", nil); code != http.StatusOK {
+		t.Errorf("bob's token stopped working after alice tried to revoke it: HTTP %d", code)
+	}
+	if err := f.svc.RevokeOwn(ctx, f.org, f.alice, aliceTok.ID); err != nil {
+		t.Fatalf("alice revoking her own: %v", err)
+	}
+	if code, _, _ := f.call(t, aliceTok.Secret, http.MethodGet, "/v1/documents", nil); code != http.StatusUnauthorized {
+		t.Errorf("a revoked token returned HTTP %d, want 401", code)
+	}
+	if own, _ = f.svc.TokensOf(ctx, f.org, f.alice); len(own) != 0 {
+		t.Errorf("alice still lists %d tokens after revoking", len(own))
+	}
+}
