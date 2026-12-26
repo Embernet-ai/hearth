@@ -46,7 +46,7 @@ func (v *VordBearer) Resolve(ctx context.Context, header string) (orgID, princip
 	if err != nil {
 		return "", "", false, ErrNoBearer
 	}
-	if !slices.Contains(v.AllowedAZP, claims.ClientID) || !claims.HasRealmRole(v.RequiredRole) {
+	if !slices.Contains(v.AllowedAZP, claims.ClientID) || !claims.HasRole(v.RequiredRole) {
 		return "", "", false, ErrNoBearer
 	}
 	principal, org, _, err := v.svc.ResolveFederated(ctx, v.Issuer, claims.Subject)
@@ -57,6 +57,6 @@ func (v *VordBearer) Resolve(ctx context.Context, header string) (orgID, princip
 		return "", "", false, err
 	}
 	// The role in a token that was just verified is the freshest word there is: keep it, so "staff" follows the role the person holds now.
-	_ = v.svc.RecordStaffRole(ctx, principal, claims.HasRealmRole(StaffRole))
+	_ = v.svc.RecordStaffRole(ctx, principal, claims.HasRole(StaffRole))
 	return org, principal, true, nil
 }

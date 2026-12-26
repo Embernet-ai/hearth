@@ -69,30 +69,57 @@ type Claims struct {
 	// IssuedAt is when the token was made (iat, unix seconds), so a connection revoked later turns away the tokens it already holds.
 	IssuedAt int64 `json:"iat"`
 
-	// RealmAccess carries the realm roles the provider asserts.
-	//
-	// Never an authorisation input. What a caller may do comes from grants held
-	// in Hearth, because a realm role is realm-wide and cannot express
-	// "edit in Engineering and nothing in Sales".
-	// A role is only ever asked one question: may this identity reach this
-	// surface at all. That question has one answer for the whole realm, which
-	// is exactly what a realm role is good for.
+	// What the provider asserts about roles and groups, wherever it files them. Keycloak: realm_access, resource_access (a role of one
+	// client, such as hearth) and groups. Other providers: groups or roles. A role is only ever asked one question: may this identity reach
+	// this surface at all. What a caller may do comes from grants held in Hearth, because a role is company-wide and cannot say "edit in
+	// Engineering and nothing in Sales". The question is answered by HasRole, the same read the browser sign-in makes (HeldValues), so a token
+	// and a sign-in can never disagree about who may come in.
 	RealmAccess struct {
 		Roles []string `json:"roles"`
 	} `json:"realm_access"`
+	ResourceAccess map[string]struct {
+		Roles []string `json:"roles"`
+	} `json:"resource_access"`
+	Groups []string `json:"groups"`
+	Roles  []string `json:"roles"`
 }
 
-// HasRealmRole reports whether the provider asserted this realm role.
-func (c Claims) HasRealmRole(name string) bool {
+// HeldValues gathers every place a provider might have put a role or group into one lowercase set, with a group path also matched on
+// its last segment, so "/Fireball/fireball-staff" is "fireball-staff". It is the one reading of roles in Hearth: the browser sign-in
+// (internal/auth) and every token check use it.
+func HeldValues(realm []string, resource map[string]struct {
+	Roles []string `json:"roles"`
+}, groups, roles []string) map[string]bool {
+	held := make(map[string]bool)
+	add := func(vs []string) {
+		for _, v := range vs {
+			v = strings.TrimSpace(v)
+			if v == "" {
+				continue
+			}
+			held[strings.ToLower(v)] = true
+			if i := strings.LastIndex(v, "/"); i >= 0 && i+1 < len(v) {
+				held[strings.ToLower(v[i+1:])] = true
+			}
+		}
+	}
+	add(realm)
+	add(groups)
+	add(roles)
+	for _, r := range resource {
+		add(r.Roles)
+	}
+	return held
+}
+
+// HasRole reports whether the provider asserted this role in any of the places HeldValues reads: a realm role, a client role, a group
+// or a plain roles claim. An empty name needs nothing.
+func (c Claims) HasRole(name string) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "" {
 		return true
 	}
-	for _, r := range c.RealmAccess.Roles {
-		if r == name {
-			return true
-		}
-	}
-	return false
+	return HeldValues(c.RealmAccess.Roles, c.ResourceAccess, c.Groups, c.Roles)[name]
 }
 
 // DisplayName is the best human name the provider gave us.

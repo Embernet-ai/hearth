@@ -276,7 +276,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			}
 			// Before the subject is looked up, so a caller who is not admitted
 			// learns nothing about which subjects have accounts.
-			if !claims.HasRealmRole(s.o.RequiredRole) {
+			if !claims.HasRole(s.o.RequiredRole) {
 				s.o.Log.WarnContext(r.Context(), "mcp caller lacks the required realm role",
 					"subject", claims.Subject, "client", claims.ClientID, "required_role", s.o.RequiredRole)
 				writeError(w, http.StatusForbidden, "not permitted",
