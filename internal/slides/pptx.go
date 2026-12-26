@@ -1132,6 +1132,15 @@ func spToEl(sp xSp, layout map[string]xXfrm, k float64, runLink func(*xHlink) st
 			xf = &v
 		} else if v, ok := layout["|"+sp.NV.PH.Idx]; ok {
 			xf = &v
+		} else if sp.NV.PH.Type == "" || sp.NV.PH.Type == "obj" {
+			// A content placeholder (<p:ph idx="1"/>) takes its box from the layout's placeholder of the same idx, which in turn takes it from the master's
+			// body. The layout rarely repeats the box, so the master's body is where it is found. Without this the slide's body text was dropped.
+			for _, key := range []string{"body|" + sp.NV.PH.Idx, "body|", "body|1"} {
+				if v, ok := layout[key]; ok {
+					xf = &v
+					break
+				}
+			}
 		}
 	}
 	if xf == nil {
