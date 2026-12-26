@@ -1014,8 +1014,8 @@ func run() error {
 		}
 		return proxies.ByIP(r)
 	}
-	// The desktop client opens the editors with the person's API token instead of a cookie; these are the paths that take it.
-	editorPaths := []string{"/write/", "/sheets/", "/slides/", "/collab/", "/documents/", "/events", "/search/", "/files/"}
+	// The desktop client opens the editors and the one chat with the person's API token instead of a cookie; these are the paths that take it.
+	editorPaths := []string{"/write/", "/sheets/", "/slides/", "/collab/", "/documents/", "/events", "/search/", "/files/", "/chat"}
 	mux.Handle("/", httpx.Limited(browsing, browsingKey,
 		guard.SameOrigin(authSvc.BearerLogin(apiSvc, editorPaths, authSvc.AssertionLogin(assertionV, authSvc.Middleware(siteHandler))))))
 
