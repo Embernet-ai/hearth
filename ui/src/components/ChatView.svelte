@@ -181,7 +181,7 @@
   let memberNow: any[] | null = $state(null);
   $effect(() => { chId; memberNow = null; renaming = false; });
   // In Halyard on a computer, a conversation opens ready to type in, as a chat window does. A phone keeps its keyboard down until a tap.
-  $effect(() => { chId; if (halyardAsked && ta && typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches) tick().then(() => ta?.focus()); });
+  $effect(() => { chId; if (halyardAsked && ta && typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches) tick().then(() => ta?.focus()); });
   // a huddle going on in this conversation, looked for when it opens and every twenty seconds while it stays open
   let huddle: any = $state(null);
   $effect(() => {
