@@ -672,6 +672,7 @@ class MainActivity : ComponentActivity() {
         var note by remember { mutableStateOf("") }
         var lastRead by remember(id) { mutableStateOf("") }
         var searching by remember(id) { mutableStateOf(false) }
+        var emojiFor by remember(id) { mutableStateOf("") }
         var q by remember(id) { mutableStateOf("") }
         var hits by remember(id) { mutableStateOf(listOf<JSONObject>()) }
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -806,6 +807,7 @@ class MainActivity : ComponentActivity() {
                             if (MsgAction.React in acts) Row(Modifier.padding(horizontal = 8.dp)) {
                                 ChatLogic.quick.drop(4).forEach { e -> TextButton(onClick = { menuFor = ""; act { api.react(mid, e) } }) { Text(e) } }
                             }
+                            if (MsgAction.React in acts) DropdownMenuItem(text = { Text("More emoji") }, onClick = { menuFor = ""; emojiFor = mid })
                             if (MsgAction.ReplyInThread in acts) DropdownMenuItem(text = { Text("Reply in thread") }, onClick = { menuFor = ""; thread = m })
                             if (MsgAction.CopyText in acts) DropdownMenuItem(text = { Text("Copy text") }, onClick = { menuFor = ""; copy("message", ChatLogic.text(m.optString("body"))) })
                             if (MsgAction.CopyLink in acts) DropdownMenuItem(text = { Text("Copy link") }, onClick = { menuFor = ""; copy("link", ChatLogic.link(api.serverUrl(), id, mid)) })
@@ -820,8 +822,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            if (emojiFor.isNotEmpty()) EmojiPicker(onDismiss = { emojiFor = "" }, onPick = { e -> val mid = emojiFor; emojiFor = ""; if (mid == "draft") draft += e else act { api.react(mid, e) } })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), label = { Text("Message") })
+                TextButton(onClick = { emojiFor = "draft" }) { Text("\uD83D\uDE42") }
                 Button(enabled = draft.isNotBlank(), onClick = {
                     val text = draft
                     draft = ""
