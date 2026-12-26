@@ -142,6 +142,8 @@ type Spine interface {
 
 type Service struct {
 	db *pgxpool.Pool
+	// federated takes a Vord access token in place of an API token (Halyard signs in with Vord). Nil leaves only API tokens. See WithFederated.
+	federated Federated
 	// pictureBase and pictureIssuer are WithPictures: where pictures are served and whose subjects name them. Empty leaves that route 404.
 	pictureBase, pictureIssuer string
 	subjects                   Subjects
@@ -301,10 +303,46 @@ func (s *Service) Tokens(ctx context.Context, orgID string) ([]*Token, error) {
 // who leaves and is suspended has to lose their tokens on the next request
 // rather than on the next restart, and that is the first thing an auditor asks
 // about.
+// Federated turns a Vord access token into the person it belongs to. The token has been verified, its client and role checked and its
+// identity linked to a Hearth account by the time this answers; ErrNoBearer means it is not good.
+type Federated interface {
+	Resolve(ctx context.Context, header string) (orgID, principalID string, canWrite bool, err error)
+}
+
+// WithFederated lets the API take a Vord access token (a JWT) as well as an API token.
+func (s *Service) WithFederated(f Federated) *Service { s.federated = f; return s }
+
+func (s *Service) fromFederated(ctx context.Context, header string) (*Caller, error) {
+	org, principal, _, err := s.federated.Resolve(ctx, header)
+	if errors.Is(err, auth.ErrNoBearer) {
+		return nil, ErrNoToken
+	}
+	if err != nil {
+		return nil, fmt.Errorf("api: federated: %w", err)
+	}
+	c := &Caller{OrgID: org, PrincipalID: principal, Scopes: []string{ScopeRead, ScopeWrite}}
+	var status string
+	if err := s.db.QueryRow(ctx, `SELECT COALESCE(display_name,''), status FROM principals WHERE id=$1 AND NOT guest`, principal).Scan(&c.Name, &status); err != nil || status != "active" {
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("api: federated: %w", err)
+		}
+		return nil, ErrNoToken
+	}
+	subjects, err := s.subjects.SubjectsFor(ctx, org, principal)
+	if err != nil {
+		return nil, fmt.Errorf("api: subjects: %w", err)
+	}
+	c.Subjects = subjects
+	return c, nil
+}
+
 func (s *Service) Authenticate(ctx context.Context, header string) (*Caller, error) {
 	secret := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
 	if secret == "" {
 		return nil, ErrNoToken
+	}
+	if s.federated != nil && strings.HasPrefix(secret, "eyJ") {
+		return s.fromFederated(ctx, header)
 	}
 	sum := sha256.Sum256([]byte(secret))
 
@@ -432,9 +470,15 @@ func from(r *http.Request) *Caller {
 
 func (s *Service) whoami(w http.ResponseWriter, r *http.Request) {
 	c := from(r)
+	// staff says whether this person holds the fireball-staff role at Vord (recorded at their last sign-in) and has a Fireball address, both together; clients that show results from the company's own apps (Halyard's search)
+	// ask here and show them to staff only.
+	var staff bool
+	if err := s.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM (SELECT email FROM user_identities WHERE principal_id = $1 UNION ALL SELECT email FROM local_credentials WHERE principal_id = $1) e WHERE lower(e.email::text) LIKE '%@fireballz.ai' OR lower(e.email::text) LIKE '%@embernet.ai') AND EXISTS (SELECT 1 FROM idp_staff_role WHERE principal_id = $1 AND held)`, c.PrincipalID).Scan(&staff); err != nil {
+		staff = false
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"principal_id": c.PrincipalID, "name": c.Name,
-		"org_id": c.OrgID, "scopes": c.Scopes,
+		"org_id": c.OrgID, "scopes": c.Scopes, "staff": staff,
 	})
 }
 

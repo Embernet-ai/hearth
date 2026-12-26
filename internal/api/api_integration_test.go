@@ -812,3 +812,42 @@ func mustJSON(t *testing.T, v any) []byte {
 	}
 	return b
 }
+
+// Staff means the Vord fireball-staff role, recorded at the last sign-in, and a Fireball address, both together. Either alone is not staff.
+func TestWhoamiSaysStaffOnlyForTheRoleAndTheAddressTogether(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	tok := f.token(t, f.alice, api.ScopeRead)
+	staff := func() bool {
+		code, _, body := f.call(t, tok, http.MethodGet, "/v1/whoami", nil)
+		if code != http.StatusOK {
+			t.Fatalf("whoami HTTP %d", code)
+		}
+		return strings.Contains(body, `"staff":true`)
+	}
+	var org string
+	if err := f.pools.Web.QueryRow(ctx, `SELECT org_id::text FROM principals WHERE id=$1`, f.alice).Scan(&org); err != nil {
+		t.Fatal(err)
+	}
+	if staff() {
+		t.Fatal("staff with no address and no role")
+	}
+	if _, err := f.pools.Web.Exec(ctx, `INSERT INTO local_credentials (principal_id, org_id, email, password_hash) VALUES ($1, $2, 'alice@fireballz.ai', 'x')`, f.alice, org); err != nil {
+		t.Fatal(err)
+	}
+	if staff() {
+		t.Fatal("staff on the address alone")
+	}
+	if _, err := f.pools.Web.Exec(ctx, `INSERT INTO idp_staff_role (principal_id, held) VALUES ($1, true)`, f.alice); err != nil {
+		t.Fatal(err)
+	}
+	if !staff() {
+		t.Fatal("not staff with the role and the address")
+	}
+	if _, err := f.pools.Web.Exec(ctx, `UPDATE local_credentials SET email='alice@example.com' WHERE principal_id=$1`, f.alice); err != nil {
+		t.Fatal(err)
+	}
+	if staff() {
+		t.Fatal("staff on the role alone")
+	}
+}

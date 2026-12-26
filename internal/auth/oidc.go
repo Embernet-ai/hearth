@@ -399,6 +399,10 @@ func (o *OIDC) Callback(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		// A guest is never given a role mapping, an EmberOPS account or its Vord tokens: it is outside the company.
 		return o.svc.Create(ctx, w, r, orgID, principalID)
 	}
+	// The provider's word on the staff role is kept at every sign-in, whether or not a role map is set.
+	if err := o.svc.RecordStaffRole(ctx, principalID, heldValues(claims.RealmAccess.Roles, claims.ResourceAccess, groups, claims.Roles)[StaffRole]); err != nil {
+		return err
+	}
 	if len(o.cfg.RoleMap) > 0 {
 		held := heldValues(claims.RealmAccess.Roles, claims.ResourceAccess, groups, claims.Roles)
 		if err := o.svc.ApplyIdPRoles(ctx, orgID, principalID, wantedCapabilities(o.cfg.RoleMap, held)); err != nil {

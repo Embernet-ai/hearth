@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/Embernet-ai/hearth/internal/mailtools"
@@ -958,6 +959,16 @@ func run() error {
 	// monitoring system must never be the thing that gets throttled, and this
 	// endpoint reads counters rather than the database.
 	mux.Handle("GET /metrics", reg.Handler())
+	// Halyard asks where to send a person to sign in with Vord before it has any sign-in at all, so this is public. It names the realm and the
+	// client; it holds nothing a person could not read from the sign-in page.
+	mux.HandleFunc("GET /halyard/config", func(w http.ResponseWriter, r *http.Request) {
+		if cfg.HalyardAudience == "" || cfg.OIDCIssuer == "" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"issuer": strings.TrimSuffix(cfg.OIDCIssuer, "/"), "client_id": "halyard"})
+	})
 	// The endpoints a machine talks to, each with its own budget so a runaway
 	// integration cannot spend the sign-in budget.
 	//
@@ -980,6 +991,16 @@ func run() error {
 			return fmt.Errorf("mcp: %w", err)
 		}
 		mcpVerifier = v
+	}
+	// Halyard, the mail client, signs in with Vord and sends the access token here as a bearer, on the same paths a Hearth API token takes.
+	if cfg.HalyardAudience != "" && cfg.OIDCIssuer != "" {
+		hv, err := tokens.New(ctx0, tokens.Config{Issuer: cfg.OIDCIssuer, Audience: cfg.HalyardAudience})
+		if err != nil {
+			return fmt.Errorf("halyard sign-in: %w", err)
+		}
+		vb := authSvc.NewVordBearer(hv, cfg.OIDCIssuer, []string{"halyard"}, auth.StaffRole)
+		authSvc.UseVordBearer(vb)
+		apiSvc.WithFederated(vb)
 	}
 	var hubVerifier *hubassert.Verifier
 	if cfg.HubJWKSURL != "" {
@@ -1014,8 +1035,8 @@ func run() error {
 		}
 		return proxies.ByIP(r)
 	}
-	// The desktop client opens the editors with the person's API token instead of a cookie; these are the paths that take it.
-	editorPaths := []string{"/write/", "/sheets/", "/slides/", "/collab/", "/documents/", "/events", "/search/", "/files/"}
+	// The desktop client opens the editors and the one chat with the person's API token instead of a cookie; these are the paths that take it.
+	editorPaths := []string{"/write/", "/sheets/", "/slides/", "/collab/", "/documents/", "/events", "/search/", "/files/", "/chat"}
 	mux.Handle("/", httpx.Limited(browsing, browsingKey,
 		guard.SameOrigin(authSvc.BearerLogin(apiSvc, editorPaths, authSvc.AssertionLogin(assertionV, authSvc.Middleware(siteHandler))))))
 

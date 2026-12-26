@@ -1,4 +1,5 @@
 import { router } from './router.svelte';
+import { halyardAsked } from './halyardembed';
 
 // A message for you, the moment it is posted. The server writes it to your own live stream (live.js turns it into hearth:chat); this shows the
 // desktop notification for it. Nothing is shown while you are looking at that conversation, and the same conversation shows one notification,
@@ -17,6 +18,9 @@ export function titleOf(d: Chat): string {
 }
 
 export function installChatAlerts(): () => void {
+  // Halyard shows its own notification for every message that should ring, from the person's live stream, so the chat inside its window stays
+  // quiet: one message is one notification, never a second from the web view (and no permission question inside the window).
+  if (halyardAsked) return () => {};
   if (typeof window === 'undefined' || !('Notification' in window)) return () => {};
   const onChat = (ev: Event) => {
     const d = (ev as CustomEvent).detail as Chat;

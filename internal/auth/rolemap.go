@@ -96,3 +96,14 @@ func (s *Service) ApplyIdPRoles(ctx context.Context, orgID, principalID string, 
 	}
 	return tx.Commit(ctx)
 }
+
+// StaffRole is the role a person must hold at the sign-in provider to count as Fireball staff, together with a Fireball address.
+const StaffRole = "fireball-staff"
+
+// RecordStaffRole keeps what the provider said at this sign-in about the staff role, so a client that asks "is this person staff" gets
+// the provider's answer from the last time they signed in, and losing the role takes it back at the next one.
+func (s *Service) RecordStaffRole(ctx context.Context, principalID string, held bool) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO idp_staff_role (principal_id, held, seen_at) VALUES ($1, $2, now())
+		ON CONFLICT (principal_id) DO UPDATE SET held = EXCLUDED.held, seen_at = now()`, principalID, held)
+	return err
+}
