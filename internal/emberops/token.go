@@ -53,6 +53,11 @@ func (c *Client) asService(ctx context.Context) context.Context {
 	return context.WithValue(ctx, userKey{}, TokenSource(nil))
 }
 
+// ServiceCtx is ctx made as the Hearth service account, for a record that belongs to Hearth itself (a Hearth Document): who may make
+// it is decided in Hearth, so the copy EmberOPS keeps must not depend on the person holding an EmberOPS role. A client with no service
+// source leaves ctx alone.
+func (c *Client) ServiceCtx(ctx context.Context) context.Context { return c.asService(ctx) }
+
 // ClientCredentials is a Vord service client. Its token is cached until shortly
 // before it expires, and concurrent callers share one fetch.
 type ClientCredentials struct {

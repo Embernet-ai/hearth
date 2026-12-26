@@ -953,3 +953,34 @@ func TestDeletingATaskEmberOPSNeverHadArchivesWithoutCreatingIt(t *testing.T) {
 		t.Errorf("%d tasks were made in EmberOPS by the archive, want none", n)
 	}
 }
+
+// A Hearth Document's copy in EmberOPS is written as the Hearth service, so a person who holds no EmberOPS role can still make one; a task
+// stays the person's own.
+func TestAHearthDocumentIsSavedAsTheServiceAndATaskAsThePerson(t *testing.T) {
+	e := newEnv(t)
+	s := &stores.Docs{Store: newSpine(), Base: e.base, Dir: e.dir}
+	if _, err := s.Create(e.as("ann-tok"), org, actor(ann), docs.CreateParams{Kind: docs.KindDoc, Title: "Plant notes"}); err != nil {
+		t.Fatal(err)
+	}
+	upserted := func() string {
+		for i, c := range e.f.Calls {
+			if strings.Contains(c, "emberops_hearth.api.upsert") {
+				return e.f.Users[i]
+			}
+		}
+		return ""
+	}
+	if got := upserted(); got != "svc@example.com" {
+		t.Fatalf("the Hearth Document was saved as %q, want the service", got)
+	}
+	e2 := newEnv(t)
+	s2 := &stores.Docs{Store: newSpine(), Base: e2.base, Dir: e2.dir}
+	if _, err := s2.Create(e2.as("ann-tok"), org, actor(ann), docs.CreateParams{Kind: docs.KindTask, Title: "Fix belt", Task: &docs.TaskFields{Status: docs.StatusTodo}}); err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range e2.f.Calls {
+		if strings.Contains(c, "emberops_hearth.api.upsert") && e2.f.Users[i] != "ann@example.com" {
+			t.Fatalf("the task was saved as %q, want the person", e2.f.Users[i])
+		}
+	}
+}
