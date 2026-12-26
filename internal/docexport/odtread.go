@@ -2,20 +2,29 @@ package docexport
 
 import (
 	"fmt"
+	"math"
+	"regexp"
 	"strconv"
 	"strings"
 )
 
 type odtIn struct {
-	b       *builder
-	files   zipFiles
-	tstyle  map[string][]Mark            // text style name to marks
-	pstyle  map[string]map[string]string // paragraph style name to its properties
-	lstyle  map[string]bool              // list style name is numbered
-	notes   int
-	secs    map[string]int // section style to column count
-	secGap  map[string]float64
-	pending []*Node
+	b         *builder
+	files     zipFiles
+	tstyle    map[string][]Mark            // text style name to marks
+	pstyle    map[string]map[string]string // paragraph style name to its properties
+	lstyle    map[string]bool              // list style name is numbered
+	notes     int
+	secs      map[string]int // section style to column count
+	secGap    map[string]float64
+	pending   []*Node
+	fonts     map[string]string  // font face name to its family
+	pparent   map[string]string  // paragraph style to the style it is based on
+	pdisp     map[string]string  // paragraph style to the name a person sees ("Heading 1")
+	colw      map[string]float64 // table column style to its width in inches
+	relw      map[string]float64 // table column style to its share of the table
+	tabw      map[string]float64 // table style to its width in inches
+	contentIn float64            // inches between the margins, for a picture's share of the line
 }
 
 func inches(v string) float64 {
@@ -36,6 +45,13 @@ func inches(v string) float64 {
 
 func (o *odtIn) readStyles(root *el) {
 	for _, group := range root.kids {
+		if group.name == "font-face-decls" {
+			for _, f := range group.all("font-face") {
+				if fam := strings.Trim(f.a("font-family"), `'" `); fam != "" {
+					o.fonts[f.a("name")] = fam
+				}
+			}
+		}
 		if group.name != "styles" && group.name != "automatic-styles" {
 			continue
 		}
@@ -44,8 +60,25 @@ func (o *odtIn) readStyles(root *el) {
 			case "style":
 				name := s.a("name")
 				switch s.a("family") {
+				case "table-column":
+					cp := s.find("table-column-properties")
+					if w := inches(cp.a("column-width")); w > 0 {
+						o.colw[name] = w
+					} else if r := strings.TrimSuffix(cp.a("rel-column-width"), "*"); r != "" {
+						// a width as a share of the table, in the unit the file chose
+						if v, err := strconv.ParseFloat(r, 64); err == nil && v > 0 {
+							o.relw[name] = v
+						}
+					}
+				case "table":
+					if w := inches(s.find("table-properties").a("width")); w > 0 {
+						o.tabw[name] = w
+					}
 				case "text":
 					tp := s.find("text-properties")
+					if tp != nil && tp.a("font-family") == "" && o.fonts[tp.a("font-name")] != "" {
+						tp.attr["font-family"] = o.fonts[tp.a("font-name")]
+					}
 					o.tstyle[name] = odtMarks(tp)
 				case "paragraph":
 					props := map[string]string{}
@@ -56,6 +89,11 @@ func (o *odtIn) readStyles(root *el) {
 							}
 						}
 					}
+					if f := props["font-name"]; f != "" && props["font-family"] == "" && o.fonts[f] != "" {
+						props["font-family"] = o.fonts[f]
+					}
+					o.pparent[name] = s.a("parent-style-name")
+					o.pdisp[name] = s.a("display-name")
 					if s.a("default-outline-level") != "" {
 						props["outline"] = s.a("default-outline-level")
 					}
@@ -155,6 +193,11 @@ func (o *odtIn) inline(p *el, marks []Mark, out *[]*Node) {
 						if d := k.find("desc"); d != nil && len(d.kids) > 0 {
 							n.Attrs["alt"] = d.kids[0].text
 						}
+						if w := inches(k.a("width")); w > 0 && o.contentIn > 0 {
+							if pct := math.Round(w/o.contentIn*1000) / 10; pct >= 1 {
+								n.Attrs["width"] = strconv.FormatFloat(math.Min(pct, 100), 'f', -1, 64) + "%"
+							}
+						}
 						*out = append(*out, n)
 					}
 				}
@@ -178,11 +221,15 @@ func (o *odtIn) inline(p *el, marks []Mark, out *[]*Node) {
 
 func (o *odtIn) para(p *el) *Node {
 	var inl []*Node
-	o.inline(p, nil, &inl)
-	props := o.pstyle[p.a("style-name")]
+	props := o.pprops(p.a("style-name"))
+	base := odtMarks(&el{name: "text-properties", attr: textProps(props)})
+	o.inline(p, base, &inl)
 	n := &Node{Type: "paragraph", Content: inl}
 	attrs := map[string]any{}
-	if p.name == "h" {
+	if lv := o.headingLevel(p.a("style-name")); lv > 0 && p.name != "h" {
+		n.Type = "heading"
+		attrs["level"] = float64(lv)
+	} else if p.name == "h" {
 		n.Type = "heading"
 		lv, _ := strconv.Atoi(p.a("outline-level"))
 		if lv < 1 || lv > 6 {
@@ -205,6 +252,7 @@ func (o *odtIn) para(p *el) *Node {
 	case "justify":
 		attrs["textAlign"] = "justify"
 	}
+	o.paraLayout(props, attrs)
 	if len(attrs) > 0 {
 		n.Attrs = attrs
 	}
@@ -288,17 +336,66 @@ func (o *odtIn) table(t *el) *Node {
 			rows = append(rows, k.all("table-row")...)
 		}
 	}
+	// the width of each column, in inches
+	var cols, rel []float64
+	for _, k := range t.kids {
+		if k.name == "table-column" {
+			n := 1
+			if r, err := strconv.Atoi(k.a("number-columns-repeated")); err == nil && r > 1 && r < 64 {
+				n = r
+			}
+			for i := 0; i < n; i++ {
+				cols = append(cols, o.colw[k.a("style-name")])
+				rel = append(rel, o.relw[k.a("style-name")])
+			}
+		}
+	}
+	for _, w := range cols {
+		if w <= 0 {
+			cols = nil
+		}
+	}
+	if cols == nil && len(rel) > 0 {
+		sum, ok := 0.0, true
+		for _, r := range rel {
+			sum += r
+			ok = ok && r > 0
+		}
+		if ok {
+			total := o.tabw[t.a("style-name")]
+			if total <= 0 {
+				total = o.contentIn
+			}
+			for _, r := range rel {
+				cols = append(cols, r/sum*total)
+			}
+		}
+	}
 	for ri, tr := range rows {
 		row := &Node{Type: "tableRow"}
+		col := 0
 		for _, tc := range tr.all("table-cell") {
 			typ := "tableCell"
 			if ri == 0 && strings.Contains(strings.ToLower(tc.a("style-name")), "head") {
 				typ = "tableHeader"
 			}
 			cell := &Node{Type: typ}
+			span := 1
 			if cs, err := strconv.Atoi(tc.a("number-columns-spanned")); err == nil && cs > 1 {
 				cell.Attrs = map[string]any{"colspan": float64(cs)}
+				span = cs
 			}
+			if len(cols) >= col+span {
+				ws := make([]any, span)
+				for i := range ws {
+					ws[i] = math.Round(cols[col+i] * 96)
+				}
+				if cell.Attrs == nil {
+					cell.Attrs = map[string]any{}
+				}
+				cell.Attrs["colwidth"] = ws
+			}
+			col += span
 			for _, b := range o.blocks(tc) {
 				if b.Type == "paragraph" || b.Type == "heading" {
 					cell.Content = append(cell.Content, &Node{Type: "paragraph", Content: b.Content})
@@ -333,7 +430,7 @@ func FromODT(data []byte) (*Result, error) {
 	if err != nil {
 		return nil, fmt.Errorf("docexport: content.xml: %w", err)
 	}
-	o := &odtIn{b: &builder{}, files: files, tstyle: map[string][]Mark{}, pstyle: map[string]map[string]string{}, lstyle: map[string]bool{}, secs: map[string]int{}, secGap: map[string]float64{}}
+	o := &odtIn{b: &builder{}, files: files, tstyle: map[string][]Mark{}, pstyle: map[string]map[string]string{}, lstyle: map[string]bool{}, fonts: map[string]string{}, pparent: map[string]string{}, pdisp: map[string]string{}, colw: map[string]float64{}, relw: map[string]float64{}, tabw: map[string]float64{}, secs: map[string]int{}, secGap: map[string]float64{}}
 	var styles *el
 	if sb, ok := files["styles.xml"]; ok {
 		styles, _ = parseXML(sb)
@@ -342,6 +439,19 @@ func FromODT(data []byte) (*Result, error) {
 		}
 	}
 	o.readStyles(content)
+	o.contentIn = 6.5
+	if styles != nil {
+		for _, g := range styles.kids {
+			if g.name == "automatic-styles" {
+				for _, l := range g.all("page-layout") {
+					pp := l.find("page-layout-properties")
+					if w := inches(pp.a("page-width")) - inches(pp.a("margin-left")) - inches(pp.a("margin-right")); w > 1 {
+						o.contentIn = w
+					}
+				}
+			}
+		}
+	}
 	body := content.find("body").find("text")
 	if body == nil {
 		return nil, fmt.Errorf("docexport: the file has no text")
@@ -438,4 +548,108 @@ func (o *odtIn) page(styles *el, doc *Node) {
 		doc.Attrs = map[string]any{}
 	}
 	doc.Attrs["page"] = page
+}
+
+// pprops is a paragraph style's properties with those of the styles it is based on filled in underneath.
+func (o *odtIn) pprops(name string) map[string]string {
+	out := map[string]string{}
+	var chain []string
+	for n, i := name, 0; n != "" && i < 12; i++ {
+		chain = append(chain, n)
+		n = o.pparent[n]
+	}
+	for i := len(chain) - 1; i >= 0; i-- {
+		for k, v := range o.pstyle[chain[i]] {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+var odtHeading = regexp.MustCompile(`^(?i:heading)[ _](?:20_)?([1-6])$`)
+
+// headingLevel is the level of a paragraph whose style, or a style it is based on, is Heading 1 to 6.
+func (o *odtIn) headingLevel(name string) int {
+	for n, i := name, 0; n != "" && i < 12; i++ {
+		for _, cand := range []string{n, o.pdisp[n]} {
+			if m := odtHeading.FindStringSubmatch(cand); m != nil {
+				lv, _ := strconv.Atoi(m[1])
+				return lv
+			}
+		}
+		n = o.pparent[n]
+	}
+	return 0
+}
+
+// textProps is the character properties out of a paragraph style's merged properties: a paragraph's own background is not a highlight.
+func textProps(props map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range props {
+		if k != "background-color" {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// paraLayout reads indents, line spacing, the space around a paragraph and a side border into the attributes the editor keeps.
+func (o *odtIn) paraLayout(props map[string]string, attrs map[string]any) {
+	r2 := func(f float64) float64 { return math.Round(f*100) / 100 }
+	left := inches(firstOf(props, "margin-left", "margin"))
+	if left > 0 {
+		attrs["indent"] = r2(left)
+	}
+	if r := inches(props["margin-right"]); r > 0 {
+		attrs["rightIndent"] = r2(r)
+	}
+	if ti := inches(props["text-indent"]); ti != 0 && left+ti >= 0 {
+		attrs["firstLine"] = r2(left + ti)
+	}
+	if lh := props["line-height"]; strings.HasSuffix(lh, "%") {
+		if v, err := strconv.ParseFloat(strings.TrimSuffix(lh, "%"), 64); err == nil && v >= 50 && v <= 600 && v != 100 {
+			attrs["lineHeight"] = r2(v / 100)
+		}
+	}
+	if v := inches(props["margin-top"]) * 72; v > 0 {
+		attrs["spaceBefore"] = r2(v)
+	}
+	if v := inches(props["margin-bottom"]) * 72; v > 0 {
+		attrs["spaceAfter"] = r2(v)
+	}
+	sides, w, col := "", 0.0, ""
+	for _, e := range []struct{ prop, k string }{{"border-top", "t"}, {"border-bottom", "b"}, {"border-left", "l"}, {"border-right", "r"}, {"border", "tblr"}} {
+		f := strings.Fields(props[e.prop])
+		if len(f) == 0 || f[0] == "none" {
+			continue
+		}
+		sides += e.k
+		for _, x := range f {
+			if strings.HasSuffix(x, "pt") {
+				if v, err := strconv.ParseFloat(strings.TrimSuffix(x, "pt"), 64); err == nil {
+					w = v
+				}
+			} else if len(x) == 7 && x[0] == '#' {
+				col = strings.ToLower(x)
+			}
+		}
+	}
+	if sides != "" {
+		if w < 0.5 {
+			w = 1
+		}
+		if col == "" {
+			col = "#000000"
+		}
+		attrs["pb"] = map[string]any{"s": sides, "w": math.Min(w, 6), "k": "solid", "c": col}
+	}
+}
+
+func firstOf(m map[string]string, keys ...string) string {
+	for _, k := range keys {
+		if v := m[k]; v != "" {
+			return v
+		}
+	}
+	return ""
 }
