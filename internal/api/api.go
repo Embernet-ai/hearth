@@ -371,6 +371,7 @@ func (s *Service) WithRich(r RichEditor) *Service {
 func (s *Service) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/documents", s.list)
+	mux.HandleFunc("GET /v1/people", s.people)
 	mux.HandleFunc("POST /v1/documents", s.create)
 	mux.HandleFunc("GET /v1/documents/{id}", s.get)
 	mux.HandleFunc("PATCH /v1/documents/{id}", s.update)
@@ -447,27 +448,78 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request) {
 	if sp := r.URL.Query().Get("space_id"); sp != "" {
 		lp.SpaceID = &sp
 	}
-	// assignee=me is the caller's own work, which is what a phone asks for first.
+	dir := s.directory()
+	subj := c.Subjects
+	var reports []string
+	// assignee=me is the caller's own work, which is what a phone asks for first. Anybody else, by id, email or name, is a
+	// manager looking at a report's work, and my_reports=true is all of their reports at once; both run as the Team view does
+	// (agents.Wide), so what comes back is what the page would show that person.
 	if a := r.URL.Query().Get("assignee"); a != "" {
 		if a == "me" {
 			a = c.PrincipalID
+		} else {
+			id, _, err := dir.Resolve(r.Context(), c.OrgID, a)
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			a = id
 		}
 		lp.AssigneeID = &a
+	}
+	if r.URL.Query().Get("my_reports") == "true" {
+		var err error
+		if reports, err = dir.DirectReports(r.Context(), c.OrgID, c.PrincipalID); err != nil {
+			writeErr(w, http.StatusInternalServerError, "could not list")
+			return
+		}
+		if len(reports) == 0 {
+			writeJSON(w, http.StatusOK, map[string]any{"documents": []map[string]any{}})
+			return
+		}
+	}
+	if lp.AssigneeID != nil && *lp.AssigneeID != c.PrincipalID || reports != nil {
+		if wide, _, err := dir.Wide(r.Context(), c.OrgID, c.Subjects); err == nil {
+			subj = wide
+		}
 	}
 	if st := r.URL.Query().Get("status"); st != "" {
 		lp.Status = st
 	}
-	list, err := s.docs.List(r.Context(), c.OrgID, c.Subjects, lp)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "could not list")
-		return
+	var list []*docs.Document
+	if reports != nil {
+		q := docs.Query{Kind: lp.Kind, SpaceID: lp.SpaceID, Limit: limit,
+			Sorts:   []docs.Sort{{Field: docs.Col("updated"), Desc: true}},
+			Filters: []docs.Filter{{Field: docs.Col("assignee"), Op: docs.OpAnyOf, Values: reports}}}
+		if lp.AssigneeID != nil {
+			q.Filters = append(q.Filters, docs.Filter{Field: docs.Col("assignee"), Op: docs.OpIs, Values: []string{*lp.AssigneeID}})
+		}
+		if lp.Status != "" {
+			q.Filters = append(q.Filters, docs.Filter{Field: docs.Col("status"), Op: docs.OpIs, Values: []string{lp.Status}})
+		}
+		rows, err := s.docs.Search(r.Context(), c.OrgID, subj, q)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "could not list")
+			return
+		}
+		for _, row := range rows {
+			list = append(list, row.Document)
+		}
+	} else {
+		var err error
+		if list, err = s.docs.List(r.Context(), c.OrgID, subj, lp); err != nil {
+			writeErr(w, http.StatusInternalServerError, "could not list")
+			return
+		}
 	}
 	names, sizes := s.authorsAndSizes(r.Context(), c.OrgID, list)
 	out := make([]map[string]any, 0, len(list))
+	facts := s.taskFacts(r.Context(), c.OrgID, list)
 	for _, d := range list {
 		m := render(d)
 		m["owner_id"], m["author"] = d.OwnerID, names[d.OwnerID]
 		m["size"] = sizes[d.ID]
+		facts(d, m)
 		out = append(out, m)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"documents": out})
@@ -475,15 +527,25 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) get(w http.ResponseWriter, r *http.Request) {
 	c := from(r)
-	d, err := s.docs.Get(r.Context(), c.OrgID, c.Subjects, r.PathValue("id"))
+	dir := s.directory()
+	subj, level, err := dir.Wide(r.Context(), c.OrgID, c.Subjects)
 	if err != nil {
-		// Not-found whether it is missing or not granted, exactly as the
-		// interface answers. An API that distinguishes them is an oracle for
-		// which ids exist.
+		subj, level = c.Subjects, core.TeamNone
+	}
+	d, err := s.docs.Get(r.Context(), c.OrgID, subj, r.PathValue("id"))
+	if err != nil {
+		// Not-found whether it is missing or not granted, exactly as the interface answers, so an id is no oracle for what exists.
+		// A manager or an executive is told apart: that it exists and is outside what they may see.
+		if (level == core.TeamManager || level == core.TeamAll) && dir.TaskExists(r.Context(), c.OrgID, r.PathValue("id")) {
+			writeErr(w, http.StatusForbidden, "no access: that task exists, but it is not assigned to you or to anyone who reports to you, and it is not in a department you manage")
+			return
+		}
 		writeErr(w, http.StatusNotFound, "no such document")
 		return
 	}
-	writeJSON(w, http.StatusOK, render(d))
+	m := render(d)
+	s.taskFacts(r.Context(), c.OrgID, []*docs.Document{d})(d, m)
+	writeJSON(w, http.StatusOK, m)
 }
 
 func (s *Service) create(w http.ResponseWriter, r *http.Request) {

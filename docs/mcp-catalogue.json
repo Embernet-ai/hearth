@@ -1527,6 +1527,10 @@
      "description": "Optional. Only what is assigned to the caller.",
      "type": "boolean"
     },
+    "assignee": {
+     "description": "Optional. Only what is assigned to this person: their email, id or full name (people_list finds them). A manager sees the tasks of the people who report to them.",
+     "type": "string"
+    },
     "department": {
      "description": "Optional. A department or other space, by name. Includes everything filed under it.",
      "type": "string"
@@ -1538,6 +1542,10 @@
     "limit": {
      "description": "How many, up to 100. Default 20.",
      "type": "integer"
+    },
+    "my_reports": {
+     "description": "Optional. Only what is assigned to somebody who reports to the caller.",
+     "type": "boolean"
     },
     "status": {
      "description": "Optional. open (the default: anything not done or cancelled), all, todo, in_progress, blocked, done, or cancelled.",
@@ -2373,6 +2381,33 @@
     "from",
     "to"
    ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "people_list",
+  "write": false,
+  "description": "List the people here with their email, id, title and who they report to. Use it to turn a name into the id or email that list, create and update take, or to see who reports to whom.",
+  "input_schema": {
+   "properties": {
+    "limit": {
+     "description": "How many, up to 200. Default 100.",
+     "type": "integer"
+    },
+    "manager": {
+     "description": "Optional. Only the people who report to this person (email, id or name).",
+     "type": "string"
+    },
+    "my_reports": {
+     "description": "Optional. Only the people who report to the caller.",
+     "type": "boolean"
+    },
+    "query": {
+     "description": "Optional. Part of a name or email.",
+     "type": "string"
+    }
+   },
+   "required": [],
    "type": "object"
   }
  },
@@ -3932,7 +3967,7 @@
   "input_schema": {
    "properties": {
     "assignee": {
-     "description": "Optional. A person id to assign to, or none to unassign.",
+     "description": "Optional. Who to assign to (email, id or full name), or none to unassign. A manager can assign and re-date the tasks of people who report to them.",
      "type": "string"
     },
     "body": {

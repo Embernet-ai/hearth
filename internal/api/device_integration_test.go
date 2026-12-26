@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/Embernet-ai/hearth/internal/api"
 	"github.com/Embernet-ai/hearth/internal/docs"
 )
@@ -87,5 +89,65 @@ func TestDocumentListCanBeNarrowedToMyAssignedTasks(t *testing.T) {
 	list, _ := out["documents"].([]any)
 	if code != 200 || len(list) != 1 || list[0].(map[string]any)["id"] != mine {
 		t.Fatalf("assignee=me = %d %v, want just the assigned task", code, out)
+	}
+}
+
+// A manager reads a report's work over the API: assignee by email and my_reports list it with who it is assigned to, people says who
+// reports to whom, a stranger gets nothing, and a manager reading a task outside their view is told it exists and is not theirs.
+func TestAManagerReadsTheirReportsTasksAndThePeopleOverTheAPI(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	mgr, rep := uuid.NewString(), uuid.NewString()
+	for id, n := range map[string]string{mgr: "Mgr Mills", rep: "Rep Rios"} {
+		if _, err := f.pools.Web.Exec(ctx, `INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user',$3)`, id, f.org, n); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.pools.Web.Exec(ctx, `INSERT INTO user_identities (principal_id, issuer, subject, email) VALUES ($1,'https://vord.test',$2,$3)`, id, "s-"+id, strings.ToLower(n[:3])+"@api.test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.pools.Web.Exec(ctx, `UPDATE principals SET approver_id = $2 WHERE id = $1`, rep, mgr); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.pools.Web.Exec(ctx, `UPDATE principals SET approver_id = NULL WHERE org_id=$1`, f.org)
+		_, _ = f.pools.Web.Exec(ctx, `DELETE FROM user_identities WHERE principal_id IN ($1,$2)`, mgr, rep)
+	})
+	mk := func(title string) string {
+		d, err := f.docs.Create(ctx, f.org, f.subj(t, f.alice), docs.CreateParams{Kind: docs.KindTask, Title: title, Task: &docs.TaskFields{Status: docs.StatusTodo}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.ID
+	}
+	theirs, apart := mk("Quote the shim cell"), mk("Alice's own")
+	if err := f.docs.Assign(ctx, f.org, f.subj(t, f.alice), theirs, []string{rep}, rep); err != nil {
+		t.Fatal(err)
+	}
+	tok := f.token(t, mgr, api.ScopeRead)
+	for _, path := range []string{"/v1/documents?kind=task&assignee=rep@api.test", "/v1/documents?kind=task&my_reports=true"} {
+		code, out, _ := f.call(t, tok, "GET", path, nil)
+		list, _ := out["documents"].([]any)
+		if code != 200 || len(list) != 1 || list[0].(map[string]any)["id"] != theirs {
+			t.Fatalf("%s = %d %v, want just the report's task", path, code, out)
+		}
+		as, _ := list[0].(map[string]any)["assignees"].([]any)
+		if len(as) != 1 || as[0].(map[string]any)["name"] != "Rep Rios" || as[0].(map[string]any)["id"] != rep {
+			t.Fatalf("%s assignees = %v", path, as)
+		}
+	}
+	if code, _, _ := f.call(t, tok, "GET", "/v1/documents/"+theirs, nil); code != 200 {
+		t.Fatalf("a manager could not open a report's task: %d", code)
+	}
+	if code, _, _ := f.call(t, tok, "GET", "/v1/documents/"+apart, nil); code != 403 {
+		t.Fatalf("a manager reading a task outside their view = %d, want 403 (exists, not theirs)", code)
+	}
+	if code, _, _ := f.call(t, f.token(t, rep, api.ScopeRead), "GET", "/v1/documents/"+uuid.NewString(), nil); code != 404 {
+		t.Fatalf("a bad id = %d, want 404", code)
+	}
+	code, out, _ := f.call(t, tok, "GET", "/v1/people?my_reports=true", nil)
+	people, _ := out["people"].([]any)
+	if code != 200 || len(people) != 1 || people[0].(map[string]any)["email"] != "rep@api.test" || people[0].(map[string]any)["manager_id"] != mgr {
+		t.Fatalf("people my_reports = %d %v", code, out)
 	}
 }

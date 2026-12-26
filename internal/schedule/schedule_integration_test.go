@@ -504,6 +504,31 @@ func TestProfileSeesAreScopedAndWagesArePrivate(t *testing.T) {
 	}
 }
 
+// The person a profile belongs to reports to a manager (principals.approver_id): that manager sets where they work and what they are
+// set up for, though they hold no capability and run no department, which is what a manager named only by the reporting line got
+// "you cannot do that" for. Pay stays with the admins, and a colleague who does not manage them is still refused.
+func TestAManagerNamedByTheReportingLineSetsTheirReportsWorkFieldsButNotPay(t *testing.T) {
+	f := setup(t)
+	if c, err := f.svc.Caps(f.ctx, f.org, f.boss); err != nil || c.Manage {
+		t.Fatalf("the fixture's boss must hold no schedule capability: %+v %v", c, err)
+	}
+	if err := f.svc.SetProfile(f.ctx, f.org, f.boss, f.ana, ProfileUpdate{PositionIDs: &[]string{f.pos}, SiteIDs: &[]string{f.site}}); err != nil {
+		t.Fatalf("the approver could not set their report's positions and sites: %v", err)
+	}
+	if p, err := f.svc.Profile(f.ctx, f.org, f.boss, f.ana); err != nil || len(p.PositionIDs) != 1 || len(p.SiteIDs) != 1 {
+		t.Fatalf("what the approver set did not stick: %+v %v", p, err)
+	}
+	if err := f.svc.SetProfile(f.ctx, f.org, f.boss, f.ana, ProfileUpdate{PayType: ptr("salary")}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("an approver changed their report's pay: %v", err)
+	}
+	if err := f.svc.SetProfile(f.ctx, f.org, f.colleague, f.ana, ProfileUpdate{PositionIDs: &[]string{f.pos}}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("a colleague set somebody's positions: %v", err)
+	}
+	if err := f.svc.SetProfile(f.ctx, f.org, f.outsider, f.ana, ProfileUpdate{SiteIDs: &[]string{f.site}}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("a stranger set somebody's sites: %v", err)
+	}
+}
+
 type alarmed struct {
 	person, channel string
 	n               int

@@ -607,7 +607,15 @@ func (s *Service) Update(ctx context.Context, orgID string, actor core.Subjects,
 		if viewErr := s.authz.Require(ctx, actor, ref, core.AccessView); viewErr != nil {
 			return nil, ErrNotFound
 		}
-		return nil, err
+		// A manager sees a report's task through the team view and may act on it, though no grant names them: assign it,
+		// re-date it, change its status or priority. Its title and body stay with the people who hold edit, so the
+		// fallback is only for the task's own fields, and only for who MayAssign names.
+		if p.Title != nil || p.Body != nil || p.Task == nil {
+			return nil, err
+		}
+		if ok, merr := s.MayAssign(ctx, orgID, actor, id); merr != nil || !ok {
+			return nil, err
+		}
 	}
 	principal := actor.Principal()
 

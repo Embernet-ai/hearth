@@ -164,8 +164,8 @@ func TestAPersonSignedInWithVordWorksAsThemselves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Tools) != 5 {
-		t.Fatalf("a person got %d tools, want all 5 (search, read, list, create, update)", len(list.Tools))
+	if len(list.Tools) != 6 {
+		t.Fatalf("a person got %d tools, want all 6 (search, read, list, people_list, create, update)", len(list.Tools))
 	}
 
 	read, err := s.CallTool(ctx, &sdk.CallToolParams{Name: "read", Arguments: map[string]any{"id": f.visible}})
@@ -302,8 +302,8 @@ func TestAnAgentTokenStillWorksAndStaysNarrow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Tools) != 3 {
-		t.Fatalf("a read-only agent got %d tools, want only the 3 that read", len(list.Tools))
+	if len(list.Tools) != 4 {
+		t.Fatalf("a read-only agent got %d tools, want only the 4 that read (search, read, list, people_list)", len(list.Tools))
 	}
 	// The agent has no grants, so even Ana's task is invisible to it.
 	read, err := s.CallTool(ctx, &sdk.CallToolParams{Name: "read", Arguments: map[string]any{"id": f.visible}})
