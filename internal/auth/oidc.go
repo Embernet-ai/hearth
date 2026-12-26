@@ -723,26 +723,7 @@ func (s *Service) ResolveByEmail(ctx context.Context, issuer, email string) (pri
 func heldValues(realm []string, resource map[string]struct {
 	Roles []string `json:"roles"`
 }, groups, roles []string) map[string]bool {
-	held := make(map[string]bool)
-	add := func(vs []string) {
-		for _, v := range vs {
-			v = strings.TrimSpace(v)
-			if v == "" {
-				continue
-			}
-			held[strings.ToLower(v)] = true
-			if i := strings.LastIndex(v, "/"); i >= 0 && i+1 < len(v) {
-				held[strings.ToLower(v[i+1:])] = true
-			}
-		}
-	}
-	add(realm)
-	add(groups)
-	add(roles)
-	for _, r := range resource {
-		add(r.Roles)
-	}
-	return held
+	return tokens.HeldValues(realm, resource, groups, roles)
 }
 
 // wantedCapabilities is the set of capabilities the role map gives to somebody holding these values.
