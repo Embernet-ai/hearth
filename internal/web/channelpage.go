@@ -22,6 +22,7 @@ import (
 func (s *Server) listChannels(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	archived := r.URL.Query().Get("archived") == "1"
+	s.ensureChat(r.Context(), id.OrgID, id.PrincipalID)
 	var list []*channels.Channel
 	var err error
 	if archived {
@@ -85,6 +86,7 @@ func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getChannel(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	channelID := r.PathValue("id")
+	s.ensureChat(r.Context(), id.OrgID, id.PrincipalID)
 
 	c, err := s.channels.Get(r.Context(), id.OrgID, id.PrincipalID, channelID)
 	switch {

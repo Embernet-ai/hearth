@@ -1320,11 +1320,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 
 	// The unread in their chat conversations, for the badge on Chat in the menu. A person new to the company is put in Everyone here, once.
 	if p.Identity != nil && s.channels != nil {
-		if _, done := s.chatEnsured.LoadOrStore(p.Identity.PrincipalID, true); !done {
-			if err := s.channels.EnsureEveryone(r.Context(), p.Identity.OrgID, p.Identity.PrincipalID); err != nil {
-				s.chatEnsured.Delete(p.Identity.PrincipalID)
-			}
-		}
+		s.ensureChat(r.Context(), p.Identity.OrgID, p.Identity.PrincipalID)
 		if n, err := s.channels.UnreadTotal(r.Context(), p.Identity.OrgID, p.Identity.PrincipalID); err == nil {
 			p.ChatUnread = n
 		}
@@ -3642,4 +3638,20 @@ func departmentPromptOwed(contractor bool, last *deptreq.Request) bool {
 // AddedTask is the task just added from a list.
 type AddedTask struct {
 	ID, Title string
+}
+
+// ensureChat puts a person new to the company in Everyone and the channels everybody is in, once per process. Every chat entry point calls it
+// before it reads the person's channels (the page, the channel list the apps use, a channel itself), so a first sign-in lands on its channels
+// and not on an empty list that only the next page load fills.
+func (s *Server) ensureChat(ctx context.Context, orgID, principalID string) {
+	if s.channels == nil || principalID == "" {
+		return
+	}
+	if _, done := s.chatEnsured.LoadOrStore(principalID, true); done {
+		return
+	}
+	if err := s.channels.EnsureEveryone(ctx, orgID, principalID); err != nil {
+		s.chatEnsured.Delete(principalID)
+		s.log.WarnContext(ctx, "could not put the person in Everyone", "person", principalID, "error", err)
+	}
 }
