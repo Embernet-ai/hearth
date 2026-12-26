@@ -768,3 +768,26 @@ func TestCellFillTravels(t *testing.T) {
 	}
 	t.Fatal("no table came back")
 }
+
+// A deck made by python-pptx (and by PowerPoint's own Title and Content layout) holds its body text in a placeholder with no type and no box of its own,
+// <p:ph idx="1"/>. Opening such a file in place and saving it back dropped that text from the user's file.
+func TestPPTXKeepsTheTextOfAContentPlaceholder(t *testing.T) {
+	data, err := os.ReadFile("testdata/office/content-placeholder.pptx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dk, _, err := FromPPTX(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all []string
+	for _, sl := range dk.Slides {
+		for _, e := range sl.Els {
+			all = append(all, e.Text)
+		}
+	}
+	got := strings.Join(all, "|")
+	if !strings.Contains(got, "opsproof original title") || !strings.Contains(got, "opsproof body") {
+		t.Fatalf("slide text after import = %q, want the title and the body", got)
+	}
+}
