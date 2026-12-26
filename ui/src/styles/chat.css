@@ -1,6 +1,7 @@
 /* Chat: the conversation list, the conversation and the thread fill the window beside Hearth's menu, edge to edge. House colors only. */
 main.chat { max-width: none; margin: 0; padding: 0; display: flex; flex-direction: column; min-height: 0; }
-main.chat > :not(.chatpage) { display: none; }
+main.chat > :not(.chatpage):not(.settrail) { display: none; }
+main.chat > .settrail { margin: 0; padding: var(--s-2) var(--s-4); }
 .workspace:has(> main.chat) > footer { display: none; }
 .chatpage { flex: 1; min-height: 0; display: flex; position: relative; z-index: 1; background: var(--panel); }
 .chatapp { --topbar: 53px; flex: 1; display: grid; grid-template-columns: 284px minmax(0, 1fr); height: calc(100dvh - var(--topbar)); min-width: 0; position: relative; background: var(--panel); font-size: 15px; }

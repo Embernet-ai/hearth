@@ -26,17 +26,19 @@ for (const t of tabs) {
   for (const [h, ti] of ls) links.push([id, h, ti]);
 }
 check(links.length >= 30, 'the tabs link to the pages');
+const only = process.env.ONLY; // a lab run of one page: ONLY=/rooms
 for (const [sz, vp] of [['desktop', { width: 1300, height: 850 }], ['narrow', { width: 390, height: 800 }]]) {
   await page.setViewportSize(vp);
   for (const [id, h, ti] of links) {
-    // /connect is a page of its own for the phone app, drawn outside the app shell with its own links, so only the browser's Back applies to it
+    if (only && h !== only) continue;
+    // /connect is a page of its own for the phone app, drawn outside the app shell with its own links, so it keeps its own Back to sign in link and is only checked to open
     const standalone = h === '/connect';
-    for (const how of standalone ? ['history'] : sz === 'desktop' ? ['arrow', 'crumb', 'escape', 'history'] : ['arrow']) {
+    for (const how of standalone ? ['shown'] : sz === 'desktop' ? ['arrow', 'crumb', 'escape', 'history'] : ['arrow']) {
       await page.goto(base + '/settings?tab=' + id); await page.waitForSelector('.settingstabs', { timeout: 60000 });
       await page.click(`#settab-${id} a.settinglink[href="${h}"]`);
       const path = new URL(h, base).pathname;
-      if (!standalone) { try { await page.waitForSelector('.settrail', { timeout: 15000 }); } catch { check(false, `${sz} ${h}: no trail`); continue; } }
-      else { await page.waitForSelector('#server-form'); await page.screenshot({ path: `${out}/${sz}-page-${id}-${slug(h)}.png` }); }
+      if (!standalone) { try { await page.waitForSelector('.settrail', { timeout: 15000 }); } catch { check(false, `${sz} ${h}: no trail at ${page.url()}`); await page.screenshot({ path: `${out}/fail-${slug(h)}.png` }); continue; } }
+      else { await page.waitForSelector('#server-form'); await page.screenshot({ path: `${out}/${sz}-page-${id}-${slug(h)}.png` }); ok++; continue; }
       await page.waitForTimeout(300);
       const crumbs = (await page.locator('.settrail .en-crumbs li').allInnerTexts()).map((x) => x.trim());
       if (how === 'arrow') {
