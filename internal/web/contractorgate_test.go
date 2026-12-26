@@ -44,7 +44,7 @@ func TestAContractorReachesOnlyTheWork(t *testing.T) {
 		{http.MethodGet, "/time"}, {http.MethodGet, "/time-off"}, {http.MethodGet, "/workload"},
 		{http.MethodGet, "/people"}, {http.MethodGet, "/people/abc"}, {http.MethodPost, "/people/abc/contractor"},
 		{http.MethodPost, "/people/abc/avatar"}, {http.MethodGet, "/teams"}, {http.MethodGet, "/rules"},
-		{http.MethodGet, "/integrations"}, {http.MethodGet, "/agents"}, {http.MethodGet, "/settings"},
+		{http.MethodGet, "/integrations"}, {http.MethodPost, "/account/tokens"}, {http.MethodPost, "/account/tokens/halyard"}, {http.MethodPost, "/account/tokens/abc/revoke"}, {http.MethodGet, "/agents"}, {http.MethodGet, "/settings"},
 		{http.MethodGet, "/assets"}, {http.MethodGet, "/parts"}, {http.MethodGet, "/plant"}, {http.MethodGet, "/canvas"},
 		{http.MethodGet, "/templates"}, {http.MethodGet, "/import"}, {http.MethodGet, "/audit"}, {http.MethodGet, "/scan"},
 		{http.MethodGet, "/departments/request"}, {http.MethodGet, "/outbox"}, {http.MethodGet, "/ops/jobs"},

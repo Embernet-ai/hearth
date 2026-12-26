@@ -37,6 +37,10 @@ func contractorMayReach(r *http.Request) bool {
 	if r.Method == http.MethodGet && path == "/api/search" {
 		return true
 	}
+	// A contractor works in their folder and does not use the API, so personal tokens are not theirs to make.
+	if path == "/account/tokens" || strings.HasPrefix(path, "/account/tokens/") {
+		return false
+	}
 	for _, prefix := range contractorPrefixes {
 		if path == prefix || strings.HasPrefix(path, strings.TrimSuffix(prefix, "/")+"/") ||
 			(strings.HasSuffix(prefix, "/") && strings.HasPrefix(path, prefix)) {

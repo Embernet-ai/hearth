@@ -297,6 +297,47 @@ func (s *Service) Tokens(ctx context.Context, orgID string) ([]*Token, error) {
 	return out, rows.Err()
 }
 
+// TokensOf lists the live personal API tokens of one person, and only theirs. Phone devices are not listed: they are the
+// phone's own sign-in, ended from Notification settings.
+func (s *Service) TokensOf(ctx context.Context, orgID, principalID string) ([]*Token, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT t.id::text, COALESCE(p.display_name,''), t.name, t.scopes, t.created_at, t.last_used_at, t.expires_at
+		FROM api_tokens t
+		JOIN principals p ON p.id = t.principal_id
+		WHERE t.org_id = $1 AND t.principal_id = $2 AND t.kind = 'api' AND t.revoked_at IS NULL
+		ORDER BY t.created_at DESC`, orgID, principalID)
+	if err != nil {
+		return nil, fmt.Errorf("api: list own tokens: %w", err)
+	}
+	defer rows.Close()
+
+	var out []*Token
+	for rows.Next() {
+		t := &Token{OrgID: orgID, PrincipalID: principalID}
+		if err := rows.Scan(&t.ID, &t.OwnerName, &t.Name, &t.Scopes, &t.CreatedAt, &t.LastUsedAt, &t.ExpiresAt); err != nil {
+			return nil, fmt.Errorf("api: scan own token: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// RevokeOwn stops one of a person's own tokens. Somebody else's token, or one that is already revoked, is ErrNotFound, so
+// the answer never says whether a token id exists for another person.
+func (s *Service) RevokeOwn(ctx context.Context, orgID, principalID, id string) error {
+	ct, err := s.db.Exec(ctx,
+		`UPDATE api_tokens SET revoked_at=now()
+		 WHERE id::text=$1 AND org_id=$2 AND principal_id=$3 AND kind='api' AND revoked_at IS NULL`,
+		id, orgID, principalID)
+	if err != nil {
+		return fmt.Errorf("api: revoke own: %w", err)
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // Authenticate resolves a bearer token to a caller.
 //
 // The principal's status is checked here on every call, not cached. Somebody
