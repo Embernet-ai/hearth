@@ -431,9 +431,15 @@ func from(r *http.Request) *Caller {
 
 func (s *Service) whoami(w http.ResponseWriter, r *http.Request) {
 	c := from(r)
+	// staff says whether this person signs in with a Fireball address; clients that show results from the company's own apps (Halyard's search)
+	// ask here and show them to staff only.
+	var staff bool
+	if err := s.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM user_identities WHERE principal_id = $1 AND (lower(email::text) LIKE '%@fireballz.ai' OR lower(email::text) LIKE '%@embernet.ai'))`, c.PrincipalID).Scan(&staff); err != nil {
+		staff = false
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"principal_id": c.PrincipalID, "name": c.Name,
-		"org_id": c.OrgID, "scopes": c.Scopes,
+		"org_id": c.OrgID, "scopes": c.Scopes, "staff": staff,
 	})
 }
 
