@@ -2579,8 +2579,9 @@
         var was = st.netOff; st.netOff = state === "offline";
         if (state === "offline") { st.offlineSeen = true; st.status = "Offline. " + (n ? n + " edit" + (n === 1 ? " is" : "s are") + " kept on this device and sync when you are back." : "Edits you make are kept on this device and sync when you are back."); }
         else if (st.offlineSeen && state === "syncing") { st.status = "Back online. Syncing " + n + " edit" + (n === 1 ? "" : "s") + "."; }
+        else if (state === "syncing") { st.status = "Saving..."; }
         else if (st.offlineSeen && state === "online") { st.offlineSeen = false; st.status = "Back online. Everything is synced."; }
-        else if (was) { st.status = ""; }
+        else if (was || st.status === "Saving...") { st.status = "All changes saved"; setTimeout(function () { if (st.status === "All changes saved") { st.status = ""; draw(); } }, 2500); }
         draw();
       }
     });
