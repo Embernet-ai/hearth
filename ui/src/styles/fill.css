@@ -368,3 +368,9 @@ main.fill > section.card > .card { margin-top: 0; }
 /* Tools grouped under their headings: a heading carries what the group gets a person, and each group is its own grid of equal tiles */
 main[data-screen='tools'] .toolgroup { margin: var(--s-5) 0 var(--s-3); font-size: var(--t-md); }
 main[data-screen='tools'] .toolspage > h1 + .toolsgrid { margin-top: var(--s-3); }
+
+/* The way back from a page Settings opened (components/SettingsTrail.svelte): an arrow and "Settings / Work tools / Tags". */
+.settrail { display: flex; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-3); padding-bottom: var(--s-2); border-bottom: 1px solid var(--line); }
+.settrail-back { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted); text-decoration: none; flex: none; }
+.settrail-back:hover, .settrail-back:focus-visible { background: var(--hover); color: var(--fg); }
+.settrail .en-crumbs { min-width: 0; font-size: var(--t-sm); }
