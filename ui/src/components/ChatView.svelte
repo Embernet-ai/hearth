@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { halyardAsked } from '../lib/halyardembed';
   import { clock as companyClock, dayKey, dateOnly, stamp as companyStamp } from '../lib/companytime';
   import Avatar from './Avatar.svelte';
   // The channel: a rail of channels with unread counts, the conversation with threads, reactions, media, GIFs and link previews, and
@@ -180,8 +179,6 @@
   // Who is in the room, kept fresh after an add or a remove without reloading the page.
   let memberNow: any[] | null = $state(null);
   $effect(() => { chId; memberNow = null; renaming = false; });
-  // In Halyard on a computer, a conversation opens ready to type in, as a chat window does. A phone keeps its keyboard down until a tap.
-  $effect(() => { chId; if (halyardAsked && ta && typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches) tick().then(() => ta?.focus()); });
   // a huddle going on in this conversation, looked for when it opens and every twenty seconds while it stays open
   let huddle: any = $state(null);
   $effect(() => {
