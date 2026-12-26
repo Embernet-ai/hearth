@@ -123,6 +123,8 @@ type Service struct {
 	// vord keeps the person's Vord tokens for EmberOPS; nil unless that
 	// back end is on. See vordtokens.go.
 	vord *VordTokens
+	// vordBearer takes a Vord access token as a bearer for Halyard; nil leaves only Hearth API tokens. See vordbearer.go.
+	vordBearer *VordBearer
 }
 
 // New returns a session service. secure=false is only for local HTTP; it drops

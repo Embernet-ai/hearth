@@ -40,7 +40,12 @@ func (s *Service) BearerLogin(v BearerResolver, prefixes []string, next http.Han
 			next.ServeHTTP(w, r)
 			return
 		}
-		org, principal, canWrite, err := v.Resolve(r.Context(), h)
+		resolve := v.Resolve
+		// A Vord access token is a JWT; a Hearth API token never starts this way.
+		if s.vordBearer != nil && strings.HasPrefix(h, "Bearer eyJ") {
+			resolve = s.vordBearer.Resolve
+		}
+		org, principal, canWrite, err := resolve(r.Context(), h)
 		switch {
 		case errors.Is(err, ErrNoBearer):
 			w.Header().Set("WWW-Authenticate", `Bearer realm="hearth"`)

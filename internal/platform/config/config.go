@@ -212,7 +212,9 @@ type Config struct {
 	// person sign-in off (agent tokens keep working). MCPPublicURL is where
 	// clients are told this resource lives; empty means PublicBaseURL.
 	// MCPRequiredRole is the realm role a person needs to reach it at all.
-	MCPAudience     string
+	MCPAudience string
+	// HalyardAudience is the audience Halyard's Vord access token carries (HEARTH_HALYARD_AUDIENCE, default hearth-halyard when Vord sign-in is on).
+	HalyardAudience string
 	MCPPublicURL    *url.URL
 	MCPRequiredRole string
 	// The assistant inside Hearth talks to a model the customer runs, over the OpenAI-compatible API. Empty AssistantBaseURL
@@ -589,6 +591,10 @@ func Load() (*Config, error) {
 	cfg.TrustedProxies = splitList(os.Getenv("HEARTH_TRUSTED_PROXIES"))
 	cfg.MCPAudience = strings.TrimSpace(os.Getenv("HEARTH_MCP_AUDIENCE"))
 	cfg.MCPRequiredRole = strings.TrimSpace(os.Getenv("HEARTH_MCP_REQUIRED_ROLE"))
+	cfg.HalyardAudience = strings.TrimSpace(os.Getenv("HEARTH_HALYARD_AUDIENCE"))
+	if cfg.HalyardAudience == "" && cfg.OIDCIssuer != "" {
+		cfg.HalyardAudience = "hearth-halyard"
+	}
 	cfg.AssistantBaseURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_BASE_URL")), "/")
 	cfg.AssistantModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_MODEL"))
 	cfg.LiveKitURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_LIVEKIT_URL")), "/")
