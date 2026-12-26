@@ -168,8 +168,40 @@ type OIDC struct {
 	secure   bool
 	// OnSignIn, when set, runs after the identity is linked to a person and before the session starts, for what has
 	// to exist before that person's first page: with the EmberOPS back end, their User and Employee there. It must
-	// not fail the sign-in; whatever it cannot do it logs.
+	// not fail the sign-in; whatever it cannot do it logs. The sign-in waits for it no longer than SignInGrace (see
+	// runOnSignIn): a slow back end finishes in the background and never holds the person on the sign-in page.
 	OnSignIn func(ctx context.Context, orgID, principalID string)
+	// SignInGrace is how long the sign-in waits on OnSignIn. Zero means DefaultSignInGrace.
+	SignInGrace time.Duration
+}
+
+// DefaultSignInGrace is how long a sign-in waits for OnSignIn before it carries on and lets the hook finish behind it. A back end that
+// answers well inside it (the usual case) is still done before the first page; one that is down or slow cannot make the person wait
+// for the hook's own timeout, which is what made a first sign-in answer in 21 s and Chat open on "Hearth took too long to answer".
+const DefaultSignInGrace = 2 * time.Second
+
+// runOnSignIn runs OnSignIn and waits for it at most SignInGrace. The hook keeps running after that on a context that is not tied to the
+// request, so the work still completes (the hook sets its own timeout) while the person is already in.
+func (o *OIDC) runOnSignIn(ctx context.Context, orgID, principalID string) {
+	if o.OnSignIn == nil {
+		return
+	}
+	grace := o.SignInGrace
+	if grace <= 0 {
+		grace = DefaultSignInGrace
+	}
+	done := make(chan struct{})
+	bg := context.WithoutCancel(ctx)
+	go func() {
+		defer close(done)
+		o.OnSignIn(bg, orgID, principalID)
+	}()
+	t := time.NewTimer(grace)
+	defer t.Stop()
+	select {
+	case <-done:
+	case <-t.C:
+	}
 }
 
 // NewOIDC performs discovery against the issuer.
@@ -410,9 +442,7 @@ func (o *OIDC) Callback(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			return err
 		}
 	}
-	if o.OnSignIn != nil {
-		o.OnSignIn(ctx, orgID, principalID)
-	}
+	o.runOnSignIn(ctx, orgID, principalID)
 	if o.svc.VordTokensEnabled() {
 		return o.svc.CreateWithTokens(ctx, w, r, orgID, principalID, token)
 	}

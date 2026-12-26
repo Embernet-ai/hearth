@@ -824,6 +824,7 @@ func (s *Server) chatTouched(r *http.Request) {
 
 func (s *Server) chatChannels(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
+	s.ensureChat(r.Context(), id.OrgID, id.PrincipalID)
 	var list []*channels.Channel
 	var err error
 	if r.URL.Query().Get("archived") == "1" {
