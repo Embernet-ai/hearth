@@ -7,7 +7,7 @@ entries:
       embernet.ai/publish: "true"
     apiVersion: v2
     appVersion: "15"
-    created: "2026-12-26T04:28:57.598710786Z"
+    created: "2026-12-26T13:57:15.091773487Z"
     dependencies:
     - condition: garage.enabled
       name: garage
@@ -156,6 +156,44 @@ entries:
     - https://embernet-ai.github.io/hearth/emberops-0.4.1.tgz
     version: 0.4.1
   hearth:
+  - annotations:
+      artifacthub.io/category: integration-delivery
+      artifacthub.io/images: |
+        - name: hearth
+          image: ghcr.io/embernet-ai/hearth-community:2.56.80
+      artifacthub.io/license: LicenseRef-EmberNet-Source-1.0
+      artifacthub.io/links: |
+        - name: Hearth
+          url: https://embernet.ai/hearth.html
+        - name: Source
+          url: https://github.com/Embernet-ai/hearth
+      catalog.cattle.io/display-name: Hearth
+      catalog.cattle.io/type: cluster-template
+    apiVersion: v2
+    appVersion: 2.56.80
+    created: "2026-12-26T13:57:15.096471061Z"
+    dependencies:
+    - condition: garage.enabled
+      name: garage
+      repository: https://embernet-ai.github.io/garage/
+      version: 0.1.8
+    description: Hearth, the free workspace that does everything Google Workspace
+      does on your own hardware, plus tasks, a sales CRM, Schedule & Time, and training.
+      One menu, one chat with meetings, and one search that answers from your own
+      documents.
+    digest: 496210fac0ce4b48670cc9c4ac4fe684d00e715db996a8a24ffa629bf667212e
+    home: https://embernet.ai/hearth.html
+    icon: https://embernet-ai.github.io/hearth/icon.png
+    maintainers:
+    - email: patrick@fireballz.ai
+      name: Patrick Ryan
+    name: hearth
+    sources:
+    - https://github.com/Embernet-ai/hearth
+    type: application
+    urls:
+    - https://embernet-ai.github.io/hearth/hearth-2.56.80.tgz
+    version: 2.56.80
   - annotations:
       artifacthub.io/category: integration-delivery
       artifacthub.io/images: |
@@ -6021,6 +6059,54 @@ entries:
       artifacthub.io/category: ai-machine-learning
       artifacthub.io/images: |
         - name: hearth
+          image: ghcr.io/embernet-ai/hearth-community:2.56.80
+      artifacthub.io/license: LicenseRef-EmberNet-Source-1.0
+      artifacthub.io/links: |
+        - name: Hearth
+          url: https://embernet.ai/hearth.html
+        - name: Source
+          url: https://github.com/Embernet-ai/hearth
+      catalog.cattle.io/display-name: Hearth with Private AI
+      catalog.cattle.io/type: cluster-template
+      embernet.ai/category: AI
+      embernet.ai/publisher: EmberNet
+    apiVersion: v2
+    appVersion: 2.56.80
+    created: "2026-12-26T13:57:15.100744194Z"
+    dependencies:
+    - name: hearth
+      repository: file://../hearth
+      version: 2.56.80
+    - name: embernet-private-model
+      repository: https://embernet-ai.github.io/flux-helm-charts/
+      version: '>=0.3.0'
+    description: Hearth with Private AI. The whole free workspace, plus an assistant
+      that runs on your own GPU and answers from your own tasks, documents and chat
+      with the sources cited. Nothing leaves your building.
+    digest: 9592ed9bafc5dacecd75113e1ae76509bae991e27d048065b8d6bfb9d64dc526
+    home: https://embernet.ai/hearth.html
+    icon: https://embernet-ai.github.io/hearth/icon.png
+    keywords:
+    - hearth
+    - workspace
+    - ai
+    - private ai
+    - gpu
+    - self-hosted
+    maintainers:
+    - email: patrick@fireballz.ai
+      name: Patrick Ryan
+    name: hearth-private-ai
+    sources:
+    - https://github.com/Embernet-ai/hearth
+    type: application
+    urls:
+    - https://embernet-ai.github.io/hearth/hearth-private-ai-2.56.80.tgz
+    version: 2.56.80
+  - annotations:
+      artifacthub.io/category: ai-machine-learning
+      artifacthub.io/images: |
+        - name: hearth
           image: ghcr.io/embernet-ai/hearth-community:2.56.79
       artifacthub.io/license: LicenseRef-EmberNet-Source-1.0
       artifacthub.io/links: |
@@ -11192,4 +11278,4 @@ entries:
     urls:
     - https://embernet-ai.github.io/hearth/hearth-private-ai-2.46.0.tgz
     version: 2.46.0
-generated: "2026-12-26T04:28:57.596598081Z"
+generated: "2026-12-26T13:57:15.089284278Z"
