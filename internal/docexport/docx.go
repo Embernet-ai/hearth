@@ -185,8 +185,26 @@ func (d *docxOut) image(n *Node) string {
 	id := d.rel("image", "media/"+name, false)
 	d.docPrID++
 	cx, cy := int64(wIn*emuIn), int64(hIn*emuIn)
-	return fmt.Sprintf(`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="%d" cy="%d"/><wp:docPr id="%d" name="Picture %d" descr="%s"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="%d" name="%s"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="%s"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`,
-		cx, cy, d.docPrID, d.docPrID, xmlText(n.str("alt")), d.docPrID, name, id, cx, cy)
+	pic := fmt.Sprintf(`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="%d" name="%s"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="%s"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>`, d.docPrID, name, id, cx, cy)
+	doc := fmt.Sprintf(`<wp:docPr id="%d" name="Picture %d" descr="%s"/>`, d.docPrID, d.docPrID, xmlText(n.str("alt")))
+	if wrap := n.str("wrap"); wrap != "" && wrap != "inline" {
+		// a picture that floats keeps floating: text runs around it, over it or under it the way the page set it
+		align, wrapEl, behind := "left", `<wp:wrapSquare wrapText="bothSides"/>`, 0
+		switch wrap {
+		case "right":
+			align = "right"
+		case "break":
+			wrapEl = `<wp:wrapTopAndBottom/>`
+			align = "center"
+		case "behind":
+			wrapEl, behind = `<wp:wrapNone/>`, 1
+		case "front":
+			wrapEl = `<wp:wrapNone/>`
+		}
+		return fmt.Sprintf(`<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="251658240" behindDoc="%d" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:align>%s</wp:align></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="%d" cy="%d"/><wp:effectExtent l="0" t="0" r="0" b="0"/>%s%s<wp:cNvGraphicFramePr/>%s</wp:anchor></w:drawing></w:r>`,
+			behind, align, cx, cy, wrapEl, doc, pic)
+	}
+	return fmt.Sprintf(`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="%d" cy="%d"/>%s%s%s</wp:inline></w:drawing></w:r>`, cx, cy, doc, `<wp:cNvGraphicFramePr/>`, pic)
 }
 
 // the paragraph properties Documents keeps beyond alignment: keep with next, keep lines together, single lines allowed, a border and a shade,
@@ -355,13 +373,13 @@ func (d *docxOut) list(n *Node, level int, doc *Node) {
 func (d *docxOut) block(n *Node, doc *Node) {
 	switch n.Type {
 	case "paragraph":
-		fmt.Fprintf(&d.body, `<w:p><w:pPr>%s%s%s</w:pPr>%s</w:p>`, paraKeep(n), paraBox(n), jc(n), d.runs(n, false, 0))
+		fmt.Fprintf(&d.body, `<w:p><w:pPr>%s%s%s%s</w:pPr>%s</w:p>`, paraKeep(n), paraBox(n), paraSpacing(n), jc(n), d.runs(n, false, 0))
 	case "heading":
 		lv := int(n.num("level", 1))
 		if lv < 1 || lv > 6 {
 			lv = 1
 		}
-		fmt.Fprintf(&d.body, `<w:p><w:pPr><w:pStyle w:val="Heading%d"/>%s%s%s</w:pPr>%s</w:p>`, lv, paraKeep(n), paraBox(n), jc(n), d.runs(n, false, 0))
+		fmt.Fprintf(&d.body, `<w:p><w:pPr><w:pStyle w:val="Heading%d"/>%s%s%s%s</w:pPr>%s</w:p>`, lv, paraKeep(n), paraBox(n), paraSpacing(n), jc(n), d.runs(n, false, 0))
 	case "codeBlock":
 		for _, l := range strings.Split(plain(n), "\n") {
 			fmt.Fprintf(&d.body, `<w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr><w:r><w:t xml:space="preserve">%s</w:t></w:r></w:p>`, xmlText(l))
@@ -427,6 +445,27 @@ func (d *docxOut) table(n *Node, doc *Node) {
 		return
 	}
 	wide := int(d.contentIn*twip) / cols
+	// the widths the columns were given: a cell that carries them sets its columns, the rest share what is left of the line
+	widths := make([]int, cols)
+	for _, r := range n.Content {
+		at := 0
+		for _, c := range r.Content {
+			span := int(c.num("colspan", 1))
+			if cw, ok := c.Attrs["colwidth"].([]any); ok && len(cw) == span {
+				for i, v := range cw {
+					if px, ok := v.(float64); ok && px > 0 && at+i < cols && widths[at+i] == 0 {
+						widths[at+i] = int(px * 15)
+					}
+				}
+			}
+			at += span
+		}
+	}
+	for i := range widths {
+		if widths[i] == 0 {
+			widths[i] = wide
+		}
+	}
 	tj := ""
 	if a := n.str("talign"); a == "center" || a == "right" {
 		tj = `<w:jc w:val="` + a + `"/>`
@@ -441,18 +480,26 @@ func (d *docxOut) table(n *Node, doc *Node) {
 	}
 	d.body.WriteString(`</w:tblBorders></w:tblPr><w:tblGrid>`)
 	for i := 0; i < cols; i++ {
-		fmt.Fprintf(&d.body, `<w:gridCol w:w="%d"/>`, wide)
+		fmt.Fprintf(&d.body, `<w:gridCol w:w="%d"/>`, widths[i])
 	}
 	d.body.WriteString(`</w:tblGrid>`)
 	for _, r := range n.Content {
 		d.body.WriteString(`<w:tr>`)
+		at := 0
 		for _, c := range r.Content {
 			span := int(c.num("colspan", 1))
-			pr := fmt.Sprintf(`<w:tcW w:w="%d" w:type="dxa"/>`, wide*span)
+			cw := 0
+			for i := 0; i < span && at+i < cols; i++ {
+				cw += widths[at+i]
+			}
+			at += span
+			pr := fmt.Sprintf(`<w:tcW w:w="%d" w:type="dxa"/>`, cw)
 			if span > 1 {
 				pr += fmt.Sprintf(`<w:gridSpan w:val="%d"/>`, span)
 			}
-			if c.Type == "tableHeader" {
+			if sh := c.str("shade"); safeColor(sh) {
+				pr += `<w:shd w:val="clear" w:color="auto" w:fill="` + strings.ToUpper(sh[1:]) + `"/>`
+			} else if c.Type == "tableHeader" {
 				pr += `<w:shd w:val="clear" w:color="auto" w:fill="F1F3F4"/>`
 			}
 			if px, ok := c.Attrs["pad"].(float64); ok && px >= 0 {
@@ -466,7 +513,7 @@ func (d *docxOut) table(n *Node, doc *Node) {
 			wrote := false
 			for _, p := range c.Content {
 				if p.Type == "paragraph" || p.Type == "heading" {
-					fmt.Fprintf(&d.body, `<w:p><w:pPr>%s</w:pPr>%s</w:p>`, jc(p), d.runs(p, c.Type == "tableHeader", 0))
+					fmt.Fprintf(&d.body, `<w:p><w:pPr>%s%s%s</w:pPr>%s</w:p>`, paraBox(p), paraSpacing(p), jc(p), d.runs(p, c.Type == "tableHeader", 0))
 					wrote = true
 				} else {
 					d.block(p, doc)

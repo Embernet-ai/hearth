@@ -2,6 +2,7 @@ package docexport
 
 import (
 	"fmt"
+	"math"
 	"path"
 	"regexp"
 	"strconv"
@@ -9,19 +10,23 @@ import (
 )
 
 type docxIn struct {
-	b        *builder
-	files    zipFiles
-	rels     map[string]string // id to target
-	styles   map[string]string // style id to lower case name
-	numFmt   map[string]map[int]string
-	notes    map[string]string
-	pending  []*Node // blocks of the document so far
-	secStart int
-	page     map[string]any
-	hdr, ftr [3]string // default, first, even
-	titlePg  bool
-	evenOdd  bool
-	color    string
+	b         *builder
+	files     zipFiles
+	rels      map[string]string // id to target
+	styles    map[string]string // style id to lower case name
+	numFmt    map[string]map[int]string
+	notes     map[string]string
+	pending   []*Node // blocks of the document so far
+	secStart  int
+	page      map[string]any
+	hdr, ftr  [3]string // default, first, even
+	titlePg   bool
+	evenOdd   bool
+	color     string
+	sty       *dxStyles
+	curStyle  string  // the paragraph style of the paragraph being read
+	contentIn float64 // inches between the margins, for a picture's share of the line
+	extra     []*Node // blocks a paragraph carried (the words of a text box) that follow it
 }
 
 var headingStyle = regexp.MustCompile(`^heading\s*([1-6])`)
@@ -129,7 +134,7 @@ func (d *docxIn) inline(p *el, marks []Mark, out *[]*Node, brk *bool, colBrk *bo
 	for _, k := range p.kids {
 		switch k.name {
 		case "r":
-			ms := append(append([]Mark{}, marks...), d.marksOf(k.find("rPr"))...)
+			ms := append(append([]Mark{}, marks...), d.marksOf(d.sty.rprFor(k.find("rPr"), d.curStyle, k.find("rPr").find("rStyle").a("val")))...)
 			var text strings.Builder
 			flush := func() {
 				if text.Len() > 0 {
@@ -137,7 +142,8 @@ func (d *docxIn) inline(p *el, marks []Mark, out *[]*Node, brk *bool, colBrk *bo
 					text.Reset()
 				}
 			}
-			for _, c := range k.kids {
+			var handle func(c *el)
+			handle = func(c *el) {
 				switch c.name {
 				case "t":
 					for _, t := range c.kids {
@@ -157,28 +163,27 @@ func (d *docxIn) inline(p *el, marks []Mark, out *[]*Node, brk *bool, colBrk *bo
 						flush()
 						*out = append(*out, &Node{Type: "hardBreak"})
 					}
-				case "drawing", "pict":
-					flush()
-					if blip := c.deep("blip"); blip != nil {
-						if target := d.rel(blip.a("embed")); target != "" {
-							if data, ok := d.files[target]; ok {
-								alt := ""
-								if dp := c.deep("docPr"); dp != nil {
-									alt = dp.a("descr")
-								}
-								if img := d.b.picture(path.Base(target), "", data); img != nil {
-									if alt != "" {
-										img.Attrs["alt"] = alt
-									}
-									*out = append(*out, img)
-								}
-							}
+				case "AlternateContent":
+					// Word and LibreOffice wrap a picture or a text box in a choice and a fallback; the choice is the one to read
+					if ch := c.find("Choice"); ch != nil {
+						for _, x := range ch.kids {
+							handle(x)
+						}
+					} else if fb := c.find("Fallback"); fb != nil {
+						for _, x := range fb.kids {
+							handle(x)
 						}
 					}
+				case "drawing", "pict":
+					flush()
+					d.drawing(c, out)
 				case "footnoteReference":
 					flush()
 					*out = append(*out, &Node{Type: "footnote", Attrs: map[string]any{"text": d.notes[c.a("id")]}})
 				}
+			}
+			for _, c := range k.kids {
+				handle(c)
 			}
 			flush()
 		case "hyperlink":
@@ -187,7 +192,7 @@ func (d *docxIn) inline(p *el, marks []Mark, out *[]*Node, brk *bool, colBrk *bo
 				ms = append(append([]Mark{}, marks...), Mark{Type: "link", Attrs: map[string]any{"href": href}})
 			}
 			d.inline(k, ms, out, brk, colBrk)
-		case "fldSimple", "smartTag", "ins", "sdt", "sdtContent":
+		case "fldSimple", "smartTag", "ins", "sdt", "sdtContent", "moveTo":
 			d.inline(k, marks, out, brk, colBrk)
 		}
 	}
@@ -200,6 +205,7 @@ type docxPara struct {
 	pageBrk bool
 	colBrk  bool
 	sect    *el
+	extra   []*Node
 }
 
 func (d *docxIn) para(p *el) docxPara {
@@ -207,7 +213,11 @@ func (d *docxIn) para(p *el) docxPara {
 	ppr := p.find("pPr")
 	var inl []*Node
 	var brk, colBrk bool
+	prevExtra, prevStyle := d.extra, d.curStyle
+	d.extra, d.curStyle = nil, ppr.find("pStyle").a("val")
 	d.inline(p, nil, &inl, &brk, &colBrk)
+	out.extra = d.extra
+	d.extra, d.curStyle = prevExtra, prevStyle
 	out.pageBrk = brk || ppr.find("pageBreakBefore") != nil
 	out.colBrk = colBrk
 	typ, attrs := "paragraph", map[string]any{}
@@ -278,6 +288,8 @@ func (d *docxIn) para(p *el) docxPara {
 	case "both", "distribute":
 		attrs["textAlign"] = "justify"
 	}
+	listPara := ppr.find("numPr").find("numId").a("val") != "" && ppr.find("numPr").find("numId").a("val") != "0"
+	d.sty.paraLayout(ppr, ppr.find("pStyle").a("val"), listPara, attrs)
 	n := &Node{Type: typ, Content: inl}
 	if len(attrs) > 0 {
 		n.Attrs = attrs
@@ -363,6 +375,7 @@ func (d *docxIn) blocks(parent *el) []*Node {
 				if !(empty && (p.pageBrk || p.colBrk) && p.sect == nil) {
 					out = append(out, p.node)
 				}
+				out = append(out, p.extra...)
 			}
 			if p.colBrk {
 				flushList()
@@ -429,12 +442,42 @@ func (d *docxIn) table(t *el) *Node {
 			tbl.Attrs["twidth"] = v / 50
 		}
 	}
+	// the column widths Word set, in pixels the way the editor keeps them
+	var grid []float64
+	for _, gc := range t.find("tblGrid").all("gridCol") {
+		w, _ := atof(gc.a("w"))
+		grid = append(grid, math.Round(w/15))
+	}
 	for _, tr := range t.all("tr") {
 		row := &Node{Type: "tableRow"}
+		col := 0
 		for _, tc := range tr.all("tc") {
 			cell := &Node{Type: "tableCell"}
+			span := 1
 			if gs, err := strconv.Atoi(tc.find("tcPr").find("gridSpan").a("val")); err == nil && gs > 1 {
 				cell.Attrs = map[string]any{"colspan": float64(gs)}
+				span = gs
+			}
+			if len(grid) >= col+span {
+				ws := make([]any, span)
+				sum := 0.0
+				for i := range ws {
+					ws[i] = grid[col+i]
+					sum += grid[col+i]
+				}
+				if sum > 0 {
+					if cell.Attrs == nil {
+						cell.Attrs = map[string]any{}
+					}
+					cell.Attrs["colwidth"] = ws
+				}
+			}
+			col += span
+			if c := hex(tc.find("tcPr").find("shd").a("fill")); c != "" && c != "#ffffff" {
+				if cell.Attrs == nil {
+					cell.Attrs = map[string]any{}
+				}
+				cell.Attrs["shade"] = c
 			}
 			setCell := func(k string, v any) {
 				if cell.Attrs == nil {
@@ -451,11 +494,24 @@ func (d *docxIn) table(t *el) *Node {
 			if l, err := strconv.ParseFloat(tc.find("tcPr").find("tcMar").find("left").a("w"), 64); err == nil && l >= 0 && l/15 <= 40 {
 				setCell("pad", l/15)
 			}
-			sub := &docxIn{b: d.b, files: d.files, rels: d.rels, styles: d.styles, numFmt: d.numFmt, notes: d.notes}
+			sub := &docxIn{b: d.b, files: d.files, rels: d.rels, styles: d.styles, numFmt: d.numFmt, notes: d.notes, sty: d.sty, contentIn: d.contentIn}
 			blocks := sub.blocks(tc)
 			for _, bl := range blocks {
-				if bl.Type == "paragraph" || bl.Type == "heading" {
-					cell.Content = append(cell.Content, &Node{Type: "paragraph", Content: bl.Content})
+				switch bl.Type {
+				case "paragraph", "heading":
+					pa := map[string]any{}
+					for k, v := range bl.Attrs {
+						if k != "level" {
+							pa[k] = v
+						}
+					}
+					if len(pa) == 0 {
+						pa = nil
+					}
+					cell.Content = append(cell.Content, &Node{Type: "paragraph", Attrs: pa, Content: bl.Content})
+				case "bulletList", "orderedList", "table", "image":
+					// a list or a table in a cell stays where Word put it
+					cell.Content = append(cell.Content, bl)
 				}
 			}
 			if len(cell.Content) == 0 {
@@ -484,9 +540,24 @@ func (d *docxIn) barText(part string) string {
 	}
 	var s strings.Builder
 	var walk func(e *el)
+	// the number Word stored as the answer of a page field is not text: {page} stands for the field, so its stored answer is skipped
+	field, skip := false, false
 	walk = func(e *el) {
 		switch e.name {
+		case "fldChar":
+			switch e.a("fldCharType") {
+			case "begin":
+				field, skip = false, false
+			case "separate":
+				skip = field
+			case "end":
+				field, skip = false, false
+			}
+			return
 		case "t":
+			if skip {
+				return
+			}
 			for _, k := range e.kids {
 				s.WriteString(k.text)
 			}
@@ -498,8 +569,10 @@ func (d *docxIn) barText(part string) string {
 			}
 			if strings.Contains(in.String(), "NUMPAGES") {
 				s.WriteString("{pages}")
+				field = true
 			} else if strings.Contains(in.String(), "PAGE") {
 				s.WriteString("{page}")
+				field = true
 			}
 			return
 		case "fldSimple":
@@ -540,7 +613,9 @@ func FromDOCX(data []byte) (*Result, error) {
 	}
 	d := &docxIn{b: &builder{}, files: files, styles: map[string]string{}, numFmt: map[string]map[int]string{}, notes: map[string]string{}}
 	d.rels = d.relsOf("word/document.xml")
+	d.contentIn = contentWidthOf(root.find("body").find("sectPr"))
 	if sx, err := parseXML(files["word/styles.xml"]); err == nil {
+		d.sty = readStyles(sx)
 		for _, s := range sx.all("style") {
 			if n := s.find("name"); n != nil {
 				d.styles[s.a("styleId")] = strings.ToLower(n.a("val"))
