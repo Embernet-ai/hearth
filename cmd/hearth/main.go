@@ -12,6 +12,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/moxadmin"
 	"github.com/Embernet-ai/hearth/internal/remotearchive"
 	"log/slog"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"os"
