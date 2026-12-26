@@ -111,12 +111,13 @@
   const eyeOf = (row: any) => eye[row?.Doc?.ID] ?? !!row?.Eye?.On;
   async function flipEye(id: string, now: boolean) {
     const to = !now;
-    eye[id] = to;
     try {
       const r = await fetch('/documents/' + id + '/eyeball', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ on: to ? '1' : '0' }).toString() });
       if (!r.ok) throw new Error(String(r.status));
+      // The button says what the server saved, so it changes once the save is answered. A new object makes the page redraw it at once.
+      eye = { ...eye, [id]: to };
     } catch {
-      delete eye[id];
+      eye = Object.fromEntries(Object.entries(eye).filter(([k]) => k !== id));
     }
   }
   async function toggleDone(ev: MouseEvent, id: string, status: string) {
