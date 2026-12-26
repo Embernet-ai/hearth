@@ -94,6 +94,9 @@ type Strict interface{ Strict() }
 
 // kindFor finds the Kind that edits a document: "<kind>:<body_format>" first, then the document kind alone.
 func (e *Engine) kindFor(kind, format string) Kind {
+	if format == "sealed" {
+		return nil // an encrypted document is edited only in its owner's browser: the server holds ciphertext, not text to merge
+	}
 	if k := e.kinds[kind+":"+format]; k != nil {
 		return k
 	}

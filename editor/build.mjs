@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 const bundles = [
   { entry: 'src/editor.js', out: '../internal/web/static/editor.js', lic: '../internal/web/static/editor-licenses.txt', what: 'rich-text editor' },
-  { entry: 'src/richdoc.js', out: '../internal/web/static/richdoc.js', lic: '../internal/web/static/richdoc-licenses.txt', what: 'Documents editor' },
+  { entry: 'src/richdoc-entry.js', out: '../internal/web/static/richdoc.js', lic: '../internal/web/static/richdoc-licenses.txt', what: 'Documents editor' },
   { entry: 'src/spell.js', out: '../internal/web/static/spell.js', lic: '../internal/web/static/spell-licenses.txt', what: 'spell checker' },
   { entry: 'src/math.js', out: '../internal/web/static/math.js', lic: '../internal/web/static/math-licenses.txt', what: 'equation renderer' },
 ]

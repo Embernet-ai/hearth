@@ -1240,6 +1240,55 @@
   }
  },
  {
+  "name": "deck_create",
+  "write": true,
+  "description": "Make a new Slides presentation from an outline you write: an opening slide (title and subtitle) and then one entry per slide with its heading, 2 to 5 short bullets and speaker notes. Up to 40 slides. The deck is filed for the person and opens at /slides/<id>.",
+  "input_schema": {
+   "properties": {
+    "slides": {
+     "description": "The slides after the opening one.",
+     "items": {
+      "properties": {
+       "bullets": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "notes": {
+        "description": "Optional speaker notes.",
+        "type": "string"
+       },
+       "title": {
+        "description": "The slide heading.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "space": {
+     "description": "Optional. A folder id to file it in.",
+     "type": "string"
+    },
+    "subtitle": {
+     "description": "Optional. The line under the opening heading.",
+     "type": "string"
+    },
+    "title": {
+     "description": "The presentation's name and opening heading.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "title",
+    "slides"
+   ],
+   "type": "object"
+  }
+ },
+ {
   "name": "device_revoke",
   "write": true,
   "description": "Sign a device out. Your own, or anybody's for an admin. The audit log records who did it.",
@@ -3709,6 +3758,38 @@
     "department_id",
     "from",
     "to"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "sheet_create",
+  "write": true,
+  "description": "Make a new Sheet from a table you write. rows is a list of rows, each a list of cell text, the first row the column headings. A cell that starts with = is a formula (=SUM(B2:B6)). Up to 500 rows and 40 columns. The sheet is filed for the person and opens at /sheets/<id>.",
+  "input_schema": {
+   "properties": {
+    "rows": {
+     "description": "Rows of cell text, headings first.",
+     "items": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "type": "array"
+    },
+    "space": {
+     "description": "Optional. A folder id to file it in.",
+     "type": "string"
+    },
+    "title": {
+     "description": "The sheet's name.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "title",
+    "rows"
    ],
    "type": "object"
   }

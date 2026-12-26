@@ -94,6 +94,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/schedule"
 	"github.com/Embernet-ai/hearth/internal/scim"
 	"github.com/Embernet-ai/hearth/internal/scripting"
+	"github.com/Embernet-ai/hearth/internal/sealed"
 	"github.com/Embernet-ai/hearth/internal/search"
 	"github.com/Embernet-ai/hearth/internal/sheetnotify"
 	"github.com/Embernet-ai/hearth/internal/sheetpub"
@@ -250,6 +251,8 @@ type Server struct {
 	comments *comments.Service
 	// notes is a person's own quick notes and checklists.
 	notes *quicknotes.Service
+	// sealed keeps encrypted documents and people's public keys (nil leaves them off).
+	sealed *sealed.Service
 	// sites are small websites a team builds from blocks.
 	sites *sites.Service
 	// dlp holds the data loss prevention rules and scans a document that is about to leave.
@@ -363,6 +366,8 @@ type Deps struct {
 	Comments *comments.Service
 	// Notes is quick notes.
 	Notes *quicknotes.Service
+	// Sealed keeps encrypted documents and the keys people share them with.
+	Sealed *sealed.Service
 	// DLP is the data loss prevention rules.
 	DLP *dlp.Service
 	// Sites is the site builder.
@@ -496,7 +501,7 @@ func New(d Deps) (*Server, error) {
 		scim:       d.SCIM,
 		inboundKey: d.InboundKey, mailReady: d.MailReady, baseURL: d.BaseURL,
 		version: d.Version,
-		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, scripts: d.Scripts, sheetNotify: d.SheetNotify, comments: d.Comments, notes: d.Notes, sites: d.Sites, dlp: d.DLP, deckqa: d.DeckQA, deckpub: d.DeckPub, sheetpub: d.SheetPub, esign: d.ESign, oidc: d.OIDC,
+		queue:   d.Queue, relay: d.Relay, hub: d.Hub, collab: d.Collab, scripts: d.Scripts, sheetNotify: d.SheetNotify, comments: d.Comments, notes: d.Notes, sealed: d.Sealed, sites: d.Sites, dlp: d.DLP, deckqa: d.DeckQA, deckpub: d.DeckPub, sheetpub: d.SheetPub, esign: d.ESign, oidc: d.OIDC,
 		oidcName: d.OIDCName, hideLocalLogin: d.HideLocalLogin,
 		notifyDB: d.NotifyDB, searchDB: d.NotifyDB, workerOn: d.WorkerOn, log: d.Log,
 	}
@@ -1145,7 +1150,8 @@ type page struct {
 	// Decks is the data of the slides pages.
 	Decks *DecksPage
 	// Write is the data of the Documents editor page.
-	Write *WritePage
+	Write  *WritePage
+	Sealed *SealedPage
 	// WSImport is the page that moves a Google Workspace or Microsoft 365 account over.
 	WSImport      *WorkspaceImportPage
 	UnownedType   string
@@ -1658,6 +1664,7 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /documents/{id}/pictures/fetch", s.getDocPictureFetch)
 	authed.HandleFunc("POST /documents/{id}/translate", s.postDocTranslate)
 	authed.HandleFunc("POST /documents/{id}/assist", s.postDocAssist)
+	authed.HandleFunc("POST /documents/{id}/make", s.postDocMake)
 	authed.HandleFunc("POST /documents/{id}/assist/image", s.postDocAssistImage)
 	authed.HandleFunc("POST /documents/{id}/assist/speech", s.postDocAssistSpeech)
 	authed.HandleFunc("POST /documents/{id}/assist/transcribe", s.postDocAssistTranscribe)
@@ -2098,6 +2105,17 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("POST /dm", s.chatOpenDM)
 	authed.HandleFunc("POST /spaces/{id}/department", s.setDepartment)
 	authed.HandleFunc("GET /write/{id}", s.getWrite)
+	authed.HandleFunc("POST /sealed", s.postSealedNew)
+	authed.HandleFunc("GET /sealed/keys.json", s.getSealedKeys)
+	authed.HandleFunc("GET /sealed/keys", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/files", http.StatusSeeOther) }) // a form's address is not a page
+	authed.HandleFunc("POST /sealed/keys", s.postSealedKeys)
+	authed.HandleFunc("POST /sealed/keys/reset", s.postSealedKeysReset)
+	authed.HandleFunc("POST /sealed/keys/passphrase", s.postSealedPassphrase)
+	authed.HandleFunc("GET /sealed/people.json", s.getSealedPeople)
+	authed.HandleFunc("GET /sealed/{id}", s.getSealed)
+	authed.HandleFunc("GET /sealed/{id}/data.json", s.getSealedData)
+	authed.HandleFunc("POST /sealed/{id}/save", s.postSealedSave)
+	authed.HandleFunc("GET /sealed/{id}/revisions.json", s.getSealedRevisions)
 	authed.HandleFunc("POST /write/{id}/title", s.postWriteTitle)
 	authed.HandleFunc("GET /sheets", s.getSheets)
 	authed.HandleFunc("POST /sheets", s.postSheetCreate)

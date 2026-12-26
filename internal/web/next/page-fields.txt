@@ -394,6 +394,7 @@ Decks
 Files
 ChatPane
 Write
+Sealed
 WSImport
 AI
 AIConnect

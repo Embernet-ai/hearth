@@ -53,7 +53,9 @@ var (
 const (
 	KindDoc = "doc"
 	// BodyRich is body_format for a ProseMirror document written as JSON.
-	BodyRich      = "rich"
+	BodyRich = "rich"
+	// BodySealed is body_format for an encrypted document: the body is empty here and the sealed envelope lives in internal/sealed.
+	BodySealed    = "sealed"
 	KindTask      = "task"
 	KindWiki      = "wiki"
 	KindWorkOrder = "work_order"
@@ -334,7 +336,7 @@ func (s *Service) Create(ctx context.Context, orgID string, actor core.Subjects,
 		}
 	}
 
-	if p.BodyFormat != FormatMarkdown && p.BodyFormat != FormatPlain {
+	if p.BodyFormat != FormatMarkdown && p.BodyFormat != FormatPlain && p.BodyFormat != BodySealed {
 		p.BodyFormat = FormatMarkdown
 	}
 	d := &Document{
@@ -661,6 +663,9 @@ func (s *Service) Update(ctx context.Context, orgID string, actor core.Subjects,
 
 	if p.Body != nil && curFormat == BodyRich && *p.Body != curBody {
 		return nil, ErrRichBody
+	}
+	if p.Body != nil && curFormat == BodySealed {
+		return nil, ErrRichBody // an encrypted document's text is written only by its owner's browser, through /sealed
 	}
 	title, body := curTitle, curBody
 	if p.Title != nil {

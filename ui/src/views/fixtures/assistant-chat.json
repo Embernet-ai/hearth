@@ -388,6 +388,7 @@
  "SchedulingOn": false,
  "ScopeToggle": null,
  "Scopes": null,
+ "Sealed": null,
  "SearchText": "",
  "SeeAllTime": false,
  "ServiceSpaces": null,

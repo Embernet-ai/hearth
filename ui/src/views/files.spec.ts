@@ -14,7 +14,7 @@ describe('the Files page', () => {
   it('makes a Document, a Sheet or Slides from one New form, and imports any of them from one Import form', () => {
     const d = draw('files', page({ Files }));
     const form = d.querySelector('form[data-file-new][action="/files/new"]')!;
-    expect([...form.querySelectorAll('input[name=kind]')].map((i) => i.getAttribute('value'))).toEqual(['doc', 'sheet', 'deck']);
+    expect([...form.querySelectorAll('input[name=kind]')].map((i) => i.getAttribute('value'))).toEqual(['doc', 'sheet', 'deck', 'sealed']);
     const imp = d.querySelector('form[data-file-import][action="/files/import"]')!;
     expect(imp.getAttribute('enctype')).toBe('multipart/form-data');
     const accept = imp.querySelector('input[type=file]')!.getAttribute('accept')!;

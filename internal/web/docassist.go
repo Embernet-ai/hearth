@@ -20,6 +20,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/docassist"
 	"github.com/Embernet-ai/hearth/internal/docexport"
+	"github.com/Embernet-ai/hearth/internal/docmake"
 	"github.com/Embernet-ai/hearth/internal/docs"
 )
 
@@ -365,4 +366,68 @@ func (s *Server) getDocAssistSources(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"documents": out})
+}
+
+// postDocMake makes a Sheet or a Slides presentation from the person's prompt, with the model the customer connected, and files it as them.
+// It answers with where the new file is, so the editor can offer a link to it. The document the person is writing in is not touched.
+func (s *Server) postDocMake(w http.ResponseWriter, r *http.Request) {
+	id := auth.From(r.Context())
+	if _, _, ok := s.canEditDoc(r, id, r.PathValue("id")); !ok {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such document"})
+		return
+	}
+	var b struct{ Kind, Prompt string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&b); err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
+		return
+	}
+	if off := s.docAssistOff(); off != "" {
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": off, "off": true})
+		return
+	}
+	ctx, cancel := s.assistContext(r)
+	defer cancel()
+	var (
+		title string
+		cp    docs.CreateParams
+		path  string
+	)
+	switch b.Kind {
+	case "sheet":
+		t, g, err := docmake.MakeSheet(ctx, docmake.Complete(s.docComplete(r, id)), b.Prompt)
+		if err != nil {
+			s.makeFail(w, r, err)
+			return
+		}
+		title, path = t, "/sheets/"
+		cp = docs.CreateParams{Kind: docs.KindSheet, Title: t, Body: g.String(), BodyFormat: docs.FormatPlain}
+	case "deck":
+		t, d, err := docmake.MakeDeck(ctx, docmake.Complete(s.docComplete(r, id)), b.Prompt)
+		if err != nil {
+			s.makeFail(w, r, err)
+			return
+		}
+		title, path = t, "/slides/"
+		cp = docs.CreateParams{Kind: docs.KindDeck, Title: t, Body: d.String(), BodyFormat: docs.FormatPlain}
+	default:
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "make a sheet or a deck"})
+		return
+	}
+	made, err := s.docs.Create(r.Context(), id.OrgID, id.Subjects, cp)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "make file from prompt", "error", err)
+		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the file could not be made"})
+		return
+	}
+	s.notify(id.OrgID, "documents")
+	s.writeJSON(w, http.StatusOK, map[string]string{"id": made.ID, "title": title, "url": path + made.ID, "kind": b.Kind})
+}
+
+func (s *Server) makeFail(w http.ResponseWriter, r *http.Request, err error) {
+	var ask docmake.AskError
+	if errors.As(err, &ask) {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": ask.Error()})
+		return
+	}
+	s.assistFail(w, r, err)
 }
