@@ -125,6 +125,10 @@ func main() {
 		err = runUniversityDue(ctx, os.Args[2:])
 	case "person-suspend":
 		err = runPersonSuspend(ctx, os.Args[2:])
+	case "team-add":
+		err = runTeamAdd(ctx, os.Args[2:])
+	case "team-remove":
+		err = runTeamRemove(ctx, os.Args[2:])
 	case "person-merge":
 		err = runPersonMerge(ctx, os.Args[2:])
 	case "task-update":
@@ -205,6 +209,8 @@ func usage() {
   report-space -as ADMIN -person EMAIL[,EMAIL] -space "Parent / Child" [-apply]  set the department a person's daily reports file into (audited), dry run by default
   university-due -as ASSIGNER -person EMAIL[,EMAIL] -course SLUG -due YYYY-MM-DD [-apply]  move the due date of training already assigned (the assignment and its task, with an Alert to the person), dry run by default
   person-suspend -as ADMIN -email A,B -reason WHY [-apply]  suspend accounts (off their teams, sessions ended), audited, dry run by default
+  team-add -as ADMIN -team NAME -email A,B [-apply]  put people on a team, audited like the Teams page, dry run by default
+  team-remove -as ADMIN -team NAME -email A,B [-apply]  take people off a team, audited, dry run by default
   person-merge -as ADMIN -from ID -into ID -reason WHY [-apply]  move everything one account holds onto another and suspend the emptied one, audited, dry run by default
   task-update -as EMAIL -ids A,B -note TEXT [-close] [-apply]  add a dated note to tasks as that person, optionally set them done (dry run by default)
   crm-dedupe -as EMAIL [-type contact|company|both] [-apply [-limit N]]  fold duplicate contacts and companies through the Duplicates page's merge, the most complete record kept (plan only by default)
