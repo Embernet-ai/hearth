@@ -127,6 +127,8 @@ func main() {
 		err = runPersonSuspend(ctx, os.Args[2:])
 	case "person-merge":
 		err = runPersonMerge(ctx, os.Args[2:])
+	case "task-comment":
+		err = runTaskComment(ctx, os.Args[2:])
 	case "task-update":
 		err = runTaskUpdate(ctx, os.Args[2:])
 	case "crm-dedupe":
@@ -207,6 +209,7 @@ func usage() {
   person-suspend -as ADMIN -email A,B -reason WHY [-apply]  suspend accounts (off their teams, sessions ended), audited, dry run by default
   person-merge -as ADMIN -from ID -into ID -reason WHY [-apply]  move everything one account holds onto another and suspend the emptied one, audited, dry run by default
   task-update -as EMAIL -ids A,B -note TEXT [-close] [-apply]  add a dated note to tasks as that person, optionally set them done (dry run by default)
+  task-comment -as EMAIL -ids A,B -body TEXT [-apply]  post a real comment on tasks as that person (dry run by default)
   crm-dedupe -as EMAIL [-type contact|company|both] [-apply [-limit N]]  fold duplicate contacts and companies through the Duplicates page's merge, the most complete record kept (plan only by default)
   crm-archive -as EMAIL -contact ID [-company ID] [-deal ID] [-restore] [-apply]  archive records with that person's own access, optionally restoring each after (dry run by default)
   calendar-view -as EMAIL [-from D] [-to D] [-kind event]  list what a person's Calendar page shows for a window, read only
