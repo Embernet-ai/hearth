@@ -1304,6 +1304,10 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 .sheet-theme-sw i { display: inline-block; width: 1rem; height: 1rem; border-radius: 3px; }
 .sheet-scroll:focus-visible { outline: none; border-color: #1c7ed6; box-shadow: 0 0 0 1px #1c7ed6; }
 .sheet-spacer { position: absolute; top: 0; left: 0; width: 1px; pointer-events: none; }
+.sheet-pics { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 1; pointer-events: none; }
+.sheet-pics img { position: absolute; display: block; max-width: none; user-select: none; }
+.sheet-grid tr.fixed-h > td, .sheet-grid tr.fixed-h > th { padding-top: 0; padding-bottom: 0; overflow: hidden; }
+.sheet-grid tr.fixed-h.short-h > td, .sheet-grid tr.fixed-h.short-h > th { line-height: var(--zrow); }
 .sheet-grid { border-collapse: collapse; table-layout: fixed; position: relative; font-size: var(--zfont, .85rem); }
 .sheet-grid th { background: var(--soft, #8881); font-weight: 500; position: sticky; top: 0; z-index: 2; border: 1px solid var(--line, #8886); height: var(--zrow, 24px); padding: 0 .3rem; user-select: none; }
 .sheet-grid th.sheet-row { position: sticky; left: 0; z-index: 1; top: auto; width: var(--zhead, 46px); min-width: var(--zhead, 46px); text-align: center; }
@@ -2287,6 +2291,8 @@ body.dk-presenter { margin: 0; padding: .8rem; display: grid; grid-template-colu
 @font-face { font-family: "Open Sans"; font-style: italic; font-weight: 400; font-display: swap; src: url(fonts/open-sans-latin-400-italic.woff2) format("woff2"); }
 @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/open-sans-latin-700-normal.woff2) format("woff2"); }
 @font-face { font-family: "Open Sans"; font-style: italic; font-weight: 700; font-display: swap; src: url(fonts/open-sans-latin-700-italic.woff2) format("woff2"); }
+@font-face { font-family: "Roboto Slab"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/roboto-slab-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Roboto Slab"; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/roboto-slab-latin-700-normal.woff2) format("woff2"); }
 @font-face { font-family: "Merriweather"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/merriweather-latin-400-normal.woff2) format("woff2"); }
 @font-face { font-family: "Merriweather"; font-style: italic; font-weight: 400; font-display: swap; src: url(fonts/merriweather-latin-400-italic.woff2) format("woff2"); }
 @font-face { font-family: "Merriweather"; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/merriweather-latin-700-normal.woff2) format("woff2"); }

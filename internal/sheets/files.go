@@ -111,6 +111,7 @@ func FromXLSX(rd io.Reader) (*Grid, error) {
 		byName[n] = root.Tabs[i]
 	}
 	readCharts(data, byName)
+	readLayout(data, byName)
 	readWorkbookExtras(f, root)
 	return root, nil
 }
@@ -175,7 +176,6 @@ func readSheet(f *excelize.File, sheet string, styles map[int]*Format) (*Grid, e
 	readHidden(f, sheet, g, r)
 	readRules(f, sheet, g)
 	readLinksAndColor(f, sheet, g)
-	readPictures(f, sheet, g)
 	return g, nil
 }
 
@@ -431,7 +431,7 @@ func (root *Grid) XLSX() ([]byte, error) {
 		} else if _, err := f.NewSheet(name); err != nil {
 			return nil, err
 		}
-		if err := t.writeSheet(f, name, ts.eval(t), styles); err != nil {
+		if err := t.writeSheet(f, name, ts.eval(t), styles, i); err != nil {
 			return nil, err
 		}
 	}
@@ -442,7 +442,11 @@ func (root *Grid) XLSX() ([]byte, error) {
 	if err := f.Write(&buf); err != nil {
 		return nil, err
 	}
-	return withAnswers(buf.Bytes(), root.All(), ts)
+	laid, err := withLayout(buf.Bytes(), root.All())
+	if err != nil {
+		return nil, err
+	}
+	return withAnswers(laid, root.All(), ts)
 }
 
 // excelSheetName is a tab name Excel accepts: no : \ / ? * [ ] and at most 31 characters.
@@ -459,12 +463,18 @@ func excelSheetName(n string) string {
 	return n
 }
 
-func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Format]int) error {
+func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Format]int, tab int) error {
 	for _, k := range g.SortedKeys() {
 		cell := g.Cells[k]
 		if cell.V != "" {
 			if _, _, isPic := pictureOf(cell.V); isPic {
-				// writePictures draws the picture on the cell, so the cell holds it and not a long address
+				// writePictures draws the picture on the cell, so the cell holds it and not a long address; a picture placed in the cell is
+				// a marker here that withLayout turns into the cell Excel writes for one
+				if inCellImage(cell.V) {
+					if err := f.SetCellFormula(sheet, k, "HLPIC"); err != nil {
+						return err
+					}
+				}
 			} else if strings.HasPrefix(cell.V, "=") {
 				if err := f.SetCellFormula(sheet, k, cell.V[1:]); err != nil {
 					return err
@@ -552,7 +562,16 @@ func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Fo
 		}
 	}
 	for col, px := range g.W {
-		if err := f.SetColWidth(sheet, col, col, float64(px)/7); err != nil {
+		w := float64(px) / 7
+		if cw, ok := g.Cw[col]; ok && pxOfChars(cw) == px {
+			w = cw // the width the file gave it, so saving does not round it
+		}
+		if err := f.SetColWidth(sheet, col, col, w); err != nil {
+			return err
+		}
+	}
+	for r, h := range g.H {
+		if err := f.SetRowHeight(sheet, r+1, h); err != nil {
 			return err
 		}
 	}
@@ -590,7 +609,7 @@ func (g *Grid) writeSheet(f *excelize.File, sheet string, e *Eval, styles map[Fo
 	if err := g.writeCharts(f, sheet); err != nil {
 		return err
 	}
-	if err := g.writePictures(f, sheet); err != nil {
+	if err := g.writePictures(f, sheet, tab); err != nil {
 		return err
 	}
 	if g.Fr > 0 || g.Fc > 0 {

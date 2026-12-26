@@ -4,6 +4,7 @@ package sheets
 
 import (
 	"encoding/base64"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -37,7 +38,10 @@ func pictureOf(v string) (ext string, data []byte, ok bool) {
 }
 
 // writePictures puts the picture of each cell that holds one into the sheet, anchored on that cell.
-func (g *Grid) writePictures(f *excelize.File, sheet string) error {
+func (g *Grid) writePictures(f *excelize.File, sheet string, tab int) error {
+	if err := g.writeFloating(f, sheet, tab); err != nil {
+		return err
+	}
 	n := 0
 	for _, k := range g.SortedKeys() {
 		cell := g.Cells[k]
@@ -45,10 +49,10 @@ func (g *Grid) writePictures(f *excelize.File, sheet string) error {
 			continue
 		}
 		ext, b, ok := pictureOf(cell.V)
-		if !ok {
+		if !ok || inCellImage(cell.V) {
 			continue
 		}
-		pic := &excelize.Picture{Extension: ext, File: b, Format: &excelize.GraphicOptions{AutoFit: true, LockAspectRatio: true, Positioning: "oneCell"}}
+		pic := &excelize.Picture{Extension: ext, File: b, Format: &excelize.GraphicOptions{Name: cellImageName, AutoFit: true, LockAspectRatio: true, Positioning: "oneCell"}}
 		if err := f.AddPictureFromBytes(sheet, k, pic); err != nil {
 			return err
 		}
@@ -57,42 +61,38 @@ func (g *Grid) writePictures(f *excelize.File, sheet string) error {
 	return nil
 }
 
-// readPictures reads the pictures an xlsx sheet holds on cells into IMAGE formulas on those cells. A cell that already holds
-// something keeps it, and a picture too large or of a kind a page cannot show is left out.
-func readPictures(f *excelize.File, sheet string, g *Grid) {
-	cells, err := f.GetPictureCells(sheet)
-	if err != nil {
-		return
+// writeFloating puts the pictures floating over the sheet in, each where it was: the Excel library places it in whole pixels, and
+// withLayout then sets the exact numbers.
+func (g *Grid) writeFloating(f *excelize.File, sheet string, tab int) error {
+	for i, p := range g.Pics {
+		m := dataPicture.FindStringSubmatch(p.U)
+		if m == nil || i >= maxPictures {
+			continue
+		}
+		b, err := base64.StdEncoding.DecodeString(m[2])
+		if err != nil || len(b) == 0 {
+			continue
+		}
+		pic := &excelize.Picture{Extension: "." + m[1], File: b, Format: &excelize.GraphicOptions{Name: fmt.Sprintf("hlpic-%d-%d", tab, i), AltText: p.Alt, OffsetX: int(p.X / EMUPerPixel), OffsetY: int(p.Y / EMUPerPixel), ScaleX: 1, ScaleY: 1, Positioning: "oneCell"}}
+		if err := f.AddPictureFromBytes(sheet, Addr(p.R, p.C), pic); err != nil {
+			return err
+		}
 	}
-	n := 0
-	for _, name := range cells {
-		pics, err := f.GetPictures(sheet, name)
-		if err != nil || len(pics) == 0 || n >= maxPictures {
-			continue
-		}
-		p := pics[0]
-		ext := strings.ToLower(strings.TrimPrefix(p.Extension, "."))
-		if ext == "jpg" {
-			ext = "jpeg"
-		}
-		if (ext != "png" && ext != "jpeg" && ext != "gif") || len(p.File) == 0 || len(p.File) > maxPictureBytes {
-			continue
-		}
-		col, row, err := excelize.CellNameToCoordinates(name)
-		if err != nil || row > MaxRows || col > MaxCols {
-			continue
-		}
-		a := Addr(row-1, col-1)
-		if c := g.Cells[a]; c != nil && c.V != "" {
-			continue
-		}
-		v := `=IMAGE("data:image/` + ext + `;base64,` + base64.StdEncoding.EncodeToString(p.File) + `")`
-		if c := g.Cells[a]; c != nil {
-			c.V = v
-		} else {
-			g.Cells[a] = &Cell{V: v}
-		}
-		n++
+	return nil
+}
+
+var dataPicture = regexp.MustCompile(`^data:image/(png|jpeg|gif);base64,([A-Za-z0-9+/=]+)$`)
+
+// cellImageName is the name the picture of a cell's IMAGE formula carries in the file, so reading it back tells it from a picture
+// floating over the sheet.
+const cellImageName = "hearth-cell-image"
+
+// inCellImage is a picture held in a cell's IMAGE formula that Excel keeps as a picture placed in the cell, which is the
+// formula with its sizing argument set to 1 (fit in the cell). The other pictures in IMAGE formulas hang on their cell.
+func inCellImage(v string) bool {
+	if _, _, ok := pictureOf(v); !ok {
+		return false
 	}
-	g.fit()
+	rest := strings.ReplaceAll(v[strings.LastIndex(v, `"`)+1:], " ", "")
+	return rest == ",1)"
 }

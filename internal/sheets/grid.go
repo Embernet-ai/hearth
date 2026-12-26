@@ -122,6 +122,11 @@ type Grid struct {
 	Cols  int              `json:"cols"`
 	Cells map[string]*Cell `json:"cells"`
 	W     map[string]int   `json:"w,omitempty"`
+	// Cw are the widths an Excel file gave its columns, in characters as the file wrote them, and H the heights it gave rows by hand,
+	// in points, keyed by row index; Pics are the pictures floating over the cells (see layout.go). Saving writes them back as they were.
+	Cw   map[string]float64 `json:"cw,omitempty"`
+	H    map[int]float64    `json:"h,omitempty"`
+	Pics []Pic              `json:"pics,omitempty"`
 	// Fr and Fc are how many rows and columns stay in view while the rest scrolls; Merges are the merged blocks, each
 	// shown as one cell holding what its top left cell holds.
 	Fr     int        `json:"fr,omitempty"`
@@ -554,7 +559,7 @@ func (g *Grid) delTab(id string) error {
 		// the first tab goes: the next one becomes the document's own grid
 		next := g.Tabs[0]
 		rest := g.Tabs[1:]
-		*g = Grid{Rows: next.Rows, Cols: next.Cols, Cells: next.Cells, W: next.W, Charts: next.Charts, Name: next.Name, Tabs: rest}
+		*g = Grid{Rows: next.Rows, Cols: next.Cols, Cells: next.Cells, W: next.W, Cw: next.Cw, H: next.H, Pics: next.Pics, Charts: next.Charts, Name: next.Name, Tabs: rest}
 	} else {
 		for i, t := range g.Tabs {
 			if t.ID == id {
@@ -765,6 +770,7 @@ func (g *Grid) applyIn(op Op) error {
 		if ColIndex(op.Col) < 0 || op.Px < 0 || op.Px > 2000 {
 			return ErrBad
 		}
+		delete(g.Cw, op.Col) // the file's own width no longer says how wide the column is
 		if op.Px == 0 {
 			delete(g.W, op.Col)
 		} else {
@@ -881,6 +887,7 @@ func (g *Grid) structure(op Op) error {
 	for i := range g.Charts {
 		g.Charts[i].Range = RewriteRefs(g.Charts[i].Range, row, op.T == "del", op.At, op.N)
 	}
+	g.moveLayoutSizes(row, op)
 	g.moveMerges(row, op)
 	g.shiftRules(row, op)
 	g.moveLayout(row, op)

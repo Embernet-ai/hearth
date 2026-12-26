@@ -25,7 +25,8 @@
     var scroller = el("div", "sheet-scroll"); scroller.tabIndex = 0;
     var spacer = el("div", "sheet-spacer");
     var table = el("table", "sheet-grid");
-    scroller.appendChild(spacer); scroller.appendChild(table);
+    var picsEl = el("div", "sheet-pics");
+    scroller.appendChild(spacer); scroller.appendChild(picsEl); scroller.appendChild(table);
     var charts = el("div", "sheet-charts");
     var tabsEl = el("div", "sheet-tabs"); tabsEl.setAttribute("role", "tablist"); tabsEl.setAttribute("aria-label", "Sheets");
     bar.appendChild(cellBox); bar.appendChild(el("span", "sheet-fxl", "fx")); bar.appendChild(fx);
@@ -72,6 +73,11 @@
     function cellOf(a) { return grid.cells[a] || {}; }
     function rowsN() { return grid.rows; }
     function colsN() { return grid.cols; }
+    // a font an Excel file names that this computer lacks falls back to the same kind of face, never the browser's default serif: Rockwell is a slab serif
+    function fontStack(ff) {
+      if (/rockwell/i.test(ff)) { return ff + ', Rockwell, "Rockwell Nova", "Roboto Slab", "Rockwell Extra Bold", serif'; }
+      return ff;
+    }
     function colW(c) { return Math.round(((grid.w && grid.w[S.colName(c)]) || COL_W) * ZOOM); }
     function norm(sel) { return { r1: Math.min(sel.r, sel.r2), r2: Math.max(sel.r, sel.r2), c1: Math.min(sel.c, sel.c2), c2: Math.max(sel.c, sel.c2) }; }
 
@@ -83,7 +89,7 @@
     }
     // layout says which rows and columns are shown; it is worked out again only when the sheet or the chosen view changes
     function layout() {
-      if (lay.g === grid && lay.view === state.view) { return lay; }
+      if (lay.g === grid && lay.view === state.view && (!lay.off || lay.hSig === JSON.stringify(grid.h))) { return lay; }
       var fl = activeFilter(), hr = S.hiddenAxis(grid, "r"), hc = S.hiddenAxis(grid, "c"), fh = {}, k, hid = {}, n = 0, r, c;
       if (fl && (fl.cols || []).length) {
         var e = evaluator(), want = [];
@@ -98,7 +104,12 @@
       if (n) { vis = []; pos = new Int32Array(rowsN()); for (r = 0; r < rowsN(); r++) { pos[r] = vis.length; if (!hid[r]) { vis.push(r); } } }
       var cols = [];
       for (c = 0; c < colsN(); c++) { if (!hc[c]) { cols.push(c); } }
-      lay = { g: grid, view: state.view, fl: fl, hr: hr, hc: hc, fh: fh, hid: hid, vis: vis, pos: pos, cols: cols, filtered: 0 };
+      lay = { g: grid, view: state.view, fl: fl, hr: hr, hc: hc, fh: fh, hid: hid, vis: vis, pos: pos, cols: cols, filtered: 0, off: null };
+      if (grid.h && Object.keys(grid.h).length) {
+        var cnt = vis ? vis.length : rowsN(), off = new Float64Array(cnt + 1);
+        for (var oi = 0; oi < cnt; oi++) { off[oi + 1] = off[oi] + rowPx(vis ? vis[oi] : oi); }
+        lay.off = off; lay.hSig = JSON.stringify(grid.h);
+      }
       for (k in fh) { if (!hr[k]) { lay.filtered++; } }
       return lay;
     }
@@ -107,7 +118,17 @@
     // the next shown row or column from one, going dir (1 or -1); the same one when there is none
     function stepRow(r, dir) { var q = r + dir; while (q >= 0 && q < rowsN() && !rowShown(q)) { q += dir; } return q >= 0 && q < rowsN() ? q : r; }
     function stepCol(c, dir) { var q = c + dir; while (q >= 0 && q < colsN() && !colShown(q)) { q += dir; } return q >= 0 && q < colsN() ? q : c; }
-    function topOf(r) { var L = layout(); return (L.pos ? L.pos[r] : r) * ROW_H; }
+    // rows an Excel file gave a height by hand (grid.h, in points) keep it; every other row is ROW_H
+    function rowPx(r) { var h = grid.h && grid.h[r]; return h ? Math.max(2, Math.round(h * 4 / 3 * ZOOM)) : ROW_H; }
+    // offOf is how far down the shown row number i (counting only shown rows) starts, and visAt the shown row at a distance down
+    function offOf(L, i) { return L.off ? L.off[Math.max(0, Math.min(i, L.off.length - 1))] : i * ROW_H; }
+    function visAt(L, y) {
+      if (!L.off) { return Math.floor(y / ROW_H); }
+      var lo = 0, hi = L.off.length - 1;
+      while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (L.off[mid] <= y) { lo = mid; } else { hi = mid - 1; } }
+      return lo;
+    }
+    function topOf(r) { var L = layout(); return offOf(L, L.pos ? L.pos[r] : r); }
 
     // ---- links, smart chips, screen reader announcements, the sum of a selection ----
     var LINKRE = /^(https?:\/\/|mailto:|#|\/)/i;
@@ -225,7 +246,7 @@
       else if (f.wr === "clip") { td.style.textOverflow = "clip"; }
       if (f.va) { td.style.verticalAlign = f.va === "t" ? "top" : f.va === "b" ? "bottom" : "middle"; }
       if (f.sz) { td.style.fontSize = f.sz + "pt"; }
-      if (f.ff) { td.style.fontFamily = f.ff; }
+      if (f.ff) { td.style.fontFamily = fontStack(f.ff); }
       if (f.ind) { td.style.paddingLeft = (0.3 + f.ind * 1) + "rem"; }
       if (f.rot === 90 || f.rot === -90) { td.style.writingMode = f.rot > 0 ? "sideways-lr" : "vertical-rl"; }
       else if (f.rot) { td.classList.add("angled"); td.style.setProperty("--rot", (-Math.max(-90, Math.min(90, f.rot))) + "deg"); td.dataset.up = f.rot > 0 ? "1" : "0"; }
@@ -320,6 +341,32 @@
         if (need > ROW_H) { td.style.height = Math.min(need, 600) + "px"; td.parentNode.style.height = td.style.height; td.style.verticalAlign = td.dataset.up === "1" ? "bottom" : "top"; }
       });
     }
+    // pictures that float over the sheet, each at the cell, offset and size the file gave it (EMU, 9525 to a pixel)
+    function drawPics(L) {
+      var ps = grid.pics || [];
+      if (picsEl._src !== ps) {
+        picsEl.textContent = "";
+        picsEl._imgs = ps.map(function (p) {
+          var im = el("img"); im.alt = p.alt || ""; im.draggable = false; im.referrerPolicy = "no-referrer";
+          if (/^data:image\/(png|jpeg|gif);base64,[A-Za-z0-9+\/=]+$/.test(p.u || "")) { im.src = p.u; }
+          picsEl.appendChild(im); return im;
+        });
+        picsEl._src = ps;
+      }
+      if (!ps.length) { return; }
+      var maxC = 0; ps.forEach(function (p) { maxC = Math.max(maxC, p.c); });
+      var xs = [HEAD_W], c;
+      for (c = 0; c <= maxC; c++) { xs.push(xs[c] + (L.hc && L.hc[c] ? 0 : colW(c))); }
+      ps.forEach(function (p, i) {
+        var im = picsEl._imgs[i], vi = L.pos ? L.pos[p.r] : p.r;
+        if (vi === undefined) { vi = p.r; }
+        im.style.left = (xs[p.c] + Math.round((p.x || 0) / 9525 * ZOOM)) + "px";
+        // a row on screen is measured, because a row that grew to fit its text is taller than the sums say; one off screen is counted
+        var rh = table.querySelector('th.sheet-row[data-r="' + p.r + '"]'), top = rh && rh.parentNode ? table.offsetTop + rh.parentNode.offsetTop : ROW_H + offOf(L, vi);
+        im.style.top = (top + Math.round((p.y || 0) / 9525 * ZOOM)) + "px";
+        im.style.width = Math.round(p.cx / 9525 * ZOOM) + "px"; im.style.height = Math.round(p.cy / 9525 * ZOOM) + "px";
+      });
+    }
     function paint() {
       ev = null;
       applyDoc();
@@ -330,9 +377,9 @@
       var frozenRows = [];
       for (var q = 0; q < fr; q++) { if (!L.hid[q]) { frozenRows.push(q); } }
       var frN = frozenRows.length;
-      var first = Math.max(frN, Math.floor(state.scrollTop / ROW_H) - 6 + frN), last = Math.min(nVis - 1, first + Math.ceil(h / ROW_H) + 12);
-      spacer.style.height = (nVis * ROW_H + ROW_H) + "px";
-      table.style.top = (Math.max(0, first - frN) * ROW_H) + "px"; // a layout offset, not a transform: sticky headers and frozen rows are measured from the laid-out position, and a transform would shift them a second time
+      var first = Math.max(frN, visAt(L, state.scrollTop) - 6 + frN), last = Math.min(nVis - 1, L.off ? visAt(L, state.scrollTop + h) + frN + 12 : first + Math.ceil(h / ROW_H) + 12);
+      spacer.style.height = (offOf(L, nVis) + ROW_H) + "px";
+      table.style.top = offOf(L, Math.max(0, first - frN)) + "px"; // a layout offset, not a transform: sticky headers and frozen rows are measured from the laid-out position, and a transform would shift them a second time
       var s = norm(state.sel);
       var peerCells = {};
       state.peers.forEach(function (p) { if (p.id !== state.me && p.cell) { peerCells[p.cell] = p; } });
@@ -384,7 +431,8 @@
       (grid.notes || []).forEach(function (n) { noteMap = noteMap || {}; noteMap[n.c] = n.t; });
       function protAt(r, c) { return protRects.some(function (list) { return list.some(function (b) { return r >= b.r1 && r <= b.r2 && c >= b.c1 && c <= b.c2; }); }); }
       rowList.forEach(function (r, ri) {
-        var tr = el("tr"); tr.style.height = ROW_H + "px";
+        var tr = el("tr"), rpx = rowPx(r); tr.style.height = rpx + "px";
+        if (rpx !== ROW_H) { tr.classList.add("fixed-h"); if (rpx < 20) { tr.classList.add("short-h"); } tr.style.setProperty("--zrow", rpx + "px"); }
         var rh = el("th", "sheet-row" + (r >= s.r1 && r <= s.r2 ? " on" : "") + (fl && (fl.cols || []).length && r > fl.r1 && r <= fl.r2 ? " filtered" : ""), String(r + 1)); rh.dataset.r = r; rh.setAttribute("role", "rowheader"); tr.appendChild(rh);
         var gsr = groupsOver("r", r);
         if (gsr.length) { rh.style.backgroundImage = depthBars(gsr, false); rh.style.paddingLeft = (gsr.length * 4 + 2) + "px"; }
@@ -418,7 +466,7 @@
             if (state.showF && cell && cell.v && cell.v[0] === "=") { shown = cell.v; }
             td.textContent = shown;
             var dr = v.k === "s" ? S.drawnOf(v.s) : null;
-            if (dr) { td.textContent = ""; td.appendChild(drawCell(dr, ROW_H)); td.classList.add("drawn"); }
+            if (dr) { td.textContent = ""; td.appendChild(drawCell(dr, rpx)); td.classList.add("drawn"); }
             if (v.k === "n") { td.classList.add("num"); }
             if (v.k === "e") { td.classList.add("err"); }
           }
@@ -464,6 +512,7 @@
       });
       table.textContent = "";
       table.appendChild(thead); table.appendChild(tbody);
+      drawPics(L);
       growAngled();
       table.setAttribute("aria-rowcount", String(rowsN())); table.setAttribute("aria-colcount", String(colsN()));
       var curTd = table.querySelector("td.cur");
