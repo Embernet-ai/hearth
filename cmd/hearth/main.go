@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/Embernet-ai/hearth/internal/mailtools"
@@ -12,7 +13,6 @@ import (
 	"github.com/Embernet-ai/hearth/internal/moxadmin"
 	"github.com/Embernet-ai/hearth/internal/remotearchive"
 	"log/slog"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"os"
