@@ -38,7 +38,7 @@ func TestAFileEditedInPlaceIsMarkedBehindUntilWrittenBack(t *testing.T) {
 	}
 	must(`INSERT INTO orgs (id, slug, name) VALUES ($1,$2,'Links Test')`, org, "links-"+org[:8])
 	must(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user','Editor')`, user, org)
-	must(`INSERT INTO files (id, org_id, storage_key, filename, size_bytes, sha256, status, uploaded_by) VALUES ($1,$2,$3,'plan.docx',3,'\x00','ready',$4)`, fid, org, "k-"+fid, user)
+	must(`INSERT INTO files (id, org_id, storage_key, filename, size_bytes, sha256, status, uploaded_by) VALUES ($1,$2,$3,'plan.docx',3,decode(repeat('00',32),'hex'),'ready',$4)`, fid, org, "k-"+fid, user)
 	must(`INSERT INTO documents (id, org_id, kind, title, owner_id, created_by, updated_by) VALUES ($1,$2,'doc','plan',$3,$3,$3)`, did, org, user)
 	t.Cleanup(func() {
 		_, _ = pools.Web.Exec(ctx, `SELECT audit_purge_org($1)`, org)

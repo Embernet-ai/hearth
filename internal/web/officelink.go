@@ -91,12 +91,7 @@ func (s *Server) openFileInPlace(w http.ResponseWriter, r *http.Request, id *aut
 		return
 	}
 	if l, err := s.files.LinkByFile(ctx, id.OrgID, fid); err == nil {
-		d, err := s.docs.Get(ctx, id.OrgID, id.Subjects, l.DocID)
-		if err != nil {
-			s.fail(w, r, http.StatusForbidden, "someone else is editing this file; ask them to share it with you")
-			return
-		}
-		http.Redirect(w, r, officeEditorPath(d.Kind, d.ID), http.StatusSeeOther)
+		s.openLinked(w, r, id, l)
 		return
 	}
 	_, rc, err := s.files.Open(ctx, id.OrgID, fid)
@@ -124,12 +119,32 @@ func (s *Server) openFileInPlace(w http.ResponseWriter, r *http.Request, id *aut
 	}
 	if l.DocID != d.ID { // somebody opened it at the same moment: theirs is the working copy
 		_ = s.docs.Delete(ctx, id.OrgID, id.Subjects, d.ID)
-		if d, err = s.docs.Get(ctx, id.OrgID, id.Subjects, l.DocID); err != nil {
-			s.fail(w, r, http.StatusForbidden, "someone else is editing this file; ask them to share it with you")
-			return
-		}
+		s.openLinked(w, r, id, l)
+		return
 	}
 	s.notify(id.OrgID, "documents")
+	http.Redirect(w, r, officeEditorPath(d.Kind, d.ID), http.StatusSeeOther)
+}
+
+// openLinked opens a file's existing working copy. Whoever may edit what the file hangs on (the caller has just been checked) co-edits the working
+// copy, as with a shared file in a drive: they are given edit access to it the first time they open it.
+func (s *Server) openLinked(w http.ResponseWriter, r *http.Request, id *auth.Identity, l *files.Link) {
+	ctx := r.Context()
+	ref := core.Ref{Type: core.EntityDocument, ID: l.DocID}
+	if s.az.Require(ctx, id.Subjects, ref, core.AccessEdit) != nil {
+		if err := s.az.GrantShared(ctx, id.OrgID, ref, core.Subject{Kind: core.SubjectPrincipal, ID: id.PrincipalID}, core.AccessEdit, id.PrincipalID, nil); err != nil {
+			s.log.WarnContext(ctx, "share working copy", "doc", l.DocID, "error", err)
+		}
+		// the grant is in the database; the person's subjects are read again so this request sees it
+		if subj, err := s.az.SubjectsFor(ctx, id.OrgID, id.PrincipalID); err == nil {
+			id = &auth.Identity{PrincipalID: id.PrincipalID, OrgID: id.OrgID, Subjects: subj}
+		}
+	}
+	d, err := s.docs.Get(ctx, id.OrgID, id.Subjects, l.DocID)
+	if err != nil {
+		s.fail(w, r, http.StatusForbidden, "you cannot open this file's working copy")
+		return
+	}
 	http.Redirect(w, r, officeEditorPath(d.Kind, d.ID), http.StatusSeeOther)
 }
 
