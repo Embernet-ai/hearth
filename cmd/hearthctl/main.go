@@ -133,6 +133,8 @@ func main() {
 		err = runPersonMerge(ctx, os.Args[2:])
 	case "task-comment":
 		err = runTaskComment(ctx, os.Args[2:])
+	case "task-create":
+		err = runTaskCreate(ctx, os.Args[2:])
 	case "task-update":
 		err = runTaskUpdate(ctx, os.Args[2:])
 	case "crm-dedupe":
@@ -214,6 +216,7 @@ func usage() {
   team-add -as ADMIN -team NAME -email A,B [-apply]  put people on a team, audited like the Teams page, dry run by default
   team-remove -as ADMIN -team NAME -email A,B [-apply]  take people off a team, audited, dry run by default
   person-merge -as ADMIN -from ID -into ID -reason WHY [-apply]  move everything one account holds onto another and suspend the emptied one, audited, dry run by default
+  task-create -as EMAIL -title T -body TEXT|-body-file F -assignee EMAIL [-space "Parent / Child"] [-priority N] [-due D] [-apply]  make a task as that person, assigned and in a department, read back (dry run by default)
   task-update -as EMAIL -ids A,B -note TEXT [-close] [-apply]  add a dated note to tasks as that person, optionally set them done (dry run by default)
   task-comment -as EMAIL -ids A,B -body TEXT [-apply]  post a real comment on tasks as that person (dry run by default)
   crm-dedupe -as EMAIL [-type contact|company|both] [-apply [-limit N]]  fold duplicate contacts and companies through the Duplicates page's merge, the most complete record kept (plan only by default)
