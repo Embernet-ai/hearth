@@ -1643,6 +1643,10 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /admin", s.getAdmin)
 	authed.HandleFunc("GET /pdf/{id}", s.getPDF)
 	authed.HandleFunc("GET /files/raw/{fid}", s.getFileRaw)
+	authed.HandleFunc("GET /files/edit/{fid}", s.getFileEdit)
+	authed.HandleFunc("GET /documents/{id}/files/{fid}/edit", s.getAttachedFileEdit)
+	authed.HandleFunc("GET /documents/{id}/files/{fid}/versions", s.getFileVersions)
+	authed.HandleFunc("GET /documents/{id}/files/{fid}/versions/{vid}", s.getFileVersion)
 	authed.HandleFunc("POST /files/new", s.postFileNew)
 	authed.HandleFunc("POST /files/import", s.postFileImport)
 	authed.HandleFunc("GET /documents/import", func(w http.ResponseWriter, r *http.Request) {
@@ -3530,6 +3534,7 @@ func (s *Server) downloadFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.flushOfficeFile(r.Context(), id.OrgID, fileID) // a file edited in place is never behind the screen
 	meta, rc, err := s.files.Open(r.Context(), id.OrgID, fileID)
 	if err != nil {
 		s.fail(w, r, http.StatusNotFound, "no such file")

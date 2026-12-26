@@ -25,6 +25,8 @@ type FileRow struct {
 	Kind      string // doc, sheet, deck or pdf
 	KindLabel string
 	Href      string
+	// Raw is the file's own bytes, for a file that opens in an editor and so has another Href.
+	Raw       string
 	UpdatedAt string
 	// Author is who made it (the document's owner); AuthorID filters by them. Folder is where it is filed, written out.
 	Author   string
@@ -179,6 +181,15 @@ func attachedRow(a docs.AttachedFile, unfiled bool) FileRow {
 		}
 	}
 	r.Href = raw
+	// A Word, Excel or PowerPoint file opens in its editor and is saved back to the same file.
+	if officeKind(a.Filename) != "" && !a.StandIn {
+		r.Raw = raw
+		if unfiled {
+			r.Href = "/files/edit/" + a.FileID
+		} else {
+			r.Href = "/documents/" + a.ParentID + "/files/" + a.FileID + "/edit"
+		}
+	}
 	switch key {
 	case "pdf":
 		r.Preview = "pdf"
