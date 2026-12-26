@@ -42,7 +42,8 @@
   });
   // Halyard on a phone draws the chat as the whole page of its own web view, not in a frame, and says so with ?embed=1 once, when it opens the
   // address. The question is asked once and kept, because the chat moves between conversations without that query.
-  const asked = halyardAsked;
+  let asked = $state(false);
+  $effect(() => { if (halyardAsked) asked = true; });
   const embed = $derived(editorOnly || ((framed || asked) && (env.template === 'channel' || env.template === 'channels' || env.template === 'calendar')));
   const fill = $derived(fills(env.template));
   // Documents, Sheets and Slides take everything below the top bar and right of the rail (editors.css).
