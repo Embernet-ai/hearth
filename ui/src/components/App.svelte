@@ -152,7 +152,7 @@
     <Login {env} onEnv={setEnv} />
   {:else if !env.page.Identity}
     <!-- A page somebody sees before they are signed in (first-run setup, choosing a password from a link): no rail, no top bar. -->
-    <main class="centered-page">{#key epoch}<Anonymous {env} {setEnv} />{/key}</main>
+    <main class="centered-page">{#key epoch}<Anonymous {env} {setEnv} {epoch} />{/key}</main>
   {:else}
     <Shell {env} {epoch} onEnv={setEnv} onSignOut={signOut} />
   {/if}
