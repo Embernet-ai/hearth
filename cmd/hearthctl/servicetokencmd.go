@@ -27,6 +27,7 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/agents"
 	"github.com/Embernet-ai/hearth/internal/api"
+	"github.com/Embernet-ai/hearth/internal/audit"
 	"github.com/Embernet-ai/hearth/internal/authz"
 	"github.com/Embernet-ai/hearth/internal/platform/pg"
 	"github.com/Embernet-ai/hearth/internal/teams"
@@ -74,7 +75,91 @@ func runServiceToken(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Printf("service %s (%s) is on team %s with a %s token, written to %s (not printed)\n", *name, svcID, *team, *scope, *out)
+	if *days == 0 {
+		fmt.Printf("reminder: this token never expires; revoke it when the job is done with: hearthctl service-token-revoke -as %s -name %s\n", *as, *name)
+	}
 	return nil
+}
+
+// runServiceTokenRevoke stops every live token of one service principal, through the same api.Service.Revoke
+// the Integrations page calls, and writes a token.revoke audit row for each, as the admin named by -as.
+//
+//	hearthctl service-token-revoke -as ADMIN -name NAME
+func runServiceTokenRevoke(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("service-token-revoke", flag.ExitOnError)
+	dsn := envFlag(fs, "dsn", "HEARTH_DATABASE_URL", "Postgres URL, or HEARTH_DATABASE_URL")
+	as := fs.String("as", "", "email of the super admin revoking the tokens (required)")
+	name := fs.String("name", "", "the service's name, as given to service-token (required)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *as == "" || *name == "" {
+		return errors.New("-as and -name are required")
+	}
+	if strings.TrimSpace(*dsn) == "" {
+		return errors.New("a database is required: -dsn or HEARTH_DATABASE_URL")
+	}
+	pools, err := pg.Open(ctx, pg.DefaultOptions(*dsn))
+	if err != nil {
+		return err
+	}
+	defer pools.Close()
+	orgID, _, err := soleOwner(ctx, pools)
+	if err != nil {
+		return err
+	}
+	actor, err := personByEmail(ctx, pools.Web, orgID, *as)
+	if err != nil {
+		return err
+	}
+	n, err := revokeServiceTokens(ctx, pools, orgID, actor, *name)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("revoked %d live tokens of service %s\n", n, *name)
+	return nil
+}
+
+// revokeServiceTokens is the work apart from the flags, so a test can run it. It returns how many live tokens it revoked.
+func revokeServiceTokens(ctx context.Context, pools *pg.Pools, orgID, actor, name string) (int, error) {
+	az := authz.New(pools.Web)
+	held, err := az.Capabilities(ctx, orgID, actor)
+	if err != nil {
+		return 0, err
+	}
+	if !held.IsSuperAdmin() {
+		return 0, errors.New("only a super admin can revoke a service token")
+	}
+	handle := strings.ToLower(strings.TrimSpace(name))
+	var svcID string
+	if err := pools.Web.QueryRow(ctx, `SELECT id::text FROM principals
+		WHERE org_id=$1 AND kind='agent' AND handle=$2`, orgID, handle).Scan(&svcID); err != nil {
+		return 0, fmt.Errorf("there is no service called %q: %w", name, err)
+	}
+	svc := api.New(pools.Web, az, nil)
+	live, err := svc.Tokens(ctx, orgID)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, t := range live {
+		if t.PrincipalID != svcID {
+			continue
+		}
+		if err := svc.Revoke(ctx, orgID, t.ID); err != nil {
+			return n, err
+		}
+		if err := audit.Record(ctx, pools.Web, audit.Entry{
+			OrgID: orgID, ActorID: actor, Action: audit.ActionTokenRevoke,
+			EntityType: "api_token", EntityID: t.ID,
+			Before: map[string]any{"service": handle, "principal": svcID, "name": t.Name},
+			After:  map[string]any{"revoked": true},
+		}); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
 }
 
 // makeServiceToken is the work, apart from the flags and the file, so a test can run it against a database it
