@@ -1040,7 +1040,7 @@ func run() error {
 		return proxies.ByIP(r)
 	}
 	// The desktop client opens the editors and the one chat with the person's API token instead of a cookie; these are the paths that take it.
-	editorPaths := []string{"/write/", "/sheets/", "/slides/", "/collab/", "/documents/", "/events", "/search/", "/files/", "/chat"}
+	editorPaths := editorBearerPaths
 	mux.Handle("/", httpx.Limited(browsing, browsingKey,
 		guard.SameOrigin(authSvc.BearerLogin(apiSvc, editorPaths, authSvc.AssertionLogin(assertionV, authSvc.Middleware(siteHandler))))))
 
@@ -1648,3 +1648,9 @@ func pictureSyncer(vs *vordsync.Service) web.PictureSyncer {
 	}
 	return vs
 }
+
+// editorBearerPaths are the paths that take a person's API token or Vord access token in place of a cookie, for the desktop client. The Documents editor
+// also asks for the comments on the file, the spelling dictionary, the building blocks and the scripts of the file, and a path left off this list answers
+// those with the sign-in page, which the editor reads as "your sign-in ended" and stops editing (a new document opened from an assistant in Halyard showed it).
+var editorBearerPaths = []string{"/write/", "/sheets/", "/slides/", "/collab/", "/documents/", "/events", "/search/", "/files/", "/chat",
+	"/comments/", "/dictionary.json", "/doc-blocks.json", "/scripts/"}
