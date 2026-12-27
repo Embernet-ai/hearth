@@ -2,7 +2,7 @@ module github.com/Embernet-ai/hearth/android/pdfcore
 
 go 1.27.5
 
-require github.com/patrickryan01/halyard v1.0.4-0.20261221003026-2decbdf1bb35
+require github.com/patrickryan01/halyard v1.0.22
 
 require (
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
