@@ -102,6 +102,10 @@ func TestPPTXOntoKeepsTheDiagramAndChartOfAnEditedSlide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if d := os.Getenv("OFFICEGAPS_OUT"); d != "" { // for a reader's own check in a real office program
+		os.WriteFile(d+"/pptx-source.pptx", src, 0o644)
+		os.WriteFile(d+"/pptx-edited.pptx", out, 0o644)
+	}
 	b := zipParts(t, out)
 	checkPkg(t, b)
 	s1 := string(b["ppt/slides/slide1.xml"])

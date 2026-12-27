@@ -39,6 +39,10 @@ func TestDOCXOntoCarriesTheBlocksNobodyEdited(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if d := os.Getenv("OFFICEGAPS_OUT"); d != "" { // for a reader's own check in a real office program
+		os.WriteFile(d+"/docx-source.docx", src, 0o644)
+		os.WriteFile(d+"/docx-edited.docx", out, 0o644)
+	}
 	a, b := zparts(t, src), zparts(t, out)
 	checkPackage(t, b)
 	if !bytes.Contains(b["word/document.xml"], []byte("Bullet uno")) {

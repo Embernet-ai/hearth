@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"os"
 	"testing"
 
 	"github.com/Embernet-ai/hearth/internal/opc"
@@ -68,6 +69,10 @@ func editedBook(t *testing.T, src []byte, cell, val string) []byte {
 func TestXLSXOntoKeepsWhatTheWorkbookHasNoPlaceFor(t *testing.T) {
 	src := probeBook(t)
 	out := editedBook(t, src, "A2", "Edited")
+	if d := os.Getenv("OFFICEGAPS_OUT"); d != "" { // for a reader's own check in a real office program
+		os.WriteFile(d+"/xlsx-source.xlsx", src, 0o644)
+		os.WriteFile(d+"/xlsx-edited.xlsx", out, 0o644)
+	}
 	pa, pb := pparts(t, src), pparts(t, out)
 	for _, p := range opc.Check(pb) {
 		t.Error(p)
