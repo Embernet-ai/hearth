@@ -7,9 +7,12 @@ import (
 	"bytes"
 	"encoding/base64"
 	"io"
+	"math"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/xuri/excelize/v2"
 )
 
 const tinyPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
@@ -77,8 +80,10 @@ func TestXLSXReadsColumnWidthsAndRowHeights(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Excel stores a width in characters of the default font, 7 pixels each
-	for col, want := range map[string]int{"A": 19, "B": 40, "C": 562, "D": 562} {
+	// Excel stores a width in characters of the workbook's default font, and the pixels are that width times the font's widest digit. These
+	// widths (2.77734375, 5.6640625, 80.33203125) are whole pixels only at 9 pixels a digit, which is the default font of Jeff's workbook,
+	// Rockwell Nova 12: the reader finds the digit width from the widths themselves, so a column is 25, 51 and 723 pixels, not 19, 40 and 562.
+	for col, want := range map[string]int{"A": 25, "B": 51, "C": 723, "D": 723} {
 		if g.W[col] != want {
 			t.Errorf("column %s is %d px, want %d (all: %v)", col, g.W[col], want, g.W)
 		}
@@ -139,7 +144,8 @@ func TestXLSXSaveKeepsWidthsHeightsAndPictures(t *testing.T) {
 	}
 	parts := unzipOf(t, out)
 	sheet := parts["xl/worksheets/sheet1.xml"]
-	for _, want := range []string{`width="80.33203125"`, `width="2.77734375"`, `ht="69.95"`, `ht="50.1"`, `ht="12"`, `vm="1"`, `vm="2"`} {
+	// the saved file's default font is Calibri 11 (7 pixels a digit), so the widths are written in those characters: the same 723, 25 and 51 pixels
+	for _, want := range []string{`ht="69.95"`, `ht="50.1"`, `ht="12"`, `vm="1"`, `vm="2"`} {
 		if !strings.Contains(sheet, want) {
 			t.Errorf("the saved sheet lacks %s:\n%.2000s", want, sheet)
 		}
@@ -162,8 +168,11 @@ func TestXLSXSaveKeepsWidthsHeightsAndPictures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if back.W["A"] != 25 || back.W["B"] != 51 || back.W["C"] != 723 {
+		t.Errorf("the saved widths are not the same pixels: %v", back.W)
+	}
 	for col, px := range g.W {
-		if back.W[col] != px || back.Cw[col] != g.Cw[col] {
+		if back.W[col] != px || math.Abs(back.Cw[col]-g.Cw[col]) > 0.001 {
 			t.Errorf("column %s: %d px %v chars, came back %d px %v chars", col, px, g.Cw[col], back.W[col], back.Cw[col])
 		}
 	}
@@ -204,7 +213,7 @@ func TestRowAndColumnInsertsMoveHeightsAndPictures(t *testing.T) {
 	if err := g.Apply(Op{T: "ins", Axis: "c", At: 0, N: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if g.W["D"] != 562 || g.Cw["D"] != 80.33203125 || g.Pics[0].C != 3 {
+	if g.W["D"] != 723 || pxOfChars(g.Cw["D"]) != 723 || g.Pics[0].C != 3 {
 		t.Fatalf("a column insert left the layout behind: W=%v Cw=%v pic=%+v", g.W, g.Cw, g.Pics[0])
 	}
 	if err := g.Apply(Op{T: "del", Axis: "r", At: 3, N: 1}); err != nil {
@@ -258,7 +267,7 @@ func TestXLSXJeffsWorkbook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.TabName() != "Cover" || g.Cw["C"] != 80.33203125 || g.H[33] != 69.95 || g.H[34] != 50.1 || len(g.Pics) != 2 {
+	if g.TabName() != "Cover" || g.W["C"] != 723 || g.W["A"] != 25 || g.H[33] != 69.95 || g.H[34] != 50.1 || len(g.Pics) != 2 {
 		t.Fatalf("Cover: Cw=%v H=%v pics=%d", g.Cw, g.H, len(g.Pics))
 	}
 	if p := g.Pics[0]; p.CX != 2786454 || p.CY != 3629025 || p.C != 2 || p.X != 1933575 {
@@ -267,11 +276,14 @@ func TestXLSXJeffsWorkbook(t *testing.T) {
 	if !strings.HasPrefix(g.Cells["C34"].V, `=IMAGE("data:image/png`) || !strings.HasPrefix(g.Cells["C35"].V, `=IMAGE("data:image/png`) {
 		t.Fatalf("the partner logos did not load: %q", g.Cells["C34"].V)
 	}
-	if ci := g.All()[1]; ci.Cw["B"] != 70 {
-		t.Fatalf("Customer Info column B: %v", ci.Cw)
+	if ci := g.All()[1]; ci.W["A"] != 214 || ci.W["B"] != 630 {
+		t.Fatalf("Customer Info columns A and B are 214 and 630 pixels in the file: %v", ci.W)
 	}
-	if pr := g.All()[2]; pr.Cw["C"] != 63.33203125 && pr.W["C"] != 443 {
-		t.Fatalf("Project column C: %v", pr.W)
+	if c := g.All()[1].Cells["B12"]; c == nil || c.F == nil || c.F.Bb == "" {
+		t.Fatalf("Customer Info B12, a ruled blank, did not load: %+v", c)
+	}
+	if pr := g.All()[2]; pr.W["C"] != 570 {
+		t.Fatalf("Project column C is 570 pixels in the file: %v", pr.W)
 	}
 	out, err := g.XLSX()
 	if err != nil {
@@ -299,5 +311,74 @@ func TestXLSXJeffsWorkbook(t *testing.T) {
 	}
 	if os.Getenv("SAVE_XLSX") != "" {
 		os.WriteFile(os.Getenv("SAVE_XLSX"), out, 0o644)
+	}
+}
+
+// Excel keeps a style on a cell that holds nothing: a ruled or shaded blank after the last value in its row, or a whole row of them. The reader
+// used to stop at the last value of each row, so those cells, and the rules and fills on them, were dropped the first time a workbook was saved
+// (Customer Info B12 and B30 in the workbook Jeff reported, 2026-12-27).
+func TestXLSXKeepsStyledBlankCellsAcrossASave(t *testing.T) {
+	f := excelize.NewFile()
+	rule, _ := f.NewStyle(&excelize.Style{Border: []excelize.Border{{Type: "bottom", Color: "000000", Style: 1}}, Fill: excelize.Fill{Type: "pattern", Color: []string{"FFF2CC"}, Pattern: 1}})
+	if err := f.SetCellValue("Sheet1", "A1", "Title"); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []string{"B1", "C1", "A3", "B3", "D4"} {
+		if err := f.SetCellStyle("Sheet1", a, a, rule); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	if _, err := f.WriteTo(&buf); err != nil {
+		t.Fatal(err)
+	}
+	g, err := FromXLSX(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(g *Grid, when string) {
+		t.Helper()
+		for _, a := range []string{"B1", "C1", "A3", "B3", "D4"} {
+			c := g.Cells[a]
+			if c == nil || c.F == nil || c.F.Bb == "" || c.F.Bg != "#fff2cc" || c.V != "" {
+				t.Errorf("%s: %s lost its rule and fill: %+v", when, a, c)
+			}
+		}
+		if c := g.Cells["A1"]; c == nil || c.V != "Title" {
+			t.Errorf("%s: A1 changed: %+v", when, c)
+		}
+		if g.Cells["E1"] != nil || g.Cells["A2"] != nil {
+			t.Errorf("%s: a cell nobody styled appeared", when)
+		}
+	}
+	check(g, "read")
+	out, err := g.XLSX()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := FromXLSX(bytes.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(back, "after a save")
+}
+
+func TestXLSXColumnPixelsFollowTheDefaultFontsDigitWidth(t *testing.T) {
+	// a workbook on Calibri 11 stores widths in 7 pixel digits: 8.43 is Excel's own default, 64 pixels
+	for _, tc := range []struct {
+		name   string
+		widths []float64
+		want   int
+	}{
+		{"calibri", []float64{8.7109375, 13.7109375, 20.7109375}, 7},
+		{"rockwell", []float64{2.77734375, 5.6640625, 23.77734375}, 9},
+		{"only whole numbers, so the default font decides", []float64{10, 20, 30}, 7},
+	} {
+		if got := digitWidthOf(tc.widths, 11); got != tc.want {
+			t.Errorf("%s: %d pixels a digit, want %d", tc.name, got, tc.want)
+		}
+	}
+	if got := digitWidthOf([]float64{10, 20}, 12); got != 8 {
+		t.Errorf("whole numbers on a 12 point default font: %d, want 8", got)
 	}
 }

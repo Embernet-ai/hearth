@@ -512,6 +512,11 @@
           var pc = peerCells[a];
           if (pc) { td.style.outline = "2px solid " + pc.color; td.title = pc.name; }
           td.style.minWidth = td.style.width = (wide || colW(cc)) + "px";
+          // a row Excel gave a height by hand keeps exactly that height: wrapped text is cut off at the row's edge, the way Excel shows it, and never makes the row taller
+          if (tr.classList.contains("fixed-h") && td.classList.contains("wrap") && !mg && td.childNodes.length === 1 && td.firstChild.nodeType === 3) {
+            var clip = el("div", "sheet-clip", td.firstChild.nodeValue); clip.style.maxHeight = Math.max(rpx - 2, 1) + "px";
+            td.textContent = ""; td.appendChild(clip); td.style.height = rpx + "px"; td.style.minHeight = "0";
+          }
           tr.appendChild(td);
         }
         tbody.appendChild(tr);
