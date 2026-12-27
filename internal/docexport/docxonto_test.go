@@ -88,6 +88,9 @@ func TestDOCXOntoKeepsEveryPartTheEditDidNotTouch(t *testing.T) {
 	}
 	if d := os.Getenv("OFFICEFID_OUT"); d != "" {
 		os.WriteFile(d+"/py-edited.docx", out, 0o644)
+		if old, err := DOCX(doc, res.Title, readImages(res.Images)); err == nil { // what a save wrote before: the whole package rebuilt from the model
+			os.WriteFile(d+"/py-rebuilt.docx", old, 0o644)
+		}
 	}
 	a, b := zparts(t, src), zparts(t, out)
 	checkPackage(t, b)

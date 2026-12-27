@@ -109,8 +109,11 @@ func TestPPTXOntoOneEditTouchesOnlyThatSlide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := os.Getenv("OFFICEFID_OUT"); d != "" {
-		os.WriteFile(d+"/py-edited.pptx", out, 0o644)
+	if dir := os.Getenv("OFFICEFID_OUT"); dir != "" {
+		os.WriteFile(dir+"/py-edited.pptx", out, 0o644)
+		if old, err := d.PPTX(); err == nil { // what a save wrote before: the whole package rebuilt from the model
+			os.WriteFile(dir+"/py-rebuilt.pptx", old, 0o644)
+		}
 	}
 	a, b := zipParts(t, src), zipParts(t, out)
 	checkPkg(t, b)
