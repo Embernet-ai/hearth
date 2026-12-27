@@ -74,3 +74,24 @@
 
   show();
 })();
+
+// Opened from Settings (the Phone app tab remembers that in this tab), the page shows the way back: an arrow, "Settings / Phone app / Hearth server address",
+// and Escape. Anyone else, a phone that is not signed in, sees none of it.
+(function () {
+  var trail = document.getElementById("settrail");
+  if (!trail) return;
+  var from = null;
+  try { from = JSON.parse(sessionStorage.getItem("hearth.settings.from") || "null"); } catch (e) { return; }
+  if (!from || from.path !== "/connect") return;
+  var tab = typeof from.tab === "string" && /^[a-z]+$/.test(from.tab) ? from.tab : "phone";
+  var back = "/settings?tab=" + tab;
+  document.getElementById("settrail-back").setAttribute("href", back);
+  document.getElementById("settrail-tab").setAttribute("href", back);
+  trail.hidden = false;
+  document.addEventListener("keydown", function (e) {
+    var t = e.target;
+    if (e.key !== "Escape" || e.defaultPrevented || (t && (t.tagName === "INPUT" || t.isContentEditable))) return;
+    e.preventDefault();
+    location.href = back;
+  });
+})();

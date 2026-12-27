@@ -46,8 +46,12 @@ button.ghost{background:none;color:#fb923c}
 .ok{color:#86efac}.err{color:#fca5a5}
 .card{margin-top:1.5rem;padding:1rem;border:1px solid #272c31;border-radius:8px}
 code{word-break:break-all}
+nav.settrail{display:flex;align-items:center;gap:.5rem;margin:0 0 1rem;font-size:.9rem;color:#9aa3ab}
+nav.settrail a{text-decoration:none}
+nav.settrail .back{font-size:1.2rem;line-height:1;padding:.2rem .4rem}
 </style></head>
 <body><main>
+<nav id="settrail" class="settrail" aria-label="Settings" hidden><a id="settrail-back" class="back" href="/settings?tab=phone" aria-label="Back to Settings" title="Back to Settings">&lsaquo;</a><a href="/settings">Settings</a><span>/</span><a id="settrail-tab" href="/settings?tab=phone">Phone app</a><span>/</span><span aria-current="page">Hearth server address</span></nav>
 <h1>Hearth server</h1>
 <p>Type the address of the Hearth you want this phone to use. If your company runs its own, this is where you point the app at it. The address is checked, then you sign in on that server, and this phone remembers it.</p>
 <form id="server-form" novalidate>
