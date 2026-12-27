@@ -54,6 +54,7 @@ type docxOut struct {
 	cur       int       // the section being written
 	started   map[int]bool
 	newPage   bool // the section being closed began on a new page, after a section break
+	marks     bool // write a comment before each top level block, so a save onto a file can tell which blocks the document's own XML is
 }
 
 func (d *docxOut) rel(typ, target string, external bool) string {
@@ -560,10 +561,25 @@ func hf(tag, align, text string) string {
 
 // DOCX writes the document as a Word file: styles, lists, tables, pictures, columns, footnotes, headers and footers, page setup.
 func DOCX(doc *Node, title string, imgs Images) ([]byte, error) {
-	d := &docxOut{imgs: imgs, p: PageOf(doc), secs: Sections(doc)}
+	return docxBuild(doc, title, imgs, false)
+}
+
+// blockMark is the comment written before the block at the given place of the document when the output is marked, and endMark closes the last one.
+func blockMark(i int) string { return fmt.Sprintf("<!--@%d-->", i) }
+
+const endMark = "<!--@end-->"
+
+func docxBuild(doc *Node, title string, imgs Images, marks bool) ([]byte, error) {
+	d := &docxOut{imgs: imgs, p: PageOf(doc), secs: Sections(doc), marks: marks}
 	d.contentIn = d.p.W - d.p.ML - d.p.MR
-	for _, c := range doc.Content {
+	for i, c := range doc.Content {
+		if marks {
+			d.body.WriteString(blockMark(i))
+		}
 		d.block(c, doc)
+	}
+	if marks {
+		d.body.WriteString(endMark)
 	}
 	body := d.body.String() + d.sect(1, 0, d.sections > 0)
 	bg := ""

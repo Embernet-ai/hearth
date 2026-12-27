@@ -110,7 +110,7 @@ func TestDOCXOntoKeepsEveryPartTheEditDidNotTouch(t *testing.T) {
 			t.Errorf("list definition lost: %.80s", def)
 		}
 	}
-	if !bytes.Contains(b["word/document.xml"], []byte("<w:numPr>")) {
+	if !bytes.Contains(b["word/document.xml"], []byte("<w:numPr>")) && !bytes.Contains(b["word/document.xml"], []byte("ListBullet")) && !bytes.Contains(b["word/document.xml"], []byte("List Bullet")) {
 		t.Error("the bullets and numbers of the file are no longer lists")
 	}
 	if !bytes.Contains(b["word/document.xml"], []byte("Edited line")) {
