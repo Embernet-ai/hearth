@@ -84,4 +84,26 @@ func TestServiceTokenMakesAReadOnlyAgentOnTheTeam(t *testing.T) {
 	if _, _, err := makeServiceToken(ctx, pools, org, admin, "phone-bridge", "No Such Team", "write", 0); err == nil {
 		t.Fatal("a team that does not exist was accepted")
 	}
+	// Revoking stops every live token of the service, audits each, refuses a non-admin, and leaves other services alone.
+	if _, err := revokeServiceTokens(ctx, pools, org, plain, "phone-bridge"); err == nil {
+		t.Fatal("somebody who is not a super admin revoked a service token")
+	}
+	n, err := revokeServiceTokens(ctx, pools, org, admin, "phone-bridge")
+	if err != nil || n != 2 {
+		t.Fatalf("revoked %d %v, want 2", n, err)
+	}
+	var live int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM api_tokens WHERE principal_id=$1 AND revoked_at IS NULL`, svc).Scan(&live); err != nil || live != 0 {
+		t.Fatalf("live tokens after revoke = %d %v", live, err)
+	}
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM api_tokens t JOIN principals p ON p.id=t.principal_id WHERE p.handle='lookup-only' AND p.org_id=$1 AND t.revoked_at IS NULL`, org).Scan(&live); err != nil || live != 1 {
+		t.Fatalf("another service's live tokens = %d %v, want 1", live, err)
+	}
+	var rows int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE org_id=$1 AND action='token.revoke' AND actor_id=$2`, org, admin).Scan(&rows); err != nil || rows != 2 {
+		t.Fatalf("audit rows = %d %v, want 2", rows, err)
+	}
+	if n, err := revokeServiceTokens(ctx, pools, org, admin, "phone-bridge"); err != nil || n != 0 {
+		t.Fatalf("second revoke = %d %v, want 0", n, err)
+	}
 }
