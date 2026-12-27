@@ -671,10 +671,12 @@ func FromPPTX(data []byte) (*Deck, []string, error) {
 		if pal := paletteFor(files, spath, srels); pal != nil {
 			sb = plainColors(sb, pal)
 		}
+		layoutPart := ""
 		layout := map[string]xXfrm{} // placeholder boxes from this slide's layout, then its master
 		for _, r := range srels {
 			if strings.HasSuffix(r.Type, "/slideLayout") {
 				lpath := target(spath, r.Target)
+				layoutPart = lpath
 				collectPlaceholders(files, lpath, layout)
 				lrels, _ := readRels(files, path.Join(path.Dir(lpath), "_rels", path.Base(lpath)+".rels"))
 				for _, mr := range lrels {
@@ -952,6 +954,8 @@ func FromPPTX(data []byte) (*Deck, []string, error) {
 				}
 			}
 		}
+		slide.Src, slide.Lay = spath, layoutPart
+		slide.SH = slideHash(slide)
 		d.Slides = append(d.Slides, slide)
 	}
 	if len(d.Slides) == 0 {
