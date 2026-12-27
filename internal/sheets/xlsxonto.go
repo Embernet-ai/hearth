@@ -25,5 +25,9 @@ func (root *Grid) XLSXOnto(cur []byte) ([]byte, error) {
 	for _, t := range root.All() {
 		tabs[excelSheetName(t.TabName())] = t
 	}
-	return carryXLSX(gen, cur, tabs), nil
+	orig := map[string]*Grid{}
+	for _, t := range g0.All() {
+		orig[excelSheetName(t.TabName())] = t
+	}
+	return carryXLSX(gen, cur, tabs, orig), nil
 }

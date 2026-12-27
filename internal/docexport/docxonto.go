@@ -41,6 +41,11 @@ var (
 	reXMLRel       = regexp.MustCompile(`\br:(id|embed|link)="([^"]+)"`)
 	reSettingsOpen = regexp.MustCompile(`<w:settings\b[^>]*>`)
 	reSettingsZoom = regexp.MustCompile(`<w:zoom\b[^>]*/>`)
+	reFnRef        = regexp.MustCompile(`<w:footnoteReference w:id="([^"]+)"`)
+	reFnPart       = regexp.MustCompile(`(?s)<w:footnote\b[^>]*>.*?</w:footnote>`)
+	reFnPartID     = regexp.MustCompile(`^<w:footnote\b[^>]*\bw:id="(-?\d+)"`)
+	reDrawID       = regexp.MustCompile(`(<wp:docPr id=|<pic:cNvPr id=)"(\d+)"`)
+	reDocPrID      = regexp.MustCompile(`<wp:docPr id="(\d+)"`)
 )
 
 // DOCXOnto writes the document onto the Word file it was read from. The styles, theme, fonts, headers and footers, comments, custom parts and settings the
@@ -73,6 +78,16 @@ func DOCXOnto(doc *Node, title string, imgs Images, src []byte) ([]byte, error) 
 	var ctAdd []string
 	const wml = "application/vnd.openxmlformats-officedocument.wordprocessingml."
 	docXML := plan.strip(string(G.Read("word/document.xml")))
+	docXML = plan.patchEdited(docXML)
+	docXML = renumberDrawings(docXML, plan)
+	// footnote marks the document's own writer made are told from the file's own by a letter until the body is whole
+	docXML = reFnRef.ReplaceAllStringFunc(docXML, func(m string) string {
+		id := reFnRef.FindStringSubmatch(m)[1]
+		if strings.HasPrefix(id, "s") {
+			return `<w:footnoteReference w:id="` + id[1:] + `"`
+		}
+		return `<w:footnoteReference w:id="g` + id + `"`
+	})
 
 	// the page setup, headers and footers: the file's own while the document's are what the file's gave
 	srcDoc := string(S.Read("word/document.xml"))
@@ -94,10 +109,45 @@ func DOCXOnto(doc *Node, title string, imgs Images, src []byte) ([]byte, error) 
 		}
 		hfSame = hfSame && gn == bn
 	}
-	gs, ss := reSectPr.FindAllString(docXML, -1), reSectPr.FindAllString(srcDoc, -1)
+	// the page setup of a block carried over from the file is the file's own, and stands for itself
+	skipSect := map[int]bool{}
+	if plan != nil {
+		locs, off := reSectPr.FindAllStringIndex(srcDoc, -1), 0
+		for _, raw := range plan.raws {
+			at := strings.Index(srcDoc[off:], raw)
+			if at < 0 {
+				continue
+			}
+			at += off
+			off = at + len(raw)
+			for k, l := range locs {
+				if l[0] >= at && l[1] <= off {
+					skipSect[k] = true
+				}
+			}
+		}
+	}
+	without := func(all []string) []string {
+		var o []string
+		for k, v := range all {
+			if !skipSect[k] {
+				o = append(o, v)
+			}
+		}
+		return o
+	}
+	gs, ssAll := reSectPr.FindAllString(docXML, -1), reSectPr.FindAllString(srcDoc, -1)
+	ss := without(ssAll)
 	keepHF := false
 	if hfSame && len(gs) == len(ss) && len(gs) > 0 {
-		bs := reSectPr.FindAllString(string(B.Read("word/document.xml")), -1)
+		bsAll := reSectPr.FindAllString(string(B.Read("word/document.xml")), -1)
+		bs := bsAll
+		if len(skipSect) > 0 {
+			bs = nil
+			if len(bsAll) == len(ssAll) {
+				bs = without(bsAll)
+			}
+		}
 		keepHF = len(bs) == len(gs)
 		for i := 0; keepHF && i < len(gs); i++ {
 			keepHF = gs[i] == bs[i]
@@ -117,7 +167,7 @@ func DOCXOnto(doc *Node, title string, imgs Images, src []byte) ([]byte, error) 
 				continue
 			}
 		case "header", "footer":
-			if !keepHF {
+			if !keepHF && (plan == nil || !plan.rids[r.ID]) { // a page setup carried over from the file keeps the file's own header and footer
 				continue
 			}
 		}
@@ -186,7 +236,7 @@ func DOCXOnto(doc *Node, title string, imgs Images, src []byte) ([]byte, error) 
 	}
 	if !keepHF { // the source's header parts go, and the document's own are named in its page setup
 		for _, r := range srcRels {
-			if k := kind(r); k == "header" || k == "footer" {
+			if k := kind(r); (k == "header" || k == "footer") && (plan == nil || !plan.rids[r.ID]) {
 				remove[opc.Target("word/document.xml", r.Target)] = true
 			}
 		}
@@ -326,15 +376,19 @@ func DOCXOnto(doc *Node, title string, imgs Images, src []byte) ([]byte, error) 
 		}
 	}
 
-	// footnotes: the document's when it has any
-	if bytes.Contains(G.Read("word/footnotes.xml"), []byte(`<w:footnote w:id="1"`)) {
-		fnName := "word/footnotes.xml"
-		for _, r := range srcRels {
-			if kind(r) == "footnotes" {
-				fnName = opc.Target("word/document.xml", r.Target)
-			}
+	docXML = plan.assemble(docXML)
+
+	// footnotes: the file's own stay as they were while the body has them, and the ones written from the document are added under numbers the file does not use
+	fnName := "word/footnotes.xml"
+	for _, r := range srcRels {
+		if kind(r) == "footnotes" {
+			fnName = opc.Target("word/document.xml", r.Target)
 		}
-		out[fnName] = G.Read("word/footnotes.xml")
+	}
+	var newFn string
+	docXML, newFn = mergeFootnotes(docXML, string(S.Read(fnName)), string(G.Read("word/footnotes.xml")))
+	if newFn != "" && newFn != string(S.Read(fnName)) {
+		out[fnName] = []byte(newFn)
 		if !has("footnotes") {
 			rels = append(rels, opc.Rel{ID: newID("rIdFn"), Type: opc.RelNS + "footnotes", Target: "footnotes.xml"})
 			ctAdd = append(ctAdd, opc.Override(fnName, wml+"footnotes+xml"))
@@ -357,7 +411,6 @@ func DOCXOnto(doc *Node, title string, imgs Images, src []byte) ([]byte, error) 
 		out["word/settings.xml"] = []byte(st)
 	}
 
-	docXML = plan.assemble(docXML)
 	out["word/document.xml"] = []byte(docXML)
 	out["word/_rels/document.xml.rels"] = []byte(opc.RelsXML(rels))
 	if bytes.Equal(out["word/document.xml"], S.Read("word/document.xml")) {
@@ -393,4 +446,115 @@ func putSetting(st, tag string) string {
 		return st
 	}
 	return st[:at] + tag + st[at:]
+}
+
+// mergeFootnotes gives the body whole with the footnote marks the document's own writer made (g1, g2) renumbered past the file's own, and the footnotes part: the file's
+// own notes the body still has, and the document's notes the body has now. An empty part means there are no footnotes.
+func mergeFootnotes(body, src, gen string) (string, string) {
+	refs := reFnRef.FindAllStringSubmatch(body, -1)
+	used := map[string]bool{}
+	var fresh []string
+	seen := map[string]bool{}
+	for _, m := range refs {
+		if strings.HasPrefix(m[1], "g") {
+			if !seen[m[1]] {
+				seen[m[1]] = true
+				fresh = append(fresh, m[1][1:])
+			}
+		} else {
+			used[m[1]] = true
+		}
+	}
+	base := src
+	if base == "" {
+		if len(fresh) == 0 {
+			return body, ""
+		}
+		base = reFnPart.ReplaceAllStringFunc(gen, func(e string) string {
+			if strings.Contains(e[:strings.Index(e, ">")], "w:type=") {
+				return e
+			}
+			return ""
+		})
+	}
+	maxID := 0
+	base = reFnPart.ReplaceAllStringFunc(base, func(e string) string {
+		m := reFnPartID.FindStringSubmatch(e)
+		if m == nil {
+			return e
+		}
+		if v, err := strconv.Atoi(m[1]); err == nil {
+			maxID = max(maxID, v)
+		}
+		if strings.Contains(e[:strings.Index(e, ">")], "w:type=") || used[m[1]] {
+			return e
+		}
+		return ""
+	})
+	genEntry := map[string]string{}
+	for _, e := range reFnPart.FindAllString(gen, -1) {
+		if m := reFnPartID.FindStringSubmatch(e); m != nil {
+			genEntry[m[1]] = e
+		}
+	}
+	newID := map[string]string{}
+	var add strings.Builder
+	for k, old := range fresh {
+		id := strconv.Itoa(maxID + 1 + k)
+		newID["g"+old] = id
+		if e, ok := genEntry[old]; ok {
+			add.WriteString(strings.Replace(e, `w:id="`+old+`"`, `w:id="`+id+`"`, 1))
+		}
+	}
+	body = reFnRef.ReplaceAllStringFunc(body, func(m string) string {
+		if id, ok := newID[reFnRef.FindStringSubmatch(m)[1]]; ok {
+			return `<w:footnoteReference w:id="` + id + `"`
+		}
+		return m
+	})
+	i := strings.LastIndex(base, "</w:footnotes>")
+	if i < 0 {
+		return body, src
+	}
+	return body, base[:i] + add.String() + base[i:]
+}
+
+// renumberDrawings gives the pictures the document's own writer made numbers the file's carried blocks do not use, because two drawings with one id corrupt the file in Word.
+func renumberDrawings(x string, plan *carryPlan) string {
+	if plan == nil {
+		return x
+	}
+	carried := append([]string{}, plan.raws...)
+	for _, tp := range plan.table {
+		if tp.whole {
+			carried = append(carried, tp.src)
+		}
+	}
+	used := map[int]bool{}
+	top := 0
+	for _, raw := range carried {
+		for _, m := range reDocPrID.FindAllStringSubmatch(raw, -1) {
+			v, _ := strconv.Atoi(m[1])
+			used[v] = true
+			top = max(top, v)
+		}
+	}
+	if len(used) == 0 {
+		return x
+	}
+	moved := map[string]string{}
+	return reDrawID.ReplaceAllStringFunc(x, func(m string) string {
+		sub := reDrawID.FindStringSubmatch(m)
+		v, _ := strconv.Atoi(sub[2])
+		if !used[v] {
+			return m
+		}
+		nw, ok := moved[sub[2]]
+		if !ok {
+			top++
+			nw = strconv.Itoa(top)
+			moved[sub[2]] = nw
+		}
+		return sub[1] + `"` + nw + `"`
+	})
 }

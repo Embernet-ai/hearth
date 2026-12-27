@@ -16,7 +16,6 @@ var (
 	reMarker   = regexp.MustCompile(`<!--@(\d+|end)-->`)
 	reRelAttr  = regexp.MustCompile(`\b[ro]:[A-Za-z]+="([^"]+)"`)
 	reXMLNSDec = regexp.MustCompile(`\bxmlns:(\w+)="([^"]*)"`)
-	noCarry    = []string{"<w:sectPr", "w:footnoteReference", "w:endnoteReference"}
 )
 
 // splitBody cuts the body of a document part into the raw XML of each element child of the body, and returns the document's own root tag.
@@ -151,6 +150,9 @@ type carryPlan struct {
 	root  string         // the root tag the saved body goes under: the file's own, with the document's namespaces added
 	rids  map[string]bool
 	table map[int]*tablePlan // an edited table of the document, by its place, whose rows the file's own rows stand for
+	patch map[int]string     // an edited paragraph of the document, by its place, and the file's own paragraph it was edited from
+	known map[string]bool    // the relationship ids the file has
+	raws  []string           // the file's own XML of every run of blocks carried over
 }
 
 // tablePlan says how an edited table is written: the table as the file has it with each row the user did not touch kept (whole), or the table written from the
@@ -192,7 +194,7 @@ func planCarry(read *Node, cur *Node, srcDoc []byte, srcRels map[string]bool) *c
 		cs[i] = nodeSig(n)
 	}
 	match := lcsMatch(rs, cs)
-	p := &carryPlan{first: map[int]string{}, skip: map[int]bool{}, rids: map[string]bool{}}
+	p := &carryPlan{first: map[int]string{}, skip: map[int]bool{}, rids: map[string]bool{}, known: srcRels}
 	p.root = strings.TrimSuffix(root, ">") + add + ">"
 	for i := 0; i < len(read.Content); {
 		n := read.Content[i]
@@ -211,16 +213,12 @@ func planCarry(read *Node, cur *Node, srcDoc []byte, srcRels map[string]bool) *c
 			for k := lo; k <= hi; k++ {
 				raw.Write(kids[k])
 			}
-			for _, bad := range noCarry {
-				if bytes.Contains(raw.Bytes(), []byte(bad)) {
-					good = false
-				}
-			}
 		} else {
 			good = false
 		}
 		if good {
 			p.first[match[i]] = raw.String()
+			p.raws = append(p.raws, raw.String())
 			for k := i + 1; k < j; k++ {
 				p.skip[match[k]] = true
 			}
@@ -282,7 +280,46 @@ func planCarry(read *Node, cur *Node, srcDoc []byte, srcRels map[string]bool) *c
 			break
 		}
 	}
-	if len(p.first) == 0 && len(p.table) == 0 {
+	// an edited paragraph keeps the anchors, fields and tracked changes the file had in it
+	usedP := map[int]bool{}
+	lastR := -1
+	isPara := func(n *Node) bool { return n.Type == "paragraph" || n.Type == "heading" }
+	for i, n := range cur.Content {
+		if back[i] >= 0 || !isPara(n) {
+			continue
+		}
+		pr, nr := -1, len(read.Content)
+		for k := i - 1; k >= 0; k-- {
+			if back[k] >= 0 {
+				pr = back[k]
+				break
+			}
+		}
+		for k := i + 1; k < len(cur.Content); k++ {
+			if back[k] >= 0 {
+				nr = back[k]
+				break
+			}
+		}
+		best, bestR := 0.3, -1
+		for r := max(pr, lastR) + 1; r < nr; r++ {
+			rn := read.Content[r]
+			if !isPara(rn) || match[r] >= 0 || usedP[r] || !rn.src.ok || rn.src.lo != rn.src.hi || rn.src.lo >= len(kids) || !hasPatchable(string(kids[rn.src.lo])) {
+				continue
+			}
+			if ratio := textRatio(rn, n); ratio >= best {
+				best, bestR = ratio, r
+			}
+		}
+		if bestR >= 0 {
+			usedP[bestR], lastR = true, bestR
+			if p.patch == nil {
+				p.patch = map[int]string{}
+			}
+			p.patch[i] = string(kids[read.Content[bestR].src.lo])
+		}
+	}
+	if len(p.first) == 0 && len(p.table) == 0 && len(p.patch) == 0 {
 		return nil
 	}
 	return p
@@ -336,11 +373,6 @@ func planTable(read, cur *Node, raw []byte) *tablePlan {
 	}
 	// the file's own frame holds when the columns and the table's own settings are as they were
 	tp.whole = tableShape(read) == tableShape(cur)
-	for _, bad := range noCarry {
-		if strings.Contains(src, bad) {
-			tp.whole = false
-		}
-	}
 	for k := range trs {
 		tp.keep[k] = tp.whole && nodeSig(read.Content[k]) == nodeSig(cur.Content[k])
 	}
@@ -464,6 +496,45 @@ func (p *carryPlan) strip(x string) string {
 			b.WriteString(x[last:l[1]])
 			last = locs[k+1][0]
 		}
+	}
+	b.WriteString(x[last:])
+	return b.String()
+}
+
+// patchEdited writes each edited paragraph that the file had anchors, fields or tracked changes in with them put back, and takes the relationships they use into the plan.
+func (p *carryPlan) patchEdited(x string) string {
+	if p == nil || len(p.patch) == 0 {
+		return x
+	}
+	locs := reMarker.FindAllStringSubmatchIndex(x, -1)
+	var b strings.Builder
+	last := 0
+	for k, l := range locs {
+		tag := x[l[2]:l[3]]
+		if tag == "end" {
+			break
+		}
+		i, _ := strconv.Atoi(tag)
+		src, ok := p.patch[i]
+		if !ok {
+			continue
+		}
+		seg := x[l[1]:locs[k+1][0]]
+		if strings.Count(seg, "<w:p>") != 1 || !strings.HasPrefix(seg, "<w:p>") || !strings.HasSuffix(seg, "</w:p>") {
+			continue
+		}
+		out, rids, ok := patchParagraph(src, seg)
+		if !ok {
+			continue
+		}
+		for _, id := range rids {
+			if p.known[id] {
+				p.rids[id] = true
+			}
+		}
+		b.WriteString(x[last:l[1]])
+		b.WriteString(out)
+		last = locs[k+1][0]
 	}
 	b.WriteString(x[last:])
 	return b.String()

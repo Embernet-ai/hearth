@@ -3,6 +3,8 @@
 package sheets
 
 import (
+	"bytes"
+	"encoding/json"
 	"encoding/xml"
 	"html"
 	"path"
@@ -92,11 +94,13 @@ func orderOf(name string) int {
 }
 
 type xlsxCarry struct {
-	S, G  *opc.Pkg
-	tabs  map[string]*Grid
-	out   map[string][]byte
-	ctAdd []string
-	used  map[string]bool
+	S, G    *opc.Pkg
+	tabs    map[string]*Grid
+	orig    map[string]*Grid // the workbook's tabs as the file has them, by name
+	out     map[string][]byte
+	ctAdd   []string
+	used    map[string]bool
+	brought map[string]string // a part of the file taken along, to the name it has in the written package
 }
 
 // freeName is a part name the written package does not have yet, as near the given one as numbering allows.
@@ -135,6 +139,9 @@ func (c *xlsxCarry) contentType(part string) string {
 
 // bring copies a part of the file, and what it leads to, into the written package under a free name, and returns the name.
 func (c *xlsxCarry) bring(part string) (string, bool) {
+	if n, ok := c.brought[part]; ok {
+		return n, true
+	}
 	b := c.S.Read(part)
 	ct := c.contentType(part)
 	if b == nil || ct == "" {
@@ -142,6 +149,7 @@ func (c *xlsxCarry) bring(part string) (string, bool) {
 	}
 	name := c.freeName(part)
 	c.used[name] = true
+	c.brought[part] = name
 	c.out[name] = b
 	c.ctAdd = append(c.ctAdd, strings.Replace(ct, "/"+part+":", "/"+name+":", 1))
 	if rels := c.S.Read(opc.RelsName(part)); rels != nil {
@@ -152,7 +160,9 @@ func (c *xlsxCarry) bring(part string) (string, bool) {
 				continue
 			}
 			t := opc.Target(part, r.Target)
-			if c.G.Has(t) || c.out[t] != nil {
+			if c.G.Has(t) && bytes.Equal(c.G.Read(t), c.S.Read(t)) { // a part the written package has as the file has it stands for the file's
+				r.Target = opc.RelPath(path.Dir(name), t)
+				keep = append(keep, r)
 				continue
 			}
 			if n, ok := c.bring(t); ok {
@@ -223,21 +233,38 @@ func (c *xlsxCarry) sheet(name, sp, gp string) {
 			}
 		}
 	}
+	// the pivot tables of the sheet are relationships of their own, which the cache of each goes with
+	pivots := false
+	for _, r := range srels {
+		if strings.HasSuffix(r.Type, "/pivotTable") && r.Mode != "External" {
+			if n, ok := c.bring(opc.Target(sp, r.Target)); ok {
+				grels = append(grels, opc.Rel{ID: newID(), Type: r.Type, Target: opc.RelPath(path.Dir(gp), n)})
+				pivots = true
+			}
+		}
+	}
 	// the file's own parts of this sheet
 	sSpans, sNames := topSpans(sx)
+	carried := append([]string{}, sheetCarried...)
+	if c.drawingKept(name) { // the charts and pictures are the file's own while the workbook has not changed them
+		carried = append(carried, "drawing")
+	}
 	want := map[string]string{}
 	for i, n := range sNames {
-		for _, k := range sheetCarried {
+		for _, k := range carried {
 			if n == k {
 				want[n] = string(sx[sSpans[i][0]:sSpans[i][1]])
 			}
 		}
 	}
 	if len(want) == 0 {
+		if pivots {
+			c.out[opc.RelsName(gp)] = []byte(opc.RelsXML(grels))
+		}
 		return
 	}
 	// a piece that leads to another part of the file takes that part along, and a table that no longer matches its sheet stays behind
-	for _, k := range sheetCarried {
+	for _, k := range carried {
 		raw, ok := want[k]
 		if !ok {
 			continue
@@ -304,6 +331,15 @@ func (c *xlsxCarry) sheet(name, sp, gp string) {
 		if _, ok := want[n]; ok {
 			edits = append(edits, edit{gSpans[i][0], gSpans[i][1], ""})
 		}
+	}
+	if _, ok := want["drawing"]; ok { // the workbook's own drawing and what it holds is replaced, and the parts of it go with it
+		kept := grels[:0:0]
+		for _, r := range grels {
+			if !strings.HasSuffix(r.Type, "/drawing") || strings.HasPrefix(r.ID, "rIdKept") {
+				kept = append(kept, r)
+			}
+		}
+		grels = kept
 	}
 	for _, k := range sheetOrder {
 		raw, ok := want[k]
@@ -445,13 +481,13 @@ func defKey(m string, _ []string, _ []string) string {
 
 // carryXLSX writes the file's own tables, comments, page setup, protection, names, properties and theme onto the workbook the save wrote. tabs are the
 // workbook's tabs by name. The file as written when anything cannot be read.
-func carryXLSX(gen, cur []byte, tabs map[string]*Grid) []byte {
+func carryXLSX(gen, cur []byte, tabs, orig map[string]*Grid) []byte {
 	S, ok1 := opc.Open(cur)
 	G, ok2 := opc.Open(gen)
 	if !ok1 || !ok2 || !S.Has("xl/workbook.xml") || !G.Has("xl/workbook.xml") {
 		return gen
 	}
-	c := &xlsxCarry{S: S, G: G, tabs: tabs, out: map[string][]byte{}, used: map[string]bool{}}
+	c := &xlsxCarry{S: S, G: G, tabs: tabs, orig: orig, out: map[string][]byte{}, used: map[string]bool{}, brought: map[string]string{}}
 	sNames, sParts := sheetParts(S)
 	gNames, gParts := sheetParts(G)
 	for _, n := range sNames {
@@ -460,6 +496,7 @@ func carryXLSX(gen, cur []byte, tabs map[string]*Grid) []byte {
 		}
 	}
 	c.workbook(sNames, gNames)
+	c.pivotCaches()
 	// what describes the file: its properties and its theme
 	for _, p := range []string{"docProps/core.xml", "docProps/app.xml", "xl/theme/theme1.xml"} {
 		if S.Has(p) && G.Has(p) {
@@ -488,4 +525,91 @@ func carryXLSX(gen, cur []byte, tabs map[string]*Grid) []byte {
 		return gen
 	}
 	return res
+}
+
+// drawingKept says whether the file's own drawing of a sheet stands for the charts and pictures the workbook has on it: the workbook's are the ones it read from the file.
+func (c *xlsxCarry) drawingKept(name string) bool {
+	now, was := c.tabs[name], c.orig[name]
+	if now == nil || was == nil {
+		return false
+	}
+	same := func(a, b any) bool {
+		x, _ := json.Marshal(a)
+		y, _ := json.Marshal(b)
+		return bytes.Equal(x, y)
+	}
+	pics := func(g *Grid) map[string]string {
+		m := map[string]string{}
+		for k, cell := range g.Cells {
+			if cell != nil && dataImageFormula.MatchString(cell.V) {
+				m[k] = cell.V
+			}
+		}
+		return m
+	}
+	return same(now.Charts, was.Charts) && same(now.Pics, was.Pics) && same(pics(now), pics(was))
+}
+
+var rePivotCache = regexp.MustCompile(`(?s)<pivotCaches>.*?</pivotCaches>`)
+var rePivotCacheOne = regexp.MustCompile(`<pivotCache\b[^>]*?(?:/>|>\s*</pivotCache>)`)
+
+// pivotCaches puts the file's list of pivot caches into the written workbook, for the caches the pivot tables carried over use.
+func (c *xlsxCarry) pivotCaches() {
+	sx := string(c.S.Read("xl/workbook.xml"))
+	gx := string(c.G.Read("xl/workbook.xml"))
+	if w := c.out["xl/workbook.xml"]; w != nil {
+		gx = string(w)
+	}
+	list := rePivotCache.FindString(sx)
+	if list == "" || strings.Contains(gx, "<pivotCaches>") || len(c.brought) == 0 {
+		return
+	}
+	srels := map[string]opc.Rel{}
+	for _, r := range opc.ParseRels(c.S.Read("xl/_rels/workbook.xml.rels")) {
+		srels[r.ID] = r
+	}
+	grels := opc.ParseRels(c.G.Read("xl/_rels/workbook.xml.rels"))
+	taken := map[string]bool{}
+	for _, r := range grels {
+		taken[r.ID] = true
+	}
+	var kept strings.Builder
+	for _, m := range rePivotCacheOne.FindAllString(list, -1) {
+		id := reAttrRIDW.FindStringSubmatch(m)
+		if id == nil {
+			continue
+		}
+		r, ok := srels[id[1]]
+		if !ok {
+			continue
+		}
+		n, ok := c.brought[opc.Target("xl/workbook.xml", r.Target)]
+		if !ok {
+			continue
+		}
+		nid := "rIdKeptCache" + strconv.Itoa(len(grels))
+		for taken[nid] {
+			nid += "x"
+		}
+		taken[nid] = true
+		grels = append(grels, opc.Rel{ID: nid, Type: r.Type, Target: opc.RelPath("xl", n)})
+		kept.WriteString(reAttrRIDW.ReplaceAllString(m, `r:id="`+nid+`"`))
+	}
+	if kept.Len() == 0 {
+		return
+	}
+	block := "<pivotCaches>" + kept.String() + "</pivotCaches>"
+	switch {
+	case strings.Contains(gx, "<extLst"):
+		gx = strings.Replace(gx, "<extLst", block+"<extLst", 1)
+	case strings.Contains(gx, "</workbook>"):
+		gx = strings.Replace(gx, "</workbook>", block+"</workbook>", 1)
+	default:
+		return
+	}
+	if !strings.Contains(gx[:min(len(gx), 800)], "xmlns:r=") {
+		gx = strings.Replace(gx, "<workbook ", `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" `, 1)
+	}
+	c.out["xl/workbook.xml"] = []byte(gx)
+	c.out["xl/_rels/workbook.xml.rels"] = []byte(opc.RelsXML(grels))
 }
