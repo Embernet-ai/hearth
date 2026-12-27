@@ -392,7 +392,10 @@ type Slide struct {
 	BgK   string  `json:"bgk,omitempty"`   // gradient kind: linear or radial
 	BgA   float64 `json:"bga,omitempty"`   // a linear gradient's angle in degrees
 	Els   []El    `json:"els"`
-	Sg    []Sugg  `json:"sg,omitempty"` // edits proposed in suggesting mode, waiting for someone to accept or reject them
+	Src   string  `json:"src,omitempty"` // the part of the PowerPoint file this slide was read from
+	SH    string  `json:"sh,omitempty"`  // what the slide looked like when it was read, so a save can tell it was not touched
+	Lay   string  `json:"lay,omitempty"` // the layout part that slide sat on in the file
+	Sg    []Sugg  `json:"sg,omitempty"`  // edits proposed in suggesting mode, waiting for someone to accept or reject them
 }
 
 // Sugg is one proposed edit of one item: the fields it would change, or its removal.

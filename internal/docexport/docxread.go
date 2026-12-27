@@ -12,8 +12,9 @@ import (
 type docxIn struct {
 	b         *builder
 	files     zipFiles
-	rels      map[string]string // id to target
-	styles    map[string]string // style id to lower case name
+	rels      map[string]string    // id to target
+	styles    map[string]string    // style id to lower case name
+	styleNum  map[string][3]string // style id to the list its style puts it in: list id, level, and the style it is based on
 	numFmt    map[string]map[int]string
 	notes     map[string]string
 	pending   []*Node // blocks of the document so far
@@ -288,7 +289,12 @@ func (d *docxIn) para(p *el) docxPara {
 	case "both", "distribute":
 		attrs["textAlign"] = "justify"
 	}
-	listPara := ppr.find("numPr").find("numId").a("val") != "" && ppr.find("numPr").find("numId").a("val") != "0"
+	// a paragraph whose style puts it in a list (Word's List Bullet and List Number) is a list paragraph with no numbering of its own
+	styleNumID, styleLvl := "", 0
+	if ppr.find("numPr") == nil {
+		styleNumID, styleLvl = d.styleList(ppr.find("pStyle").a("val"))
+	}
+	listPara := ppr.find("numPr").find("numId").a("val") != "" && ppr.find("numPr").find("numId").a("val") != "0" || styleNumID != "" && styleNumID != "0"
 	d.sty.paraLayout(ppr, ppr.find("pStyle").a("val"), listPara, attrs)
 	n := &Node{Type: typ, Content: inl}
 	if len(attrs) > 0 {
@@ -302,8 +308,27 @@ func (d *docxIn) para(p *el) docxPara {
 			out.numID = ""
 		}
 	}
+	if out.numID == "" && styleNumID != "" && styleNumID != "0" {
+		out.numID, out.level = styleNumID, styleLvl
+	}
 	out.sect = ppr.find("sectPr")
 	return out
+}
+
+// styleList is the list a paragraph style puts its paragraphs in, looking through the styles it is based on.
+func (d *docxIn) styleList(id string) (string, int) {
+	for i := 0; id != "" && i < 12; i++ {
+		e, ok := d.styleNum[id]
+		if !ok {
+			return "", 0
+		}
+		if e[0] != "" {
+			lv, _ := strconv.Atoi(e[1])
+			return e[0], lv
+		}
+		id = e[2]
+	}
+	return "", 0
 }
 
 func (d *docxIn) isBullet(numID string, lvl int) bool {
@@ -494,7 +519,7 @@ func (d *docxIn) table(t *el) *Node {
 			if l, err := strconv.ParseFloat(tc.find("tcPr").find("tcMar").find("left").a("w"), 64); err == nil && l >= 0 && l/15 <= 40 {
 				setCell("pad", l/15)
 			}
-			sub := &docxIn{b: d.b, files: d.files, rels: d.rels, styles: d.styles, numFmt: d.numFmt, notes: d.notes, sty: d.sty, contentIn: d.contentIn}
+			sub := &docxIn{b: d.b, files: d.files, rels: d.rels, styles: d.styles, numFmt: d.numFmt, notes: d.notes, sty: d.sty, styleNum: d.styleNum, contentIn: d.contentIn}
 			blocks := sub.blocks(tc)
 			for _, bl := range blocks {
 				switch bl.Type {
@@ -611,7 +636,7 @@ func FromDOCX(data []byte) (*Result, error) {
 	if err != nil {
 		return nil, fmt.Errorf("docexport: word/document.xml: %w", err)
 	}
-	d := &docxIn{b: &builder{}, files: files, styles: map[string]string{}, numFmt: map[string]map[int]string{}, notes: map[string]string{}}
+	d := &docxIn{b: &builder{}, files: files, styles: map[string]string{}, numFmt: map[string]map[int]string{}, notes: map[string]string{}, styleNum: map[string][3]string{}}
 	d.rels = d.relsOf("word/document.xml")
 	d.contentIn = contentWidthOf(root.find("body").find("sectPr"))
 	if sx, err := parseXML(files["word/styles.xml"]); err == nil {
@@ -620,6 +645,8 @@ func FromDOCX(data []byte) (*Result, error) {
 			if n := s.find("name"); n != nil {
 				d.styles[s.a("styleId")] = strings.ToLower(n.a("val"))
 			}
+			np := s.find("pPr").find("numPr")
+			d.styleNum[s.a("styleId")] = [3]string{np.find("numId").a("val"), np.find("ilvl").a("val"), s.find("basedOn").a("val")}
 		}
 	}
 	if nx, err := parseXML(files["word/numbering.xml"]); err == nil {

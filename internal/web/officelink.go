@@ -205,28 +205,29 @@ func (s *Server) officeEdited(ctx context.Context, id *auth.Identity, docID stri
 	}
 }
 
-// officeBytes makes the file's content from its working copy.
-func (s *Server) officeBytes(ctx context.Context, id *auth.Identity, d *docs.Document, filename string) ([]byte, error) {
+// officeBytes makes the file's content from its working copy. cur is the file as it is now: what the edit did not touch (masters, layouts, theme, styles,
+// headers, fonts, pictures, slides nobody changed) is carried over from it byte for byte, and only what changed is written.
+func (s *Server) officeBytes(ctx context.Context, id *auth.Identity, d *docs.Document, filename string, cur []byte) ([]byte, error) {
 	switch officeKind(filename) {
 	case docs.KindSheet:
 		g, err := sheets.Parse(d.Body)
 		if err != nil {
 			return nil, err
 		}
-		return g.XLSX()
+		return g.XLSXOnto(cur)
 	case docs.KindDeck:
 		dk, err := slides.Parse(d.Body)
 		if err != nil {
 			return nil, err
 		}
-		return dk.PPTX()
+		return dk.PPTXOnto(cur)
 	case docs.KindDoc:
 		doc, err := docexport.Parse(d.Body)
 		if err != nil {
 			return nil, err
 		}
 		r := (&http.Request{}).WithContext(ctx)
-		return docexport.DOCX(doc, d.Title, &docImages{s: s, r: r, id: id, max: 200})
+		return docexport.DOCXOnto(doc, d.Title, &docImages{s: s, r: r, id: id, max: 200}, cur)
 	}
 	return nil, errors.New("not an office file")
 }
@@ -247,7 +248,15 @@ func (s *Server) writeBackOffice(ctx context.Context, c files.Claimed) error {
 	if err != nil {
 		return fail(err)
 	}
-	data, err := s.officeBytes(ctx, id, d, meta.Filename)
+	var cur []byte
+	if _, rc, err := s.files.Open(ctx, c.OrgID, c.FileID); err == nil {
+		cur, _ = io.ReadAll(io.LimitReader(rc, maxImport+1))
+		rc.Close()
+		if len(cur) > maxImport {
+			cur = nil
+		}
+	}
+	data, err := s.officeBytes(ctx, id, d, meta.Filename, cur)
 	if err != nil {
 		return fail(err)
 	}

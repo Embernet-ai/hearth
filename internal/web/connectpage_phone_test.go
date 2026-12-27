@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -24,5 +25,25 @@ func TestConnectPageAndWellKnown(t *testing.T) {
 	}
 	if !strings.Contains(w.Body.String(), `id="server-form"`) || !strings.Contains(w.Body.String(), "/connect.js") {
 		t.Error("the page lacks its form or its script")
+	}
+}
+
+// Settings links to this page from its Phone app tab, so the page gives the way back: hidden unless Settings sent the person (the script reads what the
+// Settings link left in this tab), an arrow and a trail to the tab, and Escape.
+func TestConnectPageHasTheWayBackToSettings(t *testing.T) {
+	html := connectShell("v1")
+	for _, want := range []string{`id="settrail"`, `hidden>`, `href="/settings?tab=phone"`, `aria-label="Back to Settings"`, `Hearth server address`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	js, err := os.ReadFile("static/connect.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`hearth.settings.from`, `from.path !== "/connect"`, `"Escape"`, `trail.hidden = false`} {
+		if !strings.Contains(string(js), want) {
+			t.Errorf("connect.js lacks %q", want)
+		}
 	}
 }
