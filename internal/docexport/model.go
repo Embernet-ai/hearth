@@ -16,6 +16,14 @@ type Node struct {
 	Content []*Node        `json:"content,omitempty"`
 	Text    string         `json:"text,omitempty"`
 	Marks   []Mark         `json:"marks,omitempty"`
+
+	src nodeSrc // where in the Word file a top level block was read from; never stored
+}
+
+// nodeSrc is the run of body elements of the Word file a block came from, counted among the element children of the body.
+type nodeSrc struct {
+	lo, hi int
+	ok     bool
 }
 
 // Mark is a style on a run of text.

@@ -239,6 +239,9 @@ func (d *Deck) PPTXOnto(srcData []byte) ([]byte, error) {
 			}
 			rl = append(rl, r)
 		}
+		if S.Files[names[i]] != nil {
+			sb, rl = keepFrames(S, names[i], sb, rl)
+		}
 		out[names[i]] = sb
 		out[opc.RelsName(names[i])] = []byte(opc.RelsXML(rl))
 		if S.Files[names[i]] == nil {

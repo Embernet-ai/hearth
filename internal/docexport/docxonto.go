@@ -47,26 +47,32 @@ var (
 // edit did not touch go through byte for byte; the body, its lists, its footnotes and its pictures are written from the document. A source that is not
 // a Word file is written as a new file.
 func DOCXOnto(doc *Node, title string, imgs Images, src []byte) ([]byte, error) {
-	gen, err := DOCX(doc, title, imgs)
+	gen, err := docxBuild(doc, title, imgs, true)
 	if err != nil {
 		return nil, err
 	}
 	S, ok := opc.Open(src)
 	if !ok || !S.Has("word/document.xml") || !S.Has("word/_rels/document.xml.rels") || !S.Has("[Content_Types].xml") {
-		return gen, nil
+		return docxBuild(doc, title, imgs, false)
 	}
 	G, _ := opc.Open(gen)
 	var B *opc.Pkg
+	var plan *carryPlan
 	if res, err := FromDOCX(src); err == nil {
 		if bb, err := DOCX(res.Doc, title, readImages(res.Images)); err == nil {
 			B, _ = opc.Open(bb)
 		}
+		known := map[string]bool{}
+		for _, r := range opc.ParseRels(S.Read("word/_rels/document.xml.rels")) {
+			known[r.ID] = true
+		}
+		plan = planCarry(res.Doc, doc, S.Read("word/document.xml"), known)
 	}
 	out := map[string][]byte{}
 	remove := map[string]bool{}
 	var ctAdd []string
 	const wml = "application/vnd.openxmlformats-officedocument.wordprocessingml."
-	docXML := string(G.Read("word/document.xml"))
+	docXML := plan.strip(string(G.Read("word/document.xml")))
 
 	// the page setup, headers and footers: the file's own while the document's are what the file's gave
 	srcDoc := string(S.Read("word/document.xml"))
@@ -107,7 +113,9 @@ func DOCXOnto(doc *Node, title string, imgs Images, src []byte) ([]byte, error) 
 	for _, r := range srcRels {
 		switch kind(r) {
 		case "hyperlink", "image", "oleObject", "chart", "diagramData", "diagramLayout", "diagramQuickStyle", "diagramColors", "package", "video", "audio":
-			continue
+			if plan == nil || !plan.rids[r.ID] { // the file's own relationship stays when a block carried over from the file uses it
+				continue
+			}
 		case "header", "footer":
 			if !keepHF {
 				continue
@@ -136,10 +144,16 @@ func DOCXOnto(doc *Node, title string, imgs Images, src []byte) ([]byte, error) 
 	for _, r := range genRels {
 		switch kind(r) {
 		case "hyperlink":
+			if plan != nil && !strings.Contains(docXML, `"`+r.ID+`"`) {
+				continue
+			}
 			id := newID(r.ID)
 			remap[r.ID] = id
 			rels = append(rels, opc.Rel{ID: id, Type: r.Type, Target: r.Target, Mode: r.Mode})
 		case "image":
+			if plan != nil && !strings.Contains(docXML, `"`+r.ID+`"`) {
+				continue
+			}
 			data := G.Read(opc.Target("word/document.xml", r.Target))
 			name := ""
 			for _, nm := range S.Order { // a picture the file has already goes on as that part
@@ -343,6 +357,7 @@ func DOCXOnto(doc *Node, title string, imgs Images, src []byte) ([]byte, error) 
 		out["word/settings.xml"] = []byte(st)
 	}
 
+	docXML = plan.assemble(docXML)
 	out["word/document.xml"] = []byte(docXML)
 	out["word/_rels/document.xml.rels"] = []byte(opc.RelsXML(rels))
 	if bytes.Equal(out["word/document.xml"], S.Read("word/document.xml")) {

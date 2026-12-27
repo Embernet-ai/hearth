@@ -374,37 +374,54 @@ func (d *docxIn) blocks(parent *el) []*Node {
 	var out []*Node
 	var lb *listBuild
 	var lbID string
+	lbLo, lbHi := 0, 0
+	ei := -1 // the place of the element being read among the element children of the parent, which is where the block is in the file
+	at := func(n *Node) *Node {
+		n.src = nodeSrc{lo: ei, hi: ei, ok: true}
+		return n
+	}
 	flushList := func() {
 		if lb != nil {
+			lb.root.src = nodeSrc{lo: lbLo, hi: lbHi, ok: true}
 			out = append(out, lb.root)
 			lb = nil
 		}
 	}
 	for _, k := range parent.kids {
+		if k.name == "#text" {
+			continue
+		}
+		ei++
 		switch k.name {
 		case "p":
 			p := d.para(k)
 			if p.pageBrk && !(p.numID != "") {
 				flushList()
-				out = append(out, &Node{Type: "pageBreak"})
+				out = append(out, at(&Node{Type: "pageBreak"}))
 			}
 			if p.numID != "" && p.node.Type == "paragraph" {
 				if lb != nil && lbID != p.numID && p.level == 0 {
 					flushList()
 				}
+				if lb == nil {
+					lbLo = ei
+				}
+				lbHi = ei
 				lb = d.addListItem(lb, p)
 				lbID = p.numID
 			} else {
 				flushList()
 				empty := len(p.node.Content) == 0
 				if !(empty && (p.pageBrk || p.colBrk) && p.sect == nil) {
-					out = append(out, p.node)
+					out = append(out, at(p.node))
 				}
-				out = append(out, p.extra...)
+				for _, x := range p.extra {
+					out = append(out, at(x))
+				}
 			}
 			if p.colBrk {
 				flushList()
-				out = append(out, &Node{Type: "columnBreak"})
+				out = append(out, at(&Node{Type: "columnBreak"}))
 			}
 			if p.sect != nil {
 				flushList()
@@ -413,12 +430,14 @@ func (d *docxIn) blocks(parent *el) []*Node {
 		case "tbl":
 			flushList()
 			if t := d.table(k); t != nil {
-				out = append(out, t)
+				out = append(out, at(t))
 			}
 		case "sdt":
 			flushList()
 			if c := k.find("sdtContent"); c != nil {
-				out = append(out, d.blocks(c)...)
+				for _, x := range d.blocks(c) {
+					out = append(out, at(x))
+				}
 			}
 		}
 	}

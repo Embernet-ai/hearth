@@ -22,7 +22,7 @@ const RelNS = "http://schemas.openxmlformats.org/officeDocument/2006/relationshi
 type Rel struct{ ID, Type, Target, Mode string }
 
 var (
-	reRel       = regexp.MustCompile(`<Relationship\b[^>]*/>`)
+	reRel       = regexp.MustCompile(`<Relationship\b[^>]*>`)
 	reOverride  = regexp.MustCompile(`<Override\b[^>]*/>`)
 	reDefault   = regexp.MustCompile(`<Default\b[^>]*/>`)
 	reAttrPN    = regexp.MustCompile(`\bPartName="([^"]+)"`)
