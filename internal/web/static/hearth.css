@@ -1307,6 +1307,7 @@ main .sheet-tools .sheet-color input[type=color] { width: 2rem; height: 2rem; mi
 .sheet-pics { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 1; pointer-events: none; }
 .sheet-pics img { position: absolute; display: block; max-width: none; user-select: none; }
 .sheet-grid tr.fixed-h > td, .sheet-grid tr.fixed-h > th { padding-top: 0; padding-bottom: 0; overflow: hidden; }
+.sheet-grid tr.fixed-h > td > .sheet-clip { overflow: hidden; }
 .sheet-grid tr.fixed-h.short-h > td, .sheet-grid tr.fixed-h.short-h > th { line-height: var(--zrow); }
 .sheet-grid { border-collapse: collapse; table-layout: fixed; position: relative; font-size: var(--zfont, .85rem); }
 .sheet-grid th { background: var(--soft, #8881); font-weight: 500; position: sticky; top: 0; z-index: 2; border: 1px solid var(--line, #8886); height: var(--zrow, 24px); padding: 0 .3rem; user-select: none; }

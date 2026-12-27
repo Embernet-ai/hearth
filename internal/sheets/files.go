@@ -112,6 +112,7 @@ func FromXLSX(rd io.Reader) (*Grid, error) {
 	}
 	readCharts(data, byName)
 	readLayout(data, byName)
+	readStyledBlanks(f, data, byName, styles)
 	readWorkbookExtras(f, root)
 	return root, nil
 }

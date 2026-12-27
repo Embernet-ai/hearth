@@ -10,11 +10,14 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"math"
 	"path"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/xuri/excelize/v2"
 )
 
 // What Excel keeps about how a sheet looks, beyond its cells: how wide each column is, how tall the rows set by hand are, the pictures
@@ -160,12 +163,13 @@ func readLayout(data []byte, byName map[string]*Grid) {
 	}
 	rich := p.richImages()
 	parts := p.sheetParts()
+	digit := p.digitWidth(parts, byName)
 	for name, g := range byName {
 		part := parts[name]
 		if part == "" || p[part] == nil {
 			continue
 		}
-		cells, draw := readSheetLayout(p[part], g)
+		cells, draw := readSheetLayout(p[part], g, digit)
 		if draw != "" {
 			if t := relTarget(p.rels(part), draw); t != "" {
 				p.readDrawing(t, g)
@@ -199,9 +203,138 @@ func readLayout(data []byte, byName map[string]*Grid) {
 	}
 }
 
+// maxStyledBlanks bounds how many cells that hold nothing but a style are kept for one sheet, so a column or row Excel formatted whole costs nothing.
+const maxStyledBlanks = 50000
+
+// readStyledBlanks gives back the cells that hold no value but carry a style: a ruled or shaded blank after the last value of its row, or a row of them.
+// The row reader stops at the last value, so without this the first save of a workbook dropped every rule, fill and alignment on such a cell.
+func readStyledBlanks(f *excelize.File, data []byte, byName map[string]*Grid, styles map[int]*Format) {
+	p, err := readPackage(data)
+	if err != nil {
+		return
+	}
+	parts := p.sheetParts()
+	for name, g := range byName {
+		part := parts[name]
+		if part == "" || p[part] == nil {
+			continue
+		}
+		n := 0
+		dec := xml.NewDecoder(bytes.NewReader(p[part]))
+		for n < maxStyledBlanks {
+			t, err := dec.Token()
+			if err != nil {
+				break
+			}
+			se, ok := t.(xml.StartElement)
+			if !ok || se.Name.Local != "c" {
+				continue
+			}
+			if s := attrOf(se, "s"); s == "" || s == "0" {
+				continue
+			}
+			a := attrOf(se, "r")
+			r, c, ok := ParseAddr(a)
+			if !ok || r >= MaxRows || c >= MaxCols {
+				continue
+			}
+			k := Addr(r, c)
+			if g.Cells[k] != nil {
+				continue
+			}
+			sid, err := f.GetCellStyle(name, a)
+			if err != nil || sid == 0 {
+				continue
+			}
+			look, seen := styles[sid]
+			if !seen {
+				look = readLook(f, sid)
+				styles[sid] = look
+			}
+			if look == nil {
+				continue
+			}
+			g.Cells[k] = &Cell{F: look}
+			n++
+		}
+		g.fit()
+	}
+}
+
+// customWidths lists the widths a sheet part sets by hand, with the hidden columns left out.
+func customWidths(b []byte) []float64 {
+	var out []float64
+	dec := xml.NewDecoder(bytes.NewReader(b))
+	for {
+		t, err := dec.Token()
+		if err != nil {
+			return out
+		}
+		if se, ok := t.(xml.StartElement); ok && se.Name.Local == "col" && (attrOf(se, "customWidth") == "1" || attrOf(se, "customWidth") == "true") && attrOf(se, "hidden") != "1" {
+			if w, err := strconv.ParseFloat(attrOf(se, "width"), 64); err == nil && w > 0 {
+				out = append(out, w)
+			}
+		}
+	}
+}
+
+// defaultFontPt is the size of the workbook's default font (the first font of its styles), 11 when it cannot be read.
+func (p xlsxPackage) defaultFontPt() float64 {
+	var st struct {
+		Fonts []struct {
+			Sz struct {
+				V float64 `xml:"val,attr"`
+			} `xml:"sz"`
+		} `xml:"fonts>font"`
+	}
+	if xml.Unmarshal(p["xl/styles.xml"], &st) != nil || len(st.Fonts) == 0 || st.Fonts[0].Sz.V <= 0 {
+		return 11
+	}
+	return st.Fonts[0].Sz.V
+}
+
+// digitWidth is how many pixels one character of a column width is in this workbook. Excel stores a width in characters of the workbook's
+// default font, so a column is that width times the font's widest digit: 7 pixels on Calibri 11, but 9 on Rockwell Nova 12, so a file
+// from a machine with a wider default font showed every column about a fifth too narrow when read at 7.
+func (p xlsxPackage) digitWidth(parts map[string]string, byName map[string]*Grid) int {
+	var ws []float64
+	for name := range byName {
+		if part := parts[name]; part != "" && p[part] != nil {
+			ws = append(ws, customWidths(p[part])...)
+		}
+	}
+	return digitWidthOf(ws, p.defaultFontPt())
+}
+
+// digitWidthOf finds the digit width from the stored widths themselves: Excel writes a width as the whole pixels of the column divided by the
+// digit width and cut to 1/256, so the digit width that makes the most fractional widths come out as whole pixels is the one the file was made
+// on. When every width is a whole number of characters that proves nothing, and the size of the default font decides.
+func digitWidthOf(widths []float64, defaultPt float64) int {
+	best, bestN := 0, 0
+	for m := 5; m <= 13; m++ {
+		n := 0
+		for _, w := range widths {
+			if math.Abs(w-math.Round(w)) < 0.002 {
+				continue
+			}
+			px := w * float64(m)
+			if math.Abs(px-math.Round(px)) <= float64(m)/256+0.005 {
+				n++
+			}
+		}
+		if n > bestN || n == bestN && n > 0 && m == 7 {
+			best, bestN = m, n
+		}
+	}
+	if bestN > 0 {
+		return best
+	}
+	return min(max(int(defaultPt*4/3*0.5+0.5), 5), 13)
+}
+
 // readSheetLayout reads one sheet part: widths and heights into the grid, the cells that hold a picture (address to the vm number of its
 // rich value), and the id of the sheet's drawing.
-func readSheetLayout(b []byte, g *Grid) (map[string]int, string) {
+func readSheetLayout(b []byte, g *Grid, digit int) (map[string]int, string) {
 	cells := map[string]int{}
 	drawing := ""
 	dec := xml.NewDecoder(bytes.NewReader(b))
@@ -231,8 +364,8 @@ func readSheetLayout(b []byte, g *Grid) (map[string]int, string) {
 					g.W = map[string]int{}
 					g.Cw = map[string]float64{}
 				}
-				g.W[ColName(c-1)] = max(pxOfChars(w), 1)
-				g.Cw[ColName(c-1)] = w
+				g.W[ColName(c-1)] = max(int(w*float64(digit)+0.5), 1)
+				g.Cw[ColName(c-1)] = w * float64(digit) / 7 // in the characters a Calibri 11 file would write for the same pixels, which is what a save writes
 			}
 		case "row":
 			if attrOf(se, "customHeight") != "1" && attrOf(se, "customHeight") != "true" {
