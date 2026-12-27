@@ -103,6 +103,15 @@ type paraScan struct {
 	anchors []anchor
 	fnRuns  map[int]string // the place of a footnote mark among the atoms, to the file's own run for it
 	pPr     *xnode
+	fmts    []fmtSpan // runs the file has a tracked change of formatting on
+	breaks  bool      // the paragraph holds a page or column break of its own
+	boxes   bool      // the paragraph holds a text box
+}
+
+// fmtSpan is a run of atoms with a tracked formatting change on it, and the file's own element for it.
+type fmtSpan struct {
+	a, b int
+	raw  string
 }
 
 const (
@@ -120,17 +129,29 @@ func scanSource(x string, root *xnode) (*paraScan, bool) {
 	}
 	run := func(n *xnode) bool {
 		raw := x[n.start:n.end]
-		fld, text := false, false
+		fld, text, brk, shape := false, false, false, false
 		for _, c := range n.kids {
 			switch c.name {
 			case "fldChar", "instrText":
 				fld = true
-			case "t", "tab", "br", "drawing", "pict", "footnoteReference", "AlternateContent", "object":
+			case "t", "tab", "footnoteReference":
 				text = true
+			case "br":
+				if t := c.attrs["type"]; t == "page" || t == "column" {
+					brk = true
+				} else {
+					text = true
+				}
+			case "drawing", "pict", "AlternateContent", "object":
+				if c.name != "object" && c.has("blip") && !c.has("txbxContent") {
+					text = true
+				} else {
+					shape = true
+				}
 			}
 		}
 		if fld {
-			if text {
+			if text || brk || shape {
 				return false
 			}
 			end := false
@@ -138,6 +159,20 @@ func scanSource(x string, root *xnode) (*paraScan, bool) {
 				end = true
 			}
 			add(end, raw)
+			return true
+		}
+		if brk || shape {
+			// a break, or a text box or shape, goes back as the file's own run where it sat
+			if text {
+				return false
+			}
+			if brk {
+				s.breaks = true
+			}
+			if n.has("txbxContent") {
+				s.boxes = true
+			}
+			add(false, raw)
 			return true
 		}
 		for _, c := range n.kids {
@@ -154,6 +189,7 @@ func scanSource(x string, root *xnode) (*paraScan, bool) {
 				return true
 			}
 		}
+		from := len(s.atoms)
 		for _, c := range n.kids {
 			switch c.name {
 			case "t":
@@ -163,17 +199,14 @@ func scanSource(x string, root *xnode) (*paraScan, bool) {
 			case "tab":
 				s.atoms = append(s.atoms, "\t")
 			case "br":
-				if t := c.attrs["type"]; t == "page" || t == "column" {
-					return false
-				}
 				s.atoms = append(s.atoms, atomBreak)
-			case "drawing", "pict":
-				if !c.has("pic") || c.has("txbxContent") || c.has("wsp") {
-					return false
-				}
+			case "drawing", "pict", "AlternateContent":
 				s.atoms = append(s.atoms, atomPic)
-			case "AlternateContent", "object":
-				return false
+			}
+		}
+		if rp := n.child("rPr"); rp != nil {
+			if c := rp.child("rPrChange"); c != nil && len(s.atoms) > from {
+				s.fmts = append(s.fmts, fmtSpan{from, len(s.atoms), x[c.start:c.end]})
 			}
 		}
 		return true
@@ -182,6 +215,9 @@ func scanSource(x string, root *xnode) (*paraScan, bool) {
 		switch n.name {
 		case "pPr":
 			s.pPr = n
+			if n.child("pageBreakBefore") != nil {
+				s.breaks = true
+			}
 		case "r":
 			return run(n)
 		case "hyperlink", "smartTag", "customXml", "sdtContent":
@@ -323,7 +359,7 @@ var (
 
 // patchParagraph writes the paragraph the document has (gen, written from the document) with what the file's own paragraph (src) had between its words.
 // It reports the relationship ids the carried XML uses, and false when it left gen as it was.
-func patchParagraph(src, gen string) (string, []string, bool) {
+func patchParagraph(src, gen string, pageBreakBefore bool) (string, []string, bool) {
 	sroot, groot := parseTree(src), parseTree(gen)
 	if sroot == nil || groot == nil || sroot.name != "p" || groot.name != "p" {
 		return gen, nil, false
@@ -355,8 +391,16 @@ func patchParagraph(src, gen string) (string, []string, bool) {
 			swap[match[i]] = reFnID.ReplaceAllString(raw, `w:id="s$1"`)
 		}
 	}
-	if len(sc.anchors) == 0 && extra == "" && len(swap) == 0 {
+	if len(sc.anchors) == 0 && extra == "" && len(swap) == 0 && len(sc.fmts) == 0 && !pageBreakBefore {
 		return gen, nil, false
+	}
+	fmtAt := map[int]string{} // the document's atoms that carry a tracked formatting change, to the file's own element for it
+	for _, sp := range sc.fmts {
+		for k := sp.a; k < sp.b; k++ {
+			if match[k] >= 0 {
+				fmtAt[match[k]] = sp.raw
+			}
+		}
 	}
 	// each anchor goes where the content it held to now is; with that content changed, to the edges of what replaced it
 	type put struct {
@@ -432,28 +476,61 @@ func patchParagraph(src, gen string) (string, []string, bool) {
 				raw = r
 			}
 		}
-		if g.split != nil && next < len(puts) && puts[next].at < g.a1 {
-			t := []rune(g.split.text)
-			pre := gen[g.n.start:g.split.start]
-			open := gen[g.split.start:g.split.openEnd]
-			post := gen[g.split.end:g.n.end]
-			from := 0
-			for next < len(puts) && puts[next].at < g.a1 {
-				cut := puts[next].at - g.a0
-				if cut > from {
-					out.WriteString(pre + open + xmlText(string(t[from:cut])) + `</w:t>` + post)
-					from = cut
+		if g.split != nil {
+			bounds := map[int]bool{}
+			for k := next; k < len(puts) && puts[k].at < g.a1; k++ {
+				if puts[k].at > g.a0 {
+					bounds[puts[k].at] = true
 				}
-				emit(g.a0+cut, &next)
 			}
-			out.WriteString(pre + open + xmlText(string(t[from:])) + `</w:t>` + post)
-			continue
+			for k := g.a0 + 1; k < g.a1; k++ {
+				if fmtAt[k] != fmtAt[k-1] {
+					bounds[k] = true
+				}
+			}
+			if len(bounds) > 0 || fmtAt[g.a0] != "" {
+				t := []rune(g.split.text)
+				pre := gen[g.n.start:g.split.start]
+				open := gen[g.split.start:g.split.openEnd]
+				post := gen[g.split.end:g.n.end]
+				cuts := []int{}
+				for k := range bounds {
+					cuts = append(cuts, k)
+				}
+				sort.Ints(cuts)
+				cuts = append(cuts, g.a1)
+				from := g.a0
+				for _, to := range cuts {
+					emit(from, &next)
+					p := pre
+					if f := fmtAt[from]; f != "" {
+						if i := strings.LastIndex(p, "</w:rPr>"); i >= 0 {
+							p = p[:i] + f + p[i:]
+						}
+					}
+					out.WriteString(p + open + xmlText(string(t[from-g.a0:to-g.a0])) + `</w:t>` + post)
+					from = to
+				}
+				continue
+			}
 		}
 		out.WriteString(raw)
 	}
 	emit(len(gatoms), &next)
 	out.WriteString(gen[groot.closeAt:])
 	res := out.String()
+	if pageBreakBefore && sc.pPr != nil && sc.pPr.child("pageBreakBefore") != nil && gpPr != nil && !strings.Contains(gen[gpPr.start:gpPr.end], "pageBreakBefore") {
+		// the page break the file had before this paragraph is the paragraph's own setting; it goes after the settings the schema puts before it
+		g := gen[gpPr.start:gpPr.end]
+		at := len("<w:pPr>")
+		for _, k := range gpPr.kids {
+			if k.name == "pStyle" || k.name == "keepNext" || k.name == "keepLines" {
+				at = max(at, k.end-gpPr.start)
+			}
+		}
+		pb := src[sc.pPr.child("pageBreakBefore").start:sc.pPr.child("pageBreakBefore").end]
+		res = strings.Replace(res, g, g[:at]+pb+g[at:], 1)
+	}
 	if extra != "" && gpPr != nil {
 		// the paragraph's own settings are written from the document, and the section and tracked settings go back at their end
 		i := strings.Index(res, "</w:pPr>")
@@ -478,7 +555,7 @@ func patchParagraph(src, gen string) (string, []string, bool) {
 
 // hasPatchable says whether a paragraph of the file holds anything patchParagraph would put back.
 func hasPatchable(x string) bool {
-	for _, k := range []string{"commentRange", "commentReference", "fldChar", "fldSimple", "<w:ins ", "<w:del ", "w:moveFrom", "w:moveTo", "bookmarkStart", "endnoteReference", "<w:sectPr", "pPrChange", "footnoteReference", "<w:sdt"} {
+	for _, k := range []string{"commentRange", "commentReference", "fldChar", "fldSimple", "<w:ins ", "<w:del ", "w:moveFrom", "w:moveTo", "bookmarkStart", "endnoteReference", "<w:sectPr", "pPrChange", "footnoteReference", "<w:sdt", "type=\"page\"", "type=\"column\"", "txbxContent", "rPrChange", "pageBreakBefore"} {
 		if strings.Contains(x, k) {
 			return true
 		}

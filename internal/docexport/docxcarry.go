@@ -150,9 +150,16 @@ type carryPlan struct {
 	root  string         // the root tag the saved body goes under: the file's own, with the document's namespaces added
 	rids  map[string]bool
 	table map[int]*tablePlan // an edited table of the document, by its place, whose rows the file's own rows stand for
-	patch map[int]string     // an edited paragraph of the document, by its place, and the file's own paragraph it was edited from
+	patch map[int]paraSrc    // an edited paragraph of the document, by its place, and the file's own paragraph it was edited from
+	lists map[int][]string   // an edited list of the document, by its place, and for each of its paragraphs the file's own paragraph it was edited from, if any
 	known map[string]bool    // the relationship ids the file has
 	raws  []string           // the file's own XML of every run of blocks carried over
+}
+
+// paraSrc is the file's own paragraph an edited one is written from. pageBreakBefore is set when the break the file had in front of it is written by the paragraph itself.
+type paraSrc struct {
+	x               string
+	pageBreakBefore bool
 }
 
 // tablePlan says how an edited table is written: the table as the file has it with each row the user did not touch kept (whole), or the table written from the
@@ -313,13 +320,129 @@ func planCarry(read *Node, cur *Node, srcDoc []byte, srcRels map[string]bool) *c
 		}
 		if bestR >= 0 {
 			usedP[bestR], lastR = true, bestR
-			if p.patch == nil {
-				p.patch = map[int]string{}
+			rn := read.Content[bestR]
+			x := string(kids[rn.src.lo])
+			// the blocks the reader made from the same element (the page break before it, a column break after it, the text of a text box) stand in the paragraph as the
+			// file's own XML, so they are not written again; that holds only while every one of them is as it was read
+			var sib []int
+			for r, o := range read.Content {
+				if r != bestR && o.src.ok && o.src.lo == rn.src.lo && o.src.hi == rn.src.lo {
+					sib = append(sib, r)
+				}
 			}
-			p.patch[i] = string(kids[read.Content[bestR].src.lo])
+			good := true
+			if len(sib) > 0 {
+				sc, ok := (*paraScan)(nil), false
+				if xr := parseTree(x); xr != nil {
+					sc, ok = scanSource(x, xr)
+				}
+				good = ok && (sc.breaks || sc.boxes)
+				for _, r := range sib {
+					good = good && match[r] >= 0
+				}
+			}
+			if good {
+				for _, r := range sib {
+					p.skip[match[r]] = true
+				}
+				if p.patch == nil {
+					p.patch = map[int]paraSrc{}
+				}
+				p.patch[i] = paraSrc{x, len(sib) > 0}
+			}
 		}
 	}
-	if len(p.first) == 0 && len(p.table) == 0 && len(p.patch) == 0 {
+	// an edited list keeps what the file had in each of its paragraphs
+	usedL := map[int]bool{}
+	for i, n := range cur.Content {
+		if back[i] >= 0 || (n.Type != "bulletList" && n.Type != "orderedList") {
+			continue
+		}
+		pr, nr := -1, len(read.Content)
+		for k := i - 1; k >= 0; k-- {
+			if back[k] >= 0 {
+				pr = back[k]
+				break
+			}
+		}
+		for k := i + 1; k < len(cur.Content); k++ {
+			if back[k] >= 0 {
+				nr = back[k]
+				break
+			}
+		}
+		for r := pr + 1; r < nr; r++ {
+			rn := read.Content[r]
+			if rn.Type != n.Type || match[r] >= 0 || usedL[r] || !rn.src.ok || rn.src.hi >= len(kids) {
+				continue
+			}
+			rp := listParas(rn)
+			if len(rp) != rn.src.hi-rn.src.lo+1 {
+				continue
+			}
+			usedL[r] = true
+			srcs := make([]string, 0, len(rp))
+			any := false
+			cp := listParas(n)
+			rt, ct := make([]string, len(rp)), make([]string, len(cp))
+			for k, q := range rp {
+				rt[k] = plain(q)
+			}
+			for k, q := range cp {
+				ct[k] = plain(q)
+			}
+			pm := lcsMatch(rt, ct)
+			pair := make([]int, len(cp))
+			for k := range pair {
+				pair[k] = -1
+			}
+			for k, m := range pm {
+				if m >= 0 {
+					pair[m] = k
+				}
+			}
+			last := -1
+			for k := range cp {
+				if pair[k] < 0 {
+					nxt := len(rp)
+					for j := k + 1; j < len(cp); j++ {
+						if pair[j] >= 0 {
+							nxt = pair[j]
+							break
+						}
+					}
+					best, bi := 0.3, -1
+					for j := last + 1; j < nxt; j++ {
+						if pm[j] >= 0 {
+							continue
+						}
+						if ratio := textRatio(rp[j], cp[k]); ratio >= best {
+							best, bi = ratio, j
+						}
+					}
+					pair[k] = bi
+				}
+				if pair[k] >= 0 {
+					last = pair[k]
+				}
+				x := ""
+				if pair[k] >= 0 {
+					if e := string(kids[rn.src.lo+pair[k]]); hasPatchable(e) {
+						x, any = e, true
+					}
+				}
+				srcs = append(srcs, x)
+			}
+			if any {
+				if p.lists == nil {
+					p.lists = map[int][]string{}
+				}
+				p.lists[i] = srcs
+			}
+			break
+		}
+	}
+	if len(p.first) == 0 && len(p.table) == 0 && len(p.patch) == 0 && len(p.lists) == 0 {
 		return nil
 	}
 	return p
@@ -411,6 +534,9 @@ func (tp *tablePlan) merge(seg string) string {
 			return tp.src[srs[k][0]:srs[k][1]]
 		}
 		g := gen[grs[k][0]:grs[k][1]]
+		if tp.whole {
+			g = patchRow(tp.src[srs[k][0]:srs[k][1]], g)
+		}
 		if tp.trPr[k] != "" && strings.HasPrefix(g, "<w:tr>") {
 			g = "<w:tr>" + tp.trPr[k] + g[len("<w:tr>"):]
 		}
@@ -501,36 +627,87 @@ func (p *carryPlan) strip(x string) string {
 	return b.String()
 }
 
-// patchEdited writes each edited paragraph that the file had anchors, fields or tracked changes in with them put back, and takes the relationships they use into the plan.
+// listParas gives the paragraphs of a list in the order they are written, nested lists after the paragraph of the item they hang from.
+func listParas(n *Node) []*Node {
+	var out []*Node
+	for _, li := range n.Content {
+		for _, c := range li.Content {
+			switch c.Type {
+			case "paragraph":
+				out = append(out, c)
+			case "bulletList", "orderedList", "taskList":
+				out = append(out, listParas(c)...)
+			}
+		}
+	}
+	return out
+}
+
+// patchEdited writes each edited paragraph, and each paragraph of an edited list, that the file had anchors, fields or tracked changes in with them put back, and takes
+// the relationships they use into the plan.
 func (p *carryPlan) patchEdited(x string) string {
-	if p == nil || len(p.patch) == 0 {
+	if p == nil || len(p.patch) == 0 && len(p.lists) == 0 {
 		return x
 	}
 	locs := reMarker.FindAllStringSubmatchIndex(x, -1)
 	var b strings.Builder
 	last := 0
+	keep := func(rids []string) {
+		for _, id := range rids {
+			if p.known[id] {
+				p.rids[id] = true
+			}
+		}
+	}
 	for k, l := range locs {
 		tag := x[l[2]:l[3]]
 		if tag == "end" {
 			break
 		}
 		i, _ := strconv.Atoi(tag)
-		src, ok := p.patch[i]
-		if !ok {
-			continue
-		}
 		seg := x[l[1]:locs[k+1][0]]
-		if strings.Count(seg, "<w:p>") != 1 || !strings.HasPrefix(seg, "<w:p>") || !strings.HasSuffix(seg, "</w:p>") {
-			continue
-		}
-		out, rids, ok := patchParagraph(src, seg)
-		if !ok {
-			continue
-		}
-		for _, id := range rids {
-			if p.known[id] {
-				p.rids[id] = true
+		var out string
+		if src, ok := p.patch[i]; ok {
+			if strings.Count(seg, "<w:p>") != 1 || !strings.HasPrefix(seg, "<w:p>") || !strings.HasSuffix(seg, "</w:p>") {
+				continue
 			}
+			o, rids, ok := patchParagraph(src.x, seg, src.pageBreakBefore)
+			if !ok {
+				continue
+			}
+			keep(rids)
+			out = o
+		} else if srcs, ok := p.lists[i]; ok {
+			wrap := "<r>" + seg + "</r>"
+			root := parseTree(wrap)
+			if root == nil || len(root.kids) != len(srcs) {
+				continue
+			}
+			var nb strings.Builder
+			at, changed := 3, false
+			for j, kid := range root.kids {
+				if kid.name != "p" {
+					nb.Reset()
+					break
+				}
+				nb.WriteString(wrap[at:kid.start])
+				gen := wrap[kid.start:kid.end]
+				if srcs[j] != "" {
+					if o, rids, ok := patchParagraph(srcs[j], gen, false); ok {
+						keep(rids)
+						gen, changed = o, true
+					}
+				}
+				nb.WriteString(gen)
+				at = kid.end
+			}
+			if !changed || nb.Len() == 0 {
+				continue
+			}
+			nb.WriteString(wrap[at : len(wrap)-4])
+			out = nb.String()
+		} else {
+			continue
 		}
 		b.WriteString(x[last:l[1]])
 		b.WriteString(out)
@@ -538,4 +715,54 @@ func (p *carryPlan) patchEdited(x string) string {
 	}
 	b.WriteString(x[last:])
 	return b.String()
+}
+
+// patchRow writes a row of an edited table, as the document wrote it, with the anchors, fields and tracked changes the file had in the paragraphs of its cells.
+func patchRow(src, gen string) string {
+	sr, gr := parseTree(src), parseTree(gen)
+	if sr == nil || gr == nil || sr.name != "tr" || gr.name != "tr" {
+		return gen
+	}
+	cells := func(r *xnode) (cs []*xnode) {
+		for _, k := range r.kids {
+			if k.name == "tc" {
+				cs = append(cs, k)
+			}
+		}
+		return
+	}
+	paras := func(c *xnode) (ps []*xnode) {
+		for _, k := range c.kids {
+			if k.name == "p" {
+				ps = append(ps, k)
+			}
+		}
+		return
+	}
+	sc, gc := cells(sr), cells(gr)
+	if len(sc) != len(gc) {
+		return gen
+	}
+	type edit struct {
+		from, to int
+		text     string
+	}
+	var edits []edit
+	for i := range gc {
+		sp, gp := paras(sc[i]), paras(gc[i])
+		if len(sp) != len(gp) {
+			continue
+		}
+		for j := range gp {
+			if s := src[sp[j].start:sp[j].end]; hasPatchable(s) {
+				if o, _, ok := patchParagraph(s, gen[gp[j].start:gp[j].end], false); ok {
+					edits = append(edits, edit{gp[j].start, gp[j].end, o})
+				}
+			}
+		}
+	}
+	for i := len(edits) - 1; i >= 0; i-- {
+		gen = gen[:edits[i].from] + edits[i].text + gen[edits[i].to:]
+	}
+	return gen
 }
