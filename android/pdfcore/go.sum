@@ -40,6 +40,8 @@ github.com/modelcontextprotocol/go-sdk v1.8.0/go.mod h1:dL7u98E/zjJTGzEq+j30jQ8K
 github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
 github.com/patrickryan01/halyard v1.0.4-0.20261221003026-2decbdf1bb35 h1:C+xtz1QhaIKmkporeKVxxPcUQwb3qQgYbF0oyf24cFE=
 github.com/patrickryan01/halyard v1.0.4-0.20261221003026-2decbdf1bb35/go.mod h1:TlpBL48bi9fWCN9zLynSk4ZCXVQ7uGUUiVslmCQlpCA=
+github.com/patrickryan01/halyard v1.0.22 h1:1ZszldNN47glIuH/Q9kojqv/EyDYuOBzh05zyS00zts=
+github.com/patrickryan01/halyard v1.0.22/go.mod h1:Ed7sRZ0Wi1Vi/rs7cxwlM4EokXVD/TQD1FnlVVOr8iw=
 github.com/pdfcpu/pdfcpu v0.16.4 h1:XW7q98xu3vNAimTSX93fIWnTDA2F0zz8mu88wiXoMjU=
 github.com/pdfcpu/pdfcpu v0.16.4/go.mod h1:zMjQF5nYZ6A0yaG2d4GAj1QrzM5U8BZYDFHpuRwPuxQ=
 github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c/go.mod h1:7rwL4CYBLnjLxUqIJNnCWiEdr3bn6IUYi15bNlnbCCU=
