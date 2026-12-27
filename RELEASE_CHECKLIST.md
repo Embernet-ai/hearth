@@ -5,7 +5,7 @@ Written from how Hearth is actually built and deployed, and from IRON's checklis
 ## 1. Before the tag
 
 1. `main` is the commit you mean to release, CI is green on it, and the Publish run for that commit (the `sha-` image) is green.
-2. The version is the same in three places: `deploy/charts/hearth/Chart.yaml` `version` and `appVersion`, and `deploy/charts/hearth/values.yaml` `image.tag`.
+2. The version is the same in every place: `deploy/charts/hearth/Chart.yaml` `version`, `appVersion` and its image annotation, `deploy/charts/hearth/values.yaml` `image.tag`, and `deploy/charts/hearth-private-ai/Chart.yaml` `version`, `appVersion`, its image annotation and the `hearth` dependency version. `grep -rn <old version> deploy/` prints nothing once the bump is done.
 3. A new migration is in `migrations/` with the next number, and nothing else has taken it.
 
 ## 2. The tag, and the image
