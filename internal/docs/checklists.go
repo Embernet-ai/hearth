@@ -43,7 +43,7 @@ const positionStep = 1000
 // Checklist returns a document's items, if the caller may view it.
 func (s *Service) Checklist(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]ChecklistItem, error) {
 	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessView); err != nil {
-		return nil, ErrNotFound
+		return nil, hideDenied(err)
 	}
 	rows, err := s.db.Query(ctx, `
 		SELECT c.id::text, c.position, c.text, COALESCE(c.description, ''), c.done_at, c.done_by::text,
@@ -173,7 +173,7 @@ func (s *Service) setChecklistArchived(ctx context.Context, orgID string, actor 
 // ArchivedChecklist returns the lines removed from a document's checklist, newest removal first. It needs edit.
 func (s *Service) ArchivedChecklist(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]ChecklistItem, error) {
 	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessEdit); err != nil {
-		return nil, ErrNotFound
+		return nil, hideDenied(err)
 	}
 	rows, err := s.db.Query(ctx, `
 		SELECT c.id::text, c.position, c.text, COALESCE(c.description, ''), c.done_at, c.done_by::text,

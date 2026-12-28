@@ -52,7 +52,7 @@ func colorFor(id string) string {
 // History returns a document's versions, newest first.
 func (s *Service) History(ctx context.Context, orgID string, actor core.Subjects, docID string, limit int) ([]*Version, error) {
 	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessView); err != nil {
-		return nil, ErrNotFound
+		return nil, hideDenied(err)
 	}
 	if limit <= 0 || limit > 200 {
 		limit = 50
@@ -87,7 +87,7 @@ func (s *Service) History(ctx context.Context, orgID string, actor core.Subjects
 // ArchivedHistory returns the versions that were archived out of the history, newest first, so they can be looked at and brought back.
 func (s *Service) ArchivedHistory(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]*Version, error) {
 	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessView); err != nil {
-		return nil, ErrNotFound
+		return nil, hideDenied(err)
 	}
 	rows, err := s.db.Query(ctx, `
 		SELECT v.version, v.title, v.body, v.author_id::text,
@@ -150,7 +150,7 @@ func (s *Service) UnarchiveVersions(ctx context.Context, orgID string, actor cor
 // VersionAt returns one snapshot.
 func (s *Service) VersionAt(ctx context.Context, orgID string, actor core.Subjects, docID string, version int64) (*Version, error) {
 	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessView); err != nil {
-		return nil, ErrNotFound
+		return nil, hideDenied(err)
 	}
 	v := &Version{}
 	err := s.db.QueryRow(ctx, `
@@ -392,7 +392,7 @@ func (s *Service) SaveNamedVersion(ctx context.Context, orgID string, actor core
 // next person scanning the history sees.
 func (s *Service) NameVersion(ctx context.Context, orgID string, actor core.Subjects, docID string, version int64, name string) error {
 	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessEdit); err != nil {
-		return ErrNotFound
+		return hideDenied(err)
 	}
 	name = strings.TrimSpace(name)
 	if len([]rune(name)) > 120 {
@@ -573,7 +573,7 @@ func (s *Service) CreateRich(ctx context.Context, orgID string, actor core.Subje
 // so an import can never overwrite somebody's work.
 func (s *Service) SetRichBody(ctx context.Context, orgID string, actor core.Subjects, docID, body string) error {
 	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessEdit); err != nil {
-		return ErrNotFound
+		return hideDenied(err)
 	}
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
