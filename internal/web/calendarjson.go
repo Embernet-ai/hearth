@@ -56,6 +56,16 @@ func (s *Server) getCalendarJSON(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not read the calendar"})
 		return
 	}
+	// A store reviewer's account sees its own events and nothing of the company's shared calendars.
+	if id.Reviewer {
+		own := es[:0]
+		for _, e := range es {
+			if e.OwnerID == id.PrincipalID {
+				own = append(own, e)
+			}
+		}
+		es = own
+	}
 	// holidays=hol:us&holidays=hol:ar adds the holiday calendars the phone has ticked, the same read-only all-day entries the page draws
 	for _, key := range r.URL.Query()["holidays"] {
 		es = append(es, cal.HolidayEntries(key, from, to)...)

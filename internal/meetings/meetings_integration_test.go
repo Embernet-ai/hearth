@@ -168,9 +168,9 @@ func TestAnEmptyRoomEndsItsMeetingAndAnAdminEndsAnyMeeting(t *testing.T) {
 	}
 }
 
-// A contractor account is outside the company: the open meetings it lists are the ones it started, never the company's huddles and
+// A store reviewer account is outside the company: the open meetings it lists are the ones it started, never the company's huddles and
 // calls. An ordinary account lists them all.
-func TestAContractorListsOnlyItsOwnMeetings(t *testing.T) {
+func TestAReviewerListsOnlyItsOwnMeetings(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL not set")
@@ -193,7 +193,7 @@ func TestAContractorListsOnlyItsOwnMeetings(t *testing.T) {
 	}
 	exec(`INSERT INTO orgs (id, slug, name) VALUES ($1,$2,'Meetings Reach Test')`, org, "mr-"+org[:8])
 	exec(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user','Staff')`, staff, org)
-	exec(`INSERT INTO principals (id, org_id, kind, display_name, contractor) VALUES ($1,$2,'user','Outside',true)`, outside, org)
+	exec(`INSERT INTO principals (id, org_id, kind, display_name, reviewer) VALUES ($1,$2,'user','Outside',true)`, outside, org)
 	exec(`INSERT INTO meetings (id, org_id, title, room, started_by) VALUES ($1,$2,'Company huddle',$3,$4), ($5,$2,'Review demo',$6,$7)`,
 		uuid.NewString(), org, "room-"+uuid.NewString(), staff, uuid.NewString(), "room-"+uuid.NewString(), outside)
 	t.Cleanup(func() { _, _ = pools.Web.Exec(context.Background(), `DELETE FROM meetings WHERE org_id=$1`, org) })
@@ -213,7 +213,15 @@ func TestAContractorListsOnlyItsOwnMeetings(t *testing.T) {
 		return out
 	}
 	if got := titles(outside); len(got) != 1 || got[0] != "Review demo" {
-		t.Errorf("the contractor lists %v, want only its own meeting", got)
+		t.Errorf("the reviewer lists %v, want only its own meeting", got)
+	}
+	exec(`INSERT INTO principals (id, org_id, kind, display_name, contractor) VALUES ($1,$2,'user','Contractor',true)`, uuid.NewString(), org)
+	var cid string
+	if err := pools.Web.QueryRow(ctx, `SELECT id::text FROM principals WHERE org_id=$1 AND contractor`, org).Scan(&cid); err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(cid); len(got) != 2 {
+		t.Errorf("a contractor lists %v, want both as before", got)
 	}
 	if got := titles(staff); len(got) != 2 {
 		t.Errorf("an ordinary account lists %v, want both", got)

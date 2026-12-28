@@ -16,7 +16,7 @@ import (
 
 func (s *Server) appFormsGate(w http.ResponseWriter, r *http.Request) (*auth.Identity, bool) {
 	id := auth.From(r.Context())
-	if id.Contractor || id.Guest {
+	if id.Contractor || id.Guest || id.Reviewer {
 		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "forms are for staff"})
 		return nil, false
 	}

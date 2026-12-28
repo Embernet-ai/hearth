@@ -217,12 +217,12 @@ func (s *Service) create(ctx context.Context, orgID, principalID, name, slug, to
 }
 
 // reachable is the SQL test, over channels c and the caller's membership row me, for whether the caller may see a channel: a member, or
-// anybody for a public one. A contractor account (principals.contractor, a guest included) is the exception: it is outside the
+// anybody for a public one. A store reviewer account (principals.reviewer) is the exception: it is outside the
 // company, so a public channel it was not put in does not exist for it, and a company-wide channel (Everyone, Announcements, The
 // Machine) stays closed to it even when a row says it is in one, because everybody is put in those without being asked. principal
 // is the SQL parameter that holds the caller's id.
 func reachable(principal string) string {
-	return `(CASE WHEN EXISTS (SELECT 1 FROM principals cx WHERE cx.id = ` + principal + `::uuid AND cx.contractor)
+	return `(CASE WHEN EXISTS (SELECT 1 FROM principals cx WHERE cx.id = ` + principal + `::uuid AND cx.reviewer)
 		THEN (me.principal_id IS NOT NULL AND NOT (c.system OR c.auto_join OR c.company))
 		ELSE (c.visibility = 'public' OR me.principal_id IS NOT NULL) END)`
 }
@@ -347,10 +347,10 @@ func (s *Service) Join(ctx context.Context, orgID, principalID, channelID string
 	if visibility != Public {
 		return ErrNotFound
 	}
-	// A contractor account does not walk into a public channel: somebody in it has to add the account.
+	// A store reviewer account does not walk into a public channel: somebody in it has to add the account.
 	var outside bool
-	if err := s.db.QueryRow(ctx, `SELECT COALESCE(bool_or(contractor), false) FROM principals WHERE id = $1::uuid`, principalID).Scan(&outside); err != nil {
-		return fmt.Errorf("channels: read contractor: %w", err)
+	if err := s.db.QueryRow(ctx, `SELECT COALESCE(bool_or(reviewer), false) FROM principals WHERE id = $1::uuid`, principalID).Scan(&outside); err != nil {
+		return fmt.Errorf("channels: read reviewer: %w", err)
 	}
 	if outside {
 		return ErrNotFound

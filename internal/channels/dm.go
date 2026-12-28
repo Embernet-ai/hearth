@@ -63,7 +63,7 @@ func (s *Service) OpenDM(ctx context.Context, orgID string, actor core.Subjects,
 		SELECT count(*) FROM principals
 		 WHERE org_id = $1 AND id = ANY($2::uuid[]) AND status = 'active' AND kind = 'user'
 		   AND ($5::boolean
-		        OR NOT EXISTS (SELECT 1 FROM principals a WHERE a.id = $3::uuid AND a.contractor)
+		        OR NOT EXISTS (SELECT 1 FROM principals a WHERE a.id = $3::uuid AND (a.contractor OR a.reviewer))
 		        OR id = $3::uuid OR id IN (SELECT id FROM reachable_people))`,
 		orgID, ids, me, actor.Keys(), actor.Super()).Scan(&ok); err != nil {
 		return nil, false, fmt.Errorf("channels: check people: %w", err)

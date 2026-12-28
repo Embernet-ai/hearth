@@ -520,6 +520,57 @@ func (s *Service) SetContractor(ctx context.Context, orgID, actorID, principalID
 	return tx.Commit(ctx)
 }
 
+// SetReviewer marks an account as a store reviewer's, or clears it. A store reviewer account is for the Play and App Store reviewers: it sees
+// no company location, no company-wide channel and no company meeting, only the chat and meetings it was put in and its own calendar,
+// and the web layer closes every other page to it. Owner or super admin only, and the owner's own account cannot be changed by anybody else.
+func (s *Service) SetReviewer(ctx context.Context, orgID, actorID, principalID string, on bool) error {
+	admin, err := s.IsAdmin(ctx, orgID, actorID)
+	if err != nil {
+		return err
+	}
+	if !admin {
+		return ErrNotOwner
+	}
+	owner, err := s.OwnerID(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	if principalID == owner && actorID != owner {
+		return ErrIsOwner
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("auth: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var before, guest bool
+	err = tx.QueryRow(ctx, `
+		SELECT reviewer, guest FROM principals
+		 WHERE id = $1::uuid AND org_id = $2 AND kind = 'user' FOR UPDATE`,
+		principalID, orgID).Scan(&before, &guest)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNoPerson
+	}
+	if err != nil {
+		return fmt.Errorf("auth: read reviewer: %w", err)
+	}
+	if before == on {
+		return tx.Commit(ctx)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE principals SET reviewer = $3, updated_at = now()
+		 WHERE id = $1::uuid AND org_id = $2`, principalID, orgID, on); err != nil {
+		return fmt.Errorf("auth: set reviewer: %w", err)
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{
+		OrgID: orgID, ActorID: actorID, Action: audit.ActionPersonReviewer,
+		EntityType: "principal", EntityID: principalID,
+		Before: map[string]any{"reviewer": before}, After: map[string]any{"reviewer": on},
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 // ReportsExempt says whether a person owes no daily report on a day: they are marked exempt and the exemption has no end date or has not
 // reached it yet.
 func (s *Service) ReportsExempt(ctx context.Context, orgID, principalID string, day time.Time) (bool, error) {

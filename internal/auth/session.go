@@ -86,6 +86,9 @@ type Identity struct {
 	// folder, and the work in it. The web layer refuses it every page that is
 	// not about that work.
 	Contractor bool
+	// Reviewer marks a store reviewer's account (a Play or App Store reviewer): it reaches the chat, meetings and calendar it was
+	// put in and nothing of the company's own, and the web layer closes every other page to it. A contractor is not a reviewer.
+	Reviewer bool
 	// Guest marks somebody from outside the company, signed in through Vord with the guest role. A guest is also a
 	// Contractor; it additionally holds no org-wide subject and gets no API token and no assistant.
 	Guest bool
@@ -250,7 +253,7 @@ func (s *Service) resolve(ctx context.Context, r *http.Request) (*Identity, erro
 	var principalID, orgID, displayName string
 	var lastSeen, createdAt time.Time
 	var impersonatedBy *string
-	var mustChange, contractor, guest bool
+	var mustChange, contractor, guest, reviewer bool
 	// Joined to principals for the display name. One query still, and the top
 	// bar can say who somebody is rather than showing them eight characters of
 	// their own uuid.
@@ -258,12 +261,12 @@ func (s *Service) resolve(ctx context.Context, r *http.Request) (*Identity, erro
 		SELECT s.principal_id::text, s.org_id::text, s.last_seen_at, s.created_at,
 		       s.impersonated_by::text,
 		       COALESCE(NULLIF(p.display_name, ''), ''),
-		       COALESCE(lc.must_change_password, false), p.contractor, p.guest
+		       COALESCE(lc.must_change_password, false), p.contractor, p.guest, p.reviewer
 		FROM sessions s
 		JOIN principals p ON p.id = s.principal_id
 		LEFT JOIN local_credentials lc ON lc.principal_id = s.principal_id
 		WHERE s.id = $1 AND s.expires_at > now()`, sum[:]).
-		Scan(&principalID, &orgID, &lastSeen, &createdAt, &impersonatedBy, &displayName, &mustChange, &contractor, &guest)
+		Scan(&principalID, &orgID, &lastSeen, &createdAt, &impersonatedBy, &displayName, &mustChange, &contractor, &guest, &reviewer)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, ErrNoSession
@@ -305,6 +308,7 @@ func (s *Service) resolve(ctx context.Context, r *http.Request) (*Identity, erro
 		// A super admin is never narrowed, whatever the account says.
 		Contractor:   (contractor || guest) && !subjects.Super(),
 		Guest:        guest,
+		Reviewer:     reviewer && !subjects.Super(),
 		ActingFor:    deref(impersonatedBy),
 		token:        c.Value,
 		renewedUntil: renewed,

@@ -17,7 +17,7 @@ func (s *Server) getAppTaskBulkOptions(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	out := map[string]any{"statuses": docs.Statuses, "priorities": []map[string]any{{"value": 3, "label": "Urgent"}, {"value": 2, "label": "High"}, {"value": 1, "label": "Normal"}, {"value": 0, "label": "Low"}}}
 	people := []map[string]string{}
-	if !id.Contractor && !id.Guest && s.auth != nil {
+	if !id.Contractor && !id.Guest && !id.Reviewer && s.auth != nil {
 		if list, err := s.auth.People(r.Context(), id.OrgID); err == nil {
 			for _, p := range list {
 				if p.Status == "active" && !p.Guest && !p.Contractor {

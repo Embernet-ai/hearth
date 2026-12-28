@@ -29,22 +29,9 @@ var contractorPrefixes = []string{
 	"/offline/",
 }
 
-// contractorTalkPrefixes are what a contractor account that is not a guest may also use: the chat and its direct messages, the
-// meetings, and the phone app's own calls. Each is cut down to the account itself where the data is read: the channel list holds only
-// the channels the account was put in (never Everyone, Announcements or The Machine), a meeting list holds only its own meetings and
-// the ones in its rooms, and the people lists hold only whom it may be shown. A guest is invited by name and keeps the short list.
-var contractorTalkPrefixes = []string{"/chat", "/dm", "/meetings", "/app/"}
-
 // contractorMayReach reports whether a contractor account may use this request.
-func contractorMayReach(r *http.Request, guest bool) bool {
+func contractorMayReach(r *http.Request) bool {
 	path := r.URL.Path
-	if !guest {
-		for _, prefix := range contractorTalkPrefixes {
-			if path == prefix || strings.HasPrefix(path, strings.TrimSuffix(prefix, "/")+"/") {
-				return true
-			}
-		}
-	}
 	// The cross-app search, exactly this one path and never the /api/ prefix: what it returns for a contractor is only the
 	// documents and files their grants cover (the handler marks them Restricted).
 	if r.Method == http.MethodGet && path == "/api/search" {
@@ -64,9 +51,32 @@ func contractorMayReach(r *http.Request, guest bool) bool {
 	return r.Method == http.MethodGet && strings.HasPrefix(path, "/people/") && strings.HasSuffix(path, "/avatar")
 }
 
+// reviewerPrefixes are what a store reviewer's account may use: the phone app's own calls, the chat and its direct messages, the
+// meetings, the calendar feed, its inbox and account. What each one lists is cut down to the account where it is read.
+var reviewerPrefixes = []string{"/app/", "/chat", "/dm", "/meetings", "/calendar.json", "/inbox", "/account", "/events", "/push/", "/offline/"}
+
+// reviewerMayReach reports whether a store reviewer's account may use this request.
+func reviewerMayReach(r *http.Request) bool {
+	path := r.URL.Path
+	for _, prefix := range reviewerPrefixes {
+		if path == prefix || strings.HasPrefix(path, strings.TrimSuffix(prefix, "/")+"/") {
+			return true
+		}
+	}
+	return r.Method == http.MethodGet && strings.HasPrefix(path, "/people/") && strings.HasSuffix(path, "/avatar")
+}
+
 func (s *Server) contractorGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := auth.From(r.Context())
+		if id != nil && id.Reviewer && !id.Contractor {
+			if !reviewerMayReach(r) {
+				s.fail(w, r, http.StatusNotFound, "no such page")
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
 		if id == nil || !id.Contractor {
 			next.ServeHTTP(w, r)
 			return
@@ -76,7 +86,7 @@ func (s *Server) contractorGate(next http.Handler) http.Handler {
 			http.Redirect(w, r, "/documents", http.StatusSeeOther)
 			return
 		}
-		if !contractorMayReach(r, id.Guest) {
+		if !contractorMayReach(r) {
 			s.fail(w, r, http.StatusNotFound, "no such page")
 			return
 		}
