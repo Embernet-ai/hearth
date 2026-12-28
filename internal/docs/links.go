@@ -34,7 +34,7 @@ const (
 // would leak that the thing exists.
 func (s *Service) Linked(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]*Document, error) {
 	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessView); err != nil {
-		return nil, ErrNotFound
+		return nil, hideDenied(err)
 	}
 
 	rows, err := s.db.Query(ctx, `
@@ -91,7 +91,7 @@ func (s *Service) LinkedTo(ctx context.Context, orgID string, actor core.Subject
 	ref core.Ref) ([]*Document, error) {
 
 	if err := s.authz.Require(ctx, actor, ref, core.AccessView); err != nil {
-		return nil, ErrNotFound
+		return nil, hideDenied(err)
 	}
 	rows, err := s.db.Query(ctx, `
 		WITH related AS (

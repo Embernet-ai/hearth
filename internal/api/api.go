@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -123,6 +124,7 @@ type Subjects interface {
 // notices in review.
 type Spine interface {
 	Get(ctx context.Context, orgID string, actor core.Subjects, id string) (*docs.Document, error)
+	GetAsSystem(ctx context.Context, orgID, id string) (*docs.Document, error)
 	List(ctx context.Context, orgID string, actor core.Subjects, p docs.ListParams) ([]*docs.Document, error)
 	Create(ctx context.Context, orgID string, actor core.Subjects, p docs.CreateParams) (*docs.Document, error)
 	CreateAsAgent(ctx context.Context, orgID string, actor core.Subjects, p docs.CreateParams) (*docs.Document, error)
@@ -686,11 +688,27 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) {
 	}
 	id, replay, err := run()
 	if err == nil && replay {
-		// The pair points at a document that is still there and that the caller may read, or it is stale (the document
-		// was deleted) and is forgotten so the sync can make it again instead of being answered with a ghost.
-		if d, gerr := s.docs.Get(r.Context(), c.OrgID, c.Subjects, id); gerr == nil {
+		// The pair points at a document that is still there and that the caller may read. Only a document that is truly gone
+		// (deleted) is forgotten so the sync can make it again. Any other failure keeps the pair and answers a retryable
+		// error: forgetting it on a database blip made a second task for the same finding, 255 of them on 2026-12-28.
+		d, gerr := s.docs.Get(r.Context(), c.OrgID, c.Subjects, id)
+		if gerr == nil {
 			w.Header().Set("Idempotent-Replay", "true")
 			writeJSON(w, http.StatusOK, render(d))
+			return
+		}
+		_, serr := s.docs.GetAsSystem(r.Context(), c.OrgID, id)
+		switch {
+		case errors.Is(serr, docs.ErrNotFound):
+			// Truly gone: fall through and make it again.
+		case serr != nil || !errors.Is(gerr, docs.ErrNotFound):
+			slog.ErrorContext(r.Context(), "idempotent replay could not read the document", "id", id, "error", errors.Join(gerr, serr))
+			w.Header().Set("Retry-After", "5")
+			writeErr(w, http.StatusServiceUnavailable, "could not read the document that external id points at, try again")
+			return
+		default:
+			// It exists and this caller may not view it: not ours to duplicate or to forget.
+			writeErr(w, http.StatusForbidden, "that external id belongs to a document you cannot reach")
 			return
 		}
 		if ferr := s.forget(r.Context(), c.OrgID, body.Source, "document", body.ExternalID, id); ferr != nil {

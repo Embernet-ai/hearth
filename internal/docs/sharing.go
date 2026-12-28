@@ -27,7 +27,7 @@ func (s *Service) Share(ctx context.Context, orgID string, actor core.Subjects,
 		// Not found rather than forbidden when they cannot even see it, so this
 		// endpoint is not a way to ask which document ids exist.
 		if viewErr := s.authz.Require(ctx, actor, ref, core.AccessView); viewErr != nil {
-			return ErrNotFound
+			return hideDenied(viewErr)
 		}
 		return err
 	}
@@ -45,7 +45,7 @@ func (s *Service) Unshare(ctx context.Context, orgID string, actor core.Subjects
 	ref := core.Ref{Type: core.EntityDocument, ID: docID}
 	if err := s.authz.Require(ctx, actor, ref, core.AccessAdmin); err != nil {
 		if viewErr := s.authz.Require(ctx, actor, ref, core.AccessView); viewErr != nil {
-			return ErrNotFound
+			return hideDenied(viewErr)
 		}
 		return err
 	}
