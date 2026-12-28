@@ -32,7 +32,7 @@ android {
         }
         release {
             // Phones and tablets are arm: a build for the stores carries arm64 and 32 bit arm, which keeps the bundle and the APK to a size a phone downloads.
-            ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
+            ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a"); debugSymbolLevel = "FULL" }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
