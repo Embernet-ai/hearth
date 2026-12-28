@@ -47,6 +47,12 @@ type Docs struct {
 	}
 }
 
+// CreateTimeout is how long a create waits for EmberOPS to take its copy. EmberOPS answered 5000 upserts in 35 ms at the
+// median, 116 ms at p99 and 273 ms at the slowest (Loki, emberops-next, 2026-12-27 12:00Z to 2026-12-28 05:00Z), so five seconds is
+// about eighteen times the slowest. A create that waits longer is in the middle of an outage: it fails fast, undoes its row, and the
+// caller retries, instead of holding the caller for the client's 30 seconds per try.
+const CreateTimeout = 5 * time.Second
+
 var _ docs.Store = (*Docs)(nil)
 
 // doctypeFor is where a kind of document lives in EmberOPS. The empty string
@@ -262,7 +268,9 @@ func (s *Docs) Create(ctx context.Context, orgID string, actor core.Subjects, p 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.push(ctx, orgID, &actor, d); err != nil {
+	pctx, pcancel := context.WithTimeout(ctx, CreateTimeout)
+	defer pcancel()
+	if err := s.push(pctx, orgID, &actor, d); err != nil {
 		// The undo runs even when the request is already cancelled (a client that gave up while EmberOps was slow), on its own
 		// short deadline: on the cancelled context it failed, the row stayed with no external id, and the caller's retry made
 		// another (255 duplicate Sentry tasks, 2026-12-28).

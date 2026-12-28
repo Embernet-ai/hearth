@@ -419,6 +419,10 @@ spec:
               value: emberops
             - name: HEARTH_EMBEROPS_URL
               value: {{ .Values.emberops.url | quote }}
+            {{- with .Values.emberops.internalUrl }}
+            - name: HEARTH_EMBEROPS_INTERNAL_URL
+              value: {{ . | quote }}
+            {{- end }}
             - name: HEARTH_EMBEROPS_AUDIENCE
               value: {{ .Values.emberops.audience | quote }}
             - name: HEARTH_EMBEROPS_TIMEZONE
