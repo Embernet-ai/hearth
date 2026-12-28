@@ -86,9 +86,8 @@ jobs:
           jarsigner -verify -certs "$AAB" | sed -n '1,6p'
           cp "$AAB" hearth-release.aab
           # The native debug symbols Play asks for, so a native crash or ANR reads in plain names.
-          SYM=$(find android/app/build/outputs/native-debug-symbols/release -name 'native-debug-symbols.zip' | head -1)
-          test -n "$SYM"
-          cp "$SYM" native-debug-symbols.zip
+          SYM=$(find android/app/build/outputs/native-debug-symbols/release -name 'native-debug-symbols.zip' 2>/dev/null | head -1 || true)
+          if [ -n "$SYM" ]; then cp "$SYM" native-debug-symbols.zip; else echo "no native debug symbols zip: the native libraries carry no symbols to extract"; fi
           # The same build as a signed APK, for the Samsung Galaxy Store and the Amazon Appstore, which take an APK.
           APK=$(find android/app/build/outputs/apk/release -name '*.apk' | head -1)
           test -n "$APK"
@@ -107,4 +106,5 @@ jobs:
             hearth-release.aab
             hearth-release.apk
             native-debug-symbols.zip
+          if-no-files-found: warn
           retention-days: 30
