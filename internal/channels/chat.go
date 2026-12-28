@@ -490,7 +490,7 @@ func (s *Service) People(ctx context.Context, orgID string, actor core.Subjects)
 		FROM principals WHERE org_id = $1 AND status = 'active' AND handle IS NOT NULL
 		  AND kind = 'user' AND id <> $2::uuid
 		  AND ($4::boolean
-		       OR NOT EXISTS (SELECT 1 FROM principals a WHERE a.id = $2::uuid AND a.contractor)
+		       OR NOT EXISTS (SELECT 1 FROM principals a WHERE a.id = $2::uuid AND (a.contractor OR a.reviewer))
 		       OR id IN (SELECT id FROM reachable_people))
 		ORDER BY 2 LIMIT 2000`, orgID, me, actor.Keys(), actor.Super())
 	if err != nil {
@@ -518,10 +518,10 @@ func (s *Service) EnsureEveryone(ctx context.Context, orgID, principalID string)
 	if cid == nil {
 		return nil
 	}
-	// A contractor account is outside the company, so the company-wide channels do not take it in.
+	// A store reviewer account is outside the company, so the company-wide channels do not take it in.
 	if _, err := s.db.Exec(ctx, `
 		INSERT INTO channel_members (channel_id, principal_id, role, last_read_at)
-		SELECT $1::uuid, p.id, 'member', now() FROM principals p WHERE p.id = $2::uuid AND p.kind = 'user' AND p.status = 'active' AND NOT p.contractor
+		SELECT $1::uuid, p.id, 'member', now() FROM principals p WHERE p.id = $2::uuid AND p.kind = 'user' AND p.status = 'active' AND NOT p.reviewer
 		ON CONFLICT DO NOTHING`, *cid, principalID); err != nil {
 		return err
 	}
@@ -529,7 +529,7 @@ func (s *Service) EnsureEveryone(ctx context.Context, orgID, principalID string)
 	_, err := s.db.Exec(ctx, `
 		INSERT INTO channel_members (channel_id, principal_id, role, last_read_at)
 		SELECT c.id, p.id, 'member', now() FROM channels c JOIN principals p ON p.org_id = c.org_id
-		 WHERE c.org_id = $1::uuid AND c.auto_join AND c.archived_at IS NULL AND p.id = $2::uuid AND p.kind = 'user' AND p.status = 'active' AND NOT p.contractor
+		 WHERE c.org_id = $1::uuid AND c.auto_join AND c.archived_at IS NULL AND p.id = $2::uuid AND p.kind = 'user' AND p.status = 'active' AND NOT p.reviewer
 		ON CONFLICT DO NOTHING`, orgID, principalID)
 	return err
 }

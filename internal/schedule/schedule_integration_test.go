@@ -104,9 +104,9 @@ func TestLocationRulesAreForManagersAndGeofenceNeedsACenter(t *testing.T) {
 
 func ptr[T any](v T) *T { return &v }
 
-// A contractor account is shown no location and cannot punch in at one, whatever it was given; everybody else lists the schedulable
+// A store reviewer account is shown no location and cannot punch in at one, whatever it was given; everybody else lists the schedulable
 // locations as before.
-func TestAContractorSeesNoLocationsAndCannotPunchIn(t *testing.T) {
+func TestAReviewerSeesNoLocationsAndCannotPunchIn(t *testing.T) {
 	f := setup(t)
 	on := true
 	if _, err := f.svc.SetSite(f.ctx, f.org, f.hr, f.site, SiteUpdate{Schedulable: &on, GeofenceOn: ptr(false)}); err != nil {
@@ -115,14 +115,19 @@ func TestAContractorSeesNoLocationsAndCannotPunchIn(t *testing.T) {
 	if l, err := f.svc.Sites(f.ctx, f.org, f.ana); err != nil || len(l) != 1 {
 		t.Fatalf("an employee lists %d locations, %v, want 1", len(l), err)
 	}
-	f.exec(`UPDATE principals SET contractor = true WHERE id = $1`, f.ana)
+	f.exec(`UPDATE principals SET reviewer = true WHERE id = $1`, f.ana)
 	if l, err := f.svc.Sites(f.ctx, f.org, f.ana); err != nil || len(l) != 0 {
-		t.Fatalf("a contractor lists %d locations, %v, want none", len(l), err)
+		t.Fatalf("a reviewer lists %d locations, %v, want none", len(l), err)
 	}
 	if _, err := f.svc.ClockIn(f.ctx, f.org, f.ana, PunchParams{SiteID: f.site}); !errors.Is(err, ErrDenied) {
-		t.Fatalf("a contractor punched in: %v", err)
+		t.Fatalf("a reviewer punched in: %v", err)
 	}
-	f.exec(`UPDATE principals SET contractor = false WHERE id = $1`, f.ana)
+	// A contractor is not a reviewer: it keeps its locations as before.
+	f.exec(`UPDATE principals SET contractor = true WHERE id = $1`, f.colleague)
+	if l, err := f.svc.Sites(f.ctx, f.org, f.colleague); err != nil || len(l) != 1 {
+		t.Fatalf("a contractor lists %d locations, %v, want 1 as before", len(l), err)
+	}
+	f.exec(`UPDATE principals SET reviewer = false WHERE id = $1`, f.ana)
 	if l, err := f.svc.Sites(f.ctx, f.org, f.ana); err != nil || len(l) != 1 {
 		t.Fatalf("clearing the flag did not give the locations back: %d, %v", len(l), err)
 	}

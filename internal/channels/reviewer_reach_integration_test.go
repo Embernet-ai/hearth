@@ -10,10 +10,10 @@ import (
 	"github.com/Embernet-ai/hearth/internal/channels"
 )
 
-// A contractor account is outside the company. A public channel it was not put in does not exist for it, it cannot walk into one,
+// A store reviewer account is outside the company. A public channel it was not put in does not exist for it, it cannot walk into one,
 // and a company-wide channel (Announcements here) stays closed even when a row says it is in. A room somebody added it to is
 // listed and read. Everybody else sees public channels as they always did.
-func TestAContractorSeesOnlyTheChannelsItWasPutIn(t *testing.T) {
+func TestAReviewerSeesOnlyTheChannelsItWasPutIn(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 	carol := uuid.NewString()
@@ -23,7 +23,7 @@ func TestAContractorSeesOnlyTheChannelsItWasPutIn(t *testing.T) {
 			t.Fatalf("setup: %v", err)
 		}
 	}
-	exec(`INSERT INTO principals (id, org_id, kind, display_name, handle, contractor) VALUES ($1,$2,'user','Carol',$3,true)`, carol, f.org, "carol-"+carol[:8])
+	exec(`INSERT INTO principals (id, org_id, kind, display_name, handle, reviewer) VALUES ($1,$2,'user','Carol',$3,true)`, carol, f.org, "carol-"+carol[:8])
 
 	open, err := f.svc.Create(ctx, f.org, f.alice, "Customer floor", "", channels.Public)
 	if err != nil {
@@ -58,22 +58,31 @@ func TestAContractorSeesOnlyTheChannelsItWasPutIn(t *testing.T) {
 	}
 	got := names(carol)
 	if !got["Review room"] {
-		t.Errorf("the contractor lost the room it was put in: %v", got)
+		t.Errorf("the reviewer lost the room it was put in: %v", got)
 	}
 	if got["Customer floor"] || got["Announcements"] {
-		t.Errorf("the contractor sees a public or company-wide channel: %v", got)
+		t.Errorf("the reviewer sees a public or company-wide channel: %v", got)
 	}
 	if _, err := f.svc.Get(ctx, f.org, carol, open.ID); !errors.Is(err, channels.ErrNotFound) {
-		t.Errorf("the contractor read a public channel it was not in: %v", err)
+		t.Errorf("the reviewer read a public channel it was not in: %v", err)
 	}
 	if _, err := f.svc.Get(ctx, f.org, carol, wide.ID); !errors.Is(err, channels.ErrNotFound) {
-		t.Errorf("the contractor read a company-wide channel: %v", err)
+		t.Errorf("the reviewer read a company-wide channel: %v", err)
 	}
 	if _, err := f.svc.Get(ctx, f.org, carol, room.ID); err != nil {
-		t.Errorf("the contractor cannot open its own room: %v", err)
+		t.Errorf("the reviewer cannot open its own room: %v", err)
 	}
 	if err := f.svc.Join(ctx, f.org, carol, open.ID); !errors.Is(err, channels.ErrNotFound) {
-		t.Errorf("the contractor joined a public channel by walking in: %v", err)
+		t.Errorf("the reviewer joined a public channel by walking in: %v", err)
+	}
+	// An existing contractor account behaves exactly as it did: public channels stay listed and joinable.
+	boss := uuid.NewString()
+	exec(`INSERT INTO principals (id, org_id, kind, display_name, handle, contractor) VALUES ($1,$2,'user','Dan',$3,true)`, boss, f.org, "dan-"+boss[:8])
+	if got := names(boss); !got["Customer floor"] || !got["Announcements"] {
+		t.Errorf("a contractor stopped seeing public channels: %v", got)
+	}
+	if err := f.svc.Join(ctx, f.org, boss, open.ID); err != nil {
+		t.Errorf("a contractor can no longer join a public channel: %v", err)
 	}
 	// Everybody else is untouched.
 	got = names(f.bob)
@@ -85,12 +94,12 @@ func TestAContractorSeesOnlyTheChannelsItWasPutIn(t *testing.T) {
 	}
 }
 
-// EnsureEveryone puts a person in the company-wide channels, and leaves a contractor account out of them.
-func TestEnsureEveryoneLeavesAContractorOut(t *testing.T) {
+// EnsureEveryone puts a person in the company-wide channels, and leaves a reviewer account out of them.
+func TestEnsureEveryoneLeavesAReviewerOut(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 	carol := uuid.NewString()
-	if _, err := f.pools.Web.Exec(ctx, `INSERT INTO principals (id, org_id, kind, display_name, handle, contractor) VALUES ($1,$2,'user','Carol',$3,true)`,
+	if _, err := f.pools.Web.Exec(ctx, `INSERT INTO principals (id, org_id, kind, display_name, handle, reviewer) VALUES ($1,$2,'user','Carol',$3,true)`,
 		carol, f.org, "carol-"+carol[:8]); err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +116,7 @@ func TestEnsureEveryoneLeavesAContractorOut(t *testing.T) {
 		return n
 	}
 	if n := count(carol); n != 0 {
-		t.Errorf("the contractor was put in %d company-wide channels", n)
+		t.Errorf("the reviewer was put in %d company-wide channels", n)
 	}
 	if n := count(f.bob); n == 0 {
 		t.Error("an ordinary account was not put in Everyone")

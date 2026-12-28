@@ -22,13 +22,13 @@ func (s *Service) resolveDevice(ctx context.Context, r *http.Request) (*Identity
 	}
 	sum := sha256.Sum256([]byte(strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))))
 	var tokenID, principalID, orgID, displayName, status string
-	var contractor, guest bool
+	var contractor, guest, reviewer bool
 	err := s.db.QueryRow(ctx, `
-		SELECT t.id::text, t.principal_id::text, t.org_id::text, COALESCE(NULLIF(p.display_name,''),''), p.status, p.contractor, p.guest
+		SELECT t.id::text, t.principal_id::text, t.org_id::text, COALESCE(NULLIF(p.display_name,''),''), p.status, p.contractor, p.guest, p.reviewer
 		FROM api_tokens t JOIN principals p ON p.id = t.principal_id
 		WHERE t.hash = $1 AND t.kind = 'device' AND t.revoked_at IS NULL AND NOT p.guest
 		  AND (t.expires_at IS NULL OR t.expires_at > now())`, sum[:]).
-		Scan(&tokenID, &principalID, &orgID, &displayName, &status, &contractor, &guest)
+		Scan(&tokenID, &principalID, &orgID, &displayName, &status, &contractor, &guest, &reviewer)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, ErrNoSession
@@ -49,6 +49,7 @@ func (s *Service) resolveDevice(ctx context.Context, r *http.Request) (*Identity
 		DisplayName: displayName,
 		Subjects:    subjects,
 		Contractor:  contractor && !subjects.Super(),
+		Reviewer:    reviewer && !subjects.Super(),
 		DeviceToken: tokenID,
 	}, nil
 }

@@ -259,7 +259,7 @@ func (s *Server) postAppMeetingStart(w http.ResponseWriter, r *http.Request) {
 // the chat's people picker already is. Contractors and guests do not get it, and neither are listed.
 func (s *Server) getAppPeople(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
-	if id.Contractor || id.Guest {
+	if id.Contractor || id.Guest || id.Reviewer {
 		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "the directory is for staff"})
 		return
 	}

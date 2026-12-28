@@ -209,12 +209,12 @@ func (s *Service) list(ctx context.Context, where string, args ...any) ([]*Meeti
 	return out, rows.Err()
 }
 
-// visible filters out meetings in a room the person is not in. A contractor account is outside the company, so it sees the meetings
+// visible filters out meetings in a room the person is not in. A store reviewer account is outside the company, so it sees the meetings
 // it started and the ones in a room it is in, and none of the company's open huddles and calls. A guest is invited by name to what it
 // attends and is left as it was.
 func (s *Service) visible(ctx context.Context, orgID, principalID string, ms []*Meeting) []*Meeting {
 	var outside bool
-	_ = s.db.QueryRow(ctx, `SELECT COALESCE(bool_or(contractor AND NOT guest), false) FROM principals WHERE id::text = $1`, principalID).Scan(&outside)
+	_ = s.db.QueryRow(ctx, `SELECT COALESCE(bool_or(reviewer), false) FROM principals WHERE id::text = $1`, principalID).Scan(&outside)
 	var out []*Meeting
 	for _, m := range ms {
 		if outside && m.StartedBy != principalID && m.ChannelID == "" {

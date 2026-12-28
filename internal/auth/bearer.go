@@ -85,10 +85,10 @@ func onPrefix(path string, prefixes []string) bool {
 // identityFor builds the caller a session would have, for a principal the token already named.
 func (s *Service) identityFor(ctx context.Context, orgID, principalID string) (*Identity, error) {
 	var name string
-	var contractor, guest bool
+	var contractor, guest, reviewer bool
 	if err := s.db.QueryRow(ctx,
-		`SELECT COALESCE(NULLIF(display_name, ''), ''), contractor, guest FROM principals WHERE id = $1 AND org_id = $2`,
-		principalID, orgID).Scan(&name, &contractor, &guest); err != nil {
+		`SELECT COALESCE(NULLIF(display_name, ''), ''), contractor, guest, reviewer FROM principals WHERE id = $1 AND org_id = $2`,
+		principalID, orgID).Scan(&name, &contractor, &guest, &reviewer); err != nil {
 		return nil, err
 	}
 	var subjects core.Subjects
@@ -98,7 +98,7 @@ func (s *Service) identityFor(ctx context.Context, orgID, principalID string) (*
 	}
 	return &Identity{
 		PrincipalID: principalID, OrgID: orgID, DisplayName: name, Subjects: subjects,
-		Contractor: (contractor || guest) && !subjects.Super(), Guest: guest,
+		Contractor: (contractor || guest) && !subjects.Super(), Guest: guest, Reviewer: reviewer && !subjects.Super(),
 	}, nil
 }
 
