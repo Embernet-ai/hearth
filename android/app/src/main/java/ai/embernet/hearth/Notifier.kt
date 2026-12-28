@@ -12,6 +12,12 @@ import org.json.JSONObject
 /** One notification channel per kind Hearth rings for, the same six the web settings list, so the phone's own settings mute one without the rest. */
 object Notifier {
     const val STREAM_CHANNEL = "stream"
+    /** The six kinds in the order the web settings list them, then the quiet notice that keeps the connection open. */
+    val kindIds = listOf("mentioned", "assigned", "commented", "changed", "due_soon", "approvals", STREAM_CHANNEL)
+
+    /** The words for one kind. */
+    fun kindLabel(id: String): Int = if (id == STREAM_CHANNEL) R.string.channel_stream else kinds.getValue(id)
+
     private val kinds = mapOf(
         "assigned" to R.string.channel_assigned, "mentioned" to R.string.channel_mentioned, "commented" to R.string.channel_commented,
         "changed" to R.string.channel_changed, "due_soon" to R.string.channel_due_soon, "approvals" to R.string.channel_approvals,
