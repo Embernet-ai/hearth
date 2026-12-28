@@ -85,7 +85,7 @@ func (s *Service) CanAttach(ctx context.Context, actor core.Subjects, docID stri
 func (s *Service) Attachments(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]Attachment, error) {
 	ref := core.Ref{Type: core.EntityDocument, ID: docID}
 	if err := s.authz.Require(ctx, actor, ref, core.AccessView); err != nil {
-		return nil, ErrNotFound
+		return nil, hideDenied(err)
 	}
 	rows, err := s.db.Query(ctx, `
 		SELECT f.id::text, f.filename, f.content_type, f.size_bytes, encode(f.sha256, 'hex')
@@ -118,7 +118,7 @@ func (s *Service) Attachments(ctx context.Context, orgID string, actor core.Subj
 // parent, which is what keeps a shared link from outliving the share.
 func (s *Service) CanReadAttachment(ctx context.Context, orgID string, actor core.Subjects, docID, fileID string) error {
 	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessView); err != nil {
-		return ErrNotFound
+		return hideDenied(err)
 	}
 	var n int
 	if err := s.db.QueryRow(ctx, `
@@ -193,7 +193,7 @@ func (s *Service) setAttachmentRemoved(ctx context.Context, orgID string, actor 
 // RemovedAttachments lists a document's removed files, for restoring them.
 func (s *Service) RemovedAttachments(ctx context.Context, orgID string, actor core.Subjects, docID string) ([]Attachment, error) {
 	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: docID}, core.AccessView); err != nil {
-		return nil, ErrNotFound
+		return nil, hideDenied(err)
 	}
 	rows, err := s.db.Query(ctx, `
 		SELECT f.id::text, f.filename, f.content_type, f.size_bytes, encode(f.sha256, 'hex')

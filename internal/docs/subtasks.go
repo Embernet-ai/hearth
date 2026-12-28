@@ -30,7 +30,7 @@ var ErrParentLoop = errors.New("docs: a task cannot sit inside itself or one of 
 // actor -- and returns its space, which a new subtask lands in by default.
 func (s *Service) parentOf(ctx context.Context, orgID string, actor core.Subjects, parentID string) (*string, error) {
 	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: parentID}, core.AccessView); err != nil {
-		return nil, fmt.Errorf("%w: parent", ErrNotFound)
+		return nil, hideDenied(err)
 	}
 	var space *string
 	err := s.db.QueryRow(ctx, `

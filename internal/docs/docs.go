@@ -20,9 +20,21 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Embernet-ai/hearth/internal/audit"
+	"github.com/Embernet-ai/hearth/internal/authz"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/jobs"
 )
+
+// hideDenied turns an access refusal into ErrNotFound, so a caller who may not view a row cannot learn that it exists. Anything
+// else the access check returns (the database down, a cancelled context, a timeout) is not a refusal and is not a missing
+// document, so it comes back as itself, wrapped, and the caller can retry. Collapsing those into ErrNotFound is what let an
+// idempotent replay take a transient failure for "the task is gone" and make a second task (255 duplicates, 2026-12-28).
+func hideDenied(err error) error {
+	if errors.Is(err, authz.ErrDenied) {
+		return ErrNotFound
+	}
+	return fmt.Errorf("docs: access check: %w", err)
+}
 
 var (
 	ErrNotFound = errors.New("document not found")
@@ -301,7 +313,7 @@ func (s *Service) Create(ctx context.Context, orgID string, actor core.Subjects,
 	// A purchase order's supplier is a company the caller can see. Not found whether it is missing or hidden.
 	if p.Kind == KindPurchaseOrder && p.SupplierID != "" {
 		if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityCompany, ID: p.SupplierID}, core.AccessView); err != nil {
-			return nil, fmt.Errorf("%w: supplier", ErrNotFound)
+			return nil, fmt.Errorf("%w: supplier", hideDenied(err))
 		}
 	}
 
@@ -513,7 +525,7 @@ func (s *Service) Create(ctx context.Context, orgID string, actor core.Subjects,
 // somebody that an id is real is itself a disclosure.
 func (s *Service) Get(ctx context.Context, orgID string, actor core.Subjects, id string) (*Document, error) {
 	if err := s.authz.Require(ctx, actor, core.Ref{Type: core.EntityDocument, ID: id}, core.AccessView); err != nil {
-		return nil, ErrNotFound
+		return nil, hideDenied(err)
 	}
 	return s.load(ctx, orgID, id)
 }
@@ -607,7 +619,7 @@ func (s *Service) Update(ctx context.Context, orgID string, actor core.Subjects,
 		// Leaking existence to someone with view is not a disclosure, since
 		// they can already read it.
 		if viewErr := s.authz.Require(ctx, actor, ref, core.AccessView); viewErr != nil {
-			return nil, ErrNotFound
+			return nil, hideDenied(viewErr)
 		}
 		// A manager sees a report's task through the team view and may act on it, though no grant names them: assign it,
 		// re-date it, change its status or priority. Its title and body stay with the people who hold edit, so the

@@ -266,6 +266,44 @@ func TestDocsCreateIsUndoneWhenEmberOPSRefuses(t *testing.T) {
 	}
 }
 
+// cancelSpine writes the row and then cancels the request, the way a client that gives up after 30 seconds does while EmberOPS is
+// slow. Its Delete refuses a cancelled context, as the real one does (its access check fails with "context canceled").
+type cancelSpine struct {
+	*spine
+	cancel context.CancelFunc
+}
+
+func (c *cancelSpine) Create(ctx context.Context, orgID string, a core.Subjects, p docs.CreateParams) (*docs.Document, error) {
+	d, err := c.spine.Create(ctx, orgID, a, p)
+	c.cancel()
+	return d, err
+}
+
+func (c *cancelSpine) Delete(ctx context.Context, orgID string, a core.Subjects, id string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return c.spine.Delete(ctx, orgID, a, id)
+}
+
+// A create the client gave up on is still undone. On 2026-12-28 EmberOps timed out, the request was cancelled, the undo ran on the
+// cancelled context and failed, and the row stayed behind with no external id, so Sentry's retry made another: 289 failed creates, 255
+// duplicate tasks.
+func TestDocsCreateIsUndoneWhenTheRequestIsCancelled(t *testing.T) {
+	e := newEnv(t)
+	ctx, cancel := context.WithCancel(e.as("ann-tok"))
+	defer cancel()
+	pg := &cancelSpine{spine: newSpine(), cancel: cancel}
+	s := &stores.Docs{Store: pg, Base: e.base, Dir: e.dir}
+
+	if _, err := s.Create(ctx, org, actor(ann), docs.CreateParams{Kind: docs.KindTask, Title: "x"}); err == nil {
+		t.Fatal("expected the cancelled create to fail")
+	}
+	if len(pg.deleted) != 1 || len(pg.rows) != 0 {
+		t.Fatalf("spine row left behind: deleted=%v rows=%v", pg.deleted, pg.rows)
+	}
+}
+
 func TestDocsUpdateAndDeleteReachEmberOPS(t *testing.T) {
 	e := newEnv(t)
 	pg := newSpine()

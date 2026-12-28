@@ -263,7 +263,12 @@ func (s *Docs) Create(ctx context.Context, orgID string, actor core.Subjects, p 
 		return nil, err
 	}
 	if err := s.push(ctx, orgID, &actor, d); err != nil {
-		if derr := s.Store.Delete(ctx, orgID, actor, d.ID); derr != nil {
+		// The undo runs even when the request is already cancelled (a client that gave up while EmberOps was slow), on its own
+		// short deadline: on the cancelled context it failed, the row stayed with no external id, and the caller's retry made
+		// another (255 duplicate Sentry tasks, 2026-12-28).
+		uctx, ucancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer ucancel()
+		if derr := s.Store.Delete(uctx, orgID, actor, d.ID); derr != nil {
 			s.log().Error("emberops: could not undo a document EmberOps refused", "id", d.ID, "error", derr)
 		}
 		return nil, err
