@@ -247,10 +247,25 @@ meetings:
   publicUrl: ""
   # The phone number people call to join by phone, when the app's dial-in is wired to a trunk.
   dialIn: ""
+  # The meeting server runs on another cluster (the edge cluster): name its API address (reached over Flux) and the Secret in this namespace that
+  # holds its key pair (apiKey and apiSecret). publicUrl above is then required. Empty looks for the app in this namespace, as before.
+  external:
+    apiUrl: ""
+    keysSecret: ""
 # Use the mail server app (mox) when it is in this namespace: Hearth fills in the mail server settings and manages group addresses
 # and aliases through its admin API.
 moxApp:
   enabled: true
+  # The mail server runs on another cluster (the edge cluster): name its host (IMAP 143 and submission 587 are reached over Flux), the admin address,
+  # the primary mail domain and the Secret in this namespace that holds adminPassword. Empty looks for the app in this namespace, as before.
+  external:
+    host: ""
+    adminUrl: ""
+    domain: ""
+    adminPasswordSecret: ""
+  # Addresses whose mail lands in someone else's inbox: Hearth keeps a mailbox for each on the mail server, reads it every half minute, resends every
+  # message to the addresses in "to" and moves it to Archive. Example: [{address: info@hotloop.io, to: [helpdesk@fireballz.ai]}].
+  forwards: []
 
 # ─── Secrets ───────────────────────────────────────────────────────────────────
 # The Secret Hearth reads. An install that brings its own names it here and the chart never touches it. An install with none (a Store

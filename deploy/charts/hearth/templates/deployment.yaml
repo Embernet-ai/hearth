@@ -273,7 +273,28 @@ spec:
               value: {{ $mediaURL | quote }}
             {{- end }}
             {{- $lk := include "hearth.companion" (dict "ctx" . "app" "livekit") | fromJson }}
-            {{- if and .Values.meetings.enabled $lk.name }}
+            {{- $lkx := .Values.meetings.external | default dict }}
+            {{- /* The meeting server on another cluster (the edge cluster): its address and its key Secret are named here, and no Service is looked for in this namespace. */}}
+            {{- if and .Values.meetings.enabled $lkx.apiUrl }}
+            - name: HEARTH_LIVEKIT_API_URL
+              value: {{ $lkx.apiUrl | quote }}
+            - name: HEARTH_LIVEKIT_URL
+              value: {{ required "meetings.publicUrl is required when meetings.external.apiUrl is set" .Values.meetings.publicUrl | quote }}
+            - name: HEARTH_LIVEKIT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "meetings.external.keysSecret is required when meetings.external.apiUrl is set" $lkx.keysSecret | quote }}
+                  key: apiKey
+            - name: HEARTH_LIVEKIT_API_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $lkx.keysSecret | quote }}
+                  key: apiSecret
+            {{- with .Values.meetings.dialIn }}
+            - name: HEARTH_LIVEKIT_DIALIN
+              value: {{ . | quote }}
+            {{- end }}
+            {{- else if and .Values.meetings.enabled $lk.name }}
             - name: HEARTH_LIVEKIT_API_URL
               value: {{ printf "http://%s.%s.svc.cluster.local:7880" $lk.name .Release.Namespace | quote }}
             - name: HEARTH_LIVEKIT_URL
@@ -296,7 +317,23 @@ spec:
             {{- end }}
             {{- end }}
             {{- $mox := include "hearth.companion" (dict "ctx" . "app" "mox") | fromJson }}
-            {{- if and .Values.moxApp.enabled $mox.name }}
+            {{- $mx := .Values.moxApp.external | default dict }}
+            {{- /* The mail server on another cluster (the edge cluster): its host, admin address, domain and admin password Secret are named here, and no Service is looked for in this namespace. */}}
+            {{- if and .Values.moxApp.enabled $mx.host }}
+            - name: HEARTH_MOX_IMAP_HOST
+              value: {{ $mx.host | quote }}
+            - name: HEARTH_MOX_SMTP_HOST
+              value: {{ $mx.host | quote }}
+            - name: HEARTH_MOX_ADMIN_URL
+              value: {{ required "moxApp.external.adminUrl is required when moxApp.external.host is set" $mx.adminUrl | quote }}
+            - name: HEARTH_MOX_DOMAIN
+              value: {{ required "moxApp.external.domain is required when moxApp.external.host is set" $mx.domain | quote }}
+            - name: HEARTH_MOX_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "moxApp.external.adminPasswordSecret is required when moxApp.external.host is set" $mx.adminPasswordSecret | quote }}
+                  key: adminPassword
+            {{- else if and .Values.moxApp.enabled $mox.name }}
             - name: HEARTH_MOX_IMAP_HOST
               value: {{ printf "%s.%s.svc.cluster.local" $mox.name .Release.Namespace | quote }}
             - name: HEARTH_MOX_SMTP_HOST
@@ -311,6 +348,11 @@ spec:
                   name: {{ printf "%s-credentials" $mox.name | quote }}
                   key: adminPassword
                   optional: true
+            {{- end }}
+            {{- if and .Values.moxApp.enabled .Values.moxApp.forwards }}
+            # Addresses whose mail is resent to other addresses (Hearth reads each one's mailbox on the mail server and forwards).
+            - name: HEARTH_MAIL_FORWARDS
+              value: {{ .Values.moxApp.forwards | toJson | quote }}
             {{- end }}
             {{- if .Values.chat.gifs.apiKeySecret }}
             - name: HEARTH_GIPHY_API_KEY
