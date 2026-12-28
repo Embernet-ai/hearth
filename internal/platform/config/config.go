@@ -271,6 +271,10 @@ type Config struct {
 	Backend string
 	// EmberOPSURL is the site root, e.g. https://ops.example.com.
 	EmberOPSURL *url.URL
+	// EmberOPSInternalURL is where server calls to EmberOPS go when it runs in the same cluster (its Service, e.g.
+	// http://emberops-web.emberops-next.svc:8000), so they never leave through the public edge and come back. Nil sends them to
+	// EmberOPSURL. Links a person follows always use EmberOPSURL.
+	EmberOPSInternalURL *url.URL
 	// EmberOPSAudience is the audience a Vord token must carry for EmberOPS's
 	// emberops_vord addon to accept it. A signed-in person's token is requested
 	// with it, so their own permissions apply in EmberOPS.
@@ -743,6 +747,14 @@ func loadBackend(cfg *Config, fail func(string, ...any)) {
 		fail("HEARTH_EMBEROPS_URL must be https in production, got %q", raw)
 	} else {
 		cfg.EmberOPSURL = u
+	}
+
+	if in := strings.TrimSpace(os.Getenv("HEARTH_EMBEROPS_INTERNAL_URL")); in != "" {
+		if u, err := url.Parse(strings.TrimSuffix(in, "/")); err != nil || !u.IsAbs() || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+			fail("HEARTH_EMBEROPS_INTERNAL_URL must be an absolute http or https URL, got %q", in)
+		} else {
+			cfg.EmberOPSInternalURL = u
+		}
 	}
 
 	if cfg.EmberOPSClientID == "" || cfg.EmberOPSClientSecret == "" {

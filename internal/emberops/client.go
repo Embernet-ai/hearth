@@ -31,6 +31,10 @@ const maxPage = 500
 // Config builds a Client.
 type Config struct {
 	BaseURL *url.URL
+	// CallURL, when set, is where calls are sent (the in-cluster Service of the EmberOPS site), so a call between two apps in the same
+	// cluster never leaves through the public edge and comes back. BaseURL stays the public address, which links a person follows are
+	// built from; the call carries the public host as its Host and as X-Frappe-Site-Name so the site is picked the same way.
+	CallURL *url.URL
 	// Service is used when the context carries no person. May be nil in
 	// tests that always set one.
 	Service TokenSource
@@ -47,6 +51,7 @@ type Config struct {
 // Client talks to one EmberOPS site.
 type Client struct {
 	base    *url.URL
+	call    *url.URL
 	service TokenSource
 	hc      *http.Client
 	ttl     time.Duration
@@ -71,7 +76,7 @@ func New(cfg Config) *Client {
 	if retry <= 0 {
 		retry = 100 * time.Millisecond
 	}
-	return &Client{base: cfg.BaseURL, service: cfg.Service, hc: hc, ttl: cfg.CacheTTL, retry: retry, cache: map[string]cacheEntry{}}
+	return &Client{base: cfg.BaseURL, call: cfg.CallURL, service: cfg.Service, hc: hc, ttl: cfg.CacheTTL, retry: retry, cache: map[string]cacheEntry{}}
 }
 
 // BaseURL is the site this client talks to.
@@ -165,8 +170,12 @@ func fingerprint(tok string) string {
 func (c *Client) do(ctx context.Context, method, path string, q url.Values, body any, cacheable, reference bool) ([]byte, error) {
 	// path arrives already escaped (names may hold spaces or slashes), so both
 	// forms are set and the URL is not escaped twice.
-	u := *c.base
-	u.RawPath = strings.TrimSuffix(c.base.EscapedPath(), "/") + path
+	target := c.base
+	if c.call != nil {
+		target = c.call
+	}
+	u := *target
+	u.RawPath = strings.TrimSuffix(target.EscapedPath(), "/") + path
 	u.Path, _ = url.PathUnescape(u.RawPath)
 	u.RawQuery = q.Encode()
 
@@ -230,6 +239,10 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 		}
 		req.Header.Set("Authorization", "Bearer "+tok)
 		req.Header.Set("Accept", "application/json")
+		if c.call != nil {
+			req.Host = c.base.Host
+			req.Header.Set("X-Frappe-Site-Name", c.base.Hostname())
+		}
 		if payload != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}

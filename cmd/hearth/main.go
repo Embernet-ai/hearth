@@ -369,6 +369,7 @@ func run() error {
 		authSvc.EnableVordTokens(box, oidcRP.OAuth())
 		ops = emberops.New(emberops.Config{
 			BaseURL:  cfg.EmberOPSURL,
+			CallURL:  cfg.EmberOPSInternalURL,
 			CacheTTL: cfg.EmberOPSCacheTTL,
 			Service: &emberops.ClientCredentials{
 				TokenURL: oidcRP.OAuth().Endpoint.TokenURL, ClientID: cfg.EmberOPSClientID,

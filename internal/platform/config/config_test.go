@@ -521,3 +521,22 @@ func TestLoadPutsTheUniversityAmongTheEmbedOrigins(t *testing.T) {
 		t.Fatalf("origins %v", cfg.EmbedOrigins)
 	}
 }
+
+func TestEmberOPSInternalURL(t *testing.T) {
+	emberopsEnv(t)
+	t.Setenv("HEARTH_EMBEROPS_INTERNAL_URL", "http://emberops-web.emberops-next.svc:8000/")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.EmberOPSInternalURL == nil || cfg.EmberOPSInternalURL.String() != "http://emberops-web.emberops-next.svc:8000" {
+		t.Fatalf("internal url = %v", cfg.EmberOPSInternalURL)
+	}
+	if cfg.EmberOPSURL.String() != "https://ops.example.com" {
+		t.Fatalf("public url = %v", cfg.EmberOPSURL)
+	}
+	t.Setenv("HEARTH_EMBEROPS_INTERNAL_URL", "ops")
+	if _, err := Load(); err == nil {
+		t.Fatal("a relative internal url must be refused")
+	}
+}

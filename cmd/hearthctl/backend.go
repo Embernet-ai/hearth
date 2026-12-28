@@ -56,7 +56,7 @@ func backendSet(ctx context.Context, db *pgxpool.Pool, az *authz.Service) (store
 	if err != nil {
 		return stores.Set{}, fmt.Errorf("discover the identity provider: %w", err)
 	}
-	client := emberops.New(emberops.Config{BaseURL: cfg.EmberOPSURL, CacheTTL: cfg.EmberOPSCacheTTL,
+	client := emberops.New(emberops.Config{BaseURL: cfg.EmberOPSURL, CallURL: cfg.EmberOPSInternalURL, CacheTTL: cfg.EmberOPSCacheTTL,
 		Service: &emberops.ClientCredentials{TokenURL: provider.Endpoint().TokenURL, ClientID: cfg.EmberOPSClientID,
 			ClientSecret: cfg.EmberOPSClientSecret, Scope: cfg.EmberOPSAudience}})
 	spaces := &stores.SpaceSync{C: client, Source: pgPlant, Dir: stores.Directory{C: client}, Loc: cfg.EmberOPSTimezone,

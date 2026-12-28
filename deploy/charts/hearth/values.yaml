@@ -671,6 +671,10 @@ postgresql:
 emberops:
   enabled: false
   url: https://ops.example.com
+  # Where Hearth's own calls to EmberOps go when it runs in the same cluster: the EmberOps Service, so a call never leaves
+  # through the public edge and comes back (a hung edge held every task create for 30 s on 2026-12-28). Links people follow keep
+  # url. Empty sends calls to url.
+  internalUrl: ""
   audience: emberops
   # Vord's hearth-service client, the same secret the CRM sync reads.
   secretName: hearth-emberops
