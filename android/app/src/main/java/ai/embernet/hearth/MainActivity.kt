@@ -931,11 +931,14 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun SettingsTab(onOut: () -> Unit) {
         val scope = rememberCoroutineScope()
+        var notifyOpen by remember { mutableStateOf(false) }
+        if (notifyOpen) { NotifySettings(this) { notifyOpen = false }; return }
         val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(store.server)
             NicknameSection()
             Button(onClick = { if (Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow notifications") }
+            OutlinedButton(onClick = { notifyOpen = true }) { Text("Notification settings") }
             OutlinedButton(onClick = {
                 val pm = getSystemService(PowerManager::class.java)
                 if (!pm.isIgnoringBatteryOptimizations(packageName))
