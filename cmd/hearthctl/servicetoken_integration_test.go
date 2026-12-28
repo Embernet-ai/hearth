@@ -106,4 +106,19 @@ func TestServiceTokenMakesAReadOnlyAgentOnTheTeam(t *testing.T) {
 	if n, err := revokeServiceTokens(ctx, pools, org, admin, "phone-bridge"); err != nil || n != 0 {
 		t.Fatalf("second revoke = %d %v, want 0", n, err)
 	}
+	// -retire suspends the service and takes it off its team, audited as the admin; a non-admin is refused.
+	if err := retireService(ctx, pools, org, plain, "phone-bridge"); err == nil {
+		t.Fatal("somebody who is not a super admin retired a service")
+	}
+	if err := retireService(ctx, pools, org, admin, "phone-bridge"); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	var members int
+	if err := db.QueryRow(ctx, `SELECT status FROM principals WHERE id=$1`, svc).Scan(&status); err != nil || status != "suspended" {
+		t.Fatalf("status = %q %v", status, err)
+	}
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM team_members WHERE principal_id=$1`, svc).Scan(&members); err != nil || members != 0 {
+		t.Fatalf("still on %d teams %v", members, err)
+	}
 }

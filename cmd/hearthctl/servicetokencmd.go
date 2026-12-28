@@ -90,6 +90,7 @@ func runServiceTokenRevoke(ctx context.Context, args []string) error {
 	dsn := envFlag(fs, "dsn", "HEARTH_DATABASE_URL", "Postgres URL, or HEARTH_DATABASE_URL")
 	as := fs.String("as", "", "email of the super admin revoking the tokens (required)")
 	name := fs.String("name", "", "the service's name, as given to service-token (required)")
+	retire := fs.Bool("retire", false, "also suspend the service principal, which takes it off its teams, audited")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -117,7 +118,33 @@ func runServiceTokenRevoke(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Printf("revoked %d live tokens of service %s\n", n, *name)
+	if *retire {
+		if err := retireService(ctx, pools, orgID, actor, *name); err != nil {
+			return err
+		}
+		fmt.Printf("service %s is suspended and off its teams\n", *name)
+	}
 	return nil
+}
+
+// retireService suspends the service principal through agents.SetStatus, the call the Agents page's Suspend makes: the
+// principal leaves every team in the same transaction and a person.status audit row names the admin. A principal is
+// never deleted, because the audit trail and the records it touched point at it.
+func retireService(ctx context.Context, pools *pg.Pools, orgID, actor, name string) error {
+	az := authz.New(pools.Web)
+	held, err := az.Capabilities(ctx, orgID, actor)
+	if err != nil {
+		return err
+	}
+	if !held.IsSuperAdmin() {
+		return errors.New("only a super admin can retire a service")
+	}
+	var svcID string
+	if err := pools.Web.QueryRow(ctx, `SELECT id::text FROM principals WHERE org_id=$1 AND kind='agent' AND handle=$2`,
+		orgID, strings.ToLower(strings.TrimSpace(name))).Scan(&svcID); err != nil {
+		return fmt.Errorf("there is no service called %q: %w", name, err)
+	}
+	return agents.New(pools.Web, az).SetStatus(ctx, orgID, actor, svcID, "suspended")
 }
 
 // revokeServiceTokens is the work apart from the flags, so a test can run it. It returns how many live tokens it revoked.
