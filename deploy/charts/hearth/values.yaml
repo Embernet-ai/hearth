@@ -263,6 +263,9 @@ moxApp:
     adminUrl: ""
     domain: ""
     adminPasswordSecret: ""
+  # Addresses whose mail lands in someone else's inbox: Hearth keeps a mailbox for each on the mail server, reads it every half minute, resends every
+  # message to the addresses in "to" and moves it to Archive. Example: [{address: info@hotloop.io, to: [helpdesk@fireballz.ai]}].
+  forwards: []
 
 # ─── Secrets ───────────────────────────────────────────────────────────────────
 # The Secret Hearth reads. An install that brings its own names it here and the chart never touches it. An install with none (a Store

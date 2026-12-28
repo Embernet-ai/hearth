@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Embernet-ai/hearth/internal/mailforward"
 	"github.com/Embernet-ai/hearth/internal/mailtools"
 	"github.com/Embernet-ai/hearth/internal/meetings"
 	"github.com/Embernet-ai/hearth/internal/moxadmin"
@@ -787,6 +788,40 @@ func run() error {
 		// IMAP 143 and sends on submission 587 inside the cluster, with no TLS on the pod network.
 		mailboxSvc.SetDefault(hmail.Server{IMAPHost: cfg.MoxIMAPHost, IMAPPort: 143, IMAPSecurity: "none", SMTPHost: cfg.MoxSMTPHost, SMTPPort: 587, SMTPSecurity: "none"})
 	}
+	var mailFwd *mailforward.Forwarder
+	if cfg.MailForwards != "" {
+		// Addresses that land in someone else's inbox (info@hotloop.io into the helpdesk): Hearth reads each address's mailbox on the mail server and resends.
+		var fwdRules []mailforward.Rule
+		if err := json.Unmarshal([]byte(cfg.MailForwards), &fwdRules); err != nil {
+			return fmt.Errorf("HEARTH_MAIL_FORWARDS is not a JSON list of {address, to}: %w", err)
+		}
+		if err := mailforward.Validate(fwdRules); err != nil {
+			return err
+		}
+		fwdAdmin := moxadmin.New(cfg.MoxAdminURL, cfg.MoxAdminPassword)
+		if cfg.MoxIMAPHost == "" || !fwdAdmin.On() {
+			return errors.New("HEARTH_MAIL_FORWARDS needs the mail server: HEARTH_MOX_IMAP_HOST, HEARTH_MOX_SMTP_HOST, HEARTH_MOX_ADMIN_URL and HEARTH_MOX_ADMIN_PASSWORD")
+		}
+		mailFwd = &mailforward.Forwarder{Rules: fwdRules, Admin: fwdAdmin, Secret: cfg.MoxAdminPassword, Log: log,
+			Mail: hmail.Server{IMAPHost: cfg.MoxIMAPHost, IMAPPort: 143, IMAPSecurity: "none", SMTPHost: cfg.MoxSMTPHost, SMTPPort: 587, SMTPSecurity: "none"}}
+		const fwdLock int64 = 0x68656172_74685f66 // "hearth_f": one replica forwards at a time
+		mailFwd.Exclusive = func(ctx context.Context) (func(), bool) {
+			conn, err := pools.Web.Acquire(ctx)
+			if err != nil {
+				return nil, false
+			}
+			var got bool
+			if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, fwdLock).Scan(&got); err != nil || !got {
+				conn.Release()
+				return nil, false
+			}
+			return func() {
+				_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, fwdLock)
+				conn.Release()
+			}, true
+		}
+		log.Info("mail forwards on", "addresses", len(fwdRules))
+	}
 	audSvc := audience.New(pools.Web)
 	mailToolsSvc := mailtools.New(pools.Web, mailboxSvc, moxadmin.New(cfg.MoxAdminURL, cfg.MoxAdminPassword),
 		mailtools.PeopleDirectory{DB: pools.Web, Teams: teamsSvc, Audience: audSvc}, authSvc, cfg.MoxDomain)
@@ -1064,6 +1099,9 @@ func run() error {
 	// draining in-flight requests here is what makes a rollout not drop them.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	go sitesSvc.Keep(ctx, 10*time.Minute, log)
+	if mailFwd != nil {
+		go mailFwd.Run(ctx)
+	}
 	defer stop()
 
 	// Background work runs in this process, under the same shutdown signal, so

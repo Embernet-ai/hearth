@@ -226,6 +226,8 @@ type Config struct {
 	// Mox is the mail server app: Hearth fills in the mail settings from it, and manages its group addresses and aliases through its
 	// admin API. MoxAdminURL is http://mox.ns.svc:1080, MoxAdminPassword the admin password, MoxDomain the mail domain.
 	MoxIMAPHost, MoxSMTPHost, MoxAdminURL, MoxAdminPassword, MoxDomain string
+	// MailForwards is a JSON list of {"address","to":[...]}: what arrives at each address is resent to the addresses in to (internal/mailforward).
+	MailForwards string
 	// AssistantImageModel is the model Documents draws pictures with, on the same server. Empty means no picture model.
 	AssistantImageModel string
 	// AssistantMediaBaseURL is where pictures and speech come from when that is not the chat server, and AssistantSpeechModel the model
@@ -610,6 +612,7 @@ func Load() (*Config, error) {
 	cfg.MoxAdminURL = strings.TrimRight(strings.TrimSpace(os.Getenv("HEARTH_MOX_ADMIN_URL")), "/")
 	cfg.MoxAdminPassword = strings.TrimSpace(os.Getenv("HEARTH_MOX_ADMIN_PASSWORD"))
 	cfg.MoxDomain = strings.TrimSpace(os.Getenv("HEARTH_MOX_DOMAIN"))
+	cfg.MailForwards = strings.TrimSpace(os.Getenv("HEARTH_MAIL_FORWARDS"))
 	cfg.AssistantImageModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_IMAGE_MODEL"))
 	cfg.AssistantSpeechModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_SPEECH_MODEL"))
 	cfg.AssistantTranscribeModel = strings.TrimSpace(os.Getenv("HEARTH_ASSISTANT_TRANSCRIBE_MODEL"))

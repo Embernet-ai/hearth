@@ -349,6 +349,11 @@ spec:
                   key: adminPassword
                   optional: true
             {{- end }}
+            {{- if and .Values.moxApp.enabled .Values.moxApp.forwards }}
+            # Addresses whose mail is resent to other addresses (Hearth reads each one's mailbox on the mail server and forwards).
+            - name: HEARTH_MAIL_FORWARDS
+              value: {{ .Values.moxApp.forwards | toJson | quote }}
+            {{- end }}
             {{- if .Values.chat.gifs.apiKeySecret }}
             - name: HEARTH_GIPHY_API_KEY
               valueFrom:

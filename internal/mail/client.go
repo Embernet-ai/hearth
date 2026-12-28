@@ -57,6 +57,10 @@ type Outgoing struct {
 	Body    string
 	// Attachments are files sent with the message.
 	Attachments []Attachment
+	// ReplyTo is where a reply goes, when it is not the sender (a forwarded message replies to its first sender).
+	ReplyTo string
+	// Headers are extra header fields, one value each.
+	Headers map[string]string
 }
 
 // Attachment is one file sent with a message.
@@ -351,6 +355,16 @@ func compose(user string, o Outgoing) ([]byte, string, []string, error) {
 		return nil, "", nil, fmt.Errorf("mail: %q is not an address", user)
 	}
 	h.SetAddressList("From", []*gomail.Address{from})
+	if o.ReplyTo != "" {
+		rt, err := gomail.ParseAddress(o.ReplyTo)
+		if err != nil {
+			return nil, "", nil, fmt.Errorf("mail: %q is not an address", o.ReplyTo)
+		}
+		h.SetAddressList("Reply-To", []*gomail.Address{rt})
+	}
+	for k, v := range o.Headers {
+		h.Set(k, v)
+	}
 	var tos, ccs []*gomail.Address
 	for _, a := range o.To {
 		x, err := gomail.ParseAddress(a)
