@@ -81,6 +81,29 @@ func TestAContractorReachesOnlyTheWork(t *testing.T) {
 	}
 }
 
+// A contractor account that is not a guest also reaches the chat, its direct messages, the meetings and the phone app's own calls,
+// each cut down to the account where it is read. A guest keeps the short list.
+func TestAContractorReachesTheChatAndMeetingsAndAGuestDoesNot(t *testing.T) {
+	contractor := &auth.Identity{PrincipalID: "c1", Contractor: true}
+	guest := &auth.Identity{PrincipalID: "g1", Contractor: true, Guest: true}
+	for _, c := range []struct{ method, path string }{
+		{http.MethodGet, "/chat"}, {http.MethodGet, "/chat/api/channels"}, {http.MethodPost, "/dm"}, {http.MethodGet, "/meetings"},
+		{http.MethodGet, "/app/meetings"}, {http.MethodGet, "/app/stream"}, {http.MethodGet, "/app/tasks/bulk/options"},
+	} {
+		if w, reached := contractorRequest(t, c.method, c.path, contractor); !reached || w.Code != http.StatusOK {
+			t.Errorf("%s %s reached=%v code=%d, want it open to a contractor", c.method, c.path, reached, w.Code)
+		}
+		if w, reached := contractorRequest(t, c.method, c.path, guest); reached || w.Code != http.StatusNotFound {
+			t.Errorf("%s %s reached=%v code=%d, want it closed to a guest", c.method, c.path, reached, w.Code)
+		}
+	}
+	for _, p := range []string{"/chatter", "/meetingsx", "/application", "/calendar.json", "/time", "/people"} {
+		if _, reached := contractorRequest(t, http.MethodGet, p, contractor); reached {
+			t.Errorf("%s is open to a contractor", p)
+		}
+	}
+}
+
 // Everybody else goes straight through, every address, as they always did, and a
 // super admin is never a contractor.
 func TestEverybodyButAContractorIsUntouched(t *testing.T) {

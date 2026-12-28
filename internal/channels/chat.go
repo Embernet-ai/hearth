@@ -104,7 +104,7 @@ func (s *Service) canRead(ctx context.Context, orgID, principalID, messageID str
 		JOIN channels c ON c.id = m.channel_id
 		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $3
 		WHERE m.id = $2 AND m.org_id = $1 AND m.deleted_at IS NULL
-		  AND (c.visibility = 'public' OR me.principal_id IS NOT NULL)`,
+		  AND `+reachable("$3"),
 		orgID, messageID, principalID).Scan(&channelID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNotFound
@@ -199,7 +199,7 @@ func (s *Service) AttachmentReadable(ctx context.Context, orgID, principalID, fi
 		  JOIN messages m ON m.id = a.message_id AND m.deleted_at IS NULL AND m.org_id = $1
 		  JOIN channels c ON c.id = m.channel_id
 		  LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $3
-		  WHERE a.file_id = $2 AND (c.visibility = 'public' OR me.principal_id IS NOT NULL))`,
+		  WHERE a.file_id = $2 AND `+reachable("$3")+`)`,
 		orgID, fileID, principalID).Scan(&ok)
 	return ok, err
 }
@@ -344,7 +344,7 @@ func (s *Service) SearchIn(ctx context.Context, orgID, principalID, channelID, q
 		JOIN principals p ON p.id = m.author_id
 		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $2
 		WHERE m.org_id = $1 AND m.deleted_at IS NULL
-		  AND (c.visibility = 'public' OR me.principal_id IS NOT NULL)
+		  AND `+reachable("$2")+`
 		  AND ($5 = '' OR c.id::text = $5)
 		  AND (m.body_tsv @@ plainto_tsquery('simple', $3)
 		       OR p.display_name ILIKE '%' || $3 || '%' OR p.nickname ILIKE '%' || $3 || '%'
@@ -518,9 +518,10 @@ func (s *Service) EnsureEveryone(ctx context.Context, orgID, principalID string)
 	if cid == nil {
 		return nil
 	}
+	// A contractor account is outside the company, so the company-wide channels do not take it in.
 	if _, err := s.db.Exec(ctx, `
 		INSERT INTO channel_members (channel_id, principal_id, role, last_read_at)
-		SELECT $1::uuid, p.id, 'member', now() FROM principals p WHERE p.id = $2::uuid AND p.kind = 'user' AND p.status = 'active'
+		SELECT $1::uuid, p.id, 'member', now() FROM principals p WHERE p.id = $2::uuid AND p.kind = 'user' AND p.status = 'active' AND NOT p.contractor
 		ON CONFLICT DO NOTHING`, *cid, principalID); err != nil {
 		return err
 	}
@@ -528,7 +529,7 @@ func (s *Service) EnsureEveryone(ctx context.Context, orgID, principalID string)
 	_, err := s.db.Exec(ctx, `
 		INSERT INTO channel_members (channel_id, principal_id, role, last_read_at)
 		SELECT c.id, p.id, 'member', now() FROM channels c JOIN principals p ON p.org_id = c.org_id
-		 WHERE c.org_id = $1::uuid AND c.auto_join AND c.archived_at IS NULL AND p.id = $2::uuid AND p.kind = 'user' AND p.status = 'active'
+		 WHERE c.org_id = $1::uuid AND c.auto_join AND c.archived_at IS NULL AND p.id = $2::uuid AND p.kind = 'user' AND p.status = 'active' AND NOT p.contractor
 		ON CONFLICT DO NOTHING`, orgID, principalID)
 	return err
 }
