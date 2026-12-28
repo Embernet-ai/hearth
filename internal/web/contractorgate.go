@@ -29,9 +29,22 @@ var contractorPrefixes = []string{
 	"/offline/",
 }
 
+// contractorTalkPrefixes are what a contractor account that is not a guest may also use: the chat and its direct messages, the
+// meetings, and the phone app's own calls. Each is cut down to the account itself where the data is read: the channel list holds only
+// the channels the account was put in (never Everyone, Announcements or The Machine), a meeting list holds only its own meetings and
+// the ones in its rooms, and the people lists hold only whom it may be shown. A guest is invited by name and keeps the short list.
+var contractorTalkPrefixes = []string{"/chat", "/dm", "/meetings", "/app/"}
+
 // contractorMayReach reports whether a contractor account may use this request.
-func contractorMayReach(r *http.Request) bool {
+func contractorMayReach(r *http.Request, guest bool) bool {
 	path := r.URL.Path
+	if !guest {
+		for _, prefix := range contractorTalkPrefixes {
+			if path == prefix || strings.HasPrefix(path, strings.TrimSuffix(prefix, "/")+"/") {
+				return true
+			}
+		}
+	}
 	// The cross-app search, exactly this one path and never the /api/ prefix: what it returns for a contractor is only the
 	// documents and files their grants cover (the handler marks them Restricted).
 	if r.Method == http.MethodGet && path == "/api/search" {
@@ -63,7 +76,7 @@ func (s *Server) contractorGate(next http.Handler) http.Handler {
 			http.Redirect(w, r, "/documents", http.StatusSeeOther)
 			return
 		}
-		if !contractorMayReach(r) {
+		if !contractorMayReach(r, id.Guest) {
 			s.fail(w, r, http.StatusNotFound, "no such page")
 			return
 		}

@@ -167,3 +167,55 @@ func TestAnEmptyRoomEndsItsMeetingAndAnAdminEndsAnyMeeting(t *testing.T) {
 		t.Fatalf("still open after the admin ended it: %+v", open)
 	}
 }
+
+// A contractor account is outside the company: the open meetings it lists are the ones it started, never the company's huddles and
+// calls. An ordinary account lists them all.
+func TestAContractorListsOnlyItsOwnMeetings(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pools, err := pg.Open(ctx, pg.DefaultOptions(dsn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pools.Close)
+	if err := pg.Migrate(ctx, pools, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))); err != nil {
+		t.Fatal(err)
+	}
+	org, staff, outside := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pools.Web.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+	}
+	exec(`INSERT INTO orgs (id, slug, name) VALUES ($1,$2,'Meetings Reach Test')`, org, "mr-"+org[:8])
+	exec(`INSERT INTO principals (id, org_id, kind, display_name) VALUES ($1,$2,'user','Staff')`, staff, org)
+	exec(`INSERT INTO principals (id, org_id, kind, display_name, contractor) VALUES ($1,$2,'user','Outside',true)`, outside, org)
+	exec(`INSERT INTO meetings (id, org_id, title, room, started_by) VALUES ($1,$2,'Company huddle',$3,$4), ($5,$2,'Review demo',$6,$7)`,
+		uuid.NewString(), org, "room-"+uuid.NewString(), staff, uuid.NewString(), "room-"+uuid.NewString(), outside)
+	t.Cleanup(func() { _, _ = pools.Web.Exec(context.Background(), `DELETE FROM meetings WHERE org_id=$1`, org) })
+	cfg := meetings.Config{URL: "wss://meet.example.com", APIURL: "http://127.0.0.1:1", APIKey: "APIkey", APISecret: strings.Repeat("k", 40)}
+	s := meetings.New(pools.Web, cfg, nil)
+
+	titles := func(who string) []string {
+		t.Helper()
+		ms, err := s.Open(ctx, org, who)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, m := range ms {
+			out = append(out, m.Title)
+		}
+		return out
+	}
+	if got := titles(outside); len(got) != 1 || got[0] != "Review demo" {
+		t.Errorf("the contractor lists %v, want only its own meeting", got)
+	}
+	if got := titles(staff); len(got) != 2 {
+		t.Errorf("an ordinary account lists %v, want both", got)
+	}
+}
