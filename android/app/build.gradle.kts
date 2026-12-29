@@ -9,6 +9,9 @@ fun prop(name: String, default: String = "") = (project.findProperty(name) as St
 android {
     namespace = "ai.embernet.hearth"
     compileSdk = 36
+    // The NDK the release workflow installs. AGP looks for exactly this folder to strip the native libraries and extract their symbols; with a different one it
+    // packs them as they are and the bundle carries no symbols (Play: "you've not uploaded debug symbols"). CODEX/ANDROID-RELEASE.md section 1.
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "ai.embernet.hearth"
