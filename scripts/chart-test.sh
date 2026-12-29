@@ -171,4 +171,6 @@ expect "and the app still reaches it as postgres" "$up" '@postgres:5432'
 reject "an upgrade never renames to the release" "$up" 'alpha-postgres'
 expect "an explicit fullnameOverride still wins" "$(helm template alpha "$chart" -n shared --set postgresql.fullnameOverride=custom-db 2>&1)" 'name: custom-db'
 
+scripts/autoupgrade-test.sh || fail=1
+
 exit $fail

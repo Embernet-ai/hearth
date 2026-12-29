@@ -238,6 +238,20 @@ func (p *Pools) WithAdvisoryLockWait(ctx context.Context, key int64, wait time.D
 	}
 	defer conn.Release()
 
+	// A connection from the web pool carries its 15 second statement timeout, and a waiting pg_advisory_lock is one statement, so a
+	// replica that was meant to wait `wait` for whoever is migrating was cut at 15 seconds instead. Lift it for this wait and put it
+	// back before the connection returns to the pool; a connection that cannot be put back is closed, never reused with the wrong limit.
+	if _, err := conn.Exec(ctx, "SET statement_timeout = 0"); err != nil {
+		return fmt.Errorf("lift the statement timeout for the advisory lock wait: %w", err)
+	}
+	defer func() {
+		resetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if _, err := conn.Exec(resetCtx, "RESET statement_timeout"); err != nil {
+			_ = conn.Hijack().Close(resetCtx)
+		}
+	}()
+
 	// pg_advisory_lock blocks server-side. The context deadline is what bounds
 	// it, so a stuck holder surfaces as a timeout rather than a hung pod.
 	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", key); err != nil {
