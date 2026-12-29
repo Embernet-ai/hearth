@@ -81,6 +81,29 @@ func TestAContractorReachesOnlyTheWork(t *testing.T) {
 	}
 }
 
+// A store reviewer's account reaches the phone app's calls, the chat, meetings and calendar feed and nothing else; a contractor still
+// does not reach them, so no existing contractor changed.
+func TestAReviewerReachesTheChatAndCalendarAndAContractorStillDoesNot(t *testing.T) {
+	reviewer := &auth.Identity{PrincipalID: "r1", Reviewer: true}
+	contractor := &auth.Identity{PrincipalID: "c1", Contractor: true}
+	for _, c := range []struct{ method, path string }{
+		{http.MethodGet, "/chat"}, {http.MethodGet, "/chat/api/channels"}, {http.MethodPost, "/dm"}, {http.MethodGet, "/meetings"},
+		{http.MethodGet, "/app/meetings"}, {http.MethodGet, "/calendar.json"},
+	} {
+		if w, reached := contractorRequest(t, c.method, c.path, reviewer); !reached || w.Code != http.StatusOK {
+			t.Errorf("%s %s reached=%v code=%d, want it open to a reviewer", c.method, c.path, reached, w.Code)
+		}
+		if w, reached := contractorRequest(t, c.method, c.path, contractor); reached || w.Code != http.StatusNotFound {
+			t.Errorf("%s %s reached=%v code=%d, want it closed to a contractor as before", c.method, c.path, reached, w.Code)
+		}
+	}
+	for _, p := range []string{"/contacts", "/people", "/time", "/documents", "/chatter", "/calendar"} {
+		if _, reached := contractorRequest(t, http.MethodGet, p, reviewer); reached {
+			t.Errorf("%s is open to a reviewer", p)
+		}
+	}
+}
+
 // Everybody else goes straight through, every address, as they always did, and a
 // super admin is never a contractor.
 func TestEverybodyButAContractorIsUntouched(t *testing.T) {

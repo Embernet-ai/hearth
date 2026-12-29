@@ -559,7 +559,7 @@ func (s *Service) recordMentions(ctx context.Context, tx pgx.Tx, orgID, authorID
 			SELECT id::text, COALESCE(NULLIF(chat_name,''), handle::text)
 			FROM principals WHERE org_id=$1 AND handle=$2 AND status='active'
 			  AND ($5::boolean
-			       OR NOT EXISTS (SELECT 1 FROM principals a WHERE a.id = $3::uuid AND a.contractor)
+			       OR NOT EXISTS (SELECT 1 FROM principals a WHERE a.id = $3::uuid AND (a.contractor OR a.reviewer))
 			       OR id IN (SELECT id FROM reachable_people))`,
 			orgID, m[1], authorID, author.Keys(), author.Super()).Scan(&id, &name)
 		if errors.Is(err, pgx.ErrNoRows) {

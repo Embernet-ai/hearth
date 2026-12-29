@@ -59,6 +59,12 @@ func (s *Service) findShift(ctx context.Context, orgID, personID string, p Punch
 }
 
 func (s *Service) punchIn(ctx context.Context, orgID, personID string, p PunchParams) (*Punch, error) {
+	// The time clock is the company's people at the company's locations, and a store reviewer account is shown none of them.
+	if outside, err := s.reviewer(ctx, personID); err != nil {
+		return nil, err
+	} else if outside {
+		return nil, ErrDenied
+	}
 	now := s.now()
 	if p.Source == "" {
 		p.Source = "phone"

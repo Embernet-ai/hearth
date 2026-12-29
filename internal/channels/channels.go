@@ -216,6 +216,17 @@ func (s *Service) create(ctx context.Context, orgID, principalID, name, slug, to
 	return c, nil
 }
 
+// reachable is the SQL test, over channels c and the caller's membership row me, for whether the caller may see a channel: a member, or
+// anybody for a public one. A store reviewer account (principals.reviewer) is the exception: it is outside the
+// company, so a public channel it was not put in does not exist for it, and a company-wide channel (Everyone, Announcements, The
+// Machine) stays closed to it even when a row says it is in one, because everybody is put in those without being asked. principal
+// is the SQL parameter that holds the caller's id.
+func reachable(principal string) string {
+	return `(CASE WHEN EXISTS (SELECT 1 FROM principals cx WHERE cx.id = ` + principal + `::uuid AND cx.reviewer)
+		THEN (me.principal_id IS NOT NULL AND NOT (c.system OR c.auto_join OR c.company))
+		ELSE (c.visibility = 'public' OR me.principal_id IS NOT NULL) END)`
+}
+
 // List returns the channels this person can see: everything they are in, plus
 // every public one.
 //
@@ -253,7 +264,7 @@ func (s *Service) list(ctx context.Context, orgID, principalID string, archived 
 		FROM channels c
 		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $2
 		WHERE c.org_id = $1 AND (c.archived_at IS NOT NULL) = $3
-		  AND (c.visibility = 'public' OR me.principal_id IS NOT NULL)
+		  AND `+reachable("$2")+`
 		ORDER BY member DESC, c.name`, orgID, principalID, archived)
 	if err != nil {
 		return nil, fmt.Errorf("channels: list: %w", err)
@@ -297,7 +308,7 @@ func (s *Service) Get(ctx context.Context, orgID, principalID, id string) (*Chan
 		FROM channels c
 		LEFT JOIN channel_members me ON me.channel_id = c.id AND me.principal_id = $3
 		WHERE c.id = $1 AND c.org_id = $2
-		  AND (c.visibility = 'public' OR me.principal_id IS NOT NULL)`,
+		  AND `+reachable("$3"),
 		id, orgID, principalID).
 		Scan(&c.ID, &c.OrgID, &c.Slug, &c.Name, &c.Topic, &c.Visibility,
 			&c.CreatedBy, &c.CreatedAt, &c.Member, &c.Members, &c.Unread, &c.Attached,
@@ -334,6 +345,14 @@ func (s *Service) Join(ctx context.Context, orgID, principalID, channelID string
 		return fmt.Errorf("channels: read visibility: %w", err)
 	}
 	if visibility != Public {
+		return ErrNotFound
+	}
+	// A store reviewer account does not walk into a public channel: somebody in it has to add the account.
+	var outside bool
+	if err := s.db.QueryRow(ctx, `SELECT COALESCE(bool_or(reviewer), false) FROM principals WHERE id = $1::uuid`, principalID).Scan(&outside); err != nil {
+		return fmt.Errorf("channels: read reviewer: %w", err)
+	}
+	if outside {
 		return ErrNotFound
 	}
 	return s.addMember(ctx, channelID, principalID)

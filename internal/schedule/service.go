@@ -222,8 +222,23 @@ func scanSite(row pgx.Row) (*Site, error) {
 	return x, nil
 }
 
-// Sites are the locations that can be scheduled, or all of them for a manager who asks.
+// reviewer says the account is a store reviewer's: somebody outside the company, who is shown no customer location.
+func (s *Service) reviewer(ctx context.Context, actorID string) (bool, error) {
+	var outside bool
+	if err := s.db.QueryRow(ctx, `SELECT COALESCE(bool_or(reviewer), false) FROM principals WHERE id = $1::uuid`, actorID).Scan(&outside); err != nil {
+		return false, fmt.Errorf("schedule: reviewer: %w", err)
+	}
+	return outside, nil
+}
+
+// Sites are the locations that can be scheduled, or all of them for a manager who asks. A store reviewer account is shown none: every
+// location is a customer's or the company's own place, and the account was given a folder, not the company's map.
 func (s *Service) Sites(ctx context.Context, orgID, actorID string) ([]Site, error) {
+	if outside, err := s.reviewer(ctx, actorID); err != nil {
+		return nil, err
+	} else if outside {
+		return []Site{}, nil
+	}
 	caps, err := s.Caps(ctx, orgID, actorID)
 	if err != nil {
 		return nil, err

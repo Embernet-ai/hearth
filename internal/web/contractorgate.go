@@ -51,9 +51,32 @@ func contractorMayReach(r *http.Request) bool {
 	return r.Method == http.MethodGet && strings.HasPrefix(path, "/people/") && strings.HasSuffix(path, "/avatar")
 }
 
+// reviewerPrefixes are what a store reviewer's account may use: the phone app's own calls, the chat and its direct messages, the
+// meetings, the calendar feed, its inbox and account. What each one lists is cut down to the account where it is read.
+var reviewerPrefixes = []string{"/app/", "/chat", "/dm", "/meetings", "/calendar.json", "/inbox", "/account", "/events", "/push/", "/offline/"}
+
+// reviewerMayReach reports whether a store reviewer's account may use this request.
+func reviewerMayReach(r *http.Request) bool {
+	path := r.URL.Path
+	for _, prefix := range reviewerPrefixes {
+		if path == prefix || strings.HasPrefix(path, strings.TrimSuffix(prefix, "/")+"/") {
+			return true
+		}
+	}
+	return r.Method == http.MethodGet && strings.HasPrefix(path, "/people/") && strings.HasSuffix(path, "/avatar")
+}
+
 func (s *Server) contractorGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := auth.From(r.Context())
+		if id != nil && id.Reviewer && !id.Contractor {
+			if !reviewerMayReach(r) {
+				s.fail(w, r, http.StatusNotFound, "no such page")
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
 		if id == nil || !id.Contractor {
 			next.ServeHTTP(w, r)
 			return

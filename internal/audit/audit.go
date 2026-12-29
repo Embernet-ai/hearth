@@ -87,6 +87,8 @@ const (
 	ActionPersonAvatar = "person.avatar"
 	// ActionPersonContractor marks an account as a contractor's, or clears it.
 	ActionPersonContractor = "person.contractor"
+	// ActionPersonReviewer marks an account as a store reviewer's, or clears it.
+	ActionPersonReviewer = "person.reviewer"
 	// ActionPersonReportsExempt sets or clears a person's exemption from owing daily reports.
 	ActionPersonReportsExempt = "person.reports_exempt"
 	// ActionPersonHolidayCountry sets the country whose federal holidays excuse a person's daily report.
