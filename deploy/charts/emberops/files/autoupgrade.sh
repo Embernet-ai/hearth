@@ -24,7 +24,7 @@ cur=$(jq -r '.[0].chart' <<<"$rel"); cur=${cur#"$CHART"-}
 # A release that failed is upgraded from, like a deployed one: the failure was an upgrade that did not finish (a hook, a roll that did not come up),
 # and the next chart is the fix forward. Anything else (pending, uninstalling, unknown) is mid-operation or damaged and is left alone.
 if [ "$status" = failed ]; then
-  log "$RELEASE is failed at $cur. Upgrading forward from it."
+  log "$RELEASE is failed at $cur. Upgrading forward from it, or trying the same chart again when it is the newest."
 elif [ "$status" != deployed ]; then
   log "$RELEASE is $status at $cur. Hands off until a person sorts it out."; exit 1
 fi
@@ -32,7 +32,11 @@ fi
 if ! retry helm repo add src "$REPO_URL" --force-update >/dev/null; then
   log "could not read the chart repo $REPO_URL. $RELEASE stays at $cur. Trying again next run."; exit 0
 fi
-want=$(helm search repo "src/$CHART" --version ">$cur, $RANGE" -o json | jq -r '.[0].version // empty')
+# A failed release at the newest chart is retried at that same chart, not left: the upgrade that failed can have lost to something outside the chart (a
+# migration waiting on a lock a backup held, 2026-12-29: 2.56.104 failed, and with ">2.56.104" there was nothing newer, so every run exited and Hearth sat
+# failed until a person looked). ">=" takes the installed chart again when it is the newest, and a newer one when there is one.
+constraint=">$cur, $RANGE"; [ "$status" = failed ] && constraint=">=$cur, $RANGE"
+want=$(helm search repo "src/$CHART" --version "$constraint" -o json | jq -r '.[0].version // empty')
 if [ -z "$want" ]; then
   log "$RELEASE at $cur, nothing newer in $RANGE"; exit 0
 fi
