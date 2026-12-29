@@ -62,7 +62,9 @@ jobs:
           go install golang.org/x/mobile/cmd/gomobile@$(go list -m -f '{{.Version}}' golang.org/x/mobile) golang.org/x/mobile/cmd/gobind@$(go list -m -f '{{.Version}}' golang.org/x/mobile)
           export PATH="$PATH:$(go env GOPATH)/bin"
           mkdir -p ../app/libs
-          gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 28 -javapkg ai.embernet.hearth -o ../app/libs/pdfcore.aar .
+          # 16 KB pages (Play, 2027-02-01): gomobile splits the flags on spaces, so the soname and the page size share one -extldflags with commas. No -s: the library
+          # keeps its symbol table so AGP can put its symbols in the bundle (CODEX/ANDROID-RELEASE.md sections 1 and 4).
+          gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 28 -javapkg ai.embernet.hearth -ldflags "-extldflags=-Wl,-soname,libgojni.so,-z,max-page-size=16384" -o ../app/libs/pdfcore.aar .
 
       - name: Build the release bundle
         env:
@@ -74,20 +76,25 @@ jobs:
           set -eo pipefail
           export ANDROID_HOME=/usr/local/lib/android/sdk ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
           yes | sudo -E "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          sudo -E "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36"
+          sudo -E "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;27.2.12479018"
           sudo chmod -R a+rwX "$ANDROID_HOME" || true
           export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"; mkdir -p "$ANDROID_USER_HOME"
           gradle -p android bundleRelease assembleRelease --stacktrace \
             -PhearthVersionCode="$VCODE" -PhearthVersionName="$VNAME"
           AAB=$(find android/app/build/outputs/bundle/release -name '*.aab' | head -1)
           test -n "$AAB"
+          # Symbol files for the libraries that reach the build stripped (LiveKit, MapLibre, OpenCV, JNA, AndroidX), before the bundle is signed.
+          bash tools/aab-gate.sh inject "$AAB"
           printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.p12"
           jarsigner -storetype PKCS12 -keystore "$RUNNER_TEMP/upload.p12" -storepass:env KS_PASS -sigalg SHA256withRSA -digestalg SHA-256 "$AAB" hearth-upload
           jarsigner -verify -certs "$AAB" | sed -n '1,6p'
           cp "$AAB" hearth-release.aab
-          # The native debug symbols Play asks for, so a native crash or ANR reads in plain names.
+          # The release gate on the signed bundle itself: native symbols for every library, 16 KB pages, target API, foreground service types, mapping file, restricted
+          # permissions. A FAIL line stops the release. CODEX/ANDROID-RELEASE.md.
+          bash tools/aab-gate.sh check hearth-release.aab
+          # The same symbols as a zip, for the Play Downloads tab if Play asks for them there.
           SYM=$(find android/app/build/outputs/native-debug-symbols/release -name 'native-debug-symbols.zip' 2>/dev/null | head -1 || true)
-          if [ -n "$SYM" ]; then cp "$SYM" native-debug-symbols.zip; else echo "no native debug symbols zip: the native libraries carry no symbols to extract"; fi
+          if [ -n "$SYM" ]; then cp "$SYM" native-debug-symbols.zip; fi
           # The same build as a signed APK, for the Samsung Galaxy Store and the Amazon Appstore, which take an APK.
           APK=$(find android/app/build/outputs/apk/release -name '*.apk' | head -1)
           test -n "$APK"
