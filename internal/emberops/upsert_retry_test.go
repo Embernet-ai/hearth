@@ -44,6 +44,13 @@ func TestAnUpsertSurvivesABadGatewayAndADeadlock(t *testing.T) {
 	if _, err := c.Upsert(context.Background(), "Contact", "k2", map[string]any{"first_name": "x"}); err != nil {
 		t.Fatalf("upsert after a deadlock: %v", err)
 	}
+	c, n = retryServer(t, 2, http.StatusInternalServerError, "<html>\n  <head>\n    <title>Internal Server Error</title>\n  </head>\n  <body>\n    <h1><p>Internal Server Error</p></h1>\n  </body>\n</html>")
+	if _, err := c.Upsert(context.Background(), "Comment", "k4", map[string]any{"content": "x"}); err != nil {
+		t.Fatalf("upsert after the web server's bare 500 page: %v", err)
+	}
+	if n.Load() != 3 {
+		t.Errorf("%d calls, want 3", n.Load())
+	}
 }
 
 func TestAnUpsertThatEmberOpsRefusesIsNotRepeatedAndAnInsertNeverIs(t *testing.T) {

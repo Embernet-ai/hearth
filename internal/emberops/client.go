@@ -385,7 +385,9 @@ func isUpsertCall(method, path string) bool {
 }
 
 // transientWrite reports whether an upsert's answer says EmberOPS was busy or restarting, and not that it refused the
-// record: 429, a bad gateway, unavailable or gateway timeout, or a 500 that is a database deadlock or lock wait.
+// record: 429, a bad gateway, unavailable or gateway timeout, a 500 that is a database deadlock or lock wait, or a 500
+// that is the web server's bare error page. Frappe answers a refusal as JSON with an exc_type; the bare page means the
+// request died before Frappe's own handler ran (a worker that had not finished starting its cache), so nothing was written.
 func transientWrite(status int, body []byte) bool {
 	switch status {
 	case 429, 502, 503, 504:
@@ -393,7 +395,8 @@ func transientWrite(status int, body []byte) bool {
 	case 500:
 		b := string(body)
 		return strings.Contains(b, "QueryDeadlockError") || strings.Contains(b, "QueryTimeoutError") ||
-			strings.Contains(b, "try restarting transaction") || strings.Contains(b, "Lock wait timeout")
+			strings.Contains(b, "try restarting transaction") || strings.Contains(b, "Lock wait timeout") ||
+			(strings.Contains(b, "<title>Internal Server Error</title>") && !strings.Contains(b, "exc_type"))
 	}
 	return false
 }
