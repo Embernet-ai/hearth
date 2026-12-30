@@ -156,6 +156,11 @@ func TestCrawlAndSearch(t *testing.T) {
 		t.Fatalf("site filter: %v", hits)
 	}
 
+	// a path another app owns is read at the public address, not the site pod
+	if !(Site{Base: "http://x", PublicPaths: []string{"/blog"}}).publicPath("/blog/posts/a") || (Site{PublicPaths: []string{"/blog"}}).publicPath("/blogger") {
+		t.Fatalf("publicPath")
+	}
+
 	// a page that leaves its sitemap leaves the index; a sitemap that cannot be read removes nothing
 	est.mu.Lock()
 	est.map_["hotloop.io"] = est.map_["hotloop.io"][:1]

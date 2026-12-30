@@ -67,7 +67,7 @@ func (c *Crawler) get(ctx context.Context, s Site, raw string, limit int64) (*ht
 	if err != nil {
 		return nil, nil, err
 	}
-	if s.Base != "" {
+	if s.Base != "" && !s.publicPath(u.Path) {
 		b, err := url.Parse(s.Base)
 		if err != nil {
 			return nil, nil, err
@@ -271,4 +271,13 @@ func (c *Crawler) page(ctx context.Context, e entry, k Known) (kept, skipped boo
 		return true, false, c.Store.Touch(ctx, e.loc, e.lastmod)
 	}
 	return true, false, c.Store.Upsert(ctx, key, p, e.lastmod)
+}
+
+func (s Site) publicPath(p string) bool {
+	for _, x := range s.PublicPaths {
+		if hasPrefix(p, x) {
+			return true
+		}
+	}
+	return false
 }
