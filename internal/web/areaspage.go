@@ -458,13 +458,15 @@ type SocialView struct {
 	PostMetrics   []social.Metric
 	Notifications []social.Notification
 	Media         []social.Media
+	// LinkPages are the pages of our four sites the composer offers to link, the best match for the words first.
+	LinkPages []social.SitePage
 	// MediaOff is true when the publishing app has no media library to read or add to, so the tab says so and offers no form.
 	MediaOff bool
 }
 
 func (s *Server) getSocial(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	v := &SocialView{Configured: s.social.Enabled(), Notice: q.Get("notice"), Channel: q.Get("channel"), Tab: q.Get("tab"), Post: q.Get("post")}
+	v := &SocialView{Configured: s.social.Enabled(), Notice: q.Get("notice"), Channel: q.Get("channel"), Tab: q.Get("tab"), Post: q.Get("post"), LinkPages: social.SitePages()}
 	if v.Tab != "activity" && v.Tab != "media" {
 		v.Tab = "posts"
 	}

@@ -203,6 +203,9 @@ func (c *Client) Create(ctx context.Context, d Draft) error {
 	if strings.TrimSpace(d.Content) == "" {
 		return errors.New("social: a post needs some words")
 	}
+	if err := RequireSiteLink(d.Content); err != nil {
+		return err
+	}
 	if len(d.Channels) == 0 {
 		return errors.New("social: choose at least one channel")
 	}
@@ -278,6 +281,21 @@ func (c *Client) Analytics(ctx context.Context, channelID string, days int) ([]M
 func (c *Client) SetStatus(ctx context.Context, id, status string) error {
 	if status != "draft" && status != "schedule" {
 		return errors.New("social: a post is either a draft or scheduled")
+	}
+	if status == "schedule" {
+		// A draft made before the rule, or in the publishing app itself, goes onto the schedule only with its link.
+		posts, err := c.Posts(ctx, time.Now().AddDate(0, 0, -30), time.Now().AddDate(0, 0, 90))
+		if err != nil {
+			return err
+		}
+		for _, p := range posts {
+			if p.ID == id {
+				if err := RequireSiteLink(p.Content); err != nil {
+					return err
+				}
+				break
+			}
+		}
 	}
 	err := c.do(ctx, http.MethodPut, "/posts/"+url.PathEscape(id)+"/status", nil, map[string]string{"status": status}, nil, false)
 	c.forget()

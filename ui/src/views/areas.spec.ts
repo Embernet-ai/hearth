@@ -59,6 +59,16 @@ describe('social', () => {
     expect(d.querySelector('form[action="/social/post/p1/delete"]')).not.toBeNull();
     expect(text(d)).toContain('Scheduled');
   });
+  test('tells the writer every post links one of our four sites, and offers the matching pages', () => {
+    const d = draw('social', fixture('social-posts'));
+    expect(d.querySelector('[data-link-rule]')?.textContent).toContain('embernet.ai, fireballindustries.com, hotloop.io or stablewerx.com');
+    const offered = Array.from(d.querySelectorAll('select[data-link-pick] option')).map((o: any) => o.value);
+    expect(offered).toContain('https://hotloop.io/cascade/');
+    expect(offered).toContain('https://embernet.ai/pricing.html');
+  });
+  test('says on the media tab that a picture or video goes out inside a post with a link', () => {
+    expect(draw('social', fixture('social-media')).querySelector('[data-media-link-rule]')).not.toBeNull();
+  });
 });
 
 describe('tools', () => {
