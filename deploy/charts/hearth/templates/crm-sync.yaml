@@ -22,6 +22,9 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
+      # A run that outlives this is killed, so one stuck run never holds the hourly slot (concurrencyPolicy Forbid skips every
+      # run behind it). A normal run is 15 to 16 minutes; the command stops itself at crmSync.deadline, before this.
+      activeDeadlineSeconds: {{ .Values.crmSync.activeDeadlineSeconds }}
       template:
         metadata:
           labels:
@@ -57,6 +60,12 @@ spec:
                   value: {{ .Values.crmSync.emberopsUrl | quote }}
                 - name: HEARTH_OIDC_ISSUER
                   value: {{ .Values.crmSync.oidcIssuer | quote }}
+                {{- with .Values.emberops.internalUrl }}
+                - name: CRM_SYNC_EMBEROPS_INTERNAL_URL
+                  value: {{ . | quote }}
+                {{- end }}
+                - name: CRM_SYNC_DEADLINE
+                  value: {{ .Values.crmSync.deadline | quote }}
                 - name: CRM_SYNC_CLIENT_ID
                   valueFrom:
                     secretKeyRef:

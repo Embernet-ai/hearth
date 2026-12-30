@@ -753,6 +753,10 @@ crmSync:
   # a hearth_id on Comment (EmberOPS 1.2.2).
   timeline: true
   schedule: "17 * * * *"
+  # How long one run may take. A normal run is 15 to 16 minutes. The command stops itself at deadline and says which step it was in;
+  # the Job is killed at activeDeadlineSeconds if it does not, so a stuck run never holds the hourly slot.
+  deadline: 35m
+  activeDeadlineSeconds: 2400
   emberopsUrl: https://ops.example.com
   oidcIssuer: https://vord.example.com/id/realms/fireball
   secretName: hearth-emberops
