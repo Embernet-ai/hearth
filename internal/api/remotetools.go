@@ -6,6 +6,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -236,6 +237,9 @@ func (s *Service) socialTools() []appTool {
 					}
 				}
 				if err := s.socialApp.Create(ctx, social.Draft{Content: argStr(a, "content"), Channels: chosen, When: argStr(a, "when"), Now: a["now"] == true, Save: a["save"] == true}); err != nil {
+					if errors.Is(err, social.ErrNoSiteLink) {
+						return "", userError("social_create: " + strings.TrimPrefix(err.Error(), "social: "))
+					}
 					return "", err
 				}
 				return fmt.Sprintf("Made the post on %d channel(s).", len(chosen)), nil

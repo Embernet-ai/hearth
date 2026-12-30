@@ -35,7 +35,7 @@ func TestLiveSocial(t *testing.T) {
 		t.Log("social: no channel is connected, so creating a post is not exercised live")
 		return
 	}
-	if err := c.Create(ctx, Draft{Content: "Hearth live check, safe to delete", Channels: chans[:1], Save: true}); err != nil {
+	if err := c.Create(ctx, Draft{Content: "Hearth live check, safe to delete https://embernet.ai/", Channels: chans[:1], Save: true}); err != nil {
 		t.Fatalf("save a draft: %v", err)
 	}
 	after, err := c.Posts(ctx, time.Now().Add(-24*time.Hour), time.Now().Add(24*time.Hour*60))
@@ -43,7 +43,7 @@ func TestLiveSocial(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range after {
-		if p.Content == "Hearth live check, safe to delete" {
+		if p.Content == "Hearth live check, safe to delete https://embernet.ai/" {
 			if err := c.Delete(ctx, p.ID); err != nil {
 				t.Fatalf("delete: %v", err)
 			}

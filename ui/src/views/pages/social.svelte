@@ -5,6 +5,13 @@
   const dot: any = $derived(pg);
   const v = $derived(dot?.SocialArea);
   let side = $state(typeof localStorage === 'undefined' ? true : localStorage.getItem('hearth-recside') !== '0');
+  // Picking a page puts its link at the end of the words, once, so the post carries it when it goes.
+  const addLink = (e: any) => {
+    const url = e.currentTarget.value;
+    const box = e.currentTarget.form?.querySelector('[data-post-words]');
+    if (url && box && !box.value.includes(url)) box.value = (box.value.trimEnd() + ' ' + url).trim();
+    e.currentTarget.value = '';
+  };
   const flip = () => { side = !side; try { localStorage.setItem('hearth-recside', side ? '1' : '0'); } catch { /* the toggle still works for this page */ } };
 </script>
 
@@ -41,6 +48,7 @@
       <input  type="url"  name="url"  placeholder="Address of an image or video to add"  aria-label="Address of a file"  required>
       <button  type="submit">Add to the library</button>
     </form>
+    <p  class="muted small"  data-media-link-rule>A picture or video goes out only inside a post that links a page on embernet.ai, fireballindustries.com, hotloop.io or stablewerx.com.</p>
     {#if v.Media && v.Media.length}
       <ul  class="list"  data-media>{#each v.Media as m}<li><a  href={m.Path}  target="_blank"  rel="noopener">{m.OriginalName || m.Path}</a> <span  class="muted small">{(m.CreatedAt ?? '').slice(0, 10)}</span></li>{/each}</ul>
     {:else}<p  class="muted">No files in the media library.</p>{/if}
@@ -79,7 +87,11 @@
       <form  method="post"  action="/social/post"  class="card stack"  data-compose>
         <h2>New post</h2>
         <fieldset>{#each v.Channels as c}{#if !c.Disabled}<label  class="small"><input  type="checkbox"  name="channel"  value={c.ID}> {c.Name} ({c.Kind})</label> {/if}{/each}</fieldset>
-        <textarea  name="content"  rows="5"  aria-label="What to say"  required></textarea>
+        <textarea  name="content"  rows="5"  aria-label="What to say"  data-post-words  required></textarea>
+        <p  class="muted small"  data-link-rule>Every post links a page on embernet.ai, fireballindustries.com, hotloop.io or stablewerx.com. An image or text alone is refused.</p>
+        {#if v.LinkPages && v.LinkPages.length}
+          <select  aria-label="Link the matching page"  data-link-pick  onchange={addLink}><option  value="">Add the matching page link</option>{#each v.LinkPages as pg}<option  value={pg.url}>{pg.title} ({pg.site})</option>{/each}</select>
+        {/if}
         <div  class="row">
           <select  name="when"  aria-label="When"><option  value="now">Publish now</option><option  value="schedule">Schedule</option><option  value="draft">Save as a draft</option></select>
           <input  type="datetime-local"  name="at"  aria-label="Publish at">

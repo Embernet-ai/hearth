@@ -50,16 +50,16 @@ func TestPostsChannelsAndCreateAgainstTheAppsShape(t *testing.T) {
 	if err != nil || len(ps) != 1 || ps[0].State != "QUEUE" || ps[0].Channel.Name != "Fireball" {
 		t.Fatalf("Posts = %+v, %v", ps, err)
 	}
-	if err := c.Create(ctx, Draft{Content: "Hi", Channels: []Channel{{ID: "c1", Kind: "linkedin"}}, Now: true}); err != nil || created["type"] != "now" {
+	if err := c.Create(ctx, Draft{Content: "Hi https://embernet.ai/hearth.html", Channels: []Channel{{ID: "c1", Kind: "linkedin"}}, Now: true}); err != nil || created["type"] != "now" {
 		t.Errorf("Create sent %v, %v", created, err)
 	}
 	if err := c.Create(ctx, Draft{Content: " ", Channels: []Channel{{ID: "c1"}}, Now: true}); err == nil {
 		t.Error("an empty post is refused")
 	}
-	if err := c.Create(ctx, Draft{Content: "Hi", Channels: []Channel{{ID: "c1"}}}); err == nil {
+	if err := c.Create(ctx, Draft{Content: "Hi https://embernet.ai/hearth.html", Channels: []Channel{{ID: "c1"}}}); err == nil {
 		t.Error("a post with no time and not now is refused")
 	}
-	if err := c.Create(ctx, Draft{Content: "Hi"}); err == nil {
+	if err := c.Create(ctx, Draft{Content: "Hi https://embernet.ai/hearth.html"}); err == nil {
 		t.Error("a post with no channel is refused")
 	}
 }
@@ -164,13 +164,13 @@ func TestCreateOnXSendsTheSettingsThatAppRequires(t *testing.T) {
 		posts := created["posts"].([]any)
 		return posts[0].(map[string]any)["settings"].(map[string]any)
 	}
-	if err := c.Create(context.Background(), Draft{Content: "Hi", Channels: []Channel{{ID: "c1", Kind: "x"}}, Save: true}); err != nil {
+	if err := c.Create(context.Background(), Draft{Content: "Hi https://embernet.ai/hearth.html", Channels: []Channel{{ID: "c1", Kind: "x"}}, Save: true}); err != nil {
 		t.Fatal(err)
 	}
 	if s := settings(); s["__type"] != "x" || s["who_can_reply_post"] != "everyone" {
 		t.Errorf("an X post's settings = %v, want __type x and who_can_reply_post everyone", s)
 	}
-	if err := c.Create(context.Background(), Draft{Content: "Hi", Channels: []Channel{{ID: "c2", Kind: "linkedin-page"}}, Save: true}); err != nil {
+	if err := c.Create(context.Background(), Draft{Content: "Hi https://embernet.ai/hearth.html", Channels: []Channel{{ID: "c2", Kind: "linkedin-page"}}, Save: true}); err != nil {
 		t.Fatal(err)
 	}
 	if s := settings(); s["__type"] != "linkedin-page" || len(s) != 1 {

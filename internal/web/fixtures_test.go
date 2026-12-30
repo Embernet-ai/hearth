@@ -291,7 +291,7 @@ func fixtures() map[string]page {
 		}(),
 		"social-off":  {Title: "Social", SocialArea: &SocialView{}},
 		"social-none": {Title: "Social", SocialArea: &SocialView{Configured: true}},
-		"social-posts": {Title: "Social", SocialArea: &SocialView{Configured: true,
+		"social-posts": {Title: "Social", SocialArea: &SocialView{Configured: true, LinkPages: social.SitePages(),
 			Channels: []social.Channel{{ID: "c1", Name: "Fireball", Kind: "linkedin"}},
 			Posts: []social.Post{{ID: "p1", Content: "Hello", PublishDate: "2026-11-22T10:00:00Z", State: "QUEUE"}, {ID: "p2", Content: "Draft", PublishDate: "2026-11-23T10:00:00Z", State: "DRAFT"},
 				{ID: "p3", Content: "Out", PublishDate: "2026-11-20T10:00:00Z", State: "PUBLISHED"}}}},

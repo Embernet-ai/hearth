@@ -392,6 +392,103 @@
    }
   ],
   "Configured": true,
+  "LinkPages": [
+   {
+    "Site": "embernet.ai",
+    "Title": "EmberNet pricing",
+    "URL": "https://embernet.ai/pricing.html"
+   },
+   {
+    "Site": "embernet.ai",
+    "Title": "EmberRTOS",
+    "URL": "https://embernet.ai/emberrtos.html"
+   },
+   {
+    "Site": "embernet.ai",
+    "Title": "EmberCORE",
+    "URL": "https://embernet.ai/embercore.html"
+   },
+   {
+    "Site": "embernet.ai",
+    "Title": "Hearth",
+    "URL": "https://embernet.ai/hearth.html"
+   },
+   {
+    "Site": "embernet.ai",
+    "Title": "EmberOps",
+    "URL": "https://embernet.ai/emberops.html"
+   },
+   {
+    "Site": "embernet.ai",
+    "Title": "EmberNet App Store",
+    "URL": "https://embernet.ai/app-store.html"
+   },
+   {
+    "Site": "embernet.ai",
+    "Title": "EmberNet data center edition",
+    "URL": "https://embernet.ai/data-center-edition.html"
+   },
+   {
+    "Site": "embernet.ai",
+    "Title": "EmberNet and CODESYS",
+    "URL": "https://embernet.ai/codesys.html"
+   },
+   {
+    "Site": "embernet.ai",
+    "Title": "Flux",
+    "URL": "https://embernet.ai/emberflux.html"
+   },
+   {
+    "Site": "embernet.ai",
+    "Title": "EmberNet",
+    "URL": "https://embernet.ai/"
+   },
+   {
+    "Site": "hotloop.io",
+    "Title": "HotLoop Cascade",
+    "URL": "https://hotloop.io/cascade/"
+   },
+   {
+    "Site": "hotloop.io",
+    "Title": "HotLoop Flow",
+    "URL": "https://hotloop.io/flow/"
+   },
+   {
+    "Site": "hotloop.io",
+    "Title": "HotLoop Glass",
+    "URL": "https://hotloop.io/glass/"
+   },
+   {
+    "Site": "hotloop.io",
+    "Title": "HotLoop for CODESYS",
+    "URL": "https://hotloop.io/codesys/"
+   },
+   {
+    "Site": "hotloop.io",
+    "Title": "Set up a free HotLoop demo",
+    "URL": "https://hotloop.io/free-demo/"
+   },
+   {
+    "Site": "hotloop.io",
+    "Title": "HotLoop",
+    "URL": "https://hotloop.io/"
+   },
+   {
+    "Site": "fireballindustries.com",
+    "Title": "Fireball Industries blog",
+    "URL": "https://fireballindustries.com/blog/"
+   },
+   {
+    "Site": "fireballindustries.com",
+    "Title": "Fireball Industries",
+    "URL": "https://fireballindustries.com/"
+   },
+   {
+    "Site": "stablewerx.com",
+    "Title": "Stable Works",
+    "URL": "https://stablewerx.com/"
+   }
+  ],
   "Media": null,
   "MediaOff": false,
   "Metrics": null,
