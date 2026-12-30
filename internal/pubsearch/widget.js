@@ -102,6 +102,10 @@
         if (!pop.firstChild) pop.appendChild(h('div', 'none', esc(say(self, 'none', 'No pages match {q}.', q))));
         else { var all = h('a', 'all', esc(say(self, 'all', 'See every result'))); all.href = page + '?q=' + encodeURIComponent(q); pop.appendChild(all); }
         pop.hidden = false; input.setAttribute('aria-expanded', 'true'); sel = -1;
+        // A box near the right edge opens its list to the left, so it never runs off the page.
+        pop.style.left = ''; pop.style.right = '';
+        var rc = pop.getBoundingClientRect();
+        if (rc.right > window.innerWidth - 8) { pop.style.left = 'auto'; pop.style.right = '0'; }
       }
       input.addEventListener('input', function () {
         clearTimeout(timer);
