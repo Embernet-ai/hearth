@@ -111,7 +111,13 @@ func (a *API) search(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), wait)
 	defer cancel()
 	terms := usearch.Terms(q)
-	o := SearchOpts{Site: site, Lang: r.URL.Query().Get("lang"), Limit: limit, Skip: max(offset, 0), Terms: terms}
+	var home []string
+	for _, h := range strings.Split(r.URL.Query().Get("home"), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			home = append(home, h)
+		}
+	}
+	o := SearchOpts{Site: site, Lang: r.URL.Query().Get("lang"), Home: home, Limit: limit, Skip: max(offset, 0), Terms: terms}
 	if quick {
 		// A dropdown shows a few from each site: take a wide page and trim per site.
 		o.Limit, o.Skip = 30, 0

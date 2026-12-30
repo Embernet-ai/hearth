@@ -49,9 +49,12 @@
       if (typeof window.gtag === 'function') window.gtag('event', name === 'site_search' ? 'search' : name, params);
     } catch (e) { /* analytics never breaks search */ }
   }
+  /* The site keys each brand's own pages carry, so a box ranks its own site first. */
+  var HOME = { embernet: 'embernet,embernet-docs,store', fireball: 'fireball,blog', hotloop: 'hotloop,hotloop-docs', stableworks: 'stableworks' };
   function get(el, q, extra) {
     var u = new URL(API + '/v1/search');
     u.searchParams.set('q', q);
+    var home = HOME[el.getAttribute('data-brand')]; if (home) u.searchParams.set('home', home);
     u.searchParams.set('lang', (document.documentElement.lang || 'en').toLowerCase());
     Object.keys(extra || {}).forEach(function (k) { u.searchParams.set(k, extra[k]); });
     return fetch(u, { credentials: 'omit' }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); });

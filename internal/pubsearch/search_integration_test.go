@@ -156,6 +156,16 @@ func TestCrawlAndSearch(t *testing.T) {
 		t.Fatalf("site filter: %v", hits)
 	}
 
+	// the asker's own site ranks first, whatever the score
+	hits, _, _ = store.Search(ctx, sites, "zero", SearchOpts{Limit: 10, Home: []string{"hotloop-docs"}})
+	if len(hits) != 2 || !strings.Contains(hits[0].URL, "hotloop.io/docs") {
+		t.Fatalf("home site first: %v", hits)
+	}
+	hits, _, _ = store.Search(ctx, sites, "zero", SearchOpts{Limit: 10, Home: []string{"embernet"}})
+	if len(hits) != 2 || !strings.Contains(hits[0].URL, "embernet.ai") {
+		t.Fatalf("home site first (embernet): %v", hits)
+	}
+
 	// a path another app owns is read at the public address, not the site pod
 	if !(Site{Base: "http://x", PublicPaths: []string{"/blog"}}).publicPath("/blog/posts/a") || (Site{PublicPaths: []string{"/blog"}}).publicPath("/blogger") {
 		t.Fatalf("publicPath")

@@ -121,8 +121,9 @@ func (s *Store) Counts(ctx context.Context) (map[string]int, time.Time, error) {
 
 // SearchOpts narrows a search.
 type SearchOpts struct {
-	Site  string // one site key, or empty for all
-	Lang  string // the language of the box asking: its pages rank first
+	Site  string   // one site key, or empty for all
+	Lang  string   // the language of the box asking: its pages rank first
+	Home  []string // the site keys of the box asking: its own site ranks next
 	Limit int
 	Skip  int
 	Terms []string // words to mark in snippets
@@ -143,12 +144,18 @@ func (s *Store) Search(ctx context.Context, sites []Site, q string, o SearchOpts
 		args = append(args, o.Site)
 		where += fmt.Sprintf(` AND site = $%d`, len(args))
 	}
-	rows, err := s.Pool.Query(ctx, `
+	home := o.Home
+	if home == nil {
+		home = []string{}
+	}
+	args = append(args, home)
+	homeArg := len(args)
+	rows, err := s.Pool.Query(ctx, fmt.Sprintf(`
 SELECT url, site, lang, title, description, body, coalesce(lastmod, 'epoch'), ts_rank_cd(tsv, to_tsquery('simple', $1)) AS score,
        count(*) OVER () AS total
-  FROM public_pages WHERE `+where+`
- ORDER BY (lower(lang) = $4) DESC, score DESC, url
- LIMIT $2 OFFSET $3`, args...)
+  FROM public_pages WHERE %s
+ ORDER BY (lower(lang) = $4) DESC, (site = ANY($%d)) DESC, score DESC, url
+ LIMIT $2 OFFSET $3`, where, homeArg), args...)
 	if err != nil {
 		return nil, 0, err
 	}
