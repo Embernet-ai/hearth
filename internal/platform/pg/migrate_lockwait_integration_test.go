@@ -60,7 +60,8 @@ func freshDB(t *testing.T, ctx context.Context) (*pg.Pools, *sql.DB, *pgxpool.Po
 }
 
 func TestAMigrationWaitsOutALongReadLockAndThenApplies(t *testing.T) {
-	t.Parallel()
+	// Not parallel: goose keeps its base filesystem and dialect in package globals, and Migrate and freshDB write them while another
+	// test's goose.Up reads them, which the race detector reports (CI run 52754732787).
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	pools, db, holder := freshDB(t, ctx)
@@ -133,7 +134,8 @@ func TestAMigrationWaitsOutALongReadLockAndThenApplies(t *testing.T) {
 }
 
 func TestAReplicaWaitingForTheMigrationLockIsNotCutAtTheStatementTimeout(t *testing.T) {
-	t.Parallel()
+	// Not parallel: goose keeps its base filesystem and dialect in package globals, and Migrate and freshDB write them while another
+	// test's goose.Up reads them, which the race detector reports (CI run 52754732787).
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	pools, db, holder := freshDB(t, ctx)
