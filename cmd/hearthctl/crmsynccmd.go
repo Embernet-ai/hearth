@@ -25,6 +25,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -67,29 +68,43 @@ func runCRMSync(ctx context.Context, args []string) error {
 	if err != nil || base.Host == "" {
 		return errors.New("CRM_SYNC_EMBEROPS_URL is not a URL")
 	}
-
-	pools, err := pg.Open(ctx, pg.DefaultOptions(*dsn))
+	call, err := crmCallURL()
 	if err != nil {
 		return err
 	}
-	defer pools.Close()
-	provider, err := oidc.NewProvider(ctx, issuer)
+	deadline, err := crmDeadline()
 	if err != nil {
-		return fmt.Errorf("discover the identity provider: %w", err)
+		return err
 	}
-	client := emberops.New(emberops.Config{BaseURL: base, ReadRetryWait: crmReadRetryWait, Service: &emberops.ClientCredentials{
+	// One deadline for the whole run. A normal run is 15 to 16 minutes; one that has not finished by the deadline is stopped here
+	// with the step it was in, instead of holding the hourly slot until the Job's own deadline kills it with no word.
+	ctx, stop := context.WithTimeout(ctx, deadline)
+	defer stop()
+	var step atomic.Value
+	step.Store("starting")
+
+	pools, err := pg.Open(ctx, pg.DefaultOptions(*dsn))
+	if err != nil {
+		return crmStopped(ctx, deadline, &step, err)
+	}
+	defer pools.Close()
+	provider, err := discoverIssuer(ctx, issuer)
+	if err != nil {
+		return crmStopped(ctx, deadline, &step, fmt.Errorf("discover the identity provider: %w", err))
+	}
+	client := emberops.New(emberops.Config{BaseURL: base, CallURL: call, ReadRetryWait: crmReadRetryWait, Service: &emberops.ClientCredentials{
 		TokenURL: provider.Endpoint().TokenURL, ClientID: id, ClientSecret: secret, Scope: audience}})
 
 	orgID, ownerID, err := soleOwner(ctx, pools)
 	if err != nil {
-		return err
+		return crmStopped(ctx, deadline, &step, err)
 	}
 	az := authz.New(pools.Web)
 	actor, err := az.SubjectsFor(ctx, orgID, ownerID)
 	if err != nil {
-		return fmt.Errorf("the acting principal for companies made from EmberOps: %w", err)
+		return crmStopped(ctx, deadline, &step, fmt.Errorf("the acting principal for companies made from EmberOps: %w", err))
 	}
-	opt := crmsync.Options{Progress: func(m string) { fmt.Println(m) }, Write: *write, Remove: *remove, Show: *show, Deals: *deals, Prospects: *prospects, Timeline: *timeline,
+	opt := crmsync.Options{Progress: func(m string) { step.Store(m); fmt.Println(m) }, Write: *write, Remove: *remove, Show: *show, Deals: *deals, Prospects: *prospects, Timeline: *timeline,
 		HearthURL: os.Getenv("HEARTH_PUBLIC_BASE_URL"), OpsURL: site, TimeZone: os.Getenv("CRM_SYNC_EMBEROPS_TIMEZONE"),
 		Companies: companyMaker{svc: crm.New(pools.Web, az), org: orgID, actor: actor},
 		Contacts:  companyMaker{svc: crm.New(pools.Web, az), org: orgID, actor: actor}}
@@ -101,7 +116,12 @@ func runCRMSync(ctx context.Context, args []string) error {
 	rep, err := crmsync.New(pools.Web, client, orgID).Run(ctx, opt)
 	rep.Print(os.Stdout)
 	if err != nil {
-		return err
+		return crmStopped(ctx, deadline, &step, err)
+	}
+	if err := ctx.Err(); err != nil {
+		// Run reports a record it could not reach as failed and keeps going, so a run cut off by the deadline can come back
+		// without an error of its own. It did not finish, and it says so.
+		return crmStopped(ctx, deadline, &step, err)
 	}
 	if rep.Failed() {
 		return errors.New("some records could not be written; run it again, it is safe to repeat")
@@ -183,7 +203,11 @@ func runCRMTypesBackfill(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("discover the identity provider: %w", err)
 	}
-	client := emberops.New(emberops.Config{BaseURL: base, ReadRetryWait: crmReadRetryWait, Service: &emberops.ClientCredentials{
+	call, err := crmCallURL()
+	if err != nil {
+		return err
+	}
+	client := emberops.New(emberops.Config{BaseURL: base, CallURL: call, ReadRetryWait: crmReadRetryWait, Service: &emberops.ClientCredentials{
 		TokenURL: provider.Endpoint().TokenURL, ClientID: id, ClientSecret: secret, Scope: audience}})
 	orgID, ownerID, err := soleOwner(ctx, pools)
 	if err != nil {
@@ -229,3 +253,58 @@ func runCRMTypesBackfill(ctx context.Context, args []string) error {
 // crmReadRetryWait is the first wait between the three tries of an EmberOPS read in the sync job: 4 s, then 8 s. One read that fails
 // because EmberOPS restarted under it no longer fails the hourly run; a failure that outlasts the waits still does.
 const crmReadRetryWait = 4 * time.Second
+
+// crmDefaultDeadline is how long one crm-sync run may take before it stops itself. A normal hourly run is 15 to 16 minutes (the
+// Jobs of 2026-12-29 read 15m and 16m), so 35 minutes is more than twice that and still ends well before the next hourly slot is
+// lost for long. The chart's Job deadline sits above it, so the run's own line is the one that gets written.
+const crmDefaultDeadline = 35 * time.Minute
+
+// crmDiscoverTimeout bounds the identity provider's discovery document, which oidc.NewProvider fetches with no timeout of its own.
+const crmDiscoverTimeout = 30 * time.Second
+
+// crmDeadline reads CRM_SYNC_DEADLINE (a Go duration such as 35m); empty is crmDefaultDeadline.
+func crmDeadline() (time.Duration, error) {
+	v := strings.TrimSpace(os.Getenv("CRM_SYNC_DEADLINE"))
+	if v == "" {
+		return crmDefaultDeadline, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("CRM_SYNC_DEADLINE %q is not a positive duration such as 35m", v)
+	}
+	return d, nil
+}
+
+// crmCallURL reads CRM_SYNC_EMBEROPS_INTERNAL_URL: the EmberOps Service inside the cluster, so the sync's calls never leave through
+// the public edge and come back. Empty sends calls to CRM_SYNC_EMBEROPS_URL.
+func crmCallURL() (*url.URL, error) {
+	v := strings.TrimSuffix(strings.TrimSpace(os.Getenv("CRM_SYNC_EMBEROPS_INTERNAL_URL")), "/")
+	if v == "" {
+		return nil, nil
+	}
+	u, err := url.Parse(v)
+	if err != nil || !u.IsAbs() || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return nil, fmt.Errorf("CRM_SYNC_EMBEROPS_INTERNAL_URL must be an absolute http or https URL, got %q", v)
+	}
+	return u, nil
+}
+
+// discoverIssuer fetches the identity provider's discovery document under its own short timeout.
+func discoverIssuer(ctx context.Context, issuer string) (*oidc.Provider, error) {
+	dctx, cancel := context.WithTimeout(ctx, crmDiscoverTimeout)
+	defer cancel()
+	p, err := oidc.NewProvider(dctx, issuer)
+	if err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// crmStopped turns an error from a run that hit its deadline into one line that names the step it was in, so the Job's log says
+// why it failed. Any other error passes through.
+func crmStopped(ctx context.Context, deadline time.Duration, step *atomic.Value, err error) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("crm-sync stopped at its %s deadline during %q; the run is safe to repeat and the next one carries on (%v)", deadline, step.Load(), err)
+	}
+	return err
+}

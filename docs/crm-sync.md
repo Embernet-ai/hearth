@@ -179,3 +179,10 @@ which is a change in EmberOps' own repository. Until that lands, leave it off.
 companies and contacts stay in Hearth's database and the sales side stays on. Setting
 it to `emberops` moves them into EmberOps and turns the sales side off, which is the
 old behavior and an explicit choice. This sync is meant to run beside the default.
+
+## One run never holds the hour
+
+A normal run takes 15 to 16 minutes. The command stops itself at `CRM_SYNC_DEADLINE` (chart `crmSync.deadline`, 35m) with
+one line that names the step it was in and exits non-zero, and the Job is killed at `crmSync.activeDeadlineSeconds` (2400)
+if it does not, so a run that stalls never holds the hourly slot and the next one carries on. Its calls go to EmberOps by
+the in-cluster Service (`emberops.internalUrl`, passed as `CRM_SYNC_EMBEROPS_INTERNAL_URL`), never out through the public edge.

@@ -30,7 +30,7 @@ fullnameOverride: ""
 # probe reports healthy. That failure is completely silent and has happened once.
 image:
   repository: ghcr.io/embernet-ai/hearth-community
-  tag: "2.56.105"
+  tag: "2.56.106"
   pullPolicy: Always
   # Not needed for the default image, which is public. Set it only if you pull from a private mirror.
   pullSecrets: []
@@ -753,6 +753,10 @@ crmSync:
   # a hearth_id on Comment (EmberOPS 1.2.2).
   timeline: true
   schedule: "17 * * * *"
+  # How long one run may take. A normal run is 15 to 16 minutes. The command stops itself at deadline and says which step it was in;
+  # the Job is killed at activeDeadlineSeconds if it does not, so a stuck run never holds the hourly slot.
+  deadline: 35m
+  activeDeadlineSeconds: 2400
   emberopsUrl: https://ops.example.com
   oidcIssuer: https://vord.example.com/id/realms/fireball
   secretName: hearth-emberops

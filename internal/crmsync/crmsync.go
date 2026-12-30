@@ -612,6 +612,9 @@ func (s *Syncer) Run(ctx context.Context, o Options) (*Report, error) {
 	}
 	s.say("%d companies to go through", len(cos))
 	for i, c := range cos {
+		if err := ctx.Err(); err != nil {
+			return rep, fmt.Errorf("crmsync: stopped after %d of %d companies: %w", i, len(cos), err)
+		}
 		if i > 0 && i%500 == 0 {
 			s.say("companies: %d of %d", i, len(cos))
 		}
@@ -630,24 +633,50 @@ func (s *Syncer) Run(ctx context.Context, o Options) (*Report, error) {
 		s.limited = len(o.Only) > 0
 		s.syncDeals(ctx, rep, cos, o.Write)
 	}
+	// A run past its deadline stops between steps, with the step it reached, instead of walking every remaining record to
+	// fail each one.
+	cut := func(next string) error {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("crmsync: stopped before %s: %w", next, err)
+		}
+		return nil
+	}
 	if !o.Show && !o.Remove {
+		if err := cut("people of leads"); err != nil {
+			return rep, err
+		}
 		s.say("people of leads")
 		s.leadContacts(ctx, rep, cos, o.Write)
 	}
 	if !o.Show && !o.Remove && len(o.Only) == 0 {
+		if err := cut("phone contacts"); err != nil {
+			return rep, err
+		}
 		s.phoneContacts(ctx, rep, o.Write)
 	}
 	if !o.Remove && len(o.Only) == 0 {
+		if err := cut("the EmberOps records Hearth does not have yet"); err != nil {
+			return rep, err
+		}
 		s.say("EmberOps records Hearth does not have yet")
 		s.union(ctx, rep, o.Write)
 		s.fromOps(ctx, rep, o.Companies, o.Write)
 		s.contactsFromOps(ctx, rep, o.Contacts, o.Write)
 	}
 	if o.Timeline && !o.Show && !o.Remove && len(o.Only) == 0 {
+		if err := cut("the timeline"); err != nil {
+			return rep, err
+		}
 		s.say("timeline")
 		s.timeline(ctx, rep, o.Write)
+		if err := cut("call logs"); err != nil {
+			return rep, err
+		}
 		s.say("call logs")
 		s.callLogs(ctx, rep, o.Write)
+	}
+	if err := ctx.Err(); err != nil {
+		return rep, fmt.Errorf("crmsync: stopped in the last step: %w", err)
 	}
 	if o.Write && !o.Show && !o.Remove {
 		s.links(ctx, rep)
