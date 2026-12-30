@@ -968,6 +968,19 @@ securityContext:
   capabilities:
     drop: ["ALL"]
 
+# ─── Public unified search ─────────────────────────────────────────────────────
+# The index of every page of our public sites and the API behind the search box on each of them (bead 2f1821). On by default: it is
+# part of Hearth's search. `bases` is where each public host is read from inside the cluster, "host=http://service.namespace.svc,...";
+# a host with no base is read through its public address. ingress.host is the public host of the API (search.embernet.ai on the
+# mothership); empty leaves the API reachable only inside the cluster.
+sitesearch:
+  enabled: true
+  replicas: 2
+  bases: ""
+  ingress:
+    host: ""
+    annotations: {}
+
 nodeSelector: {}
 tolerations: []
 affinity: {}

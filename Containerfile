@@ -52,16 +52,20 @@ RUN go build -trimpath -ldflags="-s -w" -o /out/hearth ./cmd/hearth \
 # the CronJob that runs it should not need a second artifact kept in step.
 RUN go build -trimpath -ldflags="-s -w" -o /out/hearthctl ./cmd/hearthctl
 
+# The public unified search (bead 2f1821): its own process, built beside Hearth and released with it.
+RUN go build -trimpath -ldflags="-s -w" -o /out/sitesearch ./cmd/sitesearch
+
 # Prove the artifacts are what we think they are, in the builder, where a
 # failure is cheap. Discovering this at `kubectl get pods` three days later is
 # not.
-RUN test -x /out/hearth && test -x /out/hearthctl \
-    && echo "binaries ok:" && ls -lh /out/hearth /out/hearthctl
+RUN test -x /out/hearth && test -x /out/hearthctl && test -x /out/sitesearch \
+    && echo "binaries ok:" && ls -lh /out/hearth /out/hearthctl /out/sitesearch
 
 FROM gcr.io/distroless/static-debian12:nonroot
 
 COPY --from=build /out/hearth /hearth
 COPY --from=build /out/hearthctl /usr/local/bin/hearthctl
+COPY --from=build /out/sitesearch /usr/local/bin/sitesearch
 
 # nonroot is uid 65532. Declared explicitly so it is obvious, and so a
 # securityContext that disagrees fails loudly rather than silently running as root.

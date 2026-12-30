@@ -77,6 +77,7 @@ func newUnifiedSearch(s *Server, d Deps) *usearch.Service {
 		u.Training = trainingFinder{s}
 	}
 	u.Thoth = d.ThothSearch
+	u.Public = d.PublicSearch
 	u.Labels = d.SearchLabels
 	return u
 }

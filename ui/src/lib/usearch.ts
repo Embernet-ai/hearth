@@ -56,7 +56,7 @@ export interface Hit {
   tags: string[];
 }
 
-export const APP_LABELS: Record<string, string> = { hearth: 'Hearth', thoth: 'Thoth', ops: 'EmberOps', university: 'University' };
+export const APP_LABELS: Record<string, string> = { hearth: 'Hearth', thoth: 'Thoth', ops: 'EmberOps', university: 'University', public: 'Public sites' };
 
 /** The glyph for a kind of thing, from what the API calls its type. */
 export function iconFor(type: string): string {
@@ -195,7 +195,7 @@ export async function askSettled(url: string, signal: AbortSignal, onAnswer: (r:
 /** The dropdown asks Hearth and the other apps separately, so a slow sibling never holds the quick answer back. */
 export const QUICK_REQUESTS: { id: string; apps: string[] }[] = [
   { id: 'hearth', apps: ['hearth'] },
-  { id: 'others', apps: ['thoth', 'ops', 'university'] },
+  { id: 'others', apps: ['thoth', 'ops', 'university', 'public'] },
 ];
 
 export interface QuickState {
@@ -242,7 +242,7 @@ export async function runQuick(query: string, signal: AbortSignal, onUpdate: (s:
   );
 }
 
-const APP_ORDER = (app: string) => ({ hearth: 0, thoth: 1, ops: 2, university: 3 })[app as 'hearth'] ?? 9;
+const APP_ORDER = (app: string) => ({ hearth: 0, thoth: 1, ops: 2, university: 3, public: 4 })[app as 'hearth'] ?? 9;
 
 /** The one line under the dropdown: what is still being searched, or what could not be. Empty when there is nothing to say. */
 export function quickStatus(s: QuickState): string {

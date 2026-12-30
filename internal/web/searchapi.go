@@ -134,8 +134,8 @@ type partialOut struct {
 	Note string `json:"note"`
 }
 
-var appLabels = map[string]string{"hearth": "Hearth", "thoth": "Thoth", "ops": "EmberOps", "university": "University"}
-var appOrder = map[string]int{"hearth": 0, "thoth": 1, "ops": 2, "university": 3}
+var appLabels = map[string]string{"hearth": "Hearth", "thoth": "Thoth", "ops": "EmberOps", "university": "University", "public": "Public sites"}
+var appOrder = map[string]int{"hearth": 0, "thoth": 1, "ops": 2, "university": 3, "public": 4}
 
 // sourceApp is which app a source belongs to, for the partial list and for the app filter. EmberOps answers both ops and university.
 func sourceApp(source string) string {
@@ -144,6 +144,8 @@ func sourceApp(source string) string {
 		return "ops"
 	case usearch.SourceThoth:
 		return "thoth"
+	case usearch.SourcePublic:
+		return "public"
 	}
 	return "hearth"
 }
@@ -163,6 +165,8 @@ func sourcesFor(apps []string) []string {
 			out = append(out, usearch.SourceThoth)
 		case "ops", "university":
 			out = append(out, usearch.SourceOps)
+		case "public":
+			out = append(out, usearch.SourcePublic)
 		}
 	}
 	return out
