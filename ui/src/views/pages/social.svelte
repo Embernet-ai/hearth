@@ -90,7 +90,7 @@
         <textarea  name="content"  rows="5"  aria-label="What to say"  data-post-words  required></textarea>
         <p  class="muted small"  data-link-rule>Every post links a page on embernet.ai, fireballindustries.com, hotloop.io or stablewerx.com. An image or text alone is refused.</p>
         {#if v.LinkPages && v.LinkPages.length}
-          <select  aria-label="Link the matching page"  data-link-pick  onchange={addLink}><option  value="">Add the matching page link</option>{#each v.LinkPages as pg}<option  value={pg.url}>{pg.title} ({pg.site})</option>{/each}</select>
+          <select  aria-label="Link the matching page"  data-link-pick  onchange={addLink}><option  value="">Add the matching page link</option>{#each v.LinkPages as pg}<option  value={pg.URL}>{pg.Title} ({pg.Site})</option>{/each}</select>
         {/if}
         <div  class="row">
           <select  name="when"  aria-label="When"><option  value="now">Publish now</option><option  value="schedule">Schedule</option><option  value="draft">Save as a draft</option></select>
