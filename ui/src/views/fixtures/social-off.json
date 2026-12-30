@@ -383,6 +383,7 @@
   "Channel": "",
   "Channels": null,
   "Configured": false,
+  "LinkPages": null,
   "Media": null,
   "MediaOff": false,
   "Metrics": null,
