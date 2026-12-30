@@ -422,6 +422,8 @@ type Deps struct {
 	OpsSearch usearch.OpsFinder
 	// ThothSearch searches Thoth as the signed-in person for the top bar. Nil when this install has no Thoth.
 	ThothSearch usearch.ThothFinder
+	// PublicSearch finds pages of our public sites for the top bar (the Public sites source). Nil leaves the source out.
+	PublicSearch usearch.PublicFinder
 	// SearchLabels names the owner and space of document hits. Nil leaves those hits unlabelled.
 	SearchLabels usearch.DocLabels
 	// SearchOrigins are the sites whose own search bars may call GET /api/search with the person's Hearth session (the same sites that

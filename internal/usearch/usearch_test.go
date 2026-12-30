@@ -435,3 +435,29 @@ func TestAnEndedVordSessionIsASignInNoteNotAFault(t *testing.T) {
 		}
 	}
 }
+
+type publicFake struct{ hits []EntryHit }
+
+func (p publicFake) Public(ctx context.Context, q string, n int) ([]EntryHit, error) {
+	return p.hits, nil
+}
+
+func TestPublicSitesAreExternalResultsForStaffAndNothingForARestrictedAccount(t *testing.T) {
+	hits := []EntryHit{{ID: "https://hotloop.io/docs/install", Title: "Install HotLoop", Detail: "Zero inbound ports", Href: "https://hotloop.io/docs/install", Place: "HotLoop Docs"}}
+	s := &Service{Docs: docsFake{}, Public: publicFake{hits: hits}}
+	got, _ := collect(s, alice, "inbound")
+	e := got[SourcePublic]
+	if len(e.Groups) != 1 || e.Groups[0].Key != "public" || e.Groups[0].Label != "Public sites" {
+		t.Fatalf("public group missing: %+v", e)
+	}
+	it := e.Groups[0].Items[0]
+	if !it.External || it.App != "public" || it.Href != "https://hotloop.io/docs/install" || it.Place != "HotLoop Docs" {
+		t.Fatalf("public item wrong: %+v", it)
+	}
+	who := alice
+	who.Restricted = true
+	got, _ = collect(s, who, "inbound")
+	if _, ok := got[SourcePublic]; ok {
+		t.Fatalf("a restricted account reached the public source")
+	}
+}

@@ -54,6 +54,9 @@ const (
 	// SourceTraining is the training assigned to the person, and to the people they manage.
 	SourceTraining = "training"
 	SourceThoth    = "thoth"
+	// SourcePublic is the pages of our public sites (embernet.ai, hotloop.io, fireballindustries.com and the rest), the same index
+	// the search box on those sites uses. Public text, so nothing is filtered by person.
+	SourcePublic = "public"
 )
 
 // Item is one result.
@@ -195,6 +198,11 @@ type SiteFinder interface {
 	Sites(ctx context.Context, orgID, principalID, q string, limit int) ([]EntryHit, error)
 }
 
+// PublicFinder finds pages of the public sites whose words match. Href is the page's own address on its site and Place its site's name.
+type PublicFinder interface {
+	Public(ctx context.Context, q string, limit int) ([]EntryHit, error)
+}
+
 // NoteFinder finds the person's own notes, and the ones shared with them, whose words match.
 type NoteFinder interface {
 	Notes(ctx context.Context, orgID, principalID, q string, limit int) ([]EntryHit, error)
@@ -233,6 +241,7 @@ type Service struct {
 	Notes    NoteFinder
 	Training TrainingFinder
 	Thoth    ThothFinder
+	Public   PublicFinder
 	Docs     DocFinder
 	Chat     ChatFinder
 	Mail     MailFinder
@@ -438,6 +447,9 @@ func (s *Service) Run(ctx context.Context, who Who, q string, only []string, emi
 		if s.Thoth != nil {
 			run(SourceThoth, orDefault(s.OpsTimeout, defaultOpsTimeout), func(c context.Context) (Event, error) { return s.thoth(c, who, q) })
 		}
+		if s.Public != nil {
+			run(SourcePublic, dt, func(c context.Context) (Event, error) { return s.public(c, who, q) })
+		}
 		if s.Ops != nil && s.OpsBase != "" {
 			run(SourceOps, orDefault(s.OpsTimeout, defaultOpsTimeout), func(c context.Context) (Event, error) { return s.ops(c, who, q) })
 		}
@@ -503,6 +515,7 @@ var hearthGroups = []struct {
 	{"sitepage", groupDef{"Site pages", "doc"}},
 	{"sitenews", groupDef{"News", "doc"}},
 	{"training", groupDef{"Training", "task"}},
+	{"public", groupDef{"Public sites", "doc"}},
 }
 
 func hearthGroup(key string) (string, string) {
@@ -969,6 +982,21 @@ func (s *Service) sites(ctx context.Context, who Who, q string) (Event, error) {
 	a := s.entries(pages, "sitepage", "hearth", "doc", who, q)
 	b := s.entries(news, "sitenews", "hearth", "doc", who, q)
 	return Event{Groups: append(a.Groups, b.Groups...)}, nil
+}
+
+// public finds pages of our public sites. Each opens on its own site, so every item is external.
+func (s *Service) public(ctx context.Context, who Who, q string) (Event, error) {
+	hits, err := s.Public.Public(ctx, q, who.per())
+	if err != nil {
+		return Event{}, err
+	}
+	e := s.entries(hits, "public", "public", "doc", who, q)
+	for gi := range e.Groups {
+		for i := range e.Groups[gi].Items {
+			e.Groups[gi].Items[i].External = true
+		}
+	}
+	return e, nil
 }
 
 func (s *Service) training(ctx context.Context, who Who, q string) (Event, error) {

@@ -1,0 +1,109 @@
+{{- if .Values.sitesearch.enabled }}
+# The public unified search (bead 2f1821): the index of every page of our public sites and the read only API behind the search box on
+# each of them. A different process from Hearth (the public read surface is not the authoring one), the same image and the same release.
+# It reads and writes only its own table, public_pages, and holds no session.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "hearth.fullname" . }}-sitesearch
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "hearth.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sitesearch
+spec:
+  replicas: {{ .Values.sitesearch.replicas }}
+  selector:
+    matchLabels:
+      {{- include "hearth.componentSelectorLabels" (dict "root" . "component" "sitesearch") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hearth.componentSelectorLabels" (dict "root" . "component" "sitesearch") | nindent 8 }}
+    spec:
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: sitesearch
+          image: {{ include "hearth.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/local/bin/sitesearch"]
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: SITESEARCH_ADDR
+              value: ":8080"
+            - name: SITESEARCH_BASES
+              value: {{ .Values.sitesearch.bases | quote }}
+            {{- include "hearth.database.env" . | nindent 12 }}
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 30
+            failureThreshold: 6
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "hearth.fullname" . }}-sitesearch
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "hearth.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sitesearch
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "hearth.componentSelectorLabels" (dict "root" . "component" "sitesearch") | nindent 4 }}
+{{- if .Values.sitesearch.ingress.host }}
+---
+# Public and unauthenticated by design: the search box on every public site calls it. Only /v1/search, /widget.js and /healthz are
+# useful from outside; /v1/refresh answers 404 to anything that came through the edge.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "hearth.fullname" . }}-sitesearch
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "hearth.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sitesearch
+  {{- with .Values.sitesearch.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- end }}
+  tls:
+    - hosts:
+        - {{ .Values.sitesearch.ingress.host | quote }}
+  rules:
+    - host: {{ .Values.sitesearch.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "hearth.fullname" . }}-sitesearch
+                port:
+                  number: 80
+{{- end }}
+{{- end }}
