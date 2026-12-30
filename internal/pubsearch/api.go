@@ -96,6 +96,9 @@ type Item struct {
 
 func (a *API) search(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if rs := []rune(q); len(rs) > 200 {
+		q = string(rs[:200])
+	}
 	if utf8.RuneCountInString(q) < 2 {
 		writeJSON(w, http.StatusOK, map[string]any{"q": q, "total": 0, "groups": []Group{}})
 		return
@@ -117,7 +120,7 @@ func (a *API) search(w http.ResponseWriter, r *http.Request) {
 			home = append(home, h)
 		}
 	}
-	o := SearchOpts{Site: site, Lang: r.URL.Query().Get("lang"), Home: home, Limit: limit, Skip: max(offset, 0), Terms: terms}
+	o := SearchOpts{Site: site, Lang: r.URL.Query().Get("lang"), Home: home, Limit: limit, Skip: min(max(offset, 0), 1000), Terms: terms}
 	if quick {
 		// A dropdown shows a few from each site: take a wide page and trim per site.
 		o.Limit, o.Skip = 30, 0

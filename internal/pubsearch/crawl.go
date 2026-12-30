@@ -259,6 +259,10 @@ func (c *Crawler) page(ctx context.Context, e entry, k Known) (kept, skipped boo
 	if err != nil {
 		return false, false, err
 	}
+	// A busy or failing site is not a page that left: keep what is stored and read it again next refresh.
+	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+		return false, false, fmt.Errorf("%s answered %d", e.loc, resp.StatusCode)
+	}
 	p, err := Extract(e.loc, body)
 	if err != nil {
 		return false, false, err
