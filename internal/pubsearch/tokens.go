@@ -14,21 +14,34 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-var fold = transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
-
 // foldAccents drops accents on Latin, Greek and Cyrillic letters only, so cafe finds café. Kana keep their dakuten and Devanagari
 // and Arabic keep their marks, because there the mark is part of the letter.
 func foldAccents(s string) string {
+	// A transform chain keeps state between calls, so each call makes its own: Tokens runs on every crawl goroutine at once.
+	chain := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
 	var b strings.Builder
+	var run []rune
+	flush := func() {
+		if len(run) == 0 {
+			return
+		}
+		chain.Reset()
+		if f, _, err := transform.String(chain, string(run)); err == nil {
+			b.WriteString(f)
+		} else {
+			b.WriteString(string(run))
+		}
+		run = run[:0]
+	}
 	for _, r := range s {
 		if r > 127 && unicode.In(r, unicode.Latin, unicode.Greek, unicode.Cyrillic) {
-			if f, _, err := transform.String(fold, string(r)); err == nil {
-				b.WriteString(f)
-				continue
-			}
+			run = append(run, r)
+			continue
 		}
+		flush()
 		b.WriteRune(r)
 	}
+	flush()
 	return b.String()
 }
 

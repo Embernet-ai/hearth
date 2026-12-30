@@ -56,6 +56,8 @@
     Object.keys(extra || {}).forEach(function (k) { u.searchParams.set(k, extra[k]); });
     return fetch(u, { credentials: 'omit' }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
   }
+  /* Words the box and the results page say, set by the page in its own language: data-none="No pages match {q}." and so on. */
+  function say(el, name, def, q) { var v = el.getAttribute('data-' + name) || def; return q == null ? v : v.replace('{q}', q); }
   function h(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function row(it, withUrl) {
@@ -97,8 +99,8 @@
           g.items.forEach(function (it) { var r = row(it, false); if (r) box.appendChild(r); });
           pop.appendChild(box);
         });
-        if (!pop.firstChild) pop.appendChild(h('div', 'none', 'No pages match ' + esc(q) + '.'));
-        else { var all = h('a', 'all', 'See every result'); all.href = page + '?q=' + encodeURIComponent(q); pop.appendChild(all); }
+        if (!pop.firstChild) pop.appendChild(h('div', 'none', esc(say(self, 'none', 'No pages match {q}.', q))));
+        else { var all = h('a', 'all', esc(say(self, 'all', 'See every result'))); all.href = page + '?q=' + encodeURIComponent(q); pop.appendChild(all); }
         pop.hidden = false; input.setAttribute('aria-expanded', 'true'); sel = -1;
       }
       input.addEventListener('input', function () {
@@ -130,20 +132,20 @@
       if (this.shadowRoot) return;
       var root = this.attachShadow({ mode: 'open' }); style(root);
       var p = new URLSearchParams(location.search), q = (p.get('q') || '').trim(), site = p.get('site') || '', offset = 0, self = this;
-      var chips = h('div', 'chips'), out = h('div', 'res'), more = h('button', 'more', 'Show more'); more.hidden = true;
+      var chips = h('div', 'chips'), out = h('div', 'res'), more = h('button', 'more', esc(say(self, 'more', 'Show more'))); more.hidden = true;
       CHIPS.forEach(function (c) {
-        var b = h('button', 'chip', esc(c[1])); b.type = 'button'; b.setAttribute('aria-pressed', String(c[0] === site));
+        var b = h('button', 'chip', esc(c[0] ? c[1] : say(self, 'all-chip', 'All'))); b.type = 'button'; b.setAttribute('aria-pressed', String(c[0] === site));
         b.addEventListener('click', function () { var u = new URL(location.href); if (c[0]) u.searchParams.set('site', c[0]); else u.searchParams.delete('site'); location.href = u.href; });
         chips.appendChild(b);
       });
       root.append(chips, out, more);
       function load() {
-        if (q.length < 2) { out.textContent = 'Type at least two letters to search.'; return; }
+        if (q.length < 2) { out.textContent = say(self, 'short', 'Type at least two letters to search.'); return; }
         get(self, q, { limit: '10', offset: String(offset), site: site }).then(function (d) {
-          if (offset === 0) { track('site_search', { search_term: q, kind: 'results' }); if (!d.total) out.textContent = 'No pages match ' + q + '.'; }
+          if (offset === 0) { track('site_search', { search_term: q, kind: 'results' }); if (!d.total) out.textContent = say(self, 'none', 'No pages match {q}.', q); }
           (d.groups || []).forEach(function (g) { g.items.forEach(function (it) { var r = row(it, true); if (r) out.appendChild(r); }); });
           offset += 10; more.hidden = offset >= d.total;
-        }).catch(function () { out.textContent = 'Search is not available right now.'; });
+        }).catch(function () { out.textContent = say(self, 'error', 'Search is not available right now.'); });
       }
       more.addEventListener('click', load);
       load();

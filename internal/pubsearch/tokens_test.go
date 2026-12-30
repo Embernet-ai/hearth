@@ -2,6 +2,7 @@ package pubsearch
 
 import (
 	"reflect"
+	"sync"
 	"testing"
 )
 
@@ -31,6 +32,23 @@ func TestTokens(t *testing.T) {
 			t.Errorf("Tokens(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
+}
+
+func TestTokensAreSafeToCallFromManyGoroutines(t *testing.T) {
+	var wg sync.WaitGroup
+	for i := 0; i < 32; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 200; j++ {
+				if got := Tokens("Café Ünïcode Ελληνικά"); len(got) != 3 || got[0] != "cafe" {
+					t.Errorf("Tokens under load = %q", got)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 func TestQuery(t *testing.T) {
