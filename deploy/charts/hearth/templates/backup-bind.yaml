@@ -1,25 +1,24 @@
 {{- if .Values.backup.enabled }}
-# Gives the backup volume a first consumer before an upgrade. On a storage class that binds when a pod first uses a volume
+# Gives the backup volume a first consumer with the release. On a storage class that binds when a pod first uses a volume
 # (k3s local-path), the backups volume stays Pending until the nightly backup runs, and `helm upgrade --wait` calls a Pending
 # volume "not ready" and marks the release failed (hearth-private-ai-node-011 on the house cluster, 2026-12-18: every upgrade
-# failed with "PVC is not Bound" for the first night). This Job mounts it once, writes a probe file, and goes away. The volume
-# exists on every upgrade, since it is kept when a release goes (helm.sh/resource-policy: keep), and a fresh install has no
-# Pending wait to worry about, so this runs on upgrade only.
+# failed with "PVC is not Bound" for the first night). This Job mounts it once, writes a probe file, and goes away.
+#
+# It is a plain release object named for the revision and not a pre-upgrade hook (as the second volume's is, below). A hook blocks the whole
+# upgrade until it finishes, so a backup volume that could not be attached (a Cinder attachment being deleted after a link blip, 2026-12-31) held
+# the app upgrade for the hook's timeout and failed the release, with nothing in the upgrade needing that volume. As an object of the release it
+# still binds a Pending claim while the upgrade waits, and a stuck mount costs the backup Job and nothing else.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "hearth.fullname" . }}-backup-bind
+  name: {{ include "hearth.fullname" . }}-backup-bind-r{{ .Release.Revision }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "hearth.labels" . | nindent 4 }}
     app.kubernetes.io/component: backup
-  annotations:
-    helm.sh/hook: pre-upgrade
-    helm.sh/hook-weight: "-5"
-    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
 spec:
   backoffLimit: 3
-  ttlSecondsAfterFinished: 600
+  activeDeadlineSeconds: 240
   template:
     metadata:
       labels:
