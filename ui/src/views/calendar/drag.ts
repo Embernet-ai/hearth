@@ -23,7 +23,9 @@ function askScope(title: string): Promise<string | null> {
   return new Promise((resolve) => {
     const d = document.createElement('dialog');
     d.className = 'dialogpop';
-    d.innerHTML = '<h3></h3><fieldset class="scope"><label><input type="radio" name="sc" value="this" checked> This event</label><br><label><input type="radio" name="sc" value="following"> This and following events</label><br><label><input type="radio" name="sc" value="all"> All events</label></fieldset><div class="row end"><button type="button" class="ghost" data-no>Cancel</button><button type="button" data-ok>Move</button></div>';
+    // the page's own styles for its dialogs belong to the page, so this one carries what it needs
+    d.style.cssText = 'width:min(24rem,92vw);padding:1rem 1.2rem;background:var(--panel);color:var(--fg);border:1px solid var(--line-strong);border-radius:12px;box-shadow:0 12px 36px rgba(0,0,0,.4)';
+    d.innerHTML = '<h3></h3><fieldset style="border:1px solid var(--line-strong);border-radius:8px;padding:0.5rem 0.8rem;margin-top:0.6rem"><label><input type="radio" name="sc" value="this" checked> This event</label><br><label><input type="radio" name="sc" value="following"> This and following events</label><br><label><input type="radio" name="sc" value="all"> All events</label></fieldset><div style="display:flex;justify-content:flex-end;gap:0.5rem;margin-top:0.8rem"><button type="button" class="ghost" data-no>Cancel</button><button type="button" data-ok>Move</button></div>';
     d.querySelector('h3').textContent = title;
     document.body.append(d);
     const done = (v: string | null) => { d.close(); d.remove(); resolve(v); };
