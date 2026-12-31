@@ -741,6 +741,8 @@ func (f *Frappe) children(doctype, name string, d map[string]any) {
 		child("Stock Entry Detail", "items")
 	case "Contact":
 		child("Dynamic Link", "links")
+		child("Contact Email", "email_ids")
+		child("Contact Phone", "phone_nos")
 		if mail, _ := d["email_ids"].([]any); len(mail) > 0 {
 			d["email_id"] = mail[0].(map[string]any)["email_id"]
 		}

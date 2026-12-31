@@ -95,6 +95,9 @@ type Syncer struct {
 	contactsBy map[string][]contact
 	// whole is a run over every company, which is the one that reads contacts in one query and keeps its place between runs.
 	whole bool
+	// bulk is the pass over the people of the Leads reading them from EmberOps in four lists instead of one call each (bulkcontacts.go), and noBulk turns it off.
+	bulk   *bulkState
+	noBulk bool
 }
 
 // all reads every record of a doctype once per run. Asking about thousands of
@@ -455,6 +458,8 @@ type Options struct {
 	// Companies makes a company in Hearth when EmberOps has a Customer or Supplier no Hearth company matches.
 	// Without it such a party is reported and left.
 	Companies CompanyMaker
+	// NoBulkContacts reads the people of the Leads from EmberOps one at a time, as the sync did before the bulk read.
+	NoBulkContacts bool
 	// Contacts makes a person in Hearth when EmberOps has a Contact (with an email or a number) that Hearth does not. Without it such a person is reported and left.
 	Contacts ContactMaker
 }
@@ -603,7 +608,7 @@ func fetch(ctx context.Context, ops Ops, dt, id string) (emberops.Row, bool, err
 func (s *Syncer) Run(ctx context.Context, o Options) (*Report, error) {
 	rep := &Report{Write: o.Write}
 	s.idx, s.byID, s.adopted, s.mine, s.leadOf = nil, nil, nil, nil, map[string]string{}
-	s.contactsBy, s.whole = nil, len(o.Only) == 0 && !o.Show && !o.Remove
+	s.contactsBy, s.whole, s.noBulk, s.bulk = nil, len(o.Only) == 0 && !o.Show && !o.Remove, o.NoBulkContacts, nil
 	s.prospects = o.Prospects
 	s.progress, s.began = o.Progress, time.Now()
 	s.zone = nil
@@ -619,6 +624,12 @@ func (s *Syncer) Run(ctx context.Context, o Options) (*Report, error) {
 	s.hearthURL, s.opsURL = strings.TrimRight(strings.TrimSpace(o.HearthURL), "/"), strings.TrimRight(strings.TrimSpace(o.OpsURL), "/")
 	if (o.Remove || o.Show) && len(o.Only) == 0 {
 		return rep, errors.New("crmsync: removing or showing needs the company ids to act on, and nothing else")
+	}
+	if o.Write && s.whole {
+		// A run that cannot reach EmberOps ends here, in seconds, and keeps its place (opsdown.go).
+		if err := s.checkOps(ctx); err != nil {
+			return rep, err
+		}
 	}
 	cos, err := s.companies(ctx, o.Only)
 	if err != nil {
@@ -900,7 +911,7 @@ func (s *Syncer) people(ctx context.Context, rep *Report, c company, contacts []
 		}
 		s.stamp(doc, "contacts", ct.ID, ct.Owner)
 		unsubscribe(doc, ct.OptOut)
-		crow, ok, err := fetch(ctx, s.ops, "Contact", ct.ID)
+		crow, ok, err := s.contactRow(ctx, ct.ID, doc)
 		if err != nil {
 			s.add(rep, Action{"contact", ct.ID, ct.Name, "failed", err.Error()})
 			continue

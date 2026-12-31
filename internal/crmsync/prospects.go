@@ -65,6 +65,8 @@ func (s *Syncer) leadContacts(ctx context.Context, rep *Report, cos []company, w
 	delete(s.byID, "Contact")
 	s.mine = nil
 	s.contactsBy = nil
+	s.startBulk(ctx)
+	defer s.endBulk()
 	for i := from; i < len(cos); i++ {
 		c := cos[i]
 		if ctx.Err() != nil {
