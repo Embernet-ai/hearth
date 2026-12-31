@@ -30,6 +30,7 @@ import (
 	"log/slog"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -176,6 +177,10 @@ type Backend interface {
 type Store struct {
 	b    Backend
 	down atomic.Bool
+
+	// confirm lets one probe at a time check the store when calls fail, so a burst of failures asks it once.
+	confirmMu sync.Mutex
+	confirm   chan struct{}
 }
 
 // statTimeout bounds the short calls (a stat or a delete), so a store that accepts a connection and then says nothing cannot hang a page.
@@ -192,12 +197,61 @@ func (s *Store) gate() error {
 	return nil
 }
 
-// seen records what a call learned about the store and passes the error on.
-func (s *Store) seen(err error) error {
-	if err != nil && errors.Is(err, ErrUnavailable) {
-		s.down.Store(true)
+// seen is called with a call's own context and the error it got. Only the store's own answer may turn files off for everybody, so a failure that
+// looks like an outage is confirmed by a probe of the store on a fresh short context, never the caller's, and a caller whose own context has ended
+// (a closed tab, an expired deadline) never counts. When the store answers, the failure was this caller's, and the cause comes back as itself.
+func (s *Store) seen(ctx context.Context, err error) error {
+	if err == nil || !errors.Is(err, ErrUnavailable) {
+		return err
+	}
+	if ctx.Err() != nil || !s.confirmDown() {
+		return causeOf(err)
 	}
 	return err
+}
+
+// causeOf is the error under an unavailable wrapper, for a failure that turned out not to be the store's.
+func causeOf(err error) error {
+	var u *unavailableError
+	if errors.As(err, &u) && u.cause != nil {
+		return u.cause
+	}
+	return err
+}
+
+// confirmDown probes the store once, however many calls ask at the same moment, and reports whether it is away. The probe sets the shared state.
+func (s *Store) confirmDown() bool {
+	s.confirmMu.Lock()
+	if c := s.confirm; c != nil {
+		s.confirmMu.Unlock()
+		<-c
+		return s.down.Load()
+	}
+	c := make(chan struct{})
+	s.confirm = c
+	s.confirmMu.Unlock()
+
+	err := s.Probe(context.Background())
+
+	s.confirmMu.Lock()
+	s.confirm = nil
+	s.confirmMu.Unlock()
+	close(c)
+	return err != nil
+}
+
+// trackedReader remembers a failure of the caller's own data, so an upload cut short by the person's side is reported as that and not as the store.
+type trackedReader struct {
+	r   io.Reader
+	err error
+}
+
+func (t *trackedReader) Read(p []byte) (int, error) {
+	n, err := t.r.Read(p)
+	if err != nil && err != io.EOF {
+		t.err = err
+	}
+	return n, err
 }
 
 // Open connects to the backend Config names, verifies the bucket exists, and
@@ -244,9 +298,18 @@ func (s *Store) Put(ctx context.Context, key string, r io.Reader, size int64, co
 	if err := s.gate(); err != nil {
 		return 0, err
 	}
-	n, err := s.b.Put(ctx, key, r, size, contentType)
+	tr := &trackedReader{r: r}
+	n, err := s.b.Put(ctx, key, tr, size, contentType)
+	if tr.err != nil {
+		// The data the caller gave failed to read (a browser that dropped halfway). That is the caller's, not the store's, and whatever the SDK
+		// made of the short data, nothing partial is kept.
+		if err == nil {
+			_ = s.b.Remove(context.WithoutCancel(ctx), key)
+		}
+		return 0, fmt.Errorf("blob: put %s: reading the upload: %w", key, tr.err)
+	}
 	if err != nil {
-		return 0, s.seen(wrapOp("put", key, err))
+		return 0, s.seen(ctx, wrapOp("put", key, err))
 	}
 	return n, nil
 }
@@ -258,7 +321,7 @@ func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	}
 	rc, err := s.b.Get(ctx, key)
 	if err != nil {
-		return nil, s.seen(wrapOp("get", key, err))
+		return nil, s.seen(ctx, wrapOp("get", key, err))
 	}
 	return rc, nil
 }
@@ -272,7 +335,7 @@ func (s *Store) Stat(ctx context.Context, key string) (Object, error) {
 	defer cancel()
 	o, err := s.b.Stat(ctx, key)
 	if err != nil {
-		return Object{}, s.seen(wrapOp("stat", key, err))
+		return Object{}, s.seen(ctx, wrapOp("stat", key, err))
 	}
 	return o, nil
 }
@@ -285,7 +348,7 @@ func (s *Store) Remove(ctx context.Context, key string) error {
 	ctx, cancel := context.WithTimeout(ctx, statTimeout)
 	defer cancel()
 	if err := s.b.Remove(ctx, key); err != nil {
-		return s.seen(wrapOp("remove", key, err))
+		return s.seen(ctx, wrapOp("remove", key, err))
 	}
 	return nil
 }
@@ -378,7 +441,7 @@ func (s *Store) List(ctx context.Context, fn func(Object) error) error {
 		return err
 	}
 	if err := s.b.List(ctx, fn); err != nil {
-		s.seen(err)
+		err = s.seen(ctx, err)
 		return fmt.Errorf("blob: list %s: %w", s.b.Bucket(), err)
 	}
 	return nil

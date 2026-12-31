@@ -66,7 +66,9 @@ func s3Down(err error) error {
 		return err
 	}
 	var ne net.Error
-	if errors.As(err, &ne) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+	// Only a failure to reach the store counts. A caller's own deadline or a body that failed to read is not the store's, and the Store confirms with
+	// a probe of its own before it turns files off for everybody.
+	if errors.As(err, &ne) {
 		return Unavailable(err)
 	}
 	return err

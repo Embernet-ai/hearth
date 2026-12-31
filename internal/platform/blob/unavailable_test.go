@@ -26,6 +26,10 @@ type fakeBackend struct {
 	data map[string][]byte
 	// calls counts the calls that reached the backend, to show the fast failure never gets there.
 	calls int
+	// putFailsOnce makes the next Put report a connection failure while the store itself is fine; putFailsAlways does it every time.
+	putFailsOnce, putFailsAlways bool
+	probeDelay                   time.Duration
+	probes                       int
 }
 
 func newFake() *fakeBackend { return &fakeBackend{data: map[string][]byte{}} }
@@ -46,6 +50,13 @@ func (f *fakeBackend) Endpoint() string { return "fake:0" }
 func (f *fakeBackend) Put(_ context.Context, key string, r io.Reader, _ int64, _ string) (int64, error) {
 	if err := f.enter(); err != nil {
 		return 0, err
+	}
+	f.mu.Lock()
+	fail := f.putFailsOnce || f.putFailsAlways
+	f.putFailsOnce = false
+	f.mu.Unlock()
+	if fail {
+		return 0, blob.Unavailable(errors.New("read tcp: connection reset by peer"))
 	}
 	b, _ := io.ReadAll(r)
 	f.mu.Lock()
@@ -80,7 +91,22 @@ func (f *fakeBackend) PresignGet(context.Context, string, string, time.Duration)
 func (f *fakeBackend) PresignPut(context.Context, string, time.Duration) (*url.URL, error) {
 	return nil, blob.ErrPresignUnsupported
 }
-func (f *fakeBackend) Probe(context.Context) error                         { return f.enter() }
+func (f *fakeBackend) Probe(context.Context) error {
+	f.mu.Lock()
+	f.probes++
+	d := f.probeDelay
+	f.mu.Unlock()
+	time.Sleep(d)
+	return f.enterQuiet()
+}
+func (f *fakeBackend) enterQuiet() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.away {
+		return blob.Unavailable(errors.New("dial tcp: connection refused"))
+	}
+	return nil
+}
 func (f *fakeBackend) List(context.Context, func(blob.Object) error) error { return f.enter() }
 
 func TestAwayStoreFailsFastAndComesBackWithNoRestart(t *testing.T) {
@@ -193,10 +219,18 @@ func (s *s3Stub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodPut:
-		b, _ := io.ReadAll(r.Body)
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			// A real store keeps nothing of a request that did not arrive whole.
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		s.objects[parts[1]] = b
 		w.Header().Set("ETag", `"x"`)
 		w.WriteHeader(http.StatusOK)
+	case http.MethodDelete:
+		delete(s.objects, parts[1])
+		w.WriteHeader(http.StatusNoContent)
 	case http.MethodGet, http.MethodHead:
 		b, ok := s.objects[parts[1]]
 		if !ok {
@@ -301,5 +335,137 @@ func TestPodStartsWhileTheStoreIsDownAndRecovers(t *testing.T) {
 	stub.mu.Unlock()
 	if want == "" || string(b) != want {
 		t.Fatalf("read back %q, the server holds %q", b, want)
+	}
+}
+
+// healthyServer starts the S3 stub and opens a store against it, with the bucket already there.
+func healthyServer(t *testing.T) (*blob.Store, *s3Stub) {
+	t.Helper()
+	stub := &s3Stub{bucket: true, objects: map[string][]byte{}}
+	srv := httptestServer(t, stub)
+	st, err := blob.Open(context.Background(), blob.Config{
+		Backend: "garage", Bucket: "files", Endpoint: srv, PublicEndpoint: "public.example:443", AccessKey: "k", SecretKey: "s", Region: "garage",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st, stub
+}
+
+func httptestServer(t *testing.T, h http.Handler) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: h}
+	go srv.Serve(l)
+	t.Cleanup(func() { srv.Close() })
+	return l.Addr().String()
+}
+
+// brokenReader hands over some bytes and then fails the way a browser that dropped halfway does.
+type brokenReader struct{ sent bool }
+
+func (b *brokenReader) Read(p []byte) (int, error) {
+	if !b.sent {
+		b.sent = true
+		return copy(p, "half of a file"), nil
+	}
+	return 0, io.ErrUnexpectedEOF
+}
+
+func TestOnePersonsDroppedUploadDoesNotTurnFilesOffForEveryone(t *testing.T) {
+	st, stub := healthyServer(t)
+	ctx := context.Background()
+	if _, err := st.Put(ctx, "keep", strings.NewReader("whole"), 5, "text/plain"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := st.Put(ctx, "cut", &brokenReader{}, 100, "text/plain")
+	if err == nil {
+		t.Fatal("an upload that failed to read must fail")
+	}
+	if errors.Is(err, blob.ErrUnavailable) {
+		t.Fatalf("a body that failed to read is the caller's, not the store's: %v", err)
+	}
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("the read error should come back as itself: %v", err)
+	}
+	if !st.Available() {
+		t.Fatal("one dropped upload turned files off for everybody")
+	}
+	rc, err := st.Get(ctx, "keep")
+	if err != nil {
+		t.Fatalf("the next person's download after a dropped upload: %v", err)
+	}
+	rc.Close()
+	stub.mu.Lock()
+	_, partial := stub.objects["cut"]
+	stub.mu.Unlock()
+	if partial {
+		t.Fatal("a cut upload left an object behind")
+	}
+}
+
+func TestACallersExpiredDeadlineDoesNotTurnFilesOffForEveryone(t *testing.T) {
+	st, _ := healthyServer(t)
+	if _, err := st.Put(context.Background(), "keep", strings.NewReader("whole"), 5, "text/plain"); err != nil {
+		t.Fatal(err)
+	}
+	expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+
+	if _, err := st.Get(expired, "keep"); err == nil {
+		t.Fatal("a call with an expired deadline must fail")
+	} else if errors.Is(err, blob.ErrUnavailable) {
+		t.Fatalf("a caller's own deadline is not the store being away: %v", err)
+	}
+	if _, err := st.Stat(expired, "keep"); err == nil || errors.Is(err, blob.ErrUnavailable) {
+		t.Fatalf("stat with an expired deadline: %v", err)
+	}
+	if !st.Available() {
+		t.Fatal("one expired deadline turned files off for everybody")
+	}
+	rc, err := st.Get(context.Background(), "keep")
+	if err != nil {
+		t.Fatalf("the next download: %v", err)
+	}
+	rc.Close()
+}
+
+func TestAFailureTheProbeDoesNotConfirmIsNotAnOutage(t *testing.T) {
+	// One call says unavailable (a reset connection), but the store answers the probe: it is not away.
+	fb := newFake()
+	fb.putFailsOnce = true
+	st := blob.New(fb)
+	_, err := st.Put(context.Background(), "k", strings.NewReader("x"), 1, "text/plain")
+	if err == nil || errors.Is(err, blob.ErrUnavailable) {
+		t.Fatalf("a failure the probe does not confirm must not read as the store being away: %v", err)
+	}
+	if !st.Available() {
+		t.Fatal("the store answered the probe and must stay available")
+	}
+}
+
+func TestManyFailuresAtOnceAskTheStoreOnce(t *testing.T) {
+	fb := newFake()
+	fb.probeDelay = 150 * time.Millisecond
+	fb.putFailsAlways = true
+	st := blob.New(fb)
+	var wg sync.WaitGroup
+	for i := 0; i < 40; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = st.Put(context.Background(), "k", strings.NewReader("x"), 1, "text/plain")
+		}()
+	}
+	wg.Wait()
+	fb.mu.Lock()
+	probes := fb.probes
+	fb.mu.Unlock()
+	if probes > 2 {
+		t.Fatalf("40 failures at once made %d probes, want them to share one", probes)
 	}
 }
