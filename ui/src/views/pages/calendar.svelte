@@ -796,7 +796,8 @@
   .tcol { position: relative; border-left: 1px solid var(--line); background-image: repeating-linear-gradient(to bottom, transparent 0 47px, var(--line) 47px 48px); min-width: 0; }
   .tcol.on { background-color: color-mix(in srgb, var(--accent) 5%, transparent); }
   .tev { position: absolute; padding-right: 2px; min-width: 0; box-sizing: border-box; overflow: hidden; }
-  .tev :global(.evchip.hc-ev) { height: 100%; white-space: normal; margin: 0; }
+  /* min-height 0: the global button height would make a half hour event taller than its box and the box would cut off its bottom edge */
+  .tev :global(.evchip.hc-ev) { height: 100%; min-height: 0; box-sizing: border-box; white-space: normal; margin: 0; }
   .tev.short :global(.evchip.hc-ev) { white-space: nowrap; }
   @media (max-width: 1100px) {
     .calgrid, .calgrid.noside { grid-template-columns: minmax(0, 1fr); }
@@ -841,7 +842,9 @@
     .tgrid { min-width: calc(3.2rem + var(--n) * 5.6rem); }
     .tcorner, .tlabel, .thours { position: sticky; left: 0; z-index: 4; background: var(--panel); }
     .tcorner { z-index: 6; }
-    .thead { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
+    .thead { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; height: 2.9rem; box-sizing: border-box; padding: 0; }
+    /* the all-day strip sticks right under the two line day header, so it never covers the hour labels beneath it */
+    .tlabel, .tallday { top: 2.9rem; }
     /* the event box and the add form rise from the bottom of the screen, as a phone's own calendar does */
     .evpop { margin: auto 0 0; width: 100vw; max-width: none; border-radius: 16px 16px 0 0; border-width: 3px 0 0; padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); max-height: 85dvh; overflow: auto; }
     .dialogpop { margin: auto 0 0; width: 100vw; max-width: none; max-height: 94dvh; border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
