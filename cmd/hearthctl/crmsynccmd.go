@@ -99,21 +99,21 @@ func runCRMSync(ctx context.Context, args []string) error {
 	if err != nil {
 		return crmStopped(ctx, deadline, &step, err)
 	}
-	az := authz.New(pools.Web)
+	az := authz.New(batchPool(pools))
 	actor, err := az.SubjectsFor(ctx, orgID, ownerID)
 	if err != nil {
 		return crmStopped(ctx, deadline, &step, fmt.Errorf("the acting principal for companies made from EmberOps: %w", err))
 	}
 	opt := crmsync.Options{Progress: func(m string) { step.Store(m); fmt.Println(m) }, Write: *write, Remove: *remove, Show: *show, Deals: *deals, Prospects: *prospects, Timeline: *timeline,
 		HearthURL: os.Getenv("HEARTH_PUBLIC_BASE_URL"), OpsURL: site, TimeZone: os.Getenv("CRM_SYNC_EMBEROPS_TIMEZONE"),
-		Companies: companyMaker{svc: crm.New(pools.Web, az), org: orgID, actor: actor},
-		Contacts:  companyMaker{svc: crm.New(pools.Web, az), org: orgID, actor: actor}}
+		Companies: companyMaker{svc: crm.New(batchPool(pools), az), org: orgID, actor: actor},
+		Contacts:  companyMaker{svc: crm.New(batchPool(pools), az), org: orgID, actor: actor}}
 	for _, s := range strings.Split(*only, ",") {
 		if s = strings.TrimSpace(s); s != "" {
 			opt.Only = append(opt.Only, s)
 		}
 	}
-	rep, err := crmsync.New(pools.Web, client, orgID).Run(ctx, opt)
+	rep, err := crmsync.New(batchPool(pools), client, orgID).Run(ctx, opt)
 	rep.Print(os.Stdout)
 	var down *crmsync.OpsDownError
 	if errors.As(err, &down) && !down.Long() {
@@ -220,12 +220,12 @@ func runCRMTypesBackfill(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	az := authz.New(pools.Web)
+	az := authz.New(batchPool(pools))
 	actor, err := az.SubjectsFor(ctx, orgID, ownerID)
 	if err != nil {
 		return fmt.Errorf("the acting principal for companies made from EmberOps: %w", err)
 	}
-	syncer := crmsync.New(pools.Web, client, orgID)
+	syncer := crmsync.New(batchPool(pools), client, orgID)
 	if *verify {
 		chk, err := syncer.VerifyTypes(ctx)
 		if err != nil {
@@ -243,7 +243,7 @@ func runCRMTypesBackfill(ctx context.Context, args []string) error {
 		fmt.Println("every active Customer and Supplier is matched to a Hearth company that carries the type")
 		return nil
 	}
-	maker := companyMaker{svc: crm.New(pools.Web, az), org: orgID, actor: actor}
+	maker := companyMaker{svc: crm.New(batchPool(pools), az), org: orgID, actor: actor}
 	rep, err := syncer.BackfillTypes(ctx, maker, *write)
 	if rep != nil {
 		rep.Print(os.Stdout)

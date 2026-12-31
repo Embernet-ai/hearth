@@ -296,7 +296,7 @@ func (f filtered) Members(ctx context.Context) ([]clickup.Person, error) {
 // and are not counted.
 func soleOwner(ctx context.Context, pools *pg.Pools) (string, string, error) {
 	var orgs int
-	if err := pools.Web.QueryRow(ctx, `SELECT count(*) FROM orgs WHERE playground_of IS NULL`).Scan(&orgs); err != nil {
+	if err := batchPool(pools).QueryRow(ctx, `SELECT count(*) FROM orgs WHERE playground_of IS NULL`).Scan(&orgs); err != nil {
 		return "", "", fmt.Errorf("count orgs: %w", err)
 	}
 	if orgs != 1 {
