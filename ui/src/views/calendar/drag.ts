@@ -138,7 +138,8 @@ export function installDrag(opts: { here: string }) {
       bar.querySelector('span').textContent = 'Moved "' + u.t + '"';
       bar.querySelector('button').addEventListener('click', async () => {
         const chip = document.createElement('button');
-        Object.assign(chip.dataset, { drag: u.id, t: u.t, p: u.p, n: u.n, all: u.all || undefined });
+        Object.assign(chip.dataset, { drag: u.id, t: u.t || '', p: u.p || '', n: u.n || '' });
+        if (u.all) chip.dataset.all = '1';
         try { await send(chip, u.from, u.to, opts.here, u.scope); } catch (e) { /* the next load shows what is there */ }
         location.reload();
       });
