@@ -28,29 +28,66 @@ type activity struct {
 	TargetType, TargetID                                  string
 }
 
+// activityPage is how many notes and calls one query reads. The whole timeline was one query that sorted every row of two tables with a spill to disk and
+// held its statement open while the rows were handed over, so on a database that had just been moved, with a cold cache, it ran past the web pool's 15
+// second statement limit (hearth-crm-sync, 2026-12-31 11:17Z: "canceling statement due to statement timeout", the timeline pass lost). Each page is a short
+// statement that sorts only its own notes, and the pages follow on from the last note read.
+var activityPage = 2000
+
 func (s *Syncer) activities(ctx context.Context) ([]activity, error) {
+	var out []activity
+	var after *time.Time
+	var afterID string
+	for {
+		page, last, lastID, notes, err := s.activityPage(ctx, after, afterID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, page...)
+		if notes < activityPage {
+			return out, nil
+		}
+		after, afterID = last, lastID
+	}
+}
+
+// activityPage reads the notes after (at, id) with each of their targets, and says how many notes it read and where the last one was.
+func (s *Syncer) activityPage(ctx context.Context, at *time.Time, id string) (out []activity, last *time.Time, lastID string, notes int, err error) {
+	var afterID any
+	if at != nil {
+		afterID = id
+	}
 	rows, err := s.db.Query(ctx, `
 		SELECT a.id::text, a.kind, a.title, a.body, a.occurred_at, coalesce(a.direction, ''), a.disposition,
-		       coalesce(a.duration_ms, 0), coalesce(p.display_name, ''), t.target_type, t.target_id::text
-		FROM crm_activities a
-		JOIN crm_activity_targets t ON t.activity_id = a.id
+		       coalesce(a.duration_ms, 0), coalesce(p.display_name, ''), coalesce(t.target_type, ''), coalesce(t.target_id::text, '')
+		FROM (SELECT * FROM crm_activities
+		      WHERE org_id = $1 AND deleted_at IS NULL AND ($2::timestamptz IS NULL OR (occurred_at, id) > ($2::timestamptz, $3::uuid))
+		      ORDER BY occurred_at, id LIMIT $4) a
+		LEFT JOIN crm_activity_targets t ON t.activity_id = a.id
 		LEFT JOIN principals p ON p.id = a.created_by
-		WHERE a.org_id = $1 AND a.deleted_at IS NULL
-		ORDER BY a.occurred_at, a.id, t.target_type, t.target_id`, s.org)
+		ORDER BY a.occurred_at, a.id, t.target_type, t.target_id`, s.org, at, afterID, activityPage)
 	if err != nil {
-		return nil, fmt.Errorf("crmsync: read timeline: %w", err)
+		return nil, nil, "", 0, fmt.Errorf("crmsync: read timeline: %w", err)
 	}
 	defer rows.Close()
-	var out []activity
+	seen := map[string]bool{}
 	for rows.Next() {
 		var a activity
 		if err := rows.Scan(&a.ID, &a.Kind, &a.Title, &a.Body, &a.At, &a.Direction, &a.Disposition, &a.DurationMS,
 			&a.Author, &a.TargetType, &a.TargetID); err != nil {
-			return nil, err
+			return nil, nil, "", 0, err
 		}
-		out = append(out, a)
+		seen[a.ID] = true
+		t := a.At
+		last, lastID = &t, a.ID
+		if a.TargetType != "" { // a note about nothing is counted, so the pages go on from it, and is not sent
+			out = append(out, a)
+		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, nil, "", 0, fmt.Errorf("crmsync: read timeline: %w", err)
+	}
+	return out, last, lastID, len(seen), nil
 }
 
 // commentHTML is what a note or call looks like in EmberOps: a heading line that says what it was, then the words.
