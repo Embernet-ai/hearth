@@ -18,6 +18,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Embernet-ai/hearth/internal/blocklist"
 	"github.com/Embernet-ai/hearth/internal/mautic"
 	"github.com/Embernet-ai/hearth/internal/mauticsync"
@@ -60,10 +62,11 @@ func runMauticSync(ctx context.Context, args []string) error {
 		}
 	}
 	// The block list rides every run: whoever it covers goes to Mautic marked do not contact, and stays marked.
-	blocks := blocklist.New(pools.Web, nil)
+	db := mauticSyncPool(pools)
+	blocks := blocklist.New(db, nil)
 	mc := mautic.New(site, id, secret)
 	mc.SetBlocks(blocks)
-	rep, err := mauticsync.New(pools.Web, mc, orgID).WithBlocks(blocks).Run(ctx, opt)
+	rep, err := mauticsync.New(db, mc, orgID).WithBlocks(blocks).Run(ctx, opt)
 	rep.Print(os.Stdout)
 	if err != nil {
 		return err
@@ -73,3 +76,9 @@ func runMauticSync(ctx context.Context, args []string) error {
 	}
 	return nil
 }
+
+// mauticSyncPool is the pool the sync reads and writes on. The sync is a batch run under its own CronJob deadline, so it takes the jobs pool, which has no
+// statement timeout, and not the web pool, whose 15 s limit is for requests. On 2026-12-31 the database sat on a volume that stalled for seconds at a time
+// (checkpoints of about 100 buffers took 11 to 33 s) and a plain read of mautic_links, which answers in 6 ms when the disk is quiet, was cancelled with
+// "canceling statement due to statement timeout" on about every third run. A slow disk now slows the run and does not fail it.
+func mauticSyncPool(p *pg.Pools) *pgxpool.Pool { return p.Jobs }
