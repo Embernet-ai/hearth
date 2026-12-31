@@ -90,6 +90,11 @@ type Syncer struct {
 	leadOf map[string]string
 	// limited is a run scoped to named companies, which never touches a deal that belongs to none of them.
 	limited bool
+	// contactsBy is every Hearth contact by company, read in one query for a whole run. Reading them one company at a time was one round trip to the
+	// database for each of about fourteen thousand companies and Leads, and on a slow path to the database that alone took most of the run.
+	contactsBy map[string][]contact
+	// whole is a run over every company, which is the one that reads contacts in one query and keeps its place between runs.
+	whole bool
 }
 
 // all reads every record of a doctype once per run. Asking about thousands of
@@ -539,6 +544,14 @@ func (s *Syncer) companies(ctx context.Context, only []string) ([]company, error
 }
 
 func (s *Syncer) contacts(ctx context.Context, companyID string) ([]contact, error) {
+	if s.whole {
+		if s.contactsBy == nil {
+			if err := s.loadContacts(ctx); err != nil {
+				return nil, err
+			}
+		}
+		return s.contactsBy[companyID], nil
+	}
 	rows, err := s.db.Query(ctx, `SELECT c.id::text, c.name, c.email, c.phone, c.title, c.notes,
 		       coalesce((SELECT p.display_name FROM principals p WHERE p.id = c.owner_id), ''), c.marketing_opt_out_at IS NOT NULL
 		FROM contacts c WHERE c.org_id=$1 AND c.company_id=$2 AND c.deleted_at IS NULL ORDER BY c.name, c.id`, s.org, companyID)
@@ -590,6 +603,7 @@ func fetch(ctx context.Context, ops Ops, dt, id string) (emberops.Row, bool, err
 func (s *Syncer) Run(ctx context.Context, o Options) (*Report, error) {
 	rep := &Report{Write: o.Write}
 	s.idx, s.byID, s.adopted, s.mine, s.leadOf = nil, nil, nil, nil, map[string]string{}
+	s.contactsBy, s.whole = nil, len(o.Only) == 0 && !o.Show && !o.Remove
 	s.prospects = o.Prospects
 	s.progress, s.began = o.Progress, time.Now()
 	s.zone = nil
@@ -611,8 +625,42 @@ func (s *Syncer) Run(ctx context.Context, o Options) (*Report, error) {
 		return rep, err
 	}
 	s.say("%d companies to go through", len(cos))
-	for i, c := range cos {
+	// A whole, writing run keeps its place: when it is stopped at its deadline it writes down where it was, and the next run takes up from there instead of
+	// going over the same companies again. Without that, a run that needs longer than its deadline (a slow database, EmberOps answering slowly) stops at
+	// the same place every hour and never reaches the end.
+	keep := o.Write && s.whole
+	var resume place
+	if keep {
+		resume = s.loadPlace(ctx)
+	}
+	start := 0
+	switch resume.Step {
+	case placeCompanies:
+		if start = indexOfCompany(cos, resume.CompanyID); start < 0 {
+			start, resume = 0, place{}
+		}
+	case placeLeads:
+		// the companies and the deals were finished by the run that stopped, so this one goes straight to the people of the Leads
+		if indexOfCompany(cos, resume.CompanyID) >= 0 {
+			start = len(cos)
+		} else {
+			resume = place{}
+		}
+	}
+	if start > 0 {
+		s.say("taking up where the last run stopped: %s, company %d of %d", resume.Step, start, len(cos))
+	}
+	for i := start; i < len(cos); i++ {
+		c := cos[i]
 		if err := ctx.Err(); err != nil {
+			if keep {
+				// the company before this one may have been cut off in the middle, so the next run takes up there
+				at := c.ID
+				if i > start {
+					at = cos[i-1].ID
+				}
+				s.savePlace(ctx, placeCompanies, at)
+			}
 			return rep, fmt.Errorf("crmsync: stopped after %d of %d companies: %w", i, len(cos), err)
 		}
 		if i > 0 && i%500 == 0 {
@@ -628,7 +676,11 @@ func (s *Syncer) Run(ctx context.Context, o Options) (*Report, error) {
 		}
 		s.company(ctx, rep, c, o.Write)
 	}
-	if o.Deals && !o.Show && !o.Remove {
+	if start > 0 {
+		// the companies before the place this run took up were done by an earlier run, so the Leads they made are read back, not made again
+		s.rebuildLeads(ctx, cos[:start])
+	}
+	if o.Deals && !o.Show && !o.Remove && resume.Step != placeLeads {
 		s.say("deals")
 		s.limited = len(o.Only) > 0
 		s.syncDeals(ctx, rep, cos, o.Write)
@@ -646,7 +698,19 @@ func (s *Syncer) Run(ctx context.Context, o Options) (*Report, error) {
 			return rep, err
 		}
 		s.say("people of leads")
-		s.leadContacts(ctx, rep, cos, o.Write)
+		from := 0
+		if resume.Step == placeLeads {
+			from = indexOfCompany(cos, resume.CompanyID)
+		}
+		if stopped := s.leadContacts(ctx, rep, cos, o.Write, from); stopped != "" {
+			if keep {
+				s.savePlace(ctx, placeLeads, stopped)
+			}
+			return rep, fmt.Errorf("crmsync: stopped in the people of leads before company %d of %d: %w", indexOfCompany(cos, stopped), len(cos), ctx.Err())
+		}
+		if keep {
+			s.clearPlace(ctx)
+		}
 	}
 	if !o.Show && !o.Remove && len(o.Only) == 0 {
 		if err := cut("phone contacts"); err != nil {
