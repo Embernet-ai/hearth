@@ -39,6 +39,14 @@ reject "that Job is not a hook, so a stuck mount cannot block an upgrade" "$bind
 expect "that Job gives up on its own" "$bind" 'activeDeadlineSeconds: 240'
 reject "no hook in the chart waits on the backup volume" "$(render | grep -B8 -A20 'helm.sh/hook' | grep -E 'claimName: hearth-backups')" 'claimName'
 
+# The backups claim: empty renders the chart's own, a named claim replaces it everywhere and the chart stops making one.
+reject "the default backup claim is still the chart's own" "$(render | awk 'BEGIN{RS="\n---\n"} /kind: CronJob/ && /component: backup/')" 'claimName: moved-backups'
+named=$(render --set backup.persistence.existingClaim=moved-backups)
+expect "a named backups claim reaches the nightly job" "$(awk 'BEGIN{RS="\n---\n"} /kind: CronJob/ && /component: backup/' <<<"$named")" 'claimName: moved-backups'
+expect "a named backups claim reaches the bind job" "$(awk 'BEGIN{RS="\n---\n"} /name: hearth-backup-bind-r/' <<<"$named")" 'claimName: moved-backups'
+reject "a named backups claim means the chart makes no claim of its own" "$(awk 'BEGIN{RS="\n---\n"} /kind: PersistentVolumeClaim/ && /name: hearth-backups$/' <<<"$named")" 'PersistentVolumeClaim'
+expect "the default still makes the chart's claim" "$(render | awk 'BEGIN{RS="\n---\n"} /kind: PersistentVolumeClaim/')" 'name: hearth-backups$'
+
 # The backup pods take their own placement, so a node whose volume attachment is stuck cannot keep the nightly from running.
 placed=$(render --set backup.nodeSelector.kubernetes\\.io/hostname=embernet003 --set backup.second.enabled=true)
 for k in 'kind: CronJob' 'name: hearth-backup-bind-r' 'name: hearth-backup-second-bind-r'; do

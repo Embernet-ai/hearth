@@ -414,3 +414,11 @@ settings, and with neither installed it runs as before. */}}
 {{- end -}}
 {{- toJson $found -}}
 {{- end }}
+
+{{/*
+The claim the nightly backup writes to and its bind Job mounts. backup.persistence.existingClaim names one made elsewhere (a volume moved to a new claim, an NFS share);
+empty is the chart's own claim, <release>-backups, as it has always been.
+*/}}
+{{- define "hearth.backupClaim" -}}
+{{- .Values.backup.persistence.existingClaim | default (printf "%s-backups" (include "hearth.fullname" .)) -}}
+{{- end }}

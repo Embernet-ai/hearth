@@ -140,7 +140,7 @@ spec:
           volumes:
             - name: backups
               persistentVolumeClaim:
-                claimName: {{ include "hearth.fullname" . }}-backups
+                claimName: {{ include "hearth.backupClaim" . }}
             {{- if .Values.backup.second.enabled }}
             - name: backups-second
               persistentVolumeClaim:
@@ -149,6 +149,7 @@ spec:
             # See the /tmp mount above. Scratch only, never the archive itself.
             - name: tmp
               emptyDir: {}
+{{- if not .Values.backup.persistence.existingClaim }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -171,6 +172,7 @@ spec:
   resources:
     requests:
       storage: {{ .Values.backup.persistence.size }}
+{{- end }}
 {{- if and .Values.backup.second.enabled (not .Values.backup.second.existingClaim) }}
 ---
 # The second location for the nightly archive: a volume of its own, so losing the first one does not lose the backups. Point it at a
