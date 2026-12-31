@@ -15,12 +15,18 @@ type Check struct {
 	// must have its own timeout, because a readiness probe that hangs is worse
 	// than one that fails.
 	Probe func(r *http.Request) error
+	// Optional marks a dependency the app can run without, one whose loss costs a feature and not the whole app (the object store: files
+	// stop, sign-in, tasks, chat and the calendar go on). A failing optional check never fails /readyz, so Kubernetes keeps sending traffic
+	// to the pod; it is still reported by name in both responses and fails /readyz/full, which is what an alert watches, so an outage is never hidden.
+	Optional bool
 }
 
 type healthResponse struct {
 	Status string            `json:"status"`
 	Build  buildinfo.Info    `json:"build"`
 	Checks map[string]string `json:"checks,omitempty"`
+	// Degraded names the optional dependencies that are down. Empty when everything answers.
+	Degraded []string `json:"degraded,omitempty"`
 }
 
 // Health serves liveness and readiness.
@@ -38,22 +44,49 @@ func Health(checks ...Check) http.Handler {
 		})
 	})
 
-	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		results := make(map[string]string, len(checks))
-		status, code := "ok", http.StatusOK
+	// run asks every check. required is whether a required one failed; degraded lists the optional ones that did.
+	run := func(r *http.Request) (results map[string]string, required bool, degraded []string) {
+		results = make(map[string]string, len(checks))
 		for _, c := range checks {
 			if err := c.Probe(r); err != nil {
 				results[c.Name] = err.Error()
-				status, code = "degraded", http.StatusServiceUnavailable
+				if c.Optional {
+					degraded = append(degraded, c.Name)
+				} else {
+					required = true
+				}
 				continue
 			}
 			results[c.Name] = "ok"
 		}
-		writeJSON(w, code, healthResponse{
-			Status: status,
-			Build:  buildinfo.Get(),
-			Checks: results,
-		})
+		return results, required, degraded
+	}
+	answer := func(w http.ResponseWriter, results map[string]string, code int, degraded []string) {
+		status := "ok"
+		if code != http.StatusOK {
+			status = "degraded"
+		}
+		writeJSON(w, code, healthResponse{Status: status, Build: buildinfo.Get(), Checks: results, Degraded: degraded})
+	}
+
+	// Readiness: only what the app cannot run without. Optional dependencies are reported and never fail it.
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		results, required, degraded := run(r)
+		code := http.StatusOK
+		if required {
+			code = http.StatusServiceUnavailable
+		}
+		answer(w, results, code, degraded)
+	})
+
+	// Full health: fails when anything is down, optional dependencies included. Not a probe of Kubernetes: the alert reads this one.
+	mux.HandleFunc("GET /readyz/full", func(w http.ResponseWriter, r *http.Request) {
+		results, required, degraded := run(r)
+		code := http.StatusOK
+		if required || len(degraded) > 0 {
+			code = http.StatusServiceUnavailable
+		}
+		answer(w, results, code, degraded)
 	})
 
 	return mux

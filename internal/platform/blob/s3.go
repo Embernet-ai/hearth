@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"net/url"
+	"sync/atomic"
 	"time"
 
 	"github.com/minio/minio-go/v7"
@@ -26,6 +29,49 @@ type s3Backend struct {
 	public   *minio.Client
 	bucket   string
 	endpoint string
+	region   string
+	// ready is true once the bucket is known to exist. It is false only when the store was away at open (Config.AllowDown); Probe then finishes the job.
+	ready atomic.Bool
+}
+
+// dialTimeout is how long a connection to the store may take. The store is in the same cluster, so a connection that takes longer is a store that is
+// away, and a person waiting on a page should be told so quickly rather than after the system's default of minutes.
+const dialTimeout = 3 * time.Second
+
+func newTransport() *http.Transport {
+	return &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext,
+		MaxIdleConns:          100,
+		MaxIdleConnsPerHost:   20,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		ExpectContinueTimeout: time.Second,
+		DisableCompression:    true,
+	}
+}
+
+// s3Down turns a failure to reach the store (refused, timed out, reset, an answer of 5xx) into ErrUnavailable and leaves any other error as it is.
+func s3Down(err error) error {
+	if err == nil || errors.Is(err, ErrUnavailable) {
+		return err
+	}
+	if errors.Is(err, context.Canceled) {
+		return err
+	}
+	if r := minio.ToErrorResponse(err); r.Code != "" || r.StatusCode != 0 {
+		if r.StatusCode >= 500 {
+			return Unavailable(err)
+		}
+		return err
+	}
+	var ne net.Error
+	// Only a failure to reach the store counts. A caller's own deadline or a body that failed to read is not the store's, and the Store confirms with
+	// a probe of its own before it turns files off for everybody.
+	if errors.As(err, &ne) {
+		return Unavailable(err)
+	}
+	return err
 }
 
 func openS3(ctx context.Context, cfg Config, name string) (*s3Backend, error) {
@@ -47,7 +93,7 @@ func openS3(ctx context.Context, cfg Config, name string) (*s3Backend, error) {
 	}
 
 	internal, err := minio.New(cfg.Endpoint, &minio.Options{
-		Creds: creds, Secure: cfg.UseSSL, Region: cfg.Region, BucketLookup: lookup,
+		Creds: creds, Secure: cfg.UseSSL, Region: cfg.Region, BucketLookup: lookup, Transport: newTransport(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("blob: internal client: %w", err)
@@ -64,18 +110,41 @@ func openS3(ctx context.Context, cfg Config, name string) (*s3Backend, error) {
 		return nil, fmt.Errorf("blob: public client: %w", err)
 	}
 
-	s := &s3Backend{name: name, internal: internal, public: public, bucket: cfg.Bucket, endpoint: cfg.Endpoint}
+	s := &s3Backend{name: name, internal: internal, public: public, bucket: cfg.Bucket, endpoint: cfg.Endpoint, region: cfg.Region}
 
-	exists, err := internal.BucketExists(ctx, cfg.Bucket)
-	if err != nil {
-		return nil, fmt.Errorf("blob: reach object store at %s: %w", cfg.Endpoint, err)
+	// The SDK retries a refused connection for several seconds. A caller that accepts a store being away does not wait for that at start.
+	ectx := ctx
+	if cfg.AllowDown {
+		var cancel context.CancelFunc
+		ectx, cancel = context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
 	}
-	if !exists {
-		if err := internal.MakeBucket(ctx, cfg.Bucket, minio.MakeBucketOptions{Region: cfg.Region}); err != nil {
-			return nil, fmt.Errorf("blob: create bucket %s: %w", cfg.Bucket, err)
+	if err := s.ensureBucket(ectx); err != nil {
+		// A store that is away is not a reason to refuse to start, when the caller said so: everything that is not a file can still be served.
+		if cfg.AllowDown && errors.Is(err, ErrUnavailable) {
+			return s, nil
 		}
+		return nil, err
 	}
 	return s, nil
+}
+
+// ensureBucket checks the bucket and makes it when it is missing. Once it has succeeded it does nothing again.
+func (s *s3Backend) ensureBucket(ctx context.Context) error {
+	if s.ready.Load() {
+		return nil
+	}
+	exists, err := s.internal.BucketExists(ctx, s.bucket)
+	if err != nil {
+		return fmt.Errorf("blob: reach object store at %s: %w", s.endpoint, s3Down(err))
+	}
+	if !exists {
+		if err := s.internal.MakeBucket(ctx, s.bucket, minio.MakeBucketOptions{Region: s.region}); err != nil {
+			return fmt.Errorf("blob: create bucket %s: %w", s.bucket, s3Down(err))
+		}
+	}
+	s.ready.Store(true)
+	return nil
 }
 
 func (s *s3Backend) Name() string     { return s.name }
@@ -86,7 +155,7 @@ func (s *s3Backend) Put(ctx context.Context, key string, r io.Reader, size int64
 	info, err := s.internal.PutObject(ctx, s.bucket, key, r, size,
 		minio.PutObjectOptions{ContentType: contentType})
 	if err != nil {
-		return 0, err
+		return 0, s3Down(err)
 	}
 	return info.Size, nil
 }
@@ -94,13 +163,13 @@ func (s *s3Backend) Put(ctx context.Context, key string, r io.Reader, size int64
 func (s *s3Backend) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	obj, err := s.internal.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
 	if err != nil {
-		return nil, err
+		return nil, s3Down(err)
 	}
 	// GetObject is lazy and returns no error for a missing key until first
 	// read, so stat here to fail at the point the caller can handle it.
 	if _, err := obj.Stat(); err != nil {
 		_ = obj.Close()
-		return nil, s3Err(err)
+		return nil, s3Down(s3Err(err))
 	}
 	return obj, nil
 }
@@ -108,7 +177,7 @@ func (s *s3Backend) Get(ctx context.Context, key string) (io.ReadCloser, error) 
 func (s *s3Backend) Stat(ctx context.Context, key string) (Object, error) {
 	info, err := s.internal.StatObject(ctx, s.bucket, key, minio.StatObjectOptions{})
 	if err != nil {
-		return Object{}, s3Err(err)
+		return Object{}, s3Down(s3Err(err))
 	}
 	return Object{Key: key, Size: info.Size, ETag: info.ETag, ContentType: info.ContentType}, nil
 }
@@ -121,7 +190,7 @@ func s3Err(err error) error {
 }
 
 func (s *s3Backend) Remove(ctx context.Context, key string) error {
-	return s.internal.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{})
+	return s3Down(s.internal.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{}))
 }
 
 // PresignGet is always signed against the public endpoint.
@@ -142,14 +211,17 @@ func (s *s3Backend) PresignPut(ctx context.Context, key string, ttl time.Duratio
 }
 
 func (s *s3Backend) Probe(ctx context.Context) error {
+	if err := s.ensureBucket(ctx); err != nil {
+		return err
+	}
 	_, err := s.internal.BucketExists(ctx, s.bucket)
-	return err
+	return s3Down(err)
 }
 
 func (s *s3Backend) List(ctx context.Context, fn func(Object) error) error {
 	for obj := range s.internal.ListObjects(ctx, s.bucket, minio.ListObjectsOptions{Recursive: true}) {
 		if obj.Err != nil {
-			return obj.Err
+			return s3Down(obj.Err)
 		}
 		if err := fn(Object{Key: obj.Key, Size: obj.Size, ETag: obj.ETag}); err != nil {
 			return err

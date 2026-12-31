@@ -16,6 +16,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/notify"
+	"github.com/Embernet-ai/hearth/internal/platform/blob"
 	"github.com/Embernet-ai/hearth/internal/quicknotes"
 )
 
@@ -269,6 +270,10 @@ func (s *Server) postNoteFile(w http.ResponseWriter, r *http.Request) {
 	}
 	stored, err := s.files.Upload(r.Context(), id.OrgID, id.PrincipalID, hdr.Filename, ct, int64(len(data)), bytes.NewReader(data))
 	if err != nil {
+		if filesAway(err) {
+			s.writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": blob.UnavailableMessage})
+			return
+		}
 		s.log.Error("note file", "error", err)
 		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the file could not be kept"})
 		return

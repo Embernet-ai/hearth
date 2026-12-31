@@ -280,6 +280,8 @@ func (r *runner) checkHealth() string {
 
 	r.check("deployment is ready", resp.StatusCode == 200 && h.Status == "ok",
 		fmt.Sprintf("status=%s checks=%v", h.Status, h.Checks))
+	// Readiness no longer waits on the object store, so a deployment whose file storage is away reads ready. Acceptance still wants it up.
+	r.check("object store answers", h.Checks["object-store"] == "ok", fmt.Sprintf("checks=%v", h.Checks))
 
 	// A development build must never be what is deployed. Checking the running
 	// artifact beats grepping the source, because the source is not what ships.
