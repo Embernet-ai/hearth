@@ -36,6 +36,8 @@ reject "a chart that turns the wait off renders no preStop" "$(render --set roll
 bind=$(render | awk 'BEGIN{RS="\n---\n"} /kind: Job/ && /name: hearth-backup-bind/')
 expect "the backup volume's first-use Job is rendered" "$bind" 'name: hearth-backup-bind-r'
 reject "that Job is not a hook, so a stuck mount cannot block an upgrade" "$bind" 'helm.sh/hook'
+expect "that Job clears itself a day after it ends" "$bind" 'ttlSecondsAfterFinished: 86400'
+expect "the second volume's bind Job clears itself too" "$(render --set backup.second.enabled=true | awk 'BEGIN{RS="\n---\n"} /kind: Job/ && /name: hearth-backup-second-bind-r/')" 'ttlSecondsAfterFinished: 86400'
 expect "that Job gives up on its own" "$bind" 'activeDeadlineSeconds: 240'
 reject "no hook in the chart waits on the backup volume" "$(render | grep -B8 -A20 'helm.sh/hook' | grep -E 'claimName: hearth-backups')" 'claimName'
 
