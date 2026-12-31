@@ -894,7 +894,7 @@ func run() error {
 	// stores the pages use.
 	davPW := dav.NewPasswords(pools.Web)
 	davShare, _ := set.Calendar.(calendar.Sharing)
-	davServer := dav.New(pools.Web, davPW, set.Calendar, davShare, set.CRM, azSvc, log)
+	davServer := dav.New(pools.Web, davPW, set.Calendar, davShare, set.CRM, azSvc, log).WithBearer(apiSvc)
 	site, err := web.New(web.Deps{
 		KBBase:  kbBase,
 		Mailbox: mailboxSvc, Assistant: aiSvc, Notebook: notebookSvc, AssistantKeySet: cfg.AssistantAPIKey != "", AssistantAudit: aiAudit,
@@ -1713,4 +1713,7 @@ func pictureSyncer(vs *vordsync.Service) web.PictureSyncer {
 // also asks for the comments on the file, the spelling dictionary, the building blocks and the scripts of the file, and a path left off this list answers
 // those with the sign-in page, which the editor reads as "your sign-in ended" and stops editing (a new document opened from an assistant in Halyard showed it).
 var editorBearerPaths = []string{"/write/", "/sheets/", "/slides/", "/collab/", "/documents/", "/events", "/search/", "/files/", "/chat",
-	"/comments/", "/dictionary.json", "/doc-blocks.json", "/scripts/"}
+	"/comments/", "/dictionary.json", "/doc-blocks.json", "/scripts/",
+	// the calendar page and everything it posts to: add, change and delete an event (this one, the following, all), answer an invitation, find a time
+	// (/calendar/freebusy), colours, sharing and the executive views. A write method still needs a write token, and every call acts as the token's owner only.
+	"/calendar"}
