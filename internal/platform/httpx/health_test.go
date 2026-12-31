@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/Embernet-ai/hearth/internal/platform/httpx"
 )
@@ -84,5 +85,32 @@ func TestReadinessFollowsTheStoreBackWithNoRestart(t *testing.T) {
 	away = false
 	if code, body := readBody(t, h, "/readyz/full"); code != http.StatusOK || body["degraded"] != nil {
 		t.Fatalf("after it returns: want 200 clean, got %d %v", code, body)
+	}
+}
+
+func TestReadyzNeverWaitsOnASlowOptionalDependency(t *testing.T) {
+	// A file store that answers in two seconds: the kubelet gives readiness one. /readyz reads the quick state and answers at once, still names the
+	// dependency as down, and /readyz/full is the one that asks it live.
+	slow := httpx.Health(
+		httpx.Check{Name: "postgres", Probe: func(*http.Request) error { return nil }},
+		httpx.Check{Name: "object-store", Optional: true,
+			Probe: func(*http.Request) error { time.Sleep(2 * time.Second); return nil },
+			Quick: func() error { return errors.New("object store unreachable") }},
+	)
+	start := time.Now()
+	code, body := readBody(t, slow, "/readyz")
+	if time.Since(start) > 500*time.Millisecond {
+		t.Fatalf("/readyz waited %s on an optional dependency", time.Since(start))
+	}
+	if code != http.StatusOK {
+		t.Fatalf("/readyz with only the optional dependency down: want 200, got %d", code)
+	}
+	if d, _ := body["degraded"].([]any); len(d) != 1 || d[0] != "object-store" {
+		t.Fatalf("the outage must still be named: %v", body["degraded"])
+	}
+	start = time.Now()
+	code, _ = readBody(t, slow, "/readyz/full")
+	if code != http.StatusOK || time.Since(start) < 2*time.Second {
+		t.Fatalf("/readyz/full asks the dependency live: got %d after %s", code, time.Since(start))
 	}
 }

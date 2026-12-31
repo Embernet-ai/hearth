@@ -63,5 +63,5 @@ spec:
       volumes:
         - name: backups
           persistentVolumeClaim:
-            claimName: {{ include "hearth.fullname" . }}-backups
+            claimName: {{ include "hearth.backupClaim" . }}
 {{- end }}

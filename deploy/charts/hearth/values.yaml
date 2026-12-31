@@ -30,7 +30,7 @@ fullnameOverride: ""
 # probe reports healthy. That failure is completely silent and has happened once.
 image:
   repository: ghcr.io/embernet-ai/hearth-community
-  tag: "2.56.109"
+  tag: "2.56.110"
   pullPolicy: Always
   # Not needed for the default image, which is public. Set it only if you pull from a private mirror.
   pullSecrets: []
@@ -861,6 +861,9 @@ backup:
   # a volume.
   fsGroup: 65532
   persistence:
+    # The name of a claim that already exists, for the nightly backup to write to instead of this chart's own <release>-backups. Empty keeps the
+    # chart's claim, made and kept as before. When set the chart makes no claim, so size and storageClass below are not used.
+    existingClaim: ""
     # An archive carries the object store as well as Postgres, so one is the size of both: 3.4 GB on Fireball's own
     # Hearth, and `keep` of them are held. 20Gi held fourteen small ones and filled on 2026-12-03, after which the
     # nightly died writing and left nothing. Fourteen archives of that size need about 48 GB, so this leaves room to
