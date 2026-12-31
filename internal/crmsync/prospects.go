@@ -55,13 +55,26 @@ func (s *Syncer) prospect(ctx context.Context, rep *Report, c company, write boo
 }
 
 // leadContacts sends the people of every company that is a Lead this run.
-func (s *Syncer) leadContacts(ctx context.Context, rep *Report, cos []company, write bool) {
+//
+// It starts at company number from, and returns the id of the company to take up with when its context ended (a run past its deadline), or "" when it
+// went through them all.
+func (s *Syncer) leadContacts(ctx context.Context, rep *Report, cos []company, write bool, from int) string {
 	// The people list was read before the Leads were saved, and saving a Lead makes a Contact of its own, so read
 	// it again before looking for matches.
 	delete(s.idx, "Contact")
 	delete(s.byID, "Contact")
 	s.mine = nil
-	for _, c := range cos {
+	s.contactsBy = nil
+	for i := from; i < len(cos); i++ {
+		c := cos[i]
+		if ctx.Err() != nil {
+			// Not a failure of any company: the run is out of time. The company before this one may have been cut off in the middle (its person looked up and
+			// not yet sent), so the next run takes up there; a company sent twice is "same" the second time, and one never sent would stay unsent.
+			if i > from {
+				return cos[i-1].ID
+			}
+			return c.ID
+		}
 		if _, ok := s.leadOf[c.ID]; !ok || len(c.Roles) > 0 {
 			continue
 		}
@@ -72,6 +85,7 @@ func (s *Syncer) leadContacts(ctx context.Context, rep *Report, cos []company, w
 		}
 		s.people(ctx, rep, c, cts, "lead", write)
 	}
+	return ""
 }
 
 // fromOps handles the Customers and Suppliers EmberOps has that carry no Hearth id: each is matched to the Hearth
