@@ -285,6 +285,13 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 				return nil, lastErr
 			}
 			continue
+		case write && !repeatable && bareServerErrorPage(resp.StatusCode, b):
+			// The page comes from the web server before Frappe's handler runs, so the write never happened and sending it again cannot repeat it.
+			lastErr = parseError(resp.StatusCode, path, b)
+			if c.sleep(ctx, attempt) != nil {
+				return nil, lastErr
+			}
+			continue
 		case !write && (resp.StatusCode == 429 || resp.StatusCode == 500 || resp.StatusCode == 502 || resp.StatusCode == 503 || resp.StatusCode == 504):
 			lastErr = parseError(resp.StatusCode, path, b)
 			if c.sleep(ctx, attempt) != nil {
@@ -399,6 +406,12 @@ func transientWrite(status int, body []byte) bool {
 			(strings.Contains(b, "<title>Internal Server Error</title>") && !strings.Contains(b, "exc_type"))
 	}
 	return false
+}
+
+// bareServerErrorPage reports a 500 that is the web server's plain error page and not a Frappe answer (which is JSON with an exc_type).
+func bareServerErrorPage(status int, body []byte) bool {
+	b := string(body)
+	return status == 500 && strings.Contains(b, "<title>Internal Server Error</title>") && !strings.Contains(b, "exc_type")
 }
 
 func isReadCall(method, path string) bool {

@@ -69,3 +69,22 @@ func TestAnUpsertThatEmberOpsRefusesIsNotRepeatedAndAnInsertNeverIs(t *testing.T
 		t.Errorf("an insert was sent %d times, want 1", n.Load())
 	}
 }
+
+// The same bare page on an update or an insert never reached Frappe's handler, so those are sent again too.
+func TestAnUpdateAndAnInsertSurviveTheBareServerErrorPage(t *testing.T) {
+	page := "<html>\n  <head>\n    <title>Internal Server Error</title>\n  </head>\n  <body>\n    <h1><p>Internal Server Error</p></h1>\n  </body>\n</html>"
+	c, n := retryServer(t, 2, http.StatusInternalServerError, page)
+	if _, err := c.Update(context.Background(), "Customer", "CUST-1", map[string]any{"disabled": 1}); err != nil {
+		t.Fatalf("update after the bare page: %v", err)
+	}
+	if n.Load() != 3 {
+		t.Errorf("%d calls, want 3", n.Load())
+	}
+	c, n = retryServer(t, 9, http.StatusInternalServerError, `{"exc_type":"ValidationError","exception":"x"}`)
+	if _, err := c.Insert(context.Background(), "Task", map[string]any{"subject": "x"}); err == nil {
+		t.Fatal("a Frappe 500 on an insert must fail")
+	}
+	if n.Load() != 1 {
+		t.Errorf("a Frappe 500 on an insert was sent %d times, want 1", n.Load())
+	}
+}
