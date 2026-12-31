@@ -47,7 +47,7 @@ func (c *countingOps) GetByHearthID(ctx context.Context, doctype, id string) (em
 	return c.Ops.GetByHearthID(ctx, doctype, id)
 }
 
-func placeFixture(t *testing.T, people int) (ctx context.Context, exec func(string, ...any), org string, contacts []string, ops *emberops.Client, db *pgxpool.Pool, count func(string) int) {
+func placeFixture(t *testing.T, people int) (ctx context.Context, exec func(string, ...any), org string, contacts []string, ops *emberops.Client, db *pgxpool.Pool, f *fake.Frappe, count func(string) int) {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
@@ -89,7 +89,7 @@ func placeFixture(t *testing.T, people int) (ctx context.Context, exec func(stri
 		exec(`INSERT INTO contacts (id, org_id, company_id, name, email, created_by) VALUES ($1,$2,$3,$4,$5,$6)`, ct, org, co, "Person "+string(rune('A'+i)), "x"+string(rune('a'+i))+"@p.example", who)
 		contacts = append(contacts, ct)
 	}
-	f := fake.New(map[string]string{"svc": "svc@example.com"})
+	f = fake.New(map[string]string{"svc": "svc@example.com"})
 	t.Cleanup(f.Close)
 	u, _ := url.Parse(f.URL)
 	ops = emberops.New(emberops.Config{BaseURL: u, Service: emberops.StaticToken("svc")})
@@ -104,7 +104,7 @@ func placeFixture(t *testing.T, people int) (ctx context.Context, exec func(stri
 }
 
 func TestARunStoppedAtItsDeadlineIsTakenUpWhereItStopped(t *testing.T) {
-	ctx, _, org, contacts, ops, db, count := placeFixture(t, 12)
+	ctx, _, org, contacts, ops, db, _, count := placeFixture(t, 12)
 	counting := &countingOps{Ops: ops, reads: map[string]int{}, stopAfter: 5}
 
 	// Run 1 is stopped, as its deadline would stop it, once five people have been looked at.
@@ -144,7 +144,7 @@ func TestARunStoppedAtItsDeadlineIsTakenUpWhereItStopped(t *testing.T) {
 }
 
 func TestAPlaceTooOldIsNotUsed(t *testing.T) {
-	ctx, exec, org, contacts, ops, db, count := placeFixture(t, 6)
+	ctx, exec, org, contacts, ops, db, _, count := placeFixture(t, 6)
 	counting := &countingOps{Ops: ops, reads: map[string]int{}, stopAfter: 3}
 	runCtx, cancel := context.WithCancel(ctx)
 	counting.stop = cancel
