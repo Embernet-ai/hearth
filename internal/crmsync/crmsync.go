@@ -625,6 +625,12 @@ func (s *Syncer) Run(ctx context.Context, o Options) (*Report, error) {
 	if (o.Remove || o.Show) && len(o.Only) == 0 {
 		return rep, errors.New("crmsync: removing or showing needs the company ids to act on, and nothing else")
 	}
+	if o.Write && s.whole {
+		// A run that cannot reach EmberOps ends here, in seconds, and keeps its place (opsdown.go).
+		if err := s.checkOps(ctx); err != nil {
+			return rep, err
+		}
+	}
 	cos, err := s.companies(ctx, o.Only)
 	if err != nil {
 		return rep, err

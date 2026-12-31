@@ -115,6 +115,13 @@ func runCRMSync(ctx context.Context, args []string) error {
 	}
 	rep, err := crmsync.New(pools.Web, client, orgID).Run(ctx, opt)
 	rep.Print(os.Stdout)
+	var down *crmsync.OpsDownError
+	if errors.As(err, &down) && !down.Long() {
+		// EmberOps is away, and has been for less than three hours: a known outage. The run did nothing, kept its place and ends cleanly so nobody is paged;
+		// the same outage past three hours fails the run, so it shows.
+		fmt.Println(down.Error())
+		return nil
+	}
 	if err != nil {
 		return crmStopped(ctx, deadline, &step, err)
 	}
