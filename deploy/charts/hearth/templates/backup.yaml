@@ -214,6 +214,8 @@ metadata:
 spec:
   backoffLimit: 3
   activeDeadlineSeconds: 240
+  # Gone a day after it ends, so a finished or failed bind Job does not sit in the namespace until the next upgrade replaces it.
+  ttlSecondsAfterFinished: 86400
   template:
     metadata:
       labels:
