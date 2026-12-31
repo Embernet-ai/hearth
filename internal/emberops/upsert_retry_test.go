@@ -70,21 +70,29 @@ func TestAnUpsertThatEmberOpsRefusesIsNotRepeatedAndAnInsertNeverIs(t *testing.T
 	}
 }
 
-// The same bare page on an update or an insert never reached Frappe's handler, so those are sent again too.
-func TestAnUpdateAndAnInsertSurviveTheBareServerErrorPage(t *testing.T) {
+// The bare page can come after Frappe committed the write (an exception in application() after sync_database() reaches gunicorn), so only a write that sets
+// fields is sent again. An insert gets the page once and fails, so it can never make a second record.
+func TestAnUpdateIsSentAgainOnTheBarePageAndAnInsertIsNot(t *testing.T) {
 	page := "<html>\n  <head>\n    <title>Internal Server Error</title>\n  </head>\n  <body>\n    <h1><p>Internal Server Error</p></h1>\n  </body>\n</html>"
 	c, n := retryServer(t, 2, http.StatusInternalServerError, page)
 	if _, err := c.Update(context.Background(), "Customer", "CUST-1", map[string]any{"disabled": 1}); err != nil {
 		t.Fatalf("update after the bare page: %v", err)
 	}
 	if n.Load() != 3 {
-		t.Errorf("%d calls, want 3", n.Load())
+		t.Errorf("update: %d calls, want 3", n.Load())
 	}
-	c, n = retryServer(t, 9, http.StatusInternalServerError, `{"exc_type":"ValidationError","exception":"x"}`)
+	c, n = retryServer(t, 9, http.StatusInternalServerError, page)
 	if _, err := c.Insert(context.Background(), "Task", map[string]any{"subject": "x"}); err == nil {
-		t.Fatal("a Frappe 500 on an insert must fail")
+		t.Fatal("an insert that got the bare page must fail, not be resent")
 	}
 	if n.Load() != 1 {
-		t.Errorf("a Frappe 500 on an insert was sent %d times, want 1", n.Load())
+		t.Errorf("insert: sent %d times, want 1", n.Load())
+	}
+	c, n = retryServer(t, 9, http.StatusInternalServerError, `{"exc_type":"ValidationError","exception":"x"}`)
+	if err := c.Delete(context.Background(), "Task", "T-1"); err == nil {
+		t.Fatal("a delete that got a Frappe 500 must fail")
+	}
+	if n.Load() != 1 {
+		t.Errorf("delete: sent %d times, want 1", n.Load())
 	}
 }

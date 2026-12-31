@@ -285,8 +285,9 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 				return nil, lastErr
 			}
 			continue
-		case write && !repeatable && bareServerErrorPage(resp.StatusCode, b):
-			// The page comes from the web server before Frappe's handler runs, so the write never happened and sending it again cannot repeat it.
+		case method == http.MethodPut && bareServerErrorPage(resp.StatusCode, b):
+			// The same page can reach us before Frappe's handler runs or after its commit (gunicorn answers it for any exception that escapes application()), so only a
+			// write that sets fields is sent again: it leaves the same record either way. An insert is never resent, a second send could make a second record.
 			lastErr = parseError(resp.StatusCode, path, b)
 			if c.sleep(ctx, attempt) != nil {
 				return nil, lastErr
