@@ -467,6 +467,9 @@ func (c calendarNotifier) Tell(ctx context.Context, note cal.Note) {
 	case cal.NoteAnswer:
 		reason, title = notify.ReasonAnswered, note.Title+": "+note.Answer
 		excerpt = when
+	case cal.NoteReminder:
+		reason, title = notify.ReasonDueSoon, note.Title+" starts at "+note.At.Format("15:04")
+		excerpt = note.Place
 	}
 	stamp := note.Stamp
 	if stamp == "" {

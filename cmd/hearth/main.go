@@ -655,6 +655,9 @@ func run() error {
 	set.Calendar = calendar.WithSeries(set.Calendar, calSeries)
 	// A guest's event is the organizer's: invitations, answers and what reaches a guest when it changes (internal/calendar/attendees.go).
 	set.Calendar = calendar.WithGuests(set.Calendar, calendar.NewAttendees(pools.Web, calSeries).WithNotifier(web.NewCalendarNotifier(notifySvc)))
+	// Reminders before an event starts: kept per person and event, told through the same inbox and push as every other note.
+	calReminders := calendar.NewReminders(pools.Web, calSeries).WithNotifier(web.NewCalendarNotifier(notifySvc))
+	calendar.Use(calReminders)
 	// Scheduling and the time clock: shifts, swaps, availability, wages, and the geofenced punch. A punch starts a time entry
 	// in whichever back end holds time, so the timer is the Set's. With EmberOPS each change is also copied there.
 	schedSvc := schedule.New(pools.Web, set.Time, web.NewScheduleNotifier(notifySvc))
@@ -1159,6 +1162,7 @@ func run() error {
 	// The time clock's auto clock-out, and the EmberOPS copy of the schedule. Both are idempotent, so every replica may run them.
 	if cfg.WorkerEnabled {
 		go keepClockTidy(ctx, schedSvc, log)
+		go keepCalendarReminders(ctx, calReminders, log)
 		go keepTimeApproved(ctx, pools.Web, set.Time, log)
 		if vordSyncSvc != nil {
 			go keepPictures(ctx, authSvc, vordSyncSvc, cfg.OIDCIssuer, cfg.PublicBaseURL.String(), log)
@@ -1389,6 +1393,24 @@ func keepSpacesInSync(ctx context.Context, db *pgxpool.Pool, sync *stores.SpaceS
 			return
 		case <-t.C:
 			run()
+		}
+	}
+}
+
+// keepCalendarReminders tells people their events are about to start, every minute. A note already written is never written again, so every replica may run it.
+func keepCalendarReminders(ctx context.Context, rem *calendar.Reminders, log *slog.Logger) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			c, cancel := context.WithTimeout(ctx, 50*time.Second)
+			if _, err := rem.Run(c, time.Now()); err != nil {
+				log.WarnContext(ctx, "calendar reminders", "error", err)
+			}
+			cancel()
 		}
 	}
 }

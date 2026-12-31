@@ -1,0 +1,221 @@
+package calendar
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Reminders are the minutes before an event a person is told it is about to start, in the inbox and on their devices, the way every other
+// notification reaches them. They belong to the person and the event, so a colleague's reminder for a shared event is their own.
+//
+// Nothing is stored until a person picks one: a timed event reminds ten minutes before and an all day event not at all (DefaultFor). The job
+// (Run, once a minute) writes one notification per person, event and lead time, and the notification's own dedupe key makes a second run, or a
+// second Hearth, write nothing more.
+
+// NoteReminder is the kind of note a reminder is told as.
+const NoteReminder = "reminder"
+
+// MaxLead is the longest reminder, a day, and MaxReminders the most one event keeps.
+const (
+	MaxLead      = 24 * 60
+	MaxReminders = 5
+)
+
+// DefaultFor is what an event reminds before when its person never chose.
+func DefaultFor(allDay bool) []int {
+	if allDay {
+		return nil
+	}
+	return []int{10}
+}
+
+// Clean keeps the lead times that make sense: whole minutes from 0 to a day, each once, at most five, soonest last.
+func Clean(in []int) []int {
+	seen := map[int]bool{}
+	var out []int
+	for _, m := range in {
+		if m < 0 || m > MaxLead || seen[m] {
+			continue
+		}
+		seen[m] = true
+		out = append(out, m)
+	}
+	sort.Sort(sort.Reverse(sort.IntSlice(out)))
+	if len(out) > MaxReminders {
+		out = out[:MaxReminders]
+	}
+	return out
+}
+
+// ItemOf is what a reminder is kept against: the event, or for one occurrence of a repeating event the series it belongs to.
+func ItemOf(id string) string {
+	if sid, _, ok := ParseOccurrenceID(id); ok {
+		return sid
+	}
+	return id
+}
+
+// ParseMinutes reads the form's choice: "-1" or "" is none, otherwise one lead time in minutes.
+func ParseMinutes(v string) (mins []int, set bool) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return nil, false
+	}
+	var n int
+	if _, err := fmt.Sscanf(v, "%d", &n); err != nil {
+		return nil, false
+	}
+	if n < 0 {
+		return []int{}, true
+	}
+	return Clean([]int{n}), true
+}
+
+// Reminders keeps and sends them.
+type Reminders struct {
+	db   *pgxpool.Pool
+	ser  *SeriesService
+	note Notifier
+}
+
+// NewReminders is the reminder store over Postgres. ser expands repeating events.
+func NewReminders(db *pgxpool.Pool, ser *SeriesService) *Reminders {
+	return &Reminders{db: db, ser: ser}
+}
+
+// WithNotifier says who tells people.
+func (r *Reminders) WithNotifier(n Notifier) *Reminders { r.note = n; return r }
+
+var (
+	shared   *Reminders
+	sharedMu sync.RWMutex
+)
+
+// Use makes r the reminders the page and the calendar apps' endpoint read and write. There is one per Hearth.
+func Use(r *Reminders) { sharedMu.Lock(); shared = r; sharedMu.Unlock() }
+
+// RemindersService is the one in use, or nil where reminders are not on.
+func RemindersService() *Reminders { sharedMu.RLock(); defer sharedMu.RUnlock(); return shared }
+
+// Set keeps a person's reminders for an event or a repeating event. An empty list turns them off.
+func (r *Reminders) Set(ctx context.Context, orgID, principalID, itemID string, minutes []int) error {
+	minutes = Clean(minutes)
+	if minutes == nil {
+		minutes = []int{}
+	}
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO calendar_reminders (org_id, principal_id, item_id, minutes) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (principal_id, item_id) DO UPDATE SET minutes = EXCLUDED.minutes, updated_at = now()`,
+		orgID, principalID, ItemOf(itemID), minutes)
+	if err != nil {
+		return fmt.Errorf("calendar: set reminders: %w", err)
+	}
+	return nil
+}
+
+// Get is a person's reminders for an event, and whether they ever chose.
+func (r *Reminders) Get(ctx context.Context, principalID, itemID string) ([]int, bool) {
+	var m []int
+	if err := r.db.QueryRow(ctx, `SELECT minutes FROM calendar_reminders WHERE principal_id = $1 AND item_id = $2`, principalID, ItemOf(itemID)).Scan(&m); err != nil {
+		return nil, false
+	}
+	return m, true
+}
+
+// For is what a person is reminded of for an event: what they chose, or the default.
+func (r *Reminders) For(ctx context.Context, principalID, itemID string, allDay bool) []int {
+	if m, ok := r.Get(ctx, principalID, itemID); ok {
+		return m
+	}
+	return DefaultFor(allDay)
+}
+
+type due struct {
+	org, who, item, title, place string
+	start                        time.Time
+	allDay                       bool
+	chosen                       []int
+	has                          bool
+}
+
+// Run tells every person whose reminder falls in [now-5 minutes, now+1 minute), and answers how many notes it wrote or tried to. A missed
+// minute is caught by the next run; a note already written is not written again.
+func (r *Reminders) Run(ctx context.Context, now time.Time) (int, error) {
+	if r.note == nil {
+		return 0, nil
+	}
+	from, to := now.Add(-5*time.Minute), now.Add(time.Minute)
+	var items []due
+	rows, err := r.db.Query(ctx, `
+		SELECT e.id::text, e.org_id::text, e.principal_id::text, e.title, COALESCE(e.location, ''), e.starts_at, e.all_day, c.minutes
+		FROM calendar_events e
+		LEFT JOIN calendar_reminders c ON c.principal_id = e.principal_id AND c.item_id = e.id::text
+		WHERE e.deleted_at IS NULL AND e.principal_id IS NOT NULL AND e.starts_at >= $1 AND e.starts_at < $2`,
+		from, to.Add(time.Duration(MaxLead)*time.Minute))
+	if err != nil {
+		return 0, fmt.Errorf("calendar: reminders: %w", err)
+	}
+	for rows.Next() {
+		var d due
+		if err := rows.Scan(&d.item, &d.org, &d.who, &d.title, &d.place, &d.start, &d.allDay, &d.chosen); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		d.has = d.chosen != nil
+		items = append(items, d)
+	}
+	rows.Close()
+	if r.ser != nil {
+		owners, err := r.db.Query(ctx, `SELECT DISTINCT org_id::text, principal_id::text FROM calendar_series WHERE deleted_at IS NULL AND principal_id IS NOT NULL`)
+		if err != nil {
+			return 0, fmt.Errorf("calendar: reminders: %w", err)
+		}
+		type own struct{ org, who string }
+		var os []own
+		for owners.Next() {
+			var o own
+			if err := owners.Scan(&o.org, &o.who); err == nil {
+				os = append(os, o)
+			}
+		}
+		owners.Close()
+		for _, o := range os {
+			list, err := r.ser.OwnedBy(ctx, o.org, o.who)
+			if err != nil {
+				continue
+			}
+			for _, x := range list {
+				occ, err := x.Expand(from, to.Add(time.Duration(MaxLead)*time.Minute))
+				if err != nil {
+					continue
+				}
+				for _, e := range occ {
+					chosen, has := r.Get(ctx, o.who, x.ID)
+					items = append(items, due{org: o.org, who: o.who, item: x.ID, title: e.Title, place: e.Place, start: e.StartsAt, allDay: e.AllDay, chosen: chosen, has: has})
+				}
+			}
+		}
+	}
+	sent := 0
+	for _, d := range items {
+		mins := d.chosen
+		if !d.has {
+			mins = DefaultFor(d.allDay)
+		}
+		for _, m := range mins {
+			at := d.start.Add(-time.Duration(m) * time.Minute)
+			if at.Before(from) || !at.Before(to) {
+				continue
+			}
+			r.note.Tell(ctx, Note{OrgID: d.org, To: d.who, Kind: NoteReminder, EventKey: d.item, Title: d.title, At: d.start, Place: d.place, Stamp: fmt.Sprintf("%d:%d", d.start.Unix(), m)})
+			sent++
+		}
+	}
+	return sent, nil
+}
