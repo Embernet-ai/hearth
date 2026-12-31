@@ -25,6 +25,18 @@ spec:
         {{- include "hearth.componentSelectorLabels" (dict "root" . "component" "backup-bind") | nindent 8 }}
     spec:
       restartPolicy: Never
+      {{- with .Values.backup.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backup.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backup.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.image.pullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
