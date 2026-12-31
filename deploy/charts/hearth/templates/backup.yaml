@@ -39,6 +39,18 @@ spec:
           # Job hit its backoff limit, the Job controller deleted the pod: the nightly failed on 2026-12-06, 07 and 08 and
           # nothing was left to say why. backoffLimit still gives it its retries, each one a new pod that is kept.
           restartPolicy: Never
+          {{- with .Values.backup.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.backup.affinity }}
+          affinity:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.backup.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           {{- with .Values.image.pullSecrets }}
           imagePullSecrets:
             {{- toYaml . | nindent 12 }}
@@ -206,6 +218,18 @@ spec:
         {{- include "hearth.componentSelectorLabels" (dict "root" . "component" "backup") | nindent 8 }}
     spec:
       restartPolicy: Never
+      {{- with .Values.backup.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backup.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backup.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.image.pullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}

@@ -831,6 +831,12 @@ backup:
   # this looked like before last Tuesday.
   keep: 14
   historyLimit: 3
+  # Where the backup pods run: the nightly CronJob and the two volume bind Jobs, and nothing else (the app and Postgres take the top-level
+  # nodeSelector, tolerations and affinity). Empty places them anywhere. Set it to the nodes that hold a copy of the backups volume when the
+  # volume is replicated block storage, so a node whose attachment is stuck cannot keep the nightly from running (2026-12-31).
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
   # A second location. Every night's verified archive is copied to a volume of its own as well, and kept the same number of times, so
   # losing the first volume does not lose the backups. Use a different storageClass for it (a disk on another node, or another site's
   # storage), or set existingClaim to a claim you made on an NFS share or another cluster's disk.

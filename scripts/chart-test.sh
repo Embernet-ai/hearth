@@ -31,6 +31,23 @@ expect "the old pod waits for the ingress to move on" "$app" 'seconds: 10'
 expect "the grace period covers the wait and the drain" "$app" 'terminationGracePeriodSeconds: 45'
 reject "a chart that turns the wait off renders no preStop" "$(render --set rollout.preStopSeconds=0 | awk 'BEGIN{RS="\n---\n"} /kind: Deployment/ && /component: app/')" 'preStop:'
 
+# A backup volume that cannot be attached must never hold an app upgrade: the first volume's bind Job is a plain release object, not a hook that blocks
+# the upgrade until it ends (hearth.fireballz.ai 2026-12-31: a Cinder attachment stuck deleting failed the 2.56.108 upgrade on this hook).
+bind=$(render | awk 'BEGIN{RS="\n---\n"} /kind: Job/ && /name: hearth-backup-bind/')
+expect "the backup volume's first-use Job is rendered" "$bind" 'name: hearth-backup-bind-r'
+reject "that Job is not a hook, so a stuck mount cannot block an upgrade" "$bind" 'helm.sh/hook'
+expect "that Job gives up on its own" "$bind" 'activeDeadlineSeconds: 240'
+reject "no hook in the chart waits on the backup volume" "$(render | grep -B8 -A20 'helm.sh/hook' | grep -E 'claimName: hearth-backups')" 'claimName'
+
+# The backup pods take their own placement, so a node whose volume attachment is stuck cannot keep the nightly from running.
+placed=$(render --set backup.nodeSelector.kubernetes\\.io/hostname=embernet003 --set backup.second.enabled=true)
+for k in 'kind: CronJob' 'name: hearth-backup-bind-r' 'name: hearth-backup-second-bind-r'; do
+  blk=$(awk -v k="$k" 'BEGIN{RS="\n---\n"} index($0,k) && /component: backup/' <<<"$placed")
+  expect "a backup pod with $k takes backup.nodeSelector" "$blk" 'kubernetes.io/hostname: embernet003'
+done
+reject "the app does not take the backup placement" "$(awk 'BEGIN{RS="\n---\n"} /kind: Deployment/ && /component: app/' <<<"$placed")" 'embernet003'
+reject "an unset backup placement adds nothing" "$(render | awk 'BEGIN{RS="\n---\n"} /kind: CronJob/ && /component: backup/')" 'nodeSelector'
+
 out=$(render --set postgresPasswordSecret=pg-only --set crmSync.enabled=true --set mauticSync.enabled=true --set groupsSync.enabled=true)
 expect "a separate password Secret is read by the app and every job" "$out" 'name: pg-only'
 [ "$(grep -c 'name: pg-only' <<<"$out")" -ge 5 ] && echo "ok: every reader uses it" || { echo "FAIL: only some readers use the separate password Secret"; fail=1; }
