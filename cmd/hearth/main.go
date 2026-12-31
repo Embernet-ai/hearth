@@ -176,9 +176,16 @@ func run() error {
 		return fmt.Errorf("migrate: %w", err)
 	}
 
-	store, err := blob.Open(ctx0, cfg.Blob())
+	// Files are one feature, not the whole app: a pod that starts while the object store is away (it restarts, or moves) still comes up and serves
+	// everything that is not a file. The store starts marked down and is watched below, and it comes back by itself.
+	blobCfg := cfg.Blob()
+	blobCfg.AllowDown = true
+	store, err := blob.Open(ctx0, blobCfg)
 	if err != nil {
 		return err
+	}
+	if !store.Available() {
+		log.Warn("object storage is not reachable at start, files are unavailable until it answers", "backend", store.Backend(), "endpoint", store.InternalEndpoint())
 	}
 	log.Info("object storage connected",
 		"backend", store.Backend(),
@@ -920,8 +927,11 @@ func run() error {
 			Probe: func(r *http.Request) error { return pools.Probe(r.Context()) },
 		},
 		httpx.Check{
-			Name:  "object-store",
-			Probe: func(r *http.Request) error { return store.Probe(r.Context()) },
+			// Optional: with the object store away, files fail and say so while sign-in, tasks, chat, the calendar, the CRM and the API go on.
+			// It is still named in /readyz and fails /readyz/full, which the alert reads.
+			Name:     "object-store",
+			Optional: true,
+			Probe:    func(r *http.Request) error { return store.Probe(r.Context()) },
 		},
 	)
 
@@ -996,6 +1006,7 @@ func run() error {
 	// Explicit paths, so health does not shadow the site at "/".
 	mux.Handle("GET /healthz", health)
 	mux.Handle("GET /readyz", health)
+	mux.Handle("GET /readyz/full", health)
 	// Not behind the browsing limit: a scrape every fifteen seconds from a
 	// monitoring system must never be the thing that gets throttled, and this
 	// endpoint reads counters rather than the database.
@@ -1101,6 +1112,8 @@ func run() error {
 	// draining in-flight requests here is what makes a rollout not drop them.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	go sitesSvc.Keep(ctx, 10*time.Minute, log)
+	// Notices the object store going away and coming back, so files fail fast while it is away and work again the moment it answers, with no restart.
+	go store.Watch(ctx, 5*time.Second, log)
 	if mailFwd != nil {
 		go mailFwd.Run(ctx)
 	}

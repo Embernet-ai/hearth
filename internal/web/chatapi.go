@@ -25,6 +25,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/channels"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/platform/blob"
 	"github.com/Embernet-ai/hearth/internal/realtime"
 	"github.com/google/uuid"
 )
@@ -106,9 +107,15 @@ func chatDTO(me string, list []*channels.Message) []chatMsg {
 	return out
 }
 
+// filesAway is whether an error is the file store being away. People are told so in plain words, with a 503, and nothing else is affected.
+func filesAway(err error) bool { return errors.Is(err, blob.ErrUnavailable) }
+
 func (s *Server) chatErr(w http.ResponseWriter, err error) {
 	code := http.StatusInternalServerError
 	switch {
+	case filesAway(err):
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": blob.UnavailableMessage})
+		return
 	case errors.Is(err, channels.ErrNotFound):
 		code = http.StatusNotFound
 	case errors.Is(err, channels.ErrNotMember), errors.Is(err, channels.ErrArchived), errors.Is(err, channels.ErrLocked), errors.Is(err, channels.ErrNotPoster), errors.Is(err, channels.ErrNotRoomManager):
@@ -504,6 +511,10 @@ func (s *Server) chatMedia(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, max-age=3600")
+	if !s.files.Available() {
+		http.Error(w, blob.UnavailableMessage, http.StatusServiceUnavailable)
+		return
+	}
 	rs := &lazySeeker{ctx: r.Context(), size: meta.Size, open: func() (io.ReadCloser, error) {
 		_, rc, err := s.files.Open(r.Context(), id.OrgID, fid)
 		return rc, err

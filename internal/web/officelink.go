@@ -23,6 +23,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/docexport"
 	"github.com/Embernet-ai/hearth/internal/docs"
 	"github.com/Embernet-ai/hearth/internal/files"
+	"github.com/Embernet-ai/hearth/internal/platform/blob"
 	"github.com/Embernet-ai/hearth/internal/sheets"
 	"github.com/Embernet-ai/hearth/internal/slides"
 )
@@ -96,6 +97,10 @@ func (s *Server) openFileInPlace(w http.ResponseWriter, r *http.Request, id *aut
 	}
 	_, rc, err := s.files.Open(ctx, id.OrgID, fid)
 	if err != nil {
+		if filesAway(err) {
+			s.fail(w, r, http.StatusServiceUnavailable, blob.UnavailableMessage)
+			return
+		}
 		s.fail(w, r, http.StatusNotFound, "no such file")
 		return
 	}
@@ -336,6 +341,10 @@ func (s *Server) getFileVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	meta, rc, err := s.files.OpenVersion(r.Context(), id.OrgID, fid, r.PathValue("vid"))
 	if err != nil {
+		if filesAway(err) {
+			s.fail(w, r, http.StatusServiceUnavailable, blob.UnavailableMessage)
+			return
+		}
 		s.fail(w, r, http.StatusNotFound, "no such version")
 		return
 	}

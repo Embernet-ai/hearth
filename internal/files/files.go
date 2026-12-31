@@ -61,6 +61,9 @@ type Service struct {
 	store *blob.Store
 }
 
+// Available is whether the object store is answering. False means every file call fails at once with blob.ErrUnavailable.
+func (s *Service) Available() bool { return s.store.Available() }
+
 func New(db *pgxpool.Pool, store *blob.Store) *Service {
 	return &Service{db: db, store: store}
 }
