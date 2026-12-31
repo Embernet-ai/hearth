@@ -932,6 +932,13 @@ func run() error {
 			Name:     "object-store",
 			Optional: true,
 			Probe:    func(r *http.Request) error { return store.Probe(r.Context()) },
+			// /readyz reads the state Watch keeps, so a slow or away file store cannot make the readiness probe time out.
+			Quick: func() error {
+				if store.Available() {
+					return nil
+				}
+				return errors.New("object store unreachable")
+			},
 		},
 	)
 
