@@ -29,6 +29,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Embernet-ai/hearth/internal/backup"
 	"github.com/Embernet-ai/hearth/internal/platform/blob"
 	"github.com/Embernet-ai/hearth/internal/platform/buildinfo"
@@ -580,3 +582,9 @@ func poolFor(named, archive string) string {
 	}
 	return ""
 }
+
+// batchPool is the pool a scheduled or one-off batch command reads and writes on. A batch run is bounded by its own deadline (the CronJob's), so it takes
+// the jobs pool, which has no statement timeout, and not the web pool, whose 15 s limit is for requests. On 2026-12-31 the database sat on a volume that
+// stalled for seconds at a time, and the CRM sync's timeline read, then the Mautic sync's, were cancelled with "canceling statement due to statement
+// timeout" on a read that answers in milliseconds when the disk is quiet. A slow disk now slows a batch run and does not fail it.
+func batchPool(p *pg.Pools) *pgxpool.Pool { return p.Jobs }

@@ -51,7 +51,7 @@ func runGroupsSync(ctx context.Context, args []string) error {
 	}
 	defer pools.Close()
 
-	changes, err := groupsync.Run(ctx, pools.Web, dir, cfg, *apply)
+	changes, err := groupsync.Run(ctx, batchPool(pools), dir, cfg, *apply)
 	for _, c := range changes {
 		verb := "add   "
 		if c.Remove {

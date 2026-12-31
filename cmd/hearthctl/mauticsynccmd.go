@@ -81,4 +81,4 @@ func runMauticSync(ctx context.Context, args []string) error {
 // statement timeout, and not the web pool, whose 15 s limit is for requests. On 2026-12-31 the database sat on a volume that stalled for seconds at a time
 // (checkpoints of about 100 buffers took 11 to 33 s) and a plain read of mautic_links, which answers in 6 ms when the disk is quiet, was cancelled with
 // "canceling statement due to statement timeout" on about every third run. A slow disk now slows the run and does not fail it.
-func mauticSyncPool(p *pg.Pools) *pgxpool.Pool { return p.Jobs }
+func mauticSyncPool(p *pg.Pools) *pgxpool.Pool { return batchPool(p) }

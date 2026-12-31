@@ -49,7 +49,7 @@ func runOOOSync(ctx context.Context, args []string) error {
 		return err
 	}
 	defer pools.Close()
-	svc := outofoffice.New(pools.Web, &outofoffice.Google{Account: fed.ServiceAccount, Sign: fed.Signer()}, slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	svc := outofoffice.New(batchPool(pools), &outofoffice.Google{Account: fed.ServiceAccount, Sign: fed.Signer()}, slog.New(slog.NewTextHandler(os.Stderr, nil)))
 	res, err := svc.Sync(ctx, *domain, time.Now(), docs.OfficeZone())
 	fmt.Printf("%d people read, %d out-of-office stretches stored, %d could not be read\n", res.People, res.Stretches, res.Failed)
 	return err

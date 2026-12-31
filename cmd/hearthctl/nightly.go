@@ -99,7 +99,7 @@ func runNightly(ctx context.Context, args []string) error {
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
 
-	written, err := backup.WriteWith(ctx, pools.Web, store, buildinfo.Get().Revision, tmp, backup.Options{Pool: pool})
+	written, err := backup.WriteWith(ctx, batchPool(pools), store, buildinfo.Get().Revision, tmp, backup.Options{Pool: pool})
 	if err != nil {
 		return err
 	}
@@ -167,7 +167,7 @@ func runNightly(ctx context.Context, args []string) error {
 		for _, u := range written.Manifest.Unreadable {
 			keys = append(keys, u.Key)
 		}
-		held, err := filesHeld(ctx, pools.Web, keys)
+		held, err := filesHeld(ctx, batchPool(pools), keys)
 		if err != nil {
 			return err
 		}
