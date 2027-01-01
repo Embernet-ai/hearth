@@ -55,7 +55,7 @@ export const mine: RailGroup = {
     // Schedule & Time holds My time (/time) and Time off (/time-off) as its own tabs.
     { label: 'Schedule & Time', href: '/schedule', badge: (pg) => (pg.SchedulePending ?? 0) + (pg.ApprovalsWaiting ?? 0) || undefined, on: (p) => p.startsWith('/schedule') || p === '/time' || p === '/time-off' || p === '/time/approvals' || p === '/reports/time' || p === '/workload' },
     // The wiki and the knowledge base are one thing and it lives in EmberOps: this opens it, directly above University (Patrick 2026-12-21).
-    { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/knowledge-base' : ''), show: (pg) => !!pg.KBURL },
+    { label: 'Knowledge base', href: '/kb', external: (pg) => (pg.KBURL ? pg.KBURL + '/api/method/emberops_vord.sso.start?redirect_to=%2Fknowledge-base' : ''), show: (pg) => !!pg.KBURL },
     { label: 'University', href: '/university', show: (pg) => !!pg.UniversityOn, on: pre('/university') },
   ],
 };

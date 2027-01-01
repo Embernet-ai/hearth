@@ -867,7 +867,7 @@ func (s *Server) kbRedirect(w http.ResponseWriter, r *http.Request, docID string
 		return false
 	}
 	// The articles are not published to the website, so staff read them in EmberOps' knowledge base front, signed in through Vord. Writing stays in the desk.
-	http.Redirect(w, r, s.kbBase+"/knowledge-base/"+url.PathEscape(article), http.StatusMovedPermanently)
+	http.Redirect(w, r, s.opsEntry("/knowledge-base/"+url.PathEscape(article)), http.StatusMovedPermanently)
 	return true
 }
 
