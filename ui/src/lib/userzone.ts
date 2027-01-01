@@ -37,13 +37,12 @@ function wallFormat(tz: string): Intl.DateTimeFormat {
 
 /**
  * An RFC 3339 instant as the same text with the clock of the person's zone, 2026-12-21T09:00:00, for the layouts that show a time.
- * Text with no offset, and an instant that sits exactly at midnight on the clock it was written in (a date, such as an all-day event
- * or a due day), are returned as they came: a date reads the same everywhere and is never moved to the evening before.
+ * Text with no offset is returned as it came. An instant at midnight is converted like any other (an event at 00:00 in Cleveland is 23:00
+ * the evening before in Mexico City); dates are drawn with date layouts, which are never converted.
  */
 export function inPersonZone(v: string): string {
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(v);
   if (!m) return v;
-  if (m[2] === '00' && m[3] === '00' && m[4] === '00') return v;
   const t = Date.parse(v);
   if (isNaN(t)) return v;
   return wallFormat(zone()).format(new Date(t)).replace(' ', 'T');
