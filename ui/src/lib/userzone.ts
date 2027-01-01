@@ -11,8 +11,10 @@ export const zone = (): string => current || COMPANY_ZONE;
 /** Called with what a page says the person's zone is. An empty name leaves the company zone. */
 export function setZone(name: string | undefined | null): void {
   const n = (name ?? '').trim();
-  if (!n) { current = ''; return; }
-  try { new Intl.DateTimeFormat('en', { timeZone: n }); current = n; } catch { current = ''; }
+  current = '';
+  if (n) { try { new Intl.DateTimeFormat('en', { timeZone: n }); current = n; } catch { current = ''; } }
+  // the plain-text helpers (gofuncs.ts, usearch.ts) run under node's test runner and import nothing, so they read the zone from here
+  (globalThis as { __hearthZone?: string }).__hearthZone = current;
 }
 
 /** The zone this device is set to, or '' when the browser cannot say. A device that says UTC has not been set, and says nothing. */

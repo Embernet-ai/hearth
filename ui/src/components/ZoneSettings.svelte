@@ -7,7 +7,7 @@
   type State = { zone: string; source: string; set: boolean; company: string };
 
   let { pg }: { pg?: any } = $props();
-  let state = $state<State>({ zone: pg?.Zone || '', source: pg?.ZoneSource || '', set: !!pg?.ZoneSource, company: '' });
+  let zs = $state<State>({ zone: pg?.Zone || '', source: pg?.ZoneSource || '', set: !!pg?.ZoneSource, company: '' });
   let pick = $state(pg?.Zone || zone());
   let problem = $state('');
   let notice = $state('');
@@ -29,7 +29,7 @@
   };
   const valid = (tz: string) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return tz.trim() !== ''; } catch { return false; } };
   const where = $derived(
-    state.source === 'chosen' ? 'You chose this zone.' : state.source === 'device' ? 'Hearth took this from the device you first signed in on.' : 'Nothing has named your zone yet, so Hearth reads the company clock.',
+    zs.source === 'chosen' ? 'You chose this zone.' : zs.source === 'device' ? 'Hearth took this from the device you first signed in on.' : 'Nothing has named your zone yet, so Hearth reads the company clock.',
   );
 
   async function save(tz: string) {
@@ -40,7 +40,7 @@
       const res = await fetch('/settings/timezone', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ zone: tz.trim(), source: 'chosen' }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `The server answered ${res.status}.`);
-      state = data; pick = data.zone; setZone(data.zone);
+      zs = data; pick = data.zone; setZone(data.zone);
       notice = 'Saved. Every time you see in Hearth now reads on the ' + data.zone + ' clock.';
       window.dispatchEvent(new Event('hearth:refresh'));
     } catch (e) {
@@ -57,7 +57,7 @@
     <datalist id="zone-names">{#each names as n (n)}<option value={n}></option>{/each}</datalist>
     <div class="row">
       <button type="button" class="primary" disabled={busy} onclick={() => save(pick)}>Save time zone</button>
-      {#if device && device !== state.zone}
+      {#if device && device !== zs.zone}
         <button type="button" disabled={busy} onclick={() => save(device)}>Use this device's zone, {device}</button>
       {/if}
     </div>

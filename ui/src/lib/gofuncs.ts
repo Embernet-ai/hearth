@@ -4,9 +4,24 @@
 // A layout that shows a clock is read in the person's own zone (userzone.ts); a layout that shows only a date keeps the date written.
 
 
-import { inPersonZone } from './userzone';
-
 type Any = any;
+
+/**
+ * An RFC 3339 instant as the same text with the clock of the person's zone (userzone.ts names it on globalThis), for the layouts that show a
+ * time. Text with no offset, and an instant exactly at midnight on the clock it was written in (a date: an all-day event, a due day), come back
+ * as they were, so a date reads the same everywhere and is never moved to the evening before.
+ */
+function inPersonZone(v: Any): Any {
+  const tz = (globalThis as { __hearthZone?: string }).__hearthZone;
+  if (!tz || typeof v !== 'string') return v;
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(v);
+  if (!m || (m[2] === '00' && m[3] === '00' && m[4] === '00')) return v;
+  const t = Date.parse(v);
+  if (isNaN(t)) return v;
+  try {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(t)).replace(' ', 'T');
+  } catch { return v; }
+}
 
 /** A named string, number or bool that carries methods arrives as {"$": value, Method: result}; this is the value. */
 const u = (v: Any): Any => (v !== null && typeof v === 'object' && !Array.isArray(v) && '$' in v ? v.$ : v);
