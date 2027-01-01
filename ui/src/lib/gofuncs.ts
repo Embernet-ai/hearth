@@ -1,8 +1,10 @@
 // Go's template builtins and Hearth's template functions, in TypeScript, for the pages that were ported from the Go templates.
 // Each is a port of the Go function of the same name and prints what it printed: gofuncs.test.mjs holds them to the answers Go
-// gave. Times arrive as the RFC 3339 text Go encodes them with, in the server's zone, and are formatted from that text, never
-// through the browser's zone, so a page shows the same hour it always did.
+// gave. Times arrive as the RFC 3339 text Go encodes them with and are formatted from that text, never through the browser's zone.
+// A layout that shows a clock is read in the person's own zone (userzone.ts); a layout that shows only a date keeps the date written.
 
+
+import { inPersonZone } from './userzone';
 
 type Any = any;
 
@@ -37,6 +39,7 @@ function parts(v: Any): Parts | null {
   return { y: +m[1], mo: +m[2], d: +m[3], h: +(m[4] ?? 0), mi: +(m[5] ?? 0), s: +(m[6] ?? 0) };
 }
 function fmt(v: Any, layout: string): string {
+  if (layout === '15:04' || layout === '2006-01-02T15:04') v = inPersonZone(v);
   const p = parts(v);
   if (!p) return '';
   switch (layout) {
@@ -125,6 +128,8 @@ const queryHas = (q: Any, field: Field, value: string) =>
 // ---- time.Time.Format for the layouts the templates use (Go reference time: Mon Jan 2 15:04:05 2006)
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 function goFormat(v: Any, layout: string): string {
+  // a layout that shows a clock is read in the person's zone; one that shows only a date keeps the date the server wrote
+  if (/15|03|3:04|04|05|PM|pm|MST/.test(layout.replace('2006', ''))) v = inPersonZone(v);
   const p = parts(v);
   if (!p) return '';
   // Date.UTC reads years 0 to 99 as 1900 to 1999; setUTCFullYear does not (Go's zero time is year 1).

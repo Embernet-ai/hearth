@@ -84,19 +84,20 @@ func calView(r *http.Request, now time.Time) (view string, focus time.Time) {
 	if view != "week" && view != "day" {
 		view = "month"
 	}
+	loc := now.Location()
 	today := startOfDay(now)
 	focus = today
 	switch {
 	case q.Get("date") != "":
-		if d, err := time.ParseInLocation("2006-01-02", q.Get("date"), time.Local); err == nil {
+		if d, err := time.ParseInLocation("2006-01-02", q.Get("date"), loc); err == nil {
 			focus = d
 		}
 	case q.Get("y") != "" && q.Get("m") != "":
-		if d, err := time.ParseInLocation("2006-1", q.Get("y")+"-"+q.Get("m"), time.Local); err == nil {
+		if d, err := time.ParseInLocation("2006-1", q.Get("y")+"-"+q.Get("m"), loc); err == nil {
 			focus = onceInMonth(d, today)
 		}
 	case q.Get("month") != "":
-		if d, err := time.ParseInLocation("2006-01", q.Get("month"), time.Local); err == nil {
+		if d, err := time.ParseInLocation("2006-01", q.Get("month"), loc); err == nil {
 			focus = onceInMonth(d, today)
 		}
 	}
@@ -108,7 +109,7 @@ func onceInMonth(first, today time.Time) time.Time {
 	if first.Year() == today.Year() && first.Month() == today.Month() {
 		return today
 	}
-	return time.Date(first.Year(), first.Month(), 1, 0, 0, 0, 0, time.Local)
+	return time.Date(first.Year(), first.Month(), 1, 0, 0, 0, 0, first.Location())
 }
 
 // calWindow is the days a view reads: the month's grid, the week, or the day. to is exclusive.
@@ -123,7 +124,7 @@ func calWindow(view string, focus time.Time) (from, to time.Time) {
 	case "day":
 		return startOfDay(focus), startOfDay(focus).AddDate(0, 0, 1)
 	}
-	first := time.Date(focus.Year(), focus.Month(), 1, 0, 0, 0, 0, time.Local)
+	first := time.Date(focus.Year(), focus.Month(), 1, 0, 0, 0, 0, focus.Location())
 	from = first
 	for from.Weekday() != time.Sunday {
 		from = from.AddDate(0, 0, -1)
@@ -143,7 +144,7 @@ func calStep(view string, focus time.Time, dir int, today time.Time) time.Time {
 	case "day":
 		return focus.AddDate(0, 0, dir)
 	}
-	return onceInMonth(time.Date(focus.Year(), focus.Month()+time.Month(dir), 1, 0, 0, 0, 0, time.Local), today)
+	return onceInMonth(time.Date(focus.Year(), focus.Month()+time.Month(dir), 1, 0, 0, 0, 0, focus.Location()), today)
 }
 
 func calHeading(view string, focus, from time.Time) string {
@@ -170,7 +171,7 @@ func calQuery(view string, d time.Time, keep string) string {
 
 // calDays lays a window out as days with their entries, one per day, for the week and the day view.
 func calDays(from, to time.Time, entries []cal.Entry) []calendarDay {
-	today := time.Now()
+	today := time.Now().In(from.Location())
 	var cols []calendarDay
 	for d := from; d.Before(to); d = d.AddDate(0, 0, 1) {
 		c := calendarDay{Date: d, InMonth: true, Today: sameDay(d, today)}
@@ -186,7 +187,7 @@ func calDays(from, to time.Time, entries []cal.Entry) []calendarDay {
 
 // calMini is the small month around the focus day. Its days open that day in the view now on screen.
 func calMini(view string, focus time.Time, keep string) ([][]CalMini, string) {
-	first := time.Date(focus.Year(), focus.Month(), 1, 0, 0, 0, 0, time.Local)
+	first := time.Date(focus.Year(), focus.Month(), 1, 0, 0, 0, 0, focus.Location())
 	start := first
 	for start.Weekday() != time.Sunday {
 		start = start.AddDate(0, 0, -1)
@@ -198,7 +199,7 @@ func calMini(view string, focus time.Time, keep string) ([][]CalMini, string) {
 	wFrom, wTo := calWindow(view, focus)
 	var weeks [][]CalMini
 	var wk []CalMini
-	now := time.Now()
+	now := time.Now().In(focus.Location())
 	for d := start; d.Before(end); d = d.AddDate(0, 0, 1) {
 		wk = append(wk, CalMini{Date: d, Href: calQuery(view, d, keep), InMonth: d.Month() == first.Month(), Today: sameDay(d, now), Selected: sameDay(d, focus),
 			InFocus: view == "week" && !d.Before(wFrom) && d.Before(wTo)})
@@ -418,7 +419,7 @@ func (s *Server) inviteGuests(r *http.Request, owner string, made *cal.Entry, p 
 		return
 	}
 	id := auth.From(r.Context())
-	info := cal.Entry{Title: strings.TrimSpace(p.Title), StartsAt: p.StartsAt, Place: strings.TrimSpace(p.Place)}
+	info := cal.Entry{Title: strings.TrimSpace(p.Title), StartsAt: p.StartsAt, AllDay: p.AllDay, Place: strings.TrimSpace(p.Place)}
 	if _, err := att.Invite(r.Context(), id.OrgID, owner, id.PrincipalID, cal.KeyOf(made.ID), info, guestIDs(guests)); err != nil {
 		s.log.WarnContext(r.Context(), "invite guests", "event", made.ID, "error", err)
 	}
@@ -436,7 +437,7 @@ func (s *Server) setGuests(r *http.Request, evID string, p cal.Params, guests []
 	if owner == "" {
 		owner = id.PrincipalID
 	}
-	info := cal.Entry{Title: strings.TrimSpace(p.Title), StartsAt: p.StartsAt, Place: strings.TrimSpace(p.Place)}
+	info := cal.Entry{Title: strings.TrimSpace(p.Title), StartsAt: p.StartsAt, AllDay: p.AllDay, Place: strings.TrimSpace(p.Place)}
 	if err := att.SetGuests(r.Context(), id.OrgID, owner, id.PrincipalID, key, info, guestIDs(guests)); err != nil {
 		s.log.WarnContext(r.Context(), "set guests", "event", evID, "error", err)
 	}
@@ -449,7 +450,11 @@ func NewCalendarNotifier(n *notify.Service) cal.Notifier { return calendarNotifi
 type calendarNotifier struct{ n *notify.Service }
 
 func (c calendarNotifier) Tell(ctx context.Context, note cal.Note) {
-	when := note.At.Format("Mon Jan 2 at 15:04")
+	// What the note says is the recipient's own clock: an event at 10:00 in Cleveland reads 09:00 to somebody in Mexico City. An all-day
+	// event is a date, the same date for everybody.
+	loc := c.n.ZoneOf(ctx, note.To)
+	note.In = loc
+	when := cal.WhenText(note.At, note.AllDay, loc)
 	if note.At.IsZero() {
 		when = ""
 	}

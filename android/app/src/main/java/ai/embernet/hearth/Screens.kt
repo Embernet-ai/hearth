@@ -61,7 +61,7 @@ fun ScheduleTab(api: Api, me: String) {
     val scope = rememberCoroutineScope()
     var msg by remember { mutableStateOf("") }
     Loaded(load = {
-        val z = ZoneId.systemDefault(); val from = LocalDate.now().atStartOfDay(z)
+        val z = Zones.id; val from = LocalDate.now(z).atStartOfDay(z)
         Triple(api.shifts(from.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), from.plusDays(14).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), me).objects(),
             api.shiftRequests().objects(), api.timeOff())
     }) { (shifts, requests, off), reload ->
@@ -109,8 +109,8 @@ fun ScheduleTab(api: Api, me: String) {
 @Composable
 private fun TimeOffForm(api: Api, kinds: JSONArray, reload: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var from by remember { mutableStateOf(LocalDate.now().plusDays(1).toString()) }
-    var to by remember { mutableStateOf(LocalDate.now().plusDays(1).toString()) }
+    var from by remember { mutableStateOf(LocalDate.now(Zones.id).plusDays(1).toString()) }
+    var to by remember { mutableStateOf(LocalDate.now(Zones.id).plusDays(1).toString()) }
     var kind by remember { mutableStateOf("vacation") }
     var reason by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }

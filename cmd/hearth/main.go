@@ -115,6 +115,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/tools"
 	"github.com/Embernet-ai/hearth/internal/university"
 	"github.com/Embernet-ai/hearth/internal/usearch"
+	"github.com/Embernet-ai/hearth/internal/userzone"
 	"github.com/Embernet-ai/hearth/internal/views"
 	"github.com/Embernet-ai/hearth/internal/vordsync"
 	"github.com/Embernet-ai/hearth/internal/web"
@@ -663,7 +664,7 @@ func run() error {
 	// A guest's event is the organizer's: invitations, answers and what reaches a guest when it changes (internal/calendar/attendees.go).
 	set.Calendar = calendar.WithGuests(set.Calendar, calendar.NewAttendees(pools.Web, calSeries).WithNotifier(web.NewCalendarNotifier(notifySvc)))
 	// Reminders before an event starts: kept per person and event, told through the same inbox and push as every other note.
-	calReminders := calendar.NewReminders(pools.Web, calSeries).WithNotifier(web.NewCalendarNotifier(notifySvc))
+	calReminders := calendar.NewReminders(pools.Web, calSeries).WithNotifier(web.NewCalendarNotifier(notifySvc)).WithZones(userzone.New(pools.Web))
 	if reminderSource != nil {
 		calReminders.WithSource(reminderSource)
 	}

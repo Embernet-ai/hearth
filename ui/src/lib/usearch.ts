@@ -2,6 +2,8 @@
 // work/notes/2026-12-20-search-result-contract.md), how its answer becomes rows, and the filters kept in the address. No DOM in here,
 // so it runs under node's test runner.
 
+import { zone } from './userzone';
+
 export const MIN_CHARS = 2;
 export const PAGE_SIZE = 10;
 
@@ -296,5 +298,5 @@ export function ago(iso: string, now = Date.now()): string {
   if (s < 3600) return Math.round(s / 60) + ' min ago';
   if (s < 86400) return Math.round(s / 3600) + ' h ago';
   if (s < 86400 * 30) return Math.round(s / 86400) + ' d ago';
-  return new Date(t).toLocaleDateString('en-US', { timeZone: 'America/New_York', day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(t).toLocaleDateString('en-US', { timeZone: zone(), day: 'numeric', month: 'short', year: 'numeric' });
 }

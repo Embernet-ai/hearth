@@ -12,6 +12,7 @@
   import { remember, recall, forgetAll, staleRetryMs } from '../lib/pagecache';
   import { installChatAlerts } from '../lib/chatalerts';
   import { REFRESH_GAP_MS } from '../lib/pagecache';
+  import { setZone, deviceZone } from '../lib/userzone';
 
   let env = $state<Envelope | null>(null);
   // Changes whenever a different page, or the answer to a form, arrives, so a view is drawn fresh. A refresh in place does not
@@ -80,6 +81,23 @@
 
   $effect(() => {
     if (env) document.title = env.page.Title ? `${env.page.Title} · Hearth` : 'Hearth';
+  });
+
+  // The person's own time zone: every time the browser formats is read in the zone the page names. The first time somebody is here with
+  // no zone of their own, this device says which one it is set to, once; a zone they picked is never replaced by it.
+  let reportedZone = false;
+  $effect(() => {
+    const p = env?.page as { Zone?: string; ZoneSource?: string; Identity?: unknown } | undefined;
+    setZone(p?.Zone);
+    if (p?.Identity && !p.ZoneSource && !reportedZone) {
+      const z = deviceZone();
+      if (z) {
+        reportedZone = true;
+        void fetch('/settings/timezone', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ zone: z, source: 'device' }) })
+          .then((r) => { if (r.ok) window.dispatchEvent(new Event('hearth:refresh')); })
+          .catch(() => { reportedZone = false; });
+      }
+    }
   });
 
   // The address the browser was last sent to for a page that would not come as data.

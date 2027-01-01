@@ -70,6 +70,8 @@ func (s *Server) getCalendarJSON(w http.ResponseWriter, r *http.Request) {
 	for _, key := range r.URL.Query()["holidays"] {
 		es = append(es, cal.HolidayEntries(key, from, to)...)
 	}
+	// The phone reads the times in the zone the person picked, and an all-day event is on the same date for everybody.
+	inZone(es, s.loc(r))
 	sort.SliceStable(es, func(i, j int) bool { return es[i].StartsAt.Before(es[j].StartsAt) })
 	out := make([]calJSONEvent, 0, len(es))
 	for _, e := range es {

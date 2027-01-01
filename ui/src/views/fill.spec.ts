@@ -20,7 +20,7 @@ describe('screens that fill the width keep everything', () => {
     expect(d.querySelectorAll('li[data-notification]').length).toBe(4);
     expect(d.querySelectorAll('li[data-notification] form[action="/inbox/read"]').length).toBe(3); // the read one has none
     expect(d.querySelector('form[action="/inbox/read"] button')?.textContent).toContain('Mark all read');
-    for (const n of ['email', 'digest_at', 'quiet_from', 'quiet_to', 'timezone']) expect(d.querySelector(`[name="${n}"]`), n).not.toBeNull();
+    for (const n of ['email', 'digest_at', 'quiet_from', 'quiet_to']) expect(d.querySelector(`[name="${n}"]`), n).not.toBeNull();
     expect(d.querySelector('#notifications')).not.toBeNull();
     expect(text(d)).toContain('Everything');
     expect(d.querySelector('h1')?.textContent).toBe('Alerts');

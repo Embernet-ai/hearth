@@ -24,6 +24,7 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/core"
 	"github.com/Embernet-ai/hearth/internal/push"
+	"github.com/Embernet-ai/hearth/internal/userzone"
 )
 
 // Reasons somebody is being told something.
@@ -142,9 +143,16 @@ type Service struct {
 	delivered func(principalID string)
 	// emailer queues the immediate email a person asked for, when a delivery wants one (DeliverAndMail).
 	emailer func(ctx context.Context, orgID, principalID string)
+	// zones is the zone each person reads their clock in. Quiet hours, the digest hour and the time a notification says are theirs.
+	zones *userzone.Service
 }
 
-func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
+func New(db *pgxpool.Pool) *Service { return &Service{db: db, zones: userzone.New(db)} }
+
+// ZoneOf is the zone a person reads their clock in: their own, or the company's until they have one.
+func (s *Service) ZoneOf(ctx context.Context, principalID string) *time.Location {
+	return s.zones.Of(ctx, principalID)
+}
 
 // Pusher rings a person's devices. It is the slice of the push package this one needs, so the inbox works
 // exactly as before when no push service is configured.
@@ -503,11 +511,24 @@ func (s *Service) Prefs(ctx context.Context, principalID string) (Prefs, error) 
 		Scan(&p.Email, &p.QuietFrom, &p.QuietTo, &p.Timezone, &p.DigestAt)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return DefaultPrefs(), nil
+		d := DefaultPrefs()
+		s.applyZone(ctx, principalID, &d)
+		return d, nil
 	case err != nil:
 		return p, fmt.Errorf("notify: prefs: %w", err)
 	}
+	s.applyZone(ctx, principalID, &p)
 	return p, nil
+}
+
+// applyZone makes the person's own zone (principal_zones) the zone their quiet hours and digest are read in. The column on the
+// preferences row is only what they typed there before the zone had a home of its own.
+func (s *Service) applyZone(ctx context.Context, principalID string, p *Prefs) {
+	if z, ok := s.zones.Lookup(ctx, principalID); ok {
+		p.Timezone = z.Name
+	} else {
+		p.Timezone = s.zones.Company().String()
+	}
 }
 
 // SetPrefs saves them.
@@ -518,7 +539,8 @@ func (s *Service) SetPrefs(ctx context.Context, principalID string, p Prefs) err
 		return fmt.Errorf("notify: %q is not an email setting", p.Email)
 	}
 	if p.Timezone == "" {
-		p.Timezone = "America/New_York"
+		// The form no longer carries a zone: it is the person's own setting (userzone), and is kept as it is.
+		p.Timezone = s.ZoneOf(ctx, principalID).String()
 	}
 	if _, err := time.LoadLocation(p.Timezone); err != nil {
 		// A name the runtime cannot resolve means every quiet-hours comparison
@@ -609,6 +631,7 @@ func (s *Service) RecipientFor(ctx context.Context, principalID string) (*Recipi
 	if digestAt != nil {
 		r.Prefs.DigestAt = int(*digestAt)
 	}
+	s.applyZone(ctx, principalID, &r.Prefs)
 	return r, nil
 }
 

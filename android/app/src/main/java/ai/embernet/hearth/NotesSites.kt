@@ -238,7 +238,7 @@ fun NotesTab(act: ComponentActivity, api: Api) {
                                 }
                             }
                         } else Text(n.str("body"), maxLines = 12)
-                        val chips = n.optJSONArray("labels").strings() + listOfNotNull(n.str("reminder_at").takeIf { it.isNotEmpty() }?.let { "Reminder " + it.take(16).replace('T', ' ') + (if (n.str("repeat").isNotEmpty()) " (" + n.str("repeat") + ")" else "") },
+                        val chips = n.optJSONArray("labels").strings() + listOfNotNull(n.str("reminder_at").takeIf { it.isNotEmpty() }?.let { "Reminder " + Zones.show(it) + (if (n.str("repeat").isNotEmpty()) " (" + n.str("repeat") + ")" else "") },
                             if (role != "owner") n.str("owner_name") + (if (role == "edit") ", you edit" else ", you read") else if (n.optInt("sharing") > 0) "Shared with ${n.optInt("sharing")}" else null)
                         if (chips.isNotEmpty()) Text(chips.joinToString("  "), style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -306,7 +306,7 @@ private fun NoteEditor(n: JSONObject?, onClose: () -> Unit, readOnly: Boolean = 
                     }
                 }
                 OutlinedTextField(labels, { labels = it }, label = { Text("Labels, separated by commas") }, modifier = Modifier.fillMaxWidth())
-                Text("Remind me" + (reminder?.let { ": " + it.first.take(16).replace('T', ' ') } ?: ""))
+                Text("Remind me" + (reminder?.let { ": " + Zones.show(it.first) } ?: ""))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     reminderPresets.forEach { (l, h) -> OutlinedButton(onClick = { reminder = java.time.Instant.now().plusSeconds(h * 3600).toString() to repeat }) { Text(l) } }
                 }
@@ -453,7 +453,7 @@ private fun SiteReader(act: ComponentActivity, api: Api, server: String, id: Str
                 Text("${p.optInt("views")} views", style = MaterialTheme.typography.bodySmall)
             }
             Text("Comments (${comments.size})", style = MaterialTheme.typography.titleSmall)
-            comments.forEach { c -> Column { Text(c.str("author") + "  " + c.str("created_at").take(16).replace('T', ' '), style = MaterialTheme.typography.bodySmall); Text(c.str("body")) } }
+            comments.forEach { c -> Column { Text(c.str("author") + "  " + Zones.show(c.str("created_at")), style = MaterialTheme.typography.bodySmall); Text(c.str("body")) } }
             var say by remember(slug) { mutableStateOf("") }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 OutlinedTextField(say, { say = it }, label = { Text("Write a comment") }, modifier = Modifier.weight(1f))
@@ -523,7 +523,7 @@ private fun WebPart(api: Api, site: String, b: JSONObject, go: (String) -> Unit,
                 when (type) {
                     "news" -> TextButton(onClick = { go("/sites/${x.str("site_id")}?page=${x.str("slug")}") }) { Text(x.str("title") + "  " + x.str("site_title")) }
                     "people" -> Text(x.str("title") + "  " + x.str("role"))
-                    "events" -> Text(x.str("title") + "  " + x.str("updated").take(16).replace('T', ' ') + (if (x.str("place").isNotEmpty()) "  " + x.str("place") else ""))
+                    "events" -> Text(x.str("title") + "  " + Zones.show(x.str("updated")) + (if (x.str("place").isNotEmpty()) "  " + x.str("place") else ""))
                     else -> TextButton(onClick = {
                         val href = x.str("href")
                         if (href.startsWith("/pdf/")) open("/api/v1/documents/" + href.removePrefix("/pdf/").substringBefore('?') + "/file", x.str("title") + ".pdf") else open(href, null)

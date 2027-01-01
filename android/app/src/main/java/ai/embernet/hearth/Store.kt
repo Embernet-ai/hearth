@@ -32,6 +32,11 @@ class Store(ctx: Context) {
         get() = sp.getStringSet("holidays", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("holidays", v).apply()
 
+    /** The time zone the person reads their clock in, as the server last said it (an IANA name); empty until it has. */
+    var zone: String
+        get() = sp.getString("zone", "") ?: ""
+        set(v) = sp.edit().putString("zone", v).apply()
+
     var lastEvent: Long
         get() = sp.getLong("last_event", -1)
         set(v) = sp.edit().putLong("last_event", v).apply()

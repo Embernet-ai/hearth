@@ -37,7 +37,9 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 		return
 	}
 
-	now := time.Now()
+	// Every day, week and hour on this page is the person's own: their zone, with daylight saving read from it.
+	loc := s.loc(r)
+	now := time.Now().In(loc)
 	vw, focus := calView(r, now)
 	from, to := calWindow(vw, focus)
 
@@ -253,7 +255,7 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 		}
 		entries = kept
 	}
-	inCompanyZone(entries)
+	inZone(entries, loc)
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].StartsAt.Before(entries[j].StartsAt) })
 	var keys []string
 	for i := range entries {
@@ -309,8 +311,8 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 		cp.Years = append(cp.Years, y)
 	}
 	cp.Mini, cp.MiniHeading = calMini(vw, focus, keep)
-	mp := time.Date(focus.Year(), focus.Month()-1, 1, 0, 0, 0, 0, time.Local)
-	mn := time.Date(focus.Year(), focus.Month()+1, 1, 0, 0, 0, 0, time.Local)
+	mp := time.Date(focus.Year(), focus.Month()-1, 1, 0, 0, 0, 0, loc)
+	mn := time.Date(focus.Year(), focus.Month()+1, 1, 0, 0, 0, 0, loc)
 	cp.MiniPrev, cp.MiniNext = calQuery(vw, onceInMonth(mp, today), keep), calQuery(vw, onceInMonth(mn, today), keep)
 	switch {
 	case person != "" && open != nil:
@@ -353,7 +355,7 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, fresh *DAV
 		Wide: true,
 	}
 	if vw == "month" {
-		pgd.Days = monthGrid(time.Date(focus.Year(), focus.Month(), 1, 0, 0, 0, 0, time.Local), entries)
+		pgd.Days = monthGrid(time.Date(focus.Year(), focus.Month(), 1, 0, 0, 0, 0, loc), entries)
 		pgd.PrevMonth = focus.AddDate(0, -1, 0).Format("2006-01")
 		pgd.NextMonth = focus.AddDate(0, 1, 0).Format("2006-01")
 	}
@@ -389,7 +391,7 @@ func monthGrid(first time.Time, entries []cal.Entry) [][]calendarDay {
 		end = end.AddDate(0, 0, 1)
 	}
 
-	today := time.Now()
+	today := time.Now().In(first.Location())
 	var weeks [][]calendarDay
 	var week []calendarDay
 	for d := start; d.Before(end); d = d.AddDate(0, 0, 1) {
@@ -435,14 +437,14 @@ func (s *Server) postCalendarEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	allDay := r.FormValue("all_day") != ""
-	start, err := parseWhen(r.FormValue("starts"), allDay)
+	start, err := parseWhen(r.FormValue("starts"), allDay, s.loc(r))
 	if err != nil {
 		s.fail(w, r, http.StatusBadRequest, "that is not a date and time")
 		return
 	}
 	end := start.Add(time.Hour)
 	if v := strings.TrimSpace(r.FormValue("ends")); v != "" {
-		if parsed, err := parseWhen(v, allDay); err == nil {
+		if parsed, err := parseWhen(v, allDay, s.loc(r)); err == nil {
 			end = parsed
 		}
 	} else if allDay {
@@ -508,14 +510,19 @@ func (s *Server) postCalendarEvent(w http.ResponseWriter, r *http.Request) {
 
 // parseWhen accepts the two shapes the form produces: a date for an all-day
 // event, and a local date and time for anything else.
-func parseWhen(v string, allDay bool) (time.Time, error) {
+//
+// A datetime-local box sends no zone, so it is read in the zone of the person who typed it (loc), with daylight saving read from that
+// zone on that day. An all-day date is a date and not an instant: it is anchored to the company zone, the zone every all-day event
+// already sits in, and is shown as the same date to everybody (userzone.Float).
+func parseWhen(v string, allDay bool, loc *time.Location) (time.Time, error) {
 	v = strings.TrimSpace(v)
 	if allDay {
 		return time.ParseInLocation("2006-01-02", v, time.Local)
 	}
-	// datetime-local, which sends no zone. Parsed in the server's zone, which
-	// is the estate's, because the alternative is guessing at the browser's.
-	return time.ParseInLocation("2006-01-02T15:04", v, time.Local)
+	if loc == nil {
+		loc = time.Local
+	}
+	return time.ParseInLocation("2006-01-02T15:04", v, loc)
 }
 
 // repeatRule reads the page's repeat controls into a rule, or "" when the event does not repeat.
@@ -524,7 +531,7 @@ func repeatRule(r *http.Request, start time.Time) (string, error) {
 	f.Interval, _ = strconv.Atoi(strings.TrimSpace(r.FormValue("interval")))
 	f.Count, _ = strconv.Atoi(strings.TrimSpace(r.FormValue("count")))
 	if u := strings.TrimSpace(r.FormValue("until")); u != "" {
-		d, err := time.ParseInLocation("2006-01-02", u, time.Local)
+		d, err := time.ParseInLocation("2006-01-02", u, start.Location())
 		if err != nil {
 			return "", fmt.Errorf("that last day is not a date")
 		}
@@ -545,14 +552,14 @@ func (s *Server) postCalendarEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	evID := r.PathValue("id")
 	allDay := r.FormValue("all_day") != ""
-	start, err := parseWhen(r.FormValue("starts"), allDay)
+	start, err := parseWhen(r.FormValue("starts"), allDay, s.loc(r))
 	if err != nil {
 		s.fail(w, r, http.StatusBadRequest, "that is not a date and time")
 		return
 	}
 	end := start.Add(time.Hour)
 	if v := strings.TrimSpace(r.FormValue("ends")); v != "" {
-		if parsed, perr := parseWhen(v, allDay); perr == nil {
+		if parsed, perr := parseWhen(v, allDay, s.loc(r)); perr == nil {
 			end = parsed
 		}
 	} else if allDay {

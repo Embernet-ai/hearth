@@ -61,6 +61,8 @@ type Note struct {
 	Place            string
 	// AllDay says the event has no start time, so a reminder says it is today and not "starts at 00:00".
 	AllDay bool
+	// In is the zone of the person told: what the note says is their own clock. Nil reads the company's.
+	In *time.Location
 	// Answer is yes, no or maybe, for NoteAnswer.
 	Answer string
 	// Detail says what changed, for NoteChanged, and which part was cancelled, for NoteCancelled.
@@ -207,7 +209,7 @@ func (a *Attendees) Invite(ctx context.Context, orgID, ownerID, actorID, key str
 		return nil, err
 	}
 	for _, g := range added {
-		a.tell(ctx, Note{OrgID: orgID, To: g, Actor: actorID, Kind: NoteInvite, EventKey: key, Title: info.Title, At: info.StartsAt, Place: info.Place})
+		a.tell(ctx, Note{OrgID: orgID, To: g, Actor: actorID, Kind: NoteInvite, EventKey: key, Title: info.Title, At: info.StartsAt, AllDay: info.AllDay, Place: info.Place})
 	}
 	return added, nil
 }
@@ -219,7 +221,7 @@ func (a *Attendees) Uninvite(ctx context.Context, orgID, actorID, key, guestID s
 		return fmt.Errorf("calendar: uninvite: %w", err)
 	}
 	if tag.RowsAffected() > 0 {
-		a.tell(ctx, Note{OrgID: orgID, To: guestID, Actor: actorID, Kind: NoteCancelled, EventKey: key, Title: info.Title, At: info.StartsAt, Place: info.Place})
+		a.tell(ctx, Note{OrgID: orgID, To: guestID, Actor: actorID, Kind: NoteCancelled, EventKey: key, Title: info.Title, At: info.StartsAt, AllDay: info.AllDay, Place: info.Place})
 	}
 	return nil
 }
@@ -260,7 +262,7 @@ func (a *Attendees) Respond(ctx context.Context, orgID, who, key, answer string)
 		return fmt.Errorf("calendar: respond: %w", err)
 	}
 	info, _ := a.Info(ctx, orgID, key)
-	a.tell(ctx, Note{OrgID: orgID, To: organizer, Actor: who, Kind: NoteAnswer, EventKey: key, Title: info.Title, At: info.StartsAt, Answer: answer})
+	a.tell(ctx, Note{OrgID: orgID, To: organizer, Actor: who, Kind: NoteAnswer, EventKey: key, Title: info.Title, At: info.StartsAt, AllDay: info.AllDay, Answer: answer})
 	return nil
 }
 
@@ -269,7 +271,7 @@ func (a *Attendees) Changed(ctx context.Context, orgID, actorID, key string, now
 	cur, _ := a.List(ctx, orgID, key)
 	stamp := time.Now().UTC().Format(time.RFC3339Nano)
 	for _, g := range cur {
-		a.tell(ctx, Note{OrgID: orgID, To: g.ID, Actor: actorID, Kind: NoteChanged, EventKey: key, Title: now.Title, At: now.StartsAt, Place: now.Place, Detail: detail, Stamp: stamp})
+		a.tell(ctx, Note{OrgID: orgID, To: g.ID, Actor: actorID, Kind: NoteChanged, EventKey: key, Title: now.Title, At: now.StartsAt, AllDay: now.AllDay, Place: now.Place, Detail: detail, Stamp: stamp})
 	}
 }
 
@@ -277,7 +279,7 @@ func (a *Attendees) Changed(ctx context.Context, orgID, actorID, key string, now
 func (a *Attendees) Cancelled(ctx context.Context, orgID, actorID, key string, guests []Attendee, info Entry, detail string) {
 	stamp := time.Now().UTC().Format(time.RFC3339Nano)
 	for _, g := range guests {
-		a.tell(ctx, Note{OrgID: orgID, To: g.ID, Actor: actorID, Kind: NoteCancelled, EventKey: key, Title: info.Title, At: info.StartsAt, Place: info.Place, Detail: detail, Stamp: stamp})
+		a.tell(ctx, Note{OrgID: orgID, To: g.ID, Actor: actorID, Kind: NoteCancelled, EventKey: key, Title: info.Title, At: info.StartsAt, AllDay: info.AllDay, Place: info.Place, Detail: detail, Stamp: stamp})
 	}
 }
 

@@ -79,13 +79,13 @@ func overlaps(spans []busyBlock, a, b time.Time) bool {
 func (s *Server) getFreeBusy(w http.ResponseWriter, r *http.Request) {
 	id := auth.From(r.Context())
 	q := r.URL.Query()
-	start, err := parseWhen(q.Get("starts"), false)
+	start, err := parseWhen(q.Get("starts"), false, s.loc(r))
 	if err != nil {
 		start = startOfDay(time.Now()).Add(9 * time.Hour)
 	}
 	end := start.Add(time.Hour)
 	if v := q.Get("ends"); v != "" {
-		if e, err := parseWhen(v, false); err == nil && e.After(start) {
+		if e, err := parseWhen(v, false, s.loc(r)); err == nil && e.After(start) {
 			end = e
 		}
 	}

@@ -434,8 +434,8 @@ func (s *Server) postRoomBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := auth.From(r.Context())
-	from, e1 := parseWhen(r.FormValue("starts"), false)
-	to, e2 := parseWhen(r.FormValue("ends"), false)
+	from, e1 := parseWhen(r.FormValue("starts"), false, s.loc(r))
+	to, e2 := parseWhen(r.FormValue("ends"), false, s.loc(r))
 	if e1 != nil || e2 != nil {
 		s.fail(w, r, http.StatusBadRequest, "that is not a date and time")
 		return
