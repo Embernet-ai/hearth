@@ -61,6 +61,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/deptreq"
 	"github.com/Embernet-ai/hearth/internal/dlp"
 	"github.com/Embernet-ai/hearth/internal/docs"
+	"github.com/Embernet-ai/hearth/internal/emberops"
 	"github.com/Embernet-ai/hearth/internal/esign"
 	"github.com/Embernet-ai/hearth/internal/files"
 	"github.com/Embernet-ai/hearth/internal/forms"
@@ -2638,6 +2639,10 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, docs.ErrSupplier):
 		s.fail(w, r, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "supplier: "))
 		return
+	case createRefused(err):
+		s.log.WarnContext(r.Context(), "create document refused by EmberOps", "error", err)
+		s.fail(w, r, http.StatusForbidden, noCreatePermission)
+		return
 	case err != nil:
 		s.log.ErrorContext(r.Context(), "create document", "error", err)
 		s.fail(w, r, http.StatusInternalServerError, "could not create")
@@ -2673,6 +2678,13 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)
 }
+
+// noCreatePermission is what a person is told when EmberOps, which holds the records, refuses their account the right to add
+// them. It names who can grant it, so the answer is a next step and never a bare server error.
+const noCreatePermission = "You do not have permission to add this. Ask a Hearth administrator to give your account the EmberOps role that lets it add tasks and documents."
+
+// createRefused says whether a failed create was EmberOps refusing the person's account, which is a 403 with a reason and never a 500.
+func createRefused(err error) bool { return errors.Is(err, emberops.ErrForbidden) }
 
 // docOpensInEditor says whether a document of this kind opens on the white-page editor. A plain document does; ?card=1 asks
 // for the card around it (comments, attachments, links) instead.
