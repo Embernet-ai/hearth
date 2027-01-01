@@ -22,6 +22,6 @@
       {#if hit.updated}<span class="rr-when">{ago(hit.updated)}</span>{/if}
     </span>
   {:else if hit.external}
-    <span class="rr-side"><span class="rr-when">EmberOps</span></span>
+    <span class="rr-side"><span class="rr-when">{hit.app === 'public' ? (hit.breadcrumb.split(' / ')[0] || hit.appLabel) : 'EmberOps'}</span></span>
   {/if}
 </a>

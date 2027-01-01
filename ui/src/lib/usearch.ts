@@ -73,6 +73,7 @@ export function iconFor(type: string): string {
 
 /** A readable plural for a type key the API sends: "work_order" is "Work orders". */
 export function typeLabel(type: string, facets?: ApiFacet[]): string {
+  if (type === 'public') return 'Public sites';
   const f = facets?.find((x) => x.key === type);
   if (f?.label) return plural(f.label);
   return plural(type.charAt(0).toUpperCase() + type.slice(1).replace(/[_-]+/g, ' '));
