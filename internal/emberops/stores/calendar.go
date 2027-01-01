@@ -44,10 +44,6 @@ type Calendar struct {
 	Dir Directory
 	PG  CalendarPeople
 
-	peopleMu sync.Mutex
-	people   []Person
-	peopleAt time.Time
-
 	statsMu sync.Mutex
 	stats   string
 }
@@ -57,26 +53,15 @@ func (s *Calendar) LastStats() string { s.statsMu.Lock(); defer s.statsMu.Unlock
 
 var _ calendar.ReminderSource = (*Calendar)(nil)
 
-// upcomingCall bounds each read of one person's events, and peopleFor how long the list of people is kept between ticks.
-const (
-	upcomingCall = 15 * time.Second
-	peopleFor    = 10 * time.Minute
-)
+// upcomingCall bounds each read of one person's events, and of the list of people.
+const upcomingCall = 15 * time.Second
 
+// peopleList reads the people every time, so somebody who signed in a minute ago is read on the next tick. The list was kept for 10 minutes once, and an
+// event made by a person new inside that time rang nothing until it ran out (found in the live proof of 2.56.115).
 func (s *Calendar) peopleList(ctx context.Context) ([]Person, error) {
-	s.peopleMu.Lock()
-	defer s.peopleMu.Unlock()
-	if s.people != nil && time.Since(s.peopleAt) < peopleFor {
-		return s.people, nil
-	}
 	ctx, cancel := context.WithTimeout(ctx, upcomingCall)
 	defer cancel()
-	ps, err := s.Dir.People(ctx)
-	if err != nil {
-		return s.people, err
-	}
-	s.people, s.peopleAt = ps, time.Now()
-	return ps, nil
+	return s.Dir.People(ctx)
 }
 
 // Upcoming is what the reminders job reads: every person's own events that start in [from, to), from EmberOPS. It is one read for each person and
