@@ -22,7 +22,7 @@ export const ENTRIES: Entry[] = [
   { path: '/settings/connectors', title: 'Microsoft 365 and Google Workspace', tabs: ['connections', 'automation'] },
   { path: '/mailbox', title: 'Mailbox', tabs: ['connections'] },
   { path: '/cloud', title: 'Cloud files', tabs: ['connections'] },
-  { path: '/inbox', title: 'Email, digest and quiet hours', tabs: ['notifications'] },
+  { path: '/inbox', title: 'Email, digest and quiet hours', tabs: ['notifications', 'timezone'] },
   { path: '/outbox', title: 'Not sent yet, and waiting on you', tabs: ['outbox'] },
   { path: '/connect', title: 'Hearth server address', tabs: ['phone'] },
   { path: '/settings/blocklist', title: 'People and companies nobody contacts', tabs: ['blocklist'] },

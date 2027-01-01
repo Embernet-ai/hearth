@@ -115,6 +115,7 @@
       <div  class="settingspanel card"  role="tabpanel"  id="settab-timezone"  aria-labelledby="settabl-timezone"  hidden={active !== 'timezone'}>
         <h3>Time zone</h3>
         <ZoneSettings {pg} />
+        <a  class="settinglink"  href={("/inbox#notifications")}><span  class="sl-title">Email, digest and quiet hours</span><span  class="sl-note">Quiet hours and the daily digest follow this zone.</span></a>
       </div>
       <div  class="settingspanel card"  role="tabpanel"  id="settab-outbox"  aria-labelledby="settabl-outbox"  hidden={active !== 'outbox'}>
         <h3>Outbox</h3>

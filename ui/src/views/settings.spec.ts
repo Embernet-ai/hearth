@@ -49,7 +49,7 @@ describe('settings: tabs', () => {
       expect(panel!.getAttribute('aria-labelledby')).toBe(t.id);
       expect(panel!.querySelectorAll('a.settinglink').length, t.textContent ?? '').toBeGreaterThan(0);
     }
-    expect(d.querySelectorAll('a.settinglink')).toHaveLength(36);
+    expect(d.querySelectorAll('a.settinglink')).toHaveLength(37);
   });
   test('the Outbox is a tab for everybody, and its panel opens the offline queue', () => {
     const d = draw('settings', fixture('settings-nobody'));
