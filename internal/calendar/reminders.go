@@ -220,13 +220,13 @@ func (r *Reminders) For(ctx context.Context, principalID, itemID string, allDay 
 // StartFor is the instant an event starts for a person who reads their clock in loc. A timed event is one instant for everybody, so it
 // starts when it starts. An all-day event is a date: it is the midnight that opens that date on the person's own clock, so a reminder
 // set for it rings in Mexico City when 5 January begins in Mexico City and not when it begins in Cleveland. The date is read where the
-// event was written (anchor, the company zone when none is named).
+// event was written (anchor, the zone the start itself carries when none is named).
 func StartFor(start time.Time, allDay bool, anchor, loc *time.Location) time.Time {
 	if !allDay {
 		return start
 	}
 	if anchor == nil {
-		anchor = time.Local
+		anchor = start.Location() // the date as the event's own store wrote it (the company zone from Postgres, the store's clock from EmberOPS)
 	}
 	if loc == nil {
 		loc = time.Local

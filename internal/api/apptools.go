@@ -989,10 +989,19 @@ var siteTools = []appTool{
 // Calendar
 // -----------------------------------------------------------------------------
 
-func whenOf(v string, allDay bool) (time.Time, error) {
+func whenOf(v string, allDay bool, loc *time.Location) (time.Time, error) {
 	v = strings.TrimSpace(v)
+	if loc == nil {
+		loc = time.Local
+	}
 	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04", "2006-01-02 15:04", "2006-01-02"} {
-		if t, err := time.ParseInLocation(layout, v, time.Local); err == nil {
+		// A time with no zone is the clock of the person the assistant works for. A date for an all-day event is a date, the same for
+		// everybody, and is anchored to the company zone like every all-day event.
+		in := loc
+		if allDay && layout == "2006-01-02" {
+			in = time.Local
+		}
+		if t, err := time.ParseInLocation(layout, v, in); err == nil {
 			return t, nil
 		}
 	}
@@ -1006,14 +1015,14 @@ var calendarTools = []appTool{
 		run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
 			from, to := time.Now(), time.Now().AddDate(0, 0, 14)
 			if v := argStr(a, "from"); v != "" {
-				t, err := whenOf(v, true)
+				t, err := whenOf(v, false, s.zoneOf(ctx, c))
 				if err != nil {
 					return "", err
 				}
 				from = t
 			}
 			if v := argStr(a, "to"); v != "" {
-				t, err := whenOf(v, true)
+				t, err := whenOf(v, false, s.zoneOf(ctx, c))
 				if err != nil {
 					return "", err
 				}
@@ -1028,7 +1037,7 @@ var calendarTools = []appTool{
 			}
 			var b strings.Builder
 			for _, e := range rows {
-				fmt.Fprintf(&b, "- %s [%s] %s to %s id=%s\n", e.Title, e.Kind, e.StartsAt.Format("2006-01-02 15:04"), e.EndsAt.Format("2006-01-02 15:04"), e.ID)
+				fmt.Fprintf(&b, "- %s [%s] %s to %s id=%s\n", e.Title, e.Kind, e.StartsAt.In(s.zoneOf(ctx, c)).Format("2006-01-02 15:04"), e.EndsAt.In(s.zoneOf(ctx, c)).Format("2006-01-02 15:04"), e.ID)
 			}
 			return b.String(), nil
 		}},
@@ -1039,14 +1048,14 @@ var calendarTools = []appTool{
 			"location": p("string", "Optional."), "department_id": p("string", "Optional. A department (space) id, to make it the department's event.")},
 		required: []string{"title", "starts"},
 		run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
-			start, err := whenOf(argStr(a, "starts"), false)
+			start, err := whenOf(argStr(a, "starts"), a["all_day"] == true, s.zoneOf(ctx, c))
 			if err != nil {
 				return "", err
 			}
 			p := calendar.Params{Title: argStr(a, "title"), Notes: argStr(a, "notes"), Place: argStr(a, "location"), StartsAt: start,
 				AllDay: a["all_day"] == true, SpaceID: argStr(a, "department_id")}
 			if v := argStr(a, "ends"); v != "" {
-				if p.EndsAt, err = whenOf(v, false); err != nil {
+				if p.EndsAt, err = whenOf(v, a["all_day"] == true, s.zoneOf(ctx, c)); err != nil {
 					return "", err
 				}
 			} else if p.AllDay {

@@ -325,11 +325,11 @@ func (s *Service) workspaceTools() []appTool {
 				return "Done.", nil
 			}},
 		{name: "room_book", write: true, desc: "Book a room for a time. Refused if the room is taken then. The booking lands on your calendar.",
-			props: map[string]any{"room_id": p("string", ""), "title": p("string", "What it is for."), "starts": p("string", "YYYY-MM-DDTHH:MM, server local time."),
+			props: map[string]any{"room_id": p("string", ""), "title": p("string", "What it is for."), "starts": p("string", "YYYY-MM-DDTHH:MM, your own clock."),
 				"ends": p("string", "YYYY-MM-DDTHH:MM.")}, required: []string{"room_id", "title", "starts", "ends"},
 			run: func(s *Service, ctx context.Context, c *agents.Caller, a map[string]any) (string, error) {
-				from, e1 := time.ParseInLocation("2006-01-02T15:04", argStr(a, "starts"), time.Local)
-				to, e2 := time.ParseInLocation("2006-01-02T15:04", argStr(a, "ends"), time.Local)
+				from, e1 := time.ParseInLocation("2006-01-02T15:04", argStr(a, "starts"), s.zoneOf(ctx, c))
+				to, e2 := time.ParseInLocation("2006-01-02T15:04", argStr(a, "ends"), s.zoneOf(ctx, c))
 				if e1 != nil || e2 != nil {
 					return "", Refuse("starts and ends are YYYY-MM-DDTHH:MM")
 				}
