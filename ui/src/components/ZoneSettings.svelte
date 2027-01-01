@@ -7,7 +7,9 @@
   type State = { zone: string; source: string; set: boolean; company: string };
 
   let { pg }: { pg?: any } = $props();
+  // svelte-ignore state_referenced_locally
   let zs = $state<State>({ zone: pg?.Zone || '', source: pg?.ZoneSource || '', set: !!pg?.ZoneSource, company: '' });
+  // svelte-ignore state_referenced_locally
   let pick = $state(pg?.Zone || zone());
   let problem = $state('');
   let notice = $state('');

@@ -2,7 +2,7 @@
 // from. The tabs and the links are the ones in views/pages/settings.svelte; settingsmap.spec.ts reads that file and fails when the two differ.
 
 export const TAB_LABELS: Record<string, string> = {
-  account: 'Account', connections: 'Connections', notifications: 'Notifications', outbox: 'Outbox', phone: 'Phone app', blocklist: 'Block list',
+  account: 'Account', connections: 'Connections', notifications: 'Notifications', timezone: 'Time zone', outbox: 'Outbox', phone: 'Phone app', blocklist: 'Block list',
   booking: 'Booking and devices', worktools: 'Work tools', archive: 'Archive', ai: 'Connect your AI', tutorial: 'Tutorial',
   people: 'People', automation: 'Automation', oversight: 'Oversight', compliance: 'Compliance and usage', billing: 'Billing',
 };
