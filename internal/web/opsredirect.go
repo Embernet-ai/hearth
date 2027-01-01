@@ -32,7 +32,7 @@ const emberOpsProduct = "https://embernet.ai/emberops.html"
 // plant went.
 func (s *Server) movedToOps(w http.ResponseWriter, r *http.Request, target string) {
 	if s.kbBase != "" {
-		http.Redirect(w, r, s.kbBase+target, http.StatusFound)
+		http.Redirect(w, r, s.opsEntry(target), http.StatusFound)
 		return
 	}
 	w.Header().Set("X-Hearth-Reason", "plant and maintenance live in EmberOps")
@@ -41,6 +41,14 @@ func (s *Server) movedToOps(w http.ResponseWriter, r *http.Request, target strin
 	s.render(w, r, "error", page{Title: "Moved to EmberOps", Status: http.StatusGone,
 		Message: "Plant, assets, work orders, maintenance, parts and service history live in EmberOps now. Hearth keeps the people and office work.",
 		MovedTo: emberOpsProduct, MovedLabel: "About EmberOps"})
+}
+
+// opsEntry is the address that opens an EmberOps page for a person who may not be signed in there yet. EmberOps' own login page asks for a
+// click on "Login with Vord"; its sign-in entry (emberops_vord.sso.start) sends a browser with a live Vord session through Vord and on to the
+// page, and a person already signed in there straight to it, so the login page is never shown (live 2027-01-01: the old Wiki address and the
+// Knowledge base landed on the login page for a staff member who held emberops-admin). path is a path on the EmberOps site.
+func (s *Server) opsEntry(path string) string {
+	return s.kbBase + "/api/method/emberops_vord.sso.start?redirect_to=" + url.QueryEscape(path)
 }
 
 // toOps is the handler of an old plant address.
@@ -111,7 +119,7 @@ func (s *Server) opsRedirect(w http.ResponseWriter, r *http.Request, docID strin
 		return false
 	}
 	if slug, ok := opsDoctypeSlug[dt]; ok && s.kbBase != "" {
-		http.Redirect(w, r, s.kbBase+"/app/"+slug+"/"+url.PathEscape(name), http.StatusFound)
+		http.Redirect(w, r, s.opsEntry("/app/"+slug+"/"+url.PathEscape(name)), http.StatusFound)
 		return true
 	}
 	// Moved but not yet recorded, or no EmberOps here: the record's list there, or the page that says where the plant went.

@@ -38,7 +38,8 @@ export function withoutFormat(address: string): string {
 }
 
 export class PageError extends Error {
-  constructor(public status: number, message: string) {
+  /** retryable: the answer was not the server's own (a proxy's page, a redirect to a provider), so asking once more is sound. */
+  constructor(public status: number, message: string, public retryable = false) {
     super(message);
   }
 }
@@ -52,8 +53,15 @@ export async function getPage(path: string, signal?: AbortSignal, cache?: Reques
   path = cleanPath(path);
   const res = await fetch(path, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal, ...(cache ? { cache } : {}) });
   const ct = res.headers.get('Content-Type') ?? '';
+  // The service worker answers a page's data with this when the network failed and it holds no recent copy. It is a lost connection,
+  // not a broken page, so it is reported as one (status 0) and loadPage tries once more.
+  if (res.status === 503 && res.headers.get('X-Hearth-Offline') === '1') {
+    throw new PageError(0, 'Hearth could not be reached. Check the connection and try again.');
+  }
   if (!ct.includes('application/json')) {
-    throw new PageError(res.status, `The server answered ${res.status} with something that is not page data.`);
+    // An HTML answer to a data request is whatever sat in the way for a moment (a proxy's page while a pod restarts, the sign-in page of a
+    // provider after a redirect). It is retried once like a silence, and only reported if it comes again.
+    throw new PageError(res.status, `The server answered ${res.status} with something that is not page data.`, res.status === 200 || res.status >= 500);
   }
   // A response the service worker made itself (a copy it kept, the no-signal page) can carry no address; the address asked for stands in.
   const origin = typeof location === 'undefined' ? 'http://localhost' : location.origin;
@@ -106,7 +114,7 @@ export async function loadPage(path: string, signal?: AbortSignal, timeoutMs: nu
     return await attempt();
   } catch (err) {
     if (signal?.aborted) throw err;
-    if (err instanceof PageError && err.status === 0) return attempt('reload');
+    if (err instanceof PageError && (err.status === 0 || err.retryable)) return attempt('reload');
     throw err;
   }
 }

@@ -74,7 +74,7 @@ describe('the reshaped rail (Patrick 2026-12-20)', () => {
     const top = visibleItems(mine.items, withOps);
     const labels = top.map((i) => i.label);
     expect(labels[labels.indexOf('University') - 1]).toBe('Knowledge base');
-    expect(top.find((i) => i.label === 'Knowledge base')?.external?.(withOps)).toBe('https://ops.example/knowledge-base');
+    expect(top.find((i) => i.label === 'Knowledge base')?.external?.(withOps)).toBe('https://ops.example/api/method/emberops_vord.sso.start?redirect_to=%2Fknowledge-base');
     expect(visibleItems(tail, withOps).map((i) => i.label)).not.toContain('Knowledge base');
     expect(groups.flatMap((g) => g.items).map((i) => i.label)).not.toContain('Knowledge base');
     expect(visibleItems(mine.items, page({ Identity: { PrincipalID: 'p1', DisplayName: 'Pat' }, UniversityOn: true }) as any).map((i) => i.label)).not.toContain('Knowledge base');

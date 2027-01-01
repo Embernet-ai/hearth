@@ -48,3 +48,25 @@ test('a hashed asset is fetched when the cache read never answers', async () => 
     new Promise((r) => setTimeout(() => r('HUNG'), 5000))]);
   assert.notEqual(res, 'HUNG');
 });
+
+// Live 2027-01-01: with the network down and no kept copy, a page's data was answered with the HTML no-signal page and status 200, which the
+// interface reported as "the server answered 200 with something that is not page data". Data gets a JSON 503 the interface knows.
+test('page data with no network and no copy is a JSON offline answer, never the HTML page', async () => {
+  const w = worker();
+  w.sandbox.fetch = () => Promise.reject(new Error('network down'));
+  w.sandbox.caches.match = (k) => Promise.resolve(typeof k === 'string' && k === '/offline' ? new Response('<html>offline</html>', { status: 200, headers: { 'Content-Type': 'text/html' } }) : undefined);
+  const res = await w.sandbox.handleGet(dataReq(), new URL('https://h.test/settings/import-workspace'), w.event);
+  assert.equal(res.status, 503);
+  assert.match(res.headers.get('Content-Type'), /application\/json/);
+  assert.equal(res.headers.get('X-Hearth-Offline'), '1');
+});
+
+test('a browser navigation with no network still gets the no-signal page', async () => {
+  const w = worker();
+  w.sandbox.fetch = () => Promise.reject(new Error('network down'));
+  w.sandbox.caches.match = (k) => Promise.resolve(typeof k === 'string' && k === '/offline' ? new Response('<html>offline</html>', { status: 200, headers: { 'Content-Type': 'text/html' } }) : undefined);
+  const nav = new Request('https://h.test/tasks', { headers: { Accept: 'text/html' } });
+  const res = await w.sandbox.handleGet(nav, new URL('https://h.test/tasks'), w.event);
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /offline/);
+});
