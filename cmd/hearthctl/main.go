@@ -149,6 +149,8 @@ func main() {
 		err = runCRMArchive(ctx, os.Args[2:])
 	case "calendar-view":
 		err = runCalendarView(ctx, os.Args[2:])
+	case "reminder-view":
+		err = runReminderView(ctx, os.Args[2:])
 	case "channel-remove":
 		err = runChannelRemove(ctx, os.Args[2:])
 	case "message-remove":
@@ -232,6 +234,7 @@ func usage() {
   crm-dedupe -as EMAIL [-type contact|company|both] [-apply [-limit N]]  fold duplicate contacts and companies through the Duplicates page's merge, the most complete record kept (plan only by default)
   crm-archive -as EMAIL -contact ID [-company ID] [-deal ID] [-restore] [-apply]  archive records with that person's own access, optionally restoring each after (dry run by default)
   calendar-view -as EMAIL [-from D] [-to D] [-kind event]  list what a person's Calendar page shows for a window, read only
+  reminder-view [-back M] [-ahead M] [-as EMAIL]  list what the reminders job reads from the event store for a window, with what it dropped and why, read only
   channel-remove -as ADMIN -channel ID -reason WHY [-apply]  archive a channel so it is in no list, audited, dry run by default
   message-remove -as ADMIN -author EMAIL -reason WHY [-apply]  remove every message a person wrote, the product's own soft delete, audited, dry run by default
   person-holiday -as ADMIN -set PERSON:CC,PERSON:CC... [-apply]  set Based in (US, MX or AR, empty clears) through the audited admin path, dry run by default

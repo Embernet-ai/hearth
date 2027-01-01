@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -97,7 +98,20 @@ type Reminders struct {
 	ser  *SeriesService
 	note Notifier
 	src  ReminderSource
+	// lastSource is how many events the source listed on the last run, so a tick that rings nothing can be told from a source that saw nothing.
+	lastSource atomic.Int64
 }
+
+// SourceStats is what the source says it found and dropped on its last read, when it says.
+func (r *Reminders) SourceStats() string {
+	if st, ok := r.src.(interface{ LastStats() string }); ok {
+		return st.LastStats()
+	}
+	return ""
+}
+
+// SourceEvents is how many events the source listed on the last run.
+func (r *Reminders) SourceEvents() int { return int(r.lastSource.Load()) }
 
 // WithSource says where events that are not in Postgres are read from, so they remind as well.
 func (r *Reminders) WithSource(s ReminderSource) *Reminders { r.src = s; return r }
@@ -267,6 +281,7 @@ func (r *Reminders) Run(ctx context.Context, now time.Time) (int, error) {
 		sctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 		ups, err := r.src.Upcoming(sctx, from, to.Add(time.Duration(MaxLead)*time.Minute))
 		cancel()
+		r.lastSource.Store(int64(len(ups)))
 		if err != nil {
 			srcErr = fmt.Errorf("calendar: reminders from the event store: %w", err)
 		}
