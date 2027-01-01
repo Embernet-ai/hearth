@@ -171,6 +171,44 @@ func (r *Reminders) Run(ctx context.Context, now time.Time) (int, error) {
 		items = append(items, d)
 	}
 	rows.Close()
+	// A guest is reminded of an event they were invited to, with the lead time they chose or the default, unless they answered no. The
+	// event is the organizer's one record, so the time is the organizer's; the choice is the guest's own.
+	gs, err := r.db.Query(ctx, `
+		SELECT e.id::text, e.org_id::text, t.principal_id::text, e.title, COALESCE(e.location, ''), e.starts_at, e.all_day, c.minutes
+		FROM calendar_events e
+		JOIN calendar_attendees t ON t.event_id = e.id::text AND t.org_id = e.org_id
+		LEFT JOIN calendar_reminders c ON c.principal_id = t.principal_id AND c.item_id = e.id::text
+		WHERE e.deleted_at IS NULL AND t.response <> 'no' AND e.starts_at >= $1 AND e.starts_at < $2`,
+		from, to.Add(time.Duration(MaxLead)*time.Minute))
+	if err != nil {
+		return 0, fmt.Errorf("calendar: guest reminders: %w", err)
+	}
+	for gs.Next() {
+		var d due
+		if err := gs.Scan(&d.item, &d.org, &d.who, &d.title, &d.place, &d.start, &d.allDay, &d.chosen); err != nil {
+			gs.Close()
+			return 0, err
+		}
+		d.has = d.chosen != nil
+		items = append(items, d)
+	}
+	gs.Close()
+	guests := map[string][]string{} // series id to the people invited to it who did not answer no
+	if r.ser != nil {
+		ga, err := r.db.Query(ctx, `
+			SELECT t.event_id, t.principal_id::text FROM calendar_attendees t
+			WHERE t.response <> 'no' AND t.event_id IN (SELECT id::text FROM calendar_series WHERE deleted_at IS NULL)`)
+		if err != nil {
+			return 0, fmt.Errorf("calendar: guest reminders: %w", err)
+		}
+		for ga.Next() {
+			var sid, who string
+			if err := ga.Scan(&sid, &who); err == nil {
+				guests[sid] = append(guests[sid], who)
+			}
+		}
+		ga.Close()
+	}
 	if r.ser != nil {
 		owners, err := r.db.Query(ctx, `SELECT DISTINCT org_id::text, principal_id::text FROM calendar_series WHERE deleted_at IS NULL AND principal_id IS NOT NULL`)
 		if err != nil {
@@ -198,6 +236,10 @@ func (r *Reminders) Run(ctx context.Context, now time.Time) (int, error) {
 				for _, e := range occ {
 					chosen, has := r.Get(ctx, o.who, x.ID)
 					items = append(items, due{org: o.org, who: o.who, item: x.ID, title: e.Title, place: e.Place, start: e.StartsAt, allDay: e.AllDay, chosen: chosen, has: has})
+					for _, g := range guests[x.ID] {
+						gc, ghas := r.Get(ctx, g, x.ID)
+						items = append(items, due{org: o.org, who: g, item: x.ID, title: e.Title, place: e.Place, start: e.StartsAt, allDay: e.AllDay, chosen: gc, has: ghas})
+					}
 				}
 			}
 		}
