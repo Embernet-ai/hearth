@@ -2,6 +2,7 @@ package stores_test
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"sync"
@@ -146,5 +147,27 @@ func TestRemindersReadEmberOpsEvents(t *testing.T) {
 		"starts_on": ts(at), "ends_on": ts(at.Add(time.Hour))})
 	if fresh := run(cal); fresh.count(dee) != 1 {
 		t.Fatalf("Dee is new and her event rings on the next read: %v", fresh.by[dee])
+	}
+
+	// one failed read of the people costs nobody their reminder: the last list that worked is used, and the tick says so
+	fail := false
+	flaky := &stores.Calendar{Base: e.base, Dir: e.dir, PG: calPeople{}, ListPeople: func(c context.Context) ([]stores.Person, error) {
+		if fail {
+			return nil, errors.New("the people read failed")
+		}
+		return e.dir.People(c)
+	}}
+	if _, err := flaky.Upcoming(ctx, time.Now().UTC().Add(-5*time.Minute), time.Now().UTC().Add(25*time.Hour)); err != nil {
+		t.Fatalf("a first read that works: %v", err)
+	}
+	fail = true
+	got2, err := flaky.Upcoming(ctx, time.Now().UTC().Add(-5*time.Minute), time.Now().UTC().Add(25*time.Hour))
+	if err == nil || len(got2) == 0 {
+		t.Fatalf("after a failed people read the last list is used and the error says so: %d events, %v", len(got2), err)
+	}
+	if cold := (&stores.Calendar{Base: e.base, Dir: e.dir, PG: calPeople{}, ListPeople: func(context.Context) ([]stores.Person, error) { return nil, errors.New("down") }}); true {
+		if ev, err := cold.Upcoming(ctx, time.Now().UTC(), time.Now().UTC().Add(time.Hour)); err == nil || len(ev) != 0 {
+			t.Fatalf("with no list ever read there is nothing to fall back on: %d events, %v", len(ev), err)
+		}
 	}
 }

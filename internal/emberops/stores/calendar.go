@@ -46,6 +46,12 @@ type Calendar struct {
 
 	statsMu sync.Mutex
 	stats   string
+
+	// ListPeople reads the people; left nil it is Dir.People. The last list that worked is kept for the tick after a failed read.
+	ListPeople func(context.Context) ([]Person, error)
+	peopleMu   sync.Mutex
+	people     []Person
+	peopleAt   time.Time
 }
 
 // LastStats says what the last Upcoming read found and dropped, for the tick line in the log.
@@ -57,11 +63,26 @@ var _ calendar.ReminderSource = (*Calendar)(nil)
 const upcomingCall = 15 * time.Second
 
 // peopleList reads the people every time, so somebody who signed in a minute ago is read on the next tick. The list was kept for 10 minutes once, and an
-// event made by a person new inside that time rang nothing until it ran out (found in the live proof of 2.56.115).
+// event made by a person new inside that time rang nothing until it ran out (found in the live proof of 2.56.115). When the read fails it answers with the
+// last list that worked and says so in the error, so one failed call costs nobody their reminder.
 func (s *Calendar) peopleList(ctx context.Context) ([]Person, error) {
 	ctx, cancel := context.WithTimeout(ctx, upcomingCall)
 	defer cancel()
-	return s.Dir.People(ctx)
+	list := s.ListPeople
+	if list == nil {
+		list = s.Dir.People
+	}
+	ps, err := list(ctx)
+	s.peopleMu.Lock()
+	defer s.peopleMu.Unlock()
+	if err != nil {
+		if len(s.people) == 0 {
+			return nil, err
+		}
+		return s.people, fmt.Errorf("the list of people could not be read, the one from %s is used: %w", s.peopleAt.Format(time.RFC3339), err)
+	}
+	s.people, s.peopleAt = ps, time.Now()
+	return ps, nil
 }
 
 // Upcoming is what the reminders job reads: every person's own events that start in [from, to), from EmberOPS. It is one read for each person and
@@ -72,8 +93,11 @@ func (s *Calendar) Upcoming(ctx context.Context, from, to time.Time) ([]calendar
 	if err != nil && len(people) == 0 {
 		return nil, err
 	}
-	var out []calendar.Upcoming
 	var first error
+	if err != nil {
+		first = err // the last good list is used, and the tick says so
+	}
+	var out []calendar.Upcoming
 	var nRows, dSpace, dOwner, dDeleted, dTime, nErr int
 	defer func() {
 		s.statsMu.Lock()
