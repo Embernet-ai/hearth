@@ -1756,4 +1756,6 @@ var editorBearerPaths = []string{"/write/", "/sheets/", "/slides/", "/collab/", 
 	"/comments/", "/dictionary.json", "/doc-blocks.json", "/scripts/",
 	// the calendar page and everything it posts to: add, change and delete an event (this one, the following, all), answer an invitation, find a time
 	// (/calendar/freebusy), colours, sharing and the executive views. A write method still needs a write token, and every call acts as the token's owner only.
-	"/calendar"}
+	"/calendar",
+	// the person's time zone: Halyard reads it on every calendar sync and reports its computer's once (GET and POST; a write still needs a write token)
+	"/app/zone", "/settings/timezone"}
