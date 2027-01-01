@@ -44,12 +44,14 @@ type Calendar struct {
 	Dir Directory
 	PG  CalendarPeople
 
-	peopleMu sync.Mutex
-	people   []Person
-	peopleAt time.Time
-
 	statsMu sync.Mutex
 	stats   string
+
+	// ListPeople reads the people; left nil it is Dir.People. The last list that worked is kept for the tick after a failed read.
+	ListPeople func(context.Context) ([]Person, error)
+	peopleMu   sync.Mutex
+	people     []Person
+	peopleAt   time.Time
 }
 
 // LastStats says what the last Upcoming read found and dropped, for the tick line in the log.
@@ -57,23 +59,27 @@ func (s *Calendar) LastStats() string { s.statsMu.Lock(); defer s.statsMu.Unlock
 
 var _ calendar.ReminderSource = (*Calendar)(nil)
 
-// upcomingCall bounds each read of one person's events, and peopleFor how long the list of people is kept between ticks.
-const (
-	upcomingCall = 15 * time.Second
-	peopleFor    = 10 * time.Minute
-)
+// upcomingCall bounds each read of one person's events, and of the list of people.
+const upcomingCall = 15 * time.Second
 
+// peopleList reads the people every time, so somebody who signed in a minute ago is read on the next tick. The list was kept for 10 minutes once, and an
+// event made by a person new inside that time rang nothing until it ran out (found in the live proof of 2.56.115). When the read fails it answers with the
+// last list that worked and says so in the error, so one failed call costs nobody their reminder.
 func (s *Calendar) peopleList(ctx context.Context) ([]Person, error) {
-	s.peopleMu.Lock()
-	defer s.peopleMu.Unlock()
-	if s.people != nil && time.Since(s.peopleAt) < peopleFor {
-		return s.people, nil
-	}
 	ctx, cancel := context.WithTimeout(ctx, upcomingCall)
 	defer cancel()
-	ps, err := s.Dir.People(ctx)
+	list := s.ListPeople
+	if list == nil {
+		list = s.Dir.People
+	}
+	ps, err := list(ctx)
+	s.peopleMu.Lock()
+	defer s.peopleMu.Unlock()
 	if err != nil {
-		return s.people, err
+		if len(s.people) == 0 {
+			return nil, err
+		}
+		return s.people, fmt.Errorf("the list of people could not be read, the one from %s is used: %w", s.peopleAt.Format(time.RFC3339), err)
 	}
 	s.people, s.peopleAt = ps, time.Now()
 	return ps, nil
@@ -87,8 +93,11 @@ func (s *Calendar) Upcoming(ctx context.Context, from, to time.Time) ([]calendar
 	if err != nil && len(people) == 0 {
 		return nil, err
 	}
-	var out []calendar.Upcoming
 	var first error
+	if err != nil {
+		first = err // the last good list is used, and the tick says so
+	}
+	var out []calendar.Upcoming
 	var nRows, dSpace, dOwner, dDeleted, dTime, nErr int
 	defer func() {
 		s.statsMu.Lock()
@@ -123,7 +132,7 @@ func (s *Calendar) Upcoming(ctx context.Context, from, to time.Time) ([]calendar
 				dDeleted++
 				continue
 			}
-			at := r.T("starts_on", s.loc())
+			at := r.T("starts_on", s.loc()).In(s.loc()) // in the site zone, so the note reads the time the way the person lives it, not in UTC
 			if at.Before(from) || !at.Before(to) {
 				dTime++
 				continue
