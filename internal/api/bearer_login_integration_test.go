@@ -54,3 +54,36 @@ func TestTheEditorsTakeABearerToken(t *testing.T) {
 		t.Errorf("no header goes on to the cookie chain: %d", c)
 	}
 }
+
+// Halyard reads the person's time zone with its API token and reports its computer's zone once: a read token reads it, a write token
+// writes it, and a read token that tries to write is refused before the handler.
+func TestTheTimeZoneTakesABearerToken(t *testing.T) {
+	f := setup(t)
+	read := f.token(t, f.alice, api.ScopeRead)
+	write := f.token(t, f.alice, api.ScopeWrite)
+	var seen *auth.Identity
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = auth.From(r.Context())
+		w.WriteHeader(http.StatusOK)
+	})
+	h := auth.New(f.pools.Web, f.az, false).BearerLogin(f.svc, []string{"/app/zone", "/settings/timezone"}, inner)
+	do := func(method, path, token string) int {
+		seen = nil
+		r := httptest.NewRequest(method, path, nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	for _, path := range []string{"/app/zone", "/settings/timezone"} {
+		if c := do("GET", path, read); c != http.StatusOK || seen == nil || seen.PrincipalID != f.alice {
+			t.Errorf("GET %s with a read token: %d, identity %+v", path, c, seen)
+		}
+		if c := do("POST", path, read); c != http.StatusForbidden || seen != nil {
+			t.Errorf("POST %s with a read token: %d, want 403 and nothing behind it", path, c)
+		}
+		if c := do("POST", path, write); c != http.StatusOK || seen == nil || seen.PrincipalID != f.alice {
+			t.Errorf("POST %s with a write token: %d", path, c)
+		}
+	}
+}
