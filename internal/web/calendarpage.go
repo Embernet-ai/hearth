@@ -495,6 +495,7 @@ func (s *Server) postCalendarEvent(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "calendar: "))
 		return
 	}
+	s.setReminder(r, id.OrgID, id.PrincipalID, made.ID)
 	if err2 == nil && len(guests) > 0 {
 		owner := id.PrincipalID
 		if o := strings.TrimSpace(r.FormValue("calendar")); o != "" {
@@ -582,6 +583,7 @@ func (s *Server) postCalendarEdit(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("guests_set") != "" {
 		s.setGuests(r, evID, params, s.eventGuests(r, id.PrincipalID, r.Form["guests"]))
 	}
+	s.setReminder(r, id.OrgID, id.PrincipalID, evID)
 	http.Redirect(w, r, backToCalendar(r.FormValue("back")), http.StatusSeeOther)
 }
 
@@ -882,4 +884,17 @@ func (s *Server) eventLanding(r *http.Request) string {
 		day = today
 	}
 	return "/calendar?v=day&date=" + day.In(time.Local).Format("2006-01-02") + "#ev-" + ev
+}
+
+// setReminder keeps the reminder the form chose for the person who saved it. A form with no reminder field (a drag, a calendar app) leaves what
+// was chosen alone.
+func (s *Server) setReminder(r *http.Request, orgID, principalID, eventID string) {
+	rs := cal.RemindersService()
+	mins, set := cal.ParseMinutes(r.FormValue("reminder"))
+	if rs == nil || !set || eventID == "" {
+		return
+	}
+	if err := rs.Set(r.Context(), orgID, principalID, eventID, mins); err != nil {
+		s.log.WarnContext(r.Context(), "set reminder", "event", eventID, "error", err)
+	}
 }

@@ -30,13 +30,17 @@ var ErrNoBearer = errors.New("auth: no valid bearer token")
 // BearerLogin lets a request that carries a bearer token act as the token's owner on the paths the editors use. A request with
 // no Authorization header, or for any other path, goes on to the cookie session as it always did. A bad token is refused with
 // 401 rather than falling back, so a client is told its token is dead. A write method needs a write token.
+// BearerExcept are paths under an allowed prefix that never take a token: the ones that make a longer lived way in (a calendar feed address, a
+// CalDAV app password). A token cannot mint another credential, so a stolen one is as short lived as the token itself.
+var BearerExcept = []string{"/calendar/feed", "/calendar/dav"}
+
 func (s *Service) BearerLogin(v BearerResolver, prefixes []string, next http.Handler) http.Handler {
 	if v == nil {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := r.Header.Get("Authorization")
-		if !strings.HasPrefix(h, "Bearer ") || !onPrefix(r.URL.Path, prefixes) {
+		if !strings.HasPrefix(h, "Bearer ") || !onPrefix(r.URL.Path, prefixes) || onPrefix(r.URL.Path, BearerExcept) {
 			next.ServeHTTP(w, r)
 			return
 		}

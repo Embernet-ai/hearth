@@ -31,6 +31,7 @@ type fx struct {
 	alice, bob  string
 	user, token string
 	cal         *calendar.Service
+	pools       *pg.Pools
 	store       calendar.Store
 }
 
@@ -50,7 +51,7 @@ func setup(t *testing.T) *fx {
 	if err := pg.Migrate(ctx, pools, log); err != nil {
 		t.Fatal(err)
 	}
-	f := &fx{org: uuid.NewString(), alice: uuid.NewString(), bob: uuid.NewString()}
+	f := &fx{org: uuid.NewString(), alice: uuid.NewString(), bob: uuid.NewString(), pools: pools}
 	exec := func(q string, a ...any) {
 		t.Helper()
 		if _, err := pools.Web.Exec(ctx, q, a...); err != nil {

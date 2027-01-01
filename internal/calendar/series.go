@@ -545,6 +545,9 @@ func (s *SeriesService) Change(ctx context.Context, orgID, actorID, occurrenceID
 		rule := x.Rule
 		if p.Rule != "" {
 			rule = strings.TrimPrefix(p.Rule, "RRULE:")
+		} else {
+			// a series moved to another day of the week or month repeats on that day (a drag across days does exactly this)
+			rule = ShiftRule(rule, p.StartsAt, orig, x.Location())
 		}
 		if _, err := ParseRule(rule, ns, x.Location()); err != nil {
 			return err
@@ -562,6 +565,8 @@ func (s *SeriesService) Change(ctx context.Context, orgID, actorID, occurrenceID
 		tail := rebaseCount(x, orig)
 		if p.Rule != "" {
 			tail = strings.TrimPrefix(p.Rule, "RRULE:")
+		} else {
+			tail = ShiftRule(tail, p.StartsAt, orig, x.Location())
 		}
 		return s.split(ctx, x, orig, title, notes, place, p.StartsAt, dur, p.AllDay, tail, actorID, false, shift == 0)
 	default:

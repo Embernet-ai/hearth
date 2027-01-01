@@ -4,6 +4,7 @@
   import { shortcut, isEditable } from '../../lib/kbd';
   import { anchored } from '../../lib/anchored';
   import { box, describe, hours, isAllDay, linkLabel, monthNames, place, when, HOUR_PX } from '../calendar/lib';
+  import { installDrag } from '../calendar/drag';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
   const cp: any = $derived(dot?.Cal);
@@ -17,6 +18,11 @@
   const heading = $derived(view === "exec" ? "Executive Calendar" : view === "all" ? "Everyone's calendar" : person ? ((dot?.Exec?.People ?? []).find((p: any) => p.ID === person)?.Name ?? cp?.AgendaOf ?? "Employee") + "'s calendar" : "Calendar");
   const keep = $derived((view ? "&view=" + view : "") + (person ? "&person=" + person : ""));
   const hereQ = $derived(cp?.Here ?? "/calendar");
+  // an event the person may move: their own or a colleague's they may edit, not an invitation, not a holiday, not a busy block, not work that falls due
+  const dragOk = (e: any) => F.t(e?.ID) && S(e?.Kind) === 'event' && !e?.Masked && !S(e?.Title).startsWith('Out: ') && (!F.t(e?.Shared) || F.t(e?.Editable)) && !F.t(e?.GuestOf) && !F.t(e?.DocumentID);
+  const wall = (v: any) => F.dateonly(v) + 'T' + F.timeofday(v);
+  // drag to move or stretch an event, and the same with the keyboard; the work is in ../calendar/drag
+  $effect(() => installDrag({ here: hereQ }));
 
   // a phone: a tap on a day in the month shows that day's list under it, it does not leave the month
   let narrow = $state(false);
@@ -191,6 +197,7 @@
                               <input  name="starts"  type="datetime-local"  required value={F.dateonly(e?.StartsAt) + "T" + F.timeofday(e?.StartsAt)}  aria-label="From">
                               <input  name="ends"  type="datetime-local"  value={F.dateonly(e?.EndsAt) + "T" + F.timeofday(e?.EndsAt)}  aria-label="To">
                               <input  name="notes"  value={S(e?.Notes)}  placeholder="Notes"  aria-label="Notes">
+                              <select  name="reminder"  aria-label="Reminder"><option value="">Reminder as it is</option><option value="-1">No reminder</option><option value="0">When it starts</option><option value="5">5 minutes before</option><option value="10">10 minutes before</option><option value="15">15 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option><option value="1440">1 day before</option></select>
                               {#if (cp?.Guests ?? []).length}
                               <details  class="guests"  data-event-guests>
                                 <summary>Guests</summary>
@@ -276,7 +283,7 @@
   {#if F.t(e?.DocumentID)}
     <a  class="tag"  href={("/documents/" + S(e?.DocumentID))}>{e?.Title}</a>
   {:else}
-    <button  type="button"  class={"evchip hc-ev" + (e?.Masked ? " busy" : "") + (S(e?.Kind) === "holiday" ? " hol" : "")}  popovertarget={"ev-" + ctx + "-" + S(e?.ID)}  style={"--c:" + colorFor(e)}  title={S(e?.Title)}>{#if timed && short(e)}<span  class="tm">{short(e)}</span> {/if}{#if named && e?.OwnerName}<b>{S(e?.OwnerName).split(" ")[0]}</b> {/if}{e?.Title}</button>
+    <button  type="button"  class={"evchip hc-ev" + (e?.Masked ? " busy" : "") + (S(e?.Kind) === "holiday" ? " hol" : "")}  popovertarget={"ev-" + ctx + "-" + S(e?.ID)}  style={"--c:" + colorFor(e)}  title={S(e?.Title)}  data-drag={dragOk(e) ? S(e?.ID) : undefined}  data-t={S(e?.Title)}  data-p={S(e?.Place)}  data-n={S(e?.Notes)}  data-from={wall(e?.StartsAt)}  data-to={wall(e?.EndsAt)}  data-all={F.t(e?.AllDay) ? "1" : undefined}  data-rep={F.t(e?.SeriesID) ? "1" : undefined}  aria-keyshortcuts={dragOk(e) ? "Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" : undefined}>{#if timed && short(e)}<span  class="tm">{short(e)}</span> {/if}{#if named && e?.OwnerName}<b>{S(e?.OwnerName).split(" ")[0]}</b> {/if}{e?.Title}</button>
     {@render evpop(e, ctx)}
   {/if}
 {/snippet}
@@ -433,7 +440,7 @@
           {#each F.rng(dot?.Days) as [k1, d1]}
             <tr>
               {#each F.rng(d1) as [k2, d2]}
-                <td  class={"calcell" + S((F.t(F.not(d2?.InMonth)) ? (" muted") : "")) + S((F.t(d2?.Today) ? (" on") : "")) + (F.dateonly(d2?.Date) === pickedDay ? " picked" : "")}>
+                <td  data-day={F.dateonly(d2?.Date)}  class={"calcell" + S((F.t(F.not(d2?.InMonth)) ? (" muted") : "")) + S((F.t(d2?.Today) ? (" on") : "")) + (F.dateonly(d2?.Date) === pickedDay ? " picked" : "")}>
                   <a  class="small daynum"  href={narrow ? monthDayHref(d2?.Date) : dayHref(d2?.Date)}  aria-label={F.dateonly(d2?.Date)}>{F.day(d2?.Date)}</a>
                   {#each (d2?.Entries ?? []).slice(0, MORE) as d3, k3}
                     {@render chip(d3, "m" + k1 + "-" + k2, true)}
@@ -458,10 +465,10 @@
           {/each}
           <div  class="thours">{#each hours as h}<span  style={"height:" + HOUR_PX + "px"}>{h}</span>{/each}</div>
           {#each cp.Cols as c, ci}
-            <div  class={"tcol" + (c.Today ? " on" : "")}  style={"height:" + (24 * HOUR_PX) + "px"}>
+            <div  data-day={F.dateonly(c.Date)}  class={"tcol" + (c.Today ? " on" : "")}  style={"height:" + (24 * HOUR_PX) + "px"}>
               {#each place(c.Entries ?? [], F.dateonly(c.Date)) as p}
                 {@const b = box(p)}
-                <div  class={"tev" + (b.height < 40 ? " short" : "")}  style={"top:" + b.top + "px;height:" + b.height + "px;left:" + (p.col * 100 / p.cols) + "%;width:calc(" + (100 / p.cols) + "% - 2px)"}>{@render chip(p.e, vw + "t" + ci)}</div>
+                <div  class={"tev" + (b.height < 40 ? " short" : "")}  style={"top:" + b.top + "px;height:" + b.height + "px;left:" + (p.col * 100 / p.cols) + "%;width:calc(" + (100 / p.cols) + "% - 2px)"}>{@render chip(p.e, vw + "t" + ci)}{#if dragOk(p.e)}<span  class="tresize"  data-resize={S(p.e?.ID)}  aria-hidden="true"  title="Drag to change the end"></span>{/if}</div>
               {/each}
             </div>
           {/each}
@@ -496,7 +503,7 @@
         <input  id="starts"  name="starts"  type="datetime-local"  required aria-label="From"  bind:value={addStart}>
         <span  class="muted">to</span>
         <input  id="ends"  name="ends"  type="datetime-local"  aria-label="To"  bind:value={addEnd}>
-        <label  class="key"  for="all_day"><input  id="all_day"  name="all_day"  type="checkbox"  value="1"> All day</label>
+        <label  class="key"  for="all_day"><input  id="all_day"  name="all_day"  type="checkbox"  value="1"  onchange={(e) => { const r = document.getElementById("reminder") as HTMLSelectElement | null; if (r) r.value = e.currentTarget.checked ? "-1" : "10"; }}> All day</label>
       </div>
       <div  class="row wrap"  data-repeat>
         <label  for="repeat">Repeat</label>
@@ -569,6 +576,12 @@
       {/if}
       <input  name="location"  placeholder="Add location"  aria-label="Where">
       <input  name="notes"  placeholder="Add description"  aria-label="Notes">
+      <div  class="row wrap"  data-reminder>
+        <label  for="reminder">Reminder</label>
+        <select  id="reminder"  name="reminder"  aria-label="Reminder">
+          <option value="-1">None</option><option value="0">When it starts</option><option value="5">5 minutes before</option><option value="10" selected>10 minutes before</option><option value="15">15 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option><option value="1440">1 day before</option>
+        </select>
+      </div>
       <div  class="row wrap">
         <select  name="department"  aria-label="Whose">
           <option  value="">Mine</option>
@@ -795,8 +808,15 @@
   .thours span { font-size: 0.7rem; color: var(--muted); text-align: right; padding-right: 0.3rem; transform: translateY(-0.5em); box-sizing: border-box; }
   .tcol { position: relative; border-left: 1px solid var(--line); background-image: repeating-linear-gradient(to bottom, transparent 0 47px, var(--line) 47px 48px); min-width: 0; }
   .tcol.on { background-color: color-mix(in srgb, var(--accent) 5%, transparent); }
+  .tresize { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; z-index: 3; touch-action: none; }
+  .tev:hover .tresize::after, .tev:focus-within .tresize::after { content: ''; display: block; margin: 2px auto 0; width: 22px; height: 2px; border-radius: 2px; background: var(--fg); opacity: 0.4; }
+  :global(.evchip[data-drag]) { cursor: grab; }
+  :global(.tev.dragging) { z-index: 20; opacity: 0.85; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+  :global(td.drop), :global(.tcol.drop) { outline: 2px solid var(--accent); outline-offset: -2px; }
+  :global(.calsr) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .tev { position: absolute; padding-right: 2px; min-width: 0; box-sizing: border-box; overflow: hidden; }
-  .tev :global(.evchip.hc-ev) { height: 100%; white-space: normal; margin: 0; }
+  /* min-height 0: the global button height would make a half hour event taller than its box and the box would cut off its bottom edge */
+  .tev :global(.evchip.hc-ev) { height: 100%; min-height: 0; box-sizing: border-box; white-space: normal; margin: 0; }
   .tev.short :global(.evchip.hc-ev) { white-space: nowrap; }
   @media (max-width: 1100px) {
     .calgrid, .calgrid.noside { grid-template-columns: minmax(0, 1fr); }
@@ -841,7 +861,9 @@
     .tgrid { min-width: calc(3.2rem + var(--n) * 5.6rem); }
     .tcorner, .tlabel, .thours { position: sticky; left: 0; z-index: 4; background: var(--panel); }
     .tcorner { z-index: 6; }
-    .thead { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
+    .thead { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; height: 2.9rem; box-sizing: border-box; padding: 0; }
+    /* the all-day strip sticks right under the two line day header, so it never covers the hour labels beneath it */
+    .tlabel, .tallday { top: 2.9rem; }
     /* the event box and the add form rise from the bottom of the screen, as a phone's own calendar does */
     .evpop { margin: auto 0 0; width: 100vw; max-width: none; border-radius: 16px 16px 0 0; border-width: 3px 0 0; padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); max-height: 85dvh; overflow: auto; }
     .dialogpop { margin: auto 0 0; width: 100vw; max-width: none; max-height: 94dvh; border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }

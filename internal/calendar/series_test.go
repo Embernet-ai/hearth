@@ -154,3 +154,23 @@ func TestSplittingKeepsWhatIsLeftOfACount(t *testing.T) {
 		t.Errorf("head: %s", got)
 	}
 }
+
+func TestShiftRule(t *testing.T) {
+	loc := time.UTC
+	tue := time.Date(2027, 3, 2, 9, 0, 0, 0, loc)
+	wed := tue.AddDate(0, 0, 1)
+	for _, c := range []struct{ in, want string }{
+		{"FREQ=WEEKLY;BYDAY=MO,TU", "FREQ=WEEKLY;BYDAY=TU,WE"},
+		{"FREQ=WEEKLY;BYDAY=SU", "FREQ=WEEKLY;BYDAY=MO"},
+		{"FREQ=MONTHLY;BYDAY=1TU", "FREQ=MONTHLY;BYDAY=1WE"},
+		{"FREQ=MONTHLY;BYMONTHDAY=2", "FREQ=MONTHLY;BYMONTHDAY=3"},
+		{"FREQ=DAILY;COUNT=5", "FREQ=DAILY;COUNT=5"},
+	} {
+		if got := ShiftRule(c.in, wed, tue, loc); got != c.want {
+			t.Errorf("%s: got %s want %s", c.in, got, c.want)
+		}
+	}
+	if got := ShiftRule("FREQ=WEEKLY;BYDAY=TU", tue.Add(time.Hour), tue, loc); got != "FREQ=WEEKLY;BYDAY=TU" {
+		t.Errorf("a change of hour keeps the rule: %s", got)
+	}
+}

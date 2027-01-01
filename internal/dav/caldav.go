@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -204,6 +205,7 @@ func (b *calBackend) objects(ctx context.Context, ref calRef) ([]caldav.Calendar
 	if err != nil {
 		return nil, err
 	}
+	w := whoFrom(ctx)
 	out := make([]caldav.CalendarObject, 0, len(es))
 	for _, e := range es {
 		if e.ID == "" {
@@ -214,7 +216,7 @@ func (b *calBackend) objects(ctx context.Context, ref calRef) ([]caldav.Calendar
 		if name == "" {
 			name = e.ID + ".ics"
 		}
-		out = append(out, toObject(ref.path()+name, e, r.uid))
+		out = append(out, b.alarms(ctx, toObject(ref.path()+name, e, r.uid), w.principal, e.ID, e.AllDay))
 	}
 	ser, err := b.series(ctx, ref)
 	if err != nil {
@@ -226,7 +228,7 @@ func (b *calBackend) objects(ctx context.Context, ref calRef) ([]caldav.Calendar
 		if name == "" {
 			name = x.ID + ".ics"
 		}
-		out = append(out, seriesObject(ref.path()+name, x))
+		out = append(out, b.alarms(ctx, seriesObject(ref.path()+name, x), w.principal, x.ID, x.AllDay))
 	}
 	return out, nil
 }
@@ -286,10 +288,10 @@ func (b *calBackend) GetCalendarObject(ctx context.Context, p string, req *calda
 	}
 	switch {
 	case f.series != nil:
-		o := seriesObject(ref.path()+name, f.series)
+		o := b.alarms(ctx, seriesObject(ref.path()+name, f.series), whoFrom(ctx).principal, f.series.ID, f.series.AllDay)
 		return &o, nil
 	case f.entry != nil:
-		o := toObject(ref.path()+name, *f.entry, byID[f.entry.ID].uid)
+		o := b.alarms(ctx, toObject(ref.path()+name, *f.entry, byID[f.entry.ID].uid), whoFrom(ctx).principal, f.entry.ID, f.entry.AllDay)
 		return &o, nil
 	}
 	return nil, webdav.NewHTTPError(http.StatusNotFound, errors.New("no such event"))
@@ -343,7 +345,7 @@ func (b *calBackend) canEditShared(ctx context.Context, ref calRef) bool {
 	return false
 }
 
-func (b *calBackend) PutCalendarObject(ctx context.Context, p string, cal *ical.Calendar, opts *caldav.PutCalendarObjectOptions) (*caldav.CalendarObject, error) {
+func (b *calBackend) putCalendarObject(ctx context.Context, p string, cal *ical.Calendar, opts *caldav.PutCalendarObjectOptions) (*caldav.CalendarObject, error) {
 	w := whoFrom(ctx)
 	ref, name, ok := parseCalPath(p)
 	if !ok || name == "" || !strings.HasSuffix(name, ".ics") {
@@ -369,13 +371,22 @@ func (b *calBackend) PutCalendarObject(ctx context.Context, p string, cal *ical.
 			return nil, webdav.NewHTTPError(http.StatusPreconditionFailed, errors.New("it exists"))
 		}
 		if opts.IfMatch.IsSet() && (old.entry != nil || old.series != nil) {
-			tag := ""
+			tag, item, allDay := "", "", false
 			if old.series != nil {
-				tag = seriesETag(old.series)
+				tag, item, allDay = seriesETag(old.series), old.series.ID, old.series.AllDay
 			} else {
-				tag = etagOf(*old.entry, in.uid)
+				tag, item, allDay = etagOf(*old.entry, in.uid), old.entry.ID, old.entry.AllDay
 			}
-			if m, merr := opts.IfMatch.MatchETag(tag); merr != nil || !m {
+			plain := tag
+			if rs := calendar.RemindersService(); rs != nil && w.principal != "" {
+				tag = withReminderTag(tag, rs.For(ctx, w.principal, item, allDay))
+			}
+			// an app that kept the tag from before reminders were part of it still matches
+			m, merr := opts.IfMatch.MatchETag(tag)
+			if merr == nil && !m {
+				m, merr = opts.IfMatch.MatchETag(plain)
+			}
+			if merr != nil || !m {
 				return nil, webdav.NewHTTPError(http.StatusPreconditionFailed, errors.New("it changed"))
 			}
 		}
@@ -536,10 +547,13 @@ func etagOf(e calendar.Entry, uid string) string {
 
 // parsedEvent is what one calendar file says: the event, and for a repeating one its skipped and changed occurrences.
 type parsedEvent struct {
-	params  calendar.Params
-	uid     string
-	skips   []time.Time
-	changes []calendar.Change
+	// alarms are the minutes before the start the file's VALARMs fire, and hasAlarms whether the file said anything about them at all
+	alarms    []int
+	hasAlarms bool
+	params    calendar.Params
+	uid       string
+	skips     []time.Time
+	changes   []calendar.Change
 }
 
 // fromICal reads a calendar file: one event, or a repeating event with its RRULE, EXDATEs and RECURRENCE-ID overrides.
@@ -570,6 +584,7 @@ func fromICal(cal *ical.Calendar) (*parsedEvent, error) {
 		return nil, err
 	}
 	out := &parsedEvent{params: p}
+	out.alarms, out.hasAlarms = alarmsOf(master, p.StartsAt, p.EndsAt)
 	out.uid, _ = master.Props.Text(ical.PropUID)
 	out.params.UID = out.uid
 	out.params.TZ = tz
@@ -765,4 +780,122 @@ func seriesETag(x *calendar.Series) string {
 		fmt.Fprintf(h, "|c%d,%s,%s,%s,%d,%d,%t", c.Original.Unix(), c.Title, c.Notes, c.Place, c.StartsAt.Unix(), c.EndsAt.Unix(), c.AllDay)
 	}
 	return fmt.Sprintf("%x", h.Sum(nil)[:8])
+}
+
+// PutCalendarObject saves what an app sent, and keeps the reminders its VALARMs say for the person who sent it.
+func (b *calBackend) PutCalendarObject(ctx context.Context, p string, cal *ical.Calendar, opts *caldav.PutCalendarObjectOptions) (*caldav.CalendarObject, error) {
+	obj, err := b.putCalendarObject(ctx, p, cal, opts)
+	if err != nil {
+		return nil, err
+	}
+	rs := calendar.RemindersService()
+	if rs == nil {
+		return obj, nil
+	}
+	in, perr := fromICal(cal)
+	if perr != nil {
+		return obj, nil
+	}
+	w := whoFrom(ctx)
+	ref, name, ok := parseCalPath(p)
+	if !ok {
+		return obj, nil
+	}
+	if f, ferr := b.lookup(ctx, ref, name); ferr == nil {
+		item := f.id
+		if f.series != nil {
+			item = f.series.ID
+		}
+		// A PUT is the whole event, so a file with no VALARM says the person has no reminder: that is saved as an empty list, not left as it was.
+		_ = rs.Set(ctx, w.org, w.principal, item, in.alarms)
+		// the tag the app gets back has to be the one the next read gives, and the reminders are part of it
+		if o2, gerr := b.GetCalendarObject(ctx, p, nil); gerr == nil && o2 != nil {
+			return o2, nil
+		}
+	}
+	return obj, nil
+}
+
+// withReminderTag is an event's tag with the reader's own reminders folded in, so a second device sees a changed reminder as a changed event.
+// Reminders are kept per person, so the tag is per person too, and a PUT's If-Match is checked against the same tag (reminderTagFor).
+func withReminderTag(tag string, mins []int) string {
+	h := sha1.New()
+	fmt.Fprint(h, tag)
+	for _, m := range mins {
+		fmt.Fprintf(h, "|r%d", m)
+	}
+	return fmt.Sprintf("%s-%x", tag, h.Sum(nil)[:3])
+}
+
+// alarms puts the person's reminders on an object as VALARMs, which is how every calendar app reads them.
+func (b *calBackend) alarms(ctx context.Context, o caldav.CalendarObject, principal, item string, allDay bool) caldav.CalendarObject {
+	rs := calendar.RemindersService()
+	if rs == nil || principal == "" {
+		return o
+	}
+	mins := rs.For(ctx, principal, item, allDay)
+	o.ETag = withReminderTag(o.ETag, mins)
+	if len(mins) == 0 {
+		return o
+	}
+	for _, c := range o.Data.Children {
+		if c.Name != ical.CompEvent || c.Props.Get(ical.PropRecurrenceID) != nil {
+			continue
+		}
+		for _, m := range mins {
+			a := ical.NewComponent(ical.CompAlarm)
+			a.Props.SetText(ical.PropAction, "DISPLAY")
+			title, _ := c.Props.Text(ical.PropSummary)
+			a.Props.SetText(ical.PropDescription, title)
+			tr := ical.NewProp(ical.PropTrigger)
+			tr.SetValueType(ical.ValueDuration)
+			tr.Value = "-PT" + strconv.Itoa(m) + "M"
+			a.Props.Set(tr)
+			c.Children = append(c.Children, a)
+		}
+	}
+	return o
+}
+
+// alarmsOf reads the minutes before the start of each VALARM of an event, and says whether the event had any. A trigger can be written four
+// ways and all four are read: a duration before the start ("-PT15M"), zero at the start ("PT0S", "P0D", "-PT0M", which apps send for "at the
+// time of the event"), a duration before the end (RELATED=END, turned into minutes before the start with the event's own length), and an
+// exact time (VALUE=DATE-TIME, turned into minutes before the start). Only a trigger after the start has no place in a reminder, which is
+// minutes before, so it is the one kind left out, and a reminder that would fall before the reminders' longest lead is cut by Clean.
+func alarmsOf(ev *ical.Component, start, end time.Time) ([]int, bool) {
+	var out []int
+	has := false
+	for _, c := range ev.Children {
+		if c.Name != ical.CompAlarm {
+			continue
+		}
+		has = true
+		tr := c.Props.Get(ical.PropTrigger)
+		if tr == nil {
+			continue
+		}
+		var before time.Duration
+		if strings.EqualFold(tr.Params.Get(ical.ParamValue), "DATE-TIME") {
+			at, err := tr.DateTime(time.UTC)
+			if err != nil || start.IsZero() {
+				continue
+			}
+			before = start.Sub(at)
+		} else {
+			tmp := ical.Prop{Name: ical.PropTrigger, Value: strings.TrimSpace(tr.Value)}
+			d, err := tmp.Duration()
+			if err != nil {
+				continue
+			}
+			before = -d // a negative duration is before the anchor
+			if strings.EqualFold(tr.Params.Get(ical.ParamRelated), "END") && !end.IsZero() && !start.IsZero() {
+				before -= end.Sub(start) // measured from the end, so it is the event's length less than the same lead before the start
+			}
+		}
+		if before < 0 {
+			continue // after the start: a reminder is minutes before
+		}
+		out = append(out, int(before/time.Minute))
+	}
+	return calendar.Clean(out), has
 }

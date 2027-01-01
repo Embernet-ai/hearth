@@ -206,3 +206,51 @@ func withUntil(rule string, cut time.Time) string {
 	kept = append(kept, "UNTIL="+cut.Add(-time.Second).UTC().Format("20060102T150405Z"))
 	return strings.Join(kept, ";")
 }
+
+var dayCodes = []string{"SU", "MO", "TU", "WE", "TH", "FR", "SA"}
+
+// ShiftRule keeps a repeat on the days its event was moved to: a weekly event moved from Tuesday to Wednesday repeats on Wednesdays, a monthly
+// one moved to the 12th repeats on the 12th, and one kept on "the second Tuesday" is kept on the new day's place in its month. A rule with none
+// of these (daily, yearly, an interval only) already follows the start.
+func ShiftRule(rule string, to, from time.Time, loc *time.Location) string {
+	toL, fromL := to.In(loc), from.In(loc)
+	days := int(time.Date(toL.Year(), toL.Month(), toL.Day(), 0, 0, 0, 0, time.UTC).Sub(time.Date(fromL.Year(), fromL.Month(), fromL.Day(), 0, 0, 0, 0, time.UTC)) / (24 * time.Hour))
+	if days == 0 {
+		return rule
+	}
+	parts := strings.Split(strings.TrimPrefix(rule, "RRULE:"), ";")
+	monthly := false
+	for _, p := range parts {
+		if p == "FREQ=MONTHLY" {
+			monthly = true
+		}
+	}
+	for i, p := range parts {
+		switch {
+		case strings.HasPrefix(p, "BYMONTHDAY=") && monthly:
+			parts[i] = "BYMONTHDAY=" + strconv.Itoa(toL.Day())
+		case strings.HasPrefix(p, "BYDAY="):
+			var out []string
+			for _, d := range strings.Split(p[6:], ",") {
+				if len(d) > 2 && monthly {
+					n := (toL.Day()-1)/7 + 1
+					if toL.AddDate(0, 0, 7).Month() != toL.Month() {
+						n = -1
+					}
+					out = append(out, strconv.Itoa(n)+dayCodes[toL.Weekday()])
+					continue
+				}
+				code := d[len(d)-2:]
+				at := 0
+				for j, c := range dayCodes {
+					if c == code {
+						at = j
+					}
+				}
+				out = append(out, dayCodes[((at+days)%7+7)%7])
+			}
+			parts[i] = "BYDAY=" + strings.Join(out, ",")
+		}
+	}
+	return strings.Join(parts, ";")
+}
