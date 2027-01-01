@@ -43,7 +43,7 @@ Or set the same thing with the environment variables `HEARTH_ASSISTANT_BASE_URL`
 
 ## Using it
 
-Open **Assistant** in the left rail and ask. The assistant answers with Hearth's own tools, as you: it sees what you are allowed to see
+Open the Assistant page at `/assistant` and ask. The assistant answers with Hearth's own tools, as you: it sees what you are allowed to see
 and nothing more. Every call to the model is written to the audit log with who asked and which model answered.
 
 An admin opens **Settings, Assistant model** to see where the model is, and presses **Test the model**: Hearth lists the server's models,

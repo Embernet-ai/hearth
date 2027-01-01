@@ -8,7 +8,7 @@ your server. Mox, the EmberNet mail app, is the server we run. Any server that s
 An admin opens **Settings, Mail server** and gives the server's name for reading (IMAP) and for sending (SMTP), each with its port and
 its security: TLS, STARTTLS or none. Use TLS on a link you do not own. The settings are written to the audit log.
 
-Each person then opens **Mail** in the left rail, gives their address and password, and presses **Connect**. Hearth signs in to prove
+Each person then opens the Mail page at `/mail/box`, which the left rail does not list, gives their address and password, and presses **Connect**. Hearth signs in to prove
 the mailbox before it keeps anything. The password is sealed with the install's encryption key (`HEARTH_ENCRYPTION_KEY`) and is used
 only to read and send that person's mail. **Disconnect** forgets it; the mail itself stays on the server.
 
