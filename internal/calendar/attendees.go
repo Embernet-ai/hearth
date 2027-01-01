@@ -59,6 +59,8 @@ type Note struct {
 	Title            string
 	At               time.Time
 	Place            string
+	// AllDay says the event has no start time, so a reminder says it is today and not "starts at 00:00".
+	AllDay bool
 	// Answer is yes, no or maybe, for NoteAnswer.
 	Answer string
 	// Detail says what changed, for NoteChanged, and which part was cancelled, for NoteCancelled.

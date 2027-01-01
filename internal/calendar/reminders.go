@@ -19,6 +19,15 @@ import (
 // (Run, once a minute) writes one notification per person, event and lead time, and the notification's own dedupe key makes a second run, or a
 // second Hearth, write nothing more.
 
+// ReminderTitle is what a reminder says: when the event starts, or that it is today when it has no start time (an all-day event starts at midnight and
+// "starts at 00:00" would be wrong).
+func ReminderTitle(n Note) string {
+	if n.AllDay {
+		return n.Title + " is today"
+	}
+	return n.Title + " starts at " + n.At.Format("15:04")
+}
+
 // NoteReminder is the kind of note a reminder is told as.
 const NoteReminder = "reminder"
 
@@ -351,7 +360,7 @@ func (r *Reminders) Run(ctx context.Context, now time.Time) (int, error) {
 			if at.Before(from) || !at.Before(to) {
 				continue
 			}
-			r.note.Tell(ctx, Note{OrgID: d.org, To: d.who, Kind: NoteReminder, EventKey: d.item, Title: d.title, At: d.start, Place: d.place, Stamp: fmt.Sprintf("%d:%d", d.start.Unix(), m)})
+			r.note.Tell(ctx, Note{OrgID: d.org, To: d.who, Kind: NoteReminder, EventKey: d.item, Title: d.title, At: d.start, Place: d.place, AllDay: d.allDay, Stamp: fmt.Sprintf("%d:%d", d.start.Unix(), m)})
 			sent++
 		}
 	}
