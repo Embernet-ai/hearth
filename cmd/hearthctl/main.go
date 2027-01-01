@@ -121,6 +121,8 @@ func main() {
 		err = runPersonTime(ctx, os.Args[2:])
 	case "person-document":
 		err = runPersonDocument(ctx, os.Args[2:])
+	case "file-import":
+		err = runFileImport(ctx, os.Args[2:])
 	case "university-assign":
 		err = runUniversityAssign(ctx, os.Args[2:])
 	case "report-space":
@@ -216,6 +218,7 @@ func usage() {
   time-remove -as EMAIL -file IDS -reason WHY [-apply]  remove time entries as a super admin, audited, dry run by default
   time-approve -person EMAIL -reason WHY [-apply] [-limit N]  approve a salaried person's waiting time by their auto-approve, audited, dry run by default
   person-document -as ADMIN -person EMAIL -name NAME -file PATH [-description D] [-expires YYYY-MM-DD] [-apply]  file a PDF as a document on a person's profile (certification, training certificate), audited, dry run by default
+  file-import -as ADMIN -person EMAIL -space "Parent / Child" -file PATH -reason WHY [-title T] [-apply]  put any file into Hearth as that person's own in a department (Word, Excel, PowerPoint and PDF open in their editors, anything else is kept whole), audited with who ran it and why, dry run by default
   university-assign -as ASSIGNER -person EMAIL[,EMAIL] -course SLUG [-due YYYY-MM-DD] [-apply]  assign a University course from that assigner (a task with the due date, a bell, and the enrollment), dry run by default
   report-space -as ADMIN -person EMAIL[,EMAIL] -space "Parent / Child" [-apply]  set the department a person's daily reports file into (audited), dry run by default
   university-due -as ASSIGNER -person EMAIL[,EMAIL] -course SLUG -due YYYY-MM-DD [-apply]  move the due date of training already assigned (the assignment and its task, with an Alert to the person), dry run by default
