@@ -178,6 +178,9 @@ async function handleGet(req, url, event) {
     if (data) {
       const hit = await caches.match(dataKey(req), { ignoreVary: true });
       if (hit && fresh(hit, url)) return hit;
+      // Page data is JSON or it is an error. The no-signal page is HTML, and answered as a page's data (status 200) it read as
+      // "the server answered 200 with something that is not page data" on a settings page while a pod was starting (live 2027-01-01).
+      return new Response('{"error":"offline"}', { status: 503, headers: { "Content-Type": "application/json", "X-Hearth-Offline": "1" } });
     } else if (url.pathname === "/theme-next.js") {
       const hit = await caches.match(req);
       if (hit) return hit;
