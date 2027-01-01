@@ -652,11 +652,16 @@ func run() error {
 	// Repeating events sit over whichever store keeps single events, so the page, the feed, the assistant and the calendar apps all
 	// read the same occurrences.
 	calSeries := calendar.NewSeries(pools.Web, nil)
+	// With EmberOPS behind Hearth the events are not in Postgres, so the reminders job reads them from the store that has them.
+	reminderSource, _ := set.Calendar.(calendar.ReminderSource)
 	set.Calendar = calendar.WithSeries(set.Calendar, calSeries)
 	// A guest's event is the organizer's: invitations, answers and what reaches a guest when it changes (internal/calendar/attendees.go).
 	set.Calendar = calendar.WithGuests(set.Calendar, calendar.NewAttendees(pools.Web, calSeries).WithNotifier(web.NewCalendarNotifier(notifySvc)))
 	// Reminders before an event starts: kept per person and event, told through the same inbox and push as every other note.
 	calReminders := calendar.NewReminders(pools.Web, calSeries).WithNotifier(web.NewCalendarNotifier(notifySvc))
+	if reminderSource != nil {
+		calReminders.WithSource(reminderSource)
+	}
 	calendar.Use(calReminders)
 	// Scheduling and the time clock: shifts, swaps, availability, wages, and the geofenced punch. A punch starts a time entry
 	// in whichever back end holds time, so the timer is the Set's. With EmberOPS each change is also copied there.
