@@ -361,11 +361,11 @@ spec:
                   name: {{ .Values.chat.gifs.apiKeySecret | quote }}
                   key: {{ .Values.chat.gifs.apiKeySecretKey | quote }}
             {{- end }}
-            {{- if .Values.oidc.enabled }}
             {{- if .Values.opensearch.enabled }}
             - name: HEARTH_OPENSEARCH_URL
               value: http://{{ include "hearth.opensearch.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:9200
             {{- end }}
+            {{- if .Values.oidc.enabled }}
             {{- if .Values.oidc.provider }}
             - name: HEARTH_OIDC_PROVIDER
               value: {{ .Values.oidc.provider | quote }}
