@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,6 +43,71 @@ type Calendar struct {
 	Base
 	Dir Directory
 	PG  CalendarPeople
+
+	peopleMu sync.Mutex
+	people   []Person
+	peopleAt time.Time
+}
+
+var _ calendar.ReminderSource = (*Calendar)(nil)
+
+// upcomingCall bounds each read of one person's events, and peopleFor how long the list of people is kept between ticks.
+const (
+	upcomingCall = 15 * time.Second
+	peopleFor    = 10 * time.Minute
+)
+
+func (s *Calendar) peopleList(ctx context.Context) ([]Person, error) {
+	s.peopleMu.Lock()
+	defer s.peopleMu.Unlock()
+	if s.people != nil && time.Since(s.peopleAt) < peopleFor {
+		return s.people, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, upcomingCall)
+	defer cancel()
+	ps, err := s.Dir.People(ctx)
+	if err != nil {
+		return s.people, err
+	}
+	s.people, s.peopleAt = ps, time.Now()
+	return ps, nil
+}
+
+// Upcoming is what the reminders job reads: every person's own events that start in [from, to), from EmberOPS. It is one read for each person and
+// no more, each with its own timeout, so a slow EmberOPS costs the tick that person's events and not the minute. A department's event has no
+// owner to remind and is left out, and a private event is only ever listed under its owner (PersonEvents answers for one person).
+func (s *Calendar) Upcoming(ctx context.Context, from, to time.Time) ([]calendar.Upcoming, error) {
+	people, err := s.peopleList(ctx)
+	if err != nil && len(people) == 0 {
+		return nil, err
+	}
+	var out []calendar.Upcoming
+	var first error
+	for _, p := range people {
+		if p.Email == "" || p.ID == "" {
+			continue
+		}
+		c, cancel := context.WithTimeout(ctx, upcomingCall)
+		rows, err := s.C.PersonEvents(c, p.Email, fmt.Sprint(s.tsv(to)), fmt.Sprint(s.tsv(from)), false)
+		cancel()
+		if err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		for _, r := range rows {
+			if r.S("hearth_space") != "" || r.S("owner") != p.Email || r.S("hearth_deleted_at") != "" {
+				continue
+			}
+			at := r.T("starts_on", s.loc())
+			if at.Before(from) || !at.Before(to) {
+				continue
+			}
+			out = append(out, calendar.Upcoming{Who: p.ID, Item: idOf(r), Title: r.S("subject"), Place: r.S("hearth_location"), StartsAt: at, AllDay: r.B("all_day")})
+		}
+	}
+	return out, first
 }
 
 var _ calendar.Store = (*Calendar)(nil)

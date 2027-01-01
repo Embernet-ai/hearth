@@ -77,12 +77,30 @@ func ParseMinutes(v string) (mins []int, set bool) {
 	return Clean([]int{n}), true
 }
 
+// Upcoming is one event a store outside Postgres says starts in a window: the person it belongs to, the id reminders are kept under, and when.
+type Upcoming struct {
+	Org, Who, Item, Title, Place string
+	StartsAt                     time.Time
+	AllDay                       bool
+}
+
+// ReminderSource is a store that keeps events somewhere of its own (EmberOPS). Upcoming lists the events of every person that start in [from, to),
+// one read per person at most, each with its own timeout. Only an event that is the person's own is listed, so a private event reaches its
+// owner and the people invited to it (Run adds those) and nobody else.
+type ReminderSource interface {
+	Upcoming(ctx context.Context, from, to time.Time) ([]Upcoming, error)
+}
+
 // Reminders keeps and sends them.
 type Reminders struct {
 	db   *pgxpool.Pool
 	ser  *SeriesService
 	note Notifier
+	src  ReminderSource
 }
+
+// WithSource says where events that are not in Postgres are read from, so they remind as well.
+func (r *Reminders) WithSource(s ReminderSource) *Reminders { r.src = s; return r }
 
 // NewReminders is the reminder store over Postgres. ser expands repeating events.
 func NewReminders(db *pgxpool.Pool, ser *SeriesService) *Reminders {
@@ -244,6 +262,69 @@ func (r *Reminders) Run(ctx context.Context, now time.Time) (int, error) {
 			}
 		}
 	}
+	var srcErr error
+	if r.src != nil {
+		sctx, cancel := context.WithTimeout(ctx, 40*time.Second)
+		ups, err := r.src.Upcoming(sctx, from, to.Add(time.Duration(MaxLead)*time.Minute))
+		cancel()
+		if err != nil {
+			srcErr = fmt.Errorf("calendar: reminders from the event store: %w", err)
+		}
+		key := func(who, title string, at time.Time) string {
+			return who + "|" + strings.ToLower(strings.TrimSpace(title)) + "|" + fmt.Sprint(at.Unix())
+		}
+		seen := map[string]bool{}
+		for _, d := range items {
+			seen[key(d.who, d.title, d.start)] = true
+		}
+		var ids []string
+		orgOf := map[string]string{}
+		for _, u := range ups {
+			if seen[key(u.Who, u.Title, u.StartsAt)] {
+				continue // the same event in both stores rings once
+			}
+			org := u.Org
+			if org == "" {
+				if o, ok := orgOf[u.Who]; ok {
+					org = o
+				} else if err := r.db.QueryRow(ctx, `SELECT org_id::text FROM principals WHERE id::text = $1`, u.Who).Scan(&org); err == nil {
+					orgOf[u.Who] = org
+				}
+			}
+			if org == "" {
+				continue
+			}
+			seen[key(u.Who, u.Title, u.StartsAt)] = true
+			chosen, has := r.Get(ctx, u.Who, u.Item)
+			items = append(items, due{org: org, who: u.Who, item: u.Item, title: u.Title, place: u.Place, start: u.StartsAt, allDay: u.AllDay, chosen: chosen, has: has})
+			ids = append(ids, u.Item)
+		}
+		// the people invited to those events are reminded with their own choice, unless they answered no
+		if len(ids) > 0 {
+			ga, err := r.db.Query(ctx, `SELECT event_id, principal_id::text, org_id::text FROM calendar_attendees WHERE response <> 'no' AND event_id = ANY($1::text[])`, ids)
+			if err == nil {
+				type gst struct{ id, who, org string }
+				var gl []gst
+				for ga.Next() {
+					var g gst
+					if ga.Scan(&g.id, &g.who, &g.org) == nil {
+						gl = append(gl, g)
+					}
+				}
+				ga.Close()
+				base := append([]due(nil), items...)
+				for _, g := range gl {
+					for _, d := range base {
+						if d.item == g.id && d.who != g.who && !seen[key(g.who, d.title, d.start)] {
+							seen[key(g.who, d.title, d.start)] = true
+							gc, ghas := r.Get(ctx, g.who, g.id)
+							items = append(items, due{org: g.org, who: g.who, item: g.id, title: d.title, place: d.place, start: d.start, allDay: d.allDay, chosen: gc, has: ghas})
+						}
+					}
+				}
+			}
+		}
+	}
 	sent := 0
 	for _, d := range items {
 		mins := d.chosen
@@ -259,5 +340,5 @@ func (r *Reminders) Run(ctx context.Context, now time.Time) (int, error) {
 			sent++
 		}
 	}
-	return sent, nil
+	return sent, srcErr
 }
