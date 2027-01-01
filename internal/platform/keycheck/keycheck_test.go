@@ -58,7 +58,7 @@ func canaries(t *testing.T, d *pgxpool.Pool) int {
 // An installation that already sealed something (the push key is made on first start) before the canary existed.
 func sealAnExistingValue(t *testing.T, d *pgxpool.Pool, box *secret.Box) {
 	t.Helper()
-	sealed, err := box.Seal([]byte("-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n"), "push_vapid")
+	sealed, err := box.Seal([]byte("a value sealed before the canary existed"), "push_vapid")
 	if err != nil {
 		t.Fatal(err)
 	}
