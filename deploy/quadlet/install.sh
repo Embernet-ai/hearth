@@ -22,17 +22,15 @@ chmod 700 "$cfg"
 # Services have to keep running after you log out.
 loginctl enable-linger "$USER" >/dev/null 2>&1 || true
 
-secret() { # name, value-command: make the secret once and never overwrite it
-  if podman secret inspect "$1" >/dev/null 2>&1; then return; fi
-  printf '%s' "$2" | podman secret create "$1" - >/dev/null
-}
+# shellcheck source=lib-secrets.sh
+. "$here/lib-secrets.sh"
 
 pg_password="$(openssl rand -hex 24)"
 secret hearth-postgres-password "$pg_password"
 if ! podman secret inspect hearth-database-url >/dev/null 2>&1; then
   secret hearth-database-url "postgres://hearth:${pg_password}@hearth-postgres:5432/hearth?sslmode=disable"
 fi
-secret hearth-encryption-key "$(openssl rand -base64 32)"
+make_encryption_key
 
 if [ ! -f "$cfg/garage.toml" ]; then
   cat > "$cfg/garage.toml" <<TOML

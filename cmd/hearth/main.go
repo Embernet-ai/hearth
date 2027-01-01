@@ -82,6 +82,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/platform/buildinfo"
 	"github.com/Embernet-ai/hearth/internal/platform/config"
 	"github.com/Embernet-ai/hearth/internal/platform/httpx"
+	"github.com/Embernet-ai/hearth/internal/platform/keycheck"
 	"github.com/Embernet-ai/hearth/internal/platform/mail"
 	"github.com/Embernet-ai/hearth/internal/platform/metrics"
 	"github.com/Embernet-ai/hearth/internal/platform/pg"
@@ -206,6 +207,10 @@ func run() error {
 			return fmt.Errorf("HEARTH_ENCRYPTION_KEY: %w", err)
 		}
 		if box, err = secret.New(key); err != nil {
+			return err
+		}
+		// A key that cannot open what this installation already sealed stops the start here, with what to restore, rather than failing one feature at a time (bead 223cb0).
+		if err := keycheck.Check(ctx0, pools.Web, box); err != nil {
 			return err
 		}
 	}
