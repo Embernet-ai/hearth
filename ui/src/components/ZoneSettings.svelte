@@ -68,3 +68,10 @@
   {#if problem}<p class="err" role="alert">{problem}</p>{/if}
   {#if notice}<p class="ok" role="status">{notice}</p>{/if}
 </div>
+
+<style>
+  .zonesettings .fields { display: flex; flex-direction: column; gap: 0.5rem; align-items: stretch; }
+  .zonesettings input { width: 100%; max-width: 32rem; box-sizing: border-box; }
+  .zonesettings .row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .zonesettings button { max-width: 100%; white-space: normal; }
+</style>
