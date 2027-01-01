@@ -653,5 +653,7 @@
  "Weeks": null,
  "Wide": false,
  "WorkerOn": false,
- "Write": null
+ "Write": null,
+ "Zone": "",
+ "ZoneSource": ""
 }
