@@ -108,7 +108,7 @@ func (s *Calendar) Upcoming(ctx context.Context, from, to time.Time) ([]calendar
 				dDeleted++
 				continue
 			}
-			at := r.T("starts_on", s.loc())
+			at := r.T("starts_on", s.loc()).In(s.loc()) // in the site zone, so the note reads the time the way the person lives it, not in UTC
 			if at.Before(from) || !at.Before(to) {
 				dTime++
 				continue
