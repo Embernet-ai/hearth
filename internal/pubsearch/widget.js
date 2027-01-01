@@ -133,7 +133,7 @@
     }
   }
 
-  var CHIPS = [['', 'All'], ['embernet', 'EmberNet'], ['embernet-docs', 'EmberNet Docs'], ['hotloop', 'HotLoop'], ['hotloop-docs', 'HotLoop Docs'], ['fireball', 'Fireball'], ['blog', 'Blog'], ['stableworks', 'Stable Works'], ['store', 'Store']];
+  var CHIPS = [['', 'All'], ['embernet', 'EmberNET'], ['embernet-docs', 'EmberNET Docs'], ['hotloop', 'HotLoop'], ['hotloop-docs', 'HotLoop Docs'], ['fireball', 'Fireball'], ['blog', 'Blog'], ['stableworks', 'StableWerx'], ['store', 'Store']];
   class Results extends HTMLElement {
     connectedCallback() {
       if (this.shadowRoot) return;
