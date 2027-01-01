@@ -391,6 +391,16 @@ func (b *calBackend) putCalendarObject(ctx context.Context, p string, cal *ical.
 			}
 		}
 	}
+	// An event the person was invited to is the organizer's. A calendar app may send it back, and what it may change is the person's own reminder
+	// and nothing else: the event, its guests and everyone else's reminders stay as they are.
+	if old.entry != nil && old.entry.GuestOf {
+		e := old.entry
+		if in.params.Rule != "" || in.params.Title != e.Title || in.params.Notes != e.Notes || in.params.Place != e.Place || in.params.AllDay != e.AllDay ||
+			!in.params.StartsAt.Equal(e.StartsAt) || !in.params.EndsAt.Equal(e.EndsAt) {
+			return nil, webdav.NewHTTPError(http.StatusForbidden, errors.New("that event is the organizer's; you can change your own reminder on it and nothing else"))
+		}
+		return b.GetCalendarObject(ctx, p, nil)
+	}
 	if old.entry != nil && !writable(*old.entry, ref, canEdit) {
 		return nil, webdav.NewHTTPError(http.StatusForbidden, errors.New("that entry is changed where it comes from"))
 	}
