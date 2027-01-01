@@ -34,10 +34,11 @@ describe("the person's own zone", () => {
     setZone('America/New_York');
     expect(fromLocalInput('2027-03-14T09:00')).toBe('2027-03-14T13:00:00.000Z');
   });
-  it('moves an instant to the person\'s clock but never moves a date', () => {
+  it('moves every instant to the person\'s clock, midnight included', () => {
     setZone('America/Mexico_City');
     expect(inPersonZone('2027-03-14T10:00:00-04:00')).toBe('2027-03-14T08:00:00');
-    expect(inPersonZone('2027-01-05T00:00:00-05:00')).toBe('2027-01-05T00:00:00-05:00'); // an all-day date stays the 5th
+    expect(inPersonZone('2027-01-05T00:00:00-05:00')).toBe('2027-01-04T23:00:00'); // an event at 00:00 in Cleveland is 23:00 the evening before in Mexico City
+    expect(inPersonZone('2027-01-05T00:00:00-06:00')).toBe('2027-01-05T00:00:00'); // and the same instant is just midnight where it was written
     expect(inPersonZone('2027-01-05T09:00:00')).toBe('2027-01-05T09:00:00'); // no offset: as written
   });
 });

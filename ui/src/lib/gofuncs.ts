@@ -8,14 +8,15 @@ type Any = any;
 
 /**
  * An RFC 3339 instant as the same text with the clock of the person's zone (userzone.ts names it on globalThis), for the layouts that show a
- * time. Text with no offset, and an instant exactly at midnight on the clock it was written in (a date: an all-day event, a due day), come back
- * as they were, so a date reads the same everywhere and is never moved to the evening before.
+ * time. Text with no offset comes back as it was. An instant at midnight is an instant like any other here: an event at 00:00 in Cleveland is
+ * 23:00 the evening before in Mexico City. All-day events and due days are dates, they are drawn with a date layout, and a date layout is never
+ * moved (the server also sends the calendar already in the person's zone, with an all-day event as midnight of its date there).
  */
 function inPersonZone(v: Any): Any {
   const tz = (globalThis as { __hearthZone?: string }).__hearthZone;
   if (!tz || typeof v !== 'string') return v;
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(v);
-  if (!m || (m[2] === '00' && m[3] === '00' && m[4] === '00')) return v;
+  if (!m) return v;
   const t = Date.parse(v);
   if (isNaN(t)) return v;
   try {
