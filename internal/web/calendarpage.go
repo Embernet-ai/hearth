@@ -23,6 +23,7 @@ import (
 	cal "github.com/Embernet-ai/hearth/internal/calendar"
 	"github.com/Embernet-ai/hearth/internal/dav"
 	"github.com/Embernet-ai/hearth/internal/plant"
+	"github.com/Embernet-ai/hearth/internal/userzone"
 )
 
 func (s *Server) getCalendar(w http.ResponseWriter, r *http.Request) { s.calendarPage(w, r, nil) }
@@ -522,7 +523,7 @@ func parseWhen(v string, allDay bool, loc *time.Location) (time.Time, error) {
 	if loc == nil {
 		loc = time.Local
 	}
-	return time.ParseInLocation("2006-01-02T15:04", v, loc)
+	return userzone.ParseLocal("2006-01-02T15:04", v, loc)
 }
 
 // repeatRule reads the page's repeat controls into a rule, or "" when the event does not repeat.

@@ -29,6 +29,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/maint"
 	"github.com/Embernet-ai/hearth/internal/remotearchive"
 	"github.com/Embernet-ai/hearth/internal/servicereport"
+	"github.com/Embernet-ai/hearth/internal/userzone"
 )
 
 // Commenter is the comment thread of a document: the channels service, or
@@ -1001,7 +1002,11 @@ func whenOf(v string, allDay bool, loc *time.Location) (time.Time, error) {
 		if allDay && layout == "2006-01-02" {
 			in = time.Local
 		}
-		if t, err := time.ParseInLocation(layout, v, in); err == nil {
+		parse := userzone.ParseLocal
+		if layout == time.RFC3339 {
+			parse = time.ParseInLocation // it carries its own zone
+		}
+		if t, err := parse(layout, v, in); err == nil {
 			return t, nil
 		}
 	}

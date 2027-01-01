@@ -203,3 +203,23 @@ func Date(t time.Time, loc *time.Location) time.Time {
 func Float(t time.Time, loc *time.Location) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
 }
+
+// ParseLocal reads a clock a person typed (no zone in the text) on their own clock. Go leaves a time the clocks skip unspecified (time.Date);
+// RFC 5545 section 3.3.5 says it is read with the offset from before the gap, so 02:30 on the night the clocks go forward is 03:30 summer
+// time, and that is what is done here. A time that is repeated is its first occurrence.
+func ParseLocal(layout, v string, loc *time.Location) (time.Time, error) {
+	t, err := time.ParseInLocation(layout, v, loc)
+	if err != nil {
+		return t, err
+	}
+	u, err := time.Parse(layout, v)
+	if err != nil {
+		return t, err
+	}
+	g := t.In(loc)
+	if g.Year() == u.Year() && g.Month() == u.Month() && g.Day() == u.Day() && g.Hour() == u.Hour() && g.Minute() == u.Minute() {
+		return t, nil
+	}
+	_, off := time.Date(u.Year(), u.Month(), u.Day()-1, u.Hour(), u.Minute(), 0, 0, loc).Zone()
+	return u.Add(-time.Duration(off) * time.Second), nil
+}
