@@ -304,9 +304,11 @@ func runFileImport(ctx context.Context, args []string) error {
 					}
 					up, err := fsvc.Upload(ctx, orgID, personID, im.Name, im.Type, int64(len(im.Data)), bytes.NewReader(im.Data))
 					if err != nil {
+						fmt.Fprintf(os.Stderr, "picture %d of the file (%s) could not be stored and is not in the copy: %v\n", i+1, im.Name, err)
 						continue
 					}
 					if err := ds.Attach(ctx, orgID, owner, doc.ID, up.ID); err != nil {
+						fmt.Fprintf(os.Stderr, "picture %d of the file (%s) was stored but could not be attached and is not in the copy: %v\n", i+1, im.Name, err)
 						continue
 					}
 					srcs[fmt.Sprintf("import:%d", i)] = "/documents/" + doc.ID + "/files/" + up.ID + "?inline=1"
