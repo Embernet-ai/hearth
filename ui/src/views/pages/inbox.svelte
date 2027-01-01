@@ -80,8 +80,8 @@
     <label  for="quiet_to">Quiet until</label>
     <input  id="quiet_to"  name="quiet_to"  type="time"  value={S(F.clockp(dot?.Prefs?.QuietTo))}>
 
-    <label  for="timezone">Your time zone</label>
-    <input  id="timezone"  name="timezone"  value={S(dot?.Prefs?.Timezone)}  placeholder="Europe/London">
+    <span  class="label">Your time zone</span>
+    <span>{S(dot?.Prefs?.Timezone)}, <a  href="/settings?tab=timezone">change it in Settings</a></span>
 
     <div  class="row"><button  type="submit"  class="primary">Save</button></div>
   </form>

@@ -7,6 +7,8 @@ SSO
 SSOName
 HideLocalLogin
 Next
+Zone
+ZoneSource
 Dash
 SpaceID
 SpaceChildren

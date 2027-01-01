@@ -41,6 +41,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Embernet-ai/hearth/internal/agents"
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/calendar"
 	"github.com/Embernet-ai/hearth/internal/core"
@@ -53,6 +54,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/scripting"
 	"github.com/Embernet-ai/hearth/internal/timelog"
 	"github.com/Embernet-ai/hearth/internal/timeoff"
+	"github.com/Embernet-ai/hearth/internal/userzone"
 )
 
 var (
@@ -144,6 +146,8 @@ type Spine interface {
 
 type Service struct {
 	db *pgxpool.Pool
+	// zones is the zone each person reads their clock in: a time an assistant is given with no zone is on the clock of the person it acts for.
+	zones *userzone.Service
 	// federated takes a Vord access token in place of an API token (Halyard signs in with Vord). Nil leaves only API tokens. See WithFederated.
 	federated Federated
 	// pictureBase and pictureIssuer are WithPictures: where pictures are served and whose subjects name them. Empty leaves that route 404.
@@ -198,7 +202,12 @@ type Service struct {
 }
 
 func New(db *pgxpool.Pool, s Subjects, d Spine) *Service {
-	return &Service{db: db, subjects: s, docs: d}
+	return &Service{db: db, subjects: s, docs: d, zones: userzone.New(db)}
+}
+
+// zoneOf is the zone of the person an assistant call acts for (the company's for an agent that is nobody's).
+func (s *Service) zoneOf(ctx context.Context, c *agents.Caller) *time.Location {
+	return s.zones.Of(ctx, c.AgentID)
 }
 
 // -----------------------------------------------------------------------------

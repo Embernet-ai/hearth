@@ -106,6 +106,7 @@ import (
 	"github.com/Embernet-ai/hearth/internal/timeoff"
 	"github.com/Embernet-ai/hearth/internal/tools"
 	"github.com/Embernet-ai/hearth/internal/usearch"
+	"github.com/Embernet-ai/hearth/internal/userzone"
 	"github.com/Embernet-ai/hearth/internal/views"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -125,6 +126,8 @@ type Server struct {
 	// for the realtime hub and two things called the same thing is how a
 	// refactor introduces a bug nobody can see.
 	inbox *notify.Service
+	// zones is the time zone each person reads their clock in (internal/userzone).
+	zones *userzone.Service
 	// pictures writes a person's picture address onto their Vord identity; nil leaves the picture in Hearth only. vordIssuer names the
 	// identities it looks for, avatarSecret signs the message EmberOps sends, and avatarCache holds the redrawn pictures.
 	pictures     PictureSyncer
@@ -514,6 +517,7 @@ func New(d Deps) (*Server, error) {
 	if d.Auth != nil {
 		s.directory = d.Auth
 	}
+	s.zones = userzone.New(d.NotifyDB)
 	s.usearch = newUnifiedSearch(s, d)
 	s.searchOrigins = d.SearchOrigins
 	return s, nil
@@ -542,6 +546,10 @@ type page struct {
 	// this site. It is what makes scanning an asset code work on a phone that
 	// signed out last week.
 	Next string
+
+	// Zone is the time zone the person reads their clock in (an IANA name) and ZoneSource is where it came from: "device", "chosen", or
+	// empty while nothing has named one and the company zone stands.
+	Zone, ZoneSource string
 
 	// Dash is the landing page's content, populated only for the dashboard.
 	Dash *dashboard
@@ -1295,7 +1303,16 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.PhoneURL = s.phoneURL
 	p.UniversityOn = s.uni != nil
 	p.MeetingsOn = s.meetOn()
-	p.Today = time.Now().Format("2006-01-02")
+	// The person's own zone rides on every page: the browser formats every clock in it, and a person with none yet is asked of their device.
+	loc := s.loc(r)
+	if p.Identity != nil && s.zones != nil {
+		if z, ok := s.zones.Lookup(r.Context(), p.Identity.PrincipalID); ok {
+			p.Zone, p.ZoneSource = z.Name, z.Source
+		} else {
+			p.Zone = s.zones.Company().String()
+		}
+	}
+	p.Today = time.Now().In(loc).Format("2006-01-02")
 	// The list page drives its space filter entirely from this query param and
 	// never sets SpaceID itself, so reading it here is the only place it comes
 	// from there. A document page does set SpaceID itself (the space it is
@@ -2037,6 +2054,10 @@ func (s *Server) Routes() http.Handler {
 	authed.HandleFunc("GET /inbox", s.getInbox)
 	authed.HandleFunc("POST /inbox/read", s.markNotificationsRead)
 	authed.HandleFunc("POST /inbox/prefs", s.saveNotificationPrefs)
+	authed.HandleFunc("GET /settings/timezone", s.getZone)
+	authed.HandleFunc("POST /settings/timezone", s.postZone)
+	authed.HandleFunc("GET /app/zone", s.getZone)
+	authed.HandleFunc("POST /app/zone", s.postZone)
 	// Web Push for this person's own devices. JSON, called by the page that turns push on.
 	authed.HandleFunc("GET /push/state", s.getPushState)
 	authed.HandleFunc("POST /push/subscribe", s.postPushSubscribe)
@@ -2372,7 +2393,7 @@ func (s *Server) Routes() http.Handler {
 	// session, which is what makes the offline write path and the online one
 	// the same code rather than two that have to be kept in step.
 	s.authed = authed
-	session := auth.Require(s.mustChangeGate(s.contractorGate(s.playgroundGuard(s.spaceMoved(s.accessLog(authed))))))
+	session := auth.Require(s.mustChangeGate(s.contractorGate(s.playgroundGuard(s.spaceMoved(s.zoneCtx(s.accessLog(authed)))))))
 	mux.Handle("/", session)
 	// The cross-app search answers to the person's session. It is named here because "/api/" above is the token API and would
 	// otherwise take it, answering "no valid token" to a signed-in browser.

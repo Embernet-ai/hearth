@@ -756,7 +756,7 @@ func (s *Server) addActivity(w http.ResponseWriter, r *http.Request) {
 		Targets: []core.Ref{{Type: core.EntityType(typ), ID: tid}},
 	}
 	if v := strings.TrimSpace(r.FormValue("when")); v != "" {
-		if t, err := time.ParseInLocation("2006-01-02T15:04", v, time.Local); err == nil {
+		if t, err := time.ParseInLocation("2006-01-02T15:04", v, s.loc(r)); err == nil {
 			a.OccurredAt = t
 		}
 	}

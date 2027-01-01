@@ -670,7 +670,7 @@ func (s *Server) meetingFromRecord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := strings.TrimSpace(r.FormValue("title"))
-	start, err := time.ParseInLocation("2006-01-02T15:04", strings.TrimSpace(r.FormValue("when")), time.Local)
+	start, err := time.ParseInLocation("2006-01-02T15:04", strings.TrimSpace(r.FormValue("when")), s.loc(r))
 	if title == "" || err != nil {
 		s.fail(w, r, http.StatusBadRequest, "a meeting needs a title and a start time")
 		return
@@ -888,7 +888,7 @@ func (s *Server) editActivity(w http.ResponseWriter, r *http.Request) {
 	}
 	e.Title, e.Body, e.Direction, e.Disposition = set("title"), set("body"), set("direction"), set("disposition")
 	if v := strings.TrimSpace(r.FormValue("when")); v != "" {
-		t, err := time.ParseInLocation("2006-01-02T15:04", v, time.Local)
+		t, err := time.ParseInLocation("2006-01-02T15:04", v, s.loc(r))
 		if err != nil {
 			s.fail(w, r, http.StatusBadRequest, "that is not a date and time")
 			return

@@ -7,6 +7,7 @@
   // @ts-nocheck
   import { onMount } from 'svelte';
   import { F, S, A } from '../../lib/gofuncs';
+  import ZoneSettings from '../../components/ZoneSettings.svelte';
   let { pg }: { pg: any; onEnv?: any } = $props();
   const dot: any = $derived(pg);
 
@@ -25,6 +26,7 @@
     { id: 'account', label: 'Account', on: true },
     { id: 'connections', label: 'Connections', on: F.t(dot?.ConnectorsOn) },
     { id: 'notifications', label: 'Notifications', on: true },
+    { id: 'timezone', label: 'Time zone', on: true },
     { id: 'outbox', label: 'Outbox', on: true },
     { id: 'phone', label: 'Phone app', on: true },
     { id: 'blocklist', label: 'Block list', on: true },
@@ -109,6 +111,11 @@
       <div  class="settingspanel card"  role="tabpanel"  id="settab-notifications"  aria-labelledby="settabl-notifications"  hidden={active !== 'notifications'}>
         <h3>Notifications</h3>
         <a  class="settinglink"  href={("/inbox#notifications")}><span  class="sl-title">Email, digest and quiet hours</span><span  class="sl-note">How often email reaches you, and when it stays quiet.</span></a>
+      </div>
+      <div  class="settingspanel card"  role="tabpanel"  id="settab-timezone"  aria-labelledby="settabl-timezone"  hidden={active !== 'timezone'}>
+        <h3>Time zone</h3>
+        <ZoneSettings {pg} />
+        <a  class="settinglink"  href={("/inbox#notifications")}><span  class="sl-title">Email, digest and quiet hours</span><span  class="sl-note">Quiet hours and the daily digest follow this zone.</span></a>
       </div>
       <div  class="settingspanel card"  role="tabpanel"  id="settab-outbox"  aria-labelledby="settabl-outbox"  hidden={active !== 'outbox'}>
         <h3>Outbox</h3>

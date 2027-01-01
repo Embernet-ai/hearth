@@ -88,7 +88,7 @@ fun BulkDialog(kind: String, opts: BulkOptions?, targets: List<Pair<String, Stri
                     }
                     "type" -> LazyColumn { items(opts?.types ?: emptyList()) { t -> Text(t.replaceFirstChar { it.uppercase() }, Modifier.fillMaxWidth().clickable { onPick(JSONObject().put("type", t)) }.padding(8.dp)) } }
                     "start" -> LazyColumn {
-                        val today = java.time.LocalDate.now()
+                        val today = java.time.LocalDate.now(Zones.id)
                         items(listOf("Today" to today.toString(), "Tomorrow" to today.plusDays(1).toString(), "Next week" to today.plusDays(7).toString(), "Clear" to "")) { (n, d) ->
                             Text(n, Modifier.fillMaxWidth().clickable { onPick(JSONObject().put("start_on", d)) }.padding(8.dp))
                         }

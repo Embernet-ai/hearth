@@ -2,7 +2,7 @@
 // from. The tabs and the links are the ones in views/pages/settings.svelte; settingsmap.spec.ts reads that file and fails when the two differ.
 
 export const TAB_LABELS: Record<string, string> = {
-  account: 'Account', connections: 'Connections', notifications: 'Notifications', outbox: 'Outbox', phone: 'Phone app', blocklist: 'Block list',
+  account: 'Account', connections: 'Connections', notifications: 'Notifications', timezone: 'Time zone', outbox: 'Outbox', phone: 'Phone app', blocklist: 'Block list',
   booking: 'Booking and devices', worktools: 'Work tools', archive: 'Archive', ai: 'Connect your AI', tutorial: 'Tutorial',
   people: 'People', automation: 'Automation', oversight: 'Oversight', compliance: 'Compliance and usage', billing: 'Billing',
 };
@@ -22,7 +22,7 @@ export const ENTRIES: Entry[] = [
   { path: '/settings/connectors', title: 'Microsoft 365 and Google Workspace', tabs: ['connections', 'automation'] },
   { path: '/mailbox', title: 'Mailbox', tabs: ['connections'] },
   { path: '/cloud', title: 'Cloud files', tabs: ['connections'] },
-  { path: '/inbox', title: 'Email, digest and quiet hours', tabs: ['notifications'] },
+  { path: '/inbox', title: 'Email, digest and quiet hours', tabs: ['notifications', 'timezone'] },
   { path: '/outbox', title: 'Not sent yet, and waiting on you', tabs: ['outbox'] },
   { path: '/connect', title: 'Hearth server address', tabs: ['phone'] },
   { path: '/settings/blocklist', title: 'People and companies nobody contacts', tabs: ['blocklist'] },

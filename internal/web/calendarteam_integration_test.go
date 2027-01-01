@@ -367,7 +367,7 @@ func TestFreeBusyShowsBusyOrFreeAndNothingElse(t *testing.T) {
 		t.Fatal("no suggested time")
 	}
 	for _, sl := range fb.Slots {
-		st, _ := parseWhen(sl.Starts, false)
+		st, _ := parseWhen(sl.Starts, false, time.Local)
 		if (st.Hour() >= 10 && st.Hour() < 11 && st.Format("2006-01-02") == d) || (st.Hour() == 13 && st.Format("2006-01-02") == d) {
 			t.Errorf("a suggested time lands on a busy block: %+v", sl)
 		}

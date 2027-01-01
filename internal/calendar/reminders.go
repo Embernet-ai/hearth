@@ -19,13 +19,32 @@ import (
 // (Run, once a minute) writes one notification per person, event and lead time, and the notification's own dedupe key makes a second run, or a
 // second Hearth, write nothing more.
 
-// ReminderTitle is what a reminder says: when the event starts, or that it is today when it has no start time (an all-day event starts at midnight and
-// "starts at 00:00" would be wrong).
+// ReminderTitle is what a reminder says: when the event starts, on the clock of the person told (n.In), or that it is today when it has no
+// start time (an all-day event starts at midnight and "starts at 00:00" would be wrong).
 func ReminderTitle(n Note) string {
 	if n.AllDay {
 		return n.Title + " is today"
 	}
-	return n.Title + " starts at " + n.At.Format("15:04")
+	loc := n.In
+	if loc == nil {
+		loc = time.Local
+	}
+	return n.Title + " starts at " + n.At.In(loc).Format("15:04")
+}
+
+// WhenText is a time as a person in loc reads it, for an invitation, a change or a cancel. An all-day event is a date, the same date for
+// everybody, so it carries no clock.
+func WhenText(at time.Time, allDay bool, loc *time.Location) string {
+	if at.IsZero() {
+		return ""
+	}
+	if allDay {
+		return at.Format("Mon Jan 2")
+	}
+	if loc == nil {
+		loc = time.Local
+	}
+	return at.In(loc).Format("Mon Jan 2 at 15:04")
 }
 
 // NoteReminder is the kind of note a reminder is told as.
@@ -109,7 +128,28 @@ type Reminders struct {
 	src  ReminderSource
 	// lastSource is how many events the source listed on the last run, so a tick that rings nothing can be told from a source that saw nothing.
 	lastSource atomic.Int64
+	// zones says which zone a person reads their clock in. Nil reads the company's for everybody.
+	zones ZoneSource
 }
+
+// ZoneSource is where a person's zone is read (internal/userzone.Service).
+type ZoneSource interface {
+	Of(ctx context.Context, principalID string) *time.Location
+}
+
+// WithZones says where each person's zone is read, so an all-day event reminds at the person's own midnight.
+func (r *Reminders) WithZones(z ZoneSource) *Reminders { r.zones = z; return r }
+
+func (r *Reminders) zoneOf(ctx context.Context, principalID string) *time.Location {
+	if r.zones == nil {
+		return time.Local
+	}
+	return r.zones.Of(ctx, principalID)
+}
+
+// allDayPad is how far an all-day event's own midnight can sit from the midnight of the person reminded: the widest two zones differ by
+// 26 hours (UTC+14 and UTC-12). The windows are widened by it, and the exact moment is worked out per person.
+const allDayPad = 26 * time.Hour
 
 // SourceStats is what the source says it found and dropped on its last read, when it says.
 func (r *Reminders) SourceStats() string {
@@ -177,12 +217,32 @@ func (r *Reminders) For(ctx context.Context, principalID, itemID string, allDay 
 	return DefaultFor(allDay)
 }
 
+// StartFor is the instant an event starts for a person who reads their clock in loc. A timed event is one instant for everybody, so it
+// starts when it starts. An all-day event is a date: it is the midnight that opens that date on the person's own clock, so a reminder
+// set for it rings in Mexico City when 5 January begins in Mexico City and not when it begins in Cleveland. The date is read where the
+// event was written (anchor, the zone the start itself carries when none is named).
+func StartFor(start time.Time, allDay bool, anchor, loc *time.Location) time.Time {
+	if !allDay {
+		return start
+	}
+	if anchor == nil {
+		anchor = start.Location() // the date as the event's own store wrote it (the company zone from Postgres, the store's clock from EmberOPS)
+	}
+	if loc == nil {
+		loc = time.Local
+	}
+	y, m, d := start.In(anchor).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, loc)
+}
+
 type due struct {
 	org, who, item, title, place string
 	start                        time.Time
 	allDay                       bool
-	chosen                       []int
-	has                          bool
+	// anchor is the zone an all-day event's date was written in.
+	anchor *time.Location
+	chosen []int
+	has    bool
 }
 
 // Run tells every person whose reminder falls in [now-5 minutes, now+1 minute), and answers how many notes it wrote or tried to. A missed
@@ -192,13 +252,14 @@ func (r *Reminders) Run(ctx context.Context, now time.Time) (int, error) {
 		return 0, nil
 	}
 	from, to := now.Add(-5*time.Minute), now.Add(time.Minute)
+	lo, hi := from.Add(-allDayPad), to.Add(time.Duration(MaxLead)*time.Minute+allDayPad)
 	var items []due
 	rows, err := r.db.Query(ctx, `
 		SELECT e.id::text, e.org_id::text, e.principal_id::text, e.title, COALESCE(e.location, ''), e.starts_at, e.all_day, c.minutes
 		FROM calendar_events e
 		LEFT JOIN calendar_reminders c ON c.principal_id = e.principal_id AND c.item_id = e.id::text
 		WHERE e.deleted_at IS NULL AND e.principal_id IS NOT NULL AND e.starts_at >= $1 AND e.starts_at < $2`,
-		from, to.Add(time.Duration(MaxLead)*time.Minute))
+		lo, hi)
 	if err != nil {
 		return 0, fmt.Errorf("calendar: reminders: %w", err)
 	}
@@ -220,7 +281,7 @@ func (r *Reminders) Run(ctx context.Context, now time.Time) (int, error) {
 		JOIN calendar_attendees t ON t.event_id = e.id::text AND t.org_id = e.org_id
 		LEFT JOIN calendar_reminders c ON c.principal_id = t.principal_id AND c.item_id = e.id::text
 		WHERE e.deleted_at IS NULL AND t.response <> 'no' AND e.starts_at >= $1 AND e.starts_at < $2`,
-		from, to.Add(time.Duration(MaxLead)*time.Minute))
+		lo, hi)
 	if err != nil {
 		return 0, fmt.Errorf("calendar: guest reminders: %w", err)
 	}
@@ -270,16 +331,16 @@ func (r *Reminders) Run(ctx context.Context, now time.Time) (int, error) {
 				continue
 			}
 			for _, x := range list {
-				occ, err := x.Expand(from, to.Add(time.Duration(MaxLead)*time.Minute))
+				occ, err := x.Expand(lo, hi)
 				if err != nil {
 					continue
 				}
 				for _, e := range occ {
 					chosen, has := r.Get(ctx, o.who, x.ID)
-					items = append(items, due{org: o.org, who: o.who, item: x.ID, title: e.Title, place: e.Place, start: e.StartsAt, allDay: e.AllDay, chosen: chosen, has: has})
+					items = append(items, due{org: o.org, who: o.who, item: x.ID, title: e.Title, place: e.Place, start: e.StartsAt, allDay: e.AllDay, anchor: x.Location(), chosen: chosen, has: has})
 					for _, g := range guests[x.ID] {
 						gc, ghas := r.Get(ctx, g, x.ID)
-						items = append(items, due{org: o.org, who: g, item: x.ID, title: e.Title, place: e.Place, start: e.StartsAt, allDay: e.AllDay, chosen: gc, has: ghas})
+						items = append(items, due{org: o.org, who: g, item: x.ID, title: e.Title, place: e.Place, start: e.StartsAt, allDay: e.AllDay, anchor: x.Location(), chosen: gc, has: ghas})
 					}
 				}
 			}
@@ -288,7 +349,7 @@ func (r *Reminders) Run(ctx context.Context, now time.Time) (int, error) {
 	var srcErr error
 	if r.src != nil {
 		sctx, cancel := context.WithTimeout(ctx, 40*time.Second)
-		ups, err := r.src.Upcoming(sctx, from, to.Add(time.Duration(MaxLead)*time.Minute))
+		ups, err := r.src.Upcoming(sctx, lo, hi)
 		cancel()
 		r.lastSource.Store(int64(len(ups)))
 		if err != nil {
@@ -355,12 +416,14 @@ func (r *Reminders) Run(ctx context.Context, now time.Time) (int, error) {
 		if !d.has {
 			mins = DefaultFor(d.allDay)
 		}
+		loc := r.zoneOf(ctx, d.who)
+		start := StartFor(d.start, d.allDay, d.anchor, loc)
 		for _, m := range mins {
-			at := d.start.Add(-time.Duration(m) * time.Minute)
+			at := start.Add(-time.Duration(m) * time.Minute)
 			if at.Before(from) || !at.Before(to) {
 				continue
 			}
-			r.note.Tell(ctx, Note{OrgID: d.org, To: d.who, Kind: NoteReminder, EventKey: d.item, Title: d.title, At: d.start, Place: d.place, AllDay: d.allDay, Stamp: fmt.Sprintf("%d:%d", d.start.Unix(), m)})
+			r.note.Tell(ctx, Note{OrgID: d.org, To: d.who, Kind: NoteReminder, EventKey: d.item, Title: d.title, At: start, Place: d.place, AllDay: d.allDay, In: loc, Stamp: fmt.Sprintf("%d:%d", start.Unix(), m)})
 			sent++
 		}
 	}

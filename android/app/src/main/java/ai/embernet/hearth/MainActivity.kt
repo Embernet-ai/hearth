@@ -84,7 +84,12 @@ class MainActivity : ComponentActivity() {
         api = Api(store)
         queue = OfflineQueue(this, api)
         Notifier.channels(this)
-        if (store.signedIn) StreamService.start(this)
+        Zones.restore(store)
+        if (store.signedIn) {
+            StreamService.start(this)
+            // The person's own zone: read from Hearth, and named by this phone the first time when nothing has named one.
+            Thread { runCatching { Zones.sync(api, store) } }.start()
+        }
         openItem(intent)
         setContent { HearthTheme { Column(Modifier.fillMaxSize().safeDrawingPadding()) { Root() } } }
     }
@@ -290,8 +295,8 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(chosen) {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val z = ZoneId.systemDefault()
-                    val from = LocalDate.now().atStartOfDay(z)
+                    val z = Zones.id
+                    val from = LocalDate.now(z).atStartOfDay(z)
                     val body = api.calendarWith(from.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), from.plusDays(14).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), chosen)
                     val arr = body.optJSONArray("events") ?: JSONArray()
                     val hol = body.optJSONArray("holiday_calendars") ?: JSONArray()
@@ -323,7 +328,7 @@ class MainActivity : ComponentActivity() {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         Text(e.optString("title"), style = MaterialTheme.typography.titleMedium)
-                        Text(e.optString("starts").take(16).replace('T', ' ') + if (e.optString("place").isNotEmpty()) "  " + e.optString("place") else "")
+                        Text(Zones.show(e.optString("starts")) + if (e.optString("place").isNotEmpty()) "  " + e.optString("place") else "")
                     }
                 }
             }
@@ -412,7 +417,7 @@ class MainActivity : ComponentActivity() {
                             Box {
                                 OutlinedButton(onClick = { menu = "due" }) { Text("Due date") }
                                 DropdownMenu(expanded = menu == "due", onDismissRequest = { menu = "" }) {
-                                    val today = LocalDate.now()
+                                    val today = LocalDate.now(Zones.id)
                                     listOf("Today" to today, "Tomorrow" to today.plusDays(1), "Next week" to today.plusDays(7)).forEach { (n, d) -> DropdownMenuItem(text = { Text(n) }, onClick = { bulk(JSONObject().put("due", d.toString())) }) }
                                     DropdownMenuItem(text = { Text("Clear") }, onClick = { bulk(JSONObject().put("due", "")) })
                                 }
@@ -756,7 +761,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            if (ChatLogic.muted(mutedUntil)) Text("Muted until " + mutedUntil.take(16).replace('T', ' '), style = MaterialTheme.typography.labelSmall)
+            if (ChatLogic.muted(mutedUntil)) Text("Muted until " + Zones.show(mutedUntil), style = MaterialTheme.typography.labelSmall)
             if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.labelMedium)
             if (err.isNotEmpty()) Text(err)
             if (searching) {
@@ -771,7 +776,7 @@ class MainActivity : ComponentActivity() {
             }
             val bar = ChatLogic.unread(msgs.map { ChatLogic.Line(it.optString("createdAt"), it.optBoolean("mine")) }, lastRead)
             if (bar.second > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${bar.second} new since " + lastRead.take(16).replace('T', ' '), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                Text("${bar.second} new since " + Zones.show(lastRead), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                 TextButton(onClick = { scope.launch { listState.animateScrollToItem(bar.first) } }) { Text("Jump to first unread") }
                 TextButton(onClick = { lastRead = msgs.lastOrNull()?.optString("createdAt").orEmpty() }) { Text("Dismiss") }
             }
@@ -780,7 +785,7 @@ class MainActivity : ComponentActivity() {
                     val mid = m.optString("id")
                     Box {
                         Column(Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { menuFor = mid })) {
-                            Text(m.optString("author") + "  " + m.optString("createdAt").take(16).replace('T', ' ') + if (m.optString("editedAt").isNotEmpty()) "  (edited)" else "", style = MaterialTheme.typography.labelSmall)
+                            Text(m.optString("author") + "  " + Zones.show(m.optString("createdAt")) + if (m.optString("editedAt").isNotEmpty()) "  (edited)" else "", style = MaterialTheme.typography.labelSmall)
                             Text(ChatLogic.text(m.optString("body")))
                             // A huddle's line carries the meeting's address: one tap joins it in the native room.
                             Regex("/meetings/([0-9A-Za-z-]+)").find(m.optString("body"))?.let { hit ->

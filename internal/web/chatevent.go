@@ -85,14 +85,14 @@ func (s *Server) postChatEvent(w http.ResponseWriter, r *http.Request) {
 		s.chatErr(w, err)
 		return
 	}
-	start, err := parseWhen(in.Starts, in.AllDay)
+	start, err := parseWhen(in.Starts, in.AllDay, s.loc(r))
 	if err != nil {
 		s.menuErr(w, http.StatusBadRequest, "that is not a date and time")
 		return
 	}
 	end := start.Add(time.Hour)
 	if v := strings.TrimSpace(in.Ends); v != "" {
-		if parsed, err := parseWhen(v, in.AllDay); err == nil {
+		if parsed, err := parseWhen(v, in.AllDay, s.loc(r)); err == nil {
 			end = parsed
 		}
 	} else if in.AllDay {

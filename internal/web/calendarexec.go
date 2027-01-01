@@ -13,6 +13,7 @@ import (
 
 	"github.com/Embernet-ai/hearth/internal/auth"
 	cal "github.com/Embernet-ai/hearth/internal/calendar"
+	"github.com/Embernet-ai/hearth/internal/userzone"
 )
 
 // ExecPage is what the calendar page draws for the Executive team: the tabs, the picker, and the legend of whose events are on it.
@@ -174,15 +175,28 @@ func legendOf(es []cal.Entry, legend []docsPerson) []docsPerson {
 	return legend
 }
 
-// inCompanyZone puts every entry's times in the company zone (the process's local zone). EmberOPS hands times back as UTC instants, and the
-// page sends them as RFC 3339 text that the browser reads the clock from, so an event at 10:00 Eastern was drawn as 15:00Z.
-func inCompanyZone(es []cal.Entry) {
+// inZone puts every entry's times in the zone of the person who reads the page. EmberOPS hands times back as UTC instants, and the page
+// sends them as RFC 3339 text that the browser reads the clock from, so an event at 10:00 Eastern was drawn as 15:00Z; now it is drawn
+// at the reader's own 09:00 in Mexico City or 12:00 in Buenos Aires.
+//
+// An all-day entry is a date, not an instant: its wall date is kept (read in the zone it was written in) and made a midnight of the
+// reader's zone, so an all-day event on 5 January is on 5 January for everybody and not the evening of the 4th for the people west of it.
+func inZone(es []cal.Entry, loc *time.Location) {
 	for i := range es {
+		if es[i].AllDay {
+			if !es[i].StartsAt.IsZero() {
+				es[i].StartsAt = userzone.Float(es[i].StartsAt, loc)
+			}
+			if !es[i].EndsAt.IsZero() {
+				es[i].EndsAt = userzone.Float(es[i].EndsAt, loc)
+			}
+			continue
+		}
 		if !es[i].StartsAt.IsZero() {
-			es[i].StartsAt = es[i].StartsAt.In(time.Local)
+			es[i].StartsAt = es[i].StartsAt.In(loc)
 		}
 		if !es[i].EndsAt.IsZero() {
-			es[i].EndsAt = es[i].EndsAt.In(time.Local)
+			es[i].EndsAt = es[i].EndsAt.In(loc)
 		}
 	}
 }

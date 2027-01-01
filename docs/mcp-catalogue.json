@@ -2700,7 +2700,7 @@
      "type": "string"
     },
     "starts": {
-     "description": "YYYY-MM-DDTHH:MM, server local time.",
+     "description": "YYYY-MM-DDTHH:MM, your own clock.",
      "type": "string"
     },
     "title": {

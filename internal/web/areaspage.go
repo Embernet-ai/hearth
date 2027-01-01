@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"github.com/Embernet-ai/hearth/internal/auth"
 	"github.com/Embernet-ai/hearth/internal/remotearchive"
+	"github.com/Embernet-ai/hearth/internal/userzone"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -206,8 +207,8 @@ func publishUp(r *http.Request, field string) string {
 	if v == "" {
 		return ""
 	}
-	// The person types the company clock, Eastern, so it is read in it, and kept as the instant it is.
-	t, err := time.ParseInLocation("2006-01-02T15:04", v, time.Local)
+	// The person types their own clock, so it is read in their zone, and kept as the instant it is.
+	t, err := time.ParseInLocation("2006-01-02T15:04", v, userzone.From(r.Context()))
 	if err != nil {
 		return ""
 	}

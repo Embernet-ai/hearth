@@ -165,13 +165,10 @@ func (s *Calendar) Create(ctx context.Context, orgID, actorID string, p calendar
 	// EmberOPS (Frappe) stores an Event that ends the second it starts with no end at all, and every window read filters on the end, so
 	// the event was saved and never shown: all day events (the form sends the same day for both) and any with an end equal to the
 	// start. All day ends at the close of its day; any other gets an hour, as an event with no end does.
-	if !end.After(p.StartsAt) {
-		if p.AllDay {
-			y, m, d := p.StartsAt.Date()
-			end = time.Date(y, m, d, 23, 59, 59, 0, p.StartsAt.Location())
-		} else {
-			end = p.StartsAt.Add(time.Hour)
-		}
+	if p.AllDay {
+		p.StartsAt, end = allDayBounds(p.StartsAt, end, s.loc())
+	} else if !end.After(p.StartsAt) {
+		end = p.StartsAt.Add(time.Hour)
 	}
 	e := &calendar.Entry{ID: uuid.NewString(), Kind: calendar.KindEvent, Title: strings.TrimSpace(p.Title),
 		Notes: strings.TrimSpace(p.Notes), Place: strings.TrimSpace(p.Place), StartsAt: p.StartsAt, EndsAt: end, AllDay: p.AllDay}
@@ -484,13 +481,10 @@ func (s *Calendar) Update(ctx context.Context, orgID, actorID, id string, p cale
 		return errors.New("calendar: an event needs a start")
 	}
 	end := p.EndsAt
-	if !end.After(p.StartsAt) {
-		if p.AllDay {
-			y, m, d := p.StartsAt.Date()
-			end = time.Date(y, m, d, 23, 59, 59, 0, p.StartsAt.Location())
-		} else {
-			end = p.StartsAt.Add(time.Hour)
-		}
+	if p.AllDay {
+		p.StartsAt, end = allDayBounds(p.StartsAt, end, s.loc())
+	} else if !end.After(p.StartsAt) {
+		end = p.StartsAt.Add(time.Hour)
 	}
 	allDay := 0
 	if p.AllDay {
@@ -523,4 +517,20 @@ func (s *Calendar) Update(ctx context.Context, orgID, actorID, id string, p cale
 		return u.Update(ctx, orgID, actorID, id, p)
 	}
 	return calendar.ErrNotFound
+}
+
+// allDayBounds is the start and end an all day event is stored with. It is dates, so each end keeps the calendar date it was written with
+// and is placed on the store's own clock: the start at its midnight and the end at the close of its last day (EmberOPS filters windows on
+// the end, so an end equal to the start is never shown). Working the end out in the start's zone and then storing it in the store's, which
+// is UTC unless set, moved the end into the next day and a one day event read back as two: CalDAV wrote DTSTART 20270104 and DTEND
+// 20270106 for a one day event on 4 January.
+func allDayBounds(start, end time.Time, loc *time.Location) (time.Time, time.Time) {
+	y, m, d := start.Date()
+	from := time.Date(y, m, d, 0, 0, 0, 0, loc)
+	ey, em, ed := end.Date()
+	last := time.Date(ey, em, ed, 23, 59, 59, 0, loc)
+	if !end.After(start) || last.Before(from) {
+		last = time.Date(y, m, d, 23, 59, 59, 0, loc)
+	}
+	return from, last
 }
