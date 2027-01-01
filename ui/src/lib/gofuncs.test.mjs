@@ -25,3 +25,21 @@ test('every golden case matches Go', () => {
   }
   assert.equal(bad.length, 0, `${bad.length} of ${golden.length} differ:\n` + bad.slice(0, 25).join('\n'));
 });
+
+// A cell that shows a date beside a time reads both from the person's clock, so an event at 00:00 in Cleveland is 23:00 the evening before in
+// Mexico City with the date to match, and a date layout alone is never moved.
+test('a date and a time in one cell come from the same clock', () => {
+  const was = globalThis.__hearthZone;
+  try {
+    globalThis.__hearthZone = 'America/Mexico_City';
+    const at = '2027-01-05T00:00:00-05:00';
+    assert.equal(F.dateat(at), '4 Jan 2027');
+    assert.equal(F.timeofday(at), '23:00');
+    assert.equal(F.dateatiso(at), '2027-01-04');
+    assert.equal(F.date(at), '5 Jan 2027'); // a date layout alone keeps the date that was written
+    assert.equal(F.dateat('2027-03-14T10:00:00-04:00'), '14 Mar 2027');
+    assert.equal(F.timeofday('2027-03-14T10:00:00-04:00'), '08:00');
+    globalThis.__hearthZone = undefined;
+    assert.equal(F.dateat(at), '5 Jan 2027'); // no zone named: as written
+  } finally { globalThis.__hearthZone = was; }
+});

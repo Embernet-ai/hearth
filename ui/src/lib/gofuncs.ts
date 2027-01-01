@@ -278,6 +278,9 @@ export const F: Record<string, (...a: Any[]) => Any> = {
   day: (v) => fmt(v, '2'),
   month: (v) => fmt(v, 'January 2006'),
   timeofday: (v) => fmt(v, '15:04'),
+  // the date of an instant on the person's clock: for a cell that shows a date beside a time, so both halves come from the same clock
+  dateat: (v) => fmt(inPersonZone(v), '2 Jan 2006'),
+  dateatiso: (v) => fmt(inPersonZone(v), '2006-01-02'),
   datefield: (v) => fmt(v, '2006-01-02'),
   dateonly: (v) => fmt(v, '2006-01-02'),
   dateinput: (v) => fmt(v, '2006-01-02'),

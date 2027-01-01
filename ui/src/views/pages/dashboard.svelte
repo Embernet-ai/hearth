@@ -120,7 +120,7 @@
           <tbody>
             {#each F.rng(dot?.Dash?.Upcoming) as [k6, d6]}
               <tr>
-                <td  class="muted">{F.date(d6?.StartsAt)}{#if F.t(F.not(d6?.AllDay))} {F.timeofday(d6?.StartsAt)}{/if}</td>
+                <td  class="muted">{#if F.t(d6?.AllDay)}{F.date(d6?.StartsAt)}{:else}{F.dateat(d6?.StartsAt)} {F.timeofday(d6?.StartsAt)}{/if}</td>
                 <td>
                   {#if F.t(d6?.DocumentID)}
                     <a  href={("/documents/" + S(d6?.DocumentID))}>{d6?.Title}</a>

@@ -48,7 +48,7 @@
       <thead><tr><th>Meeting</th><th>Started by</th><th>When</th><th>Recording</th></tr></thead>
       <tbody>
         {#each F.rng(dot?.Meet?.Recent) as [k2, m]}
-        <tr><td>{m?.Title}</td><td>{m?.StartedByName}</td><td>{F.date(m?.StartedAt)} {F.timeofday(m?.StartedAt)}</td><td class="muted small">{#if F.t(m?.RecordingFile)}{m?.RecordingFile}{/if}</td></tr>
+        <tr><td>{m?.Title}</td><td>{m?.StartedByName}</td><td>{F.dateat(m?.StartedAt)} {F.timeofday(m?.StartedAt)}</td><td class="muted small">{#if F.t(m?.RecordingFile)}{m?.RecordingFile}{/if}</td></tr>
         {:else}
         <tr><td colspan="4" class="muted">No meetings yet.</td></tr>
         {/each}
