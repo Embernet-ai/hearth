@@ -19,12 +19,12 @@ type Site struct {
 // DefaultSites is the whole public estate and nothing else (memory internal-apps-never-indexed). A URL on any other host is never kept.
 func DefaultSites() []Site {
 	return []Site{
-		{Key: "embernet", Name: "EmberNet", Host: "embernet.ai", Sitemap: "https://embernet.ai/sitemap.xml"},
+		{Key: "embernet", Name: "EmberNET", Host: "embernet.ai", Sitemap: "https://embernet.ai/sitemap.xml"},
 		{Key: "fireball", Name: "Fireball Industries", Host: "fireballindustries.com", Sitemap: "https://fireballindustries.com/sitemap.xml", PublicPaths: []string{"/blog"}},
 		{Key: "hotloop", Name: "HotLoop", Host: "hotloop.io", Sitemap: "https://hotloop.io/sitemap.xml"},
 		{Key: "hotloop", Name: "HotLoop", Host: "hotloop.io", Sitemap: "https://hotloop.io/docs/sitemap-index.xml"},
-		{Key: "stableworks", Name: "Stable Works", Host: "stablewerx.com", Sitemap: "https://stablewerx.com/sitemap.xml"},
-		{Key: "store", Name: "EmberNet Store", Host: "store.embernet.ai", Sitemap: "https://store.embernet.ai/sitemap.xml"},
+		{Key: "stableworks", Name: "StableWerx", Host: "stablewerx.com", Sitemap: "https://stablewerx.com/sitemap.xml"},
+		{Key: "store", Name: "EmberNET Store", Host: "store.embernet.ai", Sitemap: "https://store.embernet.ai/sitemap.xml"},
 	}
 }
 
@@ -42,7 +42,7 @@ func SiteFor(sites []Site, raw string) (key, name string, ok bool) {
 		case s.Host == "fireballindustries.com" && hasPrefix(u.Path, "/blog"):
 			return "blog", "Fireball Blog", true
 		case s.Host == "embernet.ai" && hasPrefix(u.Path, "/docs"):
-			return "embernet-docs", "EmberNet Docs", true
+			return "embernet-docs", "EmberNET Docs", true
 		case s.Host == "hotloop.io" && hasPrefix(u.Path, "/docs"):
 			return "hotloop-docs", "HotLoop Docs", true
 		}

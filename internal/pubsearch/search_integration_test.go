@@ -100,7 +100,7 @@ func TestCrawlAndSearch(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	sites := []Site{
-		{Key: "embernet", Name: "EmberNet", Host: "embernet.ai", Sitemap: "https://embernet.ai/sitemap.xml", Base: srv.URL},
+		{Key: "embernet", Name: "EmberNET", Host: "embernet.ai", Sitemap: "https://embernet.ai/sitemap.xml", Base: srv.URL},
 		{Key: "hotloop", Name: "HotLoop", Host: "hotloop.io", Sitemap: "https://hotloop.io/sitemap.xml", Base: srv.URL},
 	}
 	store := &Store{Pool: pools.Web}
@@ -182,7 +182,7 @@ func TestCrawlAndSearch(t *testing.T) {
 	if n != 2 {
 		t.Fatalf("after the docs page left its sitemap want 2, got %d", n)
 	}
-	broken := &Crawler{Store: store, Sites: []Site{{Key: "embernet", Name: "EmberNet", Host: "embernet.ai", Sitemap: "https://embernet.ai/missing.xml", Base: srv.URL}}, Client: c.Client}
+	broken := &Crawler{Store: store, Sites: []Site{{Key: "embernet", Name: "EmberNET", Host: "embernet.ai", Sitemap: "https://embernet.ai/missing.xml", Base: srv.URL}}, Client: c.Client}
 	r2, _ := broken.Refresh(ctx, false)
 	_ = pools.Web.QueryRow(ctx, `SELECT count(*) FROM public_pages`).Scan(&n)
 	if r2.SitemapErrors != 1 || n != 2 {
