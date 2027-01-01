@@ -1412,8 +1412,15 @@ func keepCalendarReminders(ctx context.Context, rem *calendar.Reminders, log *sl
 			return
 		case <-t.C:
 			c, cancel := context.WithTimeout(ctx, 50*time.Second)
-			if _, err := rem.Run(c, time.Now()); err != nil {
-				log.WarnContext(ctx, "calendar reminders", "error", err)
+			began := time.Now()
+			n, err := rem.Run(c, began)
+			took := time.Since(began)
+			if err != nil {
+				log.WarnContext(ctx, "calendar reminders", "error", err, "ms", took.Milliseconds())
+			}
+			// one line a minute: what rang, what the event store listed and dropped, and how long the tick took
+			if n > 0 || rem.SourceStats() != "" || took > 5*time.Second {
+				log.InfoContext(ctx, "calendar reminders tick", "told", n, "source_events", rem.SourceEvents(), "source", rem.SourceStats(), "ms", took.Milliseconds())
 			}
 			cancel()
 		}

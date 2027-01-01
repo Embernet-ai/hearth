@@ -47,7 +47,13 @@ type Calendar struct {
 	peopleMu sync.Mutex
 	people   []Person
 	peopleAt time.Time
+
+	statsMu sync.Mutex
+	stats   string
 }
+
+// LastStats says what the last Upcoming read found and dropped, for the tick line in the log.
+func (s *Calendar) LastStats() string { s.statsMu.Lock(); defer s.statsMu.Unlock(); return s.stats }
 
 var _ calendar.ReminderSource = (*Calendar)(nil)
 
@@ -83,6 +89,12 @@ func (s *Calendar) Upcoming(ctx context.Context, from, to time.Time) ([]calendar
 	}
 	var out []calendar.Upcoming
 	var first error
+	var nRows, dSpace, dOwner, dDeleted, dTime, nErr int
+	defer func() {
+		s.statsMu.Lock()
+		s.stats = fmt.Sprintf("people=%d rows=%d listed=%d errors=%d dropped(space=%d owner=%d deleted=%d outside=%d)", len(people), nRows, len(out), nErr, dSpace, dOwner, dDeleted, dTime)
+		s.statsMu.Unlock()
+	}()
 	for _, p := range people {
 		if p.Email == "" || p.ID == "" {
 			continue
@@ -91,17 +103,29 @@ func (s *Calendar) Upcoming(ctx context.Context, from, to time.Time) ([]calendar
 		rows, err := s.C.PersonEvents(c, p.Email, fmt.Sprint(s.tsv(to)), fmt.Sprint(s.tsv(from)), false)
 		cancel()
 		if err != nil {
+			nErr++
 			if first == nil {
 				first = err
 			}
 			continue
 		}
 		for _, r := range rows {
-			if r.S("hearth_space") != "" || r.S("owner") != p.Email || r.S("hearth_deleted_at") != "" {
+			nRows++
+			if r.S("hearth_space") != "" {
+				dSpace++
+				continue
+			}
+			if !strings.EqualFold(r.S("owner"), p.Email) {
+				dOwner++
+				continue
+			}
+			if r.S("hearth_deleted_at") != "" {
+				dDeleted++
 				continue
 			}
 			at := r.T("starts_on", s.loc())
 			if at.Before(from) || !at.Before(to) {
+				dTime++
 				continue
 			}
 			out = append(out, calendar.Upcoming{Who: p.ID, Item: idOf(r), Title: r.S("subject"), Place: r.S("hearth_location"), StartsAt: at, AllDay: r.B("all_day")})
