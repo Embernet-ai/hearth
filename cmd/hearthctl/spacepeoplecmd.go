@@ -9,6 +9,8 @@ package main
 // is read first and the new one added). Both are audited by the service, a person already there is left alone, and running it twice
 // changes nothing the second time. -unmanage takes each person off the department's managers (authz.Service.RemoveManager) and -leave takes the
 // department out of each person's own, keeping the rest, so a proof that filed a throwaway person can put them back the way they were.
+// Each of the four names a person by sign-in email or by id, and -unmanage and -leave find them whatever their status: a proof person's email
+// is gone once their account is deleted, and the id still names them. Every change leaves an audit row (authz.Service).
 
 import (
 	"context"
@@ -67,8 +69,8 @@ func runSpacePeople(ctx context.Context, args []string) error {
 	space := fs.String("space", "", "id of the department (required)")
 	managers := fs.String("manager", "", "emails to put in charge of it, comma separated")
 	members := fs.String("member", "", "emails to add to it, comma separated")
-	unmanage := fs.String("unmanage", "", "emails to take off its managers, comma separated")
-	leave := fs.String("leave", "", "emails to take out of it, comma separated")
+	unmanage := fs.String("unmanage", "", "emails or person ids to take off its managers, comma separated (finds a person whatever their status)")
+	leave := fs.String("leave", "", "emails or person ids to take out of it, comma separated (finds a person whatever their status)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -93,7 +95,7 @@ func runSpacePeople(ctx context.Context, args []string) error {
 		return err
 	}
 	for _, e := range emails(*managers) {
-		id, err := personByEmail(ctx, pools.Web, orgID, e)
+		id, err := byEmailOrID(personByEmail, true)(ctx, pools.Web, orgID, e)
 		if err != nil {
 			return err
 		}
@@ -103,7 +105,7 @@ func runSpacePeople(ctx context.Context, args []string) error {
 		fmt.Printf("%s manages %s\n", e, *space)
 	}
 	for _, e := range emails(*unmanage) {
-		id, err := personByEmail(ctx, pools.Web, orgID, e)
+		id, err := byEmailOrID(personByEmailAnyStatus, false)(ctx, pools.Web, orgID, e)
 		if err != nil {
 			return err
 		}
@@ -113,13 +115,13 @@ func runSpacePeople(ctx context.Context, args []string) error {
 		fmt.Printf("%s no longer manages %s\n", e, *space)
 	}
 	for _, e := range emails(*members) {
-		if err := changeDepartments(ctx, pools.Web, az, orgID, adminID, e, func(have []string) []string { return withDepartment(have, *space) }); err != nil {
+		if err := changeDepartments(ctx, pools.Web, az, orgID, adminID, e, func(have []string) []string { return withDepartment(have, *space) }, byEmailOrID(personByEmail, true)); err != nil {
 			return err
 		}
 		fmt.Printf("%s is in %s\n", e, *space)
 	}
 	for _, e := range emails(*leave) {
-		if err := changeDepartments(ctx, pools.Web, az, orgID, adminID, e, func(have []string) []string { return withoutDepartment(have, *space) }); err != nil {
+		if err := changeDepartments(ctx, pools.Web, az, orgID, adminID, e, func(have []string) []string { return withoutDepartment(have, *space) }, byEmailOrID(personByEmailAnyStatus, false)); err != nil {
 			return err
 		}
 		fmt.Printf("%s is out of %s\n", e, *space)
@@ -128,8 +130,8 @@ func runSpacePeople(ctx context.Context, args []string) error {
 }
 
 // changeDepartments reads the departments a person holds, applies change to the set and writes the whole set back through the service.
-func changeDepartments(ctx context.Context, db *pgxpool.Pool, az *authz.Service, orgID, adminID, email string, change func([]string) []string) error {
-	id, err := personByEmail(ctx, db, orgID, email)
+func changeDepartments(ctx context.Context, db *pgxpool.Pool, az *authz.Service, orgID, adminID, email string, change func([]string) []string, find personLookup) error {
+	id, err := find(ctx, db, orgID, email)
 	if err != nil {
 		return err
 	}

@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Embernet-ai/hearth/internal/authz"
@@ -57,6 +58,30 @@ func personByEmailAnyStatus(ctx context.Context, db *pgxpool.Pool, orgID, email 
 		return "", fmt.Errorf("find %s: %w", email, err)
 	}
 	return id, nil
+}
+
+// personLookup finds a person in the org from what the command line names them by.
+type personLookup func(ctx context.Context, db *pgxpool.Pool, orgID, who string) (string, error)
+
+// byEmailOrID is a finder that takes a person's id as well as their sign-in email. A proof person's sign-in email is gone once their
+// account is deleted, but the person and what they were given are still there, and the id is the one thing that still names them. An id
+// is only taken when that person is in this org (and, when active is true, is active), so a wrong id never reaches the service.
+func byEmailOrID(byEmail personLookup, active bool) personLookup {
+	return func(ctx context.Context, db *pgxpool.Pool, orgID, who string) (string, error) {
+		who = strings.TrimSpace(who)
+		if _, err := uuid.Parse(who); err != nil {
+			return byEmail(ctx, db, orgID, who)
+		}
+		var id string
+		q := `SELECT p.id::text FROM principals p WHERE p.org_id = $1 AND p.id = $2::uuid`
+		if active {
+			q += ` AND p.status = 'active'`
+		}
+		if err := db.QueryRow(ctx, q, orgID, who).Scan(&id); err != nil {
+			return "", fmt.Errorf("find person %s: %w", who, err)
+		}
+		return id, nil
+	}
 }
 
 func runPersonTime(ctx context.Context, args []string) error {

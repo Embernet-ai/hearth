@@ -34,7 +34,7 @@ func runCapability(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("capability", flag.ExitOnError)
 	dsn := envFlag(fs, "dsn", "HEARTH_DATABASE_URL", "Postgres URL, or HEARTH_DATABASE_URL")
 	as := fs.String("as", "", "email of the super admin doing it (required)")
-	person := fs.String("person", "", "email of the person (required)")
+	person := fs.String("person", "", "email or person id of the person (required; an id finds a suspended person when revoking)")
 	grant := fs.String("grant", "", "the capability to grant")
 	revoke := fs.String("revoke", "", "the capability to take away")
 	if err := fs.Parse(args); err != nil {
@@ -70,9 +70,9 @@ func runCapability(ctx context.Context, args []string) error {
 	}
 	// Taking a capability back finds the person whatever their status, so a grant a
 	// suspended account left behind can still be removed; granting needs an active one.
-	find := personByEmail
+	find := byEmailOrID(personByEmail, true)
 	if *revoke != "" {
-		find = personByEmailAnyStatus
+		find = byEmailOrID(personByEmailAnyStatus, false)
 	}
 	personID, err := find(ctx, pools.Web, orgID, *person)
 	if err != nil {

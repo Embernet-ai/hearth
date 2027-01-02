@@ -9,6 +9,7 @@ package authz_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -498,5 +499,54 @@ func TestGrantingAndRevokingACapabilityIsAudited(t *testing.T) {
 	_ = f.pools.Web.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE org_id=$1 AND actor_id=$2 AND action LIKE 'capability.%'`, f.org, f.bob).Scan(&n)
 	if n != 0 {
 		t.Fatalf("a refused grant left %d audit rows", n)
+	}
+}
+
+// Who was put in charge of a department, taken off it, or filed under which departments is the kind of change an auditor asks about, and it
+// used to leave nothing behind. Each real change writes one audit row naming who did it and to whom; doing the same thing again writes none.
+func TestManagerAndDepartmentChangesLeaveAuditRows(t *testing.T) {
+	f := setup(t)
+	caps(t, f)
+	ctx := context.Background()
+	f.makeSuper(t, f.alice)
+	ops := f.space(t, "Operations "+uuid.NewString()[:8])
+	count := func(action, entity string) int {
+		var n int
+		if err := f.pools.Web.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE org_id=$1 AND action=$2 AND entity_id=$3 AND actor_id=$4`, f.org, action, entity, f.alice).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if err := f.svc.AddManager(ctx, f.org, f.alice, ops, f.carol); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.AddManager(ctx, f.org, f.alice, ops, f.carol); err != nil { // again: nothing changed
+		t.Fatal(err)
+	}
+	if n := count("space.manager_add", ops); n != 1 {
+		t.Errorf("adding a manager twice left %d audit rows, want 1", n)
+	}
+	// a suspended person can still be taken off, and the row says so
+	if _, err := f.pools.Web.Exec(ctx, `UPDATE principals SET status='suspended' WHERE id=$1`, f.carol); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.RemoveManager(ctx, f.org, f.alice, ops, f.carol); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.RemoveManager(ctx, f.org, f.alice, ops, f.carol); err != nil { // nothing left to remove
+		t.Fatal(err)
+	}
+	if n := count("space.manager_remove", ops); n != 1 {
+		t.Errorf("removing a manager twice left %d audit rows, want 1", n)
+	}
+	var before string
+	if err := f.pools.Web.QueryRow(ctx, `SELECT before::text FROM audit_log WHERE org_id=$1 AND action='space.manager_remove' AND entity_id=$2`, f.org, ops).Scan(&before); err != nil || !strings.Contains(before, f.carol) {
+		t.Errorf("the removal row does not name the person: %q %v", before, err)
+	}
+	if err := f.svc.SetDepartments(ctx, f.org, f.alice, f.bob, []string{ops}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count("person.departments", f.bob); n != 1 {
+		t.Errorf("setting departments left %d audit rows, want 1", n)
 	}
 }
