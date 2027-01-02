@@ -1122,6 +1122,11 @@ func (s *TimeLog) InQueue(ctx context.Context, orgID, actorID, subjectID string)
 	return s.Store.InQueue(ctx, orgID, actorID, subjectID)
 }
 
+// Viewable is who the actor may open on My time. It reads Hearth's own structure (departments, managers, approvers), which EmberOPS does not hold.
+func (s *TimeLog) Viewable(ctx context.Context, orgID, actorID string, all bool) ([]timelog.Person, error) {
+	return s.Store.Viewable(ctx, orgID, actorID, all)
+}
+
 // ---- tags ----
 
 func (s *TimeLog) tags(ctx context.Context) ([]timelog.Tag, error) {
