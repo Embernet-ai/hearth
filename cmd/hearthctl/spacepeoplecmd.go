@@ -69,8 +69,8 @@ func runSpacePeople(ctx context.Context, args []string) error {
 	space := fs.String("space", "", "id of the department (required)")
 	managers := fs.String("manager", "", "emails to put in charge of it, comma separated")
 	members := fs.String("member", "", "emails to add to it, comma separated")
-	unmanage := fs.String("unmanage", "", "emails to take off its managers, comma separated")
-	leave := fs.String("leave", "", "emails to take out of it, comma separated")
+	unmanage := fs.String("unmanage", "", "emails or person ids to take off its managers, comma separated (finds a person whatever their status)")
+	leave := fs.String("leave", "", "emails or person ids to take out of it, comma separated (finds a person whatever their status)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
