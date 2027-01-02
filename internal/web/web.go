@@ -924,8 +924,10 @@ type page struct {
 	MyTimeBack  string
 	// TimeOf is the colleague whose hours the time page is showing, nil for your own;
 	// TimeMonth is a month rather than a week.
-	TimeOf    *personRef
-	TimeMonth bool
+	TimeOf *personRef
+	// TimePicker is who the signed-in person may open on My time, themselves first; empty when there is nobody else (no picker is drawn).
+	TimePicker []personRef
+	TimeMonth  bool
 
 	// Approvals is what is waiting on this person to decide.
 	Approvals []timelog.Entry

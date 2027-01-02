@@ -57,18 +57,39 @@ func (s *Server) getAppTime(w http.ResponseWriter, r *http.Request) {
 	if v, err := time.ParseInLocation("2006-01-02", r.URL.Query().Get("to"), time.Local); err == nil {
 		to = v.AddDate(0, 0, 1)
 	}
-	es, err := s.time.Mine(r.Context(), id.OrgID, id.PrincipalID, from, to, false)
+	// Whose hours: the person's own, or one of the people the server says they may open (the same rule as My time on the web: the people
+	// whose time is queued for them, everybody for the Executive team and anybody granted everybody's hours, nobody for anyone else).
+	pickable, all := s.timeViewable(r, id.OrgID, id.PrincipalID)
+	whose := id.PrincipalID
+	if v := r.URL.Query().Get("person"); v != "" && v != id.PrincipalID {
+		ok := all
+		for _, p := range pickable {
+			if p.ID == v {
+				ok = true
+			}
+		}
+		if !ok {
+			s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "you can only see your own time"})
+			return
+		}
+		whose = v
+	}
+	es, err := s.time.Mine(r.Context(), id.OrgID, whose, from, to, false)
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "app time", "error", err)
 		s.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not read your hours"})
 		return
 	}
-	total, pending, _ := s.time.MineTotal(r.Context(), id.OrgID, id.PrincipalID, from, to)
+	total, pending, _ := s.time.MineTotal(r.Context(), id.OrgID, whose, from, to)
 	out := make([]appTimeEntry, 0, len(es))
 	for _, e := range es {
 		out = append(out, appEntry(e))
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"entries": out, "minutes": total, "pending_minutes": pending, "from": from, "to": to})
+	people := []map[string]string{}
+	for _, p := range timePicker(pickable, id.PrincipalID, id.DisplayName) {
+		people = append(people, map[string]string{"id": p.ID, "name": p.Name})
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"entries": out, "minutes": total, "pending_minutes": pending, "from": from, "to": to, "person": whose, "people": people})
 }
 
 // postAppTime: POST /app/time {minutes, on?, note?, document_id?}: finished work for the person asking, the way the page's form records it.

@@ -20,6 +20,8 @@ type Store interface {
 	// or a manager of one of their departments. A super admin who is neither may
 	// still decide (CanApprove), but the time is not in their queue.
 	InQueue(ctx context.Context, orgID, actorID, subjectID string) (bool, error)
+	// Viewable is the people whose hours the actor may open on My time: the people queued for them, or everybody when all is true.
+	Viewable(ctx context.Context, orgID, actorID string, all bool) ([]Person, error)
 	Correct(ctx context.Context, orgID string, actor core.Subjects,
 		entryID string, minutes int, on *time.Time, note string) error
 	CreateTag(ctx context.Context, orgID, actorID, name, description string) (*Tag, error)

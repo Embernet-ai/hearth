@@ -183,6 +183,7 @@ ShowRemoved
 JustRemoved
 MyTimeBack
 TimeOf
+TimePicker
 TimeMonth
 Approvals
 DecidedTime

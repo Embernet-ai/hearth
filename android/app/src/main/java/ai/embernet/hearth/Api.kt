@@ -131,7 +131,8 @@ class Api(private val store: Store) {
     fun chatPeople(): JSONArray = get("/chat/api/people").optJSONArray("people") ?: JSONArray()
     fun serverUrl(): String = store.server
 
-    fun myTime(): JSONObject = get("/app/time")
+    /** The week's hours: the person's own, or a colleague's when [person] is one the server lists in "people" (it refuses anybody else). */
+    fun myTime(person: String = ""): JSONObject = get(if (person.isEmpty()) "/app/time" else "/app/time?person=" + java.net.URLEncoder.encode(person, "UTF-8"))
     fun logTime(minutes: Int, note: String): JSONObject = post("/app/time", JSONObject().put("minutes", minutes).put("note", note))
     fun approvals(): JSONArray = get("/app/approvals").optJSONArray("time") ?: JSONArray()
     fun decide(entry: String, decision: String, note: String = ""): JSONObject = post("/app/approvals/$entry", JSONObject().put("decision", decision).put("note", note))
