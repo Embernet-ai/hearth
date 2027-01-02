@@ -60,13 +60,13 @@ func personByEmailAnyStatus(ctx context.Context, db *pgxpool.Pool, orgID, email 
 	return id, nil
 }
 
-// personFinder finds a person in the org from what the command line names them by.
-type personFinder func(ctx context.Context, db *pgxpool.Pool, orgID, who string) (string, error)
+// personLookup finds a person in the org from what the command line names them by.
+type personLookup func(ctx context.Context, db *pgxpool.Pool, orgID, who string) (string, error)
 
 // byEmailOrID is a finder that takes a person's id as well as their sign-in email. A proof person's sign-in email is gone once their
 // account is deleted, but the person and what they were given are still there, and the id is the one thing that still names them. An id
 // is only taken when that person is in this org (and, when active is true, is active), so a wrong id never reaches the service.
-func byEmailOrID(byEmail personFinder, active bool) personFinder {
+func byEmailOrID(byEmail personLookup, active bool) personLookup {
 	return func(ctx context.Context, db *pgxpool.Pool, orgID, who string) (string, error) {
 		who = strings.TrimSpace(who)
 		if _, err := uuid.Parse(who); err != nil {

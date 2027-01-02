@@ -130,7 +130,7 @@ func runSpacePeople(ctx context.Context, args []string) error {
 }
 
 // changeDepartments reads the departments a person holds, applies change to the set and writes the whole set back through the service.
-func changeDepartments(ctx context.Context, db *pgxpool.Pool, az *authz.Service, orgID, adminID, email string, change func([]string) []string, find personFinder) error {
+func changeDepartments(ctx context.Context, db *pgxpool.Pool, az *authz.Service, orgID, adminID, email string, change func([]string) []string, find personLookup) error {
 	id, err := find(ctx, db, orgID, email)
 	if err != nil {
 		return err
