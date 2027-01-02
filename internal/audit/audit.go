@@ -93,6 +93,11 @@ const (
 	ActionPersonReportsExempt = "person.reports_exempt"
 	// ActionPersonHolidayCountry sets the country whose federal holidays excuse a person's daily report.
 	ActionPersonHolidayCountry = "person.holiday_country"
+	// ActionSpaceManagerAdd and ActionSpaceManagerRemove put somebody in charge of a department or take them off it; the entity is the
+	// department and the entry names the person. ActionPersonDepartments is the whole set of departments a person holds being set.
+	ActionSpaceManagerAdd    = "space.manager_add"
+	ActionSpaceManagerRemove = "space.manager_remove"
+	ActionPersonDepartments  = "person.departments"
 	// ActionPersonReportSpace sets the department a person's daily reports file into.
 	ActionPersonReportSpace = "person.report_space"
 	// ActionPersonReportApproval sets a person's report approver and auto-approve flag, ActionDepartmentReportApproval a department's auto-approval, and ActionReportApprove approves one report.

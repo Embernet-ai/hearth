@@ -182,6 +182,12 @@ func (s *Service) SetDepartments(ctx context.Context, orgID, actorID, principalI
 			return errors.New("authz: no such department")
 		}
 	}
+	if err := audit.Record(ctx, tx, audit.Entry{
+		OrgID: orgID, ActorID: actorID, Action: audit.ActionPersonDepartments,
+		EntityType: "principal", EntityID: principalID, After: map[string]any{"departments": spaceIDs},
+	}); err != nil {
+		return err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("authz: commit: %w", err)
 	}
@@ -263,8 +269,14 @@ func (s *Service) AddManager(ctx context.Context, orgID, actorID, spaceID, princ
 		if !exists {
 			return errors.New("authz: no such person, or no such department")
 		}
+		return nil
 	}
-	return nil
+	// Who put somebody in charge of what is the kind of change an auditor asks about, and it left no trace. Only a change is recorded: a
+	// person who already managed the department is not a new row.
+	return audit.Record(ctx, s.db, audit.Entry{
+		OrgID: orgID, ActorID: actorID, Action: audit.ActionSpaceManagerAdd,
+		EntityType: "space", EntityID: spaceID, After: map[string]any{"principal": principalID},
+	})
 }
 
 // RemoveManager takes somebody off a department.
@@ -272,14 +284,20 @@ func (s *Service) RemoveManager(ctx context.Context, orgID, actorID, spaceID, pr
 	if err := s.mayAdminister(ctx, orgID, actorID); err != nil {
 		return err
 	}
-	_, err := s.db.Exec(ctx, `
+	tag, err := s.db.Exec(ctx, `
 		DELETE FROM space_managers
 		 WHERE org_id = $1 AND space_id = $2::uuid AND principal_id = $3::uuid`,
 		orgID, spaceID, principalID)
 	if err != nil {
 		return fmt.Errorf("authz: remove manager: %w", err)
 	}
-	return nil
+	if tag.RowsAffected() == 0 {
+		return nil // nothing was there to take off, so nothing changed and nothing is recorded
+	}
+	return audit.Record(ctx, s.db, audit.Entry{
+		OrgID: orgID, ActorID: actorID, Action: audit.ActionSpaceManagerRemove,
+		EntityType: "space", EntityID: spaceID, Before: map[string]any{"principal": principalID},
+	})
 }
 
 // StructureFor reads the whole chart in two queries.
