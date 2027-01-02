@@ -14,6 +14,22 @@
 <section class="schedpage">
   <Tabs path="/time" {pg} />
   <h1>{own ? 'My time' : `${dot?.TimeOf?.Name}'s time`}</h1>
+  <!-- Whose hours: the server sends a picker only to a person who may open somebody else's (their people, or everybody for the Executive team),
+       the same control Schedule has. Everybody else gets no picker and only their own hours. -->
+  {#if (pg?.TimePicker ?? []).length}
+    <form method="get" action="/time" class="row sched-picker" aria-label="Whose time" data-picker>
+      <label>Showing
+        <select name="person" onchange={(e) => e.currentTarget.form?.requestSubmit()}>
+          {#each pg.TimePicker as p, i (p.ID)}
+            <option value={i === 0 ? '' : p.ID} selected={p.ID === (pg?.TimeOf?.ID ?? pg.TimePicker[0].ID)}>{p.Name}{i === 0 ? ' (me)' : ''}</option>
+          {/each}
+        </select>
+      </label>
+      {#if pg?.TimeMonth}<input type="hidden" name="span" value="month" />{/if}
+      {#if pg?.WeekFrom}<input type="hidden" name="from" value={F.dateonly(pg.WeekFrom)} />{/if}
+      <button type="submit" class="ghost small">Show</button>
+    </form>
+  {/if}
   {#if own}
   <p  class="muted small">
     Your own hours. A job is optional: attach one when there is an obvious one

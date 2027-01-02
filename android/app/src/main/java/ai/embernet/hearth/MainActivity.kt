@@ -548,27 +548,41 @@ class MainActivity : ComponentActivity() {
         var mins by remember { mutableStateOf("") }
         var note by remember { mutableStateOf("") }
         var msg by remember { mutableStateOf("") }
+        // Whose hours: the server lists the people this person may open (their people, or everybody for the Executive team) and nobody else gets a picker.
+        var people by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+        var whose by remember { mutableStateOf("") }
+        var pickOpen by remember { mutableStateOf(false) }
         fun load() = scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val t = api.myTime()
+                    val t = api.myTime(whose)
+                    val pl = t.optJSONArray("people")
+                    people = (0 until (pl?.length() ?: 0)).map { pl!!.getJSONObject(it).let { o -> o.optString("id") to o.optString("name") } }
                     val a = t.optJSONArray("entries")
                     val ap = runCatching { api.approvals() }.getOrNull()
                     Triple(t.optInt("minutes"), (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it) }, (0 until (ap?.length() ?: 0)).map { ap!!.getJSONObject(it) })
                 }
             }.onSuccess { (m, e, w) -> total = m; entries = e; waiting = w }.onFailure { msg = it.message ?: "Could not read your hours" }
         }
-        LaunchedEffect(Unit) { load() }
+        LaunchedEffect(whose) { load() }
         LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Text("This week: ${hm(total)}", style = MaterialTheme.typography.titleLarge) }
-            item {
+            if (people.size > 1) item {
+                Box {
+                    OutlinedButton(onClick = { pickOpen = true }) { Text("Showing: " + (people.firstOrNull { (id, _) -> id == (if (whose.isEmpty()) people[0].first else whose) }?.second ?: people[0].second) + if (whose.isEmpty()) " (me)" else "") }
+                    DropdownMenu(expanded = pickOpen, onDismissRequest = { pickOpen = false }) {
+                        people.forEachIndexed { i, (id, name) -> DropdownMenuItem(text = { Text(name + if (i == 0) " (me)" else "") }, onClick = { whose = if (i == 0) "" else id; pickOpen = false }) }
+                    }
+                }
+            }
+            item { Text(if (whose.isEmpty()) "This week: ${hm(total)}" else "This week, read only: ${hm(total)}", style = MaterialTheme.typography.titleLarge) }
+            if (whose.isEmpty()) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(hours, { hours = it.filter(Char::isDigit) }, label = { Text("Hours") }, singleLine = true, modifier = Modifier.weight(1f))
                     OutlinedTextField(mins, { mins = it.filter(Char::isDigit) }, label = { Text("Minutes") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
             }
-            item { OutlinedTextField(note, { note = it }, label = { Text("What was it") }, modifier = Modifier.fillMaxWidth()) }
-            item {
+            if (whose.isEmpty()) item { OutlinedTextField(note, { note = it }, label = { Text("What was it") }, modifier = Modifier.fillMaxWidth()) }
+            if (whose.isEmpty()) item {
                 Button(onClick = {
                     val m = (hours.toIntOrNull() ?: 0) * 60 + (mins.toIntOrNull() ?: 0)
                     scope.launch {

@@ -64,23 +64,26 @@ func (s *Server) getMyTime(w http.ResponseWriter, r *http.Request) {
 		from = to.AddDate(0, 0, -90)
 	}
 
-	// Whose hours. A colleague's are read-only here, behind the same permission
-	// as the workload page, and the forms on the page still record your own.
+	// Whose hours. A colleague's are read-only here, and the server decides who: the people whose time is queued for this person (their
+	// approver or the manager of one of their departments), everybody for the Executive team and anybody granted everybody's hours,
+	// and nobody for anyone else, who sees only their own and gets no picker. The forms on the page still record your own.
+	pickable, all := s.timeViewable(r, id.OrgID, id.PrincipalID)
 	whose := id.PrincipalID
 	var viewing *personRef
 	if v := r.URL.Query().Get("person"); v != "" && v != id.PrincipalID {
-		allowed := false
-		if s.az != nil {
-			if held, err := s.az.Capabilities(r.Context(), id.OrgID, id.PrincipalID); err == nil {
-				allowed = held.Has(authz.TimeAll)
+		allowed := all
+		name := v
+		for _, p := range pickable {
+			if p.ID == v {
+				allowed, name = true, p.Name
 			}
 		}
 		if !allowed {
 			s.fail(w, r, http.StatusForbidden, "you can only see your own time")
 			return
 		}
-		viewing = &personRef{ID: v, Name: v}
-		if s.auth != nil {
+		viewing = &personRef{ID: v, Name: name}
+		if s.auth != nil && name == v {
 			if list, err := s.auth.People(r.Context(), id.OrgID); err == nil {
 				for _, pe := range list {
 					if pe.PrincipalID == v {
@@ -161,6 +164,7 @@ func (s *Server) getMyTime(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "time", page{
 		TimeForm:    refusedOwnTime(r.URL.Query()),
 		TimeOf:      viewing,
+		TimePicker:  timePicker(pickable, id.PrincipalID, id.DisplayName),
 		TimeMonth:   month,
 		Title:       "My time",
 		MyTime:      entries,
@@ -629,4 +633,39 @@ func refusedOwnTime(q url.Values) *TimeForm {
 		tf.Fix = &EntryFix{ID: k, Error: msg, Hours: tf.Hours, Mins: tf.Mins, On: tf.On, Note: tf.Note}
 	}
 	return tf
+}
+
+// timeViewable is who the signed-in person may open on My time and whether that is everybody. The list is empty for a person nobody's
+// time is queued for; the server is what decides, the page only draws what it is given.
+func (s *Server) timeViewable(r *http.Request, orgID, principalID string) ([]timelog.Person, bool) {
+	all := false
+	if s.az != nil {
+		if held, err := s.az.Capabilities(r.Context(), orgID, principalID); err == nil {
+			all = held.Has(authz.TimeAll)
+		}
+	}
+	if acc, _ := s.execAccess(r); acc.All {
+		all = true
+	}
+	list, err := s.time.Viewable(r.Context(), orgID, principalID, all)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "time viewable", "error", err)
+		return nil, all
+	}
+	return list, all
+}
+
+// timePicker is the picker's choices with the signed-in person first, or nothing when there is nobody else to pick.
+func timePicker(others []timelog.Person, me, myName string) []personRef {
+	if len(others) == 0 {
+		return nil
+	}
+	if myName == "" {
+		myName = "me"
+	}
+	out := []personRef{{ID: me, Name: myName}}
+	for _, p := range others {
+		out = append(out, personRef{ID: p.ID, Name: p.Name})
+	}
+	return out
 }

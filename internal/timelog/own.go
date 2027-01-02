@@ -428,3 +428,31 @@ func (s *Service) Decided(ctx context.Context, orgID, actorID string,
 	}
 	return scanEntries(rows)
 }
+
+// Person is somebody whose hours can be opened: an id and a name to show.
+type Person struct{ ID, Name string }
+
+// Viewable is the people whose hours the actor may open on My time, by name: the people whose time is queued for them (they are the
+// approver or manage one of their departments), or everybody when all is true (the Executive team and anybody granted everybody's
+// hours). The actor is never in the list, and a person who is nobody's manager gets an empty one, so the page shows no picker.
+func (s *Service) Viewable(ctx context.Context, orgID, actorID string, all bool) ([]Person, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT p.id::text, COALESCE(NULLIF(p.display_name,''), p.id::text)
+		  FROM principals p
+		 WHERE p.org_id = $1 AND p.kind = 'user' AND p.status = 'active' AND p.id <> $2::uuid
+		   AND ($3::boolean OR `+queueClause+`)
+		 ORDER BY lower(COALESCE(NULLIF(p.display_name,''), p.id::text)), p.id`, orgID, actorID, all)
+	if err != nil {
+		return nil, fmt.Errorf("timelog: viewable: %w", err)
+	}
+	defer rows.Close()
+	var out []Person
+	for rows.Next() {
+		var x Person
+		if err := rows.Scan(&x.ID, &x.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
